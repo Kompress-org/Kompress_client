@@ -1,0 +1,93 @@
+// src/client/config.rs
+use serde::Deserialize;
+use std::collections::HashMap;
+use crossterm::event::{KeyCode, KeyModifiers};
+
+#[derive(Debug, Deserialize, Default)]
+pub struct ColorsConfig {
+    #[serde(default = "default_theme")]
+    pub theme: String,
+}
+
+fn default_theme() -> String {
+    "light".to_string()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Config {
+    pub keybindings: HashMap<String, Vec<String>>,
+    #[serde(default)]
+    pub colors: ColorsConfig,
+}
+
+impl Config {
+    pub fn load() -> Result<Self, Box<dyn std::error::Error>> {
+        let config_str = std::fs::read_to_string("config.toml")?;
+        let config: Config = toml::from_str(&config_str)?;
+        Ok(config)
+    }
+
+    pub fn get_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
+        for (action, bindings) in &self.keybindings {
+            // Skip mode toggle actions
+            if action == "enter_edit_mode" || action == "exit_edit_mode" {
+                continue;
+            }
+            for binding in bindings {
+                if Self::matches_keybinding(binding, key, modifiers) {
+                    return Some(action);
+                }
+            }
+        }
+        None
+    }
+
+    fn matches_keybinding(binding: &str, key: KeyCode, modifiers: KeyModifiers) -> bool {
+        let parts: Vec<&str> = binding.split('+').collect();
+        let mut expected_modifiers = KeyModifiers::empty();
+        let mut expected_key = None;
+
+        for part in parts {
+            match part.to_lowercase().as_str() {
+                "ctrl" => expected_modifiers |= KeyModifiers::CONTROL,
+                "shift" => expected_modifiers |= KeyModifiers::SHIFT,
+                "alt" => expected_modifiers |= KeyModifiers::ALT,
+                "esc" => expected_key = Some(KeyCode::Esc),
+                ":" => expected_key = Some(KeyCode::Char(':')),
+                part if part.len() == 1 => {
+                    let c = part.chars().next().unwrap();
+                    expected_key = Some(KeyCode::Char(c));
+                }
+                _ => (),
+            }
+        }
+
+        modifiers == expected_modifiers && Some(key) == expected_key
+    }
+
+    pub fn get_action_for_command(&self, command: &str) -> Option<&str> {
+        for (action, bindings) in &self.keybindings {
+            for binding in bindings {
+                if binding.starts_with(':') && binding.trim_start_matches(':') == command {
+                    return Some(action);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn is_enter_edit_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
+        if let Some(bindings) = self.keybindings.get("enter_edit_mode") {
+            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+        } else {
+            false
+        }
+    }
+    pub fn is_exit_edit_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
+        if let Some(bindings) = self.keybindings.get("exit_edit_mode") {
+            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+        } else {
+            false
+        }
+    }
+}
