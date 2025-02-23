@@ -2,8 +2,8 @@
 
 use crate::terminal::AppTerminal;
 use crate::colors::Theme;
-use crate::client::config::Config;
-use crate::client::ui::handlers::{event::EventHandler, form::FormState, state::AppState, render::render_ui};
+use crate::config::Config;
+use crate::ui::handlers::{event::EventHandler, form::FormState, state::AppState, render::render_ui};
 
 pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::load()?;

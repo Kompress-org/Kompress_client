@@ -1,6 +1,6 @@
 // src/client/ui/handlers/render.rs
 
-use crate::client::components1::{render_command_line, render_preview_card, render_status_line};
+use crate::components1::{render_command_line, render_preview_card, render_status_line};
 use crate::colors::Theme;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::Frame;
