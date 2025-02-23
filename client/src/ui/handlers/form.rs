@@ -1,7 +1,7 @@
 // src/client/ui/handlers/form.rs
 
 use crate::client::components1::render_form;
-use crate::client::colors::Theme;
+use crate::colors::Theme;
 use ratatui::layout::Rect;
 use ratatui::Frame;
 

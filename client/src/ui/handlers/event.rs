@@ -2,7 +2,7 @@
 
 use crossterm::event::{Event, KeyCode, KeyModifiers};
 use crossterm::cursor::{SetCursorStyle};
-use crate::client::terminal::AppTerminal;
+use crate::terminal::AppTerminal;
 use crate::client::config::Config;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
 use super::form::FormState;

@@ -6,7 +6,7 @@ use ratatui::{
     text::Text,
     Frame,
 };
-use crate::client::colors::Theme;
+use crate::colors::Theme;
 
 pub fn render_preview_card(f: &mut Frame, area: Rect, fields: &[&String], theme: &Theme) {
     let card = Block::default()

@@ -1,7 +1,7 @@
 // src/client/ui/handlers/ui.rs
 
-use crate::client::terminal::AppTerminal;
-use crate::client::colors::Theme;
+use crate::terminal::AppTerminal;
+use crate::colors::Theme;
 use crate::client::config::Config;
 use crate::client::ui::handlers::{event::EventHandler, form::FormState, state::AppState, render::render_ui};
 
