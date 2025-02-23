@@ -1,10 +1,11 @@
 [package]
-name = "multieko2-client"
+name = "client"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
 common = { path = "../common" }
+
 crossterm = "0.28.1"
 dirs = "6.0.0"
 dotenvy = "0.15.7"
