@@ -107,4 +107,15 @@ impl Config {
             false
         }
     }
+
+    pub fn has_key_for_action(&self, action: &str, key_char: char) -> bool {
+        if let Some(bindings) = self.keybindings.get(action) {
+            for binding in bindings {
+                if binding == &key_char.to_string() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }
