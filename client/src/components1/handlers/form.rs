@@ -6,7 +6,7 @@ use ratatui::{
     text::{Line, Span},
     Frame,
 };
-use crate::colors::Theme;
+use crate::config::colors::Theme;
 use crate::ui::form::FormState;
 
 pub fn render_form(

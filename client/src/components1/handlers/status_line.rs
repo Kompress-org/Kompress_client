@@ -6,7 +6,7 @@ use ratatui::{
     Frame,
     text::{Line, Span},
 };
-use crate::colors::Theme;
+use crate::config::colors::Theme;
 use std::path::Path;
 
 pub fn render_status_line(
