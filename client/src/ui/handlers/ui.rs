@@ -66,6 +66,15 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
 
         // Handle position changes and update form state
         if !event_handler.is_edit_mode {
+            let current_input = form_state.get_current_input();
+            let max_cursor_pos = if !current_input.is_empty() {
+                current_input.len() - 1  // Limit to last character in readonly mode
+            } else {
+                0
+            };
+            form_state.current_cursor_pos = event_handler.ideal_cursor_column.min(max_cursor_pos);
+
+
             // Ensure position never exceeds total_count + 1
             if app_state.current_position > total_count + 1 {
                 app_state.current_position = total_count + 1;
@@ -101,7 +110,12 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                         ];
 
                         let current_input = form_state.get_current_input();
-                        form_state.current_cursor_pos = event_handler.ideal_cursor_column.min(current_input.len());
+                        let max_cursor_pos = if !event_handler.is_edit_mode && !current_input.is_empty() {
+                            current_input.len() - 1  // In readonly mode, limit to last character
+                        } else {
+                            current_input.len()
+                        };
+                        form_state.current_cursor_pos = event_handler.ideal_cursor_column.min(max_cursor_pos);
                         form_state.has_unsaved_changes = false;
                         event_handler.command_message = format!("Loaded entry {}", app_state.current_position);
                     }
