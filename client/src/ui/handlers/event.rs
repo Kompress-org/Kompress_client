@@ -47,8 +47,9 @@ impl EventHandler {
     ) -> Result<(bool, String), Box<dyn std::error::Error>> {
         if let Event::Key(key) = event {
             if !self.is_edit_mode && config.is_enter_edit_mode(key.code, key.modifiers) {
-                if key.code == KeyCode::Char('a') {
-                    // Move cursor position one character to the right (after current character)
+                // Determine which type of edit mode we're entering
+                if config.is_enter_edit_mode_after(key.code, key.modifiers) {
+                    // For 'a' (append) mode: Move cursor position one character to the right
                     let current_input = form_state.get_current_input();
                     if !current_input.is_empty() && form_state.current_cursor_pos < current_input.len() {
                         form_state.current_cursor_pos += 1;
