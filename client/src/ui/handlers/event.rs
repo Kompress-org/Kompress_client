@@ -273,6 +273,30 @@ impl EventHandler {
                                 }
                                 return Ok((false, "".to_string()));
                             }
+                            "move_first_line" => {
+                                // Jump to first field
+                                form_state.current_field = 0;
+                                let current_input = form_state.get_current_input();
+                                let max_cursor_pos = if !self.is_edit_mode && !current_input.is_empty() {
+                                    current_input.len() - 1
+                                } else {
+                                    current_input.len()
+                                };
+                                form_state.current_cursor_pos = self.ideal_cursor_column.min(max_cursor_pos);
+                                return Ok((false, "".to_string()));
+                            }
+                            "move_last_line" => {
+                                // Jump to last field
+                                form_state.current_field = form_state.fields.len() - 1;
+                                let current_input = form_state.get_current_input();
+                                let max_cursor_pos = if !self.is_edit_mode && !current_input.is_empty() {
+                                    current_input.len() - 1
+                                } else {
+                                    current_input.len()
+                                };
+                                form_state.current_cursor_pos = self.ideal_cursor_column.min(max_cursor_pos);
+                                return Ok((false, "".to_string()));
+                            }
                             _ => {}
                         }
                     }
