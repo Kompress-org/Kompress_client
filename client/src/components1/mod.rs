@@ -1,4 +1,4 @@
-// src/client/components1/mod.rs
+// src/components1/mod.rs
 pub mod models;
 pub mod handlers;
 

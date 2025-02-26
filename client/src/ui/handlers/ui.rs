@@ -3,7 +3,8 @@
 use crate::tui::terminal::AppTerminal;
 use crate::config::colors::Theme;
 use crate::config::config::Config;
-use crate::ui::handlers::{event::EventHandler, form::FormState, render::render_ui};
+use crate::ui::handlers::{form::FormState, render::render_ui};
+use crate::modes::handlers::event::EventHandler;
 use crate::state::state::AppState;
 
 

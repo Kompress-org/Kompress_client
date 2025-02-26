@@ -5,7 +5,7 @@ use crossterm::cursor::{SetCursorStyle};
 use crate::tui::terminal::AppTerminal;
 use crate::config::config::Config;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
-use super::form::FormState;
+use crate::ui::handlers::form::FormState;
 
 pub struct EventHandler {
     pub command_mode: bool,
