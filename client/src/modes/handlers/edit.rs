@@ -21,6 +21,32 @@ pub async fn handle_edit_event(
     current_position: &mut u64,
     total_count: u64,
 ) -> Result<(bool, String), Box<dyn std::error::Error>> {
+    // Handle command mode if already in it
+    if *command_mode {
+        let (should_exit, message, exit_command_mode) = handle_command_event(
+            key,
+            config,
+            form_state,
+            command_input,
+            command_message,
+            app_terminal,
+            is_saved,
+            current_position,
+            total_count,
+        ).await?;
+
+        if exit_command_mode {
+            *command_mode = false;
+        }
+
+        if !message.is_empty() {
+            return Ok((should_exit, message));
+        }
+
+        return Ok((false, "".to_string()));
+    }
+
+    // Regular edit mode handling
     match key.code {
         KeyCode::Left => {
             form_state.current_cursor_pos = form_state.current_cursor_pos.saturating_sub(1);
@@ -33,12 +59,6 @@ pub async fn handle_edit_event(
                 form_state.current_cursor_pos += 1;
                 *ideal_cursor_column = form_state.current_cursor_pos;
             }
-            return Ok((false, "".to_string()));
-        }
-        KeyCode::Char(':') => {
-            *command_mode = true;
-            command_input.clear();
-            command_message.clear();
             return Ok((false, "".to_string()));
         }
         KeyCode::Esc => {
@@ -107,6 +127,7 @@ pub async fn handle_edit_event(
             form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
         }
         KeyCode::Char(c) => {
+            // In edit mode, ':' is just a normal character
             let cursor_pos = form_state.current_cursor_pos;
             let field_value = form_state.get_current_input_mut();
             let mut chars: Vec<char> = field_value.chars().collect();
