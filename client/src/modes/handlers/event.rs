@@ -233,6 +233,7 @@ impl EventHandler {
                         if key.modifiers.is_empty() {
                             self.key_sequence_tracker.add_key(key.code);
                             let sequence = self.key_sequence_tracker.get_sequence();
+                            let sequence_str = self.key_sequence_tracker.sequence_to_string();
 
                             // First check for multi-key sequences
                             if let Some(action) = config.matches_key_sequence(&sequence) {
@@ -241,11 +242,17 @@ impl EventHandler {
                                 return Ok((false, result));
                             }
 
-                            // If single key, check for single key actions
+                            // Only execute single-key actions if this key doesn't begin any multi-key sequence
+                            // This prevents "g" from triggering an action when it could be the start of "gg" or "ge"
                             if sequence.len() == 1 {
-                                if let Some(action) = config.get_action_for_key(key.code, key.modifiers) {
-                                    let result = self.execute_action(action, form_state)?;
-                                    return Ok((false, result));
+                                let is_prefix_of_multikey = self.is_prefix_of_multikey_binding(&sequence_str, config);
+
+                                if !is_prefix_of_multikey {
+                                    if let Some(action) = config.get_action_for_key(key.code, key.modifiers) {
+                                        let result = self.execute_action(action, form_state)?;
+                                        self.key_sequence_tracker.reset(); // Reset after executing
+                                        return Ok((false, result));
+                                    }
                                 }
                             }
                         } else {
@@ -276,6 +283,24 @@ impl EventHandler {
 
         self.edit_mode_cooldown = false;
         Ok((false, self.command_message.clone()))
+    }
+
+    // Add this helper method to check if a key sequence is a prefix of any multi-key binding
+    fn is_prefix_of_multikey_binding(&self, sequence: &str, config: &Config) -> bool {
+        for (_, bindings) in &config.keybindings {
+            for binding in bindings {
+                // Skip bindings with modifiers (those contain '+')
+                if binding.contains('+') {
+                    continue;
+                }
+
+                // Check if binding starts with our sequence and is longer
+                if binding.len() > sequence.len() && binding.starts_with(sequence) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn execute_action(
