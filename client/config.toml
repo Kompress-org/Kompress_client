@@ -7,6 +7,7 @@ force_quit = [":q!", "ctrl+shift+q"]
 save_and_quit = [":wq", "ctrl+shift+s"]
 
 enter_command_mode = [":", "shift+;"]
+exit_command_mode = ["ctrl+g", "5"]
 
 # MODE SPECIFIC
 # READ ONLY MODE
@@ -26,7 +27,7 @@ move_word_end_prev = ["ge"]
 move_line_start = ["0"]
 move_line_end = ["$"]
 move_first_line = ["gg"]
-move_last_line = ["ctrl+g"]
+move_last_line = ["x"]
 
 # EDIT MODE
 exit_edit_mode = ["esc", "ctrl+e"]

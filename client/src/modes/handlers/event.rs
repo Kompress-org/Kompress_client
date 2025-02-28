@@ -83,6 +83,14 @@ impl EventHandler {
         current_position: &mut u64,
         total_count: u64,
     ) -> Result<(bool, String), Box<dyn std::error::Error>> {
+        // Check for exit_command_mode binding first
+        if config.is_exit_command_mode(key.code, key.modifiers) {
+            self.command_mode = false;
+            self.command_input.clear();
+            return Ok((false, String::new()));
+        }
+
+        // Existing command mode handling
         let (should_exit, message, exit_command_mode) = command_mode::handle_command_event(
             key,
             config,
@@ -114,7 +122,7 @@ impl EventHandler {
         form_state: &mut FormState,
     ) -> Result<bool, Box<dyn std::error::Error>> {
         // Enter command mode
-        if !self.is_edit_mode && key.code == KeyCode::Char(':') {
+        if !self.is_edit_mode && config.is_enter_command_mode(key.code, key.modifiers) {
             self.command_mode = true;
             self.command_input.clear();
             self.command_message.clear();
