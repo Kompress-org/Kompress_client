@@ -2,3 +2,4 @@
 pub mod event;
 pub mod edit;
 pub mod command_mode;
+pub mod read_only;

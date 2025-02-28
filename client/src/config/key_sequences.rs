@@ -1,3 +1,4 @@
+// client/src/key_sequences.rs
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::time::{Duration, Instant};
 
