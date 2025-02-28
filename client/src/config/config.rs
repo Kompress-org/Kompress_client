@@ -272,6 +272,7 @@ impl Config {
     }
 
     /// Checks if a key is bound to entering Command mode.
+    /// This method is no longer used in event.rs since we now handle command mode entry only in read-only mode directly.
     pub fn is_enter_command_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.command.get("enter_command_mode") {
             bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
@@ -279,6 +280,7 @@ impl Config {
             false
         }
     }
+
 
     /// Checks if a key is bound to exiting Command mode.
     pub fn is_exit_command_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
