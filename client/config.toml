@@ -7,7 +7,6 @@ force_quit = [":q!", "ctrl+shift+q"]
 save_and_quit = [":wq", "ctrl+shift+s"]
 
 enter_command_mode = [":", "ctrl+;"]
-exit_command_mode = ["ctrl+g", "esc"]
 
 # MODE SPECIFIC
 # READ ONLY MODE
@@ -35,6 +34,11 @@ delete_char_forward = ["delete"]
 delete_char_backward = ["backspace"]
 next_field = ["tab", "enter"]
 prev_field = ["shift+tab", "backtab"]
+
+# COMMAND MODE
+command_execute = ["enter"]
+command_backspace = ["backspace"]
+exit_command_mode = ["ctrl+g", "esc"]
 
 [colors]
 theme = "dark" 
