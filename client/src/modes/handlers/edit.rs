@@ -4,49 +4,16 @@ use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
 use crate::tui::terminal::AppTerminal;
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
-use crate::modes::handlers::command_mode::handle_command_event;
 use crate::config::key_sequences::KeySequenceTracker;
 
-pub async fn handle_edit_event(
+// This function is called from event.rs and doesn't need to handle mode transitions anymore
+pub async fn handle_edit_event_internal(
     key: KeyEvent,
     config: &Config,
     form_state: &mut FormState,
-    is_edit_mode: &mut bool,
-    edit_mode_cooldown: &mut bool,
     ideal_cursor_column: &mut usize,
     command_message: &mut String,
-    command_mode: &mut bool,
-    command_input: &mut String,
-    app_terminal: &mut AppTerminal,
-    is_saved: &mut bool,
-    current_position: &mut u64,
-    total_count: u64,
-) -> Result<(bool, String), Box<dyn std::error::Error>> {
-    // Handle command mode if already in it
-    if *command_mode {
-        let (should_exit, message, exit_command_mode) = handle_command_event(
-            key,
-            config,
-            form_state,
-            command_input,
-            command_message,
-            app_terminal,
-            is_saved,
-            current_position,
-            total_count,
-        ).await?;
-
-        if exit_command_mode {
-            *command_mode = false;
-        }
-
-        if !message.is_empty() {
-            return Ok((should_exit, message));
-        }
-
-        return Ok((false, "".to_string()));
-    }
-
+) -> Result<String, Box<dyn std::error::Error>> {
     // Try to match against configured action mappings first
     let mut key_sequence_tracker = KeySequenceTracker::new(800);
 
@@ -62,21 +29,18 @@ pub async fn handle_edit_event(
             let result = execute_edit_action(
                 action,
                 form_state,
-                is_edit_mode,
-                edit_mode_cooldown,
                 ideal_cursor_column,
                 command_message,
-                app_terminal,
             ).await?;
             handled_by_config = true;
-            return Ok((false, result));
+            return Ok(result);
         }
 
         // Check if this might be a prefix of a longer sequence
         if config.is_key_sequence_prefix(&sequence) {
             // If it's a prefix, wait for more keys
             handled_by_config = true;
-            return Ok((false, command_message.clone()));
+            return Ok(command_message.clone());
         }
 
         // Since it's not part of a multi-key sequence, check for a direct action
@@ -86,14 +50,11 @@ pub async fn handle_edit_event(
                 let result = execute_edit_action(
                     action,
                     form_state,
-                    is_edit_mode,
-                    edit_mode_cooldown,
                     ideal_cursor_column,
                     command_message,
-                    app_terminal,
                 ).await?;
                 handled_by_config = true;
-                return Ok((false, result));
+                return Ok(result);
             }
         }
     } else {
@@ -102,14 +63,11 @@ pub async fn handle_edit_event(
             let result = execute_edit_action(
                 action,
                 form_state,
-                is_edit_mode,
-                edit_mode_cooldown,
                 ideal_cursor_column,
                 command_message,
-                app_terminal,
             ).await?;
             handled_by_config = true;
-            return Ok((false, result));
+            return Ok(result);
         }
     }
 
@@ -123,8 +81,40 @@ pub async fn handle_edit_event(
         );
     }
 
+    Ok(command_message.clone())
+}
+
+// Original handle_edit_event for backward compatibility - not actually used anymore
+// but kept for API compatibility
+pub async fn handle_edit_event(
+    key: KeyEvent,
+    config: &Config,
+    form_state: &mut FormState,
+    is_edit_mode: &mut bool,
+    edit_mode_cooldown: &mut bool,
+    ideal_cursor_column: &mut usize,
+    command_message: &mut String,
+    command_mode: &mut bool,
+    command_input: &mut String,
+    app_terminal: &mut AppTerminal,
+    is_saved: &mut bool,
+    current_position: &mut u64,
+    total_count: u64,
+) -> Result<(bool, String), Box<dyn std::error::Error>> {
+    // This function should ideally not be called anymore - everything should go through event.rs
+    // Log a warning that this code path is deprecated
+    eprintln!("Warning: Deprecated code path in handle_edit_event - use event.rs instead");
+
+    let result = handle_edit_event_internal(
+        key,
+        config,
+        form_state,
+        ideal_cursor_column,
+        command_message,
+    ).await?;
+
     *edit_mode_cooldown = false;
-    Ok((false, command_message.clone()))
+    Ok((false, result))
 }
 
 // Handle edit-specific key input as a fallback (character input, backspace, delete)
@@ -204,11 +194,8 @@ fn handle_edit_specific_input(
 async fn execute_edit_action(
     action: &str,
     form_state: &mut FormState,
-    is_edit_mode: &mut bool,
-    edit_mode_cooldown: &mut bool,
     ideal_cursor_column: &mut usize,
     command_message: &mut String,
-    app_terminal: &mut AppTerminal,
 ) -> Result<String, Box<dyn std::error::Error>> {
     match action {
         // Navigation actions
@@ -267,25 +254,6 @@ async fn execute_edit_action(
             let max_cursor_pos = current_input.len();
             form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
             Ok("Moved to last line".to_string())
-        }
-        // Mode actions
-        "exit_edit_mode" => {
-            if form_state.has_unsaved_changes {
-                *command_message = "Unsaved changes! Use :w to save or :q! to discard".to_string();
-                return Ok(command_message.clone());
-            }
-            *is_edit_mode = false;
-            *edit_mode_cooldown = true;
-            *command_message = "Read-only mode".to_string();
-            app_terminal.set_cursor_style(crossterm::cursor::SetCursorStyle::SteadyBlock)?;
-
-            let current_input = form_state.get_current_input();
-            if !current_input.is_empty() && form_state.current_cursor_pos >= current_input.len() {
-                form_state.current_cursor_pos = current_input.len() - 1;
-                *ideal_cursor_column = form_state.current_cursor_pos;
-            }
-
-            Ok(command_message.clone())
         }
         // Word movement actions
         "move_word_next" => {
