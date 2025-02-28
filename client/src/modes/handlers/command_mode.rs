@@ -4,7 +4,7 @@ use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
 use crate::tui::terminal::AppTerminal;
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
-use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
+use super::common;
 
 pub async fn handle_command_event(
     key: KeyEvent,
@@ -17,6 +17,7 @@ pub async fn handle_command_event(
     current_position: &mut u64,
     total_count: u64,
 ) -> Result<(bool, String, bool), Box<dyn std::error::Error>> {
+
     // Return value: (should_exit, message, should_exit_command_mode)
 
     // Exit command mode (via configurable keybinding)
@@ -82,121 +83,34 @@ async fn process_command(
 
     // For debugging
     eprintln!("Command: '{}', Action: '{}'", command, action);
-
     match action {
         "save" => {
-            let is_new = *current_position == total_count + 1;
-
-            let message = if is_new {
-                let post_request = PostAdresarRequest {
-                    firma: form_state.values[0].clone(),
-                    kz: form_state.values[1].clone(),
-                    drc: form_state.values[2].clone(),
-                    ulica: form_state.values[3].clone(),
-                    psc: form_state.values[4].clone(),
-                    mesto: form_state.values[5].clone(),
-                    stat: form_state.values[6].clone(),
-                    banka: form_state.values[7].clone(),
-                    ucet: form_state.values[8].clone(),
-                    skladm: form_state.values[9].clone(),
-                    ico: form_state.values[10].clone(),
-                    kontakt: form_state.values[11].clone(),
-                    telefon: form_state.values[12].clone(),
-                    skladu: form_state.values[13].clone(),
-                    fax: form_state.values[14].clone(),
-                };
-                let response = app_terminal.post_adresar(post_request).await?;
-                let new_total = app_terminal.get_adresar_count().await?;
-                *current_position = new_total;
-                form_state.id = response.into_inner().id;
-                "New entry created".to_string()
-            } else {
-                let put_request = PutAdresarRequest {
-                    id: form_state.id,
-                    firma: form_state.values[0].clone(),
-                    kz: form_state.values[1].clone(),
-                    drc: form_state.values[2].clone(),
-                    ulica: form_state.values[3].clone(),
-                    psc: form_state.values[4].clone(),
-                    mesto: form_state.values[5].clone(),
-                    stat: form_state.values[6].clone(),
-                    banka: form_state.values[7].clone(),
-                    ucet: form_state.values[8].clone(),
-                    skladm: form_state.values[9].clone(),
-                    ico: form_state.values[10].clone(),
-                    kontakt: form_state.values[11].clone(),
-                    telefon: form_state.values[12].clone(),
-                    skladu: form_state.values[13].clone(),
-                    fax: form_state.values[14].clone(),
-                };
-                let _ = app_terminal.put_adresar(put_request).await?;
-                "Entry updated".to_string()
-            };
-
-            *is_saved = true;
-            form_state.has_unsaved_changes = false;
+            let message = common::save(
+                form_state,
+                app_terminal,
+                is_saved,
+                current_position,
+                total_count,
+            ).await?;
             command_input.clear();
             return Ok((false, message, true));
         },
-        "quit" => {
-            if form_state.has_unsaved_changes {
-                command_input.clear();
-                return Ok((false, "Unsaved changes! Use :q! to force quit or :w to save".to_string(), true));
-            }
-            command_input.clear();
-            return Ok((true, "Exiting application".to_string(), true));
-        },
         "force_quit" => {
+            let (should_exit, message) = common::force_quit();
             command_input.clear();
-            return Ok((true, "Force quitting application".to_string(), true));
+            return Ok((should_exit, message, true));
         },
         "save_and_quit" => {
-            let is_new = *current_position == total_count + 1;
-
-            if is_new {
-                let post_request = PostAdresarRequest {
-                    firma: form_state.values[0].clone(),
-                    kz: form_state.values[1].clone(),
-                    drc: form_state.values[2].clone(),
-                    ulica: form_state.values[3].clone(),
-                    psc: form_state.values[4].clone(),
-                    mesto: form_state.values[5].clone(),
-                    stat: form_state.values[6].clone(),
-                    banka: form_state.values[7].clone(),
-                    ucet: form_state.values[8].clone(),
-                    skladm: form_state.values[9].clone(),
-                    ico: form_state.values[10].clone(),
-                    kontakt: form_state.values[11].clone(),
-                    telefon: form_state.values[12].clone(),
-                    skladu: form_state.values[13].clone(),
-                    fax: form_state.values[14].clone(),
-                };
-                let _ = app_terminal.post_adresar(post_request).await?;
-            } else {
-                let put_request = PutAdresarRequest {
-                    id: form_state.id,
-                    firma: form_state.values[0].clone(),
-                    kz: form_state.values[1].clone(),
-                    drc: form_state.values[2].clone(),
-                    ulica: form_state.values[3].clone(),
-                    psc: form_state.values[4].clone(),
-                    mesto: form_state.values[5].clone(),
-                    stat: form_state.values[6].clone(),
-                    banka: form_state.values[7].clone(),
-                    ucet: form_state.values[8].clone(),
-                    skladm: form_state.values[9].clone(),
-                    ico: form_state.values[10].clone(),
-                    kontakt: form_state.values[11].clone(),
-                    telefon: form_state.values[12].clone(),
-                    skladu: form_state.values[13].clone(),
-                    fax: form_state.values[14].clone(),
-                };
-                let _ = app_terminal.put_adresar(put_request).await?;
-            }
-
+            let (should_exit, message) = common::save_and_quit(
+                form_state,
+                app_terminal,
+                current_position,
+                total_count,
+            ).await?;
             command_input.clear();
-            return Ok((true, "Saved and exiting application".to_string(), true));
+            return Ok((should_exit, message, true));
         },
+
         "unknown" => {
             let message = format!("Unknown command: {}", command);
             command_input.clear();

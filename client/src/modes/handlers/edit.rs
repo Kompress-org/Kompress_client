@@ -5,6 +5,7 @@ use crate::tui::terminal::AppTerminal;
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
 use crate::config::key_sequences::KeySequenceTracker;
+use super::common;
 
 // This function is called from event.rs and doesn't need to handle mode transitions anymore
 pub async fn handle_edit_event_internal(
@@ -13,13 +14,20 @@ pub async fn handle_edit_event_internal(
     form_state: &mut FormState,
     ideal_cursor_column: &mut usize,
     command_message: &mut String,
+    app_terminal: &mut AppTerminal,  // Add these parameters
+    is_saved: &mut bool,
+    current_position: &mut u64,
+    total_count: u64,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    // Try to match against configured Edit mode action mappings first
     if let Some(action) = config.get_edit_action_for_key(key.code, key.modifiers) {
         return execute_edit_action(
             action,
             form_state,
             ideal_cursor_column,
+            app_terminal,  // Pass them here
+            is_saved,
+            current_position,
+            total_count,
         ).await;
     }
 
@@ -111,8 +119,21 @@ async fn execute_edit_action(
     action: &str,
     form_state: &mut FormState,
     ideal_cursor_column: &mut usize,
+    app_terminal: &mut AppTerminal,
+    is_saved: &mut bool,
+    current_position: &mut u64,
+    total_count: u64,
 ) -> Result<String, Box<dyn std::error::Error>> {
     match action {
+        "save" => {
+            common::save(
+                form_state,
+                app_terminal,
+                is_saved,
+                current_position,
+                total_count,
+            ).await
+        },
         // Navigation actions
         "move_left" => {
             form_state.current_cursor_pos = form_state.current_cursor_pos.saturating_sub(1);
