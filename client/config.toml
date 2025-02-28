@@ -6,6 +6,8 @@ quit = [":q", "ctrl+q"]
 force_quit = [":q!", "ctrl+shift+q"]
 save_and_quit = [":wq", "ctrl+shift+s"]
 
+# [keybindings.common]
+
 # MODE SPECIFIC
 # READ ONLY MODE
 [keybindings.read_only]

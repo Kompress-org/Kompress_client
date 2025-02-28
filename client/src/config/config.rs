@@ -1,4 +1,4 @@
-// client/src/config.rs
+// client/src/config/config.rs
 
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -31,6 +31,9 @@ pub struct ModeKeybindings {
     pub edit: HashMap<String, Vec<String>>,
     #[serde(default)]
     pub command: HashMap<String, Vec<String>>,
+    // Add other fields for standalone global keybindings as needed
+    #[serde(flatten)]
+    pub global: HashMap<String, Vec<String>>,
 }
 
 impl Config {
@@ -60,12 +63,12 @@ impl Config {
     }
 
     /// Helper function to get an action for a key in a specific mode.
-    fn get_action_for_key_in_mode(
+    fn get_action_for_key_in_mode<'a>(
         &self,
-        mode_bindings: &HashMap<String, Vec<String>>,
+        mode_bindings: &'a HashMap<String, Vec<String>>,
         key: KeyCode,
         modifiers: KeyModifiers,
-    ) -> Option<&str> {
+    ) -> Option<&'a str> {
         for (action, bindings) in mode_bindings {
             for binding in bindings {
                 if Self::matches_keybinding(binding, key, modifiers) {
@@ -95,7 +98,8 @@ impl Config {
             return None;
         }
 
-        // Check if this sequence matches any binding.
+        // Check if this sequence matches any binding across all modes.
+        // First check read_only mode
         for (action, bindings) in &self.keybindings.read_only {
             for binding in bindings {
                 if binding == &sequence_str {
@@ -103,6 +107,7 @@ impl Config {
                 }
             }
         }
+        // Then check edit mode
         for (action, bindings) in &self.keybindings.edit {
             for binding in bindings {
                 if binding == &sequence_str {
@@ -110,7 +115,16 @@ impl Config {
                 }
             }
         }
+        // Then check command mode
         for (action, bindings) in &self.keybindings.command {
+            for binding in bindings {
+                if binding == &sequence_str {
+                    return Some(action);
+                }
+            }
+        }
+        // Finally check global bindings
+        for (action, bindings) in &self.keybindings.global {
             for binding in bindings {
                 if binding == &sequence_str {
                     return Some(action);
@@ -249,15 +263,34 @@ impl Config {
             key == KeyCode::Backspace && modifiers.is_empty()
         }
     }
+    
     /// Checks if a key is bound to a specific action.
     pub fn has_key_for_action(&self, action: &str, key_char: char) -> bool {
-        if let Some(bindings) = self.keybindings.get(action) {
-            for binding in bindings {
-                if binding == &key_char.to_string() {
-                    return true;
-                }
+        // Check all mode-specific keybindings for the action
+        if let Some(bindings) = self.keybindings.read_only.get(action) {
+            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+                return true;
             }
         }
+        
+        if let Some(bindings) = self.keybindings.edit.get(action) {
+            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+                return true;
+            }
+        }
+        
+        if let Some(bindings) = self.keybindings.command.get(action) {
+            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+                return true;
+            }
+        }
+        
+        if let Some(bindings) = self.keybindings.global.get(action) {
+            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+                return true;
+            }
+        }
+        
         false
     }
 
@@ -279,8 +312,39 @@ impl Config {
             .collect::<Vec<String>>()
             .join("+");
 
-        // Check for matches in all binding formats
-        for (action, bindings) in &self.keybindings {
+        // Check for matches in all binding formats across all modes
+        // First check read_only mode
+        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.read_only, &sequence_str, &sequence_plus, sequence) {
+            return Some(action);
+        }
+        
+        // Then check edit mode
+        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.edit, &sequence_str, &sequence_plus, sequence) {
+            return Some(action);
+        }
+        
+        // Then check command mode
+        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.command, &sequence_str, &sequence_plus, sequence) {
+            return Some(action);
+        }
+        
+        // Finally check global bindings
+        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.global, &sequence_str, &sequence_plus, sequence) {
+            return Some(action);
+        }
+
+        None
+    }
+    
+    /// Helper method to check a specific mode's bindings against a key sequence
+    fn check_bindings_for_sequence<'a>(
+        &self, 
+        mode_bindings: &'a HashMap<String, Vec<String>>, 
+        sequence_str: &str, 
+        sequence_plus: &str, 
+        sequence: &[KeyCode]
+    ) -> Option<&'a str> {
+        for (action, bindings) in mode_bindings {
             for binding in bindings {
                 let normalized_binding = binding.to_lowercase();
 
@@ -309,7 +373,6 @@ impl Config {
                 }
             }
         }
-
         None
     }
 
@@ -325,13 +388,39 @@ impl Config {
             .collect::<Vec<String>>()
             .join("");
 
-        // Check all bindings to see if our sequence is a prefix
-        for (_, bindings) in &self.keybindings {
+        // Check in each mode if our sequence is a prefix
+        if self.is_prefix_in_mode(&self.keybindings.read_only, &sequence_str, sequence) {
+            return true;
+        }
+        
+        if self.is_prefix_in_mode(&self.keybindings.edit, &sequence_str, sequence) {
+            return true;
+        }
+        
+        if self.is_prefix_in_mode(&self.keybindings.command, &sequence_str, sequence) {
+            return true;
+        }
+        
+        if self.is_prefix_in_mode(&self.keybindings.global, &sequence_str, sequence) {
+            return true;
+        }
+
+        false
+    }
+    
+    /// Helper method to check if a sequence is a prefix in a specific mode
+    fn is_prefix_in_mode(
+        &self,
+        mode_bindings: &HashMap<String, Vec<String>>,
+        sequence_str: &str,
+        sequence: &[KeyCode]
+    ) -> bool {
+        for (_, bindings) in mode_bindings {
             for binding in bindings {
                 let normalized_binding = binding.to_lowercase();
 
                 // Check standard format
-                if normalized_binding.starts_with(&sequence_str) &&
+                if normalized_binding.starts_with(sequence_str) &&
                    normalized_binding.len() > sequence_str.len() {
                     return true;
                 }
@@ -355,7 +444,6 @@ impl Config {
                 }
             }
         }
-
         false
     }
 }
