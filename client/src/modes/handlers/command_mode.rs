@@ -110,7 +110,16 @@ async fn process_command(
             command_input.clear();
             return Ok((should_exit, message, true));
         },
-
+        "revert" => {
+            let message = common::revert(
+                form_state,
+                app_terminal,
+                current_position,
+                total_count,
+            ).await?;
+            command_input.clear();
+            return Ok((false, message, true));
+        },
         "unknown" => {
             let message = format!("Unknown command: {}", command);
             command_input.clear();

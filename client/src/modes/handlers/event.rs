@@ -72,6 +72,15 @@ impl EventHandler {
                         ).await?;
                         return Ok((should_exit, message));
                     },
+                    "revert" => {
+                        let message = common::revert(
+                            form_state,
+                            app_terminal,
+                            current_position,
+                            total_count,
+                        ).await?;
+                        return Ok((false, message));
+                    },
                     _ => {}
                 }
             }
