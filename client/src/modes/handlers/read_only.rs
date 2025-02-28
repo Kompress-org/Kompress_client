@@ -1,5 +1,3 @@
-// src/modes/handlers/read_only.rs
-
 use crossterm::event::{KeyEvent};
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
@@ -13,7 +11,6 @@ enum CharType {
     Punctuation,
 }
 
-// Replace your current handle_read_only_event with this generalized version
 pub async fn handle_read_only_event(
     key: KeyEvent,
     config: &Config,
@@ -26,13 +23,30 @@ pub async fn handle_read_only_event(
     edit_mode_cooldown: &mut bool,
     ideal_cursor_column: &mut usize,
 ) -> Result<(bool, String), Box<dyn std::error::Error>> {
-    // Always add the key to the sequence tracker if no modifiers
-    // This tracks ALL keys, not just character keys
+    // Check for entering Edit mode from Read-Only mode
+    if config.get_read_only_action_for_key(key.code, key.modifiers) == Some("enter_edit_mode_before") {
+        *edit_mode_cooldown = true;
+        *command_message = "Entering Edit mode".to_string();
+        return Ok((false, command_message.clone()));
+    }
+
+    if config.get_read_only_action_for_key(key.code, key.modifiers) == Some("enter_edit_mode_after") {
+        let current_input = form_state.get_current_input();
+        if !current_input.is_empty() && form_state.current_cursor_pos < current_input.len() {
+            form_state.current_cursor_pos += 1;
+            *ideal_cursor_column = form_state.current_cursor_pos;
+        }
+        *edit_mode_cooldown = true;
+        *command_message = "Entering Edit mode (after cursor)".to_string();
+        return Ok((false, command_message.clone()));
+    }
+
+    // Handle Read-Only mode keybindings
     if key.modifiers.is_empty() {
         key_sequence_tracker.add_key(key.code);
         let sequence = key_sequence_tracker.get_sequence();
 
-        // Try to match the current sequence against all bindings
+        // Try to match the current sequence against Read-Only mode bindings
         if let Some(action) = config.matches_key_sequence_generalized(&sequence) {
             let result = execute_action(
                 action,
@@ -50,14 +64,12 @@ pub async fn handle_read_only_event(
 
         // Check if this might be a prefix of a longer sequence
         if config.is_key_sequence_prefix(&sequence) {
-            // If it's a prefix, wait for more keys
             return Ok((false, command_message.clone()));
         }
 
         // Since it's not part of a multi-key sequence, check for a direct action
         if sequence.len() == 1 && !config.is_key_sequence_prefix(&sequence) {
-            // Try to handle it as a single key
-            if let Some(action) = config.get_action_for_key(key.code, key.modifiers) {
+            if let Some(action) = config.get_read_only_action_for_key(key.code, key.modifiers) {
                 let result = execute_action(
                     action,
                     form_state,
@@ -76,7 +88,7 @@ pub async fn handle_read_only_event(
         // If modifiers are pressed, check for direct key bindings
         key_sequence_tracker.reset();
 
-        if let Some(action) = config.get_action_for_key(key.code, key.modifiers) {
+        if let Some(action) = config.get_read_only_action_for_key(key.code, key.modifiers) {
             let result = execute_action(
                 action,
                 form_state,
@@ -94,7 +106,7 @@ pub async fn handle_read_only_event(
     // Show a helpful message when no binding was found
     if !*edit_mode_cooldown {
         let default_key = "i".to_string();
-        let edit_key = config.keybindings.get("enter_edit_mode_before")
+        let edit_key = config.keybindings.read_only.get("enter_edit_mode_before")
             .and_then(|keys| keys.first())
             .unwrap_or(&default_key);
         *command_message = format!("Read-only mode - press {} to edit", edit_key);

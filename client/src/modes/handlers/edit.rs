@@ -14,52 +14,16 @@ pub async fn handle_edit_event_internal(
     ideal_cursor_column: &mut usize,
     command_message: &mut String,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    // Try to match against configured action mappings first
-    let mut key_sequence_tracker = KeySequenceTracker::new(800);
-    let mut handled_by_config = false;
-
-    if key.modifiers.is_empty() {
-        key_sequence_tracker.add_key(key.code);
-        let sequence = key_sequence_tracker.get_sequence();
-
-        // Try to match the current sequence against all bindings
-        if let Some(action) = config.matches_key_sequence_generalized(&sequence) {
-            return execute_edit_action(
-                action,
-                form_state,
-                ideal_cursor_column,
-            ).await;
-        }
-
-        // Check if this might be a prefix of a longer sequence
-        if config.is_key_sequence_prefix(&sequence) {
-            // If it's a prefix, wait for more keys
-            return Ok(command_message.clone());
-        }
-
-        // Since it's not part of a multi-key sequence, check for a direct action
-        if sequence.len() == 1 && !config.is_key_sequence_prefix(&sequence) {
-            // Try to handle it as a single key
-            if let Some(action) = config.get_action_for_key(key.code, key.modifiers) {
-                return execute_edit_action(
-                    action,
-                    form_state,
-                    ideal_cursor_column,
-                ).await;
-            }
-        }
-    } else {
-        // If modifiers are pressed, check for direct key bindings
-        if let Some(action) = config.get_action_for_key(key.code, key.modifiers) {
-            return execute_edit_action(
-                action,
-                form_state,
-                ideal_cursor_column,
-            ).await;
-        }
+    // Try to match against configured Edit mode action mappings first
+    if let Some(action) = config.get_edit_action_for_key(key.code, key.modifiers) {
+        return execute_edit_action(
+            action,
+            form_state,
+            ideal_cursor_column,
+        ).await;
     }
 
-    // If we get here, no key mapping was found, so we handle fallback behavior
+    // If no Edit mode action is found, handle fallback behavior
     handle_edit_specific_input(
         key,
         form_state,
@@ -67,39 +31,6 @@ pub async fn handle_edit_event_internal(
     );
 
     Ok(command_message.clone())
-}
-
-// Original handle_edit_event for backward compatibility - not actually used anymore
-// but kept for API compatibility
-pub async fn handle_edit_event(
-    key: KeyEvent,
-    config: &Config,
-    form_state: &mut FormState,
-    _is_edit_mode: &mut bool,
-    edit_mode_cooldown: &mut bool,
-    ideal_cursor_column: &mut usize,
-    command_message: &mut String,
-    _command_mode: &mut bool,
-    _command_input: &mut String,
-    _app_terminal: &mut AppTerminal,
-    _is_saved: &mut bool,
-    _current_position: &mut u64,
-    _total_count: u64,
-) -> Result<(bool, String), Box<dyn std::error::Error>> {
-    // This function should ideally not be called anymore - everything should go through event.rs
-    // Log a warning that this code path is deprecated
-    eprintln!("Warning: Deprecated code path in handle_edit_event - use event.rs instead");
-
-    let result = handle_edit_event_internal(
-        key,
-        config,
-        form_state,
-        ideal_cursor_column,
-        command_message,
-    ).await?;
-
-    *edit_mode_cooldown = false;
-    Ok((false, result))
 }
 
 // Handle edit-specific key input as a fallback (character input, backspace, delete)
