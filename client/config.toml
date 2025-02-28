@@ -6,14 +6,14 @@ quit = [":q", "ctrl+q"]
 force_quit = [":q!", "ctrl+shift+q"]
 save_and_quit = [":wq", "ctrl+shift+s"]
 
-enter_command_mode = [":", "shift+;"]
-exit_command_mode = ["ctrl+g", "5"]
+enter_command_mode = [":", "ctrl+;"]
+exit_command_mode = ["ctrl+g", "esc"]
 
 # MODE SPECIFIC
 # READ ONLY MODE
 enter_edit_mode_before = ["i"]
 enter_edit_mode_after = ["a"]
-previous_entry = ["q"]
+previous_entry = ["left","q"]
 next_entry = ["right","1"]
 
 move_left = ["h"]
@@ -30,7 +30,11 @@ move_first_line = ["gg"]
 move_last_line = ["x"]
 
 # EDIT MODE
-exit_edit_mode = ["esc", "ctrl+e"]
+exit_edit_mode = ["esc","ctrl+e"]
+delete_char_forward = ["delete"]
+delete_char_backward = ["backspace"]
+next_field = ["tab", "enter"]
+prev_field = ["shift+tab", "backtab"]
 
 [colors]
 theme = "dark" 
