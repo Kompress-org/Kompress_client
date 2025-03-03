@@ -1,6 +1,6 @@
 // src/modes/handlers/event.rs
 
-use crossterm::event::{Event, KeyEvent};
+use crossterm::event::Event;
 use crossterm::cursor::SetCursorStyle;
 use crate::tui::terminal::AppTerminal;
 use crate::config::config::Config;
