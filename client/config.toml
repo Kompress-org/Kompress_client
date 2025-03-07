@@ -54,5 +54,5 @@ save_and_quit = ["wq"]
 revert = ["r"]
 
 [colors]
-theme = "dark" 
+theme = "light" 
 # Options: "light", "dark", "high_contrast"
