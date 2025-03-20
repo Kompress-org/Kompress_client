@@ -6,14 +6,21 @@ use ratatui::{
     Frame,
 };
 use crate::config::colors::Theme;
+use crate::ui::form::FormState;
+use super::canvas::render_canvas;  // Changed to canvas
 
 pub fn render_form(
     f: &mut Frame,
     area: Rect,
+    form_state: &FormState,
+    fields: &[&str],
+    current_field: &usize,
+    inputs: &[&String],
     theme: &Theme,
+    is_edit_mode: bool,
     total_count: u64,
     current_position: u64,
-) -> (Rect, Rect) {
+) {
     // Create Adresar card
     let adresar_card = Block::default()
         .borders(Borders::ALL)
@@ -23,33 +30,37 @@ pub fn render_form(
 
     f.render_widget(adresar_card, area);
 
-    // Define the inner area for the form (inside the card)
+    // Define inner area
     let inner_area = area.inner(Margin {
         horizontal: 1,
         vertical: 1,
     });
 
-    // Create a vertical layout for the entire form content
+    // Create main layout
     let main_layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1), // For count and position
-            Constraint::Min(1),    // For form fields
+            Constraint::Length(1),
+            Constraint::Min(1),
         ])
         .split(inner_area);
 
-    // Render the count and position at the very top
-    let count_position_text = format!("Total: {} | Current Position: {}", total_count, current_position);
-    let count_position_paragraph = Paragraph::new(count_position_text)
+    // Render count/position
+    let count_position_text = format!("Total: {} | Position: {}", total_count, current_position);
+    let count_para = Paragraph::new(count_position_text)
         .style(Style::default().fg(theme.fg))
         .alignment(Alignment::Left);
-    f.render_widget(count_position_paragraph, main_layout[0]);
+    f.render_widget(count_para, main_layout[0]);
 
-    // Return label area and input area
-    let columns = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
-        .split(main_layout[1]);
-
-    (columns[0], columns[1])
+    // Delegate input handling to canvas
+    render_canvas(
+        f,
+        main_layout[1],
+        form_state,
+        fields,
+        current_field,
+        inputs,
+        theme,
+        is_edit_mode,
+    );
 }
