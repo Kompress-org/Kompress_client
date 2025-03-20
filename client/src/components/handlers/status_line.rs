@@ -1,4 +1,4 @@
-// src/client/components1/handlers/status_line.rs
+// src/client/components/handlers/status_line.rs
 use ratatui::{
     widgets::Paragraph,
     style::Style,
