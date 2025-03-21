@@ -34,8 +34,6 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
 
         // Fetch profile tree and table structure
     let profile_tree = grpc_client.get_profile_tree().await?;
-    let table_structure = grpc_client.get_table_structure().await?;
-
     // The rest of your UI initialization remains the same
     let mut event_handler = EventHandler::new();
     let event_reader = EventReader::new();

@@ -3,11 +3,10 @@ use ratatui::{
     widgets::{Block, List, ListItem},
     layout::{Rect, Direction, Layout, Constraint},
     style::Style,
-    text::Text,
     Frame,
 };
 use crate::config::colors::Theme;
-use common::proto::multieko2::table_definition::{ProfileTreeResponse, profile_tree_response::Profile};
+use common::proto::multieko2::table_definition::{ProfileTreeResponse};
 use ratatui::text::{Span, Line};
 
 const SIDEBAR_WIDTH: u16 = 16;
