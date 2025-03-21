@@ -66,11 +66,11 @@ impl EventHandler {
                         return Ok((false, message));
                     },
                     "force_quit" => {
-                        let (should_exit, message) = command_handler.handle_command("force_quit", terminal, grpc_client).await?;
+                        let (should_exit, message) = command_handler.handle_command("force_quit", terminal).await?;
                         return Ok((should_exit, message));
                     },
                     "save_and_quit" => {
-                        let (should_exit, message) = command_handler.handle_command("save_and_quit", terminal, grpc_client).await?;
+                        let (should_exit, message) = command_handler.handle_command("save_and_quit", terminal).await?;
                         return Ok((should_exit, message));
                     },
                     "revert" => {
