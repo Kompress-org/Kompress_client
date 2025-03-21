@@ -4,6 +4,7 @@ use ratatui::{
     style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
+    prelude::Margin,
     Frame,
 };
 use crate::config::colors::Theme;
@@ -51,7 +52,10 @@ impl IntroState {
         let button_area = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-            .split(chunks[1].inner(chunks[1]));
+            .split(chunks[1].inner(Margin {
+                horizontal: 1,
+                vertical: 1
+            }));
 
         self.render_button(
             f,
