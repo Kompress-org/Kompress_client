@@ -178,11 +178,10 @@ impl EventHandler {
                     &mut self.key_sequence_tracker,
                     current_position,
                     total_count,
-                    terminal,
+                    grpc_client,
                     &mut self.command_message,
                     &mut self.edit_mode_cooldown,
                     &mut self.ideal_cursor_column,
-                    grpc_client,  // Moved to end
                 ).await;
             }
         }
