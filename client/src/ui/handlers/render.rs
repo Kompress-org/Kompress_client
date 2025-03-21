@@ -9,7 +9,7 @@ use crate::config::colors::Theme;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::Frame;
 use super::form::FormState;
-use crate::state::state::UiState;
+use crate::state::state::AppState;
 
 pub fn render_ui(
     f: &mut Frame,
@@ -22,7 +22,7 @@ pub fn render_ui(
     command_input: &str,
     command_mode: bool,
     command_message: &str,
-    ui_state: &UiState,
+    app_state: &AppState,
 ) {
     render_background(f, f.area(), theme);
 
@@ -36,7 +36,7 @@ pub fn render_ui(
         .split(f.area());
 
     let main_content_area = root[0];
-    let (sidebar_area, form_area) = calculate_sidebar_layout(ui_state.show_sidebar, main_content_area);
+    let (sidebar_area, form_area) = calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
     let available_width = form_area.width;
 
     let form_constraint = if available_width >= 80 {
@@ -69,7 +69,7 @@ pub fn render_ui(
     );
 
     if let Some(sidebar_rect) = sidebar_area {
-        sidebar::render_sidebar(f, sidebar_rect, theme, &ui_state.profile_tree);
+        sidebar::render_sidebar(f, sidebar_rect, theme, &app_state.profile_tree);
     }
 
     render_status_line(f, root[1], current_dir, theme, is_edit_mode);
