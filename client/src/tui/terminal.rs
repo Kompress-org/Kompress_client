@@ -3,9 +3,9 @@
 pub mod core;
 pub mod grpc_client;
 pub mod commands;
-pub mod events;
+pub mod event_reader;
 
 pub use core::TerminalCore;
 pub use grpc_client::GrpcClient;
 pub use commands::CommandHandler;
-pub use events::EventHandler;
+pub use event_reader::EventReader;

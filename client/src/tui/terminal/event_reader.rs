@@ -1,10 +1,10 @@
-// src/tui/terminal/events.rs
+// src/tui/terminal/event_reader.rs
 
 use crossterm::event::{self, Event};
 
-pub struct EventHandler;
+pub struct EventReader;
 
-impl EventHandler {
+impl EventReader {
     pub fn new() -> Self {
         Self
     }

@@ -3,6 +3,7 @@
 use crate::tui::terminal::TerminalCore;
 use crate::tui::terminal::GrpcClient;
 use crate::tui::terminal::CommandHandler;
+use crate::tui::terminal::EventReader;
 use crate::config::colors::Theme;
 use crate::config::config::Config;
 use crate::ui::handlers::{form::FormState, render::render_ui};
@@ -33,6 +34,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
 
     // The rest of your UI initialization remains the same
     let mut event_handler = EventHandler::new();
+    let event_reader = EventReader::new();
     let mut app_state = AppState::new()?;
 
     // Fetch the total count of Adresar entries
@@ -60,7 +62,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
             );
         })?;
 
-        let event = event_handler.read_event()?;
+        let event = event_reader.read_event()?;
         let (should_exit, message) = event_handler.handle_event(
             event,
             &config,
