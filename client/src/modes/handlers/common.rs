@@ -3,7 +3,6 @@
 use crate::tui::terminal::{
     core::TerminalCore,
     grpc_client::GrpcClient,
-    commands::CommandHandler,
 };
 use crate::ui::handlers::form::FormState;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
@@ -11,7 +10,7 @@ use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
 /// Shared logic for saving the current form state
 pub async fn save(
     form_state: &mut FormState,
-    app_terminal: &mut AppTerminal,
+    grpc_client: &mut GrpcClient,
     is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
@@ -36,8 +35,8 @@ pub async fn save(
             skladu: form_state.values[13].clone(),
             fax: form_state.values[14].clone(),
         };
-        let response = app_terminal.post_adresar(post_request).await?;
-        let new_total = app_terminal.get_adresar_count().await?;
+        let response = grpc_client.post_adresar(post_request).await?;
+        let new_total = grpc_client.get_adresar_count().await?;
         *current_position = new_total;
         form_state.id = response.into_inner().id;
         "New entry created".to_string()
@@ -60,7 +59,7 @@ pub async fn save(
             skladu: form_state.values[13].clone(),
             fax: form_state.values[14].clone(),
         };
-        let _ = app_terminal.put_adresar(put_request).await?;
+        let _ = grpc_client.put_adresar(put_request).await?;
         "Entry updated".to_string()
     };
 
@@ -77,7 +76,7 @@ pub fn force_quit() -> (bool, String) {
 /// Shared logic for saving and quitting
 pub async fn save_and_quit(
     form_state: &mut FormState,
-    app_terminal: &mut AppTerminal,
+    grpc_client: &mut GrpcClient,
     current_position: &mut u64,
     total_count: u64,
 ) -> Result<(bool, String), Box<dyn std::error::Error>> {
@@ -101,7 +100,7 @@ pub async fn save_and_quit(
             skladu: form_state.values[13].clone(),
             fax: form_state.values[14].clone(),
         };
-        let _ = app_terminal.post_adresar(post_request).await?;
+        let _ = grpc_client.post_adresar(post_request).await?;
     } else {
         let put_request = PutAdresarRequest {
             id: form_state.id,
@@ -121,7 +120,7 @@ pub async fn save_and_quit(
             skladu: form_state.values[13].clone(),
             fax: form_state.values[14].clone(),
         };
-        let _ = app_terminal.put_adresar(put_request).await?;
+        let _ = grpc_client.put_adresar(put_request).await?;
     }
 
     Ok((true, "Saved and exiting application".to_string()))
@@ -130,7 +129,7 @@ pub async fn save_and_quit(
 /// Discard changes since last save
 pub async fn revert(
     form_state: &mut FormState,
-    app_terminal: &mut AppTerminal,
+    grpc_client: &mut GrpcClient,
     current_position: &mut u64,
     total_count: u64,
 ) -> Result<String, Box<dyn std::error::Error>> {
@@ -143,7 +142,7 @@ pub async fn revert(
         return Ok("New entry cleared".to_string());
     }
 
-    let data = app_terminal.get_adresar_by_position(*current_position).await?;
+    let data = grpc_client.get_adresar_by_position(*current_position).await?;
 
     // Update form fields with saved values
     form_state.values = vec![

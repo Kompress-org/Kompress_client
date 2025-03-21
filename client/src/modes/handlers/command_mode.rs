@@ -1,11 +1,7 @@
 // src/modes/handlers/command_mode.rs
 
 use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
-use crate::tui::terminal::{
-    core::TerminalCore,
-    grpc_client::GrpcClient,
-    commands::CommandHandler,
-};
+use crate::tui::terminal::grpc_client::GrpcClient;
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
 use super::common;
@@ -38,7 +34,7 @@ pub async fn handle_command_event(
             form_state,
             command_input,
             command_message,
-            app_terminal,
+            grpc_client,
             is_saved,
             current_position,
             total_count,
@@ -85,14 +81,11 @@ async fn process_command(
     let action = config.get_action_for_command(&command)
         .unwrap_or("unknown");
 
-    // TODO remove in the future this comment. For debugging to instantly output action
-    // eprintln!("Command: '{}', Action: '{}'", command, action);
-
     match action {
         "save" => {
             let message = common::save(
                 form_state,
-                app_terminal,
+                grpc_client,
                 is_saved,
                 current_position,
                 total_count,
@@ -108,7 +101,7 @@ async fn process_command(
         "save_and_quit" => {
             let (should_exit, message) = common::save_and_quit(
                 form_state,
-                app_terminal,
+                grpc_client,
                 current_position,
                 total_count,
             ).await?;
@@ -118,7 +111,7 @@ async fn process_command(
         "revert" => {
             let message = common::revert(
                 form_state,
-                app_terminal,
+                grpc_client,
                 current_position,
                 total_count,
             ).await?;

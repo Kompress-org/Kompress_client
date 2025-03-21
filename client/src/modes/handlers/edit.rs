@@ -4,13 +4,11 @@ use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
 use crate::tui::terminal::{
     core::TerminalCore,
     grpc_client::GrpcClient,
-    commands::CommandHandler,
 };
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
 use super::common;
 
-// This function is called from event.rs and doesn't need to handle mode transitions anymore
 pub async fn handle_edit_event_internal(
     key: KeyEvent,
     config: &Config,
@@ -21,20 +19,20 @@ pub async fn handle_edit_event_internal(
     is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
+    grpc_client: &mut GrpcClient,  // Changed from AppTerminal
 ) -> Result<String, Box<dyn std::error::Error>> {
     if let Some(action) = config.get_edit_action_for_key(key.code, key.modifiers) {
         return execute_edit_action(
             action,
             form_state,
             ideal_cursor_column,
-            app_terminal,  // Pass them here
+            grpc_client,  // Changed from AppTerminal
             is_saved,
             current_position,
             total_count,
         ).await;
     }
 
-    // If no Edit mode action is found, handle fallback behavior
     handle_edit_specific_input(
         key,
         form_state,
@@ -44,16 +42,13 @@ pub async fn handle_edit_event_internal(
     Ok(command_message.clone())
 }
 
-// Handle edit-specific key input as a fallback (character input, backspace, delete)
 fn handle_edit_specific_input(
     key: KeyEvent,
     form_state: &mut FormState,
     ideal_cursor_column: &mut usize,
 ) {
-    // This is now explicitly a fallback function for default edit behavior
     match key.code {
         KeyCode::Char(c) => {
-            // Character input
             let cursor_pos = form_state.current_cursor_pos;
             let field_value = form_state.get_current_input_mut();
             let mut chars: Vec<char> = field_value.chars().collect();
@@ -66,7 +61,6 @@ fn handle_edit_specific_input(
             }
         }
         KeyCode::Backspace => {
-            // Delete character backward
             if form_state.current_cursor_pos > 0 {
                 let cursor_pos = form_state.current_cursor_pos;
                 let field_value = form_state.get_current_input_mut();
@@ -81,7 +75,6 @@ fn handle_edit_specific_input(
             }
         }
         KeyCode::Delete => {
-            // Delete character forward
             let cursor_pos = form_state.current_cursor_pos;
             let field_value = form_state.get_current_input_mut();
             let chars: Vec<char> = field_value.chars().collect();
@@ -93,7 +86,6 @@ fn handle_edit_specific_input(
             }
         }
         KeyCode::Tab => {
-            // Tab key special handling
             if key.modifiers.contains(KeyModifiers::SHIFT) {
                 if form_state.current_field == 0 {
                     form_state.current_field = form_state.fields.len() - 1;
@@ -108,13 +100,12 @@ fn handle_edit_specific_input(
             form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
         }
         KeyCode::Enter => {
-            // Enter key moves to next field
             form_state.current_field = (form_state.current_field + 1) % form_state.fields.len();
             let current_input = form_state.get_current_input();
             let max_cursor_pos = current_input.len();
             form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
         }
-        _ => {} // Ignore other keys
+        _ => {}
     }
 }
 
@@ -122,7 +113,7 @@ async fn execute_edit_action(
     action: &str,
     form_state: &mut FormState,
     ideal_cursor_column: &mut usize,
-    app_terminal: &mut AppTerminal,
+    grpc_client: &mut GrpcClient,  // Changed from AppTerminal
     is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
@@ -131,13 +122,12 @@ async fn execute_edit_action(
         "save" => {
             common::save(
                 form_state,
-                app_terminal,
+                grpc_client,  // Changed from AppTerminal
                 is_saved,
                 current_position,
                 total_count,
             ).await
         },
-        // Navigation actions
         "move_left" => {
             form_state.current_cursor_pos = form_state.current_cursor_pos.saturating_sub(1);
             *ideal_cursor_column = form_state.current_cursor_pos;
