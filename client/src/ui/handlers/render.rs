@@ -69,7 +69,7 @@ pub fn render_ui(
     );
 
     if let Some(sidebar_rect) = sidebar_area {
-        sidebar::render_sidebar(f, sidebar_rect, theme);
+        sidebar::render_sidebar(f, sidebar_rect, theme, &ui_state.profile_tree);
     }
 
     render_status_line(f, root[1], current_dir, theme, is_edit_mode);

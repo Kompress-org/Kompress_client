@@ -1,11 +1,11 @@
 // src/client/ui/handlers/state.rs
 
 use std::env;
+use common::proto::multieko2::table_definition::ProfileTreeResponse;
 
-#[derive(Default)]
 pub struct UiState {
     pub show_sidebar: bool,
-    // Add other UI-related states here
+    pub profile_tree: ProfileTreeResponse,
 }
 
 pub struct AppState {
@@ -40,5 +40,14 @@ impl AppState {
 
     pub fn update_current_position(&mut self, current_position: u64) {
         self.current_position = current_position;
+    }
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self {
+            show_sidebar: true,
+            profile_tree: ProfileTreeResponse::default(),
+        }
     }
 }
