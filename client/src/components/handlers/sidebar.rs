@@ -1,6 +1,6 @@
 // src/components/handlers/sidebar.rs
 use ratatui::{
-    widgets::{Block, Borders, List, ListItem},
+    widgets::{Block, List, ListItem},
     layout::Rect,
     style::Style,
     text::Text,
@@ -10,8 +10,6 @@ use crate::config::colors::Theme;
 
 pub fn render_sidebar(f: &mut Frame, area: Rect, theme: &Theme) {
     let sidebar_block = Block::default()
-        .borders(Borders::RIGHT)
-        .border_style(Style::default().fg(theme.border))
         .style(Style::default().bg(theme.bg));
 
     let items = vec![
