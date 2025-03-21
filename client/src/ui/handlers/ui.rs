@@ -59,8 +59,12 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                 &event_handler.command_input,
                 event_handler.command_mode,
                 &event_handler.command_message,
+                &app_state.ui,
             );
         })?;
+
+        let total_count = app_state.total_count;
+        let mut current_position = app_state.current_position;
 
         let event = event_reader.read_event()?;
         let (should_exit, message) = event_handler.handle_event(
@@ -70,10 +74,12 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
             &mut grpc_client,
             &mut command_handler,
             &mut form_state,
-            &mut app_state.is_saved,
-            app_state.total_count,
-            &mut app_state.current_position,
+            &mut app_state,
+            total_count,
+            &mut current_position,
         ).await?;
+
+        app_state.current_position = current_position;
 
         // Handle position changes and update form state
         if !event_handler.is_edit_mode {

@@ -11,6 +11,7 @@ force_quit = ["ctrl+shift+q"]
 save_and_quit = ["ctrl+shift+s"]
 move_up = ["Up"]
 move_down = ["Down"]
+toggle_sidebar = ["ctrl+t"]
 
 # MODE SPECIFIC
 # READ ONLY MODE
