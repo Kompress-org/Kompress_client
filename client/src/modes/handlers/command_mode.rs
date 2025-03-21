@@ -1,7 +1,11 @@
 // src/modes/handlers/command_mode.rs
 
 use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
-use crate::tui::terminal::AppTerminal;
+use crate::tui::terminal::{
+    core::TerminalCore,
+    grpc_client::GrpcClient,
+    commands::CommandHandler,
+};
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
 use super::common;
@@ -12,7 +16,7 @@ pub async fn handle_command_event(
     form_state: &mut FormState,
     command_input: &mut String,
     command_message: &mut String,
-    app_terminal: &mut AppTerminal,
+    grpc_client: &mut GrpcClient,
     is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
@@ -65,7 +69,7 @@ async fn process_command(
     form_state: &mut FormState,
     command_input: &mut String,
     command_message: &mut String,
-    app_terminal: &mut AppTerminal,
+    grpc_client: &mut GrpcClient,
     is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,

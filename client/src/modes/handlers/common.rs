@@ -1,6 +1,10 @@
 // src/modes/handlers/common.rs
 
-use crate::tui::terminal::AppTerminal;
+use crate::tui::terminal::{
+    core::TerminalCore,
+    grpc_client::GrpcClient,
+    commands::CommandHandler,
+};
 use crate::ui::handlers::form::FormState;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
 

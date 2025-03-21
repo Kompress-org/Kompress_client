@@ -4,7 +4,11 @@ use crossterm::event::{KeyEvent};
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
 use crate::config::key_sequences::KeySequenceTracker;
-use crate::tui::terminal::AppTerminal;
+use crate::tui::terminal::{
+    core::TerminalCore,
+    grpc_client::GrpcClient,
+    commands::CommandHandler,
+};
 
 #[derive(PartialEq)]
 enum CharType {

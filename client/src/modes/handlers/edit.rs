@@ -1,7 +1,11 @@
 // src/modes/handlers/edit.rs
 
 use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
-use crate::tui::terminal::AppTerminal;
+use crate::tui::terminal::{
+    core::TerminalCore,
+    grpc_client::GrpcClient,
+    commands::CommandHandler,
+};
 use crate::config::config::Config;
 use crate::ui::handlers::form::FormState;
 use super::common;
@@ -13,7 +17,7 @@ pub async fn handle_edit_event_internal(
     form_state: &mut FormState,
     ideal_cursor_column: &mut usize,
     command_message: &mut String,
-    app_terminal: &mut AppTerminal,  // Add these parameters
+    terminal: &mut TerminalCore,
     is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
