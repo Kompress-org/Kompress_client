@@ -37,14 +37,17 @@ impl TerminalCore {
     }
 
     pub fn cleanup(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        let mut stdout = stdout();
-        execute!(stdout, Show)?;
-        execute!(stdout, SetCursorStyle::DefaultUserShape)?;
-        execute!(stdout, LeaveAlternateScreen)?;
-        disable_raw_mode()?;
-        stdout.flush()?;
+        let backend = self.terminal.backend_mut();
         execute!(
-            stdout,
+            backend,
+            Show,
+            SetCursorStyle::DefaultUserShape,
+            LeaveAlternateScreen
+        )?;
+        disable_raw_mode()?;
+        backend.flush()?;
+        execute!(
+            backend,
             crossterm::terminal::Clear(crossterm::terminal::ClearType::All),
             MoveTo(0, 0)
         )?;
@@ -61,5 +64,11 @@ impl TerminalCore {
             EnableBlinking,
         )?;
         Ok(())
+    }
+}
+
+impl Drop for TerminalCore {
+    fn drop(&mut self) {
+        let _ = self.cleanup();
     }
 }
