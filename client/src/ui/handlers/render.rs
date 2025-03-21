@@ -1,6 +1,6 @@
 // src/ui/handlers/render.rs
 
-use crate::components::{render_command_line, render_preview_card, render_status_line};
+use crate::components::{render_command_line, render_status_line};
 use crate::config::colors::Theme;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::Frame;
@@ -64,15 +64,6 @@ pub fn render_ui(
         is_edit_mode,
         total_count,
         current_position,
-    );
-
-    // Render preview card in the right content area
-    let preview_values: Vec<&String> = form_state.values.iter().collect();
-    render_preview_card(
-        f,
-        content_chunks[1],
-        &preview_values,
-        theme,
     );
 
     // Render sidebar if enabled
