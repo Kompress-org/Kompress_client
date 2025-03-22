@@ -8,7 +8,7 @@ use ratatui::{
     Frame,
 };
 use common::proto::multieko2::table_definition::ProfileTreeResponse;
-use crate::config::colors::Theme;
+use crate::config::colors::themes::Theme;
 
 pub struct AdminPanelState {
     pub list_state: ListState,
