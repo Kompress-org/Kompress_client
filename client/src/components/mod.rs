@@ -1,8 +1,10 @@
 // src/components/mod.rs
 pub mod handlers;
 pub mod intro;
-pub mod admin_panel;
+pub mod admin;
+pub mod common;
 
 pub use handlers::*;
 pub use intro::*;
-pub use admin_panel::*;
+pub use admin::*;
+pub use common::*;

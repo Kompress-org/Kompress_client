@@ -1,4 +1,4 @@
-// src/components/handlers/admin_panel.rs
+// src/components/admin/admin_panel.rs
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
