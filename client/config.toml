@@ -1,6 +1,13 @@
 # config.toml
 [keybindings]
 
+# [keybindings.global]
+
+[keybindings.intro]
+next_option = ["j", "Right"]
+previous_option = ["k", "Left"]
+select = ["Enter"]
+
 [keybindings.common]
 save = ["ctrl+s"]
 quit = ["ctrl+q"]
