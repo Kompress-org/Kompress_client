@@ -1,0 +1,1 @@
+// src/config/binds.rs

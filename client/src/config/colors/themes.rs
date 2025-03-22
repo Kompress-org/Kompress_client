@@ -1,4 +1,4 @@
-// src/client/colors.rs
+// src/client/themes/colors.rs
 use ratatui::style::Color;
 
 #[derive(Debug, Clone)]
