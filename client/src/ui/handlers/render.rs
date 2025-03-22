@@ -27,7 +27,7 @@ pub fn render_ui(
     command_message: &str,
     app_state: &AppState,
     intro_state: &intro::IntroState,
-    admin_panel_state: &AdminPanelState,
+    admin_panel_state: &mut AdminPanelState,
 ) {
     render_background(f, f.area(), theme);
 
