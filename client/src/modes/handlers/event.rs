@@ -6,7 +6,7 @@ use crate::tui::terminal::{
     grpc_client::GrpcClient,
     commands::CommandHandler,
 };
-use crate::config::config::Config;
+use crate::config::binds::config::Config;
 use crate::ui::handlers::form::FormState;
 use crate::ui::handlers::rat_state::UiStateHandler;
 use crate::modes::handlers::{edit, command_mode, read_only};
