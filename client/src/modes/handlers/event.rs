@@ -58,7 +58,8 @@ impl EventHandler {
                         if intro_state.selected_option == 0 {
                             app_state.ui.show_intro = false;
                         } else {
-                            self.command_message = "Admin panel coming soon".to_string();
+                            app_state.ui.show_intro = false;
+                            app_state.ui.show_admin = true;
                         }
                         return Ok((false, String::new()));
                     }
