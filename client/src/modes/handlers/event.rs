@@ -9,9 +9,11 @@ use crate::tui::terminal::{
 use crate::config::binds::config::Config;
 use crate::ui::handlers::form::FormState;
 use crate::ui::handlers::rat_state::UiStateHandler;
-use crate::modes::handlers::{edit, command_mode, read_only};
+use crate::modes::{
+    handlers::{command_mode},
+    canvas::{edit, read_only, common},
+};
 use crate::config::binds::key_sequences::KeySequenceTracker;
-use super::common;
 
 pub struct EventHandler {
     pub command_mode: bool,
