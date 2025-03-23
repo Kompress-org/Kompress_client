@@ -10,7 +10,7 @@ use crate::config::binds::config::Config;
 use crate::ui::handlers::form::FormState;
 use crate::ui::handlers::rat_state::UiStateHandler;
 use crate::modes::{
-    handlers::{command_mode},
+    common::{command_mode},
     canvas::{edit, read_only, common},
 };
 use crate::modes::navigation;
