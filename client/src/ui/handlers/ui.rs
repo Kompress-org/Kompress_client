@@ -94,6 +94,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
             total_count,
             &mut current_position,
             &mut intro_state,
+            &mut admin_panel_state,
         ).await?;
 
         app_state.current_position = current_position;
