@@ -170,8 +170,7 @@ impl EventHandler {
                 let context_action = config.get_action_for_current_context(
                     self.is_edit_mode,
                     self.command_mode,
-                    app_state.ui.show_intro,
-                    app_state.ui.show_admin,
+                    app_state.ui.show_general_mode,
                     key_code,
                     modifiers
                 );

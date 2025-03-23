@@ -8,6 +8,7 @@ pub struct UiState {
     pub is_saved: bool,
     pub show_intro: bool,
     pub show_admin: bool,
+    pub show_general_mode: bool,
 }
 
 pub struct GeneralState {
@@ -40,6 +41,10 @@ impl AppState {
             profile_tree: ProfileTreeResponse::default(),
             selected_profile: None,
             ui: UiState::default(),
+            general: GeneralState {
+                selected_item: 0,
+                current_option: 0,
+            },
         })
     }
 
@@ -60,6 +65,7 @@ impl Default for UiState {
             is_saved: false,
             show_intro: true,
             show_admin: false,
+            show_general_mode: false,
         }
     }
 }

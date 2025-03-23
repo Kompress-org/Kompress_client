@@ -45,21 +45,20 @@ pub fn render_ui(
     } else if app_state.ui.show_admin {
         // Create temporary AdminPanelState for rendering
         let mut admin_state = AdminPanelState::new(
-            if app_state.admin_profiles.is_empty() {
+            if app_state.profile_tree.profiles.is_empty() {
                 // Fallback if admin_profiles is empty
                 app_state.profile_tree.profiles
                     .iter()
                     .map(|p| p.name.clone())
                     .collect()
             } else {
-                app_state.admin_profiles.clone()
+                app_state.profile_tree.profiles.iter().map(|p| p.name.clone()).collect()
             }
         );
 
         // Set the selected item
         if !admin_state.profiles.is_empty() {
-            let safe_index = app_state.admin_selected_item.min(admin_state.profiles.len() - 1);
-            admin_state.list_state.select(Some(safe_index));
+            app_state.general.selected_item.min(admin_state.profiles.len().saturating_sub(1));
         }
 
         admin_state.render(

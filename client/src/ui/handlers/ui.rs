@@ -30,11 +30,8 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
     // Now create admin panel with profiles from app_state
     if intro_state.selected_option == 1 {
         app_state.ui.show_admin = true;
-        app_state.admin_profiles = app_state.profile_tree.profiles
-            .iter()
-            .map(|p| p.name.clone())
-            .collect();
-        app_state.admin_selected_item = 0;
+        app_state.general.selected_item = 0;
+        app_state.general.current_option = 0;
     }
 
     // Fetch table structure at startup (one-time)
@@ -95,7 +92,6 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
             &mut app_state,
             total_count,
             &mut current_position,
-            &mut intro_state,
         ).await?;
 
         app_state.current_position = current_position;
