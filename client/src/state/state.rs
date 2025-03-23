@@ -8,6 +8,7 @@ pub struct UiState {
     pub is_saved: bool,
     pub show_intro: bool,
     pub show_admin: bool,
+    pub show_form: bool,
 }
 
 pub struct GeneralState {
@@ -64,6 +65,7 @@ impl Default for UiState {
             is_saved: false,
             show_intro: true,
             show_admin: false,
+            show_form: false,
         }
     }
 }
