@@ -4,7 +4,7 @@ use crossterm::event::{KeyEvent};
 use crate::config::binds::config::Config;
 use crate::tui::terminal::grpc_client::GrpcClient;
 use crate::tui::terminal::core::TerminalCore;
-use crate::tui::terminal::commands::CommandHandler;
+use crate::tui::controls::commands::CommandHandler;
 use crate::ui::handlers::form::FormState;
 use crate::state::state::AppState;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
