@@ -35,7 +35,7 @@ next_entry = ["right","1"]
 
 move_left = ["h"]
 move_right = ["l"]
-move_up = ["k"]
+move_up = ["k", "Up"]
 move_down = ["j"]
 move_word_next = ["w"]
 move_word_end = ["e"]

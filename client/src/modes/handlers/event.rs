@@ -327,6 +327,38 @@ impl EventHandler {
                 ).await?;
                 Ok((false, message))
             },
+            "move_up" => {
+                if form_state.current_field == 0 {
+                    form_state.current_field = form_state.fields.len() - 1;
+                } else {
+                    form_state.current_field = form_state.current_field.saturating_sub(1);
+                }
+                let current_input = form_state.get_current_input();
+                let max_cursor_pos = if !current_input.is_empty() {
+                    current_input.len() - 1
+                } else {
+                    0
+                };
+                form_state.current_cursor_pos = self.ideal_cursor_column.min(max_cursor_pos);
+                Ok((false, String::new()))
+            },
+            "move_down" => {
+                form_state.current_field = (form_state.current_field + 1) % form_state.fields.len();
+                let current_input = form_state.get_current_input();
+                let max_cursor_pos = if !current_input.is_empty() {
+                    current_input.len() - 1
+                } else {
+                    0
+                };
+                form_state.current_cursor_pos = self.ideal_cursor_column.min(max_cursor_pos);
+                Ok((false, String::new()))
+            },
+            "toggle_sidebar" => {
+                navigation::toggle_sidebar(app_state);
+                Ok((false, format!("Sidebar {}",
+                    if app_state.ui.show_sidebar { "shown" } else { "hidden" }
+                )))
+            },
             _ => Ok((false, format!("Unknown common action: {}", action))),
         }
     }
