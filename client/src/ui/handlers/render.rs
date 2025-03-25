@@ -12,7 +12,7 @@ use crate::components::{
 use crate::config::colors::themes::Theme;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::Frame;
-use super::form::FormState;
+use crate::state::pages::form::FormState;
 use crate::state::state::AppState;
 
 pub fn render_ui(
