@@ -4,6 +4,7 @@ use crossterm::event::KeyEvent;
 use crate::config::binds::config::Config;
 use crate::state::state::AppState;
 use crate::state::pages::form::FormState;
+use crate::tui::functions::{intro, admin};
 
 pub async fn handle_navigation_event(
     key: KeyEvent,
@@ -123,33 +124,9 @@ pub fn previous_option(app_state: &mut AppState) {
 
 pub fn select(app_state: &mut AppState) {
     if app_state.ui.show_intro {
-        // Handle selection in intro screen
-        match app_state.ui.intro_state.selected_option {
-            0 => { // Continue - show form
-                app_state.ui.show_form = true;
-                app_state.ui.show_admin = false;
-                app_state.ui.show_login = false;
-            }
-            1 => { // Admin
-                app_state.ui.show_form = false;
-                app_state.ui.show_admin = true;
-                app_state.ui.show_login = false;
-            }
-            2 => { // Login
-                app_state.ui.show_form = false;
-                app_state.ui.show_admin = false;
-                app_state.ui.show_login = true;
-            }
-            _ => {} // Other options (shouldn't happen)
-        }
-        app_state.ui.show_intro = false;
+        intro::handle_intro_selection(app_state);
     } else if app_state.ui.show_admin {
-        // Handle selection in admin panel
-        let profiles = &app_state.profile_tree.profiles;
-        if !profiles.is_empty() && app_state.general.selected_item < profiles.len() {
-            // Set the selected profile
-            app_state.selected_profile = Some(profiles[app_state.general.selected_item].name.clone());
-        }
+        admin::handle_admin_selection(app_state);
     }
 }
 
