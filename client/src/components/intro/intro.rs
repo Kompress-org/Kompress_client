@@ -122,7 +122,10 @@ impl IntroState {
     pub fn handle_selection(&self, app_state: &mut crate::state::state::AppState) {
         match self.selected_option {
             0 => { /* Continue logic */ }
-            1 => { /* Admin logic */ }
+            1 => {
+                app_state.ui.show_intro = false;
+                app_state.ui.show_admin = true;
+            }
             2 => {
                 app_state.ui.show_intro = false;
                 app_state.ui.show_login = true;
@@ -130,4 +133,5 @@ impl IntroState {
             _ => {}
         }
     }
+
 }
