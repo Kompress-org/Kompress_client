@@ -1,10 +1,8 @@
 // src/modes/canvas/common.rs
 
-use crossterm::event::{KeyEvent};
 use crate::config::binds::config::Config;
 use crate::tui::terminal::grpc_client::GrpcClient;
 use crate::tui::terminal::core::TerminalCore;
-use crate::tui::controls::commands::CommandHandler;
 use crate::state::pages::form::FormState;
 use crate::state::state::AppState;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
@@ -14,7 +12,6 @@ pub async fn handle_core_action(
     action: &str,
     form_state: &mut FormState,
     grpc_client: &mut GrpcClient,
-    command_handler: &mut CommandHandler,
     terminal: &mut TerminalCore,
     app_state: &mut AppState,
     current_position: &mut u64,

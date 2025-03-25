@@ -6,7 +6,6 @@ use crate::components::{
     render_status_line,
     handlers::sidebar::{self, calculate_sidebar_layout},
     form::form::render_form,
-    intro::{intro},
     admin::{admin_panel::AdminPanelState},
     auth::login::render_login,
 };

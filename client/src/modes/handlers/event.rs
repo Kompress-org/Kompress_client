@@ -1,5 +1,5 @@
 // src/modes/handlers/event.rs
-use crossterm::event::{Event, KeyEvent};
+use crossterm::event::Event;
 use crossterm::cursor::SetCursorStyle;
 use crate::tui::terminal::{
     core::TerminalCore,
@@ -129,7 +129,6 @@ impl EventHandler {
                                     action,
                                     form_state,
                                     grpc_client,
-                                    command_handler,
                                     terminal,
                                     app_state,
                                     current_position,
@@ -188,7 +187,6 @@ impl EventHandler {
                                     action,
                                     form_state,
                                     grpc_client,
-                                    command_handler,
                                     terminal,
                                     app_state,
                                     current_position,
