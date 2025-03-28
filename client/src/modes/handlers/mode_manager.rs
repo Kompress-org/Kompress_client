@@ -15,14 +15,16 @@ pub struct ModeManager;
 impl ModeManager {
     // Determine current mode based on app state
     pub fn derive_mode(app_state: &AppState, event_handler: &EventHandler) -> AppMode {
-        // Command mode takes precedence if active
         if event_handler.command_mode {
             return AppMode::Command;
         }
 
-        // Check UI state flags
-        if app_state.ui.show_intro || app_state.ui.show_admin {
-            AppMode::General
+        if app_state.ui.show_login {  // NEW: Check auth visibility
+            if event_handler.is_edit_mode {
+                AppMode::Edit
+            } else {
+                AppMode::ReadOnly
+            }
         } else if app_state.ui.show_form {
             if event_handler.is_edit_mode {
                 AppMode::Edit
@@ -30,11 +32,10 @@ impl ModeManager {
                 AppMode::ReadOnly
             }
         } else {
-            // Fallback
             AppMode::General
         }
     }
-    
+
     // Mode transition rules
     pub fn can_enter_command_mode(current_mode: AppMode) -> bool {
         !matches!(current_mode, AppMode::Edit)  // Can't enter from Edit mode
