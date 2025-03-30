@@ -143,6 +143,7 @@ impl EventHandler {
                     return read_only::handle_read_only_event(
                         key,
                         config,
+                        form_state,
                         &mut self.key_sequence_tracker,
                         current_position,
                         total_count,
@@ -150,7 +151,6 @@ impl EventHandler {
                         &mut self.command_message,
                         &mut self.edit_mode_cooldown,
                         &mut self.ideal_cursor_column,
-                        form_state,
                     ).await;
                 },
 
