@@ -75,46 +75,38 @@ pub async fn handle_action(
                 Ok("Already at last entry".into())
             }
         }
+        "move_up" => {
+            // Change field first
+            if form_state.current_field == 0 {
+                form_state.current_field = form_state.fields.len() - 1;
+            } else {
+                form_state.current_field = form_state.current_field.saturating_sub(1);
+            }
+
+            // Get current input AFTER changing field
+            let current_input = form_state.get_current_input();
+            let max_cursor_pos = if !current_input.is_empty() {
+                current_input.len() - 1
+            } else {
+                0
+            };
+            form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
+            Ok("".to_string())
+        }
+        "move_down" => {
+            // Change field first
+            form_state.current_field = (form_state.current_field + 1) % form_state.fields.len();
+
+            // Get current input AFTER changing field
+            let current_input = form_state.get_current_input();
+            let max_cursor_pos = if !current_input.is_empty() {
+                current_input.len() - 1
+            } else {
+                0
+            };
+            form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
+            Ok("".to_string())
+        }
         _ => Err("Unknown form action".into())
     }
-}
-
-pub async fn handle_move_up(
-    form_state: &mut FormState,
-    ideal_cursor_column: &mut usize,
-) -> Result<String, Box<dyn std::error::Error>> {
-    // Change field first
-    if form_state.current_field == 0 {
-        form_state.current_field = form_state.fields.len() - 1;
-    } else {
-        form_state.current_field = form_state.current_field.saturating_sub(1);
-    }
-
-    // Get current input AFTER changing field
-    let current_input = form_state.get_current_input();
-    let max_cursor_pos = if !current_input.is_empty() {
-        current_input.len() - 1
-    } else {
-        0
-    };
-    form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
-    Ok("".to_string())
-}
-
-pub async fn handle_move_down(
-    form_state: &mut FormState,
-    ideal_cursor_column: &mut usize,
-) -> Result<String, Box<dyn std::error::Error>> {
-    // Change field first
-    form_state.current_field = (form_state.current_field + 1) % form_state.fields.len();
-
-    // Get current input AFTER changing field
-    let current_input = form_state.get_current_input();
-    let max_cursor_pos = if !current_input.is_empty() {
-        current_input.len() - 1
-    } else {
-        0
-    };
-    form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
-    Ok("".to_string())
 }
