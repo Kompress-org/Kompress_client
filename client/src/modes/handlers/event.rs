@@ -141,6 +141,7 @@ impl EventHandler {
 
                     // Let read_only mode handle its own actions (including navigation from common bindings)
                     return read_only::handle_read_only_event(
+                        &app_state,
                         key,
                         config,
                         form_state,
