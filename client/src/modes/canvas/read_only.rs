@@ -61,6 +61,27 @@ pub async fn handle_read_only_event(
                     total_count,
                     ideal_cursor_column,
                 ).await?
+            } else if action == "move_up" && app_state.ui.show_form {
+                crate::tui::functions::form::handle_move_up(
+                    form_state,
+                    ideal_cursor_column,
+                ).await?
+            } else if action == "move_down" && app_state.ui.show_form {
+                crate::tui::functions::form::handle_move_down(
+                    form_state,
+                    ideal_cursor_column,
+                ).await?
+            } else if (action == "move_up" || action == "move_down") && app_state.ui.show_login {
+                // Assuming you have a auth_state in the app_state that can be accessed
+                if action == "move_up" {
+                    crate::tui::functions::login::handle_move_up(
+                        &mut app_state.auth_state,
+                    ).await?
+                } else {
+                    crate::tui::functions::login::handle_move_down(
+                        &mut app_state.auth_state,
+                    ).await?
+                }
             } else {
                 execute_action(
                     action,
@@ -168,6 +189,11 @@ async fn execute_action(
             key_sequence_tracker.reset();
             Ok(format!("Navigation only available in form mode"))
         }
+        "move_up" | "move_down" => {
+            // This will only be called when no component is active
+            key_sequence_tracker.reset();
+            Ok(format!("Navigation only available in active component"))
+        }
         "exit_edit_mode" => {
             key_sequence_tracker.reset();
             command_message.clear();
@@ -191,38 +217,6 @@ async fn execute_action(
                 form_state.current_cursor_pos += 1;
                 *ideal_cursor_column = form_state.current_cursor_pos;
             }
-            Ok("".to_string())
-        }
-        "move_up" => {
-            // Change field first
-            if form_state.current_field == 0 {
-                form_state.current_field = form_state.fields.len() - 1;
-            } else {
-                form_state.current_field = form_state.current_field.saturating_sub(1);
-            }
-
-            // Get current input AFTER changing field
-            let current_input = form_state.get_current_input();
-            let max_cursor_pos = if !current_input.is_empty() {
-                current_input.len() - 1
-            } else {
-                0
-            };
-            form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
-            Ok("".to_string())
-        }
-        "move_down" => {
-            // Change field first
-            form_state.current_field = (form_state.current_field + 1) % form_state.fields.len();
-
-            // Get current input AFTER changing field
-            let current_input = form_state.get_current_input();
-            let max_cursor_pos = if !current_input.is_empty() {
-                current_input.len() - 1
-            } else {
-                0
-            };
-            form_state.current_cursor_pos = (*ideal_cursor_column).min(max_cursor_pos);
             Ok("".to_string())
         }
         "move_word_next" => {
