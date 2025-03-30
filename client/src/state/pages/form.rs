@@ -2,8 +2,6 @@
 use crate::config::colors::themes::Theme;
 use ratatui::layout::Rect;
 use ratatui::Frame;
-use async_trait::async_trait;
-use crate::tui::terminal::GrpcClient;
 
 pub struct FormState {
     pub id: i64,

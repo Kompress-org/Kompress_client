@@ -7,5 +7,4 @@ pub mod form;
 
 pub use admin::*;
 pub use intro::*;
-pub use login::*;
 pub use form::*;
