@@ -8,6 +8,7 @@ use crate::tui::terminal::{
 use crate::tui::controls::commands::CommandHandler;
 use crate::config::binds::config::Config;
 use crate::state::pages::form::FormState;
+use crate::state::pages::auth::AuthState;
 use crate::ui::handlers::rat_state::UiStateHandler;
 use crate::modes::{
     common::{command_mode},
@@ -25,6 +26,7 @@ pub struct EventHandler {
     pub edit_mode_cooldown: bool,
     pub ideal_cursor_column: usize,
     pub key_sequence_tracker: KeySequenceTracker,
+    pub auth_state: AuthState,
 }
 
 impl EventHandler {
@@ -37,6 +39,7 @@ impl EventHandler {
             edit_mode_cooldown: false,
             ideal_cursor_column: 0,
             key_sequence_tracker: KeySequenceTracker::new(800),
+            auth_state: AuthState::new(),
         }
     }
 
@@ -145,6 +148,7 @@ impl EventHandler {
                         key,
                         config,
                         form_state,
+                        &mut self.auth_state,
                         &mut self.key_sequence_tracker,
                         current_position,
                         total_count,
