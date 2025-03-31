@@ -6,8 +6,8 @@ use crate::state::state::AppState;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::auth::AuthClient;
 use crate::tui::functions::common::{
-    form::{save as form_save, revert},
-    login::{save as login_save, cancel}
+    form::{save as form_save, revert as form_revert},
+    login::{save as login_save, revert as login_revert}
 };
 
 pub async fn handle_core_action(
@@ -58,10 +58,10 @@ pub async fn handle_core_action(
         },
         "revert" => {
             if app_state.ui.show_login {
-                let message = cancel(auth_state, app_state).await;
+                let message = login_revert(auth_state, app_state).await;
                 Ok((false, message))
             } else {
-                let message = revert(
+                let message = form_revert(
                     form_state,
                     grpc_client,
                     current_position,
