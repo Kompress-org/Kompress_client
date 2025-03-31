@@ -43,7 +43,7 @@ pub async fn handle_core_action(
         },
         "save_and_quit" => {
             let message = if app_state.ui.show_login {
-                login_save(auth_state, grpc_client).await?
+                login_save(auth_state, auth_client, app_state).await?
             } else {
                 form_save(
                     form_state,
