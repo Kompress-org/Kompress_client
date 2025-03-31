@@ -8,8 +8,4 @@ pub mod auth;
 pub mod ui_service;
 
 pub use grpc_client::*;
-pub use adresar::*;
-pub use table::*;
-pub use profile::*;
-pub use auth::*;
 pub use ui_service::*;

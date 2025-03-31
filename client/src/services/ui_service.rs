@@ -3,7 +3,6 @@
 use crate::services::grpc_client::GrpcClient;
 use crate::state::pages::form::FormState;
 use crate::state::state::AppState;
-use common::proto::multieko2::adresar::AdresarResponse;
 
 pub struct UiService;
 
