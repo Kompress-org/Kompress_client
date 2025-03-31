@@ -24,7 +24,7 @@ pub async fn handle_core_action(
     match action {
         "save" => {
             if app_state.ui.show_login {
-                let message = login_save(auth_state, auth_client).await?;
+                let message = login_save(auth_state, auth_client, app_state).await?;
                 Ok((false, message))
             } else {
                 let message = form_save(
@@ -58,7 +58,7 @@ pub async fn handle_core_action(
         },
         "revert" => {
             if app_state.ui.show_login {
-                let message = cancel(auth_state).await;
+                let message = cancel(auth_state, app_state).await;
                 Ok((false, message))
             } else {
                 let message = revert(
