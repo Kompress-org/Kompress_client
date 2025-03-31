@@ -1,4 +1,3 @@
-        
 // src/modes/canvas/read_only.rs
 
 use crossterm::event::{KeyEvent};
@@ -181,11 +180,6 @@ async fn execute_action(
             // This will only be called when no component is active
             key_sequence_tracker.reset();
             Ok(format!("Navigation up/down only available in form mode"))
-        }
-        "exit_edit_mode" => {
-            key_sequence_tracker.reset();
-            command_message.clear();
-            Ok("".to_string())
         }
         "exit_edit_mode" => {
             key_sequence_tracker.reset();

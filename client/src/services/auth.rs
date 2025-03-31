@@ -1,5 +1,4 @@
-// src/services/login.rs
-
+// src/services/auth.rs
 use tonic::transport::Channel;
 use common::proto::multieko2::auth::{
     auth_service_client::AuthServiceClient,
