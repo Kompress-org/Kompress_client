@@ -4,7 +4,7 @@
 use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
 use crate::config::binds::config::Config;
 use crate::state::pages::form::FormState;
-use crate::modes::canvas::common;
+use crate::tui::functions::common::form::{save, revert};
 use crate::services::grpc_client::GrpcClient;
 
 
