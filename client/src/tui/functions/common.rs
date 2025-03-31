@@ -4,5 +4,5 @@ pub mod form;
 pub mod login;
 
 pub use commands::*;
-pub use form::*;
-pub use login::*;
+pub use form::{revert, save as form_save};
+pub use login::{cancel, save as login_save};
