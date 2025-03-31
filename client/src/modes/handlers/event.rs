@@ -3,7 +3,6 @@ use crossterm::event::Event;
 use crossterm::cursor::SetCursorStyle;
 use crate::tui::terminal::{
     core::TerminalCore,
-    grpc_client::GrpcClient,
 };
 use crate::tui::controls::commands::CommandHandler;
 use crate::config::binds::config::Config;
