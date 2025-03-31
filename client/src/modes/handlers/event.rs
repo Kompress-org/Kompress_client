@@ -4,6 +4,7 @@ use crossterm::cursor::SetCursorStyle;
 use crate::tui::terminal::{
     core::TerminalCore,
 };
+use crate::services::grpc_client::GrpcClient;
 use crate::tui::controls::commands::CommandHandler;
 use crate::config::binds::config::Config;
 use crate::state::pages::form::FormState;
