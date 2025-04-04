@@ -6,7 +6,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::pages::form::FormState;
 use crate::functions::common::commands::CommandHandler;
 use crate::tui::terminal::core::TerminalCore;
-use crate::functions::common::form::{save, revert};
+use crate::tui::functions::common::form::{save, revert};
 
 pub async fn handle_command_event(
     key: KeyEvent,
