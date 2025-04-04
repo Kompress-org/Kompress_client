@@ -19,8 +19,7 @@ pub async fn execute_action<S: CanvasState>(
     command_message: &mut String,
 ) -> Result<String, Box<dyn Error>> {
     match action {
-        "previous_entry" | "next_entry" | "move_up" | "move_down" |
-        "move_first_line" | "move_last_line" => {
+        "previous_entry" | "next_entry" => {
             key_sequence_tracker.reset();
             Ok(format!(
                 "Action '{}' should be handled by context-specific logic",
