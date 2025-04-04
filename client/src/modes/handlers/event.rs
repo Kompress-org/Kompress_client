@@ -210,31 +210,21 @@ impl EventHandler {
                     }
 
                     // Let edit mode handle its own actions (including navigation from common bindings)
-                    let result = if app_state.ui.show_login {
-                        edit::handle_edit_event_internal(
-                            key,
-                            config,
-                            &mut self.auth_state, // Use auth_state instead of form_state
-                            &mut self.ideal_cursor_column,
-                            &mut self.command_message,
-                            &mut app_state.ui.is_saved,
-                            current_position,
-                            total_count,
-                            grpc_client,
-                        ).await?
-                    } else {
-                        edit::handle_edit_event_internal(
-                            key,
-                            config,
-                            form_state,
-                            &mut self.ideal_cursor_column,
-                            &mut self.command_message,
-                            &mut app_state.ui.is_saved,
-                            current_position,
-                            total_count,
-                            grpc_client,
-                        ).await?
-                    };
+                    let result = edit::handle_edit_event(
+                        app_state.ui.show_login,
+                        key,
+                        config,
+                        form_state,
+                        &mut self.auth_state,
+                        &mut self.ideal_cursor_column,
+                        &mut self.command_message,
+                        &mut app_state.ui.is_saved,
+                        current_position,
+                        total_count,
+                        grpc_client,
+                    ).await?;
+
+
 
                     self.key_sequence_tracker.reset();
                     return Ok((false, result));
