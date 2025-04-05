@@ -84,7 +84,7 @@ pub async fn execute_edit_action<S: CanvasState>(
                 return Ok("Error: insert_char called without a char key."
                     .to_string());
             }
-            Ok("".to_string())
+            Ok("working?".to_string())
         }
 
         "delete_char_backward" => {
