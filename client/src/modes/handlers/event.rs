@@ -76,6 +76,7 @@ impl EventHandler {
                         config,
                         form_state,
                         app_state,
+                        auth_state,
                         &mut self.command_mode,
                         &mut self.command_input,
                         &mut self.command_message,
@@ -154,7 +155,7 @@ impl EventHandler {
                     }
 
                     return read_only::handle_read_only_event(
-                        &app_state,
+                        app_state,
                         key,
                         config,
                         form_state,

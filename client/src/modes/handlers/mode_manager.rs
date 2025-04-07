@@ -19,6 +19,10 @@ impl ModeManager {
             return AppMode::Command;
         }
 
+        if app_state.ui.focus_outside_canvas {
+            return AppMode::General;
+        }
+
         if app_state.ui.show_login {
             if event_handler.is_edit_mode {
                 AppMode::Edit
