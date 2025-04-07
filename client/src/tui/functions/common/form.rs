@@ -4,17 +4,26 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::pages::form::FormState;
 use common::proto::multieko2::adresar::{PostAdresarRequest, PutAdresarRequest};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveOutcome {
+    NoChange,         // Nothing needed saving
+    UpdatedExisting,  // An existing record was updated
+    CreatedNew(i64),  // A new record was created (include its new ID)
+}
+
 /// Shared logic for saving the current form state
 pub async fn save(
     form_state: &mut FormState,
     grpc_client: &mut GrpcClient,
-    is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<SaveOutcome, Box<dyn std::error::Error>> { // <-- Return SaveOutcome
+    if !form_state.has_unsaved_changes {
+        return Ok(SaveOutcome::NoChange); // Early exit if no changes
+    }
     let is_new = *current_position == total_count + 1;
 
-    let message = if is_new {
+    let outcome = if is_new {
         let post_request = PostAdresarRequest {
             firma: form_state.values[0].clone(),
             kz: form_state.values[1].clone(),
@@ -33,10 +42,9 @@ pub async fn save(
             fax: form_state.values[14].clone(),
         };
         let response = grpc_client.post_adresar(post_request).await?;
-        let new_total = grpc_client.get_adresar_count().await?;
-        *current_position = new_total;
-        form_state.id = response.into_inner().id;
-        "New entry created".to_string()
+        let new_id = response.into_inner().id;
+        form_state.id = new_id;
+        SaveOutcome::CreatedNew(new_id) // <-- Return CreatedNew with ID
     } else {
         let put_request = PutAdresarRequest {
             id: form_state.id,
@@ -57,12 +65,11 @@ pub async fn save(
             fax: form_state.values[14].clone(),
         };
         let _ = grpc_client.put_adresar(put_request).await?;
-        "Entry updated".to_string()
+        SaveOutcome::UpdatedExisting
     };
 
-    *is_saved = true;
     form_state.has_unsaved_changes = false;
-    Ok(message)
+    Ok(outcome)
 }
 
 /// Discard changes since last save

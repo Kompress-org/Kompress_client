@@ -1,10 +1,12 @@
-// src/modes/canvas/common.rs
+// src/modes/canvas/common_mode.rs
 
 use crate::tui::terminal::core::TerminalCore;
 use crate::state::pages::{form::FormState, auth::AuthState};
 use crate::state::state::AppState;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::auth::AuthClient;
+use crate::modes::handlers::event::EventOutcome;
+use crate::tui::functions::common::form::SaveOutcome;
 use crate::tui::functions::common::{
     form::{save as form_save, revert as form_revert},
     login::{save as login_save, revert as login_revert}
@@ -20,46 +22,54 @@ pub async fn handle_core_action(
     app_state: &mut AppState,
     current_position: &mut u64,
     total_count: u64,
-) -> Result<(bool, String), Box<dyn std::error::Error>> {
+) -> Result<EventOutcome, Box<dyn std::error::Error>> {
     match action {
         "save" => {
             if app_state.ui.show_login {
                 let message = login_save(auth_state, auth_client, app_state).await?;
-                Ok((false, message))
+                Ok(EventOutcome::Ok(message))
             } else {
-                let message = form_save(
+                let save_outcome = form_save(
                     form_state,
                     grpc_client,
-                    &mut app_state.ui.is_saved,
                     current_position,
                     total_count,
                 ).await?;
-                Ok((false, message))
+                let message = match save_outcome {
+                    SaveOutcome::NoChange => "No changes to save.".to_string(),
+                    SaveOutcome::UpdatedExisting => "Entry updated.".to_string(),
+                    SaveOutcome::CreatedNew(_) => "New entry created.".to_string(),
+                };
+                Ok(EventOutcome::DataSaved(save_outcome, message))
             }
         },
         "force_quit" => {
             terminal.cleanup()?;
-            Ok((true, "Force exiting without saving.".to_string()))
+            Ok(EventOutcome::Exit("Force exiting without saving.".to_string()))
         },
         "save_and_quit" => {
             let message = if app_state.ui.show_login {
                 login_save(auth_state, auth_client, app_state).await?
             } else {
-                form_save(
+                let save_outcome = form_save(
                     form_state,
                     grpc_client,
-                    &mut app_state.ui.is_saved,
                     current_position,
                     total_count,
-                ).await?
+                ).await?;
+                match save_outcome {
+                    SaveOutcome::NoChange => "No changes to save.".to_string(),
+                    SaveOutcome::UpdatedExisting => "Entry updated.".to_string(),
+                    SaveOutcome::CreatedNew(_) => "New entry created.".to_string(),
+                }
             };
             terminal.cleanup()?;
-            Ok((true, format!("{}. Exiting application.", message)))
+            Ok(EventOutcome::Exit(format!("{}. Exiting application.", message)))
         },
         "revert" => {
             if app_state.ui.show_login {
                 let message = login_revert(auth_state, app_state).await;
-                Ok((false, message))
+                Ok(EventOutcome::Ok(message))
             } else {
                 let message = form_revert(
                     form_state,
@@ -67,9 +77,9 @@ pub async fn handle_core_action(
                     current_position,
                     total_count,
                 ).await?;
-                Ok((false, message))
+                Ok(EventOutcome::Ok(message))
             }
         },
-        _ => Ok((false, format!("Core action not handled: {}", action))),
+        _ => Ok(EventOutcome::Ok(format!("Core action not handled: {}", action))),
     }
 }

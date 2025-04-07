@@ -2,6 +2,7 @@
 
 use crate::services::grpc_client::GrpcClient;
 use crate::state::pages::form::FormState;
+use crate::tui::functions::common::form::SaveOutcome;
 use crate::state::state::AppState;
 
 pub struct UiService;
@@ -84,6 +85,28 @@ impl UiService {
                 Ok(format!("Error loading entry: {}", e))
             }
         }
+    }
+
+    /// Handles the consequences of a save operation, like updating counts.
+    pub async fn handle_save_outcome(
+        save_outcome: SaveOutcome,
+        grpc_client: &mut GrpcClient,
+        app_state: &mut AppState,
+        form_state: &mut FormState, // Needed to potentially update position/ID
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        match save_outcome {
+            SaveOutcome::CreatedNew(new_id) => {
+                // A new record was created, update the count!
+                UiService::update_adresar_count(grpc_client, app_state).await?;
+                // Navigate to the new record (now that count is updated)
+                app_state.update_current_position(app_state.total_count);
+                form_state.id = new_id; // Ensure ID is set (might be redundant if save already did it)
+            }
+            SaveOutcome::UpdatedExisting | SaveOutcome::NoChange => {
+                // No count update needed for these outcomes
+            }
+        }
+        Ok(())
     }
 }
 
