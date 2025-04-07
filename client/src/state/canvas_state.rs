@@ -1,6 +1,5 @@
 // src/state/canvas_state.rs
 
-use crate::state::pages::form::FormState;
 
 pub trait CanvasState {
     fn current_field(&self) -> usize;

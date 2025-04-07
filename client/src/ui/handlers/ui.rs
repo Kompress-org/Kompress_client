@@ -2,7 +2,6 @@
 
 use crate::tui::terminal::TerminalCore;
 use crate::services::grpc_client::GrpcClient;
-use crate::services::auth::AuthClient;
 use crate::services::ui_service::UiService;
 use crate::tui::terminal::EventReader;
 use crate::modes::common::commands::CommandHandler;

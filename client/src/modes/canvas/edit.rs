@@ -3,7 +3,6 @@
 use crate::config::binds::config::Config;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::pages::{auth::AuthState, form::FormState};
-use crate::state::state::AppState;
 use crate::functions::modes::edit::{auth_e, form_e};
 use crossterm::event::{KeyCode, KeyEvent};
 

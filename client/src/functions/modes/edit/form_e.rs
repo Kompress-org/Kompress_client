@@ -1,6 +1,5 @@
 // src/functions/modes/edit/form_e.rs
 
-use crate::config::binds::config::Config;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::canvas_state::CanvasState;
 use crate::state::pages::form::FormState;

@@ -1,6 +1,5 @@
 // src/tui/functions/login.rs
 use crate::state::pages::auth::AuthState;
-use crate::state::canvas_state::CanvasState;
 
 pub async fn handle_action(
     action: &str,
