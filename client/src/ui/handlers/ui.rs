@@ -75,14 +75,21 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                 if !app_state.ui.focus_outside_canvas {
                     terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
                 } else {
-                    terminal
-                        .set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
+                    terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
                 }
-                terminal.show_cursor()?; // Ensure visible
+                terminal.show_cursor()?;
             }
-            AppMode::General | AppMode::Command => {
+            AppMode::General => {
+                if app_state.ui.focus_outside_canvas {
+                    terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
+                    terminal.show_cursor()?;
+                } else {
+                    terminal.hide_cursor()?;
+                }
+            }
+            AppMode::Command => {
                 terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
-                terminal.show_cursor()?; // Ensure visible (though might not be positioned meaningfully)
+                terminal.show_cursor()?;
             }
         }
         // --- End Cursor Visibility Logic ---
