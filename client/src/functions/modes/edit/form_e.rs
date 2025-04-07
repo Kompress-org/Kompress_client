@@ -77,7 +77,6 @@ pub async fn execute_edit_action<S: CanvasState>(
     state: &mut S,
     ideal_cursor_column: &mut usize,
     grpc_client: &mut GrpcClient,
-    is_saved: &mut bool,
     current_position: &mut u64,
     total_count: u64,
 ) -> Result<String, Box<dyn std::error::Error>> {
