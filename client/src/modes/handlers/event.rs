@@ -268,6 +268,8 @@ impl EventHandler {
                     let outcome = command_mode::handle_command_event(
                         key,
                         config,
+                        app_state,
+                        auth_state,
                         form_state,
                         &mut self.command_input,
                         &mut self.command_message,
