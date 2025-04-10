@@ -60,6 +60,8 @@ pub async fn handle_navigation_event(
                     (UiContext::Intro, app_state.ui.intro_state.selected_option)
                 } else if app_state.ui.show_login && app_state.ui.focus_outside_canvas {
                     (UiContext::Login, app_state.general.selected_item)
+                } else if app_state.ui.show_register && app_state.ui.focus_outside_canvas {
+                    (UiContext::Register, app_state.general.selected_item)
                 } else if app_state.ui.show_admin {
                     (UiContext::Admin, app_state.general.selected_item)
                 } else if app_state.ui.dialog.dialog_show {

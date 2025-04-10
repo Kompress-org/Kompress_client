@@ -4,6 +4,7 @@
 pub enum UiContext {
     Intro,
     Login,
+    Register,
     Admin,
     Dialog,
 }
@@ -12,6 +13,8 @@ pub enum UiContext {
 pub enum DialogPurpose {
     LoginSuccess,
     LoginFailed,
+    RegisterSuccess,
+    RegisterFailed,
     // TODO in the future:
     // ConfirmQuit,
 }
