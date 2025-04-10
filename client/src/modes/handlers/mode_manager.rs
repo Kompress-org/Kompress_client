@@ -23,7 +23,7 @@ impl ModeManager {
             return AppMode::General;
         }
 
-        if app_state.ui.show_login {
+        if app_state.ui.show_login || app_state.ui.show_register {
             if event_handler.is_edit_mode {
                 AppMode::Edit
             } else {
