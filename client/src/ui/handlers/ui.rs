@@ -152,6 +152,9 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     // No count update needed for UpdatedExisting or NoChange
                 }
+                EventOutcome::ButtonSelected { context, index } => {
+                    event_handler.command_message = "Internal error: Unexpected button state".to_string();
+                }
             },
             Err(e) => {
                 // Handle errors from handle_event, e.g., log or display
