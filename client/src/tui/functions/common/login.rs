@@ -88,13 +88,29 @@ pub async fn revert(
     auth_state.error_message = None;
     auth_state.set_has_unsaved_changes(false);
 
-    // Ensure dialog is hidden if revert is called
-    // _app_state.hide_dialog(); // Uncomment if needed
-
-    // Navigation logic (currently disabled in original code)
-    // _app_state.ui.show_login = false;
-    // _app_state.ui.show_intro = true;
-
     "Login reverted".to_string()
 }
 
+pub async fn back_to_main(
+    auth_state: &mut AuthState,
+    app_state: &mut AppState,
+) -> String {
+    // Clear the input fields
+    auth_state.username.clear();
+    auth_state.password.clear();
+    auth_state.error_message = None;
+    auth_state.set_has_unsaved_changes(false);
+
+    // Ensure dialog is hidden if revert is called
+    app_state.hide_dialog(); // Uncomment if needed
+
+    // Navigation logic (currently disabled in original code)
+    app_state.ui.show_login = false;
+    app_state.ui.show_intro = true;
+
+    // Reset focus state
+    app_state.ui.focus_outside_canvas = false;
+    app_state.general.selected_item = 0;
+
+    "Returned to main menu".to_string()
+}
