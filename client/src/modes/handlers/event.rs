@@ -85,11 +85,11 @@ impl EventHandler {
                 // Check general bindings for dialog actions
                 if let Some(action) = config.get_general_action(key.code, key.modifiers) {
                     match action {
-                        "next_option" => {
+                        "move_down" => {
                             app_state.next_dialog_button();
                             return Ok(EventOutcome::Ok(String::new())); // Consume event
                         }
-                        "previous_option" => {
+                        "move_up" => {
                             app_state.previous_dialog_button();
                             return Ok(EventOutcome::Ok(String::new())); // Consume event
                         }
