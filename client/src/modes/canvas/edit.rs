@@ -55,7 +55,7 @@ pub async fn handle_edit_event(
                 ).await
                 .map(|outcome| match outcome {
                     EventOutcome::Ok(msg) => msg,
-                    EventOutcome::Exit(msg) => format!("Exit requested: {}", msg), // Or handle differently
+                    EventOutcome::Exit(msg) => format!("Exit requested: {}", msg),
                     EventOutcome::DataSaved(save_outcome, msg) => format!("Data saved ({:?}): {}", save_outcome, msg),
                     EventOutcome::ButtonSelected { context, index } => {
                         "Unexpected action in edit mode".to_string()
