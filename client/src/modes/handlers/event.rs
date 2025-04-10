@@ -1,6 +1,5 @@
 // src/modes/handlers/event.rs
 use crossterm::event::Event;
-use crossterm::event::KeyCode;
 use crossterm::cursor::SetCursorStyle;
 use crate::tui::terminal::core::TerminalCore;
 use crate::services::grpc_client::GrpcClient;

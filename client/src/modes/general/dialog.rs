@@ -1,6 +1,6 @@
 // src/modes/general/dialog.rs
 
-use crossterm::event::{Event, KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode};
 use crate::config::binds::config::Config;
 use crate::state::state::AppState;
 use crate::modes::handlers::event::EventOutcome; // Use EventOutcome from event handler

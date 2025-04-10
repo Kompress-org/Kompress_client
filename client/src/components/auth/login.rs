@@ -6,7 +6,6 @@ use crate::{
     components::common::dialog,
     state::state::AppState,
 };
-use crate::modes::handlers::mode_manager::AppMode;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect, Margin},
     style::{Style, Modifier, Color},
