@@ -93,7 +93,6 @@ impl RegisterState {
     }
 }
 
-
 impl CanvasState for AuthState {
     fn current_field(&self) -> usize {
         self.current_field
@@ -162,6 +161,15 @@ impl CanvasState for AuthState {
     fn set_has_unsaved_changes(&mut self, changed: bool) {
         // Allow the generic handler to signal changes
         self.has_unsaved_changes = changed;
+    }
+
+    // --- Autocomplete Support (Not Used for AuthState) ---
+    fn get_suggestions(&self) -> Option<&[String]> {
+        None // AuthState doesn't provide suggestions
+    }
+
+    fn get_selected_suggestion_index(&self) -> Option<usize> {
+        None // AuthState doesn't have selected suggestions
     }
 }
 
@@ -257,5 +265,23 @@ impl CanvasState for RegisterState {
 
     fn set_has_unsaved_changes(&mut self, changed: bool) {
         self.has_unsaved_changes = changed;
+    }
+
+    fn get_suggestions(&self) -> Option<&[String]> {
+        // Only show suggestions for the role field (index 4) when requested
+        if self.current_field == 4 && self.show_role_suggestions {
+            Some(&self.role_suggestions)
+        } else {
+            None
+        }
+    }
+
+    fn get_selected_suggestion_index(&self) -> Option<usize> {
+        // Only return index if suggestions are shown for the role field
+        if self.current_field == 4 && self.show_role_suggestions {
+            self.selected_suggestion_index
+        } else {
+            None
+        }
     }
 }
