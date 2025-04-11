@@ -222,6 +222,7 @@ impl EventHandler {
                         config,
                         form_state,
                         auth_state,
+                        register_state,
                         &mut self.key_sequence_tracker,
                         current_position,
                         total_count,
