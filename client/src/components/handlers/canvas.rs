@@ -98,6 +98,10 @@ pub fn render_canvas(
     // --- Render Autocomplete Dropdown (if applicable) ---
     if let Some(suggestions) = form_state.get_suggestions() {
         let selected = form_state.get_selected_suggestion_index();
-        render_autocomplete_dropdown(f, area, theme, suggestions, selected);
+        if !suggestions.is_empty() {
+            if let Some(input_rect) = active_field_input_rect {
+                autocomplete::render_autocomplete_dropdown(f, input_rect, f.size(), theme, suggestions, selected);
+            }
+        }
     }
 }
