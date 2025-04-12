@@ -7,6 +7,7 @@ use ratatui::{
     widgets::{Block, List, ListItem, ListState},
     Frame,
 };
+use unicode_width::UnicodeWidthStr;
 
 /// Renders an opaque dropdown list for autocomplete suggestions.
 pub fn render_autocomplete_dropdown(
@@ -21,10 +22,10 @@ pub fn render_autocomplete_dropdown(
         return;
     }
     // --- Calculate Dropdown Size & Position ---
-    let max_suggestion_width = suggestions.iter().map(|s| s.len()).max().unwrap_or(0) as u16;
-    // Ensure dropdown is at least as wide as the input field, or the longest suggestion, min 10
-    let dropdown_width = max_suggestion_width.max(input_rect.width).max(10);
-    let dropdown_height = (suggestions.len() as u16).min(5); // Max 5 suggestions visible
+    let max_suggestion_width = suggestions.iter().map(|s| s.width()).max().unwrap_or(0) as u16;
+    let horizontal_padding: u16 = 2;
+    let dropdown_width = (max_suggestion_width + horizontal_padding).max(10);
+    let dropdown_height = (suggestions.len() as u16).min(5);
 
     let mut dropdown_area = Rect {
         x: input_rect.x, // Align horizontally with input
