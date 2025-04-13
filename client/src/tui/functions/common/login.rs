@@ -34,15 +34,9 @@ pub async fn save(
             let success_message = format!(
                 "Login Successful!\n\n\
                  Username: {}\n\
-                 Access Token: {}\n\
-                 Token Type: {}\n\
-                 Expires In: {}\n\
                  User ID: {}\n\
                  Role: {}",
                 response.username,
-                response.access_token,
-                response.token_type,
-                response.expires_in,
                 response.user_id,
                 response.role
             );
