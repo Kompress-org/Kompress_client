@@ -5,7 +5,7 @@ use crate::{
     state::pages::auth::RegisterState, // Use RegisterState
     components::common::{dialog, autocomplete},    
     state::state::AppState,
-    state::canvas_state::CanvasState,
+    state::pages::canvas_state::CanvasState,
     modes::handlers::mode_manager::AppMode,
 };
 use ratatui::{

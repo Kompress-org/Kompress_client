@@ -5,7 +5,7 @@ use crate::{
     state::{
         pages::auth::RegisterState,
         state::AppState,
-        canvas_state::CanvasState,
+        pages::canvas_state::CanvasState,
     },
     ui::handlers::context::DialogPurpose,
 };
