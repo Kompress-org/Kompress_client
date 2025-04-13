@@ -3,7 +3,7 @@
 use crate::services::auth::AuthClient;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::LoginState;
-use crate::state::state::AppState;
+use crate::state::app::state::AppState;
 use crate::state::pages::canvas_state::CanvasState;
 use crate::ui::handlers::context::DialogPurpose;
 

@@ -4,7 +4,7 @@ use crate::{
     config::colors::themes::Theme,
     state::pages::auth::RegisterState, // Use RegisterState
     components::common::{dialog, autocomplete},    
-    state::state::AppState,
+    state::app::state::AppState,
     state::pages::canvas_state::CanvasState,
     modes::handlers::mode_manager::AppMode,
 };

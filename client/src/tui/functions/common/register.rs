@@ -4,7 +4,7 @@ use crate::{
     services::auth::AuthClient,
     state::{
         pages::auth::RegisterState,
-        state::AppState,
+        app::state::AppState,
         pages::canvas_state::CanvasState,
     },
     ui::handlers::context::DialogPurpose,

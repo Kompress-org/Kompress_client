@@ -16,7 +16,7 @@ use crate::state::pages::form::FormState;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::LoginState;
 use crate::state::pages::auth::RegisterState;
-use crate::state::state::AppState;
+use crate::state::app::state::AppState;
 
 pub fn render_ui(
     f: &mut Frame,

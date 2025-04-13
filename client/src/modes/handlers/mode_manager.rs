@@ -1,5 +1,5 @@
 // src/modes/handlers/mode_manager.rs
-use crate::state::state::AppState;
+use crate::state::app::state::AppState;
 use crate::modes::handlers::event::EventHandler;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

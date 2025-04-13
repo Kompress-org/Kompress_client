@@ -2,7 +2,7 @@
 
 use crate::config::binds::key_sequences::KeySequenceTracker;
 use crate::state::pages::canvas_state::CanvasState;
-use crate::state::state::AppState;
+use crate::state::app::state::AppState;
 use std::error::Error;
 
 #[derive(PartialEq)]

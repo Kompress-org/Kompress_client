@@ -1,4 +1,4 @@
-use crate::state::state::AppState;
+use crate::state::app::state::AppState;
 
 pub fn handle_admin_selection(app_state: &mut AppState) {
     let profiles = &app_state.profile_tree.profiles;
