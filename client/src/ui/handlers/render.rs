@@ -16,6 +16,7 @@ use crate::state::pages::form::FormState;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::LoginState;
 use crate::state::pages::auth::RegisterState;
+use crate::state::pages::intro::IntroState;
 use crate::state::app::state::AppState;
 use crate::state::pages::admin::AdminState;
 
@@ -25,6 +26,7 @@ pub fn render_ui(
     auth_state: &mut AuthState,
     login_state: &LoginState,
     register_state: &RegisterState,
+    intro_state: &IntroState,
     admin_state: &mut AdminState,
     theme: &Theme,
     is_edit_mode: bool,
@@ -49,7 +51,7 @@ pub fn render_ui(
 
     let main_content_area = root[0];
     if app_state.ui.show_intro {
-        render_intro(f, &app_state.ui.intro_state, main_content_area, theme);
+        render_intro(f, intro_state, main_content_area, theme);
     } else if app_state.ui.show_register {
         render_register(
             f,
