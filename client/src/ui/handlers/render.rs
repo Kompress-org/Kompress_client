@@ -44,7 +44,7 @@ pub fn render_ui(
     // Adjust layout based on whether buffer list is shown
     let constraints = if app_state.ui.show_buffer_list {
         vec![
-            Constraint::Length(2),   // Buffer list
+            Constraint::Length(1),   // Buffer list
             Constraint::Min(1),      // Main content
             Constraint::Length(1),   // Status line
             Constraint::Length(1),   // Command line
