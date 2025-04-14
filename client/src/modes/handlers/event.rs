@@ -143,7 +143,7 @@ impl EventHandler {
                                     };
                                 }
                                 UiContext::Admin => {
-                                    admin::handle_admin_selection(app_state);
+                                    admin::handle_admin_selection(app_state, admin_state);
 
                                     message = format!("Admin Option {} selected", index);
                                 }
