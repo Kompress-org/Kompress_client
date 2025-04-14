@@ -147,7 +147,7 @@ pub async fn back_to_main(
 
     // Reset focus state
     app_state.ui.focus_outside_canvas = false;
-    app_state.button_focus_index = 0;
+    app_state.focused_button_index = 0;
 
     "Returned to main menu".to_string()
 }
