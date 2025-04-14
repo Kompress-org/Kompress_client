@@ -61,6 +61,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                 &mut auth_state,
                 &login_state,
                 &register_state,
+                &mut admin_state,
                 &theme,
                 is_edit_mode,
                 app_state.total_count,
