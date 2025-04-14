@@ -12,6 +12,7 @@ use crate::state::pages::form::FormState;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::LoginState;
 use crate::state::pages::auth::RegisterState;
+use crate::state::pages::admin::AdminState;
 use crate::state::app::state::AppState;
  // Import SaveOutcome
 use crate::tui::terminal::{EventReader, TerminalCore};
@@ -27,6 +28,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
     let mut auth_state = AuthState::default();
     let mut register_state = RegisterState::default();
     let mut login_state = LoginState::default();
+    let mut admin_state = AdminState::default();
 
     // Initialize app_state first
     let mut app_state = AppState::new()?;
@@ -118,6 +120,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                 &mut auth_state,
                 &mut login_state,
                 &mut register_state,
+                &mut admin_state,
                 &mut app_state,
                 total_count,
                 &mut current_position,
