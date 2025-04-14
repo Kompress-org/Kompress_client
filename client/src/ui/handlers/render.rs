@@ -4,6 +4,7 @@ use crate::components::{
     render_background,
     render_command_line,
     render_status_line,
+    intro::intro::render_intro,
     handlers::sidebar::{self, calculate_sidebar_layout},
     form::form::render_form,
     auth::{login::render_login, register::render_register},
@@ -48,7 +49,7 @@ pub fn render_ui(
 
     let main_content_area = root[0];
     if app_state.ui.show_intro {
-        app_state.ui.intro_state.render(f, main_content_area, theme);
+        render_intro(f, &app_state.ui.intro_state, main_content_area, theme);
     } else if app_state.ui.show_register {
         render_register(
             f,
