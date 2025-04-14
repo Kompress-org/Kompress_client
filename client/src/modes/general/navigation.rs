@@ -43,12 +43,6 @@ pub async fn handle_navigation_event(
                 previous_option(app_state, intro_state);
                 return Ok(EventOutcome::Ok(String::new()));
             }
-            "toggle_sidebar" => {
-                toggle_sidebar(app_state);
-                return Ok(EventOutcome::Ok(format!("Sidebar {}",
-                    if app_state.ui.show_sidebar { "shown" } else { "hidden" }
-                )));
-            }
             "next_field" => {
                 next_field(form_state);
                 return Ok(EventOutcome::Ok(String::new()));
@@ -138,10 +132,6 @@ pub fn previous_option(app_state: &mut AppState, intro_state: &mut IntroState) {
             app_state.focused_button_index - 1
         };
     }
-}
-
-pub fn toggle_sidebar(app_state: &mut AppState) {
-    app_state.ui.show_sidebar = !app_state.ui.show_sidebar;
 }
 
 pub fn next_field(form_state: &mut FormState) {

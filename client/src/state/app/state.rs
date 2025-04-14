@@ -16,6 +16,7 @@ pub struct DialogState {
 
 pub struct UiState {
     pub show_sidebar: bool,
+    pub show_buffer_list: bool,
     pub show_intro: bool,
     pub show_admin: bool,
     pub show_form: bool,
@@ -136,6 +137,7 @@ impl Default for UiState {
             show_form: false,
             show_login: false,
             show_register: false,
+            show_buffer_list: false,
             focus_outside_canvas: false,
             dialog: DialogState::default(),
         }
