@@ -5,7 +5,7 @@ use crate::state::pages::admin::AdminState; // Import the persistent state
 use common::proto::multieko2::table_definition::ProfileTreeResponse;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Style, Modifier}, // Added Modifier
+    style::Style, // Added Modifier
     text::{Line, Span, Text},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph}, // Removed ListState import here
     Frame,
