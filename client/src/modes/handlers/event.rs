@@ -13,6 +13,7 @@ use crate::state::pages::auth::RegisterState;
 use crate::state::pages::intro::IntroState;
 use crate::state::pages::admin::AdminState;
 use crate::state::app::state::AppState;
+use crate::state::app::buffer::{AppView, BufferState};
 use crate::state::pages::canvas_state::CanvasState;
 use crate::ui::handlers::rat_state::UiStateHandler;
 use crate::ui::handlers::context::UiContext;
@@ -94,7 +95,7 @@ impl EventHandler {
             }
             else { AppView::Scratch }
         };
-        app_state.ui.update_buffer_history(current_view);
+        buffer_state.update_history(current_view);
 
         // --- DIALOG MODALITY ---
         if app_state.ui.dialog.dialog_show {

@@ -18,6 +18,7 @@ use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::LoginState;
 use crate::state::pages::auth::RegisterState;
 use crate::state::pages::intro::IntroState;
+use crate::state::app::buffer::BufferState;
 use crate::state::app::state::AppState;
 use crate::state::pages::admin::AdminState;
 
@@ -29,6 +30,7 @@ pub fn render_ui(
     register_state: &RegisterState,
     intro_state: &IntroState,
     admin_state: &mut AdminState,
+    buffer_state: &BufferState,
     theme: &Theme,
     is_edit_mode: bool,
     total_count: u64,
@@ -170,7 +172,7 @@ pub fn render_ui(
     // Render buffer list if enabled and area is available
     if let Some(area) = buffer_list_area {
         if app_state.ui.show_buffer_list {
-            render_buffer_list(f, area, theme, app_state);
+            render_buffer_list(f, area, theme, buffer_state);
         }
     }
     render_status_line(f, status_line_area, current_dir, theme, is_edit_mode);
