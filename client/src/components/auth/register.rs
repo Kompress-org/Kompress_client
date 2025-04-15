@@ -23,6 +23,7 @@ pub fn render_register(
     app_state: &AppState,
     is_edit_mode: bool,
     is_highlight_mode: bool,
+    is_linewise_highlight: bool,
     highlight_anchor: Option<(usize, usize)>,
 ) {
     let block = Block::default()
@@ -67,6 +68,7 @@ pub fn render_register(
         theme,
         is_edit_mode,
         is_highlight_mode,
+        is_linewise_highlight,
         highlight_anchor,
     );
 
