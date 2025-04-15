@@ -2,6 +2,7 @@
 use crate::config::colors::themes::Theme;
 use ratatui::layout::Rect;
 use ratatui::Frame;
+use crate::state::app::highlight::HighlightState;
 use crate::state::pages::canvas_state::CanvasState;
 
 pub struct FormState {
@@ -33,9 +34,7 @@ impl FormState {
         area: Rect,
         theme: &Theme,
         is_edit_mode: bool,
-        is_highlight_mode: bool,
-        is_linewise_highlight: bool,
-        highlight_anchor: Option<(usize, usize)>,
+        highlight_state: &HighlightState,
         total_count: u64,
         current_position: u64,
     ) {
@@ -51,9 +50,7 @@ impl FormState {
             &values,
             theme,
             is_edit_mode,
-            is_highlight_mode,
-            is_linewise_highlight,
-            highlight_anchor,
+            highlight_state,
             total_count,
             current_position,
         );

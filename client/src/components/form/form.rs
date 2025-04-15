@@ -7,6 +7,7 @@ use ratatui::{
 };
 use crate::config::colors::themes::Theme;
 use crate::state::pages::canvas_state::CanvasState;
+use crate::state::app::highlight::HighlightState;
 use crate::components::handlers::canvas::render_canvas;
 
 pub fn render_form(
@@ -18,9 +19,7 @@ pub fn render_form(
     inputs: &[&String],
     theme: &Theme,
     is_edit_mode: bool,
-    is_highlight_mode: bool,
-    is_linewise_highlight: bool,
-    highlight_anchor: Option<(usize, usize)>,
+    highlight_state: &HighlightState,
     total_count: u64,
     current_position: u64,
 ) {
@@ -65,8 +64,6 @@ pub fn render_form(
         inputs,
         theme,
         is_edit_mode,
-        is_highlight_mode,
-        is_linewise_highlight,
-        highlight_anchor,
+        highlight_state,
     );
 }

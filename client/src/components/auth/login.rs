@@ -12,6 +12,7 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
+use crate::state::app::highlight::HighlightState;
 
 pub fn render_login(
     f: &mut Frame,
@@ -20,9 +21,7 @@ pub fn render_login(
     login_state: &LoginState,
     app_state: &AppState,
     is_edit_mode: bool,
-    is_highlight_mode: bool,
-    is_linewise_highlight: bool,
-    highlight_anchor: Option<(usize, usize)>,
+    highlight_state: &HighlightState,
 ) {
     // Main container
     let block = Block::default()
@@ -59,9 +58,7 @@ pub fn render_login(
         &[&login_state.username, &login_state.password],
         theme,
         is_edit_mode,
-        is_highlight_mode,
-        is_linewise_highlight,
-        highlight_anchor,
+        highlight_state,
     );
 
     // --- ERROR MESSAGE ---
