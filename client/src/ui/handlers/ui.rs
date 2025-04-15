@@ -63,11 +63,6 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
             app_state.ui.show_register = false;
             app_state.ui.show_admin = false;
             app_state.ui.show_form = false;
-            // Potentially reset focus flag unless dialog is shown
-            if !app_state.ui.dialog.dialog_show {
-                app_state.ui.focus_outside_canvas = false;
-            }
-
             match active_view {
                 AppView::Intro => app_state.ui.show_intro = true,
                 AppView::Login => app_state.ui.show_login = true,

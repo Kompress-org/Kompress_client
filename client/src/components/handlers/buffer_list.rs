@@ -1,7 +1,6 @@
 // src/components/handlers/buffer_list.rs
 
 use crate::config::colors::themes::Theme;
-use crate::state::app::state::AppState;
 // use crate::state::app::buffer::AppView;
 use crate::state::app::buffer::BufferState;
 use ratatui::{
