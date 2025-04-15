@@ -7,6 +7,7 @@ pub enum AppMode {
     General,   // For intro and admin screens
     ReadOnly,  // Canvas read-only mode
     Edit,      // Canvas edit mode
+    Highlight, // Cnavas highlight/visual mode
     Command,   // Command mode overlay
 }
 
@@ -17,6 +18,10 @@ impl ModeManager {
     pub fn derive_mode(app_state: &AppState, event_handler: &EventHandler) -> AppMode {
         if event_handler.command_mode {
             return AppMode::Command;
+        }
+
+        if event_handler.is_highlight_mode {
+            return AppMode::Highlight;
         }
 
         if app_state.ui.focus_outside_canvas {
@@ -50,6 +55,10 @@ impl ModeManager {
     }
     
     pub fn can_enter_read_only_mode(current_mode: AppMode) -> bool {
-        matches!(current_mode, AppMode::Edit | AppMode::Command)
+        matches!(current_mode, AppMode::Edit | AppMode::Command | AppMode::Highlight)
+    }
+
+    pub fn can_enter_highlight_mode(current_mode: AppMode) -> bool {
+        matches!(current_mode, AppMode::ReadOnly)
     }
 }

@@ -20,6 +20,8 @@ pub fn render_login(
     login_state: &LoginState,
     app_state: &AppState,
     is_edit_mode: bool,
+    is_highlight_mode: bool,
+    highlight_anchor: Option<(usize, usize)>,
 ) {
     // Main container
     let block = Block::default()
@@ -56,6 +58,8 @@ pub fn render_login(
         &[&login_state.username, &login_state.password],
         theme,
         is_edit_mode,
+        is_highlight_mode,
+        highlight_anchor,
     );
 
     // --- ERROR MESSAGE ---

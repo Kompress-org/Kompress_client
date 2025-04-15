@@ -91,6 +91,8 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                 &buffer_state,
                 &theme,
                 is_edit_mode,
+                event_handler.is_highlight_mode,
+                event_handler.highlight_anchor,
                 app_state.total_count,
                 app_state.current_position,
                 &app_state.current_dir,
@@ -106,6 +108,10 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
         let current_mode = ModeManager::derive_mode(&app_state, &event_handler);
         match current_mode {
             AppMode::Edit => {
+                terminal.show_cursor()?;
+            }
+            AppMode::Highlight => {
+                terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
                 terminal.show_cursor()?;
             }
             AppMode::ReadOnly => {

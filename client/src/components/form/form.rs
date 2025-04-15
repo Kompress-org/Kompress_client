@@ -18,6 +18,8 @@ pub fn render_form(
     inputs: &[&String],
     theme: &Theme,
     is_edit_mode: bool,
+    is_highlight_mode: bool,
+    highlight_anchor: Option<(usize, usize)>,
     total_count: u64,
     current_position: u64,
 ) {
@@ -62,5 +64,7 @@ pub fn render_form(
         inputs,
         theme,
         is_edit_mode,
+        is_highlight_mode,
+        highlight_anchor,
     );
 }
