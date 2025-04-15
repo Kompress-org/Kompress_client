@@ -20,6 +20,7 @@ use crate::state::app::state::AppState;
  // Import SaveOutcome
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::render::render_ui;
+use std::time::Instant;
 use crossterm::cursor::SetCursorStyle;
 
 pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
@@ -50,6 +51,10 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
     UiService::initialize_adresar_count(&mut grpc_client, &mut app_state)
         .await?;
     form_state.reset_to_empty();
+
+    // --- FPS Calculation State ---
+    let mut last_frame_time = Instant::now();
+    let mut current_fps = 0.0;
 
     loop {
         // Determine edit mode based on EventHandler state
@@ -92,6 +97,7 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
                 &event_handler.command_input,
                 event_handler.command_mode,
                 &event_handler.command_message,
+                current_fps,
                 &app_state,
             );
         })?;
@@ -301,6 +307,14 @@ pub async fn run_ui() -> Result<(), Box<dyn std::error::Error>> {
         if should_exit {
             // terminal.cleanup()?; // Optional: Drop handles this
             return Ok(());
+        }
+
+        // --- FPS Calculation ---
+        let now = Instant::now();
+        let frame_duration = now.duration_since(last_frame_time);
+        last_frame_time = now;
+        if frame_duration.as_secs_f64() > 1e-6 {
+            current_fps = 1.0 / frame_duration.as_secs_f64();
         }
     }
 }

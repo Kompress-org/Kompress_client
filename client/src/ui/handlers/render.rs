@@ -39,6 +39,7 @@ pub fn render_ui(
     command_input: &str,
     command_mode: bool,
     command_message: &str,
+    current_fps: f64,
     app_state: &AppState,
 ) {
     render_background(f, f.area(), theme);
@@ -175,6 +176,6 @@ pub fn render_ui(
             render_buffer_list(f, area, theme, buffer_state);
         }
     }
-    render_status_line(f, status_line_area, current_dir, theme, is_edit_mode);
+    render_status_line(f, status_line_area, current_dir, theme, is_edit_mode, current_fps);
     render_command_line(f, command_line_area, command_input, command_mode, theme, command_message);
 }
