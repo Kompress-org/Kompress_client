@@ -2,8 +2,9 @@
 
 use crate::config::colors::themes::Theme;
 use crate::state::app::state::AppState;
-use crate::state::app::buffer::{BufferState, AppView};
-use ratatui::buffer::{
+// use crate::state::app::buffer::AppView;
+use crate::state::app::buffer::BufferState;
+use ratatui::{
     layout::{Alignment, Rect},
     style::{Style, Stylize},
     text::{Line, Span},
