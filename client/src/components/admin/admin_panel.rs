@@ -61,7 +61,7 @@ pub fn render_admin_panel(
     } else {
         render_admin_panel_admin(
             f,
-            content_chunks[0],
+            chunks[1],
             app_state,
             admin_state,
             theme,
