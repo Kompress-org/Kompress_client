@@ -8,6 +8,7 @@ use crate::components::{
     intro::intro::render_intro,
     handlers::sidebar::{self, calculate_sidebar_layout},
     form::form::render_form,
+    admin::render_add_table,
     auth::{login::render_login, register::render_register},
 };
 use crate::config::colors::themes::Theme;
@@ -95,6 +96,14 @@ pub fn render_ui(
             app_state,
             register_state.current_field < 4,
             highlight_state,
+        );
+    } else if app_state.ui.show_add_table {
+        render_add_table(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            &mut admin_state.add_table_state,
         );
     } else if app_state.ui.show_login {
         render_login(

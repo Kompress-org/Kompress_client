@@ -19,8 +19,8 @@ impl AppView {
             AppView::Intro => "Intro",
             AppView::Login => "Login",
             AppView::Register => "Register",
-            AppView::Admin => "Admin_panel",
-            AppView::AddTable => "Add_table",
+            AppView::Admin => "Admin_Panel",
+            AppView::AddTable => "Add_Table",
             AppView::Form(name) => name.as_str(),
             AppView::Scratch => "*scratch*",
         }
