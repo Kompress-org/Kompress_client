@@ -25,7 +25,7 @@ impl ModeManager {
             return AppMode::Highlight;
         }
 
-        if app_state.ui.focus_outside_canvas {
+        if app_state.ui.focus_outside_canvas || app_state.ui.show_add_table{
             return AppMode::General;
         }
 
