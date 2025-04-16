@@ -19,13 +19,6 @@ pub fn render_admin_panel_admin(
     admin_state: &mut AdminState,
     theme: &Theme,
 ) {
-    let main_block = Block::default()
-        .title(" Admin Panel ")
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border));
-    f.render_widget(main_block, area);
-
     let inner_area = area.inner(ratatui::layout::Margin { vertical: 1, horizontal: 1 });
 
     // Split the inner area into two panes

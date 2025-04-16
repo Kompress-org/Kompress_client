@@ -38,11 +38,6 @@ pub fn render_admin_panel(
         .constraints([Constraint::Length(3), Constraint::Min(1)])
         .split(inner_area);
 
-    // Title
-    let title = Line::from(Span::styled("Admin Panel", Style::default().fg(theme.highlight)));
-    let title_widget = Paragraph::new(title).alignment(Alignment::Center);
-    f.render_widget(title_widget, chunks[0]);
-
     // Content
     let content_chunks = Layout::default()
         .direction(Direction::Horizontal)
