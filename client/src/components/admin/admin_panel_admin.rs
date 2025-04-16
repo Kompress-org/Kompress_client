@@ -75,11 +75,11 @@ pub fn render_admin_panel_admin(
                 Style::default().fg(theme.fg)
             };
             ListItem::new(Line::from(vec![
-                Span::styled(prefix, style),
-                Span::styled(&profile.name, style)
+                    Span::styled(prefix, style),
+                    Span::styled(&profile.name, style)
             ]))
         })
-        .collect();
+    .collect();
 
     // Build and render profile list inside the block's inner area
     let profile_list = List::new(profile_list_items)
@@ -89,7 +89,7 @@ pub fn render_admin_panel_admin(
         } else {
             Style::default()
         })
-        .highlight_symbol(if profile_focus { "> " } else { "  " });
+    .highlight_symbol(if profile_focus { "> " } else { "  " });
 
     f.render_stateful_widget(profile_list, profiles_inner_area, &mut admin_state.profile_list_state);
 
@@ -127,7 +127,7 @@ pub fn render_admin_panel_admin(
             .iter()
             .enumerate()
             .map(|(idx, table)| { // Renamed i to idx for clarity
-                // Check persistent selection for prefix, navigation state for style/highlight
+                                  // Check persistent selection for prefix, navigation state for style/highlight
                 let is_selected = admin_state.selected_table_index == Some(idx); // Use persistent state for [*]
                 let is_navigated = admin_state.table_list_state.selected() == Some(idx); // Use nav state for highlight/>
                 let prefix = if is_selected { "[*] " } else { "[ ] " };
@@ -137,11 +137,11 @@ pub fn render_admin_panel_admin(
                     Style::default().fg(theme.fg)
                 };
                 ListItem::new(Line::from(vec![
-                    Span::styled(prefix, style),
-                    Span::styled(&table.name, style),
+                        Span::styled(prefix, style),
+                        Span::styled(&table.name, style),
                 ]))
             })
-            .collect();
+        .collect();
 
         // Get dependencies only for the PERSISTENTLY selected table in the PERSISTENTLY selected profile
         let chosen_profile_idx = admin_state.selected_profile_index; // Use persistent profile selection
@@ -164,7 +164,7 @@ pub fn render_admin_panel_admin(
         } else {
             Style::default()
         })
-        .highlight_symbol(if table_focus { "> " } else { "  " }); // Focus indicator
+    .highlight_symbol(if table_focus { "> " } else { "  " }); // Focus indicator
 
     f.render_stateful_widget(table_list, tables_inner_area, &mut admin_state.table_list_state);
 
@@ -188,8 +188,8 @@ pub fn render_admin_panel_admin(
     // Prepare content for the dependencies paragraph
     let mut deps_content = Text::default();
     deps_content.lines.push(Line::from(Span::styled(
-        "Depends On:",
-        Style::default().fg(theme.accent), // Use accent color for the label
+                "Depends On:",
+                Style::default().fg(theme.accent), // Use accent color for the label
     )));
 
     if !selected_table_deps.is_empty() {
@@ -216,10 +216,27 @@ pub fn render_admin_panel_admin(
         ].as_ref())
         .split(buttons_area);
 
-    let btn_style = Style::default().fg(theme.secondary); // Style for button text
-    let btn1 = Paragraph::new("Add Logic").style(btn_style).alignment(Alignment::Center);
-    let btn2 = Paragraph::new("Add Table").style(btn_style).alignment(Alignment::Center);
-    let btn3 = Paragraph::new("Change Table").style(btn_style).alignment(Alignment::Center);
+    let btn_base_style = Style::default().fg(theme.secondary);
+
+    // Define the helper closure to get style based on focus
+    let get_btn_style = |button_focus: AdminFocus| {
+        if admin_state.current_focus == button_focus {
+            // Apply highlight style if this button is focused
+            btn_base_style.add_modifier(ratatui::style::Modifier::REVERSED)
+        } else {
+            btn_base_style // Use base style otherwise
+        }
+    };
+    let btn1 = Paragraph::new("Add Logic")
+        .style(get_btn_style(AdminFocus::Button1))
+        .alignment(Alignment::Center);
+    let btn2 = Paragraph::new("Add Table")
+        .style(get_btn_style(AdminFocus::Button2))
+        .alignment(Alignment::Center);
+    let btn3 = Paragraph::new("Change Table")
+        .style(get_btn_style(AdminFocus::Button3))
+        .alignment(Alignment::Center);
+
     f.render_widget(btn1, button_chunks[0]);
     f.render_widget(btn2, button_chunks[1]);
     f.render_widget(btn3, button_chunks[2]);
