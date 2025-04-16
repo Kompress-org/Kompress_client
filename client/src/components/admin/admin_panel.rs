@@ -2,6 +2,7 @@
 
 use crate::config::colors::themes::Theme;
 use crate::state::pages::auth::AuthState;
+use crate::state::app::state::AppState;
 use crate::state::pages::admin::AdminState;
 use common::proto::multieko2::table_definition::ProfileTreeResponse;
 use ratatui::{
@@ -15,8 +16,9 @@ use super::admin_panel_admin::render_admin_panel_admin;
 
 pub fn render_admin_panel(
     f: &mut Frame,
+    app_state: &AppState,
     auth_state: &AuthState,
-    admin_state: &AdminState,
+    admin_state: &mut AdminState,
     area: Rect,
     theme: &Theme,
     profile_tree: &ProfileTreeResponse,
@@ -57,7 +59,13 @@ pub fn render_admin_panel(
             selected_profile,
         );
     } else {
-        render_admin_panel_admin(f, &content_chunks, theme);
+        render_admin_panel_admin(
+            f,
+            content_chunks[0],
+            app_state,
+            admin_state,
+            theme,
+        );
     }
 }
 

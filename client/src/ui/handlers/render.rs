@@ -109,6 +109,7 @@ pub fn render_ui(
     } else if app_state.ui.show_admin {
         crate::components::admin::admin_panel::render_admin_panel(
             f,
+            app_state,
             auth_state,
             admin_state,
             main_content_area,
