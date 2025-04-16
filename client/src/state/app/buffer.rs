@@ -7,6 +7,7 @@ pub enum AppView {
     Login,
     Register,
     Admin,
+    AddTable,
     Form(String),
     Scratch,
 }
@@ -18,7 +19,8 @@ impl AppView {
             AppView::Intro => "Intro",
             AppView::Login => "Login",
             AppView::Register => "Register",
-            AppView::Admin => "Admin Panel",
+            AppView::Admin => "Admin_panel",
+            AppView::AddTable => "Add_table",
             AppView::Form(name) => name.as_str(),
             AppView::Scratch => "*scratch*",
         }

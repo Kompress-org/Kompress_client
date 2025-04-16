@@ -6,7 +6,7 @@ use crate::state::app::buffer::AppView;
 pub fn get_view_layer(view: &AppView) -> u8 {
     match view {
         AppView::Intro => 1,
-        AppView::Login | AppView::Register | AppView::Admin => 2,
+        AppView::Login | AppView::Register | AppView::Admin | AppView::AddTable => 2,
         AppView::Form(_) | AppView::Scratch => 3,
     }
 }

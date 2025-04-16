@@ -6,14 +6,17 @@ use crate::state::{
     pages::admin::{AdminFocus, AdminState},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crate::state::app::buffer::AppView;
+use crate::state::app::buffer::BufferState;
 
 /// Handles navigation events specifically for the Admin Panel view.
 /// Returns true if the event was handled, false otherwise.
 pub fn handle_admin_navigation(
     key: KeyEvent,
     config: &Config,
-    app_state: &AppState, // Read-only access needed for counts
-    admin_state: &mut AdminState, // Mutable to change focus/selection
+    app_state: &AppState,
+    admin_state: &mut AdminState,
+    buffer_state: &mut BufferState,
     command_message: &mut String,
 ) -> bool {
     let action = config.get_general_action(key.code, key.modifiers);
@@ -157,8 +160,8 @@ pub fn handle_admin_navigation(
                     // TODO: Trigger action for Button 1
                 }
                 AdminFocus::Button2 => {
-                    *command_message = "Action: Add Table (Not Implemented)".to_string();
-                    // TODO: Trigger action for Button 2
+                   buffer_state.update_history(AppView::AddTable);
+                   *command_message = "Navigating to Add Table page...".to_string();
                 }
                 AdminFocus::Button3 => {
                     *command_message = "Action: Change Table (Not Implemented)".to_string();

@@ -104,6 +104,7 @@ impl EventHandler {
             else if ui.show_login { AppView::Login }
             else if ui.show_register { AppView::Register }
             else if ui.show_admin { AppView::Admin }
+            else if ui.show_add_table { AppView::AddTable }
             else if ui.show_form {
                 let form_name = app_state.selected_profile.clone().unwrap_or_else(|| "Data Form".to_string());
                 AppView::Form(form_name)
@@ -168,6 +169,7 @@ impl EventHandler {
                             config,
                             app_state,
                             admin_state,
+                            buffer_state,
                             &mut self.command_message,
                         ) {
                             return Ok(EventOutcome::Ok(self.command_message.clone()));
