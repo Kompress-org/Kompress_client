@@ -104,6 +104,8 @@ pub fn render_ui(
             theme,
             app_state,
             &mut admin_state.add_table_state,
+            login_state.current_field < 3,
+            highlight_state,
         );
     } else if app_state.ui.show_login {
         render_login(
