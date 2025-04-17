@@ -381,8 +381,9 @@ pub fn render_add_table(
     let bottom_button_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Percentage(50), // Save Button
-            Constraint::Percentage(50), // Cancel Button
+           Constraint::Percentage(33), // Save Button
+           Constraint::Percentage(34), // Delete Button
+           Constraint::Percentage(33), // Cancel Button
         ])
         .split(bottom_buttons_area);
 
@@ -403,6 +404,23 @@ pub fn render_add_table(
         );
     f.render_widget(save_button, bottom_button_chunks[0]);
 
+   let delete_button = Paragraph::new(" Delete Selected ")
+       .style(get_button_style(
+           AddTableFocus::DeleteSelectedButton,
+           add_table_state.current_focus,
+       ))
+       .alignment(Alignment::Center)
+       .block(
+           Block::default()
+               .borders(Borders::ALL)
+               .border_type(BorderType::Rounded)
+               .border_style(get_button_border_style(
+                   AddTableFocus::DeleteSelectedButton,
+                   add_table_state.current_focus,
+               )),
+       );
+   f.render_widget(delete_button, bottom_button_chunks[1]);
+
     let cancel_button = Paragraph::new(" Cancel ")
         .style(get_button_style(
             AddTableFocus::CancelButton,
@@ -418,5 +436,5 @@ pub fn render_add_table(
                     add_table_state.current_focus,
                 )),
         );
-    f.render_widget(cancel_button, bottom_button_chunks[1]);
+    f.render_widget(cancel_button, bottom_button_chunks[2]);
 }

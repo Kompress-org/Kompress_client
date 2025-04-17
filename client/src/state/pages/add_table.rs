@@ -27,6 +27,7 @@ pub enum AddTableFocus {
     LinksTable,
     // Buttons
     SaveButton,
+    DeleteSelectedButton,
     CancelButton,
 }
 
