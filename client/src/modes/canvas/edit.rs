@@ -103,7 +103,7 @@ pub async fn handle_edit_event(
     if let Some(action) =
         config.get_edit_action_for_key(key.code, key.modifiers)
             .as_deref() {
-        if action == "exit_edit_mode" {
+        if action == "exit" {
             // Handle exiting suggestion mode in Register view first
             if app_state.ui.show_register && register_state.in_suggestion_mode {
                 let msg = auth_e::execute_edit_action(
@@ -111,7 +111,7 @@ pub async fn handle_edit_event(
                     key,
                     register_state,
                     ideal_cursor_column,
-                    grpc_client, // Pass necessary args if needed by auth_e
+                    grpc_client,
                     current_position,
                     total_count,
                 )
