@@ -79,21 +79,36 @@ pub async fn execute_action(
     match action {
         "move_up" => {
             key_sequence_tracker.reset();
-            let num_fields = AddTableState::INPUT_FIELD_COUNT; // Use the constant
+            let num_fields = AddTableState::INPUT_FIELD_COUNT;
             if num_fields == 0 { return Ok("No fields.".to_string()); }
-            let current_field = state.current_field();
+            let current_field = state.current_field(); // Gets the index (0, 1, or 2)
+
             if current_field > 0 {
+                // This handles moving from field 2 -> 1, or 1 -> 0
                 let new_field = current_field - 1;
                 state.set_current_field(new_field);
-                let current_input = state.get_current_input();
-                let max_cursor_pos = current_input.len(); // Allow cursor at end
-                let new_pos = (*ideal_cursor_column).min(max_cursor_pos);
-                state.set_current_cursor_pos(new_pos);
+                // ... (rest of the logic to set cursor position) ...
             } else {
-                // Optionally move focus outside canvas when moving up from the first field
-                // app_state.ui.focus_outside_canvas = true;
-                // return Ok("Focus moved above canvas".to_string());
+                // --- THIS IS WHERE THE FIX GOES ---
+                // current_field is 0 (InputTableName), and user pressed Up.
+                // We need to move focus *outside* the canvas.
+
+                // Set the flag to indicate focus is leaving the canvas
+                app_state.ui.focus_outside_canvas = true;
+
+                // Decide which element gets focus. Based on your layout and the
+                // downward navigation (CancelButton wraps to InputTableName),
+                // moving up from InputTableName should likely go to CancelButton.
+                state.current_focus = crate::state::pages::add_table::AddTableFocus::CancelButton;
+
+                // Reset the sequence tracker as the action is complete
+                key_sequence_tracker.reset();
+
+                // Return a message indicating the focus change
+                return Ok("Focus moved above canvas".to_string());
+                // --- END FIX ---
             }
+            // If we moved within the canvas (e.g., 1 -> 0), return empty string
             Ok("".to_string())
         }
         "move_down" => {

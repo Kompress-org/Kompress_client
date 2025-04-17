@@ -14,7 +14,7 @@ use crate::state::app::buffer::BufferState;
 pub fn handle_admin_navigation(
     key: KeyEvent,
     config: &Config,
-    app_state: &AppState,
+    app_state: &mut AppState,
     admin_state: &mut AdminState,
     buffer_state: &mut BufferState,
     command_message: &mut String,
@@ -161,6 +161,7 @@ pub fn handle_admin_navigation(
                 }
                 AdminFocus::Button2 => {
                    buffer_state.update_history(AppView::AddTable);
+                   app_state.ui.focus_outside_canvas = false;
                    *command_message = "Navigating to Add Table page...".to_string();
                 }
                 AdminFocus::Button3 => {
