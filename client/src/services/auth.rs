@@ -5,13 +5,14 @@ use common::proto::multieko2::auth::{
     LoginRequest, LoginResponse,
     RegisterRequest, AuthResponse,
 };
+use std::error::Error;
 
 pub struct AuthClient {
     client: AuthServiceClient<Channel>,
 }
 
 impl AuthClient {
-    pub async fn new() -> Result<Self, Box<dyn std::error::Error>> {
+    pub async fn new() -> Result<Self, Box<dyn Error + Send + Sync>> {
         let client = AuthServiceClient::connect("http://[::1]:50051").await?;
         Ok(Self { client })
     }
