@@ -23,20 +23,6 @@ pub fn handle_add_table_navigation(
     let mut handled = true; // Assume handled unless logic determines otherwise
     let mut new_focus = current_focus; // Initialize new_focus
 
-    // Define focus groups for horizontal navigation
-    let is_left_pane_block_focus = matches!(current_focus, // Focus on the table blocks
-        AddTableFocus::ColumnsTable | AddTableFocus::IndexesTable | AddTableFocus::LinksTable
-    );
-    let is_inside_table_focus = matches!(current_focus, // Focus inside for scrolling
-        AddTableFocus::InsideColumnsTable | AddTableFocus::InsideIndexesTable | AddTableFocus::InsideLinksTable
-    );
-    let is_right_pane_general_focus = matches!(current_focus, // Non-canvas elements in right pane
-         AddTableFocus::AddColumnButton | AddTableFocus::SaveButton | AddTableFocus::DeleteSelectedButton | AddTableFocus::CancelButton
-     );
-    let is_canvas_input_focus = matches!(current_focus,
-        AddTableFocus::InputTableName | AddTableFocus::InputColumnName | AddTableFocus::InputColumnType
-    );
-
     match action.as_deref() {
        // --- Handle Exiting Table Scroll Mode ---
        Some("exit_table_scroll") => {

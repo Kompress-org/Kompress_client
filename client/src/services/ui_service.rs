@@ -50,7 +50,7 @@ impl UiService {
 
     pub async fn load_adresar_by_position(
         grpc_client: &mut GrpcClient,
-        app_state: &mut AppState,
+        _app_state: &mut AppState,
         form_state: &mut FormState,
         position: u64,
     ) -> Result<String, Box<dyn std::error::Error>> {
