@@ -5,7 +5,7 @@ use crate::state::{
     app::state::AppState,
     pages::admin::{AdminFocus, AdminState},
 };
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyEvent;
 use crate::state::app::buffer::AppView;
 use crate::state::app::buffer::BufferState;
 use crate::state::pages::add_table::AddTableState;

@@ -29,7 +29,6 @@ use crate::state::{
         auth::{AuthState, LoginState, RegisterState},
         admin::AdminState,
         canvas_state::CanvasState,
-        add_table::AddTableState,
         form::FormState,
         intro::IntroState,
     },
@@ -38,7 +37,6 @@ use crate::modes::{
     common::{command_mode, commands::CommandHandler},
     handlers::mode_manager::{ModeManager, AppMode},
     canvas::{edit, read_only, common_mode},
-    highlight::highlight,
     general::{navigation, dialog},
 };
 use crate::functions::modes::navigation::{admin_nav, add_table_nav};
