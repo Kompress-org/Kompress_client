@@ -6,9 +6,8 @@ use crate::services::auth::AuthClient;
 use crate::config::binds::config::Config;
 use crate::ui::handlers::rat_state::UiStateHandler;
 use crate::ui::handlers::context::UiContext;
-use crate::ui::handlers::context::DialogPurpose;
 use crate::functions::common::buffer;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use crate::tui::{
     terminal::core::TerminalCore,
     functions::{
@@ -39,7 +38,6 @@ use crate::modes::{
 use crate::functions::modes::navigation::{admin_nav, add_table_nav};
 use crate::config::binds::key_sequences::KeySequenceTracker;
 use tokio::sync::mpsc;
-use tokio::spawn;
 use crate::tui::functions::common::login::LoginResult;
 use crate::tui::functions::common::register::RegisterResult;
 
