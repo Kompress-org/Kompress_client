@@ -21,7 +21,7 @@ pub fn render_add_table(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    _app_state: &AppState, // Currently unused, might be needed later
+    app_state: &AppState, // Currently unused, might be needed later
     add_table_state: &mut AddTableState,
     is_edit_mode: bool, // Determines if canvas inputs are in edit mode
     highlight_state: &HighlightState, // For text highlighting in canvas
@@ -486,15 +486,16 @@ pub fn render_add_table(
 
     // --- DIALOG ---
     // Render the dialog overlay if it's active
-    if _app_state.ui.dialog.dialog_show { // Use the passed-in app_state
+    if app_state.ui.dialog.dialog_show { // Use the passed-in app_state
         dialog::render_dialog(
             f,
             f.area(), // Render over the whole frame area
             theme,
-            &_app_state.ui.dialog.dialog_title,
-            &_app_state.ui.dialog.dialog_message,
-            &_app_state.ui.dialog.dialog_buttons,
-            _app_state.ui.dialog.dialog_active_button_index,
+            &app_state.ui.dialog.dialog_title,
+            &app_state.ui.dialog.dialog_message,
+            &app_state.ui.dialog.dialog_buttons,
+            app_state.ui.dialog.dialog_active_button_index,
+            app_state.ui.dialog.is_loading,
         );
     }
 }
