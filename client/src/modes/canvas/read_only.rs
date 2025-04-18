@@ -10,7 +10,7 @@ use crate::state::pages::add_table::AddTableState;
 use crate::state::app::state::AppState;
 use crate::functions::modes::read_only::{auth_ro, form_ro, add_table_ro};
 use crossterm::event::KeyEvent;
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 pub async fn handle_read_only_event(
     app_state: &mut AppState,

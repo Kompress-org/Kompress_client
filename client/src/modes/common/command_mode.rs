@@ -10,7 +10,7 @@ use crate::tui::terminal::core::TerminalCore;
 use crate::tui::functions::common::form::{save, revert};
 use crate::modes::handlers::event::EventOutcome;
 use crate::tui::functions::common::form::SaveOutcome;
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 pub async fn handle_command_event(
     key: KeyEvent,

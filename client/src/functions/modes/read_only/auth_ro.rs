@@ -3,7 +3,7 @@
 use crate::config::binds::key_sequences::KeySequenceTracker;
 use crate::state::pages::canvas_state::CanvasState;
 use crate::state::app::state::AppState;
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 #[derive(PartialEq)]
 enum CharType {

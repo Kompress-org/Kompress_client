@@ -2,7 +2,7 @@
 use crate::state::pages::add_table::AddTableState;
 use crate::state::pages::canvas_state::CanvasState; // Use trait
 use crossterm::event::{KeyCode, KeyEvent};
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 #[derive(PartialEq)]
 enum CharType {

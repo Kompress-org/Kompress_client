@@ -11,7 +11,7 @@ use crate::state::pages::form::FormState;
 use crate::modes::handlers::event::EventOutcome;
 use crate::modes::read_only;
 use crossterm::event::KeyEvent;
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 
 /// Handles events when in Highlight mode.
 /// Currently, it mostly delegates to the read_only handler for movement.

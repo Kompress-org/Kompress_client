@@ -10,7 +10,7 @@ use common::proto::multieko2::table_definition::{
     table_definition_client::TableDefinitionClient,
     ProfileTreeResponse
 };
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 #[derive(Clone)]
 pub struct GrpcClient {

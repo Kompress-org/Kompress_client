@@ -11,7 +11,7 @@ use crate::state::pages::admin::AdminState;
 use crate::state::pages::canvas_state::CanvasState;
 use crate::ui::handlers::context::UiContext;
 use crate::modes::handlers::event::EventOutcome;
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 pub async fn handle_navigation_event(
     key: KeyEvent,

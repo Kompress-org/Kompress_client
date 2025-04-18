@@ -7,7 +7,6 @@ use crate::state::app::state::AppState;
 use crate::state::app::buffer::{AppView, BufferState};
 use crate::state::pages::canvas_state::CanvasState;
 use crate::ui::handlers::context::DialogPurpose;
-use crate::modes::handlers::event::EventOutcome;
 use common::proto::multieko2::auth::LoginResponse;
 use anyhow::{Context, Result};
 

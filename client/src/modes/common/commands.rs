@@ -3,7 +3,7 @@ use crate::tui::terminal::core::TerminalCore;
 use crate::state::app::state::AppState;
 use crate::state::pages::{form::FormState, auth::LoginState, auth::RegisterState};
 use crate::state::pages::canvas_state::CanvasState;
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 pub struct CommandHandler;
 
