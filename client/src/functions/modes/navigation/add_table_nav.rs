@@ -41,14 +41,17 @@ pub fn handle_add_table_navigation(
        Some("exit_table_scroll") => {
            match current_focus {
                AddTableFocus::InsideColumnsTable => {
+                   add_table_state.column_table_state.select(None);
                    new_focus = AddTableFocus::ColumnsTable;
                    *command_message = "Exited Columns Table".to_string();
                }
                AddTableFocus::InsideIndexesTable => {
+                   add_table_state.index_table_state.select(None);
                    new_focus = AddTableFocus::IndexesTable;
                    *command_message = "Exited Indexes Table".to_string();
                }
                AddTableFocus::InsideLinksTable => {
+                   add_table_state.link_table_state.select(None);
                    new_focus = AddTableFocus::LinksTable;
                    *command_message = "Exited Links Table".to_string();
                }
