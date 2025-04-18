@@ -257,125 +257,58 @@ pub async fn handle_edit_event(
     }
 
     // --- Character insertion ---
-    if let KeyCode::Char(c) = key.code {
-        if app_state.ui.show_register && register_state.in_suggestion_mode {
-            register_state.in_suggestion_mode = false;
-            register_state.show_role_suggestions = false;
-            register_state.selected_suggestion_index = None;
-        }
-
-        let msg = if app_state.ui.show_login {
-            auth_e::execute_edit_action(
-                "insert_char",
-                key,
-                login_state,
-                ideal_cursor_column,
-                grpc_client,
-                current_position,
-                total_count,
-            )
-            .await?
-        } else if app_state.ui.show_add_table {
-            add_table_e::execute_edit_action(
-                "insert_char",
-                key,
-                add_table_state,
-                ideal_cursor_column,
-            )
-            .await?
-        } else if app_state.ui.show_register {
-            auth_e::execute_edit_action(
-                "insert_char",
-                key,
-                register_state,
-                ideal_cursor_column,
-                grpc_client,
-                current_position,
-                total_count,
-            )
-            .await?
-        } else {
-            form_e::execute_edit_action(
-                "insert_char",
-                key,
-                form_state,
-                ideal_cursor_column,
-                grpc_client,
-                current_position,
-                total_count,
-            )
-            .await?
-        };
-        
-        if app_state.ui.show_register && register_state.current_field() == 4 {
-             register_state.update_role_suggestions();
-        }
-
-        return Ok(EditEventOutcome::Message(msg));
+    if app_state.ui.show_register && register_state.in_suggestion_mode {
+        register_state.in_suggestion_mode = false;
+        register_state.show_role_suggestions = false;
+        register_state.selected_suggestion_index = None;
     }
 
-    // --- Handle Backspace/Delete ---
-    if matches!(key.code, KeyCode::Backspace | KeyCode::Delete) {
-        if app_state.ui.show_register && register_state.in_suggestion_mode {
-            register_state.in_suggestion_mode = false;
-            register_state.show_role_suggestions = false;
-            register_state.selected_suggestion_index = None;
-        }
-
-        let action_str = if key.code == KeyCode::Backspace {
-            "delete_char_backward"
-        } else {
-            "delete_char_forward"
-        };
-
-        let result_msg: String = if app_state.ui.show_login {
-            auth_e::execute_edit_action(
-                action_str,
-                key,
-                login_state,
-                ideal_cursor_column,
-                grpc_client,
-                current_position,
-                total_count,
-            )
+    let msg = if app_state.ui.show_login {
+        auth_e::execute_edit_action(
+            "insert_char",
+            key,
+            login_state,
+            ideal_cursor_column,
+            grpc_client,
+            current_position,
+            total_count,
+        )
             .await?
-        } else if app_state.ui.show_add_table {
-            add_table_e::execute_edit_action(
-                action_str,
-                key,
-                add_table_state,
-                ideal_cursor_column,
-            )
+    } else if app_state.ui.show_add_table {
+        add_table_e::execute_edit_action(
+            "insert_char",
+            key,
+            add_table_state,
+            ideal_cursor_column,
+        )
             .await?
-        } else if app_state.ui.show_register {
-            auth_e::execute_edit_action(
-                action_str,
-                key,
-                register_state,
-                ideal_cursor_column,
-                grpc_client,
-                current_position,
-                total_count,
-            )
+    } else if app_state.ui.show_register {
+        auth_e::execute_edit_action(
+            "insert_char",
+            key,
+            register_state,
+            ideal_cursor_column,
+            grpc_client,
+            current_position,
+            total_count,
+        )
             .await?
-        } else {
-            form_e::execute_edit_action(
-                action_str,
-                key,
-                form_state,
-                ideal_cursor_column,
-                grpc_client,
-                current_position,
-                total_count
-            ).await?
-        };
-         
-        if app_state.ui.show_register && register_state.current_field() == 4 {
-             register_state.update_role_suggestions();
-        }
+    } else {
+        form_e::execute_edit_action(
+            "insert_char",
+            key,
+            form_state,
+            ideal_cursor_column,
+            grpc_client,
+            current_position,
+            total_count,
+        )
+            .await?
+    };
 
-        return Ok(EditEventOutcome::Message(result_msg));
+    if app_state.ui.show_register && register_state.current_field() == 4 {
+        register_state.update_role_suggestions();
     }
 
-    Ok(EditEventOutcome::Message("".to_string()))
+    return Ok(EditEventOutcome::Message(msg));
 }
