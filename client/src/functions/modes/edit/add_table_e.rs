@@ -2,7 +2,7 @@
 use crate::state::pages::add_table::AddTableState;
 use crate::state::pages::canvas_state::CanvasState; // Use trait
 use crossterm::event::{KeyCode, KeyEvent};
-use std::error::Error;
+use anyhow::{Context, Result};
 
 #[derive(PartialEq)]
 enum CharType {
@@ -134,7 +134,7 @@ pub async fn execute_edit_action(
     state: &mut AddTableState,
     ideal_cursor_column: &mut usize,
     // Add other params like grpc_client if needed for future actions (e.g., validation)
-) -> Result<String, Box<dyn Error>> {
+) -> Result<String> {
     // Use the CanvasState trait methods implemented for AddTableState
     match action {
         "insert_char" => {

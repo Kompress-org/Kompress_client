@@ -10,6 +10,7 @@ use crate::state::pages::admin::AdminState;
 use crate::modes::handlers::event::EventOutcome;
 use crate::tui::functions::common::{login, register};
 use crate::tui::functions::common::add_table::handle_delete_selected_columns;
+use anyhow::{Context, Result};
 
 /// Handles key events specifically when a dialog is active.
 /// Returns Some(Result<EventOutcome, Error>) if the event was handled (consumed),
@@ -22,7 +23,7 @@ pub async fn handle_dialog_event(
     register_state: &mut RegisterState,
     buffer_state: &mut BufferState,
     admin_state: &mut AdminState,
-) -> Option<Result<EventOutcome, Box<dyn std::error::Error>>> {
+) -> Option<Result<EventOutcome>> {
     if let Event::Key(key) = event {
         // Always allow Esc to dismiss
         if key.code == KeyCode::Esc {

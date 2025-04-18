@@ -12,7 +12,7 @@ impl UiService {
     pub async fn initialize_app_state(
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
-    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    ) -> Result<Vec<String>> {
         // Fetch profile tree
         let profile_tree = grpc_client.get_profile_tree().await.context("Failed to get profile tree")?;
         app_state.profile_tree = profile_tree;
@@ -34,7 +34,7 @@ impl UiService {
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
     ) -> Result<()> {
-        let total_count = grpc_client.get_adresar_count().await.await.context("Failed to get adresar count")?;
+        let total_count = grpc_client.get_adresar_count().await.context("Failed to get adresar count")?;
         app_state.update_total_count(total_count);
         app_state.update_current_position(total_count.saturating_add(1)); // Start in new entry mode
         Ok(())

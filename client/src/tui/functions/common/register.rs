@@ -8,6 +8,7 @@ use crate::state::{
 };
 use crate::ui::handlers::context::DialogPurpose;
 use crate::state::app::buffer::{AppView, BufferState};
+use anyhow::{Context, Result};
 
 /// Attempts to register the user using the provided details via gRPC.
 /// Updates RegisterState and AppState on success or failure.
@@ -15,7 +16,7 @@ pub async fn save(
     register_state: &mut RegisterState,
     auth_client: &mut AuthClient,
     app_state: &mut AppState,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String> {
     let username = register_state.username.clone();
     let email = register_state.email.clone();
     // Handle optional passwords: send None if empty, Some(value) otherwise
