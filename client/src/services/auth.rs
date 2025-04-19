@@ -7,6 +7,7 @@ use common::proto::multieko2::auth::{
 };
 use anyhow::{Context, Result};
 
+#[derive(Clone)]
 pub struct AuthClient {
     client: AuthServiceClient<Channel>,
 }
