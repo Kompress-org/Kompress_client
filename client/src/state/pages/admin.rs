@@ -9,6 +9,7 @@ pub enum AdminFocus {
     #[default] // Default focus is on the profiles list
     Profiles,
     Tables,
+    InsideTablesList,
     Button1,
     Button2,
     Button3,
