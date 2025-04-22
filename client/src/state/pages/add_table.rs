@@ -1,11 +1,18 @@
 // src/state/pages/add_table.rs
 use crate::state::pages::canvas_state::CanvasState;
 use ratatui::widgets::TableState;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexDefinition {
+    pub name: String,
     pub selected: bool,
 }
 
@@ -45,7 +52,7 @@ pub struct AddTableState {
     pub column_name_input: String,
     pub column_type_input: String,
     pub columns: Vec<ColumnDefinition>,
-    pub indexes: Vec<String>,
+    pub indexes: Vec<IndexDefinition>,
     pub links: Vec<LinkDefinition>,
     pub current_focus: AddTableFocus,
     pub column_table_state: TableState,
