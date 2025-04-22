@@ -8,7 +8,7 @@ use common::proto::multieko2::table_structure::table_structure_service_client::T
 use common::proto::multieko2::table_structure::TableStructureResponse;
 use common::proto::multieko2::table_definition::{
     table_definition_client::TableDefinitionClient,
-    ProfileTreeResponse
+    ProfileTreeResponse, PostTableDefinitionRequest, TableDefinitionResponse,
 };
 use anyhow::Result;
 
@@ -65,6 +65,12 @@ impl GrpcClient {
     pub async fn get_profile_tree(&mut self) -> Result<ProfileTreeResponse> {
         let request = tonic::Request::new(Empty::default());
         let response = self.table_definition_client.get_profile_tree(request).await?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn post_table_definition(&mut self, request: PostTableDefinitionRequest) -> Result<TableDefinitionResponse> {
+        let tonic_request = tonic::Request::new(request);
+        let response = self.table_definition_client.post_table_definition(tonic_request).await?;
         Ok(response.into_inner())
     }
 }
