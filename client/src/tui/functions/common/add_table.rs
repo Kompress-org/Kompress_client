@@ -9,6 +9,7 @@ use common::proto::multieko2::table_definition::{
     ColumnDefinition as ProtoColumnDefinition,
     TableLink as ProtoTableLink,
 };
+use tracing::debug;
 
 /// Handles the logic for adding a column when the "Add" button is activated.
 ///
@@ -171,6 +172,8 @@ pub async fn handle_save_table_action(
         links: proto_links,
         profile_name: add_table_state.profile_name.clone(),
     };
+
+    debug!("Sending PostTableDefinitionRequest: {:?}", request);
 
     // --- Call gRPC Service ---
     match grpc_client.post_table_definition(request).await {
