@@ -23,6 +23,7 @@ use crate::tui::functions::common::login::LoginResult;
 use crate::tui::functions::common::register::RegisterResult;
 use crate::tui::functions::common::add_table::handle_save_table_action;
 use crate::functions::modes::navigation::add_table_nav::SaveTableResultSender;
+use crate::ui::handlers::context::{DialogPurpose, UiContext};
 use crate::tui::functions::common::login;
 use crate::tui::functions::common::register;
 use std::time::Instant;
@@ -230,7 +231,12 @@ pub async fn run_ui() -> Result<()> {
                 app_state.hide_dialog(); // Hide loading indicator
                 match result {
                     Ok(ref success_message) => {
-                        app_state.show_save_success_dialog(success_message);
+                        app_state.show_dialog(
+                            "Save Successful",
+                            success_message,
+                            vec!["OK".to_string()],
+                            DialogPurpose::SaveTableSuccess,
+                        );
                         admin_state.add_table_state.has_unsaved_changes = false;
                     }
                     Err(e) => {

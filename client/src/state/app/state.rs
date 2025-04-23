@@ -123,18 +123,6 @@ impl AppState {
         }
     }
 
-    /// Shows a standard success dialog after saving a table.
-    pub fn show_save_success_dialog(&mut self, message: &str) {
-        self.ui.dialog.dialog_show = true;
-        self.ui.dialog.dialog_title = "Save Successful".to_string();
-        self.ui.dialog.dialog_message = message.to_string();
-        self.ui.dialog.dialog_buttons = vec!["OK".to_string()];
-        self.ui.dialog.dialog_active_button_index = 0;
-        self.ui.dialog.purpose = Some(DialogPurpose::SaveTableSuccess);
-        self.ui.dialog.is_loading = false;
-        self.ui.focus_outside_canvas = true;
-        self.focused_button_index = 0; // Focus the first (only) button
-    }
 
     /// Hides the dialog and clears its content.
     pub fn hide_dialog(&mut self) {
