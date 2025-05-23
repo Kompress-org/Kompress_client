@@ -42,6 +42,7 @@ use crate::tui::functions::common::login::LoginResult;
 use crate::tui::functions::common::register::RegisterResult;
 use crate::functions::modes::navigation::add_table_nav::SaveTableResultSender;
 use crate::functions::modes::navigation::add_logic_nav::SaveLogicResultSender;
+use crate::functions::modes::navigation::add_logic_nav;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventOutcome {
@@ -118,6 +119,7 @@ impl EventHandler {
             else if ui.show_login { AppView::Login }
             else if ui.show_register { AppView::Register }
             else if ui.show_admin { AppView::Admin }
+            else if ui.show_add_logic { AppView::AddLogic }
             else if ui.show_add_table { AppView::AddTable }
             else if ui.show_form {
                 let form_name = app_state.selected_profile.clone().unwrap_or_else(|| "Data Form".to_string());
@@ -195,6 +197,26 @@ impl EventHandler {
                             return Ok(EventOutcome::Ok(self.command_message.clone()));
                         }
                     }
+                    // --- Add Logic Page Navigation ---
+                    if app_state.ui.show_add_logic {
+                        let client_clone = grpc_client.clone();
+                        let sender_clone = self.save_logic_result_sender.clone();
+
+                        if add_logic_nav::handle_add_logic_navigation(
+                            key,
+                            config,
+                            app_state,
+                            &mut admin_state.add_logic_state,
+                            &mut self.is_edit_mode,
+                            buffer_state,
+                            client_clone,
+                            sender_clone,
+                            &mut self.command_message,
+                        ) {
+                            return Ok(EventOutcome::Ok(self.command_message.clone()));
+                        }
+                    }
+
                     // --- Add Table Page Navigation ---
                     if app_state.ui.show_add_table {
                         let client_clone = grpc_client.clone();
@@ -379,6 +401,7 @@ impl EventHandler {
                         login_state,
                         register_state,
                         &mut admin_state.add_table_state,
+                        &mut admin_state.add_logic_state,
                         &mut self.key_sequence_tracker,
                         current_position,
                         total_count,
@@ -413,9 +436,15 @@ impl EventHandler {
 
                     let (_should_exit, message) = read_only::handle_read_only_event(
                         app_state, key, config, form_state, login_state,
-                        register_state, &mut admin_state.add_table_state, &mut self.key_sequence_tracker,
-                        current_position, total_count, grpc_client,
-                        &mut self.command_message, &mut self.edit_mode_cooldown,
+                        register_state, 
+                        &mut admin_state.add_table_state, 
+                        &mut admin_state.add_logic_state,
+                        &mut self.key_sequence_tracker,
+                        current_position, 
+                        total_count, 
+                        grpc_client,
+                        &mut self.command_message, 
+                        &mut self.edit_mode_cooldown,
                         &mut self.ideal_cursor_column,
                     )
                     .await?;
@@ -461,7 +490,7 @@ impl EventHandler {
                         form_state,
                         login_state,
                         register_state,
-                        &mut admin_state.add_table_state,
+                        admin_state,
                         &mut self.ideal_cursor_column,
                         current_position,
                         total_count,
