@@ -9,6 +9,7 @@ use crossterm::event::KeyEvent;
 use crate::state::app::buffer::AppView;
 use crate::state::app::buffer::BufferState;
 use crate::state::pages::add_table::{AddTableState, LinkDefinition};
+use crate::state::pages::add_logic::AddLogicState;
 use ratatui::widgets::ListState;
 
 // --- Helper functions for ListState navigation (similar to TableState) ---
@@ -68,11 +69,10 @@ pub fn handle_admin_navigation(
                     }
                 }
                 AdminFocus::Tables => {
-                    // Do nothing when focus is on the Tables pane itself
                     *command_message = "Press Enter to select and scroll tables".to_string();
                 }
-                AdminFocus::InsideTablesList => { // Scroll inside
-                    if let Some(p_idx) = admin_state.profile_list_state.selected().or(admin_state.selected_profile_index) { // Use nav or persistent selection
+                AdminFocus::InsideTablesList => {
+                    if let Some(p_idx) = admin_state.profile_list_state.selected().or(admin_state.selected_profile_index) {
                         if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
                             list_select_previous(&mut admin_state.table_list_state, profile.tables.len());
                         }
@@ -85,17 +85,15 @@ pub fn handle_admin_navigation(
             match current_focus {
                 AdminFocus::Profiles => {
                     if profile_count > 0 {
-                        // Updates navigation state, resets table state
                         admin_state.next_profile(profile_count);
                         *command_message = "Navigated profiles list".to_string();
                     }
                 }
                 AdminFocus::Tables => {
-                    // Do nothing when focus is on the Tables pane itself
                     *command_message = "Press Enter to select and scroll tables".to_string();
                 }
-                AdminFocus::InsideTablesList => { // Scroll inside
-                    if let Some(p_idx) = admin_state.profile_list_state.selected().or(admin_state.selected_profile_index) { // Use nav or persistent selection
+                AdminFocus::InsideTablesList => {
+                    if let Some(p_idx) = admin_state.profile_list_state.selected().or(admin_state.selected_profile_index) {
                         if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
                             list_select_next(&mut admin_state.table_list_state, profile.tables.len());
                         }
@@ -110,18 +108,16 @@ pub fn handle_admin_navigation(
             let is_next = action.as_deref() == Some("next_option");
 
             admin_state.current_focus = match old_focus {
-                AdminFocus::Profiles => if is_next { AdminFocus::Tables } else { AdminFocus::Button3 }, // P -> T (l) or P -> B3 (h)
-                AdminFocus::Tables => if is_next { AdminFocus::Button1 } else { AdminFocus::Profiles }, // T -> B1 (l) or T -> P (h)
-                AdminFocus::Button1 => if is_next { AdminFocus::Button2 } else { AdminFocus::Tables },   // B1 -> B2 (l) or B1 -> T (h)
-                AdminFocus::Button2 => if is_next { AdminFocus::Button3 } else { AdminFocus::Button1 },   // B2 -> B3 (l) or B2 -> B1 (h)
-                AdminFocus::Button3 => if is_next { AdminFocus::Profiles } else { AdminFocus::Button2 }, // B3 -> P (l) or B3 -> B2 (h)
-                // Prevent horizontal nav when inside lists
+                AdminFocus::Profiles => if is_next { AdminFocus::Tables } else { AdminFocus::Button3 },
+                AdminFocus::Tables => if is_next { AdminFocus::Button1 } else { AdminFocus::Profiles },
+                AdminFocus::Button1 => if is_next { AdminFocus::Button2 } else { AdminFocus::Tables },
+                AdminFocus::Button2 => if is_next { AdminFocus::Button3 } else { AdminFocus::Button1 },
+                AdminFocus::Button3 => if is_next { AdminFocus::Profiles } else { AdminFocus::Button2 },
                 AdminFocus::InsideTablesList => old_focus,
             };
 
-            let new_focus = admin_state.current_focus;
+            new_focus = admin_state.current_focus; // Update new_focus after changing admin_state.current_focus
             *command_message = format!("Focus set to {:?}", new_focus);
-            // Auto-select first item only when moving from Profiles to Tables via 'l'
             if old_focus == AdminFocus::Profiles && new_focus == AdminFocus::Tables && is_next {
                  if let Some(profile_idx) = admin_state.profile_list_state.selected() {
                      if let Some(profile) = app_state.profile_tree.profiles.get(profile_idx) {
@@ -137,37 +133,24 @@ pub fn handle_admin_navigation(
                       admin_state.table_list_state.select(None);
                  }
             }
-            // Clear table nav selection if moving away from Tables
-            if old_focus == AdminFocus::Tables && new_focus != AdminFocus::Tables {
+            if old_focus == AdminFocus::Tables && new_focus != AdminFocus::Tables && old_focus != AdminFocus::InsideTablesList {
                  admin_state.table_list_state.select(None);
             }
-            // Clear profile nav selection if moving away from Profiles
-            if old_focus == AdminFocus::Profiles && new_focus != AdminFocus::Profiles {
-                 // Maybe keep profile nav highlight? Let's try clearing it.
-                 // admin_state.profile_list_state.select(None); // Optional: clear profile nav highlight
-            }
-
+            // No change needed for profile_list_state clearing here based on current logic
         }
         // --- Selection ---
         Some("select") => {
             match current_focus {
                 AdminFocus::Profiles => {
-                    // --- Perform persistent selection ---
-                    // Set the persistent selection to the currently navigated item
                     if let Some(nav_idx) = admin_state.profile_list_state.selected() {
                         admin_state.selected_profile_index = Some(nav_idx);
-
-                        // Move focus to Tables (like pressing 'l')
                         new_focus = AdminFocus::Tables;
-
-                        // Select the first table for navigation highlight
-                        admin_state.table_list_state.select(None); // Clear table nav first
-                        admin_state.selected_table_index = None;   // Clear persistent table selection
+                        admin_state.table_list_state.select(None);
+                        admin_state.selected_table_index = None;
                         if let Some(profile) = app_state.profile_tree.profiles.get(nav_idx) {
                             if !profile.tables.is_empty() {
                                 admin_state.table_list_state.select(Some(0));
                             }
-
                         *command_message = format!("Selected profile: {}", app_state.profile_tree.profiles[nav_idx].name);
                         }
                     } else {
@@ -175,9 +158,7 @@ pub fn handle_admin_navigation(
                     }
                 }
                 AdminFocus::Tables => {
-                    // --- Enter InsideTablesList focus ---
                     new_focus = AdminFocus::InsideTablesList;
-                    // Select first item if none selected when entering
                     if let Some(p_idx) = admin_state.profile_list_state.selected().or(admin_state.selected_profile_index) {
                         if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
                             if admin_state.table_list_state.selected().is_none() && !profile.tables.is_empty() {
@@ -188,11 +169,8 @@ pub fn handle_admin_navigation(
                     *command_message = "Entered Tables List (Select item with Enter, Exit with Esc)".to_string();
                 }
                 AdminFocus::InsideTablesList => {
-                    // --- Perform persistent selection ---
-                    // Set the persistent selection to the currently navigated item
                     if let Some(nav_idx) = admin_state.table_list_state.selected() {
-                         admin_state.selected_table_index = Some(nav_idx); // Set persistent selection
-                         // Get table name for message
+                         admin_state.selected_table_index = Some(nav_idx);
                          let table_name = admin_state.profile_list_state.selected().or(admin_state.selected_profile_index)
                              .and_then(|p_idx| app_state.profile_tree.profiles.get(p_idx))
                              .and_then(|p| p.tables.get(nav_idx).map(|t| t.name.clone()))
@@ -201,91 +179,116 @@ pub fn handle_admin_navigation(
                      } else {
                          *command_message = "No table highlighted".to_string();
                      }
-                    // Stay inside
                 }
 
-                AdminFocus::Button1 => {
-                    *command_message = "Action: Add Logic (Not Implemented)".to_string();
-                    // TODO: Trigger action for Button 1
+                AdminFocus::Button1 => { // Add Logic
+                    let mut logic_state_profile_name = "None (Global)".to_string();
+                    let mut selected_table_id: Option<i64> = None;
+                    let mut selected_table_name_for_logic: Option<String> = None;
+                    if let Some(p_idx) = admin_state.selected_profile_index {
+                        if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
+                            logic_state_profile_name = profile.name.clone();
+                            // Check for persistently selected table within this profile
+                            if let Some(t_idx) = admin_state.selected_table_index {
+                                if let Some(table) = profile.tables.get(t_idx) {
+                                    selected_table_id = None;
+                                    selected_table_name_for_logic = Some(table.name.clone());
+                                    *command_message = format!("Adding logic for table: {}. CRITICAL: Table ID not found in profile tree response!", table.name);
+                                } else {
+                                     *command_message = format!("Selected table index {} out of bounds for profile '{}'. Logic will not be table-specific.", t_idx, profile.name);
+                                }} else {
+                                *command_message = format!("No table selected in profile '{}'. Logic will not be table-specific.", profile.name);
+                           }
+                        } else {
+                            *command_message = "Error: Selected profile index out of bounds, associating with 'None'.".to_string();
+                        }
+                    } else {
+                         *command_message = "No profile selected ([*]), associating Logic with 'None (Global)'.".to_string();
+                         // Keep logic_state_profile_name as "None (Global)"
+                    }
+
+                    admin_state.add_logic_state = AddLogicState {
+                        profile_name: logic_state_profile_name.clone(),
+                        ..AddLogicState::default()
+                    };
+                    buffer_state.update_history(AppView::AddLogic);
+                    app_state.ui.focus_outside_canvas = false;
+                    // Command message might be overwritten if profile selection had an issue,
+                    // so set the navigation message last if no error.
+                    if !command_message.starts_with("Error:") && !command_message.contains("associating Logic with 'None (Global)'") {
+                        *command_message = format!(
+                            "Navigating to Add Logic for profile '{}'...",
+                            logic_state_profile_name
+                        );
+                    } else if command_message.contains("associating Logic with 'None (Global)'") {
+                        // Append to existing message
+                         let existing_msg = command_message.clone();
+                        *command_message = format!(
+                            "{} Navigating to Add Logic...",
+                            existing_msg
+                        );
+                    }
                 }
                 AdminFocus::Button2 => {
-                   // --- Prepare AddTableState based on persistent selections ---
                    if let Some(p_idx) = admin_state.selected_profile_index {
                        if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
                            let selected_profile_name = profile.name.clone();
-                           // Populate links from the selected profile's tables
                            let available_links: Vec<LinkDefinition> = profile
                                .tables
                                .iter()
                                .map(|table| LinkDefinition {
                                    linked_table_name: table.name.clone(),
-                                   is_required: false, // Default
-                                   selected: false,    // Default
+                                   is_required: false,
+                                   selected: false,
                                })
                                .collect();
 
-                           // Create and populate the new AddTableState
                            let new_add_table_state = AddTableState {
                                profile_name: selected_profile_name,
-                               links: available_links, // Assign populated links
+                               links: available_links,
                                ..AddTableState::default()
                            };
-
-                           // Assign the prepared state
                            admin_state.add_table_state = new_add_table_state;
-
-                           // Switch view
                            buffer_state.update_history(AppView::AddTable);
                            app_state.ui.focus_outside_canvas = false;
                            *command_message = format!(
                                "Navigating to Add Table for profile '{}'...",
                                admin_state.add_table_state.profile_name
                            );
-
                        } else {
                            *command_message = "Error: Selected profile index out of bounds.".to_string();
                        }
                    } else {
                        *command_message = "Please select a profile ([*]) first.".to_string();
                    }
-                   // --- End preparation ---
                 }
                 AdminFocus::Button3 => {
                     *command_message = "Action: Change Table (Not Implemented)".to_string();
-                    // TODO: Trigger action for Button 3
                 }
             }
         }
-        // --- Handle Exiting Inside Mode ---
-        Some("exit_table_scroll") => { // Assuming you have this action bound (e.g., to Esc)
+        Some("exit_table_scroll") => {
             match current_focus {
                 AdminFocus::InsideTablesList => {
                     new_focus = AdminFocus::Tables;
-                    admin_state.table_list_state.select(None); // Clear nav highlight on exit
+                    admin_state.table_list_state.select(None);
                     *command_message = "Exited Tables List".to_string();
                 }
-                _ => handled = false, // Not applicable
+                _ => handled = false,
             }
         }
-        // --- Other General Keys (Ignore for admin nav) ---
         Some("toggle_sidebar") | Some("toggle_buffer_list") | Some("next_field") | Some("prev_field") => {
-            // These are handled globally or not applicable here.
             handled = false;
         }
-        // --- No matching action ---
-        _ => handled = false, // Event not handled by admin navigation
+        _ => handled = false,
     }
 
-    // Update focus state if it changed and was handled
-    if handled && current_focus != new_focus {
+    if handled && admin_state.current_focus != new_focus { // Check admin_state.current_focus
         admin_state.current_focus = new_focus;
-        // Avoid overwriting specific messages set during 'select' or 'exit' handling
         if command_message.is_empty() || command_message.starts_with("Focus set to") {
              *command_message = format!("Focus set to {:?}", admin_state.current_focus);
         }
-    } else if !handled {
-        // command_message.clear(); // Optional: Clear message if not handled here
     }
 
-    handled // Return whether the event was handled by this function
+    handled
 }
