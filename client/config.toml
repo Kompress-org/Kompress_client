@@ -83,6 +83,11 @@ force_quit = ["q!"]
 save_and_quit = ["wq"]
 revert = ["r"]
 
+[editor]
+keybinding_mode = "vim"  # Options: "default", "vim", "emacs"
+show_line_numbers = true
+tab_width = 4
+
 [colors]
 theme = "dark" 
 # Options: "light", "dark", "high_contrast"
