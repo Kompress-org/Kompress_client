@@ -85,8 +85,6 @@ revert = ["r"]
 
 [editor]
 keybinding_mode = "vim"  # Options: "default", "vim", "emacs"
-show_line_numbers = true
-tab_width = 4
 
 [colors]
 theme = "dark" 

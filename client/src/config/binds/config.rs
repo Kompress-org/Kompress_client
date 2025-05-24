@@ -19,7 +19,7 @@ pub enum EditorKeybindingMode {
 
 impl Default for EditorKeybindingMode {
     fn default() -> Self {
-        EditorKeybindingMode::Vim // Or EditorKeybindingMode::Default
+        EditorKeybindingMode::Default
     }
 }
 
