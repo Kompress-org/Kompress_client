@@ -12,16 +12,17 @@ use ratatui::{
     Frame,
 };
 use crate::components::handlers::canvas::render_canvas;
-use crate::components::common::dialog;
+use crate::components::common::{dialog, autocomplete}; // Added autocomplete
 use crate::config::binds::config::EditorKeybindingMode;
+use crate::modes::handlers::mode_manager::AppMode; // For checking AppMode::Edit
 
 pub fn render_add_logic(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     app_state: &AppState,
-    add_logic_state: &mut AddLogicState,
-    is_edit_mode: bool, // Used for border/title hints in InsideScriptContent
+    add_logic_state: &mut AddLogicState, // Changed to &mut
+    is_edit_mode: bool, // This is the general edit mode from EventHandler
     highlight_state: &HighlightState,
 ) {
     let main_block = Block::default()
@@ -41,20 +42,18 @@ pub fn render_add_logic(
         let border_style = Style::default().fg(border_style_color);
 
         editor_ref.set_cursor_line_style(Style::default());
-        // Explicitly set to tui-textarea's default "active" editing cursor style
         editor_ref.set_cursor_style(Style::default().add_modifier(Modifier::REVERSED));
 
         let script_title_hint = match add_logic_state.editor_keybinding_mode {
             EditorKeybindingMode::Vim => {
                 let vim_mode_status = crate::components::common::text_editor::TextEditor::get_vim_mode_status(&add_logic_state.vim_state);
-                if is_edit_mode { // is_edit_mode here refers to Vim's Insert mode
-                    format!("Script {}", vim_mode_status)
-                } else {
-                    format!("Script {}", vim_mode_status)
-                }
+                // Vim mode status is relevant regardless of the general `is_edit_mode`
+                format!("Script {}", vim_mode_status)
             }
             EditorKeybindingMode::Emacs | EditorKeybindingMode::Default => {
-                if is_edit_mode {
+                // For default/emacs, the general `is_edit_mode` (passed to this function)
+                // indicates if the text area itself is in an "editing" state.
+                if is_edit_mode { // This `is_edit_mode` refers to the text area's active editing.
                     "Script (Editing)".to_string()
                 } else {
                     "Script".to_string()
@@ -79,7 +78,7 @@ pub fn render_add_logic(
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(3),  // Top info
-            Constraint::Length(9),  // Canvas
+            Constraint::Length(9),  // Canvas for 3 inputs (each 1 line + 1 padding = 2 lines * 3 + 2 border = 8, +1 for good measure)
             Constraint::Min(5),     // Script preview
             Constraint::Length(3),  // Buttons
         ])
@@ -123,10 +122,11 @@ pub fn render_add_logic(
             | AddLogicFocus::InputTargetColumn
             | AddLogicFocus::InputDescription
     );
-    render_canvas(
+    // Call render_canvas and get the active_field_rect
+    let active_field_rect = render_canvas(
         f,
         canvas_area,
-        add_logic_state,
+        add_logic_state, // Pass the whole state as it impl CanvasState
         &add_logic_state.fields(),
         &add_logic_state.current_field(),
         &add_logic_state.inputs(),
@@ -134,6 +134,26 @@ pub fn render_add_logic(
         is_edit_mode && focus_on_canvas_inputs, // is_edit_mode for canvas fields
         highlight_state,
     );
+
+    // --- Render Autocomplete for Target Column ---
+    // `is_edit_mode` here refers to the general edit mode of the EventHandler
+    if is_edit_mode && add_logic_state.current_field() == 1 { // Target Column field
+        if let Some(suggestions) = add_logic_state.get_suggestions() { // Uses CanvasState impl
+            let selected = add_logic_state.get_selected_suggestion_index();
+            if !suggestions.is_empty() { // Only render if there are suggestions to show
+                if let Some(input_rect) = active_field_rect {
+                    autocomplete::render_autocomplete_dropdown(
+                        f,
+                        input_rect,
+                        f.area(), // Full frame area for clamping
+                        theme,
+                        suggestions,
+                        selected,
+                    );
+                }
+            }
+        }
+    }
 
     // Script content preview
     {
@@ -143,10 +163,8 @@ pub fn render_add_logic(
         let is_script_preview_focused = add_logic_state.current_focus == AddLogicFocus::ScriptContentPreview;
 
         if is_script_preview_focused {
-            // When script PREVIEW is focused, use tui-textarea's default "active" cursor (block-like).
             editor_ref.set_cursor_style(Style::default().add_modifier(Modifier::REVERSED));
         } else {
-            // When script PREVIEW is NOT focused, use an underscore cursor.
             let underscore_cursor_style = Style::default()
                 .add_modifier(Modifier::UNDERLINED)
                 .fg(theme.secondary);
@@ -154,16 +172,12 @@ pub fn render_add_logic(
         }
 
         let border_style_color = if is_script_preview_focused {
-            theme.highlight // Green highlight when focused and ready to select
+            theme.highlight
         } else {
             theme.secondary
         };
 
-        let title_text = if is_script_preview_focused {
-            "Script Preview"
-        } else {
-            "Script Preview"
-        };
+        let title_text = "Script Preview"; // Title doesn't need to change based on focus here
 
         let title_style = if is_script_preview_focused {
             Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
@@ -182,8 +196,8 @@ pub fn render_add_logic(
     }
 
     // Buttons
-    let get_button_style = |button_focus: AddLogicFocus, current_focus| {
-        let is_focused = current_focus == button_focus;
+    let get_button_style = |button_focus: AddLogicFocus, current_focus_state: AddLogicFocus| {
+        let is_focused = current_focus_state == button_focus;
         let base_style = Style::default().fg(if is_focused {
             theme.highlight
         } else {
@@ -196,11 +210,11 @@ pub fn render_add_logic(
         }
     };
 
-    let get_button_border_style = |is_focused: bool, theme: &Theme| {
+    let get_button_border_style = |is_focused: bool, current_theme: &Theme| {
         if is_focused {
-            Style::default().fg(theme.highlight)
+            Style::default().fg(current_theme.highlight)
         } else {
-            Style::default().fg(theme.secondary)
+            Style::default().fg(current_theme.secondary)
         }
     };
 
