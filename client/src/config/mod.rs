@@ -2,3 +2,4 @@
 
 pub mod binds;
 pub mod colors;
+pub mod storage;
