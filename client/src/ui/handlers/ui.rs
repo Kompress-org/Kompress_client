@@ -104,7 +104,7 @@ pub async fn run_ui() -> Result<()> {
     // --- DATA2: Adjust initial view based on auth status ---
     if auto_logged_in {
         // User is auto-logged in, go to main app view
-        buffer_state.history = vec![AppView::Form("Adresar".to_string())];
+        buffer_state.history = vec![AppView::Form];
         buffer_state.active_index = 0;
         info!("Initial view set to Form due to auto-login.");
     }
@@ -163,7 +163,7 @@ pub async fn run_ui() -> Result<()> {
                 }
                 AppView::AddTable => app_state.ui.show_add_table = true,
                 AppView::AddLogic => app_state.ui.show_add_logic = true,
-                AppView::Form(_) => app_state.ui.show_form = true,
+                AppView::Form => app_state.ui.show_form = true,
                 AppView::Scratch => {} // Or show a scratchpad component
             }
         }
