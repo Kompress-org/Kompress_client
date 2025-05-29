@@ -209,16 +209,12 @@ pub async fn run_ui() -> Result<()> {
                     &mut admin_state,
                     &buffer_state,
                     &theme,
-                    event_handler.is_edit_mode, // is_event_handler_edit_mode
+                    event_handler.is_edit_mode,
                     &event_handler.highlight_state,
-                    &event_handler.command_input,    // event_handler_command_input
-                    event_handler.command_mode,      // event_handler_command_mode_active
-                    &event_handler.command_message,  // event_handler_command_message
-                    // Find File Palette specific state
-                    event_handler.find_file_palette_active,
-                    &event_handler.find_file_options,
-                    event_handler.find_file_selected_index,
-                    &event_handler.find_file_input,
+                    &event_handler.command_input,
+                    event_handler.command_mode,
+                    &event_handler.command_message,
+                    &event_handler.navigation_state,
                     // General app state
                     app_state.total_count,
                     app_state.current_position,
