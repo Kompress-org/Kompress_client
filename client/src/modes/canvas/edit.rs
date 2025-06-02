@@ -66,7 +66,7 @@ pub async fn handle_edit_event(
                 // TODO: Implement common actions for AddLogic if needed
                 format!("Action '{}' not implemented for Add Logic in edit mode.", action)
             } else { // Assuming Form view
-                let outcome = form_e::execute_common_action(action, form_state, grpc_client, current_position, total_count).await?;
+                let outcome = form_e::execute_common_action(action, form_state, grpc_client).await?;
                 match outcome {
                     EventOutcome::Ok(msg) | EventOutcome::DataSaved(_, msg) => msg,
                     _ => format!("Unexpected outcome from common action: {:?}", outcome),
