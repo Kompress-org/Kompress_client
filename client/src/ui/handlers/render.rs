@@ -161,6 +161,8 @@ pub fn render_ui(
         render_form(
             f, form_render_area, form_state, &fields_vec, &form_state.current_field,
             &values_vec, theme, is_event_handler_edit_mode, highlight_state,
+            form_state.total_count,
+            form_state.current_position,
         );
     }
 
