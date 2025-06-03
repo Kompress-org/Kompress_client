@@ -26,6 +26,7 @@ use crate::tui::functions::common::register::RegisterResult;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::tui::functions::common::login;
 use crate::tui::functions::common::register;
+use crate::utils::columns::filter_user_columns;
 use std::time::Instant;
 use anyhow::{anyhow, Context, Result};
 use crossterm::cursor::SetCursorStyle;
@@ -87,10 +88,19 @@ pub async fn run_ui() -> Result<()> {
             .await
             .context("Failed to initialize app state and form")?;
 
+    // Initialize AppState and FormState with table data
+    let (initial_profile, initial_table, initial_columns_from_service) = // Renamed for clarity
+        UiService::initialize_app_state_and_form(&mut grpc_client, &mut app_state)
+            .await
+            .context("Failed to initialize app state and form")?;
+
+    // Filter the columns obtained from the service
+    let filtered_columns = filter_user_columns(initial_columns_from_service); // Use the correct variable
+                                                                              
     let mut form_state = FormState::new(
         initial_profile.clone(),
         initial_table.clone(),
-        initial_columns,
+        filtered_columns,
     );
 
     UiService::fetch_and_set_table_count(&mut grpc_client, &mut form_state)

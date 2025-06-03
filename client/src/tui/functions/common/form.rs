@@ -21,9 +21,7 @@ pub async fn save(
         return Ok(SaveOutcome::NoChange);
     }
 
-    let data_map: HashMap<String, String> = form_state
-        .fields
-        .iter()
+    let data_map: HashMap<String, String> = form_state.fields.iter()
         .zip(form_state.values.iter())
         .map(|(field, value)| (field.clone(), value.clone()))
         .collect();
