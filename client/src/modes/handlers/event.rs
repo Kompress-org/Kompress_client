@@ -52,6 +52,7 @@ pub enum EventOutcome {
     Exit(String),
     DataSaved(SaveOutcome, String),
     ButtonSelected { context: UiContext, index: usize },
+    TableSelected { path: String },
 }
 
 impl EventOutcome {
