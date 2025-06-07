@@ -137,6 +137,7 @@ pub fn render_ui(
             f, app_state, auth_state, admin_state, main_content_area, theme,
             &app_state.profile_tree, &app_state.selected_profile,
         );
+
     } else if app_state.ui.show_form {
         let (sidebar_area, form_actual_area) = calculate_sidebar_layout(
             app_state.ui.show_sidebar, main_content_area
@@ -158,12 +159,24 @@ pub fn render_ui(
         };
         let fields_vec: Vec<&str> = form_state.fields.iter().map(AsRef::as_ref).collect();
         let values_vec: Vec<&String> = form_state.values.iter().collect();
+
+        // --- START FIX ---
+        // Add the missing `&form_state.table_name` argument to this function call.
         render_form(
-            f, form_render_area, form_state, &fields_vec, &form_state.current_field,
-            &values_vec, theme, is_event_handler_edit_mode, highlight_state,
+            f,
+            form_render_area,
+            form_state,
+            &fields_vec,
+            &form_state.current_field,
+            &values_vec,
+            &form_state.table_name, // <-- THIS ARGUMENT WAS MISSING
+            theme,
+            is_event_handler_edit_mode,
+            highlight_state,
             form_state.total_count,
             form_state.current_position,
         );
+        // --- END FIX ---
     }
 
     if let Some(area) = buffer_list_area {

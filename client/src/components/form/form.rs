@@ -17,28 +17,29 @@ pub fn render_form(
     fields: &[&str],
     current_field_idx: &usize,
     inputs: &[&String],
+    table_name: &str, // This parameter receives the correct table name
     theme: &Theme,
     is_edit_mode: bool,
     highlight_state: &HighlightState,
     total_count: u64,
     current_position: u64,
 ) {
-    // Create Adresar card
+    // Use the dynamic `table_name` parameter for the title instead of a hardcoded string.
+    let card_title = format!(" {} ", table_name);
+
     let adresar_card = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.border))
-        .title(" Adresar ")
+        .title(card_title) // Use the dynamic title
         .style(Style::default().bg(theme.bg).fg(theme.fg));
 
     f.render_widget(adresar_card, area);
 
-    // Define inner area
     let inner_area = area.inner(Margin {
         horizontal: 1,
         vertical: 1,
     });
 
-    // Create main layout
     let main_layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -47,12 +48,11 @@ pub fn render_form(
         ])
         .split(inner_area);
 
-    // Render count/position
     let count_position_text = if total_count == 0 && current_position == 1 {
         "Total: 0 | New Entry".to_string()
     } else if current_position > total_count && total_count > 0 {
         format!("Total: {} | New Entry ({})", total_count, current_position)
-    } else if total_count == 0 && current_position > 1 { // Should not happen if logic is correct
+    } else if total_count == 0 && current_position > 1 {
         format!("Total: 0 | New Entry ({})", current_position)
     }
     else {
@@ -63,7 +63,6 @@ pub fn render_form(
         .alignment(Alignment::Left);
     f.render_widget(count_para, main_layout[0]);
 
-    // Delegate input handling to canvas
     render_canvas(
         f,
         main_layout[1],
