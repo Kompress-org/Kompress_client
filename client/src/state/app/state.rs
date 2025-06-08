@@ -44,6 +44,9 @@ pub struct AppState {
 
     // UI preferences
     pub ui: UiState,
+
+    #[cfg(feature = "ui-debug")]
+    pub debug_info: String,
 }
 
 impl AppState {
@@ -61,6 +64,9 @@ impl AppState {
             focused_button_index: 0,
             pending_table_structure_fetch: None,
             ui: UiState::default(),
+
+            #[cfg(feature = "ui-debug")]
+            debug_info: String::new(),
         })
     }
 
