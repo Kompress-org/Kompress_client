@@ -12,6 +12,7 @@ use crate::components::{
     admin::add_logic::render_add_logic,
     auth::{login::render_login, register::render_register},
     common::find_file_palette,
+    common::search_palette::render_search_palette
 };
 use crate::config::colors::themes::Theme;
 use ratatui::{
