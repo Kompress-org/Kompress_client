@@ -1,6 +1,5 @@
 // src/state/canvas_state.rs
 
-
 pub trait CanvasState {
     fn current_field(&self) -> usize;
     fn current_cursor_pos(&self) -> usize;
