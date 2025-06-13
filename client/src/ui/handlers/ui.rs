@@ -24,6 +24,8 @@ use crate::ui::handlers::render::render_ui;
 use crate::tui::functions::common::login::LoginResult;
 use crate::tui::functions::common::register::RegisterResult;
 use crate::ui::handlers::context::DialogPurpose;
+#[cfg(feature = "ui-debug")]
+use crate::utils::debug_logger::get_latest_debug_message;
 use crate::tui::functions::common::login;
 use crate::tui::functions::common::register;
 use crate::utils::columns::filter_user_columns;
@@ -129,6 +131,7 @@ pub async fn run_ui() -> Result<()> {
 
         match event_handler.search_result_receiver.try_recv() {
             Ok(hits) => {
+                info!("--- 4. Main loop received message from channel. ---");
                 if let Some(search_state) = app_state.search_state.as_mut() {
                     search_state.results = hits;
                     search_state.is_loading = false;
@@ -517,10 +520,7 @@ pub async fn run_ui() -> Result<()> {
 
         #[cfg(feature = "ui-debug")]
         {
-            app_state.debug_info = format!(
-                "Redraw -> event: {}, needs_redraw: {}, pos_changed: {}",
-                event_processed, needs_redraw, position_changed
-            );
+            app_state.debug_info = get_latest_debug_message();
         }
 
         if event_processed || needs_redraw || position_changed {
