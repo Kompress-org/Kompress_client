@@ -206,8 +206,7 @@ impl GrpcClient {
         let response = self
             .search_client
             .search_table(request)
-            .await
-            .context("gRPC SearchTable call failed")?;
+            .await?;
         Ok(response.into_inner())
     }
 }
