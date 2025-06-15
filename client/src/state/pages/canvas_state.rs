@@ -1,4 +1,6 @@
-// src/state/canvas_state.rs
+// src/state/pages/canvas_state.rs
+
+use common::proto::multieko2::search::search_response::Hit;
 
 pub trait CanvasState {
     fn current_field(&self) -> usize;
@@ -16,4 +18,7 @@ pub trait CanvasState {
     // --- Autocomplete Support ---
     fn get_suggestions(&self) -> Option<&[String]>;
     fn get_selected_suggestion_index(&self) -> Option<usize>;
+    fn get_rich_suggestions(&self) -> Option<&[Hit]> {
+        None
+    }
 }
