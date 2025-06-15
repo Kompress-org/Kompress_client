@@ -23,7 +23,7 @@ pub async fn save(
 
     let data_map: HashMap<String, String> = form_state.fields.iter()
         .zip(form_state.values.iter())
-        .map(|(field, value)| (field.clone(), value.clone()))
+        .map(|(field_def, value)| (field_def.data_key.clone(), value.clone()))
         .collect();
 
     let outcome: SaveOutcome;
