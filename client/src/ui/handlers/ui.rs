@@ -140,6 +140,9 @@ pub async fn run_ui() -> Result<()> {
         let position_before_event = form_state.current_position;
         let mut event_processed = false;
 
+        // --- CHANNEL RECEIVERS ---
+
+        // For main search palette
         match event_handler.search_result_receiver.try_recv() {
             Ok(hits) => {
                 info!("--- 4. Main loop received message from channel. ---");
@@ -155,6 +158,29 @@ pub async fn run_ui() -> Result<()> {
                 error!("Search result channel disconnected!");
             }
         }
+
+        // --- ADDED: For live form autocomplete ---
+        match event_handler.autocomplete_result_receiver.try_recv() {
+            Ok(hits) => {
+                if form_state.autocomplete_active {
+                    form_state.autocomplete_suggestions = hits;
+                    form_state.autocomplete_loading = false;
+                    if !form_state.autocomplete_suggestions.is_empty() {
+                        form_state.selected_suggestion_index = Some(0);
+                    } else {
+                        form_state.selected_suggestion_index = None;
+                    }
+                    event_handler.command_message = format!("Found {} suggestions.", form_state.autocomplete_suggestions.len());
+                }
+                needs_redraw = true;
+            }
+            Err(mpsc::error::TryRecvError::Empty) => {}
+            Err(mpsc::error::TryRecvError::Disconnected) => {
+                error!("Autocomplete result channel disconnected!");
+            }
+        }
+
+
         if app_state.ui.show_search_palette {
             needs_redraw = true;
         }
