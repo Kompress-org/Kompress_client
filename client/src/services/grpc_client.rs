@@ -1,7 +1,6 @@
 // src/services/grpc_client.rs
 
-use tonic::transport::Channel;
-use common::proto::multieko2::common::{CountResponse, Empty};
+use common::proto::multieko2::common::Empty;
 use common::proto::multieko2::table_structure::table_structure_service_client::TableStructureServiceClient;
 use common::proto::multieko2::table_structure::{GetTableStructureRequest, TableStructureResponse};
 use common::proto::multieko2::table_definition::{
@@ -25,6 +24,7 @@ use common::proto::multieko2::search::{
 };
 use anyhow::{Context, Result};
 use std::collections::HashMap;
+use tonic::transport::Channel;
 use prost_types::Value;
 
 #[derive(Clone)]
@@ -155,18 +155,14 @@ pub async fn get_table_data_by_position(
         Ok(response.into_inner())
     }
 
-pub async fn post_table_data(
+    pub async fn post_table_data(
         &mut self,
         profile_name: String,
         table_name: String,
-        data: HashMap<String, String>,
+        // CHANGE THIS: Accept the pre-converted data
+        data: HashMap<String, Value>,
     ) -> Result<PostTableDataResponse> {
-        // 2. CONVERT THE HASHMAP
-        let data: HashMap<String, Value> = data
-            .into_iter()
-            .map(|(k, v)| (k, Value::from(v)))
-            .collect();
-
+        // The conversion logic is now gone from here.
         let grpc_request = PostTableDataRequest {
             profile_name,
             table_name,
@@ -186,14 +182,10 @@ pub async fn post_table_data(
         profile_name: String,
         table_name: String,
         id: i64,
-        data: HashMap<String, String>,
+        // CHANGE THIS: Accept the pre-converted data
+        data: HashMap<String, Value>,
     ) -> Result<PutTableDataResponse> {
-        // 2. CONVERT THE HASHMAP
-        let data: HashMap<String, Value> = data
-            .into_iter()
-            .map(|(k, v)| (k, Value::from(v)))
-            .collect();
-
+        // The conversion logic is now gone from here.
         let grpc_request = PutTableDataRequest {
             profile_name,
             table_name,
