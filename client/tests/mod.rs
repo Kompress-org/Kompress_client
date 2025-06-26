@@ -1,3 +1,3 @@
 // tests/mod.rs
 
-pub mod form_tests;
+pub mod form;
