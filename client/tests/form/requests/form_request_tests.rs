@@ -1016,4 +1016,4 @@ async fn test_null_and_empty_values(#[future] form_test_context: FormTestContext
 }
 
 include!("form_request_tests2.rs");
-// include!("form_request_tests3.rs");
+include!("form_request_tests3.rs");
