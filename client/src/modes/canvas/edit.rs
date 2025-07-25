@@ -13,7 +13,7 @@ use crate::state::pages::{
     form::FormState,
 };
 use anyhow::Result;
-use common::proto::KompAC::search::search_response::Hit;
+use common::proto::komp_ac::search::search_response::Hit;
 use crossterm::event::{KeyCode, KeyEvent};
 use tokio::sync::mpsc;
 use tracing::{debug, info};

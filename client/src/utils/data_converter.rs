@@ -1,6 +1,6 @@
 // src/utils/data_converter.rs
 
-use common::proto::KompAC::table_structure::TableStructureResponse;
+use common::proto::komp_ac::table_structure::TableStructureResponse;
 use prost_types::{value::Kind, NullValue, Value};
 use std::collections::HashMap;
 

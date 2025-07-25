@@ -1,6 +1,6 @@
 // src/state/app/search.rs
 
-use common::proto::KompAC::search::search_response::Hit;
+use common::proto::komp_ac::search::search_response::Hit;
 
 /// Holds the complete state for the search palette.
 pub struct SearchState {

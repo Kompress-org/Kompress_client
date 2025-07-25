@@ -1,17 +1,17 @@
 // src/services/grpc_client.rs
 
-use common::proto::KompAC::common::Empty;
-use common::proto::KompAC::table_structure::table_structure_service_client::TableStructureServiceClient;
-use common::proto::KompAC::table_structure::{GetTableStructureRequest, TableStructureResponse};
-use common::proto::KompAC::table_definition::{
+use common::proto::komp_ac::common::Empty;
+use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
+use common::proto::komp_ac::table_structure::{GetTableStructureRequest, TableStructureResponse};
+use common::proto::komp_ac::table_definition::{
     table_definition_client::TableDefinitionClient,
     PostTableDefinitionRequest, ProfileTreeResponse, TableDefinitionResponse,
 };
-use common::proto::KompAC::table_script::{
+use common::proto::komp_ac::table_script::{
     table_script_client::TableScriptClient,
     PostTableScriptRequest, TableScriptResponse,
 };
-use common::proto::KompAC::tables_data::{
+use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient,
     GetTableDataByPositionRequest,
     GetTableDataRequest,          // ADD THIS
@@ -22,7 +22,7 @@ use common::proto::KompAC::tables_data::{
     PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
     PutTableDataResponse,
 };
-use common::proto::KompAC::search::{
+use common::proto::komp_ac::search::{
     searcher_client::SearcherClient, SearchRequest, SearchResponse,
 };
 use anyhow::{Context, Result};
