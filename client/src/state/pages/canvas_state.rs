@@ -1,6 +1,6 @@
 // src/state/pages/canvas_state.rs
 
-use common::proto::multieko2::search::search_response::Hit;
+use common::proto::KompAC::search::search_response::Hit;
 
 pub trait CanvasState {
     // --- Existing methods (unchanged) ---
