@@ -74,7 +74,7 @@ move_left = [""]
 move_right = ["right"]
 suggestion_down = ["ctrl+n", "tab"]
 suggestion_up = ["ctrl+p", "shift+tab"]
-trigger_autocomplete = ["left"]
+trigger_autocomplete = ["tab"]
 
 [keybindings.command]
 exit_command_mode = ["ctrl+g", "esc"]
