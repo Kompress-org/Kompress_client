@@ -1,7 +1,7 @@
 // src/components/form/form.rs
 use crate::components::common::autocomplete;
 use crate::config::colors::themes::Theme;
-use canvas::{CanvasState, render_canvas, HighlightState}; // CHANGED: Import HighlightState from canvas
+use canvas::canvas::{CanvasState, render_canvas, HighlightState};
 use crate::state::pages::form::FormState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
