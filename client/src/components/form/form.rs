@@ -3,7 +3,7 @@ use crate::components::common::autocomplete;
 use crate::components::handlers::canvas::render_canvas;
 use crate::config::colors::themes::Theme;
 use crate::state::app::highlight::HighlightState;
-use crate::state::pages::canvas_state::CanvasState;
+use canvas::CanvasState;
 use crate::state::pages::form::FormState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
@@ -64,7 +64,7 @@ pub fn render_form(
     f.render_widget(count_para, main_layout[0]);
 
     // Get the active field's rect from render_canvas
-    let active_field_rect = render_canvas(
+    let active_field_rect = crate::components::handlers::canvas::render_canvas_library(
         f,
         main_layout[1],
         form_state,
