@@ -18,7 +18,7 @@ use crate::modes::{
 use crate::state::pages::canvas_state::CanvasState as LegacyCanvasState;
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
-use canvas::{CanvasAction, ActionDispatcher, ActionResult};
+use canvas::{CanvasAction, ActionDispatcher};
 use canvas::CanvasState as LibraryCanvasState;
 use super::event_helper::*;
 use crate::state::{
