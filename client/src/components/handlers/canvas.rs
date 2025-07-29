@@ -10,7 +10,7 @@ use ratatui::{
 use crate::config::colors::themes::Theme;
 use crate::state::app::highlight::HighlightState;
 use crate::state::pages::canvas_state::CanvasState as LegacyCanvasState;
-use canvas::CanvasState as LibraryCanvasState;
+use canvas::canvas::CanvasState as LibraryCanvasState;
 use std::cmp::{max, min};
 
 /// Render canvas for legacy CanvasState (AddTableState, LoginState, RegisterState, AddLogicState)

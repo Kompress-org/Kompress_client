@@ -20,7 +20,7 @@ pub fn render_form(
     table_name: &str,
     theme: &Theme,
     is_edit_mode: bool,
-    highlight_state: &HighlightState, // Now using canvas::HighlightState
+    highlight_state: &HighlightState,
     total_count: u64,
     current_position: u64,
 ) {
@@ -56,6 +56,7 @@ pub fn render_form(
             total_count, current_position, total_count
         )
     };
+    
     let count_para = Paragraph::new(count_position_text)
         .style(Style::default().fg(theme.fg))
         .alignment(Alignment::Left);
@@ -71,11 +72,13 @@ pub fn render_form(
         highlight_state,
     );
 
-    // --- RENDER AUTOCOMPLETE ---
+    // --- RENDER RICH AUTOCOMPLETE ONLY ---
     if form_state.autocomplete_active {
         if let Some(active_rect) = active_field_rect {
-            let selected_index = form_state.get_selected_suggestion_index();
+            // Get selected index directly from form_state
+            let selected_index = form_state.selected_suggestion_index;
 
+            // Only render rich suggestions (your Hit objects)
             if let Some(rich_suggestions) = form_state.get_rich_suggestions() {
                 if !rich_suggestions.is_empty() {
                     autocomplete::render_hit_autocomplete_dropdown(
@@ -89,18 +92,7 @@ pub fn render_form(
                     );
                 }
             }
-            else if let Some(simple_suggestions) = form_state.get_suggestions() {
-                if !simple_suggestions.is_empty() {
-                    autocomplete::render_autocomplete_dropdown(
-                        f,
-                        active_rect,
-                        f.area(),
-                        theme,
-                        simple_suggestions,
-                        selected_index,
-                    );
-                }
-            }
+            // Removed simple suggestions - we only use rich ones now!
         }
     }
 }

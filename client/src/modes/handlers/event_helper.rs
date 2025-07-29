@@ -8,7 +8,7 @@ use crate::state::pages::{
     auth::{LoginState, RegisterState},
 };
 use crate::state::pages::canvas_state::CanvasState as LegacyCanvasState;
-use canvas::CanvasState as LibraryCanvasState;
+use canvas::canvas::CanvasState as LibraryCanvasState;
 
 /// Get the current field index from the appropriate state based on which UI is active
 pub fn get_current_field_for_state(
