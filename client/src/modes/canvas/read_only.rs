@@ -9,7 +9,7 @@ use crate::state::pages::form::FormState;
 use crate::state::pages::add_logic::AddLogicState;
 use crate::state::pages::add_table::AddTableState;
 use crate::state::app::state::AppState;
-use crate::functions::modes::read_only::{add_logic_ro, auth_ro, form_ro, add_table_ro};
+use crate::functions::modes::read_only::{add_logic_ro, add_table_ro};
 use canvas::{canvas::{CanvasAction, CanvasState, ActionResult}, dispatcher::ActionDispatcher};
 use crossterm::event::KeyEvent;
 use anyhow::Result;
@@ -196,14 +196,7 @@ pub async fn handle_read_only_event(
                 )
                 .await?
             } else {
-                form_ro::execute_action(
-                    action,
-                    form_state,
-                    ideal_cursor_column,
-                    key_sequence_tracker,
-                    command_message,
-                )
-                .await?
+                String::new()
             };
             key_sequence_tracker.reset();
             return Ok((false, result));
@@ -263,14 +256,7 @@ pub async fn handle_read_only_event(
                     )
                     .await?
                 } else {
-                    form_ro::execute_action(
-                        action,
-                        form_state,
-                        ideal_cursor_column,
-                        key_sequence_tracker,
-                        command_message,
-                    )
-                    .await?
+                    String::new()
                 };
                 key_sequence_tracker.reset();
                 return Ok((false, result));
@@ -329,14 +315,7 @@ pub async fn handle_read_only_event(
                 )
                 .await?
             } else {
-                form_ro::execute_action(
-                    action,
-                    form_state,
-                    ideal_cursor_column,
-                    key_sequence_tracker,
-                    command_message,
-                )
-                .await?
+                String::new()
             };
             return Ok((false, result));
         }
