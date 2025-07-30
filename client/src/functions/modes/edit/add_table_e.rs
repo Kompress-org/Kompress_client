@@ -1,7 +1,7 @@
 // src/functions/modes/edit/add_table_e.rs
 use crate::state::pages::add_table::AddTableState;
-use crate::state::pages::canvas_state::CanvasState; // Use trait
 use crossterm::event::{KeyCode, KeyEvent};
+use canvas::canvas::CanvasState;
 use anyhow::Result;
 
 #[derive(PartialEq)]
