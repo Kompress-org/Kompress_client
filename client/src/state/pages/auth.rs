@@ -1,6 +1,6 @@
 // src/state/pages/auth.rs
-use canvas::{CanvasState, ActionContext, CanvasAction}; // Import from external library
-use canvas::{AutocompleteCanvasState, AutocompleteState, SuggestionItem}; // For autocomplete
+use canvas::canvas::{CanvasState, ActionContext, CanvasAction};
+use canvas::autocomplete::{AutocompleteCanvasState, AutocompleteState, SuggestionItem};
 use lazy_static::lazy_static;
 
 lazy_static! {
@@ -45,7 +45,6 @@ pub struct RegisterState {
     pub current_field: usize,
     pub current_cursor_pos: usize,
     pub has_unsaved_changes: bool,
-
     // NEW: Replace old autocomplete with external library's system
     pub autocomplete: AutocompleteState<String>,
 }
@@ -123,7 +122,6 @@ impl CanvasState for LoginState {
         self.has_unsaved_changes = changed;
     }
 
-    // Handle custom actions (like submit)
     fn handle_feature_action(&mut self, action: &CanvasAction, _context: &ActionContext) -> Option<String> {
         match action {
             CanvasAction::Custom(action_str) if action_str == "submit" => {
