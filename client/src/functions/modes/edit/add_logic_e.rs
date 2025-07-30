@@ -1,6 +1,6 @@
 // src/functions/modes/edit/add_logic_e.rs
 use crate::state::pages::add_logic::AddLogicState;
-use crate::state::pages::canvas_state::CanvasState;
+use canvas::canvas::CanvasState;
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent};
 

@@ -1,8 +1,8 @@
 // src/functions/modes/read_only/add_logic_ro.rs
 use crate::config::binds::key_sequences::KeySequenceTracker;
 use crate::state::pages::add_logic::AddLogicState; // Changed
-use crate::state::pages::canvas_state::CanvasState;
 use crate::state::app::state::AppState;
+use canvas::canvas::CanvasState;
 use anyhow::Result;
 
 // Word navigation helpers (get_char_type, find_next_word_start, etc.)
