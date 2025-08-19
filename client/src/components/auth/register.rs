@@ -14,7 +14,7 @@ use ratatui::{
     Frame,
 };
 use crate::state::app::highlight::HighlightState;
-use canvas::{FormEditor, render_canvas_default, render_suggestions_dropdown, DefaultCanvasTheme};
+use canvas::{FormEditor, render_canvas_default, render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
 use canvas::canvas::HighlightState as CanvasHighlightState;
 
 // Helper function to convert between HighlightState types
@@ -65,7 +65,7 @@ pub fn render_register(
     // Wrap RegisterState in FormEditor
     let editor = FormEditor::new(state.clone());
 
-    let input_rect = render_canvas_default(
+    let input_rect = render_canvas(
         f,
         chunks[0],
         &editor,

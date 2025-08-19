@@ -3,7 +3,7 @@ use crate::config::colors::themes::Theme;
 use crate::state::app::highlight::HighlightState;
 use crate::state::app::state::AppState;
 use crate::state::pages::add_table::{AddTableFocus, AddTableState};
-use canvas::render_canvas_default;
+use canvas::{render_canvas_default, render_canvas};
 use canvas::canvas::HighlightState as CanvasHighlightState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -359,7 +359,7 @@ pub fn render_add_table(
 
     // --- Canvas Rendering (Column Definition Input) - USING CANVAS LIBRARY ---
     let canvas_highlight_state = convert_highlight_state(highlight_state);
-    let _active_field_rect = render_canvas_default(
+    let _active_field_rect = render_canvas(
         f,
         canvas_area,
         add_table_state,        // will later be wrapped in FormEditor

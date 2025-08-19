@@ -1,7 +1,5 @@
 // src/components/form/form.rs
 use crate::config::colors::themes::Theme;
-use canvas::{FormEditor, render_canvas_default, render_suggestions_dropdown, DefaultCanvasTheme};
-use canvas::canvas::HighlightState;
 use crate::state::pages::form::FormState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
@@ -9,6 +7,8 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
+use canvas::canvas::HighlightState;
+use canvas::{FormEditor, render_canvas_default, render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
 
 pub fn render_form(
     f: &mut Frame,
@@ -65,7 +65,7 @@ pub fn render_form(
     // --- FORM RENDERING (Using new canvas API) ---
     let editor = FormEditor::new(form_state.clone());
 
-    let active_field_rect = render_canvas_default(
+    let active_field_rect = render_canvas(
         f,
         main_layout[1],
         &editor,
