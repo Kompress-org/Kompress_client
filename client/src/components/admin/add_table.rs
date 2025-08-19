@@ -3,7 +3,8 @@ use crate::config::colors::themes::Theme;
 use crate::state::app::highlight::HighlightState;
 use crate::state::app::state::AppState;
 use crate::state::pages::add_table::{AddTableFocus, AddTableState};
-use canvas::{render_canvas_default, HighlightState as CanvasHighlightState};
+use canvas::render_canvas_default;
+use canvas::canvas::HighlightState as CanvasHighlightState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
