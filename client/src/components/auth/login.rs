@@ -19,20 +19,6 @@ use canvas::{
     render_suggestions_dropdown,
     DefaultCanvasTheme,
 };
-use canvas::canvas::HighlightState as CanvasHighlightState;
-
-// Helper function to convert between HighlightState types
-fn convert_highlight_state(local: &HighlightState) -> CanvasHighlightState {
-    match local {
-        HighlightState::Off => CanvasHighlightState::Off,
-        HighlightState::Characterwise { anchor } => {
-            CanvasHighlightState::Characterwise { anchor: *anchor }
-        }
-        HighlightState::Linewise { anchor_line } => {
-            CanvasHighlightState::Linewise { anchor_line: *anchor_line }
-        }
-    }
-}
 
 pub fn render_login(
     f: &mut Frame,
@@ -69,11 +55,8 @@ pub fn render_login(
         ])
         .split(inner_area);
 
-    // --- FORM RENDERING (Using new canvas API) ---
-    let _canvas_highlight_state = convert_highlight_state(highlight_state);
-
     // Wrap LoginState in FormEditor (no clone needed)
-    let editor = FormEditor::new(login_state);
+    let editor = FormEditor::new(login_state.clone());
 
     // Use DefaultCanvasTheme instead of app Theme
     let input_rect = render_canvas(
