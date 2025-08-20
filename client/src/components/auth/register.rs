@@ -33,7 +33,6 @@ pub fn render_register(
     state: &RegisterState,
     app_state: &AppState,
     is_edit_mode: bool,
-    highlight_state: &HighlightState,
 ) {
     let block = Block::default()
         .borders(Borders::ALL)
@@ -58,9 +57,6 @@ pub fn render_register(
             Constraint::Length(3), // Buttons
         ])
         .split(inner_area);
-
-    // --- FORM RENDERING (Using canvas library directly) ---
-    let canvas_highlight_state = convert_highlight_state(highlight_state);
 
     // Wrap RegisterState in FormEditor
     let editor = FormEditor::new(state.clone());
