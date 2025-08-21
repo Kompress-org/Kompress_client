@@ -26,6 +26,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use crate::tui::functions::common::login;
 use crate::tui::functions::common::register;
 use crate::utils::columns::filter_user_columns;
+use canvas::keymap::KeyEventOutcome;
 use anyhow::{Context, Result};
 use crossterm::cursor::SetCursorStyle;
 use crossterm::event as crossterm_event;
@@ -193,33 +194,48 @@ pub async fn run_ui() -> Result<()> {
         if crossterm_event::poll(std::time::Duration::from_millis(1))? {
             let event = event_reader.read_event().context("Failed to read terminal event")?;
             event_processed = true;
-            let event_outcome_result = {
-                // We need to avoid borrowing app_state twice, so we'll need to modify the handle_event call
-                // For now, let's create a temporary approach
-                let mut temp_form_state = app_state.form_state_mut().unwrap().clone();
-                let result = event_handler.handle_event(
-                    event,
-                    &config,
-                    &mut terminal,
-                    &mut command_handler,
-                    &mut temp_form_state,
-                    &mut auth_state,
-                    &mut login_state,
-                    &mut register_state,
-                    &mut intro_state,
-                    &mut admin_state,
-                    &mut buffer_state,
-                    &mut app_state,
-                ).await;
-                
-                // Update the app_state with any changes from temp_form_state
-                if let Some(form_state) = app_state.form_state_mut() {
-                    *form_state = temp_form_state;
-                }
-                
-                result
-            };
 
+            if let crossterm_event::Event::Key(key_event) = &event {
+                if app_state.ui.show_form {
+                    if let Some(editor) = app_state.form_editor.as_mut() {
+                        match editor.handle_key_event(*key_event) {
+                            KeyEventOutcome::Consumed(Some(msg)) => {
+                                event_handler.command_message = msg;
+                                needs_redraw = true;
+                                continue;
+                            }
+                            KeyEventOutcome::Consumed(None) => {
+                                needs_redraw = true;
+                                continue;
+                            }
+                            KeyEventOutcome::Pending => {
+                                needs_redraw = true;
+                                continue;
+                            }
+                            KeyEventOutcome::NotMatched => {
+                                // fall through to client-level handling
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Get form state from app_state and pass to handle_event
+            let form_state = app_state.form_state_mut().unwrap();
+
+            let event_outcome_result = event_handler.handle_event(
+                event,
+                &config,
+                &mut terminal,
+                &mut command_handler,
+                &mut auth_state,
+                &mut login_state,
+                &mut register_state,
+                &mut intro_state,
+                &mut admin_state,
+                &mut buffer_state,
+                &mut app_state,
+            ).await;
             let mut should_exit = false;
             match event_outcome_result {
                 Ok(outcome) => match outcome {
