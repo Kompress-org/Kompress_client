@@ -599,7 +599,6 @@ pub async fn run_ui() -> Result<()> {
                     &buffer_state,
                     &theme,
                     event_handler.is_edit_mode,
-                    &event_handler.highlight_state,
                     &event_handler.command_input,
                     event_handler.command_mode,
                     &event_handler.command_message,

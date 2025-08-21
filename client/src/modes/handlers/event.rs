@@ -20,7 +20,6 @@ use canvas::{FormEditor, AppMode as CanvasMode};
 use crate::state::{
     app::{
         buffer::{AppView, BufferState},
-        highlight::HighlightState,
         search::SearchState,
         state::AppState,
     },
@@ -71,7 +70,6 @@ pub struct EventHandler {
     pub command_input: String,
     pub command_message: String,
     pub is_edit_mode: bool,
-    pub highlight_state: HighlightState,
     pub edit_mode_cooldown: bool,
     pub ideal_cursor_column: usize,
     pub key_sequence_tracker: KeySequenceTracker,
@@ -103,7 +101,6 @@ impl EventHandler {
             command_input: String::new(),
             command_message: String::new(),
             is_edit_mode: false,
-            highlight_state: HighlightState::Off,
             edit_mode_cooldown: false,
             ideal_cursor_column: 0,
             key_sequence_tracker: KeySequenceTracker::new(400),
@@ -653,45 +650,30 @@ impl EventHandler {
                 }
 
                 AppMode::ReadOnly => {
-                    // Handle highlight mode transitions
-                    if config.get_read_only_action_for_key(key_code, modifiers) == Some("enter_highlight_mode_linewise")
+                    // Handle highlight mode transitions (delegated to FormEditor)
+                    if config.get_read_only_action_for_key(key_code, modifiers)
+                        == Some("enter_highlight_mode_linewise")
                         && ModeManager::can_enter_highlight_mode(current_mode)
                     {
-                        let current_field_index = Self::get_current_field_for_state(
-                            app_state,
-                            login_state,
-                            register_state,
-                            form_state
-                        );
-                        self.highlight_state = HighlightState::Linewise {
-                            anchor_line: current_field_index
-                        };
+                        if let Some(editor) = &mut app_state.form_editor {
+                            editor.enter_highlight_line_mode();
+                        }
                         self.command_message = "-- LINE HIGHLIGHT --".to_string();
                         return Ok(EventOutcome::Ok(self.command_message.clone()));
-                    }
-                    else if config.get_read_only_action_for_key(key_code, modifiers) == Some("enter_highlight_mode")
+                    } else if config.get_read_only_action_for_key(key_code, modifiers)
+                        == Some("enter_highlight_mode")
                         && ModeManager::can_enter_highlight_mode(current_mode)
                     {
-                        let current_field_index = Self::get_current_field_for_state(
-                            app_state,
-                            login_state,
-                            register_state,
-                            form_state
-                        );
-                        let current_cursor_pos = Self::get_current_cursor_pos_for_state(
-                            app_state,
-                            login_state,
-                            register_state,
-                            form_state
-                        );
-                        let anchor = (current_field_index, current_cursor_pos);
-                        self.highlight_state = HighlightState::Characterwise { anchor };
+                        if let Some(editor) = &mut app_state.form_editor {
+                            editor.enter_highlight_mode();
+                        }
                         self.command_message = "-- HIGHLIGHT --".to_string();
                         return Ok(EventOutcome::Ok(self.command_message.clone()));
                     }
 
                     // Handle edit mode transitions
-                    else if config.get_read_only_action_for_key(key_code, modifiers).as_deref() == Some("enter_edit_mode_before")
+                    else if config.get_read_only_action_for_key(key_code, modifiers).as_deref()
+                        == Some("enter_edit_mode_before")
                         && ModeManager::can_enter_edit_mode(current_mode)
                     {
                         if let Some(editor) = &mut app_state.form_editor {
@@ -701,21 +683,18 @@ impl EventHandler {
                         self.edit_mode_cooldown = true;
                         self.command_message = "Edit mode".to_string();
                         return Ok(EventOutcome::Ok(self.command_message.clone()));
-                    }
-                    else if config.get_read_only_action_for_key(key_code, modifiers).as_deref() == Some("enter_edit_mode_after")
+                    } else if config.get_read_only_action_for_key(key_code, modifiers).as_deref()
+                        == Some("enter_edit_mode_after")
                         && ModeManager::can_enter_edit_mode(current_mode)
                     {
                         let current_input = Self::get_current_input_for_state(
                             app_state,
                             login_state,
                             register_state,
-                            form_state
+                            form_state,
                         );
-                        let current_cursor_pos = Self::get_cursor_pos_for_mixed_state(
-                            app_state,
-                            login_state,
-                            form_state
-                        );
+                        let current_cursor_pos =
+                            Self::get_cursor_pos_for_mixed_state(app_state, login_state, form_state);
 
                         // Move cursor forward if possible
                         if !current_input.is_empty() && current_cursor_pos < current_input.len() {
@@ -725,13 +704,13 @@ impl EventHandler {
                                 login_state,
                                 register_state,
                                 form_state,
-                                new_cursor_pos
+                                new_cursor_pos,
                             );
                             self.ideal_cursor_column = Self::get_current_cursor_pos_for_state(
                                 app_state,
                                 login_state,
                                 register_state,
-                                form_state
+                                form_state,
                             );
                         }
 
@@ -743,8 +722,8 @@ impl EventHandler {
                         app_state.ui.focus_outside_canvas = false;
                         self.command_message = "Edit mode (after cursor)".to_string();
                         return Ok(EventOutcome::Ok(self.command_message.clone()));
-                    }
-                    else if config.get_read_only_action_for_key(key_code, modifiers) == Some("enter_command_mode")
+                    } else if config.get_read_only_action_for_key(key_code, modifiers)
+                        == Some("enter_command_mode")
                         && ModeManager::can_enter_command_mode(current_mode)
                     {
                         if let Some(editor) = &mut app_state.form_editor {
@@ -779,12 +758,9 @@ impl EventHandler {
                     // Try canvas action for form first
                     if app_state.ui.show_form {
                         if let Some(editor) = &mut app_state.form_editor {
-                            if let Ok(Some(canvas_message)) = self.handle_form_canvas_action(
-                                key_event,
-                                editor,
-                                config,
-                                false,
-                            ).await {
+                            if let Ok(Some(canvas_message)) =
+                                self.handle_form_canvas_action(key_event, editor, config, false).await
+                            {
                                 return Ok(EventOutcome::Ok(canvas_message));
                             }
                         }
@@ -794,20 +770,22 @@ impl EventHandler {
                 }
 
                 AppMode::Highlight => {
-                    if config.get_highlight_action_for_key(key_code, modifiers) == Some("exit_highlight_mode") {
+                    if config.get_highlight_action_for_key(key_code, modifiers)
+                        == Some("exit_highlight_mode")
+                    {
                         if let Some(editor) = &mut app_state.form_editor {
                             editor.exit_highlight_mode();
                         }
-                        self.highlight_state = HighlightState::Off;
                         self.command_message = "Exited highlight mode".to_string();
                         return Ok(EventOutcome::Ok(self.command_message.clone()));
-                    } else if config.get_highlight_action_for_key(key_code, modifiers) == Some("enter_highlight_mode_linewise") {
-                        if let HighlightState::Characterwise { anchor } = self.highlight_state {
-                            self.highlight_state = HighlightState::Linewise { anchor_line: anchor.0 };
-                            self.command_message = "-- LINE HIGHLIGHT --".to_string();
-                            return Ok(EventOutcome::Ok(self.command_message.clone()));
+                    } else if config.get_highlight_action_for_key(key_code, modifiers)
+                        == Some("enter_highlight_mode_linewise")
+                    {
+                        if let Some(editor) = &mut app_state.form_editor {
+                            editor.enter_highlight_line_mode();
                         }
-                        return Ok(EventOutcome::Ok("".to_string()));
+                        self.command_message = "-- LINE HIGHLIGHT --".to_string();
+                        return Ok(EventOutcome::Ok(self.command_message.clone()));
                     }
 
                     return Ok(EventOutcome::Ok(self.command_message.clone()));

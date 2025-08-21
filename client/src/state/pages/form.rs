@@ -2,7 +2,6 @@
 
 use crate::config::colors::themes::Theme;
 use canvas::{DataProvider, AppMode, EditorState, FormEditor};
-use canvas::canvas::HighlightState;
 use common::proto::komp_ac::search::search_response::Hit;
 use ratatui::layout::Rect;
 use ratatui::Frame;
@@ -123,7 +122,6 @@ impl FormState {
         area: Rect,
         theme: &Theme,
         is_edit_mode: bool,
-        highlight_state: &HighlightState,
     ) {
         // Wrap in FormEditor for new API
         let mut editor = FormEditor::new(self.clone());
