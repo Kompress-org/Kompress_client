@@ -22,7 +22,6 @@ use crate::buffer::state::BufferState;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::AuthState;
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
-use crate::pages::forms::render_form;
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     Frame,
@@ -147,7 +146,7 @@ pub fn render_ui(
                     .split(form_actual_area)[1]
             };
 
-            render_form(
+            render_form_page(
                 f,
                 form_render_area,
                 app_state,

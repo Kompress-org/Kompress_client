@@ -12,7 +12,7 @@ use canvas::{
     render_canvas, render_suggestions_dropdown, DefaultCanvasTheme,
 };
 
-pub fn render_form(
+pub fn render_form_page(
     f: &mut Frame,
     area: Rect,
     app_state: &AppState,
