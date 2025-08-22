@@ -6,9 +6,8 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::modes::common::commands::CommandHandler;
 use crate::tui::terminal::core::TerminalCore;
-use crate::tui::functions::common::form::{save, revert};
+use crate::pages::forms::logic::{save, revert ,SaveOutcome};
 use crate::modes::handlers::event::EventOutcome;
-use crate::tui::functions::common::form::SaveOutcome;
 use crate::pages::routing::{Router, Page};
 use anyhow::Result;
 

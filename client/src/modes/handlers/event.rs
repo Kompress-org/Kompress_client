@@ -29,13 +29,14 @@ use crate::state::{
         intro::IntroState,
     },
 };
+use crate::tui::common::{register, login};
 use crate::pages::routing::{Router, Page};
 use crate::pages::forms::FormState;
+use crate::pages::forms::logic::{save, revert, SaveOutcome};
 use crate::search::state::SearchState;
 use crate::tui::functions::common::login::LoginResult;
 use crate::tui::functions::common::register::RegisterResult;
 use crate::tui::{
-    functions::common::{form::SaveOutcome, login, register},
     terminal::core::TerminalCore,
     {admin, intro},
 };
@@ -816,7 +817,7 @@ impl EventHandler {
                     Ok(EventOutcome::Ok(message))
                 } else {
                     let save_outcome = if let Page::Form(_) = &router.current {
-                        crate::tui::functions::common::form::save(
+                        save(
                             app_state,
                             &mut self.grpc_client,
                         )
@@ -851,7 +852,7 @@ impl EventHandler {
                     )
                     .await?
                 } else {
-                    let save_outcome = crate::tui::functions::common::form::save(
+                    let save_outcome = save(
                         app_state,
                         &mut self.grpc_client,
                     ).await?;
@@ -882,7 +883,7 @@ impl EventHandler {
                         .await
                 } else {
                     if let Page::Form(_) = &router.current {
-                        crate::tui::functions::common::form::revert(
+                        revert(
                             app_state,
                             &mut self.grpc_client,
                         )
