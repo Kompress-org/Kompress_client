@@ -5,11 +5,10 @@ use crate::components::{
     admin::render_add_table,
     auth::{login::render_login, register::render_register},
     common::dialog::render_dialog,
-    common::find_file_palette,
     intro::intro::render_intro,
     render_background,
 };
-use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line};
+use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line, find_file_palette};
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::buffer::render_buffer_list;
 use crate::search::render_search_palette;

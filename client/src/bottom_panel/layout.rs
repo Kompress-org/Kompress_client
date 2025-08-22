@@ -2,7 +2,7 @@
 
 use ratatui::{layout::Constraint, layout::Rect, Frame};
 use crate::bottom_panel::{status_line::render_status_line, command_line::render_command_line};
-use crate::components::common::find_file_palette;
+use crate::bottom_panel::find_file_palette;
 use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
