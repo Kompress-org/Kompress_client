@@ -6,7 +6,6 @@ use crate::components::{
     auth::{login::render_login, register::render_register},
     common::dialog::render_dialog,
     common::find_file_palette,
-    common::search_palette::render_search_palette,
     intro::intro::render_intro,
     render_background,
     render_command_line,
@@ -14,6 +13,7 @@ use crate::components::{
 };
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::buffer::render_buffer_list;
+use crate::search::render_search_palette;
 use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::buffer::state::BufferState;
