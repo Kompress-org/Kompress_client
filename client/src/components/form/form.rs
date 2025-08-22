@@ -8,9 +8,8 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
-use canvas::canvas::HighlightState;
 use canvas::{
-    render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor,
+    render_canvas, render_suggestions_dropdown, DefaultCanvasTheme,
 };
 
 pub fn render_form(

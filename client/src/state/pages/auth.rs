@@ -1,5 +1,5 @@
 // src/state/pages/auth.rs
-use canvas::{DataProvider, AppMode, SuggestionItem};
+use canvas::{DataProvider, AppMode};
 use lazy_static::lazy_static;
 
 lazy_static! {

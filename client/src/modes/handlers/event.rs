@@ -1,7 +1,7 @@
 // src/modes/handlers/event.rs
 use crate::config::binds::config::Config;
 use crate::config::binds::key_sequences::KeySequenceTracker;
-use crate::buffer::{AppView, BufferState, switch_buffer, functions, toggle_buffer_list};
+use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
 use crate::sidebar::toggle_sidebar;
 use crate::search::event::handle_search_palette_event;
 use crate::functions::modes::navigation::add_logic_nav;
@@ -18,7 +18,7 @@ use crate::modes::{
 };
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
-use canvas::{FormEditor, AppMode as CanvasMode};
+use canvas::AppMode as CanvasMode;
 use crate::state::{
     app::{
         state::AppState,
@@ -42,11 +42,9 @@ use crate::ui::handlers::context::UiContext;
 use canvas::KeyEventOutcome;
 use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
-use crossterm::event::KeyModifiers;
-use crossterm::event::{Event, KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
-use tracing::{error, info};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventOutcome {

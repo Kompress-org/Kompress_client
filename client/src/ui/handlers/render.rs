@@ -53,7 +53,7 @@ pub fn render_ui(
     render_background(f, f.area(), theme);
 
     // --- START DYNAMIC LAYOUT LOGIC ---
-    let mut status_line_height = 1;
+    let status_line_height = 1;
     #[cfg(feature = "ui-debug")]
     {
         if let Some(debug_state) = &app_state.debug_state {

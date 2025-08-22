@@ -1,5 +1,4 @@
 // src/search/event.rs
-use crate::search::state::SearchState;
 use crate::state::app::state::AppState;
 use crate::services::grpc_client::GrpcClient;
 use common::proto::komp_ac::search::search_response::Hit;
