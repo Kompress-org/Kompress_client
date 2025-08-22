@@ -9,6 +9,7 @@ pub mod functions;
 pub mod services;
 pub mod utils;
 pub mod buffer;
+pub mod sidebar;
 
 pub use ui::run_ui;
 
