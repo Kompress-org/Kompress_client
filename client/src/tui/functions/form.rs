@@ -1,6 +1,6 @@
 // src/tui/functions/form.rs
-use crate::state::pages::form::FormState;
 use crate::services::grpc_client::GrpcClient;
+use crate::pages::forms::FormState;
 use anyhow::{anyhow, Result};
 
 pub async fn handle_action(

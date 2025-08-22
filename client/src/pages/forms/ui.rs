@@ -1,13 +1,13 @@
-// src/components/form/form.rs
+// src/pages/forms/ui.rs
 use crate::config::colors::themes::Theme;
 use crate::state::app::state::AppState;
-use crate::state::pages::form::FormState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::Style,
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
+use crate::pages::forms::FormState;
 use canvas::{
     render_canvas, render_suggestions_dropdown, DefaultCanvasTheme,
 };

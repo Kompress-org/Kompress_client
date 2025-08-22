@@ -2,11 +2,11 @@
 use crate::state::pages::{
     admin::AdminState,
     auth::{AuthState, LoginState, RegisterState},
-    form::FormState,
     intro::IntroState,
     add_logic::AddLogicState,
     add_table::AddTableState,
 };
+use crate::pages::forms::FormState;
 
 #[derive(Debug)]
 pub enum Page {

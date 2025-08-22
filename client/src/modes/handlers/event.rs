@@ -26,11 +26,11 @@ use crate::state::{
     pages::{
         admin::AdminState,
         auth::{AuthState, LoginState, RegisterState},
-        form::FormState,
         intro::IntroState,
     },
 };
 use crate::pages::routing::{Router, Page};
+use crate::pages::forms::FormState;
 use crate::search::state::SearchState;
 use crate::tui::functions::common::login::LoginResult;
 use crate::tui::functions::common::register::RegisterResult;

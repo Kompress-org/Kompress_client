@@ -22,7 +22,7 @@ use crate::buffer::state::BufferState;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::AuthState;
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
-use crate::components::render_form;
+use crate::pages::forms::render_form;
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     Frame,
