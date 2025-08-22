@@ -21,7 +21,7 @@ pub struct AuthState {
 }
 
 /// Represents the state of the Login form UI
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct LoginState {
     pub username: String,
     pub password: String,
@@ -49,7 +49,7 @@ impl Default for LoginState {
 }
 
 /// Represents the state of the Registration form UI
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct RegisterState {
     pub username: String,
     pub email: String,

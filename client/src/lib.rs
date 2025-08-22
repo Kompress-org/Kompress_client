@@ -12,6 +12,7 @@ pub mod buffer;
 pub mod sidebar;
 pub mod search;
 pub mod bottom_panel;
+pub mod pages;
 
 pub use ui::run_ui;
 
