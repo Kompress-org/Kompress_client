@@ -199,7 +199,7 @@ pub async fn run_ui() -> Result<()> {
             event_processed = true;
 
             if let crossterm_event::Event::Key(key_event) = &event {
-                if app_state.ui.show_form {
+                if let Page::Form(_) = &router.current {
                     if let Some(editor) = app_state.form_editor.as_mut() {
                         match editor.handle_key_event(*key_event) {
                             KeyEventOutcome::Consumed(Some(msg)) => {
@@ -391,7 +391,7 @@ pub async fn run_ui() -> Result<()> {
             }
         }
 
-        if app_state.ui.show_form {
+        if let Page::Form(_) = &router.current {
             let current_view_profile = app_state.current_view_profile_name.clone();
             let current_view_table = app_state.current_view_table_name.clone();
 
@@ -477,18 +477,21 @@ pub async fn run_ui() -> Result<()> {
         // Now we can use CanvasState methods like get_current_input(), current_field(), etc.
 
         if let Some((profile_name, table_name)) = app_state.pending_table_structure_fetch.take() {
-            if app_state.ui.show_add_logic {
-                if admin_state.add_logic_state.profile_name == profile_name &&
-                admin_state.add_logic_state.selected_table_name.as_deref() == Some(table_name.as_str()) {
+            if let Page::AddLogic(state) = &mut router.current {
+                if state.profile_name == profile_name
+                    && state.selected_table_name.as_deref() == Some(table_name.as_str())
+                {
                     info!("Fetching table structure for {}.{}", profile_name, table_name);
                     let fetch_message = UiService::initialize_add_logic_table_data(
                         &mut grpc_client,
-                        &mut admin_state.add_logic_state,
+                        state,
                         &app_state.profile_tree,
-                    ).await.unwrap_or_else(|e| {
-                        error!("Error initializing add_logic_table_data: {}", e);
-                        format!("Error fetching table structure: {}", e)
-                    });
+                    )
+                        .await
+                        .unwrap_or_else(|e| {
+                            error!("Error initializing add_logic_table_data: {}", e);
+                            format!("Error fetching table structure: {}", e)
+                        });
 
                     if !fetch_message.contains("Error") && !fetch_message.contains("Warning") {
                         info!("{}", fetch_message);
@@ -498,10 +501,11 @@ pub async fn run_ui() -> Result<()> {
                     needs_redraw = true;
                 } else {
                     error!(
-                        "Mismatch in pending_table_structure_fetch: app_state wants {}.{}, but add_logic_state is for {}.{:?}",
-                        profile_name, table_name,
-                        admin_state.add_logic_state.profile_name,
-                        admin_state.add_logic_state.selected_table_name
+                        "Mismatch in pending_table_structure_fetch: app_state wants {}.{}, but AddLogic state is for {}.{:?}",
+                        profile_name,
+                        table_name,
+                        state.profile_name,
+                        state.selected_table_name
                     );
                 }
             } else {
@@ -512,21 +516,21 @@ pub async fn run_ui() -> Result<()> {
             }
         }
 
-        if let Some(table_name) = admin_state.add_logic_state.script_editor_awaiting_column_autocomplete.clone() {
-            if app_state.ui.show_add_logic {
-                let profile_name = admin_state.add_logic_state.profile_name.clone();
+        if let Page::AddLogic(state) = &mut router.current {
+            if let Some(table_name) = state.script_editor_awaiting_column_autocomplete.clone() {
+                let profile_name = state.profile_name.clone();
 
                 info!("Fetching columns for table selection: {}.{}", profile_name, table_name);
                 match UiService::fetch_columns_for_table(&mut grpc_client, &profile_name, &table_name).await {
                     Ok(columns) => {
-                        admin_state.add_logic_state.set_columns_for_table_autocomplete(columns.clone());
+                        state.set_columns_for_table_autocomplete(columns.clone());
                         info!("Loaded {} columns for table '{}'", columns.len(), table_name);
                         event_handler.command_message = format!("Columns for '{}' loaded. Select a column.", table_name);
                     }
                     Err(e) => {
                         error!("Failed to fetch columns for {}.{}: {}", profile_name, table_name, e);
-                        admin_state.add_logic_state.script_editor_awaiting_column_autocomplete = None;
-                        admin_state.add_logic_state.deactivate_script_editor_autocomplete();
+                        state.script_editor_awaiting_column_autocomplete = None;
+                        state.deactivate_script_editor_autocomplete();
                         event_handler.command_message = format!("Error loading columns for '{}': {}", table_name, e);
                     }
                 }
@@ -540,59 +544,75 @@ pub async fn run_ui() -> Result<()> {
         let position_changed = current_position != position_before_event;
         let mut position_logic_needs_redraw = false;
 
-        if app_state.ui.show_form && !table_just_switched {
-            if position_changed && !event_handler.is_edit_mode {
-                position_logic_needs_redraw = true;
+        if let Page::Form(form_state) = &mut router.current {
+            if !table_just_switched {
+                if position_changed && !event_handler.is_edit_mode {
+                    position_logic_needs_redraw = true;
 
-                if let Some(form_state) = app_state.form_state_mut() {
-                    if form_state.current_position > form_state.total_count {
-                        form_state.reset_to_empty();
-                        event_handler.command_message = format!("New entry for {}.{}", form_state.profile_name, form_state.table_name);
-                    } else {
-                        match UiService::load_table_data_by_position(&mut grpc_client, form_state).await {
-                            Ok(load_message) => {
-                                if event_handler.command_message.is_empty() || !load_message.starts_with("Error") {
-                                    event_handler.command_message = load_message;
+                    if let Some(form_state) = app_state.form_state_mut() {
+                        if form_state.current_position > form_state.total_count {
+                            form_state.reset_to_empty();
+                            event_handler.command_message = format!(
+                                "New entry for {}.{}",
+                                form_state.profile_name,
+                                form_state.table_name
+                            );
+                        } else {
+                            match UiService::load_table_data_by_position(&mut grpc_client, form_state).await {
+                                Ok(load_message) => {
+                                    if event_handler.command_message.is_empty()
+                                        || !load_message.starts_with("Error")
+                                    {
+                                        event_handler.command_message = load_message;
+                                    }
+                                }
+                                Err(e) => {
+                                    event_handler.command_message =
+                                        format!("Error loading data: {}", e);
                                 }
                             }
-                            Err(e) => {
-                                event_handler.command_message = format!("Error loading data: {}", e);
-                            }
                         }
-                    }
 
-                    let current_input_after_load_str = form_state.get_current_input();
-                    let current_input_len_after_load = current_input_after_load_str.chars().count();
-                    let max_cursor_pos = if current_input_len_after_load > 0 {
-                        current_input_len_after_load.saturating_sub(1)
-                    } else {
-                        0
-                    };
-                    form_state.current_cursor_pos = event_handler.ideal_cursor_column.min(max_cursor_pos);
-                }
-            } else if !position_changed && !event_handler.is_edit_mode {
-                if let Some(form_state) = app_state.form_state_mut() {
-                    let current_input_str = form_state.get_current_input();
-                    let current_input_len = current_input_str.chars().count();
-                    let max_cursor_pos = if current_input_len > 0 {
-                        current_input_len.saturating_sub(1)
-                    } else {
-                        0
-                    };
-                    form_state.current_cursor_pos = event_handler.ideal_cursor_column.min(max_cursor_pos);
+                        let current_input_after_load_str = form_state.get_current_input();
+                        let current_input_len_after_load =
+                            current_input_after_load_str.chars().count();
+                        let max_cursor_pos = if current_input_len_after_load > 0 {
+                            current_input_len_after_load.saturating_sub(1)
+                        } else {
+                            0
+                        };
+                        form_state.current_cursor_pos =
+                            event_handler.ideal_cursor_column.min(max_cursor_pos);
+                    }
+                } else if !position_changed && !event_handler.is_edit_mode {
+                    if let Some(form_state) = app_state.form_state_mut() {
+                        let current_input_str = form_state.get_current_input();
+                        let current_input_len = current_input_str.chars().count();
+                        let max_cursor_pos = if current_input_len > 0 {
+                            current_input_len.saturating_sub(1)
+                        } else {
+                            0
+                        };
+                        form_state.current_cursor_pos =
+                            event_handler.ideal_cursor_column.min(max_cursor_pos);
+                    }
                 }
             }
-        } else if app_state.ui.show_register {
+        } else if let Page::Register(state) = &mut router.current {
             if !event_handler.is_edit_mode {
-                let current_input = register_state.get_current_input();
-                let max_cursor_pos = if !current_input.is_empty() { current_input.len() - 1 } else { 0 };
-                register_state.current_cursor_pos = event_handler.ideal_cursor_column.min(max_cursor_pos);
+                let current_input = state.get_current_input();
+                let max_cursor_pos =
+                    if !current_input.is_empty() { current_input.len() - 1 } else { 0 };
+                state.current_cursor_pos =
+                    event_handler.ideal_cursor_column.min(max_cursor_pos);
             }
-        } else if app_state.ui.show_login {
+        } else if let Page::Login(state) = &mut router.current {
             if !event_handler.is_edit_mode {
-                let current_input = login_state.get_current_input();
-                let max_cursor_pos = if !current_input.is_empty() { current_input.len() - 1 } else { 0 };
-                login_state.current_cursor_pos = event_handler.ideal_cursor_column.min(max_cursor_pos);
+                let current_input = state.get_current_input();
+                let max_cursor_pos =
+                    if !current_input.is_empty() { current_input.len() - 1 } else { 0 };
+                state.current_cursor_pos =
+                    event_handler.ideal_cursor_column.min(max_cursor_pos);
             }
         }
 
@@ -623,7 +643,7 @@ pub async fn run_ui() -> Result<()> {
         }
 
         if event_processed || needs_redraw || position_changed {
-            let current_mode = ModeManager::derive_mode(&app_state, &event_handler, &admin_state);
+            let current_mode = ModeManager::derive_mode(&app_state, &event_handler, &router);
             match current_mode {
                 AppMode::Edit => { terminal.show_cursor()?; }
                 AppMode::Highlight => { terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?; terminal.show_cursor()?; }

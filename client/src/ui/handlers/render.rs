@@ -8,7 +8,11 @@ use crate::components::{
     intro::intro::render_intro,
     render_background,
 };
-use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line, find_file_palette};
+use crate::bottom_panel::{
+    command_line::render_command_line,
+    status_line::render_status_line,
+    find_file_palette,
+};
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::buffer::render_buffer_list;
 use crate::search::render_search_palette;
@@ -16,12 +20,7 @@ use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::buffer::state::BufferState;
 use crate::state::app::state::AppState;
-use crate::state::pages::admin::AdminState;
 use crate::state::pages::auth::AuthState;
-use crate::state::pages::auth::LoginState;
-use crate::state::pages::auth::RegisterState;
-use crate::state::pages::form::FormState;
-use crate::state::pages::intro::IntroState;
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
 use crate::components::render_form;
 use ratatui::{
@@ -46,6 +45,7 @@ pub fn render_ui(
 ) {
     render_background(f, f.area(), theme);
 
+    // Layout: optional buffer list + main content + bottom panel
     let mut main_layout_constraints = vec![Constraint::Min(1)];
     if app_state.ui.show_buffer_list {
         main_layout_constraints.insert(0, Constraint::Length(1));
@@ -73,7 +73,7 @@ pub fn render_ui(
     let main_content_area = root_chunks[chunk_idx];
     chunk_idx += 1;
 
-    // ✅ Instead of checking app_state.ui.show_*, just match router.current
+    // Page rendering is now fully router-driven
     match &mut router.current {
         Page::Intro(state) => render_intro(f, state, main_content_area, theme),
         Page::Login(state) => render_login(
@@ -160,6 +160,7 @@ pub fn render_ui(
         }
     }
 
+    // Global overlays (not tied to a page)
     if let Some(area) = buffer_list_area {
         render_buffer_list(f, area, theme, buffer_state, app_state);
     }
