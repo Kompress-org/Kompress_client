@@ -135,7 +135,7 @@ pub fn render_login(
     );
 
     // --- SUGGESTIONS DROPDOWN (if active) ---
-    if app_state.current_mode == crate::modes::handlers::mode_manager::AppMode::Edit {
+    if editor.mode() == canvas::AppMode::Edit {    
         if let Some(input_rect) = input_rect {
             render_suggestions_dropdown(
                 f,
