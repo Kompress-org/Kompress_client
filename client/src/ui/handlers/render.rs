@@ -3,10 +3,11 @@
 use crate::components::{
     admin::add_logic::render_add_logic,
     admin::render_add_table,
-    auth::{login::render_login, register::render_register},
+    auth::register::render_register,
     intro::intro::render_intro,
     render_background,
 };
+use crate::pages::login::render_login;
 use crate::bottom_panel::{
     command_line::render_command_line,
     status_line::render_status_line,
