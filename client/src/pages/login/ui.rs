@@ -2,7 +2,6 @@
 
 use crate::{
     config::colors::themes::Theme,
-    state::pages::auth::LoginState,
     state::app::state::AppState,
 };
 use ratatui::{
@@ -17,6 +16,7 @@ use canvas::{
     render_suggestions_dropdown,
     DefaultCanvasTheme,
 };
+use crate::pages::login::LoginState;
 use crate::dialog;
 
 pub fn render_login(

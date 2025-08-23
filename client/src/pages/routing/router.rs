@@ -1,12 +1,13 @@
 // src/pages/routing/router.rs
 use crate::state::pages::{
     admin::AdminState,
-    auth::{AuthState, LoginState, RegisterState},
+    auth::{AuthState, RegisterState},
     intro::IntroState,
     add_logic::AddLogicState,
     add_table::AddTableState,
 };
 use crate::pages::forms::FormState;
+use crate::pages::login::LoginState;
 
 #[derive(Debug)]
 pub enum Page {
