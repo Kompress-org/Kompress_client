@@ -1,4 +1,4 @@
-// src/modes/general/dialog.rs
+// src/dialog/logic.rs
 
 use crossterm::event::{Event, KeyCode};
 use crate::config::binds::config::Config;

@@ -4,7 +4,6 @@ use crate::components::{
     admin::add_logic::render_add_logic,
     admin::render_add_table,
     auth::{login::render_login, register::render_register},
-    common::dialog::render_dialog,
     intro::intro::render_intro,
     render_background,
 };
@@ -27,6 +26,8 @@ use ratatui::{
     Frame,
 };
 use crate::pages::routing::{Router, Page};
+use crate::dialog::render_dialog;
+use crate::pages::forms::render_form_page;
 
 pub fn render_ui(
     f: &mut Frame,

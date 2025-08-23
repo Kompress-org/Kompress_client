@@ -10,6 +10,7 @@ pub mod services;
 pub mod utils;
 pub mod buffer;
 pub mod sidebar;
+pub mod dialog;
 pub mod search;
 pub mod bottom_panel;
 pub mod pages;
