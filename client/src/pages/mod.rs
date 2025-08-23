@@ -1,6 +1,7 @@
 // src/pages/mod.rs
 
 pub mod routing;
-pub mod forms;
+pub mod intro;
 pub mod login;
 pub mod register;
+pub mod forms;

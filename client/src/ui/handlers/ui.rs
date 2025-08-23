@@ -12,7 +12,7 @@ use crate::state::pages::auth::AuthState;
 use crate::pages::register::RegisterState;
 use crate::state::pages::admin::AdminState;
 use crate::state::pages::admin::AdminFocus;
-use crate::state::pages::intro::IntroState;
+use crate::pages::intro::IntroState;
 use crate::pages::forms::{FormState, FieldDefinition};
 use crate::pages::routing::{Router, Page};
 use crate::buffer::state::BufferState;

@@ -26,14 +26,14 @@ use crate::state::{
     pages::{
         admin::AdminState,
         auth::AuthState,
-        intro::IntroState,
     },
 };
 use crate::pages::login::LoginState;
 use crate::pages::register::RegisterState;
+use crate::pages::intro::IntroState;
 use crate::pages::login;
 use crate::pages::register;
-// use crate::pages::login::logic;
+use crate::pages::intro;
 use crate::pages::login::logic::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::pages::routing::{Router, Page};
@@ -43,7 +43,7 @@ use crate::pages::forms::logic::{save, revert, SaveOutcome};
 use crate::search::state::SearchState;
 use crate::tui::{
     terminal::core::TerminalCore,
-    {admin, intro},
+    admin,
 };
 use crate::ui::handlers::context::UiContext;
 use canvas::KeyEventOutcome;
