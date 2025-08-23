@@ -1,8 +1,7 @@
-// src/components/auth/register.rs
+// src/pages/register/ui.rs
 
 use crate::{
     config::colors::themes::Theme,
-    state::pages::auth::RegisterState,
     state::app::state::AppState,
     modes::handlers::mode_manager::AppMode,
 };
@@ -13,6 +12,7 @@ use ratatui::{
     Frame,
 };
 use crate::dialog;
+use crate::pages::register::RegisterState;
 use canvas::{FormEditor, render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
 
 pub fn render_register(

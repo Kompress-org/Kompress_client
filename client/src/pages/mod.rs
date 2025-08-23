@@ -3,3 +3,4 @@
 pub mod routing;
 pub mod forms;
 pub mod login;
+pub mod register;
