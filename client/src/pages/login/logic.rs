@@ -12,6 +12,7 @@ use anyhow::{Context, Result};
 use tokio::spawn;
 use tokio::sync::mpsc;
 use tracing::{info, error};
+use anyhow::anyhow;
 
 #[derive(Debug)]
 pub enum LoginResult {
@@ -236,4 +237,16 @@ pub fn handle_login_result(
     login_state.set_has_unsaved_changes(false);
     login_state.current_cursor_pos = 0;
     true // Request redraw as dialog content changed
+}
+
+pub async fn handle_action(action: &str,) -> Result<String> {
+    match action {
+        "previous_entry" => {
+            Ok("Previous entry at tui/functions/login.rs not implemented".into())
+        }
+        "next_entry" => {
+            Ok("Next entry at tui/functions/login.rs not implemented".into())
+        }
+        _ => Err(anyhow!("Unknown login action: {}", action))
+    }
 }
