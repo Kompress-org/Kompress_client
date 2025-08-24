@@ -24,7 +24,7 @@ impl Default for LoginState {
             current_cursor_pos: 0,
             has_unsaved_changes: false,
             login_request_pending: false,
-            app_mode: AppMode::Edit,
+            app_mode: canvas::AppMode::Edit,
         }
     }
 }
@@ -32,7 +32,7 @@ impl Default for LoginState {
 impl LoginState {
     pub fn new() -> Self {
         Self {
-            app_mode: AppMode::Edit,
+            app_mode: canvas::AppMode::Edit,
             ..Default::default()
         }
     }

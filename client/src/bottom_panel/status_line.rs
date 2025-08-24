@@ -48,7 +48,16 @@ pub fn render_status_line(
 
     // --- The normal status line rendering logic (unchanged) ---
     let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
-    let mode_text = if is_edit_mode { "[EDIT]" } else { "[READ-ONLY]" };
+    let mode_text = if let Some(editor) = &app_state.form_editor {
+        match editor.mode() {
+            canvas::AppMode::Edit => "[EDIT]",
+            canvas::AppMode::ReadOnly => "[READ-ONLY]",
+            canvas::AppMode::Highlight => "[VISUAL]",
+            _ => "",
+        }
+    } else {
+        "" // No canvas active
+    };
 
     let home_dir = dirs::home_dir()
         .map(|p| p.to_string_lossy().into_owned())

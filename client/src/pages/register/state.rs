@@ -24,7 +24,7 @@ pub struct RegisterState {
     pub current_field: usize,
     pub current_cursor_pos: usize,
     pub has_unsaved_changes: bool,
-    pub app_mode: AppMode,
+    pub app_mode: canvas::AppMode,
     pub role_suggestions: Vec<String>,
     pub role_suggestions_active: bool,
 }
@@ -41,7 +41,7 @@ impl Default for RegisterState {
             current_field: 0,
             current_cursor_pos: 0,
             has_unsaved_changes: false,
-            app_mode: AppMode::Edit,
+            app_mode: canvas::AppMode::Edit,
             role_suggestions: AVAILABLE_ROLES.clone(),
             role_suggestions_active: false,
         }
@@ -51,7 +51,7 @@ impl Default for RegisterState {
 impl RegisterState {
     pub fn new() -> Self {
         Self {
-            app_mode: AppMode::Edit,
+            app_mode: canvas::AppMode::Edit,
             role_suggestions: AVAILABLE_ROLES.clone(),
             role_suggestions_active: false,
             ..Default::default()
