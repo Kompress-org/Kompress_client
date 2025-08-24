@@ -20,7 +20,6 @@ pub fn render_add_table(
     theme: &Theme,
     app_state: &AppState,
     add_table_state: &mut AddTableState,
-    is_edit_mode: bool, // Determines if canvas inputs are in edit mode
 ) {
     // --- Configuration ---
     // Threshold width to switch between wide and narrow layouts

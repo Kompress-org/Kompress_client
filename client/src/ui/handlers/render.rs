@@ -35,7 +35,6 @@ pub fn render_ui(
     router: &mut Router,
     buffer_state: &BufferState,
     theme: &Theme,
-    is_event_handler_edit_mode: bool,
     event_handler_command_input: &str,
     event_handler_command_mode_active: bool,
     event_handler_command_message: &str,
@@ -96,7 +95,7 @@ pub fn render_ui(
         Page::Admin(state) => crate::components::admin::admin_panel::render_admin_panel(
             f,
             app_state,
-            &mut AuthState::default(), // TODO: later move AuthState into Router
+            &mut AuthState::default(),
             state,
             main_content_area,
             theme,
@@ -109,7 +108,6 @@ pub fn render_ui(
             theme,
             app_state,
             state,
-            is_event_handler_edit_mode,
         ),
         Page::AddTable(state) => render_add_table(
             f,
@@ -117,7 +115,6 @@ pub fn render_ui(
             theme,
             app_state,
             state,
-            is_event_handler_edit_mode,
         ),
         Page::Form(state) => {
             let (sidebar_area, form_actual_area) =
@@ -189,7 +186,6 @@ pub fn render_ui(
         &mut chunk_idx,
         current_dir,
         theme,
-        is_event_handler_edit_mode,
         current_fps,
         app_state,
         navigation_state,
