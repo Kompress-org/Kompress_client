@@ -26,7 +26,6 @@ pub fn render_login(
     // FIX: take &LoginState (reference), not owned
     login_state: &LoginState,
     app_state: &AppState,
-    is_edit_mode: bool,
 ) {
     // Main container
     let block = Block::default()

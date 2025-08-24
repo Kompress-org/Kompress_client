@@ -121,6 +121,10 @@ impl AppState {
     pub fn form_state_mut(&mut self) -> Option<&mut FormState> {
         self.form_editor.as_mut().map(|e| e.data_provider_mut())
     }
+
+    pub fn is_canvas_edit_mode(&self) -> bool {
+        matches!(self.form_editor.as_ref().map(|e| e.mode()), Some(canvas::AppMode::Edit))
+    }
 }
 
 impl Default for UiState {

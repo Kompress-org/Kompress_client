@@ -21,7 +21,6 @@ pub fn render_register(
     theme: &Theme,
     state: &RegisterState,
     app_state: &AppState,
-    is_edit_mode: bool,
 ) {
     let block = Block::default()
         .borders(Borders::ALL)
