@@ -14,6 +14,7 @@ pub mod dialog;
 pub mod search;
 pub mod bottom_panel;
 pub mod pages;
+pub mod movement;
 
 pub use ui::run_ui;
 
