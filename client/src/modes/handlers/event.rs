@@ -19,15 +19,9 @@ use crate::modes::{
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use canvas::AppMode as CanvasMode;
-use crate::state::{
-    app::{
-        state::AppState,
-    },
-    pages::{
-        admin::AdminState,
-        auth::AuthState,
-    },
-};
+use crate::state::app::state::AppState;
+use crate::pages::admin::AdminState;
+use crate::state::pages::auth::AuthState;
 use crate::pages::login::LoginState;
 use crate::pages::register::RegisterState;
 use crate::pages::intro::IntroState;

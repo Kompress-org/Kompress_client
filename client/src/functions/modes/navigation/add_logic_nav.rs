@@ -13,7 +13,7 @@ use anyhow::Result;
 use crate::components::common::text_editor::TextEditor;
 use crate::services::ui_service::UiService;
 use tui_textarea::CursorMove;
-use crate::state::pages::admin::AdminState;
+use crate::pages::admin::AdminState;
 use crate::pages::routing::{Router, Page};
 
 pub type SaveLogicResultSender = mpsc::Sender<Result<String>>;

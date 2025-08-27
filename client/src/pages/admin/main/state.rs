@@ -1,4 +1,4 @@
-// src/state/pages/admin.rs
+// src/pages/admin/main/state.rs
 
 use ratatui::widgets::ListState;
 use crate::state::pages::add_table::AddTableState;
