@@ -87,11 +87,11 @@ pub async fn handle_navigation_event(
 
 pub fn up(app_state: &mut AppState, router: &mut Router) {
     match &mut router.current {
-        Page::Login(state) if app_state.ui.focus_outside_canvas => {
+        Page::Login(page) if app_state.ui.focus_outside_canvas => {
             if app_state.focused_button_index == 0 {
                 app_state.ui.focus_outside_canvas = false;
-                let last_field_index = state.field_count().saturating_sub(1);
-                state.set_current_field(last_field_index);
+                let last_field_index = page.state.field_count().saturating_sub(1);
+                page.state.set_current_field(last_field_index);
             } else {
                 app_state.focused_button_index =
                     app_state.focused_button_index.saturating_sub(1);

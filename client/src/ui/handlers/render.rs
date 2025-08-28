@@ -76,11 +76,11 @@ pub fn render_ui(
     // Page rendering is now fully router-driven
     match &mut router.current {
         Page::Intro(state) => render_intro(f, state, main_content_area, theme),
-        Page::Login(state) => render_login(
+        Page::Login(page) => render_login(
             f,
             main_content_area,
             theme,
-            state,
+            page,
             app_state,
         ),
         Page::Register(state) => render_register(

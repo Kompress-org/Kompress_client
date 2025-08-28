@@ -34,7 +34,7 @@ impl CommandHandler {
     ) -> Result<(bool, String)> {
         // Use router to check unsaved changes
         let has_unsaved = match &router.current {
-            Page::Login(state) => state.has_unsaved_changes(),
+            Page::Login(page) => page.state.has_unsaved_changes(),
             Page::Register(state) => state.has_unsaved_changes(),
             Page::Form(fs) => fs.has_unsaved_changes,
             _ => false,
