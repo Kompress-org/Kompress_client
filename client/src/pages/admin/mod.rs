@@ -1,4 +1,7 @@
 // src/pages/admin/mod.rs
-pub mod main;
 
-pub use main::state::{AdminState, AdminFocus};
+pub mod main;   // non-admin
+pub mod admin;  // full admin panel
+
+pub use main::NonAdminState;
+pub use admin::{AdminState, AdminFocus};

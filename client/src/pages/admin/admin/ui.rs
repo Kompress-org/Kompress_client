@@ -1,4 +1,4 @@
-// src/pages/admin/main/ui_admin.rs
+// src/pages/admin/admin/ui.rs
 
 use crate::config::colors::themes::Theme;
 use crate::pages::admin::{AdminFocus, AdminState};

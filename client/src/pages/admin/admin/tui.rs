@@ -1,4 +1,4 @@
-// src/pages/admin/main/tui.rs
+// src/pages/admin/admin/tui.rs
 use crate::state::app::state::AppState;
 use crate::pages::admin::AdminState;
 
