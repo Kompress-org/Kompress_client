@@ -353,6 +353,9 @@ pub async fn run_ui() -> Result<()> {
                 AppView::Login => router.navigate(Page::Login(login_state.clone())),
                 AppView::Register => router.navigate(Page::Register(register_state.clone())),
                 AppView::Admin => {
+                    if let Page::Admin(current) = &router.current {
+                        admin_state = current.clone();
+                    }
                     info!("Active view is Admin, refreshing profile tree...");
                     match grpc_client.get_profile_tree().await {
                         Ok(refreshed_tree) => {
