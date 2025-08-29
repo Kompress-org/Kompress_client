@@ -7,14 +7,14 @@ use crate::state::pages::{
 use crate::pages::admin::AdminState;
 use crate::pages::forms::FormState;
 use crate::pages::login::LoginFormState;
-use crate::pages::register::RegisterState;
+use crate::pages::register::RegisterFormState;
 use crate::pages::intro::IntroState;
 
 #[derive(Debug)]
 pub enum Page {
     Intro(IntroState),
     Login(LoginFormState),
-    Register(RegisterState),
+    Register(RegisterFormState),
     Admin(AdminState),
     AddLogic(AddLogicState),
     AddTable(AddTableState),

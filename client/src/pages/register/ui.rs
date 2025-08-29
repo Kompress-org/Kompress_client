@@ -3,7 +3,6 @@
 use crate::{
     config::colors::themes::Theme,
     state::app::state::AppState,
-    modes::handlers::mode_manager::AppMode,
 };
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect, Margin},
@@ -12,16 +11,20 @@ use ratatui::{
     Frame,
 };
 use crate::dialog;
-use crate::pages::register::RegisterState;
-use canvas::{FormEditor, render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
+use crate::pages::register::RegisterFormState;
+use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
 
 pub fn render_register(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &RegisterState,
+    register_page: &RegisterFormState,
     app_state: &AppState,
 ) {
+    let state = &register_page.state;
+    let editor = &register_page.editor;
+
+    // Outer block
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
@@ -46,15 +49,8 @@ pub fn render_register(
         ])
         .split(inner_area);
 
-    // Wrap RegisterState in FormEditor
-    let editor = FormEditor::new(state.clone());
-
-    let input_rect = render_canvas(
-        f,
-        chunks[0],
-        &editor,
-        theme,
-    );
+    // ✅ Render the form canvas
+    let input_rect = render_canvas(f, chunks[0], editor, theme);
 
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")
@@ -80,11 +76,8 @@ pub fn render_register(
 
     // Register Button
     let register_button_index = 0;
-    let register_active = if app_state.ui.focus_outside_canvas {
-        app_state.focused_button_index == register_button_index
-    } else {
-        false
-    };
+    let register_active = app_state.ui.focus_outside_canvas
+        && app_state.focused_button_index == register_button_index;
     let mut register_style = Style::default().fg(theme.fg);
     let mut register_border = Style::default().fg(theme.border);
     if register_active {
@@ -107,11 +100,8 @@ pub fn render_register(
 
     // Return Button
     let return_button_index = 1;
-    let return_active = if app_state.ui.focus_outside_canvas {
-        app_state.focused_button_index == return_button_index
-    } else {
-        false
-    };
+    let return_active = app_state.ui.focus_outside_canvas
+        && app_state.focused_button_index == return_button_index;
     let mut return_style = Style::default().fg(theme.fg);
     let mut return_border = Style::default().fg(theme.border);
     if return_active {
@@ -132,15 +122,15 @@ pub fn render_register(
         button_chunks[1],
     );
 
-    // --- AUTOCOMPLETE DROPDOWN (Using new canvas suggestions) ---
+    // --- AUTOCOMPLETE DROPDOWN ---
     if editor.mode() == canvas::AppMode::Edit {
         if let Some(input_rect) = input_rect {
             render_suggestions_dropdown(
                 f,
-                f.area(),        // Frame area
-                input_rect,      // Current input field rect
+                f.area(),
+                input_rect,
                 &DefaultCanvasTheme,
-                &editor,
+                editor,
             );
         }
     }

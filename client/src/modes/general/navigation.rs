@@ -100,7 +100,7 @@ pub fn up(app_state: &mut AppState, router: &mut Router) {
         Page::Register(state) if app_state.ui.focus_outside_canvas => {
             if app_state.focused_button_index == 0 {
                 app_state.ui.focus_outside_canvas = false;
-                let last_field_index = state.field_count().saturating_sub(1);
+                let last_field_index = state.state.field_count().saturating_sub(1);
                 state.set_current_field(last_field_index);
             } else {
                 app_state.focused_button_index =
