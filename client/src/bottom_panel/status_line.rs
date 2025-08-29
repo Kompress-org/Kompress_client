@@ -8,6 +8,8 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
     Frame,
 };
+use crate::pages::routing::Page;
+use crate::pages::routing::Router;
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 
@@ -18,6 +20,7 @@ pub fn render_status_line(
     theme: &Theme,
     current_fps: f64,
     app_state: &AppState,
+    router: &Router,
 ) {
     #[cfg(feature = "ui-debug")]
     {
@@ -47,16 +50,20 @@ pub fn render_status_line(
 
     // --- The normal status line rendering logic (unchanged) ---
     let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
-    let mode_text = if let Some(editor) = &app_state.form_editor {
-        match editor.mode() {
-            canvas::AppMode::Edit => "[EDIT]",
-            canvas::AppMode::ReadOnly => "[READ-ONLY]",
-            canvas::AppMode::Highlight => "[VISUAL]",
-            _ => "",
+    let mode_text = if let Page::Form(path) = &router.current {
+        if let Some(editor) = app_state.editor_for_path_ref(path) {
+            match editor.mode() {
+                canvas::AppMode::Edit => "[EDIT]",
+                canvas::AppMode::ReadOnly => "[READ-ONLY]",
+                canvas::AppMode::Highlight => "[VISUAL]",
+                _ => "",
+            }
+        } else {
+            ""
         }
     } else {
         "" // No canvas active
-    };
+    };    
 
     let home_dir = dirs::home_dir()
         .map(|p| p.to_string_lossy().into_owned())

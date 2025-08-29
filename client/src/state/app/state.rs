@@ -99,16 +99,40 @@ impl AppState {
         self.current_view_table_name = Some(table_name);
     }
 
+    /// Returns true if the current view's editor is in Edit mode.
+    /// Uses current_view_profile_name/current_view_table_name to build the path.
     pub fn is_canvas_edit_mode(&self) -> bool {
-        matches!(self.form_editor.as_ref().map(|e| e.mode()), Some(canvas::AppMode::Edit))
+        if let (Some(profile), Some(table)) =
+            (self.current_view_profile_name.as_ref(), self.current_view_table_name.as_ref())
+        {
+            let path = format!("{}/{}", profile, table);
+            if let Some(editor) = self.form_editor.get(&path) {
+                return matches!(editor.mode(), canvas::AppMode::Edit);
+            }
+        }
+        false
     }
 
+    // Mutable editor accessor
     pub fn editor_for_path(&mut self, path: &str) -> Option<&mut FormEditor<FormState>> {
         self.form_editor.get_mut(path)
     }
 
+    // Mutable FormState accessor
     pub fn form_state_for_path(&mut self, path: &str) -> Option<&mut FormState> {
-        self.form_editor.get_mut(path).map(|e| e.data_provider_mut())
+        self.form_editor
+            .get_mut(path)
+            .map(|e| e.data_provider_mut())
+    }
+
+    // Immutable editor accessor
+    pub fn editor_for_path_ref(&self, path: &str) -> Option<&FormEditor<FormState>> {
+        self.form_editor.get(path)
+    }
+
+    // Immutable FormState accessor
+    pub fn form_state_for_path_ref(&self, path: &str) -> Option<&FormState> {
+        self.form_editor.get(path).map(|e| e.data_provider())
     }
 
     pub fn ensure_form_editor<F>(&mut self, path: &str, config: &Config, loader: F)

@@ -1,22 +1,20 @@
 // src/pages/forms/ui.rs
 use crate::config::colors::themes::Theme;
-use crate::state::app::state::AppState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::Style,
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
-use crate::pages::forms::FormState;
 use canvas::{
-    render_canvas, render_suggestions_dropdown, DefaultCanvasTheme,
+    render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor,
 };
+use crate::pages::forms::FormState;
 
 pub fn render_form_page(
     f: &mut Frame,
     area: Rect,
-    app_state: &AppState,
-    form_state: &FormState, // not needed directly anymore, editor holds it
+    editor: &FormEditor<FormState>,
     table_name: &str,
     theme: &Theme,
     total_count: u64,
@@ -61,18 +59,14 @@ pub fn render_form_page(
     f.render_widget(count_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    if let Some(AppView::Form(path)) = buffer_state.get_active_view() {
-        if let Some(editor) = app_state.form_editor.get(path) {
-            let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
-            if let Some(active_rect) = active_field_rect {
-                render_suggestions_dropdown(
-                    f,
-                    main_layout[1],
-                    active_rect,
-                    &DefaultCanvasTheme,
-                    editor,
-                );
-            }
-        }
+    let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
+    if let Some(active_rect) = active_field_rect {
+        render_suggestions_dropdown(
+            f,
+            main_layout[1],
+            active_rect,
+            &DefaultCanvasTheme,
+            editor,
+        );
     }
 }

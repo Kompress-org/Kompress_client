@@ -13,7 +13,7 @@ pub fn handle_intro_selection(
     index: usize,
 ) {
     let target_view = match index {
-        0 => AppView::Form,
+	0 => AppView::Form("".to_string()), // or better: pick a real path
         1 => AppView::Admin,
         2 => AppView::Login,
         3 => AppView::Register,

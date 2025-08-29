@@ -6,6 +6,7 @@ use crate::bottom_panel::find_file_palette;
 use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
+use crate::pages::routing::Router;
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).
 pub fn bottom_panel_constraints(
@@ -48,6 +49,7 @@ pub fn render_bottom_panel(
     theme: &Theme,
     current_fps: f64,
     app_state: &AppState,
+    router: &Router,
     navigation_state: &NavigationState,
     event_handler_command_input: &str,
     event_handler_command_mode_active: bool,
@@ -75,6 +77,7 @@ pub fn render_bottom_panel(
         theme,
         current_fps,
         app_state,
+        router,
     );
 
     // --- Render command line or palette ---

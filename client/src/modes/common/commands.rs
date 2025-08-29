@@ -36,7 +36,10 @@ impl CommandHandler {
         let has_unsaved = match &router.current {
             Page::Login(page) => page.state.has_unsaved_changes(),
             Page::Register(state) => state.has_unsaved_changes(),
-            Page::Form(fs) => fs.has_unsaved_changes,
+            Page::Form(path) => app_state
+                .form_state_for_path_ref(path)
+                .map(|fs| fs.has_unsaved_changes())
+                .unwrap_or(false),
             _ => false,
         };
 

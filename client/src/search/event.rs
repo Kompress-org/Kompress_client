@@ -34,9 +34,16 @@ pub async fn handle_search_palette_event(
                 // Step 2: Process outside the borrow
                 if let Some((id, content_json)) = maybe_data {
                     if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content_json) {
-                        if let Some(fs) = app_state.form_state_mut() {
-                            let detached_pos = fs.total_count + 2;
-                            fs.update_from_response(&data, detached_pos);
+                        // Use current view path to access the active form
+                        if let (Some(profile), Some(table)) = (
+                            app_state.current_view_profile_name.clone(),
+                            app_state.current_view_table_name.clone(),
+                        ) {
+                            let path = format!("{}/{}", profile, table);
+                            if let Some(fs) = app_state.form_state_for_path(&path) {
+                                let detached_pos = fs.total_count + 2;
+                                fs.update_from_response(&data, detached_pos);
+                            }
                         }
                         should_close = true;
                         outcome_message = Some(format!("Loaded record ID {}", id));
