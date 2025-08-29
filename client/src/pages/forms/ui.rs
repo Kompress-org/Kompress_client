@@ -61,18 +61,18 @@ pub fn render_form_page(
     f.render_widget(count_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    if let Some(editor) = &app_state.form_editor {
-        let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
-
-        // --- SUGGESTIONS DROPDOWN ---
-        if let Some(active_rect) = active_field_rect {
-            render_suggestions_dropdown(
-                f,
-                main_layout[1],
-                active_rect,
-                &DefaultCanvasTheme,
-                editor,
-            );
+    if let Some(AppView::Form(path)) = buffer_state.get_active_view() {
+        if let Some(editor) = app_state.form_editor.get(path) {
+            let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
+            if let Some(active_rect) = active_field_rect {
+                render_suggestions_dropdown(
+                    f,
+                    main_layout[1],
+                    active_rect,
+                    &DefaultCanvasTheme,
+                    editor,
+                );
+            }
         }
     }
 }

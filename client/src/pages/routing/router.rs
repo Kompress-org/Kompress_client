@@ -18,7 +18,7 @@ pub enum Page {
     Admin(AdminState),
     AddLogic(AddLogicState),
     AddTable(AddTableState),
-    Form(FormState),
+    Form(String),
 }
 
 pub struct Router {
