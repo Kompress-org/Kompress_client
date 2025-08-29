@@ -12,7 +12,10 @@ use ratatui::{
 };
 use crate::dialog;
 use crate::pages::register::RegisterFormState;
+use crate::pages::register::suggestions::RoleSuggestionsProvider;
+use tokio::runtime::Handle;
 use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
+use canvas::SuggestionsProvider;
 
 pub fn render_register(
     f: &mut Frame,
@@ -49,8 +52,9 @@ pub fn render_register(
         ])
         .split(inner_area);
 
-    // ✅ Render the form canvas
+    // Render the form canvas
     let input_rect = render_canvas(f, chunks[0], editor, theme);
+
 
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")
@@ -122,19 +126,6 @@ pub fn render_register(
         button_chunks[1],
     );
 
-    // --- AUTOCOMPLETE DROPDOWN ---
-    if editor.mode() == canvas::AppMode::Edit {
-        if let Some(input_rect) = input_rect {
-            render_suggestions_dropdown(
-                f,
-                f.area(),
-                input_rect,
-                &DefaultCanvasTheme,
-                editor,
-            );
-        }
-    }
-
     // --- DIALOG ---
     if app_state.ui.dialog.dialog_show {
         dialog::render_dialog(
@@ -147,5 +138,18 @@ pub fn render_register(
             app_state.ui.dialog.dialog_active_button_index,
             app_state.ui.dialog.is_loading,
         );
+    }
+
+    // Render suggestions dropdown if active (library GUI)
+    if editor.mode() == canvas::AppMode::Edit {
+        if let Some(input_rect) = input_rect {
+            render_suggestions_dropdown(
+                f,
+                f.area(),
+                input_rect,
+                &DefaultCanvasTheme,
+                editor,
+            );
+        }
     }
 }

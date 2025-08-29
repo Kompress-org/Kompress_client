@@ -4,6 +4,7 @@
 pub mod ui;
 pub mod state;
 pub mod logic;
+pub mod suggestions;
 
 // pub use state::*;
 pub use ui::render_register;

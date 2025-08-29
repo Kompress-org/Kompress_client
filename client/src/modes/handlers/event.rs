@@ -8,6 +8,7 @@ use crate::functions::modes::navigation::add_logic_nav;
 use crate::functions::modes::navigation::add_logic_nav::SaveLogicResultSender;
 use crate::functions::modes::navigation::add_table_nav::SaveTableResultSender;
 use crate::functions::modes::navigation::add_table_nav;
+use crate::pages::register::suggestions::RoleSuggestionsProvider;
 use crate::pages::admin::main::logic::handle_admin_navigation;
 use crate::pages::admin::admin::tui::handle_admin_selection;
 use crate::modes::general::command_navigation::{
@@ -44,6 +45,7 @@ use crate::tui::{
 };
 use crate::ui::handlers::context::UiContext;
 use canvas::KeyEventOutcome;
+use canvas::SuggestionsProvider;
 use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
 use crossterm::event::{Event, KeyCode};
