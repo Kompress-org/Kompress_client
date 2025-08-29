@@ -113,6 +113,13 @@ impl AppState {
         false
     }
 
+    pub fn is_canvas_edit_mode_at(&self, path: &str) -> bool {
+        self.form_editor
+            .get(path)
+            .map(|e| matches!(e.mode(), canvas::AppMode::Edit))
+            .unwrap_or(false)
+    }
+
     // Mutable editor accessor
     pub fn editor_for_path(&mut self, path: &str) -> Option<&mut FormEditor<FormState>> {
         self.form_editor.get_mut(path)

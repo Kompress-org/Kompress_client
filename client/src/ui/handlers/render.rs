@@ -151,12 +151,13 @@ pub fn render_ui(
                     } else {
                         (0, 1)
                     };
+                let table_name = path.split('/').nth(1).unwrap_or("");
 
                 render_form_page(
                     f,
                     form_render_area,
                     editor,
-                    app_state.current_view_table_name.as_deref().unwrap_or(""),
+                    table_name,
                     theme,
                     total_count,
                     current_position,
