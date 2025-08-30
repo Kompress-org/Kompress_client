@@ -1,9 +1,7 @@
 // src/ui/handlers/render.rs
 
-use crate::components::{
-    admin::add_logic::render_add_logic,
-    render_background,
-};
+use crate::components::render_background;
+use crate::pages::admin_panel::add_logic::ui::render_add_logic;
 use crate::pages::admin_panel::add_table::ui::render_add_table;
 use crate::pages::login::render_login;
 use crate::pages::register::render_register;
