@@ -6,3 +6,4 @@ pub mod login;
 pub mod register;
 pub mod forms;
 pub mod admin;
+pub mod admin_panel;

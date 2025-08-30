@@ -1,6 +1,6 @@
 // src/pages/admin/admin/state.rs
 use ratatui::widgets::ListState;
-use crate::state::pages::add_table::AddTableState;
+use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::state::pages::add_logic::AddLogicState;
 use crate::movement::{move_focus, MovementAction};
 use crate::state::app::state::AppState;

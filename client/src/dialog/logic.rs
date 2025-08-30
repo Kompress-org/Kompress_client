@@ -23,7 +23,7 @@ use crate::buffer::state::BufferState;
 use crate::modes::handlers::event::EventOutcome;
 use crate::pages::register;
 use crate::pages::login;
-use crate::tui::functions::common::add_table::handle_delete_selected_columns;
+use crate::pages::admin_panel::add_table::logic::handle_delete_selected_columns;
 use crate::pages::routing::{Router, Page};
 use anyhow::Result;
 

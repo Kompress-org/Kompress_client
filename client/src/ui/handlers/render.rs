@@ -2,9 +2,9 @@
 
 use crate::components::{
     admin::add_logic::render_add_logic,
-    admin::render_add_table,
     render_background,
 };
+use crate::pages::admin_panel::add_table::ui::render_add_table;
 use crate::pages::login::render_login;
 use crate::pages::register::render_register;
 use crate::pages::intro::render_intro;

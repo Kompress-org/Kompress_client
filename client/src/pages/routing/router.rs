@@ -2,8 +2,8 @@
 use crate::state::pages::{
     auth::AuthState,
     add_logic::AddLogicState,
-    add_table::AddTableState,
 };
+use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::pages::admin::AdminState;
 use crate::pages::forms::FormState;
 use crate::pages::login::LoginFormState;

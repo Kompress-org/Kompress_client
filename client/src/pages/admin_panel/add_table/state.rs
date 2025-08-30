@@ -1,4 +1,4 @@
-// src/state/pages/add_table.rs
+// src/pages/admin_panel/add_table/state.rs
 
 use canvas::{DataProvider, AppMode};
 use ratatui::widgets::TableState;
