@@ -3,3 +3,4 @@
 pub mod ui;
 pub mod nav;
 pub mod state;
+pub mod loader;
