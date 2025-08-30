@@ -2,7 +2,7 @@
 use anyhow::{Context, Result};
 use tracing::{error, info, warn};
 
-use crate::pages::admin_panel::add_logic::state::AddLogicState;
+use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::pages::routing::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
@@ -19,9 +19,9 @@ pub async fn process_pending_table_structure_fetch(
     let mut needs_redraw = false;
 
     if let Some((profile_name, table_name)) = app_state.pending_table_structure_fetch.take() {
-        if let Page::AddLogic(state) = &mut router.current {
-            if state.profile_name == profile_name
-                && state.selected_table_name.as_deref() == Some(table_name.as_str())
+        if let Page::AddLogic(page) = &mut router.current {
+            if page.profile_name() == profile_name
+                && page.selected_table_name().map(|s| s.as_str()) == Some(table_name.as_str())
             {
                 info!(
                     "Fetching table structure for {}.{}",
@@ -30,7 +30,7 @@ pub async fn process_pending_table_structure_fetch(
 
                 let fetch_message = UiService::initialize_add_logic_table_data(
                     grpc_client,
-                    state,
+                    &mut page.state, // keep state here, UiService expects AddLogicState
                     &app_state.profile_tree,
                 )
                 .await
@@ -53,7 +53,10 @@ pub async fn process_pending_table_structure_fetch(
                 error!(
                     "Mismatch in pending_table_structure_fetch: app_state wants {}.{}, \
                      but AddLogic state is for {}.{:?}",
-                    profile_name, table_name, state.profile_name, state.selected_table_name
+                     profile_name,
+                     table_name,
+                     page.profile_name(),
+                     page.selected_table_name()
                 );
             }
         } else {
@@ -71,14 +74,15 @@ pub async fn process_pending_table_structure_fetch(
 /// fetch them and update the state. Returns true if UI needs a redraw.
 pub async fn maybe_fetch_columns_for_awaiting_table(
     grpc_client: &mut GrpcClient,
-    state: &mut AddLogicState,
+    page: &mut AddLogicFormState,
     command_message: &mut String,
 ) -> Result<bool> {
-    if let Some(table_name) = state
+    if let Some(table_name) = page
+        .state
         .script_editor_awaiting_column_autocomplete
         .clone()
     {
-        let profile_name = state.profile_name.clone();
+        let profile_name = page.state.profile_name.clone();
 
         info!(
             "Fetching columns for table selection: {}.{}",
@@ -86,7 +90,7 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
         );
         match UiService::fetch_columns_for_table(grpc_client, &profile_name, &table_name).await {
             Ok(columns) => {
-                state.set_columns_for_table_autocomplete(columns.clone());
+                page.state.set_columns_for_table_autocomplete(columns.clone());
                 info!("Loaded {} columns for table '{}'", columns.len(), table_name);
                 *command_message =
                     format!("Columns for '{}' loaded. Select a column.", table_name);
@@ -96,8 +100,8 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
                     "Failed to fetch columns for {}.{}: {}",
                     profile_name, table_name, e
                 );
-                state.script_editor_awaiting_column_autocomplete = None;
-                state.deactivate_script_editor_autocomplete();
+                page.state.script_editor_awaiting_column_autocomplete = None;
+                page.state.deactivate_script_editor_autocomplete();
                 *command_message = format!("Error loading columns for '{}': {}", table_name, e);
             }
         }
