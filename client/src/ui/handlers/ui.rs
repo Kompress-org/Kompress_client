@@ -12,6 +12,7 @@ use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
+use crate::pages::admin_panel::add_table;
 use crate::pages::admin_panel::add_logic;
 use crate::pages::admin::AdminState;
 use crate::pages::admin::AdminFocus;
@@ -424,7 +425,17 @@ pub async fn run_ui() -> Result<()> {
 
                     router.navigate(Page::Admin(admin_state.clone()));
                 }
-                AppView::AddTable => router.navigate(Page::AddTable(admin_state.add_table_state.clone())),
+                AppView::AddTable => {
+                    router.navigate(Page::AddTable(
+                            add_table::state::AddTableFormState::from_state(
+                                admin_state.add_table_state.clone(),
+                            ),
+                    ));
+                    if let Page::AddTable(page) = &mut router.current {
+                        // Ensure keymap is set once
+                        page.editor.set_keymap(config.build_canvas_keymap());
+                    }
+                }
                 AppView::AddLogic => {
                     if let Page::AddLogic(page) = &mut router.current {
                         // Ensure keymap is set once
@@ -638,6 +649,9 @@ pub async fn run_ui() -> Result<()> {
                             let _ = CursorManager::update_for_mode(page.editor.mode());
                         }
                         if let Page::Register(page) = &router.current {
+                            let _ = CursorManager::update_for_mode(page.editor.mode());
+                        }
+                        if let Page::AddTable(page) = &router.current {
                             let _ = CursorManager::update_for_mode(page.editor.mode());
                         }
                         if let Page::AddLogic(page) = &router.current {

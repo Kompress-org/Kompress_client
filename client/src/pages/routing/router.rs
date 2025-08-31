@@ -1,7 +1,7 @@
 // src/pages/routing/router.rs
 use crate::state::pages::auth::AuthState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
-use crate::pages::admin_panel::add_table::state::AddTableState;
+use crate::pages::admin_panel::add_table::state::AddTableFormState;
 use crate::pages::admin::AdminState;
 use crate::pages::forms::FormState;
 use crate::pages::login::LoginFormState;
@@ -15,7 +15,7 @@ pub enum Page {
     Register(RegisterFormState),
     Admin(AdminState),
     AddLogic(AddLogicFormState),
-    AddTable(AddTableState),
+    AddTable(AddTableFormState),
     Form(String),
 }
 
