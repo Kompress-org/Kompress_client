@@ -38,7 +38,8 @@ pub fn handle_register_event(
         if !register_page.focus_outside_canvas {
             let last_idx = register_page.editor.data_provider().field_count().saturating_sub(1);
             let at_last = register_page.editor.current_field() >= last_idx;
-            if at_last
+            if register_page.editor.mode() == CanvasMode::ReadOnly
+                && at_last
                 && matches!(
                     (key_code, modifiers),
                     (KeyCode::Char('j'), KeyModifiers::NONE) | (KeyCode::Down, _)
