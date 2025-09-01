@@ -534,17 +534,17 @@ impl EventHandler {
                     if let Page::AddTable(add_table_state) = &mut router.current {
                         let client_clone = self.grpc_client.clone();
                         let sender_clone = self.save_table_result_sender.clone();
-                        if crate::pages::admin_panel::add_table::event::handle_add_table_event(
+                        let outcome = crate::pages::admin_panel::add_table::event::handle_add_table_event(
                             key_event,
-                            movement_action, // wrapper handles both movement + nav
+                            movement_action,
                             config,
                             app_state,
                             add_table_state,
                             client_clone,
                             sender_clone,
-                            &mut self.command_message,
-                        ) {
-                            return Ok(EventOutcome::Ok(self.command_message.clone()));
+                        )?;
+                        if !outcome.get_message_if_ok().is_empty() {
+                            return Ok(outcome);
                         }
                     }
 
