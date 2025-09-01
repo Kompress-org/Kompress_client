@@ -426,14 +426,14 @@ pub async fn run_ui() -> Result<()> {
                     router.navigate(Page::Admin(admin_state.clone()));
                 }
                 AppView::AddTable => {
-                    router.navigate(Page::AddTable(
+                    if let Page::AddTable(_) = &router.current {
+                    } else {
+                        let mut page =
                             add_table::state::AddTableFormState::from_state(
                                 admin_state.add_table_state.clone(),
-                            ),
-                    ));
-                    if let Page::AddTable(page) = &mut router.current {
-                        // Ensure keymap is set once
+                            );
                         page.editor.set_keymap(config.build_canvas_keymap());
+                        router.navigate(Page::AddTable(page));
                     }
                 }
                 AppView::AddLogic => {
