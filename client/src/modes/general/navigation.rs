@@ -66,7 +66,7 @@ pub async fn handle_navigation_event(
             }
             "select" => {
                 let (context, index) = match &router.current {
-                    Page::Intro(state) => (UiContext::Intro, state.selected_option),
+                    Page::Intro(state) => (UiContext::Intro, state.focused_button_index),
                     Page::Login(state) if state.focus_outside_canvas => {
                         (UiContext::Login, state.focused_button_index)
                     }
