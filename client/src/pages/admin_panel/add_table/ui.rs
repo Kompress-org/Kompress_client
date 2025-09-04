@@ -489,11 +489,14 @@ pub fn render_add_table(
         ])
         .split(bottom_buttons_area);
 
+    let save_active = add_table_state.focus_outside_canvas
+        && add_table_state.focused_button_index == 0;
     let save_button = Paragraph::new(" Save table ")
-        .style(get_button_style(
-            AddTableFocus::SaveButton,
-            add_table_state.current_focus(),
-        ))
+        .style(if save_active {
+            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.secondary)
+        })
         .alignment(Alignment::Center)
         .block(
             Block::default()
@@ -506,37 +509,37 @@ pub fn render_add_table(
         );
     f.render_widget(save_button, bottom_button_chunks[0]);
 
+    let delete_active = add_table_state.focus_outside_canvas
+        && add_table_state.focused_button_index == 1;
     let delete_button = Paragraph::new(" Delete Selected ")
-        .style(get_button_style(
-            AddTableFocus::DeleteSelectedButton,
-            add_table_state.current_focus(),
-        ))
-        .alignment(Alignment::Center)
+        .style(if delete_active {
+            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.secondary)
+        })
+    .alignment(Alignment::Center)
         .block(
             Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(get_button_border_style(
-                    add_table_state.current_focus() == AddTableFocus::DeleteSelectedButton, // Pass bool
-                    theme,
-                )),
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(get_button_border_style(delete_active, theme)),
         );
     f.render_widget(delete_button, bottom_button_chunks[1]);
 
+    let cancel_active = add_table_state.focus_outside_canvas
+        && add_table_state.focused_button_index == 2;
     let cancel_button = Paragraph::new(" Cancel ")
-        .style(get_button_style(
-            AddTableFocus::CancelButton,
-            add_table_state.current_focus(),
-        ))
-        .alignment(Alignment::Center)
+        .style(if cancel_active {
+            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.secondary)
+        })
+    .alignment(Alignment::Center)
         .block(
             Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(get_button_border_style(
-                    add_table_state.current_focus() == AddTableFocus::CancelButton, // Pass bool
-                    theme,
-                )),
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(get_button_border_style(cancel_active, theme)),
         );
     f.render_widget(cancel_button, bottom_button_chunks[2]);
 

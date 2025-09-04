@@ -251,6 +251,7 @@ pub struct AddTableFormState {
     pub state: AddTableState,
     pub editor: FormEditor<AddTableState>,
     pub focus_outside_canvas: bool,
+    pub focused_button_index: usize,
 }
 
 impl std::fmt::Debug for AddTableFormState {
@@ -258,6 +259,7 @@ impl std::fmt::Debug for AddTableFormState {
         f.debug_struct("AddTableFormState")
             .field("state", &self.state)
             .field("focus_outside_canvas", &self.focus_outside_canvas)
+            .field("focused_button_index", &self.focused_button_index)
             .finish()
     }
 }
@@ -271,6 +273,7 @@ impl AddTableFormState {
             state,
             editor,
             focus_outside_canvas: false,
+            focused_button_index: 0,
         }
     }
 
@@ -280,6 +283,7 @@ impl AddTableFormState {
             state,
             editor,
             focus_outside_canvas: false,
+            focused_button_index: 0,
         }
     }
 
@@ -318,5 +322,11 @@ impl AddTableFormState {
     }
     pub fn link_table_state(&mut self) -> &mut TableState {
         &mut self.state.link_table_state
+    }
+    pub fn set_focused_button(&mut self, index: usize) {
+        self.focused_button_index = index;
+    }
+    pub fn focused_button(&self) -> usize {
+        self.focused_button_index
     }
 }

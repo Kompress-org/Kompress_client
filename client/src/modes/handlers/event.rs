@@ -346,7 +346,7 @@ impl EventHandler {
                             self.command_input.clear();
                             self.command_message.clear();
                             self.key_sequence_tracker.reset();
-                            app_state.ui.focus_outside_canvas = true;
+                            self.set_focus_outside(router, true);
                             return Ok(EventOutcome::Ok(String::new()));
                         }
                     }
@@ -392,7 +392,7 @@ impl EventHandler {
                             self.command_input.clear();
                             self.command_message.clear();
                             self.key_sequence_tracker.reset();
-                            app_state.ui.focus_outside_canvas = true;
+                            self.set_focus_outside(router, true);
                             return Ok(EventOutcome::Ok(String::new()));
                         }
                     }
@@ -523,7 +523,7 @@ impl EventHandler {
                                 app_state.ui.show_search_palette = true;
                                 app_state.search_state =
                                     Some(SearchState::new(table_name));
-                                app_state.ui.focus_outside_canvas = true;
+                                self.set_focus_outside(router, true);
                                 return Ok(EventOutcome::Ok(
                                     "Search palette opened".to_string(),
                                 ));
@@ -532,17 +532,17 @@ impl EventHandler {
                     }
                     // Allow ":" / ctrl+; to enter command mode only when outside canvas.
                     if action == "enter_command_mode" {
-                        if app_state.ui.focus_outside_canvas
+                        if self.is_focus_outside(router)
                             && !self.command_mode
-                                && !app_state.ui.show_search_palette
-                                && !self.navigation_state.active
+                            && !app_state.ui.show_search_palette
+                            && !self.navigation_state.active
                         {
                             self.command_mode = true;
                             self.command_input.clear();
                             self.command_message.clear();
                             self.key_sequence_tracker.reset();
                             // Keep focus outside so canvas won't receive keys
-                            app_state.ui.focus_outside_canvas = true;
+                            self.set_focus_outside(router, true);
                             return Ok(EventOutcome::Ok(String::new()));
                         }
                     }
@@ -954,5 +954,53 @@ impl EventHandler {
             "open_search" |
             "find_file_palette_toggle"
         )
+    }
+
+    fn set_focus_outside(&mut self, router: &mut Router, outside: bool) {
+        match &mut router.current {
+            Page::Login(state) => state.focus_outside_canvas = outside,
+            Page::Register(state) => state.focus_outside_canvas = outside,
+            Page::Intro(state) => state.focus_outside_canvas = outside,
+            Page::Admin(state) => state.focus_outside_canvas = outside,
+            Page::AddLogic(state) => state.focus_outside_canvas = outside,
+            Page::AddTable(state) => state.focus_outside_canvas = outside,
+            _ => {}
+        }
+    }
+
+    fn set_focused_button(&mut self, router: &mut Router, index: usize) {
+        match &mut router.current {
+            Page::Login(state) => state.focused_button_index = index,
+            Page::Register(state) => state.focused_button_index = index,
+            Page::Intro(state) => state.focused_button_index = index,
+            Page::Admin(state) => state.focused_button_index = index,
+            Page::AddLogic(state) => state.focused_button_index = index,
+            Page::AddTable(state) => state.focused_button_index = index,
+            _ => {}
+        }
+    }
+
+    fn is_focus_outside(&self, router: &Router) -> bool {
+        match &router.current {
+            Page::Login(state) => state.focus_outside_canvas,
+            Page::Register(state) => state.focus_outside_canvas,
+            Page::Intro(state) => state.focus_outside_canvas,
+            Page::Admin(state) => state.focus_outside_canvas,
+            Page::AddLogic(state) => state.focus_outside_canvas,
+            Page::AddTable(state) => state.focus_outside_canvas,
+            _ => false,
+        }
+    }
+
+    fn focused_button(&self, router: &Router) -> usize {
+        match &router.current {
+            Page::Login(state) => state.focused_button_index,
+            Page::Register(state) => state.focused_button_index,
+            Page::Intro(state) => state.focused_button_index,
+            Page::Admin(state) => state.focused_button_index,
+            Page::AddLogic(state) => state.focused_button_index,
+            Page::AddTable(state) => state.focused_button_index,
+            _ => 0,
+        }
     }
 }

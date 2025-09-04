@@ -51,7 +51,7 @@ pub fn handle_add_table_event(
 
     if inside_canvas_inputs {
         // Disable global shortcuts while typing
-        app_state.ui.focus_outside_canvas = false;
+        page.focus_outside_canvas = false;
 
         // Only allow leaving the canvas with Down/Next when in ReadOnly mode
         let in_edit_mode = page.editor.mode() == CanvasMode::Edit;
@@ -62,7 +62,7 @@ pub fn handle_add_table_event(
                 if at_last && matches!(ma, MovementAction::Down | MovementAction::Next) {
                     page.state.last_canvas_field = last_idx;
                     page.set_current_focus(AddTableFocus::AddColumnButton);
-                    app_state.ui.focus_outside_canvas = true;
+                    page.focus_outside_canvas = true;
                     return Ok(EventOutcome::Ok("Moved to Add button".to_string()));
                 }
             }
@@ -100,7 +100,7 @@ pub fn handle_add_table_event(
                         } else if !page.state.columns.is_empty() {
                             page.state.column_table_state.select(Some(0));
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Down => {
@@ -111,7 +111,7 @@ pub fn handle_add_table_event(
                         } else if !page.state.columns.is_empty() {
                             page.state.column_table_state.select(Some(0));
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Select => {
@@ -121,13 +121,13 @@ pub fn handle_add_table_event(
                                 page.state.has_unsaved_changes = true;
                             }
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Esc => {
                         page.state.column_table_state.select(None);
                         page.set_current_focus(AddTableFocus::ColumnsTable);
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Next | MovementAction::Previous => {
@@ -146,7 +146,7 @@ pub fn handle_add_table_event(
                         } else if !page.state.indexes.is_empty() {
                             page.state.index_table_state.select(Some(0));
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Down => {
@@ -157,7 +157,7 @@ pub fn handle_add_table_event(
                         } else if !page.state.indexes.is_empty() {
                             page.state.index_table_state.select(Some(0));
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Select => {
@@ -167,13 +167,13 @@ pub fn handle_add_table_event(
                                 page.state.has_unsaved_changes = true;
                             }
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Esc => {
                         page.state.index_table_state.select(None);
                         page.set_current_focus(AddTableFocus::IndexesTable);
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Next | MovementAction::Previous => {
@@ -191,7 +191,7 @@ pub fn handle_add_table_event(
                         } else if !page.state.links.is_empty() {
                             page.state.link_table_state.select(Some(0));
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Down => {
@@ -202,7 +202,7 @@ pub fn handle_add_table_event(
                         } else if !page.state.links.is_empty() {
                             page.state.link_table_state.select(Some(0));
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Select => {
@@ -212,13 +212,13 @@ pub fn handle_add_table_event(
                                 page.state.has_unsaved_changes = true;
                             }
                         }
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Esc => {
                         page.state.link_table_state.select(None);
                         page.set_current_focus(AddTableFocus::LinksTable);
-                        app_state.ui.focus_outside_canvas = true;
+                        page.focus_outside_canvas = true;
                         return Ok(EventOutcome::Ok(String::new()));
                     }
                     MovementAction::Next | MovementAction::Previous => {
@@ -233,7 +233,7 @@ pub fn handle_add_table_event(
         let mut current = page.current_focus();
         if move_focus(&ADD_TABLE_FOCUS_ORDER, &mut current, ma) {
             page.set_current_focus(current);
-            app_state.ui.focus_outside_canvas = !matches!(
+            page.focus_outside_canvas = !matches!(
                 page.current_focus(),
                 AddTableFocus::InputTableName
                 | AddTableFocus::InputColumnName

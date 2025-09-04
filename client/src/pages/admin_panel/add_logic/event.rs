@@ -39,7 +39,7 @@ pub fn handle_add_logic_event(
         match key_event.code {
             crossterm::event::KeyCode::Esc => {
                 add_logic_page.state.current_focus = AddLogicFocus::ScriptContentPreview;
-                app_state.ui.focus_outside_canvas = true;
+                add_logic_page.focus_outside_canvas = true;
                 return Ok(EventOutcome::Ok("Exited script editing.".to_string()));
             }
             _ => {
@@ -85,7 +85,7 @@ pub fn handle_add_logic_event(
                 if at_last && matches!(ma, MovementAction::Down | MovementAction::Next) {
                     add_logic_page.state.last_canvas_field = last_idx;
                     add_logic_page.state.current_focus = AddLogicFocus::ScriptContentPreview;
-                    app_state.ui.focus_outside_canvas = true;
+                    add_logic_page.focus_outside_canvas = true;
                     return Ok(EventOutcome::Ok("Moved to Script Preview".to_string()));
                 }
             }
@@ -114,7 +114,7 @@ pub fn handle_add_logic_event(
         let mut current = add_logic_page.state.current_focus;
         if move_focus(&ADD_LOGIC_FOCUS_ORDER, &mut current, ma) {
             add_logic_page.state.current_focus = current;
-            app_state.ui.focus_outside_canvas = !matches!(
+            add_logic_page.focus_outside_canvas = !matches!(
                 add_logic_page.state.current_focus,
                 AddLogicFocus::InputLogicName
                     | AddLogicFocus::InputTargetColumn
@@ -127,7 +127,7 @@ pub fn handle_add_logic_event(
             MovementAction::Select => match add_logic_page.state.current_focus {
                 AddLogicFocus::ScriptContentPreview => {
                     add_logic_page.state.current_focus = AddLogicFocus::InsideScriptContent;
-                    app_state.ui.focus_outside_canvas = false;
+                    add_logic_page.focus_outside_canvas = false;
                     return Ok(EventOutcome::Ok(
                         "Fullscreen script editing. Esc to exit.".to_string(),
                     ));
@@ -147,7 +147,7 @@ pub fn handle_add_logic_event(
             MovementAction::Esc => {
                 if add_logic_page.state.current_focus == AddLogicFocus::ScriptContentPreview {
                     add_logic_page.state.current_focus = AddLogicFocus::InputDescription;
-                    app_state.ui.focus_outside_canvas = false;
+                    add_logic_page.focus_outside_canvas = false;
                     return Ok(EventOutcome::Ok("Back to Description".to_string()));
                 }
             }
