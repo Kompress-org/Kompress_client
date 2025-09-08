@@ -574,6 +574,16 @@ impl EventHandler {
                                 );
                             return Ok(EventOutcome::Ok(message));
                         }
+                        "revert" | "save" | "force_quit" | "save_and_quit" => {
+                            let outcome = self.handle_core_action(
+                                action,
+                                auth_state,
+                                terminal,
+                                app_state,
+                                router,
+                            ).await?;
+                            return Ok(outcome);
+                        }
                         _ => {}
                     }
                 }
