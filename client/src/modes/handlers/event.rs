@@ -365,10 +365,25 @@ impl EventHandler {
             if !overlay_active {
                 if let Page::Login(login_page) = &mut router.current {
                     let outcome =
-                        login::event::handle_login_event(event, app_state, login_page)?;
+                        login::event::handle_login_event(event.clone(), app_state, login_page)?;
                     // Only return if the login page actually consumed the key
                     if !outcome.get_message_if_ok().is_empty() {
                         return Ok(outcome);
+                    }
+                    // Allow core actions via space-sequence even on Login page
+                    if let Event::Key(k) = &event {
+                        if let Some(sequence_action) = config.matches_key_sequence_generalized(&[k.code]) {
+                            if matches!(sequence_action, "revert" | "save" | "force_quit" | "save_and_quit") {
+                                let outcome = self.handle_core_action(
+                                    sequence_action,
+                                    auth_state,
+                                    terminal,
+                                    app_state,
+                                    router,
+                                ).await?;
+                                return Ok(outcome);
+                            }
+                        }
                     }
                 } else if let Page::Register(register_page) = &mut router.current {
                     let outcome = crate::pages::register::event::handle_register_event(
