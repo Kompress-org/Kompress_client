@@ -2,14 +2,10 @@
 [keybindings]
 
 enter_command_mode = [":", "ctrl+;"]
-next_buffer = ["ctrl+b+n"]
-previous_buffer = ["ctrl+b+p"] 
-close_buffer = ["ctrl+b+d"]
-# SPACE NOT WORKING, NEEDS REDESIGN
-# next_buffer = ["space+b+n"]
-# previous_buffer = ["space+b+p"] 
-# close_buffer = ["space+b+d"]
-# revert = ["space+b+r"]
+next_buffer = ["space+b+n"]
+previous_buffer = ["space+b+p"] 
+close_buffer = ["space+b+d"]
+revert = ["space+b+r"]
 
 [keybindings.general]
 up = ["k", "Up"]
