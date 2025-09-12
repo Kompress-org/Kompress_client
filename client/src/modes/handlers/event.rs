@@ -109,7 +109,9 @@ impl EventHandler {
             edit_mode_cooldown: false,
             ideal_cursor_column: 0,
             input_engine: InputEngine::new(400, 5000),
-            auth_client: AuthClient::new().await?,
+            auth_client: AuthClient::with_channel(
+                grpc_client.channel()
+            ).await?,
             grpc_client,
             login_result_sender,
             register_result_sender,
@@ -398,6 +400,7 @@ impl EventHandler {
                         // Do NOT call the input engine here again. The top-level
                         // process_key call above already ran for this key.
                         // If we are waiting for more leader keys, swallow the key.
+                        info!("Form branch: has_active_seq={}", self.input_engine.has_active_sequence());
                         if self.input_engine.has_active_sequence() {
                             return Ok(EventOutcome::Ok(String::new()));
                         }
