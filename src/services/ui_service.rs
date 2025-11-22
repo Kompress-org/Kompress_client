@@ -90,6 +90,22 @@ impl UiService {
 
         // --- END: FINAL, SIMPLIFIED, CORRECT LOGIC ---
 
+        #[cfg(feature = "ui-debug")]
+        {
+            use tracing::info;
+            info!(
+                "UiService built {} total fields for {}.{}",
+                fields.len(),
+                profile_name,
+                table_name
+            );
+            for (i, f) in fields.iter().enumerate() {
+                info!(
+                    "  FIELDDEF[{}]: key='{}' display='{}' is_link={}, link_target={:?}",
+                    i, f.data_key, f.display_name, f.is_link, f.link_target_table
+                );
+            }
+        }
         Ok(FormState::new(
             profile_name.to_string(),
             table_name.to_string(),

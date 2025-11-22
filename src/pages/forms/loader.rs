@@ -3,10 +3,11 @@ use anyhow::{Context, Result};
 use crate::{
     state::app::state::AppState,
     services::grpc_client::GrpcClient,
-    services::ui_service::UiService, // ✅ import UiService
+    services::ui_service::UiService,
     config::binds::Config,
     pages::forms::FormState,
 };
+use tracing::info;
 
 pub async fn ensure_form_loaded_and_count(
     grpc_client: &mut GrpcClient,
@@ -17,9 +18,33 @@ pub async fn ensure_form_loaded_and_count(
 ) -> Result<()> {
     let path = format!("{}/{}", profile, table);
 
-    app_state.ensure_form_editor(&path, config, || {
-        FormState::new(profile.to_string(), table.to_string(), vec![])
-    });
+    info!("Loading form for {}/{} ...", profile, table);
+    let form_state = UiService::load_table_view(grpc_client, app_state, profile, table)
+        .await
+        .context(format!(
+                "Failed to load form definition for {}.{}",
+                profile, table
+        ))?;
+
+    #[cfg(feature = "ui-debug")]
+    {
+        use tracing::info;
+        info!(
+            "Form loader got FormState: id={} total={} fields={}",
+            form_state.id,
+            form_state.total_count,
+            form_state.fields.len()
+        );
+        for (i, f) in form_state.fields.iter().enumerate() {
+            info!(
+                "  FORMSTATE FIELD[{}]: key='{}', display='{}', is_link={}, link_target={:?}",
+                i, f.data_key, f.display_name, f.is_link, f.link_target_table
+            );
+        }
+    }
+
+    info!("Inserting FormState into editor: {}/{}", profile, table);
+    app_state.ensure_form_editor(&path, config, || form_state.clone());
 
     if let Some(form_state) = app_state.form_state_for_path(&path) {
         UiService::fetch_and_set_table_count(grpc_client, form_state)

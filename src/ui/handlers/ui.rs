@@ -340,9 +340,37 @@ pub async fn run_ui() -> Result<()> {
                             let profile_name = parts[0].to_string();
                             let table_name = parts[1].to_string();
 
+                            let profile_name_clone = profile_name.clone();
+                            let table_name_clone = table_name.clone();
+
                             app_state.set_current_view_table(profile_name, table_name);
                             buffer_state.update_history(AppView::Form(path.clone()));
                             event_handler.command_message = format!("Loading table: {}", path);
+
+                            use crate::pages::forms::loader::ensure_form_loaded_and_count;
+                            use crate::config::binds::Config;
+                            let config = Config::load().expect("Failed to load user config");
+
+                            if let Err(e) = ensure_form_loaded_and_count(
+                                &mut grpc_client,
+                                &mut app_state,
+                                &config,
+                                &profile_name_clone,
+                                &table_name_clone,
+                            )
+                                .await
+                            {
+                                tracing::error!(
+                                    "Failed to ensure form for {}.{}: {}",
+                                    profile_name_clone,
+                                    table_name_clone,
+                                    e
+                                );
+                                event_handler.command_message = format!(
+                                    "Error loading table {}.{}: {}",
+                                    profile_name_clone, table_name_clone, e
+                                );
+                            }
                         } else {
                             event_handler.command_message = format!("Invalid table path: {}", path);
                         }
