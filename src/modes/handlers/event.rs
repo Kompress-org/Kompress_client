@@ -61,6 +61,7 @@ pub enum EventOutcome {
     DataSaved(SaveOutcome, String),
     ButtonSelected { context: UiContext, index: usize },
     TableSelected { path: String },
+    CommandFindFilePalette,
 }
 
 impl EventOutcome {
@@ -691,7 +692,7 @@ impl EventHandler {
     }
 
     fn is_processed_command(&self, command: &str) -> bool {
-        matches!(command, "w" | "q" | "q!" | "wq" | "r")
+        matches!(command, "w" | "q" | "q!" | "wq" | "r" | "ff")
     }
 
     async fn handle_core_action(
@@ -1053,8 +1054,10 @@ impl EventHandler {
                         command_handler,
                         app_state,
                         router,
-                    )
-                    .await?;
+                    ).await?;
+                if let EventOutcome::CommandFindFilePalette = out {
+                    return Ok(Some(self.activate_palette(app_state, router)));
+                }
                 Ok(Some(out))
             }
             AppAction::CommandBackspace => {
@@ -1089,5 +1092,27 @@ impl EventHandler {
             }
         }
         false
+    }
+
+    fn activate_palette(&mut self, app_state: &mut AppState, router: &Router) -> EventOutcome {
+        let mut all_table_paths: Vec<String> = app_state
+            .profile_tree
+            .profiles
+            .iter()
+            .flat_map(|profile| {
+                profile.tables.iter().map(move |table| {
+                    format!("{}/{}", profile.name, table.name)
+                })
+            })
+            .collect();
+        all_table_paths.sort();
+
+        self.navigation_state.activate_find_file(all_table_paths);
+        self.command_mode = false;
+        self.command_input.clear();
+        self.command_message.clear();
+        self.input_engine.reset_sequence();
+
+        EventOutcome::Ok("Table selection palette activated".to_string())
     }
 }

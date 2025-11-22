@@ -347,6 +347,7 @@ pub async fn run_ui() -> Result<()> {
                             event_handler.command_message = format!("Invalid table path: {}", path);
                         }
                     }
+                    EventOutcome::CommandFindFilePalette => (),
                 },
                 Err(e) => {
                     event_handler.command_message = format!("Error: {}", e);

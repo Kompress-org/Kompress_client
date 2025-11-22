@@ -120,6 +120,11 @@ async fn process_command(
                 Ok(EventOutcome::Ok("Not in a form page".to_string()))
             }
         }
+        "find_file_palette_toggle" => {
+            command_input.clear();
+            *command_message = "".to_string();
+            return Ok(EventOutcome::CommandFindFilePalette);
+        }
         _ => {
             let message = format!("Unhandled action: {}", action);
             command_input.clear();
