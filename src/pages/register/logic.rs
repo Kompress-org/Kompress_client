@@ -34,7 +34,7 @@ pub async fn revert(
     register_state.set_current_field(0); // Reset focus to first field
     register_state.set_current_cursor_pos(0);
 
-    app_state.hide_dialog();
+    app_state.ui.dialog.hide();
     "Registration form cleared".to_string()
 }
 
@@ -48,7 +48,7 @@ pub async fn back_to_login(
     let _ = revert(register_state, app_state).await;
 
     // Ensure dialog is hidden
-    app_state.hide_dialog();
+    app_state.ui.dialog.hide();
 
     // Navigation logic
     buffer_state.close_active_buffer();
@@ -106,11 +106,11 @@ pub fn initiate_registration(
 
     match decide_registration_action(&username, &password, &password_confirmation) {
         RegisterOutcome::ShowDialog { title, message, buttons, purpose } => {
-            app_state.show_dialog(&title, &message, buttons, purpose);
+            app_state.ui.dialog.show(&title, &message, buttons, purpose);
             message
         }
         RegisterOutcome::ShowLoading { title, message } => {
-            app_state.show_loading_dialog(&title, &message);
+            app_state.ui.dialog.show_loading(&title, &message);
 
             // TODO Start async task — the side-effect part (still here for now)
             crate::pages::register::spawn_registration_task(
@@ -172,7 +172,7 @@ pub fn handle_registration_result(
                 "Registration Successful!\n\nUser ID: {}\nUsername: {}\nEmail: {}\nRole: {}",
                 response.id, response.username, response.email, response.role
             );
-            app_state.update_dialog_content(
+            app_state.ui.dialog.update_content(
                 &success_message,
                 vec!["OK".to_string()],
                 DialogPurpose::RegisterSuccess,
@@ -180,7 +180,7 @@ pub fn handle_registration_result(
             info!(message = %success_message, "Registration successful");
         }
         RegisterResult::Failure(err_msg) | RegisterResult::ConnectionError(err_msg) => {
-            app_state.update_dialog_content(
+            app_state.ui.dialog.update_content(
                 &err_msg,
                 vec!["OK".to_string()],
                 DialogPurpose::RegisterFailed,

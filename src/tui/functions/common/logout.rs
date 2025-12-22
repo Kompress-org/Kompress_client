@@ -27,10 +27,10 @@ pub fn logout(
     buffer_state.active_index = 0;
 
     // Hide any open dialogs
-    app_state.hide_dialog();
+    app_state.ui.dialog.hide();
 
     // Show logout confirmation dialog
-    app_state.show_dialog(
+    app_state.ui.dialog.show(
         "Logged Out",
         "You have been successfully logged out.",
         vec!["OK".to_string()],

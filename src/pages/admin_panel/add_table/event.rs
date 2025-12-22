@@ -258,7 +258,7 @@ pub fn handle_add_table_event(
                     if page.state.columns.is_empty() {
                         return Ok(EventOutcome::Ok("Cannot save: No columns defined".into()));
                     }
-                    app_state.show_loading_dialog("Saving", "Please wait...");
+                    app_state.ui.dialog.show_loading("Saving", "Please wait...");
                     let state_clone = page.state.clone();
                     let sender_clone = save_result_sender.clone();
                     tokio::spawn(async move {

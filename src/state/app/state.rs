@@ -25,13 +25,6 @@ use std::time::Instant;
 pub struct UiState {
     pub show_sidebar: bool,
     pub show_buffer_list: bool,
-    pub show_intro: bool,
-    pub show_admin: bool,
-    pub show_add_table: bool,
-    pub show_add_logic: bool,
-    pub show_form: bool,
-    pub show_login: bool,
-    pub show_register: bool,
     pub show_search_palette: bool,
     pub dialog: DialogState,
 }
@@ -191,13 +184,6 @@ impl Default for UiState {
     fn default() -> Self {
         Self {
             show_sidebar: false,
-            show_intro: true,
-            show_admin: false,
-            show_add_table: false,
-            show_add_logic: false,
-            show_form: false,
-            show_login: false,
-            show_register: false,
             show_buffer_list: true,
             show_search_palette: false,
             dialog: DialogState::default(),

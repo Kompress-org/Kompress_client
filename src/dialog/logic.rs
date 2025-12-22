@@ -40,7 +40,7 @@ pub async fn handle_dialog_event(
     if let Event::Key(key) = event {
         // Always allow Esc to dismiss
         if key.code == KeyCode::Esc {
-            app_state.hide_dialog();
+            app_state.ui.dialog.hide();
             return Some(Ok(EventOutcome::Ok("Dialog dismissed".to_string())));
         }
 
@@ -67,7 +67,7 @@ pub async fn handle_dialog_event(
                     let purpose = match app_state.ui.dialog.purpose {
                         Some(p) => p,
                         None => {
-                            app_state.hide_dialog();
+                            app_state.ui.dialog.hide();
                             return Some(Ok(EventOutcome::Ok(
                                 "Internal Error: Dialog context lost".to_string(),
                             )));
@@ -79,7 +79,7 @@ pub async fn handle_dialog_event(
                         DialogPurpose::LoginSuccess => match selected_index {
                             0 => {
                                 // "Menu" button selected
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 if let Page::Login(state) = &mut router.current {
                                     let message =
                                         login::back_to_main(state, app_state, buffer_state).await;
@@ -90,11 +90,11 @@ pub async fn handle_dialog_event(
                                 )));
                             }
                             1 => {
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok("Exiting dialog".to_string())));
                             }
                             _ => {
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok(
                                     "Unknown dialog button selected".to_string(),
                                 )));
@@ -103,13 +103,13 @@ pub async fn handle_dialog_event(
                         DialogPurpose::LoginFailed => match selected_index {
                             0 => {
                                 // "OK" button selected
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok(
                                     "Login failed dialog dismissed".to_string(),
                                 )));
                             }
                             _ => {
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok(
                                     "Unknown dialog button selected".to_string(),
                                 )));
@@ -118,7 +118,7 @@ pub async fn handle_dialog_event(
                         DialogPurpose::RegisterSuccess => match selected_index {
                             0 => {
                                 // "OK" button for RegisterSuccess
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 if let Page::Register(state) = &mut router.current {
                                     let message =
                                         register::back_to_login(state, app_state, buffer_state)
@@ -130,7 +130,7 @@ pub async fn handle_dialog_event(
                                 )));
                             }
                             _ => {
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok(
                                     "Unknown dialog button selected".to_string(),
                                 )));
@@ -139,13 +139,13 @@ pub async fn handle_dialog_event(
                         DialogPurpose::RegisterFailed => match selected_index {
                             0 => {
                                 // "OK" button for RegisterFailed
-                                app_state.hide_dialog(); // Just dismiss
+                                app_state.ui.dialog.hide(); // Just dismiss
                                 return Some(Ok(EventOutcome::Ok(
                                     "Register failed dialog dismissed".to_string(),
                                 )));
                             }
                             _ => {
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok(
                                     "Unknown dialog button selected".to_string(),
                                 )));
@@ -156,7 +156,7 @@ pub async fn handle_dialog_event(
                                 // "Confirm" button selected
                                 if let Page::AddTable(page) = &mut router.current {
                                     let outcome_message = handle_delete_selected_columns(&mut page.state);
-                                    app_state.hide_dialog();
+                                    app_state.ui.dialog.hide();
                                     return Some(Ok(EventOutcome::Ok(outcome_message)));
                                 }
                                 return Some(Ok(EventOutcome::Ok(
@@ -165,7 +165,7 @@ pub async fn handle_dialog_event(
                             }
                             1 => {
                                 // "Cancel" button selected
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 return Some(Ok(EventOutcome::Ok("Deletion cancelled.".to_string())));
                             }
                             _ => { /* Handle unexpected index */ }
@@ -173,7 +173,7 @@ pub async fn handle_dialog_event(
                         DialogPurpose::SaveTableSuccess => match selected_index {
                             0 => {
                                 // "OK" button selected
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 buffer_state.update_history(AppView::Admin); // Navigate back
                                 return Some(Ok(EventOutcome::Ok(
                                     "Save success dialog dismissed.".to_string(),
@@ -184,7 +184,7 @@ pub async fn handle_dialog_event(
                         DialogPurpose::SaveLogicSuccess => match selected_index {
                             0 => {
                                 // "OK" button selected
-                                app_state.hide_dialog();
+                                app_state.ui.dialog.hide();
                                 buffer_state.update_history(AppView::Admin);
                                 return Some(Ok(EventOutcome::Ok(
                                     "Save success dialog dismissed.".to_string(),

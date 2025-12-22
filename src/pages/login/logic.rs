@@ -37,7 +37,7 @@ pub async fn save(
     // --- Client-side validation ---
     if identifier.trim().is_empty() {
         let error_message = "Username/Email cannot be empty.".to_string();
-        app_state.show_dialog(
+        app_state.ui.dialog.show(
             "Login Failed",
             &error_message,
             vec!["OK".to_string()],
@@ -49,7 +49,7 @@ pub async fn save(
 
     // Clear previous error/dialog state before attempting
     login_state.set_error_message(None);
-    app_state.hide_dialog();
+    app_state.ui.dialog.hide();
 
     // Call the gRPC login method
     match auth_client.login(identifier.clone(), password).await
@@ -75,7 +75,7 @@ pub async fn save(
                 response.role
             );
 
-            app_state.show_dialog(
+            app_state.ui.dialog.show(
                 "Login Success",
                 &success_message,
                 vec!["Menu".to_string(), "Exit".to_string()],
@@ -90,7 +90,7 @@ pub async fn save(
         }
         Err(e) => {
             let error_message = format!("{}", e);
-            app_state.show_dialog(
+            app_state.ui.dialog.show(
                 "Login Failed",
                 &error_message,
                 vec!["OK".to_string()],
@@ -123,7 +123,7 @@ pub async fn revert(
         dp.set_has_unsaved_changes(false);
     }
 
-    app_state.hide_dialog();
+    app_state.ui.dialog.hide();
     "Login reverted".to_string()
 }
 
@@ -134,7 +134,7 @@ pub async fn back_to_main(
     buffer_state: &mut BufferState,
 ) -> String {
     login_state.clear();
-    app_state.hide_dialog();
+    app_state.ui.dialog.hide();
 
     buffer_state.close_active_buffer();
     buffer_state.update_history(AppView::Intro);
@@ -155,11 +155,11 @@ pub fn initiate_login(
 
     match decide_login_action(&username, &password) {
         LoginOutcome::ShowDialog { title, message, buttons, purpose } => {
-            app_state.show_dialog(&title, &message, buttons, purpose);
+            app_state.ui.dialog.show(&title, &message, buttons, purpose);
             message
         }
         LoginOutcome::ShowLoading { title, message } => {
-            app_state.show_loading_dialog(&title, &message);
+            app_state.ui.dialog.show_loading(&title, &message);
 
             // the async background side effect still happens here for now
             spawn(async move {
@@ -225,7 +225,7 @@ pub fn handle_login_result(
                 "Login Successful!\n\nUsername: {}\nUser ID: {}\nRole: {}",
                 response.username, response.user_id, response.role
             );
-            app_state.update_dialog_content(
+            app_state.ui.dialog.update_content(
                 &success_message,
                 vec!["Menu".to_string(), "Exit".to_string()],
                 DialogPurpose::LoginSuccess,
@@ -233,7 +233,7 @@ pub fn handle_login_result(
             info!(message = %success_message, "Login successful");
         }
         LoginResult::Failure(err_msg) | LoginResult::ConnectionError(err_msg) => {
-            app_state.update_dialog_content(
+            app_state.ui.dialog.update_content(
                 &err_msg,
                 vec!["OK".to_string()],
                 DialogPurpose::LoginFailed,

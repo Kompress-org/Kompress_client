@@ -422,10 +422,10 @@ pub async fn run_ui() -> Result<()> {
 
         match save_table_result_receiver.try_recv() {
             Ok(result) => {
-                app_state.hide_dialog();
+                app_state.ui.dialog.hide();
                 match result {
                     Ok(ref success_message) => {
-                        app_state.show_dialog(
+                        app_state.ui.dialog.show(
                             "Save Successful",
                             success_message,
                             vec!["OK".to_string()],
@@ -530,7 +530,7 @@ pub async fn run_ui() -> Result<()> {
                 if let (Some(prof_name), Some(tbl_name)) =
                     (current_view_profile.as_ref(), current_view_table.as_ref())
                 {
-                    app_state.show_loading_dialog(
+                    app_state.ui.dialog.show_loading(
                         "Loading Table",
                         &format!("Fetching data for {}.{}...", prof_name, tbl_name),
                     );
@@ -545,7 +545,7 @@ pub async fn run_ui() -> Result<()> {
                         tbl_name,
                     ).await {
                         Ok(()) => {
-                            app_state.hide_dialog();
+                            app_state.ui.dialog.hide();
                             prev_view_profile_name = current_view_profile;
                             prev_view_table_name = current_view_table;
                             table_just_switched = true;
@@ -566,7 +566,7 @@ pub async fn run_ui() -> Result<()> {
                             }
                         }
                         Err(e) => {
-                            app_state.update_dialog_content(
+                            app_state.ui.dialog.update_content(
                                 &format!("Error loading table: {}", e),
                                 vec!["OK".to_string()],
                                 DialogPurpose::LoginFailed,

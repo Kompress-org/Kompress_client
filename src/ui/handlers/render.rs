@@ -174,7 +174,7 @@ pub fn render_ui(
         if let Some(search_state) = &app_state.search_state {
             render_search_palette(f, f.area(), theme, search_state);
         }
-    } else if app_state.ui.dialog.dialog_show {
+    } else if app_state.ui.dialog.is_visible() {
         render_dialog(
             f,
             f.area(),

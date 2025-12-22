@@ -160,7 +160,7 @@ impl LoginFormState {
         }
     }
 
-    // === Delegates to LoginState fields ===
+    // Delegates to LoginState fields
 
     pub fn username(&self) -> &str {
         &self.state.username
