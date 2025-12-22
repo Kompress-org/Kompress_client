@@ -15,6 +15,7 @@ pub mod bottom_panel;
 pub mod pages;
 pub mod movement;
 pub mod input;
+pub mod input_dsl;
 
 pub use ui::run_ui;
 

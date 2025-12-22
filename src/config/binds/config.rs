@@ -863,6 +863,12 @@ impl Config {
         let hl = Self::normalize_for_canvas(&self.keybindings.highlight);
         CanvasKeyMap::from_mode_maps(&ro, &ed, &hl)
     }
+
+    /// Builds a runtime InputRegistry from this Config.
+    // input dsl
+    pub fn build_input_registry(&self) -> crate::input_dsl::registry::InputRegistry {
+        crate::input_dsl::registry::InputRegistry::load_from_config(self)
+    }
 }
 
 
