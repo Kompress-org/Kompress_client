@@ -13,7 +13,7 @@ use crate::tui::functions::common::{
     login::{save as login_save, revert as login_revert},
     register::{revert as register_revert},
 };
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 
 pub async fn handle_core_action(
     action: &str,

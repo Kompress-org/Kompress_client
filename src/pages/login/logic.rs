@@ -7,6 +7,7 @@ use crate::buffer::state::{AppView, BufferState};
 use crate::config::storage::storage::{StoredAuthData, save_auth_data};
 use crate::ui::handlers::context::DialogPurpose;
 use common::proto::komp_ac::auth::LoginResponse;
+use crate::pages::login::outcome::LoginOutcome;
 use crate::pages::login::LoginFormState;
 use crate::state::pages::auth::UserRole;
 use canvas::DataProvider;
@@ -141,7 +142,7 @@ pub async fn back_to_main(
     "Returned to main menu".to_string()
 }
 
-/// Validates input, shows loading, and spawns the login task.
+/// Initiates a login attempt but is split into signal + side-effect execution
 pub fn initiate_login(
     login_state: &mut LoginFormState,
     app_state: &mut AppState,
@@ -152,30 +153,46 @@ pub fn initiate_login(
     let username = login_state.username().to_string();
     let password = login_state.password().to_string();
 
+    match decide_login_action(&username, &password) {
+        LoginOutcome::ShowDialog { title, message, buttons, purpose } => {
+            app_state.show_dialog(&title, &message, buttons, purpose);
+            message
+        }
+        LoginOutcome::ShowLoading { title, message } => {
+            app_state.show_loading_dialog(&title, &message);
+
+            // the async background side effect still happens here for now
+            spawn(async move {
+                let login_outcome = match auth_client.login(username.clone(), password).await {
+                    Ok(response) => LoginResult::Success(response),
+                    Err(e) => LoginResult::Failure(format!("{}", e)),
+                };
+                if let Err(e) = sender.send(login_outcome).await {
+                    tracing::error!("Failed to send login result: {}", e);
+                }
+            });
+
+            "Login initiated.".to_string()
+        }
+        _ => String::new(),
+    }
+}
+
+/// Pure decision logic that only determines what should happen next
+pub fn decide_login_action(username: &str, password: &str) -> LoginOutcome {
     if username.trim().is_empty() {
-        app_state.show_dialog(
-            "Login Failed",
-            "Username/Email cannot be empty.",
-            vec!["OK".to_string()],
-            DialogPurpose::LoginFailed,
-        );
-        "Username cannot be empty.".to_string()
+        use crate::ui::handlers::context::DialogPurpose;
+        LoginOutcome::ShowDialog {
+            title: "Login Failed".to_string(),
+            message: "Username/Email cannot be empty.".to_string(),
+            buttons: vec!["OK".to_string()],
+            purpose: DialogPurpose::LoginFailed,
+        }
     } else {
-        app_state.show_loading_dialog("Logging In", "Please wait...");
-
-        spawn(async move {
-            let login_outcome = match auth_client.login(username.clone(), password).await
-                .with_context(|| format!("Spawned login task failed for identifier: {}", username))
-            {
-                Ok(response) => LoginResult::Success(response),
-                Err(e) => LoginResult::Failure(format!("{}", e)),
-            };
-            if let Err(e) = sender.send(login_outcome).await {
-                error!("Failed to send login result: {}", e);
-            }
-        });
-
-        "Login initiated.".to_string()
+        LoginOutcome::ShowLoading {
+            title: "Logging In".to_string(),
+            message: "Please wait...".to_string(),
+        }
     }
 }
 

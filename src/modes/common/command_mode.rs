@@ -8,7 +8,7 @@ use crate::modes::common::commands::CommandHandler;
 use crate::tui::terminal::core::TerminalCore;
 use crate::pages::forms::logic::{save, revert ,SaveOutcome};
 use crate::modes::handlers::event::EventOutcome;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 use anyhow::Result;
 
 pub async fn handle_command_event(

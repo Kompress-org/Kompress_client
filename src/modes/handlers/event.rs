@@ -34,7 +34,7 @@ use crate::pages::register;
 use crate::pages::intro;
 use crate::pages::login::logic::LoginResult;
 use crate::pages::register::RegisterResult;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 use crate::pages::intro::IntroOutcome;
 use crate::movement::MovementAction;
 use crate::dialog;

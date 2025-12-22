@@ -24,7 +24,7 @@ use crate::modes::handlers::event::EventOutcome;
 use crate::pages::register;
 use crate::pages::login;
 use crate::pages::admin_panel::add_table::logic::handle_delete_selected_columns;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 use anyhow::Result;
 
 /// Handles key events specifically when a dialog is active.

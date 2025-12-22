@@ -6,7 +6,7 @@ use crate::buffer::state::{BufferState, AppView};
 use ratatui::widgets::ListState;
 use crate::pages::admin_panel::add_table::state::{AddTableFormState, LinkDefinition};
 use crate::pages::admin_panel::add_logic::state::{AddLogicState, AddLogicFocus, AddLogicFormState};
-use crate::pages::routing::{Page, Router};
+use crate::pages::{Page, Router};
 
 // Helper functions list_select_next and list_select_previous remain the same
 fn list_select_next(list_state: &mut ListState, item_count: usize) {

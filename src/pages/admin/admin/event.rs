@@ -6,7 +6,7 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::pages::admin::main::logic::handle_admin_navigation;
 use crate::state::app::state::AppState;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 
 /// Handle all Admin page-specific key events (movement + actions).
 /// Returns true if the key was handled (so the caller should stop propagation).

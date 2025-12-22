@@ -1,7 +1,7 @@
 // src/modes/common/commands.rs
 use crate::tui::terminal::core::TerminalCore;
 use crate::state::app::state::AppState;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 use anyhow::Result;
 
 pub struct CommandHandler;

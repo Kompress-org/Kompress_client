@@ -20,7 +20,7 @@ use crate::pages::admin::admin;
 use crate::pages::intro::IntroState;
 use crate::pages::forms::{FormState, FieldDefinition};
 use crate::pages::forms;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 use crate::buffer::state::BufferState;
 use crate::buffer::state::AppView;
 use crate::state::app::state::AppState;

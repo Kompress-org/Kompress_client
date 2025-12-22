@@ -8,8 +8,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
     Frame,
 };
-use crate::pages::routing::Page;
-use crate::pages::routing::Router;
+use crate::pages::{Page, Router};
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 

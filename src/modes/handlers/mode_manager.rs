@@ -2,7 +2,7 @@
 
 use crate::state::app::state::AppState;
 use crate::modes::handlers::event::EventHandler;
-use crate::pages::routing::{Router, Page};
+use crate::pages::{Router, Page};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppMode {
