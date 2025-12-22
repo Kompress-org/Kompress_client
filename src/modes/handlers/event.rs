@@ -35,6 +35,7 @@ use crate::pages::intro;
 use crate::pages::login::logic::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::pages::routing::{Router, Page};
+use crate::pages::intro::IntroOutcome;
 use crate::movement::MovementAction;
 use crate::dialog;
 use crate::pages::forms;
@@ -249,8 +250,7 @@ impl EventHandler {
             }
         }
 
-        let mut current_mode =
-            ModeManager::derive_mode(app_state, self, router);
+        let mut current_mode = ModeManager::derive_mode(app_state, self, router);
 
         if current_mode == AppMode::General && self.navigation_state.active {
             if let Event::Key(key_event) = event {
@@ -595,16 +595,15 @@ impl EventHandler {
                         Ok(EventOutcome::ButtonSelected { context, index }) => {
                             let message = match context {
                                 UiContext::Intro => {
-                                    intro::handle_intro_selection(
-                                        app_state,
-                                        buffer_state,
-                                        index,
-                                    );
-                                    if let Page::Admin(admin_state) = &mut router.current {
-                                        if !app_state.profile_tree.profiles.is_empty() {
-                                            admin_state.profile_list_state.select(Some(0));
+                                    let outcome = intro::nav::resolve_intro_action(index, app_state, buffer_state);
+
+                                    match outcome {
+                                        IntroOutcome::NavigateTo(view) => {
+                                            buffer_state.update_history(view);
                                         }
-                                    }
+                                        IntroOutcome::None => {}
+                                    };
+
                                     format!("Intro Option {} selected", index)
                                 }
                                 UiContext::Login => {

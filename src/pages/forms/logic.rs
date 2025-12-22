@@ -5,6 +5,15 @@ use crate::pages::forms::FormState;
 use crate::utils::data_converter;
 use anyhow::{anyhow, Context, Result};
 use std::collections::HashMap;
+use crate::modes::handlers::event::EventOutcome;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FormOutcome {
+    Saved(SaveOutcome),
+    Reverted(String),
+    InputUpdated,
+    None,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveOutcome {
@@ -147,6 +156,30 @@ pub async fn revert(
     } else {
         Ok("Nothing to revert".to_string())
     }
+}
+
+/// Pure decision and high-level orchestration for saving.
+pub async fn handle_save_signal(
+    app_state: &mut AppState,
+    path: &str,
+    grpc_client: &mut GrpcClient,
+) -> Result<FormOutcome> {
+    let outcome = save(app_state, path, grpc_client).await?;
+    match outcome {
+        SaveOutcome::NoChange => Ok(FormOutcome::None),
+        SaveOutcome::UpdatedExisting => Ok(FormOutcome::Saved(SaveOutcome::UpdatedExisting)),
+        SaveOutcome::CreatedNew(id) => Ok(FormOutcome::Saved(SaveOutcome::CreatedNew(id))),
+    }
+}
+
+/// Pure decision and high-level orchestration for reverting.
+pub async fn handle_revert_signal(
+    app_state: &mut AppState,
+    path: &str,
+    grpc_client: &mut GrpcClient,
+) -> Result<FormOutcome> {
+    let msg = revert(app_state, path, grpc_client).await?;
+    Ok(FormOutcome::Reverted(msg))
 }
 
 pub async fn handle_action(

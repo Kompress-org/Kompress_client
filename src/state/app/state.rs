@@ -2,13 +2,18 @@
 
 use anyhow::Result;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-// NEW: Import the types we need for the cache
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use crate::modes::handlers::mode_manager::AppMode;
 use crate::search::state::SearchState;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::config::binds::Config;
 use crate::pages::forms::FormState;
+use crate::pages::intro::IntroState;
+use crate::pages::login::LoginFormState;
+use crate::pages::register::RegisterFormState;
+use crate::pages::admin::AdminState;
+use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
+use crate::pages::admin_panel::add_table::state::AddTableFormState;
 use canvas::FormEditor;
 use crate::dialog::DialogState;
 use std::collections::HashMap;
@@ -39,7 +44,38 @@ pub struct DebugState {
     pub display_start_time: Instant,
 }
 
+pub struct PageRegistry {
+    pub intro: IntroState,
+    pub login: LoginFormState,
+    pub register: RegisterFormState,
+    pub admin: AdminState,
+    pub add_logic: AddLogicFormState,
+    pub add_table: AddTableFormState,
+    // Forms remain dynamic:
+    pub forms: HashMap<String, FormState>,
+}
+
+impl PageRegistry {
+    pub fn new() -> Self {
+        use crate::config::binds::EditorConfig;
+
+        Self {
+            intro: IntroState::default(),
+            login: LoginFormState::new(),
+            register: RegisterFormState::default(),
+            admin: AdminState::default(),
+
+            // TODO Initialize with a blank, inert editor config.
+            add_logic: AddLogicFormState::new(&EditorConfig::default()),
+            add_table: AddTableFormState::new("default_profile".to_string()),
+
+            forms: HashMap::new(),
+        }
+    }
+}
+
 pub struct AppState {
+    pub registry: PageRegistry,
     // Core editor state
     pub current_dir: String,
     pub profile_tree: ProfileTreeResponse,
@@ -67,6 +103,7 @@ impl AppState {
     pub fn new() -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
+            registry: PageRegistry::new(),
             current_dir,
             profile_tree: ProfileTreeResponse::default(),
             selected_profile: None,
