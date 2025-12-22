@@ -197,7 +197,7 @@ fn str_to_movement(s: &str) -> Option<MovementAction> {
   }
 }
 
-fn map_action_string(action: &str, ctx: &InputContext) -> Option<AppAction> {
+pub(crate) fn map_action_string(action: &str, ctx: &InputContext) -> Option<AppAction> {
   match action {
     // Global/UI
     "toggle_sidebar" => Some(AppAction::ToggleSidebar),

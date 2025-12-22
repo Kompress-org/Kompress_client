@@ -73,6 +73,25 @@ impl InputRegistry {
         None
     }
 
+    /// Check if seq is a strict prefix of any binding in the active modes
+    pub fn is_prefix(&self, seq: &[crate::input_dsl::key_chord::KeyChord], modes: &[&str]) -> bool {
+        if seq.is_empty() {
+            return false;
+        }
+        for mode in modes {
+            if let Some(map) = self.maps.get(*mode) {
+                for key_seq in map.bindings.keys() {
+                    if key_seq.len() > seq.len()
+                        && key_seq.iter().zip(seq.iter()).all(|(a, b)| a == b)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// Optional convenience: count total bindings (for debug)
     pub fn total_bindings(&self) -> usize {
         self.maps.values().map(|m| m.bindings.len()).sum()

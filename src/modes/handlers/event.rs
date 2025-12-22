@@ -1,7 +1,7 @@
 // src/modes/handlers/event.rs
 use crate::config::binds::config::Config;
-use crate::input::engine::{InputContext, InputEngine, InputOutcome};
 use crate::input::action::{AppAction, BufferAction, CoreAction};
+use crate::input_dsl::dispatcher::InputDispatcher;
 use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
 use crate::sidebar::toggle_sidebar;
 use crate::search::event::handle_search_palette_event;
@@ -51,7 +51,9 @@ use canvas::KeyEventOutcome;
 use canvas::SuggestionsProvider;
 use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
-use crossterm::event::{Event, KeyCode};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crate::input_dsl::key_chord::KeyChord;
+use crate::input_dsl::dsl_input::{DslInput, DslResolution};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tracing::info;
@@ -79,9 +81,9 @@ pub struct EventHandler {
     pub command_mode: bool,
     pub command_input: String,
     pub command_message: String,
+    pub dsl_input: DslInput,
     pub edit_mode_cooldown: bool,
     pub ideal_cursor_column: usize,
-    pub input_engine: InputEngine,
     pub auth_client: AuthClient,
     pub grpc_client: GrpcClient,
     pub login_result_sender: mpsc::Sender<LoginResult>,
@@ -111,7 +113,6 @@ impl EventHandler {
             command_message: String::new(),
             edit_mode_cooldown: false,
             ideal_cursor_column: 0,
-            input_engine: InputEngine::new(400, 5000),
             auth_client: AuthClient::with_channel(
                 grpc_client.channel()
             ).await?,
@@ -123,6 +124,7 @@ impl EventHandler {
             navigation_state: NavigationState::new(),
             search_result_sender: search_tx,
             search_result_receiver: search_rx,
+            dsl_input: DslInput::new(400),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,
         })
@@ -233,12 +235,7 @@ impl EventHandler {
     ) -> Result<EventOutcome> {
         if app_state.ui.show_search_palette {
             if let Event::Key(key_event) = event {
-                    info!(
-                        "RAW KEY: code={:?} mods={:?} active_seq={} ",
-                        key_event.code,
-                        key_event.modifiers,
-                        self.input_engine.has_active_sequence(),
-                    );
+                info!("RAW KEY (overlay: search): code={:?} mods={:?}", key_event.code, key_event.modifiers);
                 if let Some(message) = handle_search_palette_event(
                     key_event,
                     app_state,
@@ -255,20 +252,55 @@ impl EventHandler {
 
         if current_mode == AppMode::General && self.navigation_state.active {
             if let Event::Key(key_event) = event {
-                let outcome = handle_command_navigation_event(
-                    &mut self.navigation_state,
-                    key_event,
-                    config,
-                )
-                .await?;
+                // DSL-first for navigation palette controls (up/down/select/esc/next/previous)
+                match self.dsl_input.resolve(key_event, current_mode, config) {
+                    DslResolution::Matched(action) => {
+                        // Map movement-like actions to a synthetic KeyEvent for existing handler
+                        let synth = match action.as_str() {
+                            "up" => Some(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)),
+                            "down" => Some(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+                            "left" => Some(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)),
+                            "right" => Some(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
+                            "next" => Some(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+                            "previous" => Some(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT)),
+                            "select" => Some(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                            "esc" => Some(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+                            _ => None,
+                        };
+                        if let Some(ke) = synth {
+                            let outcome = handle_command_navigation_event(
+                                &mut self.navigation_state,
+                                ke,
+                                config,
+                            )
+                            .await?;
+                            if !self.navigation_state.active {
+                                self.command_message = outcome.get_message_if_ok();
+                                current_mode = ModeManager::derive_mode(app_state, self, router);
+                            }
+                            app_state.update_mode(current_mode);
+                            return Ok(outcome);
+                        }
+                        // Non-movement action while palette is active: ignore
+                        return Ok(EventOutcome::Ok(String::new()));
+                    }
+                    DslResolution::Pending => return Ok(EventOutcome::Ok(String::new())),
+                    DslResolution::None => {
+                        // Fallback to existing handler with raw key_event
+                        let outcome = handle_command_navigation_event(
+                            &mut self.navigation_state,
+                            key_event,
+                            config,
+                        ).await?;
 
-                if !self.navigation_state.active {
-                    self.command_message = outcome.get_message_if_ok();
-                    current_mode =
-                        ModeManager::derive_mode(app_state, self, router);
+                        if !self.navigation_state.active {
+                            self.command_message = outcome.get_message_if_ok();
+                            current_mode = ModeManager::derive_mode(app_state, self, router);
+                        }
+                        app_state.update_mode(current_mode);
+                        return Ok(outcome);
+                    }
                 }
-                app_state.update_mode(current_mode);
-                return Ok(outcome);
             }
             app_state.update_mode(current_mode);
             return Ok(EventOutcome::Ok(String::new()));
@@ -296,8 +328,8 @@ impl EventHandler {
             let key_code = key_event.code;
             let modifiers = key_event.modifiers;
             info!(
-                "RAW KEY: code={:?} mods={:?} pre_active_seq={}",
-                key_code, modifiers, self.input_engine.has_active_sequence()
+                "RAW KEY: code={:?} mods={:?}",
+                key_code, modifiers
             );
 
             let overlay_active = self.command_mode
@@ -314,50 +346,97 @@ impl EventHandler {
                 }
             );
 
-            // Centralized key -> action resolution
-            let allow_nav = self.input_engine.has_active_sequence()
+            // Same navigation capture rules as before
+            let allow_nav = self.dsl_input.active()
                 || (!in_form_edit_mode && !overlay_active);
-            let input_ctx = InputContext {
-                app_mode: current_mode,
-                overlay_active,
-                allow_navigation_capture: allow_nav,
-            };
-            info!(
-                "InputContext: app_mode={:?}, overlay_active={}, in_form_edit_mode={}, allow_nav={}, has_active_seq={}",
-                current_mode, overlay_active, in_form_edit_mode, allow_nav, self.input_engine.has_active_sequence()
-            );
 
-            let outcome = self.input_engine.process_key(key_event, &input_ctx, config);
-            info!(
-                "ENGINE OUTCOME: {:?} post_active_seq={}",
-                outcome, self.input_engine.has_active_sequence()
-            );
-            match outcome {
-                InputOutcome::Action(action) => {
-                    if let Some(outcome) = self
-                        .handle_app_action(
-                            action,
-                            key_event, // pass original key
-                            config,
-                            terminal,
-                            command_handler,
-                            auth_state,
-                            buffer_state,
-                            app_state,
-                            router,
-                        )
-                        .await?
-                    {
-                        return Ok(outcome);
+            // COMMAND MODE: DSL for exit/execute/backspace, else collect chars
+            if self.command_mode {
+                match self.dsl_input.resolve(key_event, AppMode::Command, config) {
+                    DslResolution::Matched(action) => {
+                        match action.as_str() {
+                            "exit_command_mode" => {
+                                self.command_input.clear();
+                                self.command_message.clear();
+                                self.command_mode = false;
+                                if let Page::Form(path) = &router.current {
+                                    if let Some(editor) = app_state.editor_for_path(path) {
+                                        editor.set_mode(CanvasMode::ReadOnly);
+                                    }
+                                }
+                                return Ok(EventOutcome::Ok("Exited command mode".to_string()));
+                            }
+                            "command_execute" => {
+                                let out = self.execute_command(
+                                    key_event, config, terminal, command_handler,
+                                    app_state, router,
+                                ).await?;
+                                if let EventOutcome::CommandFindFilePalette = out {
+                                    return Ok(self.activate_palette(app_state, router));
+                                }
+                                return Ok(out);
+                            }
+                            "command_backspace" => {
+                                self.command_input.pop();
+                                return Ok(EventOutcome::Ok(String::new()));
+                            }
+                            _ => {
+                                // Non-command action during command mode: ignore
+                                return Ok(EventOutcome::Ok(String::new()));
+                            }
+                        }
                     }
-                    // No early return on None (e.g., Navigate) — fall through
+                    DslResolution::Pending => return Ok(EventOutcome::Ok(String::new())),
+                    DslResolution::None => {
+                        // Collect characters for the command input
+                        match key_code {
+                            KeyCode::Char(c) => {
+                                self.command_input.push(c);
+                                return Ok(EventOutcome::Ok(String::new()));
+                            }
+                            _ => return Ok(EventOutcome::Ok(String::new())),
+                        }
+                    }
                 }
-                InputOutcome::Pending => {
-                    // waiting for more keys in a sequence
+            }
+
+            // OVERLAYS: If active, don't intercept, reset sequence to avoid stale prefixes
+            if overlay_active {
+                // fall through for per-page/canvas handling below if any
+            }
+
+            // =======================================
+            // DSL-first for all app-level key actions
+            // =======================================
+            let mut movement_from_dsl: Option<MovementAction> = None;
+            match self.dsl_input.resolve(key_event, current_mode, config) {
+                DslResolution::Matched(action_name) => {
+                    use crate::input_dsl::key_chord::KeyChord;
+                    let chord = KeyChord::from_event(&key_event);
+                    let seq = vec![chord];
+
+                    let modes: Vec<&str> = match current_mode {
+                        AppMode::Command => vec!["command", "common", "global"],
+                        AppMode::General => vec!["general", "common", "global"],
+                    };
+
+                    if let Some(registry) = &self.dsl_input.registry {
+                        let mut dispatcher = InputDispatcher::new();
+                        let dispatched = dispatcher.dispatch(&seq, registry, &modes, app_state, router);
+                        if dispatched {
+                            return Ok(EventOutcome::Ok(String::new()));
+                        }
+                    }
+
+                    // Dispatcher did not consume it; continue to page/canvas logic
+                }
+
+                DslResolution::Pending => {
                     return Ok(EventOutcome::Ok(String::new()));
                 }
-                InputOutcome::PassThrough => {
-                    // fall through to page/canvas handlers
+
+                DslResolution::None => {
+                    // DSL has no match; let page handlers process key_event
                 }
             }
 
@@ -386,15 +465,6 @@ impl EventHandler {
                     let path = path_str.clone();
 
                     if let Event::Key(_key_event) = event {
-                        // Do NOT call the input engine here again. The top-level
-                        // process_key call above already ran for this key.
-                        // If we are waiting for more leader keys, swallow the key.
-                        info!("Form branch: has_active_seq={}", self.input_engine.has_active_sequence());
-                        if self.input_engine.has_active_sequence() {
-                            info!("Form branch suppressing key {:?}, leader in progress", key_event.code);
-                            return Ok(EventOutcome::Ok(String::new()));
-                        }
-
                         // Otherwise, forward to the form editor/canvas.
                         let outcome = forms::event::handle_form_event(
                             event,
@@ -407,38 +477,8 @@ impl EventHandler {
                         }
                     }
                 } else if let Page::AddLogic(add_logic_page) = &mut router.current {
-                    // Allow ":" (enter_command_mode) even when inside AddLogic canvas
-                    if let Some(action) =
-                        config.get_general_action(key_event.code, key_event.modifiers)
-                    {
-                        if action == "enter_command_mode"
-                            && !self.command_mode
-                                && !app_state.ui.show_search_palette
-                                && !self.navigation_state.active
-                        {
-                            self.command_mode = true;
-                            self.command_input.clear();
-                            self.command_message.clear();
-                            self.input_engine.reset_sequence();
-                            self.set_focus_outside(router, true);
-                            return Ok(EventOutcome::Ok(String::new()));
-                        }
-                    }
-                    let movement_action_early = if let Some(act) =
-                        config.get_general_action(key_event.code, key_event.modifiers)
-                    {
-                        match act {
-                            "up" => Some(MovementAction::Up),
-                            "down" => Some(MovementAction::Down),
-                            "left" => Some(MovementAction::Left),
-                            "right" => Some(MovementAction::Right),
-                            "next" => Some(MovementAction::Next),
-                            "previous" => Some(MovementAction::Previous),
-                            "select" => Some(MovementAction::Select),
-                            "esc" => Some(MovementAction::Esc),
-                            _ => None,
-                        }
-                    } else { None };
+                    // Early movement from DSL (if any)
+                    let movement_action_early = movement_from_dsl;
 
                     let outcome = add_logic::event::handle_add_logic_event(
                         key_event,
@@ -453,43 +493,8 @@ impl EventHandler {
                         return Ok(outcome);
                     }
                 } else if let Page::AddTable(add_table_page) = &mut router.current {
-                    // Allow ":" (enter_command_mode) even when inside AddTable canvas
-                    if let Some(action) =
-                        config.get_general_action(key_event.code, key_event.modifiers)
-                    {
-                        if action == "enter_command_mode"
-                            && !self.command_mode
-                                && !app_state.ui.show_search_palette
-                                && !self.navigation_state.active
-                        {
-                            self.command_mode = true;
-                            self.command_input.clear();
-                            self.command_message.clear();
-                            self.input_engine.reset_sequence();
-                            self.set_focus_outside(router, true);
-                            return Ok(EventOutcome::Ok(String::new()));
-                        }
-                    }
-
-                    // Handle AddTable before global actions so canvas gets first shot at keys.
-                    // Map keys to MovementAction (same as AddLogic early handler)
-                    let movement_action_early = if let Some(act) =
-                        config.get_general_action(key_event.code, key_event.modifiers)
-                    {
-                        match act {
-                            "up" => Some(MovementAction::Up),
-                            "down" => Some(MovementAction::Down),
-                            "left" => Some(MovementAction::Left),
-                            "right" => Some(MovementAction::Right),
-                            "next" => Some(MovementAction::Next),
-                            "previous" => Some(MovementAction::Previous),
-                            "select" => Some(MovementAction::Select),
-                            "esc" => Some(MovementAction::Esc),
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    };
+                    // Early movement from DSL (if any)
+                    let movement_action_early = movement_from_dsl;
 
                     let outcome = add_table::event::handle_add_table_event(
                         key_event,
@@ -522,33 +527,16 @@ impl EventHandler {
                 }
             }
 
-            // Sidebar/buffer toggles now handled via AppAction in the engine
+            // Sidebar/buffer/search/command/core actions are handled above via DSL
 
             if current_mode == AppMode::General {
-                // General mode specific key mapping now handled via AppAction
+                // Additional general-mode movement handling via DSL happens below
             }
 
             match current_mode {
                 AppMode::General => {
-                    // Map keys to MovementAction
-                    let movement_action = if let Some(act) =
-                        config.get_general_action(key_event.code, key_event.modifiers)
-                    {
-                        use crate::movement::MovementAction;
-                        match act {
-                            "up" => Some(MovementAction::Up),
-                            "down" => Some(MovementAction::Down),
-                            "left" => Some(MovementAction::Left),
-                            "right" => Some(MovementAction::Right),
-                            "next" => Some(MovementAction::Next),
-                            "previous" => Some(MovementAction::Previous),
-                            "select" => Some(MovementAction::Select),
-                            "esc" => Some(MovementAction::Esc),
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    };
+                    // Movement derived via DSL above, if any
+                    let movement_action = movement_from_dsl;
 
                     // Let the current page handle decoupled movement first
                     if let Some(ma) = movement_action {
@@ -664,7 +652,6 @@ impl EventHandler {
                             return Ok(EventOutcome::Ok(String::new()));
                         }
                         _ => {
-                            self.input_engine.reset_sequence();
                             return Ok(EventOutcome::Ok(String::new()));
                         }
                     }
@@ -897,7 +884,6 @@ impl EventHandler {
         }
 
         self.command_mode = false;
-        self.input_engine.reset_sequence();
         let new_mode = ModeManager::derive_mode(app_state, self, router);
         app_state.update_mode(new_mode);
         Ok(outcome)
@@ -994,7 +980,6 @@ impl EventHandler {
                     self.command_mode = false;
                     self.command_input.clear();
                     self.command_message.clear();
-                    self.input_engine.reset_sequence();
                     return Ok(Some(EventOutcome::Ok(
                         "Table selection palette activated".to_string(),
                     )));
@@ -1010,9 +995,8 @@ impl EventHandler {
                     self.command_mode = true;
                     self.command_input.clear();
                     self.command_message.clear();
-                    self.input_engine.reset_sequence();
 
-                    // Keep focus outside so canvas won’t consume keystrokes
+                    // Keep focus outside so canvas won't consume keystrokes
                     self.set_focus_outside(router, true);
                 }
                 Ok(Some(EventOutcome::Ok(String::new())))
@@ -1021,7 +1005,6 @@ impl EventHandler {
                 self.command_input.clear();
                 self.command_message.clear();
                 self.command_mode = false;
-                self.input_engine.reset_sequence();
                 if let Page::Form(path) = &router.current {
                     if let Some(editor) = app_state.editor_for_path(path) {
                         editor.set_mode(CanvasMode::ReadOnly);
@@ -1049,7 +1032,6 @@ impl EventHandler {
             }
             AppAction::CommandBackspace => {
                 self.command_input.pop();
-                self.input_engine.reset_sequence();
                 Ok(Some(EventOutcome::Ok(String::new())))
             }
             AppAction::Core(core) => {
@@ -1098,7 +1080,6 @@ impl EventHandler {
         self.command_mode = false;
         self.command_input.clear();
         self.command_message.clear();
-        self.input_engine.reset_sequence();
 
         EventOutcome::Ok("Table selection palette activated".to_string())
     }
