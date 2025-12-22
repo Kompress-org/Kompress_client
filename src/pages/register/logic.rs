@@ -6,6 +6,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use crate::buffer::state::{AppView, BufferState};
 use common::proto::komp_ac::auth::AuthResponse;
 use crate::pages::register::RegisterFormState;
+use crate::pages::register::outcome::RegisterOutcome;
 use anyhow::Context;
 use tokio::spawn;
 use tokio::sync::mpsc;
@@ -60,7 +61,36 @@ pub async fn back_to_login(
     "Returned to main menu".to_string()
 }
 
-/// Validates input, shows loading, and spawns the registration task.
+/// Pure decision-only function: analyzes inputs and decides what action should happen next.
+pub fn decide_registration_action(
+    username: &str,
+    password: &str,
+    password_confirmation: &str,
+) -> RegisterOutcome {
+    let passwords_mismatch = !password.is_empty() && password != password_confirmation;
+
+    if username.trim().is_empty() {
+        RegisterOutcome::ShowDialog {
+            title: "Registration Failed".to_string(),
+            message: "Username cannot be empty.".to_string(),
+            buttons: vec!["OK".to_string()],
+            purpose: DialogPurpose::RegisterFailed,
+        }
+    } else if passwords_mismatch {
+        RegisterOutcome::ShowDialog {
+            title: "Registration Failed".to_string(),
+            message: "Passwords do not match.".to_string(),
+            buttons: vec!["OK".to_string()],
+            purpose: DialogPurpose::RegisterFailed,
+        }
+    } else {
+        RegisterOutcome::ShowLoading {
+            title: "Registering".into(),
+            message: "Please wait...".into(),
+        }
+    }
+}
+
 pub fn initiate_registration(
     register_state: &mut RegisterFormState,
     app_state: &mut AppState,
@@ -74,52 +104,59 @@ pub fn initiate_registration(
     let password_confirmation = register_state.password_confirmation().to_string();
     let role = register_state.role().to_string();
 
-    // 1. Client-side validation
-    if username.trim().is_empty() {
-        app_state.show_dialog(
-            "Registration Failed",
-            "Username cannot be empty.",
-            vec!["OK".to_string()],
-            DialogPurpose::RegisterFailed,
-        );
-        "Username cannot be empty.".to_string()
-    } else if !password.is_empty() && password != password_confirmation {
-        app_state.show_dialog(
-            "Registration Failed",
-            "Passwords do not match.",
-            vec!["OK".to_string()],
-            DialogPurpose::RegisterFailed,
-        );
-        "Passwords do not match.".to_string()
-    } else {
-        // 2. Show Loading Dialog
-        app_state.show_loading_dialog("Registering", "Please wait...");
+    match decide_registration_action(&username, &password, &password_confirmation) {
+        RegisterOutcome::ShowDialog { title, message, buttons, purpose } => {
+            app_state.show_dialog(&title, &message, buttons, purpose);
+            message
+        }
+        RegisterOutcome::ShowLoading { title, message } => {
+            app_state.show_loading_dialog(&title, &message);
 
-        // 3. Spawn the registration task
-        spawn(async move {
-            let password_opt = if password.is_empty() { None } else { Some(password) };
-            let password_conf_opt =
-                if password_confirmation.is_empty() { None } else { Some(password_confirmation) };
-            let role_opt = if role.is_empty() { None } else { Some(role) };
+            // TODO Start async task — the side-effect part (still here for now)
+            crate::pages::register::spawn_registration_task(
+                username.clone(),
+                email.clone(),
+                password.clone(),
+                password_confirmation.clone(),
+                role.clone(),
+                auth_client,
+                sender,
+            );
 
-            let register_outcome = match auth_client
-                .register(username.clone(), email, password_opt, password_conf_opt, role_opt)
-                .await
-                .with_context(|| format!("Spawned register task failed for username: {}", username))
-            {
-                Ok(response) => RegisterResult::Success(response),
-                Err(e) => RegisterResult::Failure(format!("{}", e)),
-            };
-
-            // Send result back to the main UI thread
-            if let Err(e) = sender.send(register_outcome).await {
-                error!("Failed to send registration result: {}", e);
-            }
-        });
-
-        // 4. Return immediately
-        "Registration initiated.".to_string()
+            "Registration initiated.".to_string()
+        }
+        _ => String::new(),
     }
+}
+
+pub fn spawn_registration_task(
+    username: String,
+    email: String,
+    password: String,
+    password_confirmation: String,
+    role: String,
+    mut auth_client: AuthClient,
+    sender: mpsc::Sender<RegisterResult>,
+) {
+    spawn(async move {
+        let password_opt = if password.is_empty() { None } else { Some(password) };
+        let password_conf_opt =
+            if password_confirmation.is_empty() { None } else { Some(password_confirmation) };
+        let role_opt = if role.is_empty() { None } else { Some(role) };
+
+        let register_outcome = match auth_client
+            .register(username.clone(), email, password_opt, password_conf_opt, role_opt)
+            .await
+            .with_context(|| format!("Spawned register task failed for username: {}", username))
+        {
+            Ok(response) => RegisterResult::Success(response),
+            Err(e) => RegisterResult::Failure(format!("{}", e)),
+        };
+
+        if let Err(e) = sender.send(register_outcome).await {
+            error!("Failed to send registration result: {}", e);
+        }
+    });
 }
 
 /// Handles the result received from the registration task.
