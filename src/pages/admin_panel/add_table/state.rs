@@ -1,5 +1,6 @@
 // src/pages/admin_panel/add_table/state.rs
 
+use crate::state::app::state::AppState;
 use canvas::{DataProvider, AppMode};
 use canvas::FormEditor;
 use ratatui::widgets::TableState;
@@ -328,5 +329,19 @@ impl AddTableFormState {
     }
     pub fn focused_button(&self) -> usize {
         self.focused_button_index
+    }
+
+    pub fn handle_key_event_from_bind(&mut self, action: &str, _app_state: &mut AppState) -> bool {
+        match action {
+            "save" => {
+                tracing::info!("Add‑Table form handled 'save'");
+                true
+            }
+            "revert" => {
+                tracing::info!("Add‑Table form handled 'revert'");
+                true
+            }
+            _ => false,
+        }
     }
 }

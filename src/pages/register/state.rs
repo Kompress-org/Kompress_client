@@ -1,6 +1,7 @@
 // src/pages/register/state.rs
 
 use canvas::{DataProvider, AppMode, FormEditor};
+use crate::state::app::state::AppState;
 use std::fmt;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -366,5 +367,19 @@ impl RegisterFormState {
 
         // Default: let canvas handle it
         self.editor.handle_key_event(key_event)
+    }
+
+    pub fn handle_key_event_from_bind(&mut self, action: &str, _app_state: &mut AppState) -> bool {
+        match action {
+            "save" => {
+                tracing::info!("Register form handled 'save'");
+                true
+            }
+            "revert" => {
+                tracing::info!("Register form handled 'revert'");
+                true
+            }
+            _ => false,
+        }
     }
 }

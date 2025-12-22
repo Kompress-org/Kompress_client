@@ -1,31 +1,29 @@
 // src/input_dsl/dispatcher.rs
+
 use crate::input_dsl::key_chord::KeyChord;
 use crate::input_dsl::registry::InputRegistry;
-use crate::input_dsl::handler::InputHandler;
+use crate::input_dsl::handler::BindHandler;
+use crate::state::app::state::AppState;
+use crate::pages::Router;
 
-/// Central router that will later delegate actions to handlers.
-///
-/// Currently just a stub so everything compiles.
-pub struct InputDispatcher {
-    handlers: Vec<Box<dyn InputHandler>>,
-}
+/// Main bridge between InputRegistry (key → action) and BindHandler (who executes).
+pub struct InputDispatcher;
 
 impl InputDispatcher {
-    pub fn new() -> Self {
-        Self { handlers: Vec::new() }
-    }
+    pub fn new() -> Self { Self }
 
-    pub fn register_handler(&mut self, handler: Box<dyn InputHandler>) {
-        self.handlers.push(handler);
-    }
-
-    /// Stub: in future, will take a key event, look up in registry, dispatch
-    pub fn try_dispatch(
+    pub fn dispatch(
         &mut self,
-        _key_seq: &[KeyChord],
-        _registry: &InputRegistry,
-        _active_modes: &[&str],
+        key_seq: &[KeyChord],
+        registry: &InputRegistry,
+        modes: &[&str],
+        app_state: &mut AppState,
+        router: &mut Router,
     ) -> bool {
+        if let Some(action) = registry.match_action(key_seq, modes) {
+            tracing::info!("InputDispatcher resolved key sequence => '{}'", action);
+            return BindHandler::dispatch(&action, app_state, router);
+        }
         false
     }
 }

@@ -1,6 +1,7 @@
 // src/pages/admin_panel/add_logic/state.rs
 use crate::config::binds::config::{EditorConfig, EditorKeybindingMode};
 use crate::components::common::text_editor::{TextEditor, VimState};
+use crate::state::app::state::AppState;
 use canvas::{DataProvider, AppMode, FormEditor, SuggestionItem};
 use crossterm::event::KeyCode;
 use std::cell::RefCell;
@@ -566,5 +567,19 @@ impl AddLogicFormState {
         }
         // Default: let canvas handle it
         self.editor.handle_key_event(key_event)
+    }
+
+    pub fn handle_key_event_from_bind(&mut self, action: &str, _app_state: &mut AppState) -> bool {
+        match action {
+            "save" => {
+                tracing::info!("Add‑Logic form handled 'save'");
+                true
+            }
+            "revert" => {
+                tracing::info!("Add‑Logic form handled 'revert'");
+                true
+            }
+            _ => false,
+        }
     }
 }

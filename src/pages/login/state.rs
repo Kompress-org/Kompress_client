@@ -1,5 +1,6 @@
 // src/pages/login/state.rs
 
+use crate::state::app::state::AppState;
 use canvas::{AppMode, DataProvider};
 use canvas::FormEditor;
 use std::fmt;
@@ -245,4 +246,17 @@ impl LoginFormState {
     ) -> canvas::keymap::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
+
+    pub fn handle_key_event_from_bind(&mut self, action: &str, _app_state: &mut AppState) -> bool {
+        match action {
+            "save" => {
+                // Example: trigger form save
+                tracing::info!("Login page handled 'save'");
+                true
+            }
+            _ => false,
+        }
+    }
 }
+
+

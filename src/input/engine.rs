@@ -6,6 +6,7 @@ use crate::movement::MovementAction;
 use crate::modes::handlers::mode_manager::AppMode;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::input::leader::{leader_has_any_start, leader_is_prefix, leader_match_action};
+use crate::input_dsl::registry::InputRegistry;
 use tracing::info;
 
 #[derive(Debug, Clone, Copy)]
@@ -25,13 +26,28 @@ pub enum InputOutcome {
 pub struct InputEngine {
   seq: KeySequenceTracker,
   leader_seq: KeySequenceTracker,
+
+  registry: Option<InputRegistry>,
 }
 
 impl InputEngine {
+    pub fn with_registry(
+        normal_timeout_ms: u64,
+        leader_timeout_ms: u64,
+        registry: crate::input_dsl::registry::InputRegistry,
+    ) -> Self {
+        Self {
+            seq: KeySequenceTracker::new(normal_timeout_ms),
+            leader_seq: KeySequenceTracker::new(leader_timeout_ms),
+            registry: Some(registry),
+        }
+    }
+
     pub fn new(normal_timeout_ms: u64, leader_timeout_ms: u64) -> Self {
         Self {
             seq: KeySequenceTracker::new(normal_timeout_ms),
             leader_seq: KeySequenceTracker::new(leader_timeout_ms),
+            registry: None,
         }
     }
 
@@ -52,6 +68,28 @@ impl InputEngine {
         ctx: &InputContext,
         config: &Config,
     ) -> InputOutcome {
+        // ======================================
+        // DSL input registry (non-intrusive test)
+        // ======================================
+        if let Some(registry) = &self.registry {
+            use crate::input_dsl::key_chord::KeyChord;
+
+            // Build one-key chord for now (later we collect sequences)
+            let chord = KeyChord::from_event(&key_event);
+            let seq = vec![chord];
+
+            // Assemble modes from current AppMode (client-level)
+            let mut modes: Vec<&str> = match ctx.app_mode {
+                crate::modes::handlers::mode_manager::AppMode::Command => vec!["command", "common", "global"],
+                crate::modes::handlers::mode_manager::AppMode::General => vec!["general", "common", "global"],
+            };
+
+            if let Some(act) = registry.match_action(&seq, &modes) {
+                tracing::info!("DSL matched {:?} => {}", chord.display_string(), act);
+                // For now we're only logging; keep legacy flow untouched.
+            }
+        }
+
         // Command mode keys are special (exit/execute/backspace) and typed chars
         if ctx.app_mode == AppMode::Command {
             if config.is_exit_command_mode(key_event.code, key_event.modifiers) {
