@@ -1,6 +1,11 @@
 // src/dialog/state.rs
 use crate::ui::handlers::context::DialogPurpose;
 
+pub enum DialogResult {
+    Dismissed,
+    Selected { purpose: DialogPurpose, index: usize },
+}
+
 pub struct DialogState {
     pub dialog_show: bool,
     pub dialog_title: String,

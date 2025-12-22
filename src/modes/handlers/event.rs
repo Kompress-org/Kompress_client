@@ -22,6 +22,7 @@ use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use canvas::AppMode as CanvasMode;
 use canvas::DataProvider;
+use crate::modes::handlers::dialog_event;
 use crate::state::app::state::AppState;
 use crate::pages::admin::AdminState;
 use crate::state::pages::auth::AuthState;
@@ -286,22 +287,9 @@ impl EventHandler {
         };
         buffer_state.update_history(current_view);
 
+        // This can go to individual pages when decimating code length of this file
         if app_state.ui.dialog.dialog_show {
-            if let Event::Key(key_event) = event {
-                if let Some(dialog_result) = dialog::handle_dialog_event(
-                    &Event::Key(key_event),
-                    config,
-                    app_state,
-                    buffer_state,
-                    router,
-                )
-                .await
-                {
-                    return dialog_result;
-                }
-            } else if let Event::Resize(_, _) = event {
-            }
-            return Ok(EventOutcome::Ok(String::new()));
+            return dialog_event::handle_dialog_result(&event, config, app_state, buffer_state, router).await;
         }
 
         if let Event::Key(key_event) = event {

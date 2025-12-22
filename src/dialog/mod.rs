@@ -6,5 +6,5 @@ pub mod state;
 pub mod functions;
 
 pub use ui::render_dialog;
-pub use logic::handle_dialog_event;
-pub use state::DialogState;
+pub use logic::handle_dialog_input;
+pub use state::{DialogState, DialogResult};
