@@ -6,7 +6,12 @@ use crate::buffer::state::{BufferState, AppView};
 use ratatui::widgets::ListState;
 use crate::pages::admin_panel::add_table::state::{AddTableFormState, LinkDefinition};
 use crate::pages::admin_panel::add_logic::state::{AddLogicState, AddLogicFocus, AddLogicFormState};
+use crate::pages::admin_panel::add_table;
+use crate::pages::admin_panel::add_logic;
+use crate::config::binds::EditorConfig;
 use crate::pages::{Page, Router};
+use crossterm::event::KeyEvent;
+use crate::pages::admin::AdminOutcome;
 
 // Helper functions list_select_next and list_select_previous remain the same
 fn list_select_next(list_state: &mut ListState, item_count: usize) {
@@ -31,6 +36,135 @@ fn list_select_previous(list_state: &mut ListState, item_count: usize) {
         None => if item_count > 0 { item_count - 1 } else { 0 },
     };
     list_state.select(Some(i));
+}
+
+/// Pure decision logic: reads state + input → returns intent.
+pub fn decide_admin_navigation_action(
+    key: KeyEvent,
+    config: &Config,
+    admin_state: &AdminState,
+) -> AdminOutcome {
+    let action = config.get_general_action(key.code, key.modifiers);
+    if action.is_none() {
+        return AdminOutcome::None;
+    }
+    let action = action.unwrap();
+
+    match admin_state.current_focus {
+        AdminFocus::ProfilesPane | AdminFocus::InsideProfilesList => match action.as_ref() {
+            "select" => {
+                if let Some(selected_idx) = admin_state.profile_list_state.selected() {
+                    AdminOutcome::ProfileSelected {
+                        profile_name: admin_state.profiles
+                            .get(selected_idx)
+                            .cloned()
+                            .unwrap_or_default(),
+                    }
+                } else {
+                    AdminOutcome::None
+                }
+            }
+            "next_option" | "move_down" => AdminOutcome::FocusChanged("Tables Pane".into()),
+            "previous_option" | "move_up" =>
+                AdminOutcome::FocusChanged("At first focusable pane.".into()),
+            _ => AdminOutcome::None,
+        },
+        AdminFocus::Tables | AdminFocus::InsideTablesList => match action.as_ref() {
+            "select" => {
+                if let (Some(pi), Some(ti)) =
+                    (admin_state.selected_profile_index,
+                     admin_state.selected_table_index)
+                {
+                    if let Some(profile_name) = admin_state.profiles.get(pi) {
+                        AdminOutcome::TableSelected {
+                            profile_name: profile_name.clone(),
+                            table_name: format!("Table-{}", ti), // placeholder: later data-driven
+                        }
+                    } else {
+                        AdminOutcome::None
+                    }
+                } else {
+                    AdminOutcome::None
+                }
+            }
+            "move_up" => AdminOutcome::FocusChanged("Profiles Pane".into()),
+            "move_down" => AdminOutcome::FocusChanged("Buttons".into()),
+            _ => AdminOutcome::None,
+        },
+        AdminFocus::Button1 => match action.as_ref() {
+            "select" => {
+                // Trigger a NavigateToAddLogic signal
+                if let (Some(pi), Some(ti)) =
+                    (admin_state.selected_profile_index,
+                     admin_state.selected_table_index)
+                {
+                    let pname = admin_state.profiles.get(pi)
+                        .cloned()
+                        .unwrap_or_default();
+                    let tname = format!("Table-{}", ti);
+                    AdminOutcome::NavigateToAddLogic {
+                        profile_name: pname,
+                        table_name: tname,
+                    }
+                } else {
+                    AdminOutcome::None
+                }
+            }
+            _ => AdminOutcome::None,
+        },
+        AdminFocus::Button2 => match action.as_ref() {
+            "select" => {
+                if let Some(pi) = admin_state.selected_profile_index {
+                    if let Some(pname) = admin_state.profiles.get(pi) {
+                        AdminOutcome::NavigateToAddTable { profile_name: pname.clone() }
+                    } else {
+                        AdminOutcome::None
+                    }
+                } else {
+                    AdminOutcome::None
+                }
+            }
+            _ => AdminOutcome::None,
+        },
+        _ => AdminOutcome::None,
+    }
+}
+
+// TODO Later, you can move this into dispatcher’s main event handling once you fully remove god mutations from logic.rs.
+pub fn execute_admin_navigation(
+    outcome: AdminOutcome,
+    app_state: &mut AppState,
+    buffer_state: &mut BufferState,
+    router: &mut Router,
+    command_message: &mut String,
+) {
+    match outcome {
+        AdminOutcome::FocusChanged(msg) => *command_message = msg,
+        AdminOutcome::ProfileSelected { profile_name } => {
+            app_state.selected_profile = Some(profile_name.clone());
+            *command_message = format!("Profile '{}' selected.", profile_name);
+        }
+        AdminOutcome::TableSelected { profile_name, table_name } => {
+            *command_message = format!("Table '{}' selected for profile '{}'", table_name, profile_name);
+        }
+        AdminOutcome::NavigateToAddTable { profile_name } => {
+            let add_table_state = add_table::state::AddTableFormState::new(profile_name.clone());
+            router.current = Page::AddTable(add_table_state);
+            buffer_state.update_history(AppView::AddTable);
+            *command_message = format!("Opening Add Table for '{}'", profile_name);
+        }
+        AdminOutcome::NavigateToAddLogic { profile_name, table_name } => {
+            let cfg = crate::config::binds::config::Config::load().unwrap();
+            let editor_conf = EditorConfig::default();
+            let add_logic_form = add_logic::state::AddLogicFormState::new_with_table(
+                &editor_conf, profile_name.clone(), None, table_name.clone(),
+            );
+            router.current = Page::AddLogic(add_logic_form);
+            buffer_state.update_history(AppView::AddLogic);
+            *command_message = format!("Add Logic for {}.{}", profile_name, table_name);
+        }
+        AdminOutcome::None => {}
+    }
 }
 
 pub fn handle_admin_navigation(
