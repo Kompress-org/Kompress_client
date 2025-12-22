@@ -141,10 +141,23 @@ pub fn execute_admin_navigation(
     match outcome {
         AdminOutcome::FocusChanged(msg) => *command_message = msg,
         AdminOutcome::ProfileSelected { profile_name } => {
+            // TODO this if needs decoupling
+            if let Page::Admin(admin_state) = &mut router.current {
+                // ensure persistent selection indexes reflect UI
+                admin_state.selected_profile_index =
+                    admin_state.profile_list_state.selected();
+                admin_state.current_focus = crate::pages::admin::AdminFocus::Tables;
+            }
             app_state.selected_profile = Some(profile_name.clone());
             *command_message = format!("Profile '{}' selected.", profile_name);
         }
         AdminOutcome::TableSelected { profile_name, table_name } => {
+            // TODO this if also needs decoupling later on
+            if let Page::Admin(admin_state) = &mut router.current {
+                admin_state.selected_table_index =
+                    admin_state.table_list_state.selected();
+                admin_state.current_focus = crate::pages::admin::AdminFocus::Button1;
+            }
             *command_message = format!("Table '{}' selected for profile '{}'", table_name, profile_name);
         }
         AdminOutcome::NavigateToAddTable { profile_name } => {
