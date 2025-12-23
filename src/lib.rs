@@ -17,6 +17,7 @@ pub mod movement;
 pub mod input;
 pub mod input_pipeline;
 pub mod action_decider;
+pub mod orchestrator;
 
 pub use ui::run_ui;
 

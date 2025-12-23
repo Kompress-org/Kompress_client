@@ -3,8 +3,6 @@ use crate::config::binds::config::Config;
 use crate::input::action::{AppAction, BufferAction, CoreAction};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
-use crate::action_decider::dispatcher::InputDispatcher;
-use crate::action_decider::handler::ActionContext;
 use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
 use crate::sidebar::toggle_sidebar;
 use crate::search::event::handle_search_palette_event;
@@ -811,4 +809,42 @@ impl EventHandler {
 
         EventOutcome::Ok("Table selection palette activated".to_string())
     }
+}
+
+// ------------------------------------------------------------
+// TEMPORARY STUBS FOR SYSTEM REBUILD
+// These definitions silence missing module errors for
+// InputDispatcher and ActionContext until the new
+// ActionDecider system is reconstructed.
+// REMOVE after the new Action Dispatcher layer is integrated.
+// ------------------------------------------------------------
+
+#[allow(dead_code)]
+pub struct InputDispatcher;
+
+#[allow(dead_code)]
+impl InputDispatcher {
+    pub fn new() -> Self {
+        Self
+    }
+
+    // dummy async response handler to silence compiler errors
+    pub async fn handle_response(
+        &mut self,
+        _response: crate::input_pipeline::response::PipelineResponse,
+        _ctx: &mut ActionContext<'_>,
+    ) -> anyhow::Result<Option<EventOutcome>> {
+        Ok(None)
+    }
+}
+
+#[allow(dead_code)]
+pub struct ActionContext<'a> {
+    pub app_state: &'a mut crate::state::app::state::AppState,
+    pub router: &'a mut crate::pages::Router,
+    pub buffer_state: &'a mut crate::buffer::BufferState,
+    pub auth_state: &'a mut crate::state::pages::auth::AuthState,
+    pub terminal: &'a mut crate::tui::terminal::core::TerminalCore,
+    pub grpc_client: &'a mut crate::services::grpc_client::GrpcClient,
+    pub auth_client: &'a mut crate::services::auth::AuthClient,
 }

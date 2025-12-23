@@ -1,39 +1,27 @@
-// src/input_pipeline/dispatcher.rs
-
-use crate::action_decider::handler::{BindHandler, ActionContext};
+// src/action_decider/dispatcher.rs
+use crate::action_decider::handler::{ActionDecider, ActionResolution, PageIdentifier};
 use crate::input_pipeline::response::PipelineResponse;
-use crate::modes::handlers::event::EventOutcome;
-use anyhow::Result;
 
-pub struct InputDispatcher;
+pub struct ActionDispatcher;
 
-impl InputDispatcher {
-    pub fn new() -> Self { Self }
+impl ActionDispatcher {
+    pub fn new() -> Self {
+        Self
+    }
 
-    pub async fn handle_response(
-        &mut self,
+    pub fn resolve_intent(
+        &self,
         response: PipelineResponse,
-        ctx: &mut ActionContext<'_>,
-    ) -> Result<Option<EventOutcome>> {
+        mode_stack: &[String],
+        current_focus: &PageIdentifier,
+    ) -> ActionResolution {
         match response {
-            PipelineResponse::Execute(action) => {
-                // Route the named action to the consolidated BindHandler
-                BindHandler::dispatch(&action, ctx).await
+            PipelineResponse::Execute(action_id) => {
+                ActionDecider::resolve(&action_id, mode_stack, current_focus)
             }
-            PipelineResponse::Type(_chord) => {
-                // Return None to signal that the main loop should process this as a literal key
-                Ok(None)
-            }
-            PipelineResponse::Wait(hints) => {
-                // Here we would update a UI component to show the hints
-                // For now, we return a special outcome to let the UI know hints are active
-                tracing::info!("Sequence pending: {} options available", hints.len());
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            PipelineResponse::Cancel => {
-                tracing::info!("Input sequence canceled or timed out.");
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
+            PipelineResponse::Type(chord) => ActionResolution::Type(chord),
+            PipelineResponse::Wait(hints) => ActionResolution::Wait(hints),
+            PipelineResponse::Cancel => ActionResolution::Unresolved,
         }
     }
 }
