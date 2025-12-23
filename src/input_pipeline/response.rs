@@ -11,12 +11,12 @@ pub struct InputHint {
 
 #[derive(Debug, Clone)]
 pub enum PipelineResponse {
-    /// A complete sequence matched an action in the catalog.
+    /// A complete sequence matched an action (e.g., 'space b r' -> "revert").
     Execute(String),
-    /// No sequence started, and this key isn't a shortcut. Type it.
+    /// No shortcut or sequence found. Treat as a literal character (e.g., 'a' in command mode).
     Type(KeyChord),
-    /// A sequence has started. Here are the possible next steps for the menu.
+    /// A sequence has started. Show these hints in the "Which-Key" menu.
     Wait(Vec<InputHint>),
-    /// The user pressed an invalid key or the sequence timed out.
+    /// The sequence was invalid or timed out. Reset the hint UI.
     Cancel,
 }
