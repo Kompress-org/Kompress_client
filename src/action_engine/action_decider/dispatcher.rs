@@ -1,5 +1,5 @@
 // src/action_decider/dispatcher.rs
-use crate::action_decider::handler::{ActionDecider, ActionResolution, PageIdentifier};
+use crate::action_engine::action_decider::handler::{ActionDecider, ActionResolution, PageIdentifier};
 use crate::input_pipeline::response::PipelineResponse;
 
 pub struct ActionDispatcher;

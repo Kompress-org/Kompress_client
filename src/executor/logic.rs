@@ -1,5 +1,5 @@
 // src/action_decider/executor.rs
-use crate::action_decider::handler::{ActionResolution, PageIdentifier};
+use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
 use crate::state::app::state::AppState;
 
 pub struct ActionExecutor;
