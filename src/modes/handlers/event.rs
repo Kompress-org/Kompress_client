@@ -57,6 +57,7 @@ use crate::input_pipeline::key_chord::KeyChord;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tracing::info;
+use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventOutcome {
@@ -82,7 +83,7 @@ pub struct EventHandler {
     pub command_input: String,
     pub command_message: String,
     pub pipeline: InputPipeline,
-    pub dispatcher: InputDispatcher,
+    pub dispatcher: ActionDispatcher,
     pub edit_mode_cooldown: bool,
     pub ideal_cursor_column: usize,
     pub auth_client: AuthClient,
@@ -126,7 +127,7 @@ impl EventHandler {
             search_result_sender: search_tx,
             search_result_receiver: search_rx,
             pipeline: InputPipeline::new(400),
-            dispatcher: InputDispatcher::new(),
+            dispatcher: ActionDispatcher::new(),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,
         })
@@ -320,11 +321,6 @@ impl EventHandler {
                     // Special handling for legacy command execution
                     if action == "command_execute" {
                         let outcome = self.execute_command(key_event, config, terminal, command_handler, app_state, router).await?;
-                        return Ok(outcome);
-                    }
-
-                    // Dispatch to Action Decider
-                    if let Some(outcome) = self.dispatcher.handle_response(PipelineResponse::Execute(action), &mut action_ctx).await? {
                         return Ok(outcome);
                     }
                 }

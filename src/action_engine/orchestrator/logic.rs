@@ -5,6 +5,7 @@ use crate::action_engine::orchestrator::context::CurrentContext;
 use crate::pages::{Page, Router};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
+use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
 
@@ -59,30 +60,24 @@ impl InputOrchestrator {
         stack
     }
 
-    pub fn dispatch(
+    pub fn determine_intent(
         event: KeyEvent,
-        state: &mut AppState,
+        state: &AppState,
         pipeline: &mut InputPipeline,
         dispatcher: &ActionDispatcher,
         router: &Router,
         config: &crate::config::binds::config::Config,
         command_mode_active: bool,
-    ) {
+    ) -> ActionResolution {
         // 1. Gather Context
         let context = Self::assemble(state, command_mode_active, router);
-
-        // 2. Process Input via Pipeline
-        let response =
-            pipeline.process(event, context.mode_stack.clone(), config);
+        let response = pipeline.process(event, context.mode_stack.clone(), config);
 
         // 3. Resolve Intent
-        let resolution = dispatcher.resolve_intent(
+        dispatcher.resolve_intent(
             response,
             &context.mode_stack,
             &context.focus,
-        );
-
-        // 4. Execute (Mutate State)
-        ActionExecutor::execute(resolution, state);
+        )
     }
 }

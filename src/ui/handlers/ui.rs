@@ -4,6 +4,10 @@ use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::action_engine::orchestrator::context::ActionContext;
+use crate::action_engine::action_decider::handler::ActionResolution;
+use crate::executor::logic::ActionExecutor;
 use crate::config::storage::storage::load_auth_data;
 use crate::modes::common::commands::CommandHandler;
 use crate::modes::handlers::event::{EventHandler, EventOutcome};
@@ -218,19 +222,59 @@ pub async fn run_ui() -> Result<()> {
         if app_state.ui.show_search_palette {
             needs_redraw = true;
         }
+
+
         if crossterm_event::poll(std::time::Duration::from_millis(1))? {
             let event = event_reader.read_event().context("Failed to read terminal event")?;
             event_processed = true;
 
-            // Decouple Command Line and palettes from canvas:
-            // Only forward keys to Form canvas when:
-            // - not in command mode
-            // - no search/palette active
-            // - focus is inside the canvas
+            // --- 1. MODERN EXECUTION PATH (The Gateway) ---
+            if let crossterm_event::Event::Key(key_event) = event {
+                let resolution = InputOrchestrator::determine_intent(
+                    key_event,
+                    &app_state,
+                    &mut event_handler.pipeline,
+                    &event_handler.dispatcher,
+                    &router,
+                    &config,
+                    event_handler.command_mode,
+                );
+
+                match resolution {
+                    // Logic mapped to a specific page or global command
+                    ActionResolution::PageLogic { .. } | ActionResolution::GlobalLogic(_) => {
+                        let mut action_ctx = ActionContext {
+                            state: &mut app_state,
+                            router: &mut router,
+                            buffer: &mut buffer_state,
+                            terminal: &mut terminal,
+                            grpc: &mut grpc_client,
+                        };
+                        ActionExecutor::execute(resolution, &mut action_ctx);
+                        
+                        // Sync state back to legacy handler for compatibility
+                        event_handler.command_mode = app_state.interaction.command_mode;
+                        event_handler.command_message = app_state.interaction.command_message.clone();
+                        
+                        needs_redraw = true;
+                        continue; // Successfully handled by new system
+                    }
+                    ActionResolution::Wait(hints) => {
+                        app_state.interaction.input_hints = hints;
+                        needs_redraw = true;
+                        continue; // Waiting for next key in sequence
+                    }
+                    // Type (literal characters) or Unresolved falls through to legacy below
+                    _ => {}
+                }
+            }
+
+            // --- 2. LEGACY COMPATIBILITY LAYER (Fallback) --- //TODO
             if let crossterm_event::Event::Key(key_event) = &event {
                 let overlay_active = event_handler.command_mode
                     || app_state.ui.show_search_palette
                     || event_handler.navigation_state.active;
+
                 if !overlay_active {
                     let inside_canvas = match &router.current {
                         Page::Form(_) => true,
@@ -242,8 +286,6 @@ pub async fn run_ui() -> Result<()> {
                     };
 
                     if inside_canvas {
-                        // Do NOT forward to canvas while a leader is active or about to start.
-                        // This prevents the canvas from stealing the second/third key (b/d/r).
                         let leader_in_progress = event_handler.pipeline.active();
                         let is_space = matches!(key_event.code, crossterm_event::KeyCode::Char(' '));
                         let can_start_leader = leader_has_any_start(&config);
@@ -258,11 +300,7 @@ pub async fn run_ui() -> Result<()> {
                         let defer_to_engine_for_leader = leader_in_progress
                             || (is_space && can_start_leader && !form_in_edit_mode);
 
-                        if defer_to_engine_for_leader {
-                            info!(
-                                "Skipping canvas pre-handle: leader sequence active or starting"
-                            );
-                        } else {
+                        if !defer_to_engine_for_leader {
                             if let Page::Form(path) = &router.current {
                                 if let Some(editor) = app_state.editor_for_path(path) {
                                     match editor.handle_key_event(*key_event) {
@@ -279,9 +317,7 @@ pub async fn run_ui() -> Result<()> {
                                             needs_redraw = true;
                                             continue;
                                         }
-                                        KeyEventOutcome::NotMatched => {
-                                            // fall through to client-level handling
-                                        }
+                                        KeyEventOutcome::NotMatched => {}
                                     }
                                 }
                             }
@@ -290,7 +326,6 @@ pub async fn run_ui() -> Result<()> {
                 }
             }
 
-            // Call handle_event directly
             let event_outcome_result = event_handler.handle_event(
                 event,
                 &config,
@@ -301,6 +336,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut app_state,
                 &mut router,
             ).await;
+
             let mut should_exit = false;
             match event_outcome_result {
                 Ok(outcome) => match outcome {
@@ -323,59 +359,15 @@ pub async fn run_ui() -> Result<()> {
                                     &mut app_state,
                                     &mut temp_form_state,
                                 ).await {
-                                    event_handler.command_message =
-                                        format!("Error handling save outcome: {}", e);
+                                    event_handler.command_message = format!("Error: {}", e);
                                 }
-                                // Update app_state with changes
                                 if let Some(form_state) = app_state.form_state_for_path(path) {
                                     *form_state = temp_form_state;
                                 }
                             }
                         }
                     }
-                    EventOutcome::ButtonSelected { .. } => {}
-                    EventOutcome::TableSelected { path } => {
-                        let parts: Vec<&str> = path.split('/').collect();
-                        if parts.len() == 2 {
-                            let profile_name = parts[0].to_string();
-                            let table_name = parts[1].to_string();
-
-                            let profile_name_clone = profile_name.clone();
-                            let table_name_clone = table_name.clone();
-
-                            app_state.set_current_view_table(profile_name, table_name);
-                            buffer_state.update_history(AppView::Form(path.clone()));
-                            event_handler.command_message = format!("Loading table: {}", path);
-
-                            use crate::pages::forms::loader::ensure_form_loaded_and_count;
-                            use crate::config::binds::Config;
-                            let config = Config::load().expect("Failed to load user config");
-
-                            if let Err(e) = ensure_form_loaded_and_count(
-                                &mut grpc_client,
-                                &mut app_state,
-                                &config,
-                                &profile_name_clone,
-                                &table_name_clone,
-                            )
-                                .await
-                            {
-                                tracing::error!(
-                                    "Failed to ensure form for {}.{}: {}",
-                                    profile_name_clone,
-                                    table_name_clone,
-                                    e
-                                );
-                                event_handler.command_message = format!(
-                                    "Error loading table {}.{}: {}",
-                                    profile_name_clone, table_name_clone, e
-                                );
-                            }
-                        } else {
-                            event_handler.command_message = format!("Invalid table path: {}", path);
-                        }
-                    }
-                    EventOutcome::CommandFindFilePalette => (),
+                    _ => {}
                 },
                 Err(e) => {
                     event_handler.command_message = format!("Error: {}", e);

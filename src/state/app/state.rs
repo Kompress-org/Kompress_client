@@ -14,6 +14,7 @@ use crate::pages::register::RegisterFormState;
 use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
+use crate::input_pipeline::response::InputHint;
 use canvas::FormEditor;
 use crate::dialog::DialogState;
 use std::collections::HashMap;
@@ -35,6 +36,24 @@ pub struct DebugState {
     pub displayed_message: String,
     pub is_error: bool,
     pub display_start_time: Instant,
+}
+
+pub struct InteractionState {
+    pub command_mode: bool,
+    pub command_input: String,
+    pub command_message: String,
+    pub input_hints: Vec<InputHint>,
+}
+
+impl Default for InteractionState {
+    fn default() -> Self {
+        Self {
+            command_mode: false,
+            command_input: String::new(),
+            command_message: String::new(),
+            input_hints: Vec::new(),
+        }
+    }
 }
 
 pub struct PageRegistry {
@@ -86,6 +105,7 @@ pub struct AppState {
 
     // UI preferences
     pub ui: UiState,
+    pub interaction: InteractionState,
 
     pub form_editor: HashMap<String, FormEditor<FormState>>, // key = "profile/table"
     #[cfg(feature = "ui-debug")]
@@ -107,6 +127,7 @@ impl AppState {
             pending_table_structure_fetch: None,
             search_state: None,
             ui: UiState::default(),
+            interaction: InteractionState::default(),
             form_editor: HashMap::new(),
 
             #[cfg(feature = "ui-debug")]

@@ -10,6 +10,8 @@ use common::proto::komp_ac::auth::LoginResponse;
 use crate::pages::login::outcome::LoginOutcome;
 use crate::pages::login::LoginFormState;
 use crate::state::pages::auth::UserRole;
+use crate::executor::handler::ActionHandler;
+use crate::action_engine::orchestrator::context::ActionContext;
 use canvas::DataProvider;
 use anyhow::{Context, Result, anyhow};
 use tokio::spawn;
@@ -259,6 +261,47 @@ pub async fn handle_action(action: &str) -> Result<String> {
     }
 }
 
+impl ActionHandler for LoginFormState {
+    fn handle_action(
+        &mut self,
+        action: &str,
+        ctx: &mut ActionContext,
+    ) -> Result<String> {
+        match action {
+            "save" => {
+                self.sync_from_editor();
+                let username = self.username().to_string();
+                let password = self.password().to_string();
+
+                match decide_login_action(&username, &password) {
+                    LoginOutcome::ShowDialog {
+                        title,
+                        message,
+                        buttons,
+                        purpose,
+                    } => {
+                        ctx.state.ui.dialog.show(
+                            &title, &message, buttons, purpose,
+                        );
+                        Ok(message)
+                    }
+                    LoginOutcome::ShowLoading { title, message } => {
+                        ctx.state.ui.dialog.show_loading(&title, &message);
+                        // Start background task using ctx.grpc here
+                        Ok(message)
+                    }
+                    _ => Ok(String::new()),
+                }
+            }
+            "revert" => {
+                self.clear();
+                ctx.state.ui.dialog.hide();
+                Ok("Login form cleared".to_string())
+            }
+            _ => Ok(format!("Login does not support '{}'", action)),
+        }
+    }
+}
 
 // TODO TEMP BRIDGE FOR THE NEW ORCHESTRATOR
 pub fn handle_action2(state: &mut AppState, mode: &str, action: &str) {
