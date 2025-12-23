@@ -258,3 +258,30 @@ pub async fn handle_action(action: &str) -> Result<String> {
         _ => Err(anyhow!("Unknown login action: {}", action)),
     }
 }
+
+
+// TODO TEMP BRIDGE FOR THE NEW ORCHESTRATOR
+pub fn handle_action2(state: &mut AppState, mode: &str, action: &str) {
+    match (mode, action) {
+        ("common", "save") => {
+            let username = state.registry.login.username().to_string();
+            let password = state.registry.login.password().to_string();
+
+            match decide_login_action(&username, &password) {
+                LoginOutcome::ShowDialog { title, message, buttons, purpose } => {
+                    state.ui.dialog.show(&title, &message, buttons, purpose);
+                }
+                LoginOutcome::ShowLoading { title, message } => {
+                    state.ui.dialog.show_loading(&title, &message);
+                    // Tu sa v budúcnosti vyvolá side-efekt gRPC
+                }
+                _ => {}
+            }
+        }
+        ("common", "revert") => {
+            state.registry.login.clear();
+            state.ui.dialog.hide();
+        }
+        _ => tracing::debug!("Login logic: Action {}/{} not handled", mode, action),
+    }
+}

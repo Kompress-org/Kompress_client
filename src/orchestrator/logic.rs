@@ -1,10 +1,12 @@
 // src/orchestrator/logic.rs
 use crate::action_decider::handler::PageIdentifier;
+use crate::action_decider::executor::ActionExecutor;
 use crate::orchestrator::context::CurrentContext;
 use crate::pages::{Page, Router};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::action_decider::dispatcher::ActionDispatcher;
 use crate::state::app::state::AppState;
+use crossterm::event::KeyEvent;
 
 pub struct InputOrchestrator;
 
@@ -63,6 +65,7 @@ impl InputOrchestrator {
         pipeline: &mut InputPipeline,
         dispatcher: &ActionDispatcher,
         router: &Router,
+        config: &crate::config::binds::config::Config,
         command_mode_active: bool,
     ) {
         // 1. Gather Context
@@ -70,7 +73,7 @@ impl InputOrchestrator {
 
         // 2. Process Input via Pipeline
         let response =
-            pipeline.process(event, context.mode_stack.clone(), &state.config);
+            pipeline.process(event, context.mode_stack.clone(), config);
 
         // 3. Resolve Intent
         let resolution = dispatcher.resolve_intent(
