@@ -1,5 +1,5 @@
-// src/input_dsl/sequence.rs
-use crate::input_dsl::key_chord::KeyChord;
+// src/input_pipeline/sequence.rs
+use crate::input_pipeline::key_chord::KeyChord;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]

@@ -1,4 +1,4 @@
-// src/input_dsl/key_chord.rs
+// src/input_pipeline/key_chord.rs
 use crossterm::event::{KeyCode, KeyModifiers};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

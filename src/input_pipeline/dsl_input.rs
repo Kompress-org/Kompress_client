@@ -1,7 +1,7 @@
-// src/input_dsl/dsl_input.rs
-use crate::input_dsl::key_chord::KeyChord;
-use crate::input_dsl::registry::InputRegistry;
-use crate::input_dsl::sequence::ChordSequenceTracker;
+// src/input_pipeline/dsl_input.rs
+use crate::input_pipeline::key_chord::KeyChord;
+use crate::input_pipeline::registry::InputRegistry;
+use crate::input_pipeline::sequence::ChordSequenceTracker;
 use crate::modes::handlers::mode_manager::AppMode;
 use crossterm::event::KeyEvent;
 use tracing::info;

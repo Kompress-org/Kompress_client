@@ -1,8 +1,8 @@
-// src/input_dsl/dispatcher.rs
+// src/input_pipeline/dispatcher.rs
 
-use crate::input_dsl::key_chord::KeyChord;
-use crate::input_dsl::registry::InputRegistry;
-use crate::input_dsl::handler::BindHandler;
+use crate::input_pipeline::key_chord::KeyChord;
+use crate::input_pipeline::registry::InputRegistry;
+use crate::input_pipeline::handler::BindHandler;
 use crate::state::app::state::AppState;
 use crate::pages::Router;
 

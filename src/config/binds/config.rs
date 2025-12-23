@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use anyhow::{Context, Result};
 use crossterm::event::{KeyCode, KeyModifiers};
+use crate::input_pipeline::registry::InputRegistry;
 use canvas::CanvasKeyMap;
 
 // NEW: Editor Keybinding Mode Enum
@@ -866,8 +867,8 @@ impl Config {
 
     /// Builds a runtime InputRegistry from this Config.
     // input dsl
-    pub fn build_input_registry(&self) -> crate::input_dsl::registry::InputRegistry {
-        crate::input_dsl::registry::InputRegistry::load_from_config(self)
+    pub fn build_input_registry(&self) -> InputRegistry {
+        InputRegistry::load_from_config(self)
     }
 }
 

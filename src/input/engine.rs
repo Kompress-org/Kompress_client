@@ -6,7 +6,7 @@ use crate::movement::MovementAction;
 use crate::modes::handlers::mode_manager::AppMode;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::input::leader::{leader_has_any_start, leader_is_prefix, leader_match_action};
-use crate::input_dsl::registry::InputRegistry;
+use crate::input_pipeline::registry::InputRegistry;
 use tracing::info;
 
 #[derive(Debug, Clone, Copy)]
@@ -34,7 +34,7 @@ impl InputEngine {
     pub fn with_registry(
         normal_timeout_ms: u64,
         leader_timeout_ms: u64,
-        registry: crate::input_dsl::registry::InputRegistry,
+        registry: crate::input_pipeline::registry::InputRegistry,
     ) -> Self {
         Self {
             seq: KeySequenceTracker::new(normal_timeout_ms),
@@ -72,7 +72,7 @@ impl InputEngine {
         // DSL input registry (non-intrusive test)
         // ======================================
         if let Some(registry) = &self.registry {
-            use crate::input_dsl::key_chord::KeyChord;
+            use crate::input_pipeline::key_chord::KeyChord;
 
             // Build one-key chord for now (later we collect sequences)
             let chord = KeyChord::from_event(&key_event);

@@ -1,7 +1,7 @@
 // src/modes/handlers/event.rs
 use crate::config::binds::config::Config;
 use crate::input::action::{AppAction, BufferAction, CoreAction};
-use crate::input_dsl::dispatcher::InputDispatcher;
+use crate::input_pipeline::dispatcher::InputDispatcher;
 use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
 use crate::sidebar::toggle_sidebar;
 use crate::search::event::handle_search_palette_event;
@@ -52,8 +52,8 @@ use canvas::SuggestionsProvider;
 use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-use crate::input_dsl::key_chord::KeyChord;
-use crate::input_dsl::dsl_input::{DslInput, DslResolution};
+use crate::input_pipeline::key_chord::KeyChord;
+use crate::input_pipeline::dsl_input::{DslInput, DslResolution};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tracing::info;
@@ -411,7 +411,6 @@ impl EventHandler {
             let mut movement_from_dsl: Option<MovementAction> = None;
             match self.dsl_input.resolve(key_event, current_mode, config) {
                 DslResolution::Matched(action_name) => {
-                    use crate::input_dsl::key_chord::KeyChord;
                     let chord = KeyChord::from_event(&key_event);
                     let seq = vec![chord];
 
