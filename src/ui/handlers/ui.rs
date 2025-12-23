@@ -244,7 +244,7 @@ pub async fn run_ui() -> Result<()> {
                     if inside_canvas {
                         // Do NOT forward to canvas while a leader is active or about to start.
                         // This prevents the canvas from stealing the second/third key (b/d/r).
-                        let leader_in_progress = event_handler.dsl_input.active();
+                        let leader_in_progress = event_handler.pipeline.active();
                         let is_space = matches!(key_event.code, crossterm_event::KeyCode::Char(' '));
                         let can_start_leader = leader_has_any_start(&config);
                         let form_in_edit_mode = match &router.current {

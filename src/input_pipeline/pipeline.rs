@@ -78,4 +78,8 @@ impl InputPipeline {
         // 3. Not a shortcut, not a prefix -> Universal Transport (Type)
         PipelineResponse::Type(chord)
     }
+
+    pub fn active(&self) -> bool {
+        !self.tracker.is_empty()
+    }
 }

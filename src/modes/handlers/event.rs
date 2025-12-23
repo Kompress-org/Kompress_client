@@ -1,7 +1,10 @@
 // src/modes/handlers/event.rs
 use crate::config::binds::config::Config;
 use crate::input::action::{AppAction, BufferAction, CoreAction};
-use crate::input_pipeline::dispatcher::InputDispatcher;
+use crate::input_pipeline::pipeline::InputPipeline;
+use crate::input_pipeline::response::PipelineResponse;
+use crate::action_decider::dispatcher::InputDispatcher;
+use crate::action_decider::handler::ActionContext;
 use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
 use crate::sidebar::toggle_sidebar;
 use crate::search::event::handle_search_palette_event;
@@ -53,7 +56,6 @@ use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use crate::input_pipeline::key_chord::KeyChord;
-use crate::input_pipeline::dsl_input::{DslInput, DslResolution};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tracing::info;
@@ -81,7 +83,8 @@ pub struct EventHandler {
     pub command_mode: bool,
     pub command_input: String,
     pub command_message: String,
-    pub dsl_input: DslInput,
+    pub pipeline: InputPipeline,
+    pub dispatcher: InputDispatcher,
     pub edit_mode_cooldown: bool,
     pub ideal_cursor_column: usize,
     pub auth_client: AuthClient,
@@ -124,7 +127,8 @@ impl EventHandler {
             navigation_state: NavigationState::new(),
             search_result_sender: search_tx,
             search_result_receiver: search_rx,
-            dsl_input: DslInput::new(400),
+            pipeline: InputPipeline::new(400),
+            dispatcher: InputDispatcher::new(),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,
         })
@@ -221,7 +225,6 @@ impl EventHandler {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub async fn handle_event(
         &mut self,
         event: Event,
@@ -248,66 +251,28 @@ impl EventHandler {
             }
         }
 
-        let mut current_mode = ModeManager::derive_mode(app_state, self, router);
+        let current_mode = ModeManager::derive_mode(app_state, self, router);
 
+        // Navigation state override (Palette navigation)
         if current_mode == AppMode::General && self.navigation_state.active {
             if let Event::Key(key_event) = event {
-                // DSL-first for navigation palette controls (up/down/select/esc/next/previous)
-                match self.dsl_input.resolve(key_event, current_mode, config) {
-                    DslResolution::Matched(action) => {
-                        // Map movement-like actions to a synthetic KeyEvent for existing handler
-                        let synth = match action.as_str() {
-                            "up" => Some(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)),
-                            "down" => Some(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
-                            "left" => Some(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)),
-                            "right" => Some(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
-                            "next" => Some(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
-                            "previous" => Some(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT)),
-                            "select" => Some(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
-                            "esc" => Some(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
-                            _ => None,
-                        };
-                        if let Some(ke) = synth {
-                            let outcome = handle_command_navigation_event(
-                                &mut self.navigation_state,
-                                ke,
-                                config,
-                            )
-                            .await?;
-                            if !self.navigation_state.active {
-                                self.command_message = outcome.get_message_if_ok();
-                                current_mode = ModeManager::derive_mode(app_state, self, router);
-                            }
-                            app_state.update_mode(current_mode);
-                            return Ok(outcome);
-                        }
-                        // Non-movement action while palette is active: ignore
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    DslResolution::Pending => return Ok(EventOutcome::Ok(String::new())),
-                    DslResolution::None => {
-                        // Fallback to existing handler with raw key_event
-                        let outcome = handle_command_navigation_event(
-                            &mut self.navigation_state,
-                            key_event,
-                            config,
-                        ).await?;
+                let outcome = handle_command_navigation_event(
+                    &mut self.navigation_state,
+                    key_event,
+                    config,
+                ).await?;
 
-                        if !self.navigation_state.active {
-                            self.command_message = outcome.get_message_if_ok();
-                            current_mode = ModeManager::derive_mode(app_state, self, router);
-                        }
-                        app_state.update_mode(current_mode);
-                        return Ok(outcome);
-                    }
+                if !self.navigation_state.active {
+                    self.command_message = outcome.get_message_if_ok();
                 }
+                app_state.update_mode(ModeManager::derive_mode(app_state, self, router));
+                return Ok(outcome);
             }
-            app_state.update_mode(current_mode);
-            return Ok(EventOutcome::Ok(String::new()));
         }
 
         app_state.update_mode(current_mode);
 
+        // Update buffer history
         let current_view = match &router.current {
             Page::Intro(_) => AppView::Intro,
             Page::Login(_) => AppView::Login,
@@ -319,341 +284,105 @@ impl EventHandler {
         };
         buffer_state.update_history(current_view);
 
-        // This can go to individual pages when decimating code length of this file
         if app_state.ui.dialog.dialog_show {
             return dialog_event::handle_dialog_result(&event, config, app_state, buffer_state, router).await;
         }
 
         if let Event::Key(key_event) = event {
-            let key_code = key_event.code;
-            let modifiers = key_event.modifiers;
-            info!(
-                "RAW KEY: code={:?} mods={:?}",
-                key_code, modifiers
-            );
+            info!("RAW KEY: code={:?} mods={:?}", key_event.code, key_event.modifiers);
 
-            let overlay_active = self.command_mode
-                || app_state.ui.show_search_palette
-                || self.navigation_state.active;
+            // 1. Determine Mode Stack for Pipeline
+            let mode_stack = if self.command_mode {
+                vec!["command".to_string(), "common".to_string()]
+            } else if app_state.is_canvas_edit_mode() {
+                vec!["edit".to_string(), "common".to_string()]
+            } else {
+                vec!["read_only".to_string(), "common".to_string(), "global".to_string()]
+            };
 
-            // Determine if canvas is in edit mode (we avoid capturing navigation then)
-            let in_form_edit_mode = matches!(
-                &router.current,
-                Page::Form(path) if {
-                    if let Some(editor) = app_state.editor_for_path_ref(path) {
-                        editor.mode() == CanvasMode::Edit
-                    } else { false }
-                }
-            );
+            // 2. Process through Universal Input Pipeline
+            let response = self.pipeline.process(key_event, mode_stack, config);
 
-            // Same navigation capture rules as before
-            let allow_nav = self.dsl_input.active()
-                || (!in_form_edit_mode && !overlay_active);
+            // 3. Prepare Context for Action Decider
+            let mut action_ctx = ActionContext {
+                app_state,
+                router,
+                buffer_state,
+                auth_state,
+                terminal,
+                grpc_client: &mut self.grpc_client,
+                auth_client: &mut self.auth_client,
+            };
 
-            // COMMAND MODE: DSL for exit/execute/backspace, else collect chars
-            if self.command_mode {
-                match self.dsl_input.resolve(key_event, AppMode::Command, config) {
-                    DslResolution::Matched(action) => {
-                        match action.as_str() {
-                            "exit_command_mode" => {
-                                self.command_input.clear();
-                                self.command_message.clear();
-                                self.command_mode = false;
-                                if let Page::Form(path) = &router.current {
-                                    if let Some(editor) = app_state.editor_for_path(path) {
-                                        editor.set_mode(CanvasMode::ReadOnly);
-                                    }
-                                }
-                                return Ok(EventOutcome::Ok("Exited command mode".to_string()));
-                            }
-                            "command_execute" => {
-                                let out = self.execute_command(
-                                    key_event, config, terminal, command_handler,
-                                    app_state, router,
-                                ).await?;
-                                if let EventOutcome::CommandFindFilePalette = out {
-                                    return Ok(self.activate_palette(app_state, router));
-                                }
-                                return Ok(out);
-                            }
-                            "command_backspace" => {
-                                self.command_input.pop();
-                                return Ok(EventOutcome::Ok(String::new()));
-                            }
-                            _ => {
-                                // Non-command action during command mode: ignore
-                                return Ok(EventOutcome::Ok(String::new()));
-                            }
-                        }
-                    }
-                    DslResolution::Pending => return Ok(EventOutcome::Ok(String::new())),
-                    DslResolution::None => {
-                        // Collect characters for the command input
-                        match key_code {
-                            KeyCode::Char(c) => {
-                                self.command_input.push(c);
-                                return Ok(EventOutcome::Ok(String::new()));
-                            }
-                            _ => return Ok(EventOutcome::Ok(String::new())),
-                        }
-                    }
-                }
-            }
+            // 4. Resolve Pipeline Response
+            match response {
+                PipelineResponse::Execute(action) => {
+                    info!("Pipeline Matched: {}", action);
 
-            // OVERLAYS: If active, don't intercept, reset sequence to avoid stale prefixes
-            if overlay_active {
-                // fall through for per-page/canvas handling below if any
-            }
-
-            // =======================================
-            // DSL-first for all app-level key actions
-            // =======================================
-            let mut movement_from_dsl: Option<MovementAction> = None;
-            match self.dsl_input.resolve(key_event, current_mode, config) {
-                DslResolution::Matched(action_name) => {
-                    let chord = KeyChord::from_event(&key_event);
-                    let seq = vec![chord];
-
-                    let modes: Vec<&str> = match current_mode {
-                        AppMode::Command => vec!["command", "common", "global"],
-                        AppMode::General => vec!["general", "common", "global"],
-                    };
-
-                    if let Some(registry) = &self.dsl_input.registry {
-                        let mut dispatcher = InputDispatcher::new();
-                        let dispatched = dispatcher.dispatch(&seq, registry, &modes, app_state, router);
-                        if dispatched {
-                            return Ok(EventOutcome::Ok(String::new()));
-                        }
+                    // Special handling for legacy command execution
+                    if action == "command_execute" {
+                        let outcome = self.execute_command(key_event, config, terminal, command_handler, app_state, router).await?;
+                        return Ok(outcome);
                     }
 
-                    // Dispatcher did not consume it; continue to page/canvas logic
+                    // Dispatch to Action Decider
+                    if let Some(outcome) = self.dispatcher.handle_response(PipelineResponse::Execute(action), &mut action_ctx).await? {
+                        return Ok(outcome);
+                    }
                 }
-
-                DslResolution::Pending => {
+                PipelineResponse::Wait(hints) => {
+                    info!("Sequence Pending. Hints: {:?}", hints);
+                    // Placeholder for Discovery Menu (Which-Key)
                     return Ok(EventOutcome::Ok(String::new()));
                 }
-
-                DslResolution::None => {
-                    // DSL has no match; let page handlers process key_event
+                PipelineResponse::Cancel => {
+                    info!("Sequence Canceled");
+                    return Ok(EventOutcome::Ok(String::new()));
                 }
-            }
-
-            // LOGIN: canvas <-> buttons focus handoff
-            // Do not let Login canvas receive keys when overlays/palettes are active
-
-            if !overlay_active {
-                if let Page::Login(login_page) = &mut router.current {
-                    let outcome =
-                        login::event::handle_login_event(event.clone(), app_state, login_page)?;
-                    // Only return if the login page actually consumed the key
-                    if !outcome.get_message_if_ok().is_empty() {
-                        return Ok(outcome);
-                    }
-                } else if let Page::Register(register_page) = &mut router.current {
-                    let outcome = crate::pages::register::event::handle_register_event(
-                        event,
-                        app_state,
-                        register_page,
-                    )?;
-                    // Only stop if page actually consumed the key; else fall through to global handling
-                    if !outcome.get_message_if_ok().is_empty() {
-                        return Ok(outcome);
-                    }
-                } else if let Page::Form(path_str) = &router.current {
-                    let path = path_str.clone();
-
-                    if let Event::Key(_key_event) = event {
-                        // Otherwise, forward to the form editor/canvas.
-                        let outcome = forms::event::handle_form_event(
-                            event,
-                            app_state,
-                            &path,
-                            &mut self.ideal_cursor_column,
-                        )?;
-                        if !outcome.get_message_if_ok().is_empty() {
-                            return Ok(outcome);
-                        }
-                    }
-                } else if let Page::AddLogic(add_logic_page) = &mut router.current {
-                    // Early movement from DSL (if any)
-                    let movement_action_early = movement_from_dsl;
-
-                    let outcome = add_logic::event::handle_add_logic_event(
-                        key_event,
-                        movement_action_early,
-                        config,
-                        app_state,
-                        add_logic_page,
-                        self.grpc_client.clone(),
-                        self.save_logic_result_sender.clone(),
-                    )?;
-                    if !outcome.get_message_if_ok().is_empty() {
-                        return Ok(outcome);
-                    }
-                } else if let Page::AddTable(add_table_page) = &mut router.current {
-                    // Early movement from DSL (if any)
-                    let movement_action_early = movement_from_dsl;
-
-                    let outcome = add_table::event::handle_add_table_event(
-                        key_event,
-                        movement_action_early,
-                        config,
-                        app_state,
-                        add_table_page,
-                        self.grpc_client.clone(),
-                        self.save_table_result_sender.clone(),
-                    )?;
-                    // Only stop if the page consumed the key; else let global handling proceed.
-                    if !outcome.get_message_if_ok().is_empty() {
-                        return Ok(outcome);
-                    }
-                } else if let Page::Admin(admin_state) = &mut router.current {
-                    if matches!(auth_state.role, Some(UserRole::Admin)) {
-                        if let Event::Key(key_event) = event {
-                            if admin::event::handle_admin_event(
-                                key_event,
-                                config,
-                                app_state,
-                                buffer_state,
-                                router,
-                                &mut self.command_message,
-                            )? {
-                                return Ok(EventOutcome::Ok(self.command_message.clone()));
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Sidebar/buffer/search/command/core actions are handled above via DSL
-
-            if current_mode == AppMode::General {
-                // Additional general-mode movement handling via DSL happens below
-            }
-
-            match current_mode {
-                AppMode::General => {
-                    // Movement derived via DSL above, if any
-                    let movement_action = movement_from_dsl;
-
-                    // Let the current page handle decoupled movement first
-                    if let Some(ma) = movement_action {
-                        match &mut router.current {
-                            Page::Intro(state) => {
-                                if state.handle_movement(ma) {
-                                    return Ok(EventOutcome::Ok(String::new()));
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    // Generic navigation for the rest (Intro/Login/Register/Form)
-                    let nav_outcome = if matches!(&router.current, Page::AddTable(_) | Page::AddLogic(_)) {
-                        // Skip generic navigation for AddTable/AddLogic (they have their own handlers)
-                        Ok(EventOutcome::Ok(String::new()))
-                    } else {
-                        navigation::handle_navigation_event(
-                            key_event,
-                            config,
-                            app_state,
-                            router,
-                            &mut self.command_mode,
-                            &mut self.command_input,
-                            &mut self.command_message,
-                            &mut self.navigation_state,
-                        ).await
-                    };
-
-                    match nav_outcome {
-                        Ok(EventOutcome::ButtonSelected { context, index }) => {
-                            let message = match context {
-                                UiContext::Intro => {
-                                    let outcome = intro::nav::resolve_intro_action(index, app_state, buffer_state);
-
-                                    match outcome {
-                                        IntroOutcome::NavigateTo(view) => {
-                                            buffer_state.update_history(view);
-                                        }
-                                        IntroOutcome::None => {}
-                                    };
-
-                                    format!("Intro Option {} selected", index)
-                                }
-                                UiContext::Login => {
-                                    if let Page::Login(login_state) = &mut router.current {
-                                        match index {
-                                            0 => login::initiate_login(
-                                                login_state,
-                                                app_state,
-                                                self.auth_client.clone(),
-                                                self.login_result_sender.clone(),
-                                            ),
-                                            1 => login::back_to_main(
-                                                login_state,
-                                                app_state,
-                                                buffer_state,
-                                            )
-                                            .await,
-                                            _ => "Invalid Login Option".to_string(),
-                                        }
-                                    } else {
-                                        "Invalid state".to_string()
-                                    }
-                                }
-                                UiContext::Register => {
-                                    if let Page::Register(register_state) = &mut router.current {
-                                        match index {
-                                            0 => register::initiate_registration(
-                                                register_state,
-                                                app_state,
-                                                self.auth_client.clone(),
-                                                self.register_result_sender.clone(),
-                                            ),
-                                            1 => register::back_to_login(
-                                                register_state,
-                                                app_state,
-                                                buffer_state,
-                                            )
-                                            .await,
-                                            _ => "Invalid Login Option".to_string(),
-                                        }
-                                    } else {
-                                        "Invalid state".to_string()
-                                    }
-                                }
-                                UiContext::Admin => {
-                                    if let Page::Admin(admin_state) = &router.current {
-                                        admin::tui::handle_admin_selection(
-                                            app_state,
-                                            admin_state,
-                                        );
-                                    }
-                                    format!("Admin Option {} selected", index)
-                                }
-                                UiContext::Dialog => {
-                                    "Internal error: Unexpected dialog state".to_string()
-                                }
-                            };
-                            return Ok(EventOutcome::Ok(message));
-                        }
-                        other => return other,
-                    }
-                }
-
-                AppMode::Command => {
-                    // Command-mode keys already handled by the engine.
-                    // Collect characters not handled (typed command input).
-                    match key_code {
-                        KeyCode::Char(c) => {
+                PipelineResponse::Type(chord) => {
+                    // Handle character insertion for command mode
+                    if self.command_mode {
+                        if let KeyCode::Char(c) = chord.code {
                             self.command_input.push(c);
                             return Ok(EventOutcome::Ok(String::new()));
                         }
-                        _ => {
-                            return Ok(EventOutcome::Ok(String::new()));
+                        return Ok(EventOutcome::Ok(String::new()));
+                    }
+
+                    // For General mode, fall through to raw page-specific handlers below
+                }
+            }
+
+            // 5. Fallback: Page-specific Raw Key Handling (Focus-based)
+            // This handles text input into form fields or canvas editing
+            if !self.command_mode && !self.navigation_state.active {
+                match &mut router.current {
+                    Page::Login(login_page) => {
+                        let outcome = login::event::handle_login_event(event.clone(), app_state, login_page)?;
+                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
+                    }
+                    Page::Register(register_page) => {
+                        let outcome = crate::pages::register::event::handle_register_event(event.clone(), app_state, register_page)?;
+                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
+                    }
+                    Page::Form(path) => {
+                        let outcome = forms::event::handle_form_event(event.clone(), app_state, path, &mut self.ideal_cursor_column)?;
+                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
+                    }
+                    Page::AddLogic(page) => {
+                        let outcome = add_logic::event::handle_add_logic_event(key_event, None, config, app_state, page, self.grpc_client.clone(), self.save_logic_result_sender.clone())?;
+                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
+                    }
+                    Page::AddTable(page) => {
+                        let outcome = add_table::event::handle_add_table_event(key_event, None, config, app_state, page, self.grpc_client.clone(), self.save_table_result_sender.clone())?;
+                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
+                    }
+                    Page::Admin(_) => {
+                        if admin::event::handle_admin_event(key_event, config, app_state, buffer_state, router, &mut self.command_message)? {
+                            return Ok(EventOutcome::Ok(self.command_message.clone()));
                         }
                     }
+                    _ => {}
                 }
             }
         } else if let Event::Resize(_, _) = event {

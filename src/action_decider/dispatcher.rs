@@ -1,6 +1,6 @@
 // src/input_pipeline/dispatcher.rs
 
-use crate::input_pipeline::handler::{BindHandler, ActionContext};
+use crate::action_decider::handler::{BindHandler, ActionContext};
 use crate::input_pipeline::response::PipelineResponse;
 use crate::modes::handlers::event::EventOutcome;
 use anyhow::Result;

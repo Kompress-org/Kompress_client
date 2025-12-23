@@ -16,6 +16,7 @@ pub mod pages;
 pub mod movement;
 pub mod input;
 pub mod input_pipeline;
+pub mod action_decider;
 
 pub use ui::run_ui;
 
