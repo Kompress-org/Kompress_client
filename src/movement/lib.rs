@@ -2,6 +2,7 @@
 
 use crate::movement::MovementAction;
 
+// TODO THIS WAS MOVED TO UTILS NEEDS TO BE REMOVED
 #[inline]
 pub fn move_focus<T: Copy + Eq>(
     order: &[T],
