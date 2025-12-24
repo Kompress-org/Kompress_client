@@ -1,91 +1,83 @@
 // src/executor/logic.rs
-use crate::action_engine::action_decider::handler::{
-    ActionResolution, PageIdentifier,
-};
-use crate::action_engine::orchestrator::context::ActionContext;
+use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
+use crate::state::app::state::AppState;
+use crate::services::grpc_client::GrpcClient;
+use crate::services::auth::AuthClient; // We need this for the actual call
+use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
-use tracing::warn;
+use crate::pages::Router;
+use crate::buffer::BufferState;
+use crate::tui::terminal::core::TerminalCore;
 
 pub struct ActionExecutor;
 
 impl ActionExecutor {
-    pub fn execute(resolution: ActionResolution, ctx: &mut ActionContext) {
-        match resolution {
-            ActionResolution::PageLogic {
-                page_id, action, ..
-            } => {
-                let result = match page_id {
-                    PageIdentifier::Login => {
-                        ctx.state.registry.login.handle_action(&action, ctx)
-                    }
-                    // PageIdentifier::Register => {
-                    //     ctx.state.registry.register.handle_action(&action, ctx)
-                    // }
-                    // PageIdentifier::Admin => {
-                    //     ctx.state.registry.admin.handle_action(&action, ctx)
-                    // }
-                    // PageIdentifier::AddLogic => {
-                    //     ctx.state.registry.add_logic.handle_action(&action, ctx)
-                    // }
-                    // PageIdentifier::AddTable => {
-                    //     ctx.state.registry.add_table.handle_action(&action, ctx)
-                    // }
-                    // PageIdentifier::Form(path) => {
-                    //     if let Some(editor) = ctx.state.form_editor.get_mut(&path)
-                    //     {
-                    //         editor.data_provider_mut().handle_action(&action, ctx)
-                    //     } else {
-                    //         Ok(format!("Form not found: {}", path))
-                    //     }
-                    // }
-                    // PageIdentifier::Intro => {
-                    //     ctx.state.registry.intro.handle_action(&action, ctx)
-                    // }
-                    _ => Ok(format!("Logic for {:?} not implemented in new system", page_id)),
-                };
+    pub fn execute(
+        resolution: ActionResolution,
+        state: &mut AppState,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        buffer: &mut BufferState,
+        terminal: &mut TerminalCore,
+    ) {
+        let mut intents = Vec::new();
 
-                match result {
-                    Ok(msg) => {
-                        if !msg.is_empty() {
-                            ctx.state.interaction.command_message = msg;
-                        }
-                    }
-                    Err(e) => {
-                        ctx.state.interaction.command_message =
-                            format!("Action Error: {}", e);
-                    }
+        // 1. Get the "Screams" from the page (Registry borrow starts and ends here)
+        if let ActionResolution::PageLogic { page_id, action, .. } = &resolution {
+            let result = match page_id {
+                PageIdentifier::Login => state.registry.login.handle_action(action),
+                _ => Ok(vec![]),
+            };
+            if let Ok(actions) = result { intents = actions; }
+        }
+
+        // 2. Perform the Side-Effects
+        for intent in intents {
+            match intent {
+                AppAction::ShowDialog { title, message, buttons, purpose } => {
+                    state.ui.dialog.show(&title, &message, buttons, purpose);
                 }
-            }
-            ActionResolution::GlobalLogic(action) => {
-                Self::execute_global(ctx, &action);
-            }
-            ActionResolution::Type(chord) => {
-                // If focus is a page with an editor, the decider would
-                // likely have resolved this to PageLogic("input") or similar.
-                // Otherwise, handle raw typing here if necessary.
-            }
-            ActionResolution::Wait(hints) => {
-                ctx.state.interaction.input_hints = hints;
-            }
-            ActionResolution::Unresolved => {
-                ctx.state.interaction.input_hints.clear();
+                AppAction::ShowLoading { title, message } => {
+                    state.ui.dialog.show_loading(&title, &message);
+                }
+                AppAction::TriggerLogin { username, password } => {
+                    state.ui.dialog.show_loading("Logging in", "Please wait...");
+
+                    let channel = grpc.channel();
+                    let sender = state.interaction.login_result_sender.clone();
+                    
+                    tokio::spawn(async move {
+                        // Correctly await the async construction of the client
+                        if let Ok(mut auth_client) = AuthClient::with_channel(channel).await {
+                            let res = auth_client.login(username, password).await;
+                            
+                            // Map gRPC Result to Application LoginResult
+                            let outcome = match res {
+                                Ok(resp) => crate::pages::login::logic::LoginResult::Success(resp),
+                                Err(e) => crate::pages::login::logic::LoginResult::Failure(e.to_string()),
+                            };
+                            let _ = sender.send(outcome).await;
+                        }
+                    });
+                }
+                AppAction::SetCommandMessage(msg) => {
+                    state.interaction.command_message = msg;
+                }
+                AppAction::HideDialog => state.ui.dialog.hide(),
+                AppAction::Navigate(view) => {
+                    // Handle navigation logic here
+                }
+                _ => {}
             }
         }
-    }
 
-    fn execute_global(ctx: &mut ActionContext, action: &str) {
-        match action {
-            "toggle_sidebar" => {
-                ctx.state.ui.show_sidebar = !ctx.state.ui.show_sidebar
+        // 3. Global logic (Toggle sidebar, etc)
+        if let ActionResolution::GlobalLogic(action) = resolution {
+            match action.as_str() {
+                "toggle_sidebar" => state.ui.show_sidebar = !state.ui.show_sidebar,
+                "force_quit" => { let _ = terminal.cleanup(); std::process::exit(0); }
+                _ => {}
             }
-            "toggle_buffer_list" => {
-                ctx.state.ui.show_buffer_list = !ctx.state.ui.show_buffer_list
-            }
-            "force_quit" => {
-                let _ = ctx.terminal.cleanup();
-                std::process::exit(0);
-            }
-            _ => warn!("Global action '{}' not implemented", action),
         }
     }
 }

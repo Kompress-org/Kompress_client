@@ -87,7 +87,7 @@ pub async fn run_ui() -> Result<()> {
     let mut admin_state = AdminState::default();
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
-    let mut app_state = AppState::new().context("Failed to create initial app state")?;
+    let mut app_state = AppState::new(login_result_sender.clone()).context("Failed to create initial app state")?;
 
     let mut auto_logged_in = false;
     match load_auth_data() {
@@ -240,32 +240,22 @@ pub async fn run_ui() -> Result<()> {
                     event_handler.command_mode,
                 );
 
-                match resolution {
-                    // Logic mapped to a specific page or global command
-                    ActionResolution::PageLogic { .. } | ActionResolution::GlobalLogic(_) => {
-                        let mut action_ctx = ActionContext {
-                            state: &mut app_state,
-                            router: &mut router,
-                            buffer: &mut buffer_state,
-                            terminal: &mut terminal,
-                            grpc: &mut grpc_client,
-                        };
-                        ActionExecutor::execute(resolution, &mut action_ctx);
-                        
-                        // Sync state back to legacy handler for compatibility
-                        event_handler.command_mode = app_state.interaction.command_mode;
-                        event_handler.command_message = app_state.interaction.command_message.clone();
-                        
-                        needs_redraw = true;
-                        continue; // Successfully handled by new system
-                    }
-                    ActionResolution::Wait(hints) => {
-                        app_state.interaction.input_hints = hints;
-                        needs_redraw = true;
-                        continue; // Waiting for next key in sequence
-                    }
-                    // Type (literal characters) or Unresolved falls through to legacy below
-                    _ => {}
+                if let ActionResolution::PageLogic { .. } | ActionResolution::GlobalLogic(_) = resolution {
+                    // We pass the individual pieces of the system directly to the switchboard
+                    ActionExecutor::execute(
+                        resolution,
+                        &mut app_state,
+                        &mut grpc_client,
+                        &mut router,
+                        &mut buffer_state,
+                        &mut terminal,
+                    );
+
+                    // Sync command message for UI rendering
+                    event_handler.command_message = app_state.interaction.command_message.clone();
+
+                    needs_redraw = true;
+                    continue;
                 }
             }
 

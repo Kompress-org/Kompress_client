@@ -20,6 +20,8 @@ use crate::dialog::DialogState;
 use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
+use tokio::sync::mpsc;
+use crate::pages::login::LoginResult;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
 
@@ -43,17 +45,7 @@ pub struct InteractionState {
     pub command_input: String,
     pub command_message: String,
     pub input_hints: Vec<InputHint>,
-}
-
-impl Default for InteractionState {
-    fn default() -> Self {
-        Self {
-            command_mode: false,
-            command_input: String::new(),
-            command_message: String::new(),
-            input_hints: Vec::new(),
-        }
-    }
+    pub login_result_sender: mpsc::Sender<LoginResult>,
 }
 
 pub struct PageRegistry {
@@ -113,7 +105,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new() -> Result<Self> {
+    pub fn new(login_tx: mpsc::Sender<LoginResult>) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
             registry: PageRegistry::new(),
@@ -127,7 +119,13 @@ impl AppState {
             pending_table_structure_fetch: None,
             search_state: None,
             ui: UiState::default(),
-            interaction: InteractionState::default(),
+            interaction: InteractionState {
+                command_mode: false,
+                command_input: String::new(),
+                command_message: String::new(),
+                input_hints: Vec::new(),
+                login_result_sender: login_tx,
+            },
             form_editor: HashMap::new(),
 
             #[cfg(feature = "ui-debug")]

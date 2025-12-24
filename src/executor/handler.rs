@@ -1,11 +1,7 @@
 // src/executor/handler.rs
-use crate::action_engine::orchestrator::context::ActionContext;
+use crate::executor::action::AppAction;
 use anyhow::Result;
 
 pub trait ActionHandler {
-    fn handle_action(
-        &mut self,
-        action: &str,
-        ctx: &mut ActionContext,
-    ) -> Result<String>;
+    fn handle_action(&mut self, action: &str) -> Result<Vec<AppAction>>;
 }

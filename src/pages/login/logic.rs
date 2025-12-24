@@ -10,8 +10,6 @@ use common::proto::komp_ac::auth::LoginResponse;
 use crate::pages::login::outcome::LoginOutcome;
 use crate::pages::login::LoginFormState;
 use crate::state::pages::auth::UserRole;
-use crate::executor::handler::ActionHandler;
-use crate::action_engine::orchestrator::context::ActionContext;
 use canvas::DataProvider;
 use anyhow::{Context, Result, anyhow};
 use tokio::spawn;
@@ -261,44 +259,34 @@ pub async fn handle_action(action: &str) -> Result<String> {
     }
 }
 
+use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
 impl ActionHandler for LoginFormState {
-    fn handle_action(
-        &mut self,
-        action: &str,
-        ctx: &mut ActionContext,
-    ) -> Result<String> {
+    fn handle_action(&mut self, action: &str) -> anyhow::Result<Vec<AppAction>> {
         match action {
             "save" => {
                 self.sync_from_editor();
                 let username = self.username().to_string();
                 let password = self.password().to_string();
 
-                match decide_login_action(&username, &password) {
-                    LoginOutcome::ShowDialog {
-                        title,
-                        message,
-                        buttons,
-                        purpose,
-                    } => {
-                        ctx.state.ui.dialog.show(
-                            &title, &message, buttons, purpose,
-                        );
-                        Ok(message)
-                    }
-                    LoginOutcome::ShowLoading { title, message } => {
-                        ctx.state.ui.dialog.show_loading(&title, &message);
-                        // Start background task using ctx.grpc here
-                        Ok(message)
-                    }
-                    _ => Ok(String::new()),
+                if username.is_empty() {
+                    return Ok(vec![AppAction::ShowDialog {
+                        title: "Login Failed".into(),
+                        message: "Username cannot be empty".into(),
+                        buttons: vec!["OK".into()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }]);
                 }
+
+                Ok(vec![
+                    AppAction::ShowLoading {
+                        title: "Auth".into(),
+                        message: "Wait...".into()
+                    },
+                    AppAction::TriggerLogin { username, password }
+                ])
             }
-            "revert" => {
-                self.clear();
-                ctx.state.ui.dialog.hide();
-                Ok("Login form cleared".to_string())
-            }
-            _ => Ok(format!("Login does not support '{}'", action)),
+            _ => Ok(vec![]),
         }
     }
 }

@@ -16,10 +16,10 @@ use common::proto::komp_ac::table_script::{
 use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient,
     GetTableDataByPositionRequest,
-    GetTableDataRequest,          // ADD THIS
+    GetTableDataRequest,
     GetTableDataResponse,
-    DeleteTableDataRequest,       // ADD THIS
-    DeleteTableDataResponse,      // ADD THIS
+    DeleteTableDataRequest,
+    DeleteTableDataResponse,
     GetTableDataCountRequest,
     PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
     PutTableDataResponse,
