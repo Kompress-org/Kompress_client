@@ -87,6 +87,7 @@ pub async fn run_ui() -> Result<()> {
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
     let mut app_state = AppState::new(login_result_sender.clone()).context("Failed to create initial app state")?;
+    let mut orchestrator = InputOrchestrator::new();
 
     let mut auto_logged_in = false;
     match load_auth_data() {
@@ -167,6 +168,8 @@ pub async fn run_ui() -> Result<()> {
     let mut table_just_switched = false;
 
     loop {
+        orchestrator.sync_with_page(&router);
+
         let position_before_event = if let Page::Form(path) = &router.current {
             app_state.form_state_for_path(path).map(|fs| fs.current_position).unwrap_or(1)
         } else {
@@ -229,7 +232,7 @@ pub async fn run_ui() -> Result<()> {
 
             // --- 1. MODERN EXECUTION PATH (The Gateway) ---
             if let crossterm_event::Event::Key(key_event) = event {
-                let resolution = InputOrchestrator::determine_intent(
+                let resolution = orchestrator.determine_intent(
                     key_event,
                     &app_state,
                     &mut event_handler.pipeline,

@@ -6,13 +6,24 @@ use crate::pages::{Page, Router};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::action_engine::action_decider::handler::ActionResolution;
+use crate::action_engine::orchestrator::focus::FocusManager;
+use crate::action_engine::orchestrator::focus::FocusIdentity;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
 
-pub struct InputOrchestrator;
+pub struct InputOrchestrator {
+    pub focus_manager: FocusManager,
+}
 
 impl InputOrchestrator {
+    pub fn new() -> Self {
+        Self {
+            focus_manager: FocusManager::new(),
+        }
+    }
+
     pub fn assemble(
+        &self,
         app_state: &AppState,
         command_mode_active: bool,
         router: &Router,
@@ -38,22 +49,32 @@ impl InputOrchestrator {
         };
 
         // 2. Build Mode Stack based on the determined focus and internal state
-        let mode_stack = Self::resolve_mode_stack(app_state, command_mode_active);
+        let mode_stack = self.resolve_mode_stack(app_state, command_mode_active);
 
         CurrentContext { focus, mode_stack }
     }
 
-    fn resolve_mode_stack(app_state: &AppState, cmd_active: bool) -> Vec<String> {
+    fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<String> {
         let mut stack = Vec::new();
 
-        // Primary Mode selection
-        match (cmd_active, app_state.is_canvas_edit_mode()) {
-            (true, _) => stack.push("command".to_string()),
-            (_, true) => stack.push("edit".to_string()),
-            _ => stack.push("read_only".to_string()),
+        if cmd_active {
+            stack.push("command".to_string());
         }
 
-        // Add standard fallbacks
+        // Primary Mode selection
+        match self.focus_manager.current_target() {
+            Some(FocusIdentity::Canvas) => {
+                if app_state.is_canvas_edit_mode() {
+                    stack.push("canvas_edit".to_string());
+                } else {
+                    stack.push("canvas_readonly".to_string());
+                }
+            }
+            Some(FocusIdentity::Sidebar) => stack.push("sidebar".to_string()),
+            Some(FocusIdentity::UIElement(_)) => stack.push("general".to_string()),
+            _ => stack.push("general".to_string()),
+        }
+
         stack.push("common".to_string());
         stack.push("global".to_string());
 
@@ -61,6 +82,7 @@ impl InputOrchestrator {
     }
 
     pub fn determine_intent(
+        &mut self,
         event: KeyEvent,
         state: &AppState,
         pipeline: &mut InputPipeline,
@@ -69,15 +91,42 @@ impl InputOrchestrator {
         config: &crate::config::binds::config::Config,
         command_mode_active: bool,
     ) -> ActionResolution {
-        // 1. Gather Context
-        let context = Self::assemble(state, command_mode_active, router);
+        let context = self.assemble(state, command_mode_active, router);
         let response = pipeline.process(event, context.mode_stack.clone(), config);
 
-        // 3. Resolve Intent
         dispatcher.resolve_intent(
             response,
             &context.mode_stack,
             &context.focus,
         )
     }
+}
+
+impl InputOrchestrator {
+    //TODO
+    /// This is the Stage 1 Bridge. It looks at the old flags and
+    /// populates the FocusManager so the rest of the engine can use it.
+    pub fn sync_with_page(&mut self, router: &crate::pages::Router) {
+        match &router.current {
+            Page::Login(state) => {
+                // IMPORTANT: Only re-register if the set of targets changed
+                // so we don't reset the active_index every frame.
+                let new_targets = if state.focus_outside_canvas {
+                   vec![
+                       FocusIdentity::UIElement("login".to_string()),
+                       FocusIdentity::UIElement("return".to_string()),
+                   ]
+                } else {
+                   vec![FocusIdentity::Canvas]
+                };
+
+                if self.focus_manager.targets != new_targets {
+                    self.focus_manager.register_targets(new_targets);
+                }
+            }
+            // Add other pages here...
+            _ => {}
+        }
+    }
+
 }

@@ -250,44 +250,6 @@ impl EventHandler {
 
         // 2. Determine Intent via the new Action Engine
         if let Event::Key(key_event) = event {
-            let resolution = InputOrchestrator::determine_intent(
-                key_event,
-                app_state,
-                &mut self.pipeline,
-                &self.dispatcher,
-                router,
-                config,
-                self.command_mode,
-            );
-
-            // 3. Execute based on Resolution
-            match resolution {
-                ActionResolution::GlobalLogic(action_id) => {
-                    return self.execute_global_action(&action_id, terminal, app_state, buffer_state, router).await;
-                }
-                ActionResolution::PageLogic { action, .. } => {
-                    // Logic that used to be in check_capability/handle_app_action
-                    return self.handle_core_action(&action, auth_state, terminal, app_state, router).await;
-                }
-                ActionResolution::Type(chord) => {
-                    if self.command_mode {
-                        if let KeyCode::Char(c) = chord.code {
-                            self.command_input.push(c);
-                        }
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    // Fall through to page-specific raw handlers for typing
-                }
-                ActionResolution::Wait(hints) => {
-                    // Discovery UI logic would go here
-                    return Ok(EventOutcome::Ok(String::new()));
-                }
-                ActionResolution::Unresolved => {
-                    // Fall through to legacy/raw handlers
-                }
-            }
-
-            // 4. Fallback for raw character input (Canvas/Forms)
             return self.handle_raw_page_input(event, config, app_state, buffer_state, router).await;
         }
 
