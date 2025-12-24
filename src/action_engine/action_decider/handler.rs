@@ -1,6 +1,7 @@
 // src/action_decider/handler.rs
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
+use crate::input_pipeline::catalog::NAVIGATION_ACTIONS;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
@@ -60,6 +61,9 @@ impl ActionDecider {
 }
 
 fn check_capability(page: &PageIdentifier, mode: &str, action: &str) -> bool {
+    if NAVIGATION_ACTIONS.contains(&action) {
+        return true;
+    }
     match (page, mode, action) {
         (PageIdentifier::Form(_), "edit", "save") => true,
         (PageIdentifier::Form(_), "read_only", "save") => true,

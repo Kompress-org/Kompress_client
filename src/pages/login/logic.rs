@@ -16,6 +16,8 @@ use tokio::spawn;
 use tokio::sync::mpsc;
 use tracing::{info, error};
 
+use crate::services::grpc_client::GrpcClient;
+
 #[derive(Debug)]
 pub enum LoginResult {
     Success(LoginResponse),
@@ -259,32 +261,31 @@ pub async fn handle_action(action: &str) -> Result<String> {
     }
 }
 
-use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
-impl ActionHandler for LoginFormState {
-    fn handle_action(&mut self, action: &str) -> Result<Vec<AppAction>> {
-        match action {
-            "save" => {
-                self.sync_from_editor();
-                let username = self.username().trim().to_string();
-                let password = self.password().trim().to_string();
+/// THE BRAIN'S INSTRUCTIONS:
+/// The Executor calls this and gives it all the global tools it needs.
+pub fn handle_login_side_effect(
+    u: String,
+    p: String,
+    state: &mut AppState,
+    grpc: &mut GrpcClient
+) {
+    // 1. Update the Global UI immediately (since we have &mut AppState)
+    state.ui.dialog.show_loading("Authentication", "Connecting to server...");
 
-                if username.is_empty() {
-                    return Ok(vec![AppAction::ShowDialog {
-                        title: "Login Error".to_string(),
-                        message: "Username cannot be empty.".to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose: DialogPurpose::LoginFailed,
-                    }]);
-                }
+    // 2. Setup the background task
+    let channel = grpc.channel();
+    let sender = state.interaction.login_result_sender.clone();
 
-                Ok(vec![AppAction::TriggerLogin { username, password }])
-            }
-            "revert" => {
-                self.clear();
-                Ok(vec![AppAction::HideDialog])
-            }
-            _ => Ok(vec![]),
+    spawn(async move {
+        if let Ok(mut client) = AuthClient::with_channel(channel).await {
+            let res = client.login(u, p).await;
+
+            let outcome = match res {
+                Ok(resp) => crate::pages::login::logic::LoginResult::Success(resp),
+                Err(e) => crate::pages::login::logic::LoginResult::Failure(e.to_string()),
+            };
+
+            let _ = sender.send(outcome).await;
         }
-    }
+    });
 }

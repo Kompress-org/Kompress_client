@@ -1,5 +1,8 @@
 // src/pages/login/state.rs
 
+use crate::executor::handler::ActionHandler;
+use crate::executor::action::AppAction;
+use crate::ui::DialogPurpose;
 use crate::state::app::state::AppState;
 use canvas::{AppMode, DataProvider};
 use canvas::FormEditor;
@@ -246,17 +249,33 @@ impl LoginFormState {
     ) -> canvas::keymap::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
-
-    pub fn handle_key_event_from_bind(&mut self, action: &str, _app_state: &mut AppState) -> bool {
-        match action {
-            "save" => {
-                // Example: trigger form save
-                tracing::info!("Login page handled 'save'");
-                true
-            }
-            _ => false,
-        }
-    }
 }
 
 
+impl ActionHandler for LoginFormState {
+    fn handle_action(&mut self, action: &str) -> anyhow::Result<Vec<AppAction>> {
+        match action {
+            "save" => {
+                self.sync_from_editor();
+                let username = self.username().trim().to_string();
+                let password = self.password().trim().to_string();
+
+                if username.is_empty() {
+                    return Ok(vec![AppAction::ShowDialog {
+                        title: "Login Error".to_string(),
+                        message: "Username cannot be empty.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: DialogPurpose::LoginFailed,
+                    }]);
+                }
+                // Brain requests the TriggerLogin intent
+                Ok(vec![AppAction::TriggerLogin { username, password }])
+            }
+            "revert" => {
+                self.clear();
+                Ok(vec![AppAction::HideDialog])
+            }
+            _ => Ok(vec![]),
+        }
+    }
+}

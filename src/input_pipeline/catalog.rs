@@ -27,6 +27,11 @@ pub const COMMAND_ACTIONS: &[&str] = &[
     "command_backspace",
 ];
 
+pub const NAVIGATION_ACTIONS: &[&str] = &[
+    "nav_up", "nav_down", "nav_left", "nav_right",
+    "nav_next", "nav_prev", "nav_select", "nav_esc",
+];
+
 pub fn is_valid_action(action: &str) -> bool {
     GLOBAL_ACTIONS.contains(&action) ||
     BUFFER_ACTIONS.contains(&action) ||
