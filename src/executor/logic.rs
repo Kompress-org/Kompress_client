@@ -22,7 +22,7 @@ impl ActionExecutor {
     ) {
         let mut intents = Vec::new();
 
-        // 1. Get the "Screams" from the page (Registry borrow starts and ends here)
+        // Ask the Page what it wants to do
         if let ActionResolution::PageLogic { page_id, action, .. } = &resolution {
             let result = match page_id {
                 PageIdentifier::Login => state.registry.login.handle_action(action),

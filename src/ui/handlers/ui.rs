@@ -30,7 +30,6 @@ use crate::buffer::state::AppView;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::render::render_ui;
-use crate::input::leader::leader_has_any_start;
 use crate::pages::login;
 use crate::pages::register;
 use crate::pages::login::LoginResult;
@@ -256,63 +255,6 @@ pub async fn run_ui() -> Result<()> {
 
                     needs_redraw = true;
                     continue;
-                }
-            }
-
-            // --- 2. LEGACY COMPATIBILITY LAYER (Fallback) --- //TODO
-            if let crossterm_event::Event::Key(key_event) = &event {
-                let overlay_active = event_handler.command_mode
-                    || app_state.ui.show_search_palette
-                    || event_handler.navigation_state.active;
-
-                if !overlay_active {
-                    let inside_canvas = match &router.current {
-                        Page::Form(_) => true,
-                        Page::Login(state) => !state.focus_outside_canvas,
-                        Page::Register(state) => !state.focus_outside_canvas,
-                        Page::AddTable(state) => !state.focus_outside_canvas,
-                        Page::AddLogic(state) => !state.focus_outside_canvas,
-                        _ => false,
-                    };
-
-                    if inside_canvas {
-                        let leader_in_progress = event_handler.pipeline.active();
-                        let is_space = matches!(key_event.code, crossterm_event::KeyCode::Char(' '));
-                        let can_start_leader = leader_has_any_start(&config);
-                        let form_in_edit_mode = match &router.current {
-                            Page::Form(path) => app_state
-                                .editor_for_path_ref(path)
-                                .map(|e| e.mode() == canvas::AppMode::Edit)
-                                .unwrap_or(false),
-                            _ => false,
-                        };
-
-                        let defer_to_engine_for_leader = leader_in_progress
-                            || (is_space && can_start_leader && !form_in_edit_mode);
-
-                        if !defer_to_engine_for_leader {
-                            if let Page::Form(path) = &router.current {
-                                if let Some(editor) = app_state.editor_for_path(path) {
-                                    match editor.handle_key_event(*key_event) {
-                                        KeyEventOutcome::Consumed(Some(msg)) => {
-                                            event_handler.command_message = msg;
-                                            needs_redraw = true;
-                                            continue;
-                                        }
-                                        KeyEventOutcome::Consumed(None) => {
-                                            needs_redraw = true;
-                                            continue;
-                                        }
-                                        KeyEventOutcome::Pending => {
-                                            needs_redraw = true;
-                                            continue;
-                                        }
-                                        KeyEventOutcome::NotMatched => {}
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 

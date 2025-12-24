@@ -1,6 +1,5 @@
 // src/modes/handlers/event.rs
 use crate::config::binds::config::Config;
-use crate::input::action::{AppAction, BufferAction, CoreAction};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
 use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
@@ -57,7 +56,9 @@ use crate::input_pipeline::key_chord::KeyChord;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tracing::info;
+use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventOutcome {
@@ -235,14 +236,11 @@ impl EventHandler {
         app_state: &mut AppState,
         router: &mut Router,
     ) -> Result<EventOutcome> {
+        // 1. Handle Overlays (Search) first as priority
         if app_state.ui.show_search_palette {
             if let Event::Key(key_event) = event {
-                info!("RAW KEY (overlay: search): code={:?} mods={:?}", key_event.code, key_event.modifiers);
                 if let Some(message) = handle_search_palette_event(
-                    key_event,
-                    app_state,
-                    &mut self.grpc_client,
-                    self.search_result_sender.clone(),
+                    key_event, app_state, &mut self.grpc_client, self.search_result_sender.clone(),
                 ).await? {
                     return Ok(EventOutcome::Ok(message));
                 }
@@ -250,146 +248,131 @@ impl EventHandler {
             }
         }
 
-        let current_mode = ModeManager::derive_mode(app_state, self, router);
-
-        // Navigation state override (Palette navigation)
-        if current_mode == AppMode::General && self.navigation_state.active {
-            if let Event::Key(key_event) = event {
-                let outcome = handle_command_navigation_event(
-                    &mut self.navigation_state,
-                    key_event,
-                    config,
-                ).await?;
-
-                if !self.navigation_state.active {
-                    self.command_message = outcome.get_message_if_ok();
-                }
-                app_state.update_mode(ModeManager::derive_mode(app_state, self, router));
-                return Ok(outcome);
-            }
-        }
-
-        app_state.update_mode(current_mode);
-
-        // Update buffer history
-        let current_view = match &router.current {
-            Page::Intro(_) => AppView::Intro,
-            Page::Login(_) => AppView::Login,
-            Page::Register(_) => AppView::Register,
-            Page::Admin(_) => AppView::Admin,
-            Page::AddLogic(_) => AppView::AddLogic,
-            Page::AddTable(_) => AppView::AddTable,
-            Page::Form(path) => AppView::Form(path.clone()),
-        };
-        buffer_state.update_history(current_view);
-
-        if app_state.ui.dialog.dialog_show {
-            return dialog_event::handle_dialog_result(&event, config, app_state, buffer_state, router).await;
-        }
-
+        // 2. Determine Intent via the new Action Engine
         if let Event::Key(key_event) = event {
-            info!("RAW KEY: code={:?} mods={:?}", key_event.code, key_event.modifiers);
-
-            // 1. Determine Mode Stack for Pipeline
-            let mode_stack = if self.command_mode {
-                vec!["command".to_string(), "common".to_string()]
-            } else if app_state.is_canvas_edit_mode() {
-                vec!["edit".to_string(), "common".to_string()]
-            } else {
-                vec!["read_only".to_string(), "common".to_string(), "global".to_string()]
-            };
-
-            // 2. Process through Universal Input Pipeline
-            let response = self.pipeline.process(key_event, mode_stack, config);
-
-            // 3. Prepare Context for Action Decider
-            let mut action_ctx = ActionContext {
+            let resolution = InputOrchestrator::determine_intent(
+                key_event,
                 app_state,
+                &mut self.pipeline,
+                &self.dispatcher,
                 router,
-                buffer_state,
-                auth_state,
-                terminal,
-                grpc_client: &mut self.grpc_client,
-                auth_client: &mut self.auth_client,
-            };
+                config,
+                self.command_mode,
+            );
 
-            // 4. Resolve Pipeline Response
-            match response {
-                PipelineResponse::Execute(action) => {
-                    info!("Pipeline Matched: {}", action);
-
-                    // Special handling for legacy command execution
-                    if action == "command_execute" {
-                        let outcome = self.execute_command(key_event, config, terminal, command_handler, app_state, router).await?;
-                        return Ok(outcome);
-                    }
+            // 3. Execute based on Resolution
+            match resolution {
+                ActionResolution::GlobalLogic(action_id) => {
+                    return self.execute_global_action(&action_id, terminal, app_state, buffer_state, router).await;
                 }
-                PipelineResponse::Wait(hints) => {
-                    info!("Sequence Pending. Hints: {:?}", hints);
-                    // Placeholder for Discovery Menu (Which-Key)
-                    return Ok(EventOutcome::Ok(String::new()));
+                ActionResolution::PageLogic { action, .. } => {
+                    // Logic that used to be in check_capability/handle_app_action
+                    return self.handle_core_action(&action, auth_state, terminal, app_state, router).await;
                 }
-                PipelineResponse::Cancel => {
-                    info!("Sequence Canceled");
-                    return Ok(EventOutcome::Ok(String::new()));
-                }
-                PipelineResponse::Type(chord) => {
-                    // Handle character insertion for command mode
+                ActionResolution::Type(chord) => {
                     if self.command_mode {
                         if let KeyCode::Char(c) = chord.code {
                             self.command_input.push(c);
-                            return Ok(EventOutcome::Ok(String::new()));
                         }
                         return Ok(EventOutcome::Ok(String::new()));
                     }
-
-                    // For General mode, fall through to raw page-specific handlers below
+                    // Fall through to page-specific raw handlers for typing
+                }
+                ActionResolution::Wait(hints) => {
+                    // Discovery UI logic would go here
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                ActionResolution::Unresolved => {
+                    // Fall through to legacy/raw handlers
                 }
             }
 
-            // 5. Fallback: Page-specific Raw Key Handling (Focus-based)
-            // This handles text input into form fields or canvas editing
-            if !self.command_mode && !self.navigation_state.active {
-                match &mut router.current {
-                    Page::Login(login_page) => {
-                        let outcome = login::event::handle_login_event(event.clone(), app_state, login_page)?;
-                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
-                    }
-                    Page::Register(register_page) => {
-                        let outcome = crate::pages::register::event::handle_register_event(event.clone(), app_state, register_page)?;
-                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
-                    }
-                    Page::Form(path) => {
-                        let outcome = forms::event::handle_form_event(event.clone(), app_state, path, &mut self.ideal_cursor_column)?;
-                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
-                    }
-                    Page::AddLogic(page) => {
-                        let outcome = add_logic::event::handle_add_logic_event(key_event, None, config, app_state, page, self.grpc_client.clone(), self.save_logic_result_sender.clone())?;
-                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
-                    }
-                    Page::AddTable(page) => {
-                        let outcome = add_table::event::handle_add_table_event(key_event, None, config, app_state, page, self.grpc_client.clone(), self.save_table_result_sender.clone())?;
-                        if !outcome.get_message_if_ok().is_empty() { return Ok(outcome); }
-                    }
-                    Page::Admin(_) => {
-                        if admin::event::handle_admin_event(key_event, config, app_state, buffer_state, router, &mut self.command_message)? {
-                            return Ok(EventOutcome::Ok(self.command_message.clone()));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        } else if let Event::Resize(_, _) = event {
-            return Ok(EventOutcome::Ok("Resized".to_string()));
+            // 4. Fallback for raw character input (Canvas/Forms)
+            return self.handle_raw_page_input(event, config, app_state, buffer_state, router).await;
         }
 
-        self.edit_mode_cooldown = false;
-        Ok(EventOutcome::Ok(self.command_message.clone()))
+        Ok(EventOutcome::Ok(String::new()))
     }
 
-    fn is_processed_command(&self, command: &str) -> bool {
-        matches!(command, "w" | "q" | "q!" | "wq" | "r" | "ff")
+    /// New string-based global executor replacing handle_app_action
+    async fn execute_global_action(
+        &mut self,
+        action: &str,
+        terminal: &mut TerminalCore,
+        app_state: &mut AppState,
+        buffer_state: &mut BufferState,
+        router: &mut Router,
+    ) -> Result<EventOutcome> {
+        match action {
+            "toggle_sidebar" => {
+                app_state.ui.show_sidebar = !app_state.ui.show_sidebar;
+                Ok(EventOutcome::Ok("Sidebar toggled".to_string()))
+            }
+            "toggle_buffer_list" => {
+                app_state.ui.show_buffer_list = !app_state.ui.show_buffer_list;
+                Ok(EventOutcome::Ok("Buffer list toggled".to_string()))
+            }
+            "next_buffer" => {
+                switch_buffer(buffer_state, true);
+                Ok(EventOutcome::Ok(String::new()))
+            }
+            "previous_buffer" => {
+                switch_buffer(buffer_state, false);
+                Ok(EventOutcome::Ok(String::new()))
+            }
+            "close_buffer" => {
+                let msg = buffer_state.close_buffer_with_intro_fallback(app_state.current_view_table_name.as_deref());
+                Ok(EventOutcome::Ok(msg))
+            }
+            "open_search" => {
+                if let Page::Form(_) = &router.current {
+                    if let Some(table_name) = app_state.current_view_table_name.clone() {
+                        app_state.ui.show_search_palette = true;
+                        app_state.search_state = Some(SearchState::new(table_name));
+                        self.set_focus_outside(router, true);
+                    }
+                }
+                Ok(EventOutcome::Ok(String::new()))
+            }
+            "find_file_palette_toggle" => {
+                return Ok(self.activate_palette(app_state, router));
+            }
+            "enter_command_mode" => {
+                self.command_mode = true;
+                self.command_input.clear();
+                self.set_focus_outside(router, true);
+                Ok(EventOutcome::Ok(String::new()))
+            }
+            _ => Ok(EventOutcome::Ok(format!("Global action {} not implemented", action))),
+        }
     }
+
+    /// Helper to isolate the "messy" page-specific handlers
+    async fn handle_raw_page_input(
+        &mut self,
+        event: Event,
+        config: &Config,
+        app_state: &mut AppState,
+        buffer_state: &mut BufferState,
+        router: &mut Router,
+    ) -> Result<EventOutcome> {
+        if let Event::Key(key_event) = &event {
+            match &mut router.current {
+                Page::Login(p) => login::event::handle_login_event(event.clone(), app_state, p),
+                Page::Register(p) => register::event::handle_register_event(event.clone(), app_state, p),
+                Page::Form(path) => forms::event::handle_form_event(event.clone(), app_state, path, &mut self.ideal_cursor_column),
+                Page::AddLogic(p) => add_logic::event::handle_add_logic_event(*key_event, None, config, app_state, p, self.grpc_client.clone(), self.save_logic_result_sender.clone()),
+                Page::Admin(_) => {
+                    admin::event::handle_admin_event(*key_event, config, app_state, buffer_state, router, &mut self.command_message)?;
+                    Ok(EventOutcome::Ok(self.command_message.clone()))
+                }
+                _ => Ok(EventOutcome::Ok(String::new())),
+            }
+        } else {
+            Ok(EventOutcome::Ok(String::new()))
+        }
+    }
+
 
     async fn handle_core_action(
         &mut self,
@@ -401,21 +384,11 @@ impl EventHandler {
     ) -> Result<EventOutcome> {
         match action {
             "save" => {
-                if let Page::Login(login_state) = &mut router.current {
-                    let message = login::logic::save(
-                        auth_state,
-                        login_state,
-                        &mut self.auth_client,
-                        app_state,
-                    )
-                        .await?;
-                    Ok(EventOutcome::Ok(message))
+                if let Page::Form(path) = &router.current {
+                    forms::event::save_form(app_state, path, &mut self.grpc_client)
+                        .await
                 } else {
-                    if let Page::Form(path) = &router.current {
-                        forms::event::save_form(app_state, path, &mut self.grpc_client).await
-                    } else {
-                        Ok(EventOutcome::Ok("Nothing to save".to_string()))
-                    }
+                    Ok(EventOutcome::Ok("Nothing to save".to_string()))
                 }
             }
             "force_quit" => {
@@ -430,16 +403,13 @@ impl EventHandler {
                 ))
             }
             "save_and_quit" => {
-                let message = if let Page::Login(login_state) = &mut router.current {
-                    login::logic::save(
-                        auth_state,
-                        login_state,
-                        &mut self.auth_client,
+                let message = if let Page::Form(path) = &router.current {
+                    let save_result = forms::event::save_form(
                         app_state,
+                        path,
+                        &mut self.grpc_client,
                     )
-                        .await?
-                } else if let Page::Form(path) = &router.current {
-                    let save_result = forms::event::save_form(app_state, path, &mut self.grpc_client).await?;
+                    .await?;
                     match save_result {
                         EventOutcome::DataSaved(_, msg) => msg,
                         EventOutcome::Ok(msg) => msg,
@@ -448,7 +418,6 @@ impl EventHandler {
                 } else {
                     "No changes to save.".to_string()
                 };
-
                 if let Page::Form(path) = &router.current {
                     if let Some(editor) = app_state.editor_for_path(path) {
                         editor.cleanup_cursor()?;
@@ -456,25 +425,28 @@ impl EventHandler {
                 }
                 terminal.cleanup()?;
                 Ok(EventOutcome::Exit(format!(
-                            "{}. Exiting application.",
-                            message
+                    "{}. Exiting application.",
+                    message
                 )))
             }
             "revert" => {
-                let message = if let Page::Login(login_state) = &mut router.current {
-                    login::logic::revert(login_state, app_state).await
-                } else if let Page::Register(register_state) = &mut router.current {
-                    register::revert(
-                        register_state,
+                let message = if let Page::Register(register_state) =
+                    &mut router.current
+                {
+                    register::revert(register_state, app_state).await
+                } else if let Page::Form(path) = &router.current {
+                    match forms::event::revert_form(
                         app_state,
+                        path,
+                        &mut self.grpc_client,
                     )
-                        .await
-                } else {
-                    if let Page::Form(path) = &router.current {
-                        return forms::event::revert_form(app_state, path, &mut self.grpc_client).await;
-                    } else {
-                        "Nothing to revert".to_string()
+                    .await?
+                    {
+                        EventOutcome::Ok(m) => m,
+                        _ => "Reverted".to_string(),
                     }
+                } else {
+                    "Nothing to revert".to_string()
                 };
                 Ok(EventOutcome::Ok(message))
             }
@@ -483,38 +455,6 @@ impl EventHandler {
                 action
             ))),
         }
-    }
-
-    fn is_mode_transition_action(action: &str) -> bool {
-        matches!(action,
-            "exit" |
-            "exit_edit_mode" |
-            "enter_edit_mode_before" |
-            "enter_edit_mode_after" |
-            "enter_command_mode" |
-            "exit_command_mode" |
-            "enter_highlight_mode" |
-            "enter_highlight_mode_linewise" |
-            "exit_highlight_mode" |
-            "save" |
-            "quit" |
-            "Force_quit" |
-            "save_and_quit" |
-            "revert" |
-            "enter_decider" |
-            "trigger_autocomplete" |
-            "suggestion_up" |
-            "suggestion_down" |
-            "previous_entry" |
-            "next_entry" |
-            "toggle_sidebar" |
-            "toggle_buffer_list" |
-            "next_buffer" |
-            "previous_buffer" |
-            "close_buffer" |
-            "open_search" |
-            "find_file_palette_toggle"
-        )
     }
 
     fn set_focus_outside(&mut self, router: &mut Router, outside: bool) {
@@ -529,263 +469,11 @@ impl EventHandler {
         }
     }
 
-    fn set_focused_button(&mut self, router: &mut Router, index: usize) {
-        match &mut router.current {
-            Page::Login(state) => state.focused_button_index = index,
-            Page::Register(state) => state.focused_button_index = index,
-            Page::Intro(state) => state.focused_button_index = index,
-            Page::Admin(state) => state.focused_button_index = index,
-            Page::AddLogic(state) => state.focused_button_index = index,
-            Page::AddTable(state) => state.focused_button_index = index,
-            _ => {}
-        }
-    }
-
-    fn is_focus_outside(&self, router: &Router) -> bool {
-        match &router.current {
-            Page::Login(state) => state.focus_outside_canvas,
-            Page::Register(state) => state.focus_outside_canvas,
-            Page::Intro(state) => state.focus_outside_canvas,
-            Page::Admin(state) => state.focus_outside_canvas,
-            Page::AddLogic(state) => state.focus_outside_canvas,
-            Page::AddTable(state) => state.focus_outside_canvas,
-            _ => false,
-        }
-    }
-
-    fn focused_button(&self, router: &Router) -> usize {
-        match &router.current {
-            Page::Login(state) => state.focused_button_index,
-            Page::Register(state) => state.focused_button_index,
-            Page::Intro(state) => state.focused_button_index,
-            Page::Admin(state) => state.focused_button_index,
-            Page::AddLogic(state) => state.focused_button_index,
-            Page::AddTable(state) => state.focused_button_index,
-            _ => 0,
-        }
-    }
-
-    async fn execute_command(
+    fn activate_palette(
         &mut self,
-        key_event: crossterm::event::KeyEvent,
-        config: &Config,
-        terminal: &mut TerminalCore,
-        command_handler: &mut CommandHandler,
         app_state: &mut AppState,
-        router: &mut Router,
-    ) -> Result<EventOutcome> {
-        let (mut current_position, total_count) = if let Page::Form(path) = &router.current {
-            if let Some(fs) = app_state.form_state_for_path_ref(path) {
-                (fs.current_position, fs.total_count)
-            } else {
-                (1, 0)
-            }
-        } else {
-            (1, 0)
-        };
-
-        let outcome = command_mode::handle_command_event(
-            key_event,
-            config,
-            app_state,
-            router,
-            &mut self.command_input,
-            &mut self.command_message,
-            &mut self.grpc_client,
-            command_handler,
-            terminal,
-            &mut current_position,
-            total_count,
-        )
-        .await?;
-
-        if let Page::Form(path) = &router.current {
-            if let Some(fs) = app_state.form_state_for_path(path) {
-                fs.current_position = current_position;
-            }
-        }
-
-        self.command_mode = false;
-        let new_mode = ModeManager::derive_mode(app_state, self, router);
-        app_state.update_mode(new_mode);
-        Ok(outcome)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    async fn handle_app_action(
-        &mut self,
-        action: AppAction,
-        key_event: crossterm::event::KeyEvent,
-        config: &Config,
-        terminal: &mut TerminalCore,
-        command_handler: &mut CommandHandler,
-        auth_state: &mut AuthState,
-        buffer_state: &mut BufferState,
-        app_state: &mut AppState,
-        router: &mut Router,
-    ) -> Result<Option<EventOutcome>> {
-        match action {
-            AppAction::ToggleSidebar => {
-                app_state.ui.show_sidebar = !app_state.ui.show_sidebar;
-                let message = format!(
-                    "Sidebar {}",
-                    if app_state.ui.show_sidebar {
-                        "shown"
-                    } else {
-                        "hidden"
-                    }
-                );
-                Ok(Some(EventOutcome::Ok(message)))
-            }
-            AppAction::ToggleBufferList => {
-                app_state.ui.show_buffer_list = !app_state.ui.show_buffer_list;
-                let message = format!(
-                    "Buffer {}",
-                    if app_state.ui.show_buffer_list {
-                        "shown"
-                    } else {
-                        "hidden"
-                    }
-                );
-                Ok(Some(EventOutcome::Ok(message)))
-            }
-            AppAction::Buffer(BufferAction::Next) => {
-                if switch_buffer(buffer_state, true) {
-                    return Ok(Some(EventOutcome::Ok(
-                        "Switched to next buffer".to_string(),
-                    )));
-                }
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            AppAction::Buffer(BufferAction::Previous) => {
-                if switch_buffer(buffer_state, false) {
-                    return Ok(Some(EventOutcome::Ok(
-                        "Switched to previous buffer".to_string(),
-                    )));
-                }
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            AppAction::Buffer(BufferAction::Close) => {
-                let current_table_name = app_state.current_view_table_name.as_deref();
-                let message = buffer_state
-                    .close_buffer_with_intro_fallback(current_table_name);
-                Ok(Some(EventOutcome::Ok(message)))
-            }
-            AppAction::OpenSearch => {
-                if let Page::Form(_) = &router.current {
-                    if let Some(table_name) = app_state.current_view_table_name.clone() {
-                        app_state.ui.show_search_palette = true;
-                        app_state.search_state = Some(SearchState::new(table_name));
-                        self.set_focus_outside(router, true);
-                        return Ok(Some(EventOutcome::Ok(
-                            "Search palette opened".to_string(),
-                        )));
-                    }
-                }
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            AppAction::FindFilePaletteToggle => {
-                if matches!(&router.current, Page::Form(_) | Page::Intro(_)) {
-                    let mut all_table_paths: Vec<String> = app_state
-                        .profile_tree
-                        .profiles
-                        .iter()
-                        .flat_map(|profile| {
-                            profile.tables.iter().map(move |table| {
-                                format!("{}/{}", profile.name, table.name)
-                            })
-                        })
-                        .collect();
-                    all_table_paths.sort();
-
-                    self.navigation_state.activate_find_file(all_table_paths);
-                    self.command_mode = false;
-                    self.command_input.clear();
-                    self.command_message.clear();
-                    return Ok(Some(EventOutcome::Ok(
-                        "Table selection palette activated".to_string(),
-                    )));
-                }
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            AppAction::EnterCommandMode => {
-                if !self.is_in_form_edit_mode(router, app_state)
-                    && !self.command_mode
-                        && !app_state.ui.show_search_palette
-                        && !self.navigation_state.active
-                {
-                    self.command_mode = true;
-                    self.command_input.clear();
-                    self.command_message.clear();
-
-                    // Keep focus outside so canvas won't consume keystrokes
-                    self.set_focus_outside(router, true);
-                }
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            AppAction::ExitCommandMode => {
-                self.command_input.clear();
-                self.command_message.clear();
-                self.command_mode = false;
-                if let Page::Form(path) = &router.current {
-                    if let Some(editor) = app_state.editor_for_path(path) {
-                        editor.set_mode(CanvasMode::ReadOnly);
-                    }
-                }
-                Ok(Some(EventOutcome::Ok(
-                    "Exited command mode".to_string(),
-                )))
-            }
-            AppAction::CommandExecute => {
-                // Execute using the actual configured key that triggered the action
-                let out = self
-                    .execute_command(
-                        key_event,
-                        config,
-                        terminal,
-                        command_handler,
-                        app_state,
-                        router,
-                    ).await?;
-                if let EventOutcome::CommandFindFilePalette = out {
-                    return Ok(Some(self.activate_palette(app_state, router)));
-                }
-                Ok(Some(out))
-            }
-            AppAction::CommandBackspace => {
-                self.command_input.pop();
-                Ok(Some(EventOutcome::Ok(String::new())))
-            }
-            AppAction::Core(core) => {
-                let s = match core {
-                    CoreAction::Save => "save",
-                    CoreAction::ForceQuit => "force_quit",
-                    CoreAction::SaveAndQuit => "save_and_quit",
-                    CoreAction::Revert => "revert",
-                };
-                let out = self
-                    .handle_core_action(s, auth_state, terminal, app_state, router)
-                    .await?;
-                Ok(Some(out))
-            }
-            AppAction::Navigate(_ma) => {
-                // Movement is still handled by page/nav code paths that
-                // follow after PassThrough. We return None here to keep flow.
-                Ok(None)
-            }
-        }
-    }
-
-    fn is_in_form_edit_mode(&self, router: &Router, app_state: &AppState) -> bool {
-        if let Page::Form(path) = &router.current {
-            if let Some(editor) = app_state.editor_for_path_ref(path) {
-                return editor.mode() == CanvasMode::Edit;
-            }
-        }
-        false
-    }
-
-    fn activate_palette(&mut self, app_state: &mut AppState, router: &Router) -> EventOutcome {
+        router: &Router,
+    ) -> EventOutcome {
         let mut all_table_paths: Vec<String> = app_state
             .profile_tree
             .profiles
@@ -797,12 +485,10 @@ impl EventHandler {
             })
             .collect();
         all_table_paths.sort();
-
         self.navigation_state.activate_find_file(all_table_paths);
         self.command_mode = false;
         self.command_input.clear();
         self.command_message.clear();
-
         EventOutcome::Ok("Table selection palette activated".to_string())
     }
 }

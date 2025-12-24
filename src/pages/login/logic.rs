@@ -262,57 +262,29 @@ pub async fn handle_action(action: &str) -> Result<String> {
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
 impl ActionHandler for LoginFormState {
-    fn handle_action(&mut self, action: &str) -> anyhow::Result<Vec<AppAction>> {
+    fn handle_action(&mut self, action: &str) -> Result<Vec<AppAction>> {
         match action {
             "save" => {
                 self.sync_from_editor();
-                let username = self.username().to_string();
-                let password = self.password().to_string();
+                let username = self.username().trim().to_string();
+                let password = self.password().trim().to_string();
 
                 if username.is_empty() {
                     return Ok(vec![AppAction::ShowDialog {
-                        title: "Login Failed".into(),
-                        message: "Username cannot be empty".into(),
-                        buttons: vec!["OK".into()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                        title: "Login Error".to_string(),
+                        message: "Username cannot be empty.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: DialogPurpose::LoginFailed,
                     }]);
                 }
 
-                Ok(vec![
-                    AppAction::ShowLoading {
-                        title: "Auth".into(),
-                        message: "Wait...".into()
-                    },
-                    AppAction::TriggerLogin { username, password }
-                ])
+                Ok(vec![AppAction::TriggerLogin { username, password }])
+            }
+            "revert" => {
+                self.clear();
+                Ok(vec![AppAction::HideDialog])
             }
             _ => Ok(vec![]),
         }
-    }
-}
-
-// TODO TEMP BRIDGE FOR THE NEW ORCHESTRATOR
-pub fn handle_action2(state: &mut AppState, mode: &str, action: &str) {
-    match (mode, action) {
-        ("common", "save") => {
-            let username = state.registry.login.username().to_string();
-            let password = state.registry.login.password().to_string();
-
-            match decide_login_action(&username, &password) {
-                LoginOutcome::ShowDialog { title, message, buttons, purpose } => {
-                    state.ui.dialog.show(&title, &message, buttons, purpose);
-                }
-                LoginOutcome::ShowLoading { title, message } => {
-                    state.ui.dialog.show_loading(&title, &message);
-                    // Tu sa v budúcnosti vyvolá side-efekt gRPC
-                }
-                _ => {}
-            }
-        }
-        ("common", "revert") => {
-            state.registry.login.clear();
-            state.ui.dialog.hide();
-        }
-        _ => tracing::debug!("Login logic: Action {}/{} not handled", mode, action),
     }
 }
