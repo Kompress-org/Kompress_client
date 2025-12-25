@@ -1,6 +1,8 @@
 // src/input_pipeline/registry.rs
 use std::collections::HashMap;
 use std::collections::HashSet;
+use crossterm::event::KeyCode;
+use crossterm::event::KeyModifiers;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
 use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
@@ -33,37 +35,38 @@ impl InputRegistry {
     }
 
     pub fn load_from_config(config: &crate::config::binds::config::Config) -> Self {
-        let mut reg = InputRegistry::empty();
-        macro_rules! add_mode {
+        // Start with the defaults instead of empty()
+        let mut reg = InputRegistry::system_defaults();
+
+        macro_rules! merge_mode {
             ($name:literal, $map:expr) => {{
-                let mut keymap = KeyMap::new($name);
+                // Get existing default map or create new one
+                let keymap = reg.maps.entry($name.to_string()).or_insert_with(|| KeyMap::new($name));
+                
                 for (action, seqs) in $map {
                     for seq_str in seqs {
                         let parsed: Vec<ParsedKey> = parse_binding(seq_str);
-                        if parsed.is_empty() {
-                            continue;
-                        }
-                        let seq: Vec<KeyChord> = parsed
-                            .iter()
-                            .map(|pk| KeyChord {
-                                code: pk.code,
-                                modifiers: pk.modifiers,
-                            })
+                        if parsed.is_empty() { continue; }
+                        
+                        let seq: Vec<KeyChord> = parsed.iter()
+                            .map(|pk| KeyChord { code: pk.code, modifiers: pk.modifiers })
                             .collect();
+                            
+                        // This OVERWRITES the default if the key matches
                         keymap.bindings.insert(seq, action.clone());
                     }
                 }
-                reg.maps.insert($name.to_string(), keymap);
             }};
         }
 
-        add_mode!("general", &config.keybindings.general);
-        add_mode!("common", &config.keybindings.common);
-        add_mode!("read_only", &config.keybindings.read_only);
-        add_mode!("edit", &config.keybindings.edit);
-        add_mode!("highlight", &config.keybindings.highlight);
-        add_mode!("command", &config.keybindings.command);
-        add_mode!("global", &config.keybindings.global);
+        merge_mode!("general", &config.keybindings.general);
+        merge_mode!("common", &config.keybindings.common);
+        merge_mode!("read_only", &config.keybindings.read_only);
+        merge_mode!("edit", &config.keybindings.edit);
+        merge_mode!("highlight", &config.keybindings.highlight);
+        merge_mode!("command", &config.keybindings.command);
+        merge_mode!("global", &config.keybindings.global);
+        
         reg
     }
 
@@ -135,5 +138,43 @@ impl InputRegistry {
 
     pub fn total_bindings(&self) -> usize {
         self.maps.values().map(|m| m.bindings.len()).sum()
+    }
+
+    /// The "Universal Truths" that work out of the box.
+    pub fn system_defaults() -> Self {
+        let mut reg = InputRegistry::empty();
+
+        // General Navigation Defaults
+        let mut general = KeyMap::new("general");
+        let mut add_gen = |code: KeyCode, act: &str| {
+            general.bindings.insert(vec![KeyChord::new(code, KeyModifiers::empty())], act.to_string());
+        };
+        add_gen(KeyCode::Up, "nav_up");
+        add_gen(KeyCode::Down, "nav_down");
+        add_gen(KeyCode::Left, "nav_left");
+        add_gen(KeyCode::Right, "nav_right");
+        add_gen(KeyCode::Enter, "nav_select");
+        add_gen(KeyCode::Esc, "nav_esc");
+        add_gen(KeyCode::Tab, "nav_next");
+        add_gen(KeyCode::BackTab, "nav_prev");
+        reg.maps.insert("general".to_string(), general);
+
+        // Common / Global Defaults
+        let mut common = KeyMap::new("common");
+        // Ctrl+C is the universal panic button
+        common.bindings.insert(
+            vec![KeyChord::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
+            "force_quit".to_string()
+        );
+        reg.maps.insert("common".to_string(), common);
+
+        // Command Mode Defaults
+        let mut command = KeyMap::new("command");
+        command.bindings.insert(vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())], "command_execute".to_string());
+        command.bindings.insert(vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())], "exit_command_mode".to_string());
+        command.bindings.insert(vec![KeyChord::new(KeyCode::Backspace, KeyModifiers::empty())], "command_backspace".to_string());
+        reg.maps.insert("command".to_string(), command);
+
+        reg
     }
 }
