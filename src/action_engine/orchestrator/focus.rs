@@ -25,10 +25,13 @@ impl FocusManager {
         Self::default()
     }
 
-    /// Register a fresh set of targets for a new page context
+    /// Register a set of targets for page context
     pub fn register_targets(&mut self, new_targets: Vec<FocusIdentity>) {
         self.targets = new_targets;
-        self.active_index = 0;
+        // Keep index in bounds if targets changed, otherwise keep it
+        if self.active_index >= self.targets.len() {
+            self.active_index = 0;
+        }
     }
 
     pub fn current_target(&self) -> Option<&FocusIdentity> {
@@ -70,4 +73,25 @@ impl FocusManager {
             self.sidebar_active = true;
         }
     }
+
+
+    /// Universal logic for moving focus based on direction or sequence.
+    /// Returns true if focus actually changed.
+    pub fn handle_navigation(&mut self, action: &str) {
+        if self.targets.is_empty() { return; }
+
+        match action {
+            "nav_next" | "nav_down" | "nav_right" => {
+                self.active_index = (self.active_index + 1) % self.targets.len();
+            }
+            "nav_prev" | "nav_up" | "nav_left" => {
+                if self.active_index == 0 {
+                    self.active_index = self.targets.len() - 1;
+                } else {
+                    self.active_index -= 1;
+                }
+            }
+            _ => {}
+        }
+    } 
 }

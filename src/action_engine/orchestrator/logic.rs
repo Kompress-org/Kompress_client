@@ -109,7 +109,7 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
 }
 
 impl InputOrchestrator {
-        // TODO: [REPLACEMENT] Remove this entire function once Page Loaders call 
+    // TODO: [REPLACEMENT] Remove this entire function once Page Loaders call 
     // focus_manager.register_targets() directly during initialization.
     /// This is the Stage 1 Bridge. It looks at the old flags and
     /// populates the FocusManager so the rest of the engine can use it.
