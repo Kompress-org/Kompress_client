@@ -60,7 +60,7 @@ impl ActionDecider {
 
         // 3. Delegate to Focus "Address"
         match focus {
-            FocusIdentity::Canvas => ActionResolution::CanvasLogic {
+                    FocusIdentity::CanvasField(_) => ActionResolution::CanvasLogic {
                 action: action_id.to_string(),
             },
             FocusIdentity::UIElement(_) => ActionResolution::PageLogic {
