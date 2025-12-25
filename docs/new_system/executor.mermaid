@@ -1,0 +1,33 @@
+flowchart TB
+    subgraph INPUTS
+        AR[ActionResolution]
+        AS[AppState]
+        ORCH[InputOrchestrator]
+        RT[Router]
+    end
+
+    subgraph Executor
+        MATCH{Resolution type}
+        
+        MATCH -->|CanvasLogic| CE[editor.handle_key_event]
+        MATCH -->|PageLogic| PE[page.handle_action]
+        MATCH -->|GlobalLogic| GE[state mutation]
+        MATCH -->|Type| TE[editor.handle_key_event]
+        
+        PE --> INT[Vec AppAction]
+        
+        INT --> SE{Side Effects}
+        SE --> TL[TriggerLogin]
+        SE --> SD[ShowDialog]
+        SE --> FS[FormSave/Revert]
+    end
+
+    subgraph NAV[Navigation Fallback]
+        PE -.->|no intents + nav action| UFN[apply_universal_navigation]
+        UFN --> FM[FocusManager.next/prev]
+    end
+
+    AR --> MATCH
+    AS --> Executor
+    ORCH --> NAV
+    RT --> Executor
