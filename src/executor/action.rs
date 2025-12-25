@@ -3,6 +3,7 @@ use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]
 pub enum AppAction {
+    // LOGIN
     /// Request to perform a login over gRPC
     TriggerLogin {
         username: String,
@@ -19,4 +20,14 @@ pub enum AppAction {
     HideDialog,
     /// Request to close the application immediately
     ForceQuit,
+
+    // FORM 
+    /// Trigger the save logic for a specific form path
+    FormSave { path: String },
+    /// Trigger the revert logic for a specific form path
+    FormRevert { path: String },
+    /// Request to change the form record position
+    FormChangePosition { path: String, delta: i32 },
+    /// Request to fetch data for the current position from gRPC
+    FormFetchData { path: String },
 }

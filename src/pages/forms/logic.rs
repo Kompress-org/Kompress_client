@@ -5,6 +5,7 @@ use crate::pages::forms::FormState;
 use crate::utils::data_converter;
 use anyhow::{anyhow, Context, Result};
 use std::collections::HashMap;
+use crate::executor::action::AppAction;
 use crate::modes::handlers::event::EventOutcome;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,4 +215,69 @@ pub async fn handle_action(
     }
 
     Ok(String::new())
+}
+
+pub fn handle_form_action(
+    action: &str,
+    state: &mut FormState,
+    path: &str,
+) -> Vec<AppAction> {
+    match action {
+        // Internal Page Work (Sync)
+        "next_entry" => {
+             if !state.has_unsaved_changes() && state.current_position <= state.total_count {
+                 state.current_position += 1;
+                 return vec![AppAction::FormFetchData { path: path.to_string() }];
+             }
+             vec![]
+        },
+        // External Heavy Labor (Async Intent)
+        "save" => vec![AppAction::FormSave { path: path.to_string() }],
+        "revert" => vec![AppAction::FormRevert { path: path.to_string() }],
+        _ => vec![]
+    }
+}
+
+/// This is the entry point for side effects.
+/// It handles state mutations and async gRPC orchestration.
+pub fn handle_side_effect(
+    state: &mut crate::state::app::state::AppState,
+    grpc: &mut crate::services::grpc_client::GrpcClient,
+    intent: AppAction,
+) {
+    match intent {
+        AppAction::FormSave { path } => {
+            let _ = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(
+                    crate::pages::forms::event::save_form(state, &path, grpc)
+                )
+            });
+        }
+        AppAction::FormRevert { path } => {
+            let _ = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(
+                    crate::pages::forms::event::revert_form(state, &path, grpc)
+                )
+            });
+        }
+        AppAction::FormChangePosition { path, delta } => {
+            if let Some(fs) = state.form_state_for_path(&path) {
+                if delta > 0 && fs.current_position <= fs.total_count {
+                    fs.current_position += 1;
+                } else if delta < 0 && fs.current_position > 1 {
+                    fs.current_position -= 1;
+                }
+            }
+        }
+        AppAction::FormFetchData { path } => {
+            if let Some(fs) = state.form_state_for_path(&path) {
+                let _ = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::services::ui_service::UiService::load_table_data_by_position(grpc, fs)
+                    )
+                });
+            }
+        }
+        _ => {}
+    }
 }

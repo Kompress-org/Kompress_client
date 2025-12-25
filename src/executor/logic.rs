@@ -54,6 +54,13 @@ impl ActionExecutor {
                     let _ = terminal.cleanup();
                     std::process::exit(0);
                 }
+                            // Form intents are grouped and delivered to the form logic
+                intent @ (AppAction::FormSave { .. } 
+                | AppAction::FormRevert { .. } 
+                | AppAction::FormChangePosition { .. } 
+                | AppAction::FormFetchData { .. }) => {
+                    crate::pages::forms::logic::handle_side_effect(state, grpc, intent);
+                }
             }
         }
 

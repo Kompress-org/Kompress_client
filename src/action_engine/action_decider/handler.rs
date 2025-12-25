@@ -65,9 +65,15 @@ fn check_capability(page: &PageIdentifier, mode: &str, action: &str) -> bool {
         return true;
     }
     match (page, mode, action) {
-        (PageIdentifier::Form(_), "edit", "save") => true,
-        (PageIdentifier::Form(_), "read_only", "save") => true,
-        (PageIdentifier::Form(_), "common", "revert") => true,
+        // --- FORM PAGE CAPABILITIES ---
+        // We don't care about the 'mode' here. If the Form is focused, 
+        // it understands these verbs. The user's config.toml decides 
+        // which 'mode' actually triggers them.
+        (PageIdentifier::Form(_), _, "save") => true,
+        (PageIdentifier::Form(_), _, "revert") => true,
+        (PageIdentifier::Form(_), _, "next_entry") => true,
+        (PageIdentifier::Form(_), _, "previous_entry") => true,
+
         (PageIdentifier::Login, "common", "save") => true,
         (PageIdentifier::Login, "common", "revert") => true,
         (PageIdentifier::Intro, "common", "next") => true,
