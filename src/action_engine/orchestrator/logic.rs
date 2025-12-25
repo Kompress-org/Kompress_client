@@ -54,20 +54,20 @@ impl InputOrchestrator {
         CurrentContext { focus, mode_stack }
     }
 
-    fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<String> {
+fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<String> {
         let mut stack = Vec::new();
 
         if cmd_active {
             stack.push("command".to_string());
         }
 
-        // Primary Mode selection
+        // Primary Mode selection - Aligned with config.toml
         match self.focus_manager.current_target() {
             Some(FocusIdentity::Canvas) => {
                 if app_state.is_canvas_edit_mode() {
-                    stack.push("canvas_edit".to_string());
+                    stack.push("edit".to_string());
                 } else {
-                    stack.push("canvas_readonly".to_string());
+                    stack.push("read_only".to_string());
                 }
             }
             Some(FocusIdentity::Sidebar) => stack.push("sidebar".to_string()),
@@ -76,6 +76,7 @@ impl InputOrchestrator {
         }
 
         stack.push("common".to_string());
+        stack.push("general".to_string());
         stack.push("global".to_string());
 
         stack

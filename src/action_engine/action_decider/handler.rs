@@ -44,36 +44,32 @@ impl ActionDecider {
         focus: &FocusIdentity,
         page_id: &PageIdentifier,
     ) -> ActionResolution {
-        // 1. Intercept: Global System actions always take priority
+        // 1. Global System actions always take priority
         if is_global_logic(action_id) {
             return ActionResolution::GlobalLogic(action_id.to_string());
         }
 
-        // 2. Delegate: Deliver based on Focus "Address"
+        // 2. Page Capability check (Priority over Canvas)
+        // This ensures 'save' goes to the Page even if focus is in a text field
+        if self::check_capability(page_id, action_id) {
+            return ActionResolution::PageLogic {
+                page_id: page_id.clone(),
+                action: action_id.to_string(),
+            };
+        }
+
+        // 3. Delegate to Focus "Address"
         match focus {
-            // Focus is in the Canvas -> Send intent to the Editor
             FocusIdentity::Canvas => ActionResolution::CanvasLogic {
                 action: action_id.to_string(),
             },
-
-            // Focus is on a UI Element -> Send intent to the Page implementation
-            FocusIdentity::UIElement(_) => {
-                // Sanity check: can this page handle this verb?
-                if self::check_capability(page_id, action_id) {
-                    ActionResolution::PageLogic {
-                        page_id: page_id.clone(),
-                        action: action_id.to_string(),
-                    }
-                } else {
-                    ActionResolution::Unresolved
-                }
+            FocusIdentity::UIElement(_) => ActionResolution::PageLogic {
+                page_id: page_id.clone(),
+                action: action_id.to_string(),
+            },
+            FocusIdentity::Sidebar | FocusIdentity::CommandBar => {
+                ActionResolution::GlobalLogic(action_id.to_string())
             }
-
-            // Focus is in the Sidebar -> Sidebar handles it
-            FocusIdentity::Sidebar => ActionResolution::GlobalLogic(action_id.to_string()),
-
-            // Focus is in the Command Bar -> Command logic handles it
-            FocusIdentity::CommandBar => ActionResolution::GlobalLogic(action_id.to_string()),
         }
     }
 }

@@ -49,6 +49,13 @@ impl ActionExecutor {
             ActionResolution::PageLogic { action, .. } => {
                 let res = match &mut router.current {
                     Page::Login(s) => s.handle_action(&action),
+                    Page::Form(path) => {
+                        if let Some(fs) = state.form_state_for_path(path) {
+                            Ok(crate::pages::forms::logic::handle_form_action(&action, fs, path))
+                        } else {
+                            Ok(vec![])
+                        }
+                    }
                     // Page::Register(s) => s.handle_action(&action),
                     // Page::AddTable(s) => s.handle_action(&action),
                     // Page::AddLogic(s) => s.handle_action(&action),
