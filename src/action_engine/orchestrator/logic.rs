@@ -1,4 +1,4 @@
-// src/orchestrator/logic.rs
+// src/action_engine/orchestrator/logic.rs
 use crate::action_engine::action_decider::handler::PageIdentifier;
 use crate::executor::logic::ActionExecutor;
 use crate::action_engine::orchestrator::context::CurrentContext;
@@ -94,39 +94,68 @@ impl InputOrchestrator {
         let context = self.assemble(state, command_mode_active, router);
         let response = pipeline.process(event, context.mode_stack.clone(), config);
 
+        // FIX: Define a variable to hold the fallback so it lives long enough
+        let fallback = FocusIdentity::UIElement("none".into());
+        let focus_identity = self.focus_manager.current_target()
+            .unwrap_or(&fallback);
+
         dispatcher.resolve_intent(
             response,
-            &context.mode_stack,
+            focus_identity,
             &context.focus,
         )
     }
 }
 
 impl InputOrchestrator {
-    //TODO
+        // TODO: [REPLACEMENT] Remove this entire function once Page Loaders call 
+    // focus_manager.register_targets() directly during initialization.
     /// This is the Stage 1 Bridge. It looks at the old flags and
     /// populates the FocusManager so the rest of the engine can use it.
-    pub fn sync_with_page(&mut self, router: &crate::pages::Router) {
-        match &router.current {
-            Page::Login(state) => {
-                // IMPORTANT: Only re-register if the set of targets changed
-                // so we don't reset the active_index every frame.
-                let new_targets = if state.focus_outside_canvas {
-                   vec![
-                       FocusIdentity::UIElement("login".to_string()),
-                       FocusIdentity::UIElement("return".to_string()),
-                   ]
-                } else {
-                   vec![FocusIdentity::Canvas]
-                };
+    pub fn sync_with_page(&mut self, router: &Router) {
+        use crate::action_engine::orchestrator::focus::FocusIdentity;
 
-                if self.focus_manager.targets != new_targets {
-                    self.focus_manager.register_targets(new_targets);
+        let new_targets = match &router.current {
+            Page::Form(_) => vec![FocusIdentity::Canvas],
+            Page::Login(s) => {
+                if s.focus_outside_canvas {
+                    vec![
+                        FocusIdentity::UIElement("login".into()),
+                        FocusIdentity::UIElement("return".into()),
+                    ]
+                } else {
+                    vec![FocusIdentity::Canvas]
                 }
             }
-            // Add other pages here...
-            _ => {}
+            Page::Register(s) => {
+                if s.focus_outside_canvas {
+                    vec![
+                        FocusIdentity::UIElement("register".into()),
+                        FocusIdentity::UIElement("return".into()),
+                    ]
+                } else {
+                    vec![FocusIdentity::Canvas]
+                }
+            }
+            Page::AddTable(s) => {
+                if s.focus_outside_canvas {
+                    vec![FocusIdentity::UIElement("submit".into())]
+                } else {
+                    vec![FocusIdentity::Canvas]
+                }
+            }
+            Page::AddLogic(s) => {
+                if s.focus_outside_canvas {
+                    vec![FocusIdentity::UIElement("submit".into())]
+                } else {
+                    vec![FocusIdentity::Canvas]
+                }
+            }
+            _ => vec![],
+        };
+
+        if !new_targets.is_empty() && self.focus_manager.targets != new_targets {
+            self.focus_manager.register_targets(new_targets);
         }
     }
-
 }

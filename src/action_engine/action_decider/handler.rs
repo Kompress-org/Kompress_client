@@ -1,4 +1,5 @@
-// src/action_decider/handler.rs
+// src/action_engine/action_decider/handler.rs
+use crate::action_engine::orchestrator::focus::FocusIdentity; // The Address
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
 use crate::input_pipeline::catalog::NAVIGATION_ACTIONS;
@@ -16,19 +17,22 @@ pub enum PageIdentifier {
 
 #[derive(Debug, Clone)]
 pub enum ActionResolution {
-    /// Pointer to a specific implementation within a Page (Mode-aware)
+    /// Action delivered to the Page logic (for buttons/UI)
     PageLogic {
         page_id: PageIdentifier,
-        mode: String,
         action: String,
     },
-    /// Pointer to a global system-level action (Mode-agnostic)
+    /// Action delivered to the FormEditor (for fields/text)
+    CanvasLogic {
+        action: String,
+    },
+    /// Action delivered to the System (Sidebar/Global)
     GlobalLogic(String),
-    /// Literal character transport
+    /// Raw key passthrough
     Type(KeyChord),
-    /// Sequence hints for UI discovery
+    /// Discovery hints
     Wait(Vec<InputHint>),
-    /// No implementation found
+    /// No target found
     Unresolved,
 }
 
@@ -37,46 +41,58 @@ pub struct ActionDecider;
 impl ActionDecider {
     pub fn resolve(
         action_id: &str,
-        mode_stack: &[String],
-        focus: &PageIdentifier,
+        focus: &FocusIdentity,
+        page_id: &PageIdentifier,
     ) -> ActionResolution {
-        // Hierarchical Search through the Mode Stack
-        for mode in mode_stack {
-            if self::check_capability(focus, mode, action_id) {
-                return ActionResolution::PageLogic {
-                    page_id: focus.clone(),
-                    mode: mode.clone(),
-                    action: action_id.to_string(),
-                };
-            }
-        }
-
-        // Fallback to Global System logic
-        if self::is_global_logic(action_id) {
+        // 1. Intercept: Global System actions always take priority
+        if is_global_logic(action_id) {
             return ActionResolution::GlobalLogic(action_id.to_string());
         }
 
-        ActionResolution::Unresolved
+        // 2. Delegate: Deliver based on Focus "Address"
+        match focus {
+            // Focus is in the Canvas -> Send intent to the Editor
+            FocusIdentity::Canvas => ActionResolution::CanvasLogic {
+                action: action_id.to_string(),
+            },
+
+            // Focus is on a UI Element -> Send intent to the Page implementation
+            FocusIdentity::UIElement(_) => {
+                // Sanity check: can this page handle this verb?
+                if self::check_capability(page_id, action_id) {
+                    ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: action_id.to_string(),
+                    }
+                } else {
+                    ActionResolution::Unresolved
+                }
+            }
+
+            // Focus is in the Sidebar -> Sidebar handles it
+            FocusIdentity::Sidebar => ActionResolution::GlobalLogic(action_id.to_string()),
+
+            // Focus is in the Command Bar -> Command logic handles it
+            FocusIdentity::CommandBar => ActionResolution::GlobalLogic(action_id.to_string()),
+        }
     }
 }
 
-fn check_capability(page: &PageIdentifier, mode: &str, action: &str) -> bool {
+/// Verify if the Page or Context is capable of performing the requested action string.
+fn check_capability(page: &PageIdentifier, action: &str) -> bool {
+    // Standard navigation is universally supported by Pages
     if NAVIGATION_ACTIONS.contains(&action) {
         return true;
     }
-    match (page, mode, action) {
-        // --- FORM PAGE CAPABILITIES ---
-        // We don't care about the 'mode' here. If the Form is focused, 
-        // it understands these verbs. The user's config.toml decides 
-        // which 'mode' actually triggers them.
-        (PageIdentifier::Form(_), _, "save") => true,
-        (PageIdentifier::Form(_), _, "revert") => true,
-        (PageIdentifier::Form(_), _, "next_entry") => true,
-        (PageIdentifier::Form(_), _, "previous_entry") => true,
 
-        (PageIdentifier::Login, "common", "save") => true,
-        (PageIdentifier::Login, "common", "revert") => true,
-        (PageIdentifier::Intro, "common", "next") => true,
+    match (page, action) {
+        // Custom Page-specific Capabilities
+        (PageIdentifier::Form(_), "save") => true,
+        (PageIdentifier::Form(_), "revert") => true,
+        (PageIdentifier::Form(_), "next_entry") => true,
+        (PageIdentifier::Form(_), "previous_entry") => true,
+        (PageIdentifier::Login, "save") | (PageIdentifier::Login, "revert") => true,
+        (PageIdentifier::Intro, "next") => true,
         _ => false,
     }
 }

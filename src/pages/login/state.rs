@@ -131,6 +131,8 @@ impl DataProvider for LoginState {
 pub struct LoginFormState {
     pub state: LoginState,
     pub editor: FormEditor<LoginState>,
+    // TODO: [CLEANUP] Delete this. Focus status is now owned by 
+    // Orchestrator::FocusManager. Update UI code to query the manager instead.
     pub focus_outside_canvas: bool,
     pub focused_button_index: usize,
 }

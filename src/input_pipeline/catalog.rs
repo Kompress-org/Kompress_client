@@ -32,9 +32,16 @@ pub const NAVIGATION_ACTIONS: &[&str] = &[
     "nav_next", "nav_prev", "nav_select", "nav_esc",
 ];
 
+pub const CANVAS_ACTIONS: &[&str] = &[
+    "nav_up", "nav_down", "nav_left", "nav_right",
+    "nav_next", "nav_prev", "nav_select", "nav_esc",
+    "save", "revert", "delete_char", "backspace",
+];
+
 pub fn is_valid_action(action: &str) -> bool {
     GLOBAL_ACTIONS.contains(&action) ||
     BUFFER_ACTIONS.contains(&action) ||
     CORE_ACTIONS.contains(&action) ||
-    COMMAND_ACTIONS.contains(&action)
+    COMMAND_ACTIONS.contains(&action) ||
+    CANVAS_ACTIONS.contains(&action)
 }
