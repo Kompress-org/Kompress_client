@@ -247,6 +247,7 @@ pub async fn run_ui() -> Result<()> {
                     ActionExecutor::execute(
                         resolution,
                         &mut app_state,
+                        &mut orchestrator,
                         &mut grpc_client,
                         &mut router,
                         &mut buffer_state,

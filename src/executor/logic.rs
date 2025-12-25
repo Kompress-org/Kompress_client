@@ -1,12 +1,15 @@
 // src/executor/logic.rs
 use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
+use crate::action_engine::orchestrator::logic::InputOrchestrator; // ADDED
+use crate::action_engine::orchestrator::focus::FocusIdentity; // ADDED
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler; // IMPORTANT
+use crate::executor::handler::ActionHandler; 
 use crate::pages::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;
 use crate::buffer::BufferState;
+use crate::input_pipeline::catalog::NAVIGATION_ACTIONS; // ADDED
 use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode, KeyModifiers};
 
 pub struct ActionExecutor;
@@ -15,6 +18,7 @@ impl ActionExecutor {
     pub fn execute(
         resolution: ActionResolution,
         state: &mut AppState,
+        orchestrator: &mut InputOrchestrator, // ADDED: Pass the authority
         grpc: &mut GrpcClient,
         router: &mut Router,
         _buffer: &mut BufferState,
@@ -23,10 +27,10 @@ impl ActionExecutor {
         let mut intents = Vec::new();
 
         match resolution {
+            // Zone 2: Deliver High-Level Intent to Canvas
             ActionResolution::CanvasLogic { action } => {
-                // TODO: [REFACTOR] Replace this manual match with a Trait (e.g., HasEditor) 
-                // implemented by the Page Enum to avoid matching on every new page.
                 let ev = Self::action_to_event(&action);
+                // TODO: [BRIDGE] Update canvas crate to handle actions as strings
                 match &mut router.current {
                     Page::Login(s) => { s.editor.handle_key_event(ev); }
                     Page::Register(s) => { s.editor.handle_key_event(ev); }
@@ -41,6 +45,30 @@ impl ActionExecutor {
                 }
             }
 
+            // Zone 1 & 2: Deliver intent to Page Logic
+            ActionResolution::PageLogic { action, .. } => {
+                let res = match &mut router.current {
+                    Page::Login(s) => s.handle_action(&action),
+                    // Page::Register(s) => s.handle_action(&action),
+                    // Page::AddTable(s) => s.handle_action(&action),
+                    // Page::AddLogic(s) => s.handle_action(&action),
+                    _ => Ok(vec![]),
+                };
+
+                match res {
+                    Ok(p_intents) if !p_intents.is_empty() => {
+                        intents = p_intents;
+                    }
+                    // UNIVERSAL NAVIGATION FALLBACK: 
+                    // If page returned nothing and it's a nav action, use FocusManager
+                    _ if NAVIGATION_ACTIONS.contains(&action.as_str()) => {
+                        Self::apply_universal_navigation(&action, orchestrator);
+                    }
+                    _ => {}
+                }
+            }
+
+            // Zone 3: Deliver Raw Keystrokes
             ActionResolution::Type(chord) => {
                 let ev = KeyEvent {
                     code: chord.code,
@@ -53,24 +81,9 @@ impl ActionExecutor {
                     Page::Register(s) => { s.editor.handle_key_event(ev); }
                     Page::AddTable(s) => { s.editor.handle_key_event(ev); }
                     Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
-                    Page::Form(path) => {
-                        if let Some(editor) = state.editor_for_path(path) {
-                            editor.handle_key_event(ev);
-                        }
-                    }
+                    Page::Form(path) => { if let Some(editor) = state.editor_for_path(path) { editor.handle_key_event(ev); } }
                     _ => {}
                 }
-            }
-
-            ActionResolution::PageLogic { action, .. } => {
-                let res = match &mut router.current {
-                    Page::Login(s) => s.handle_action(&action),
-                    // Page::Register(s) => s.handle_action(&action),
-                    // Page::AddTable(s) => s.handle_action(&action),
-                    // Page::AddLogic(s) => s.handle_action(&action),
-                    _ => Ok(vec![]),
-                };
-                if let Ok(p_intents) = res { intents = p_intents; }
             }
 
             ActionResolution::GlobalLogic(action) => {
@@ -86,7 +99,7 @@ impl ActionExecutor {
             _ => {}
         }
 
-        // --- Side Effects ---
+        // --- Side Effect Logic ---
         for intent in intents {
             match intent {
                 AppAction::TriggerLogin { username, password } => {
@@ -104,8 +117,15 @@ impl ActionExecutor {
         }
     }
 
-    // TODO: [REPLACEMENT] Remove this helper once the 'canvas' crate 
-    // is updated to accept String Action IDs directly in a new handle_action() method.
+    /// The generic logic to move between targets in FocusManager
+    fn apply_universal_navigation(action: &str, orchestrator: &mut InputOrchestrator) {
+        match action {
+            "nav_down" | "nav_next" | "nav_right" => orchestrator.focus_manager.next(),
+            "nav_up" | "nav_prev" | "nav_left" => orchestrator.focus_manager.prev(),
+            _ => {}
+        }
+    }
+
     fn action_to_event(action: &str) -> KeyEvent {
         let code = match action {
             "nav_up" => KeyCode::Up,
@@ -118,11 +138,6 @@ impl ActionExecutor {
             "nav_esc" => KeyCode::Esc,
             _ => KeyCode::Null,
         };
-        KeyEvent {
-            code,
-            modifiers: KeyModifiers::empty(),
-            kind: KeyEventKind::Press,
-            state: KeyEventState::empty(),
-        }
+        KeyEvent { code, modifiers: KeyModifiers::empty(), kind: KeyEventKind::Press, state: KeyEventState::empty() }
     }
 }
