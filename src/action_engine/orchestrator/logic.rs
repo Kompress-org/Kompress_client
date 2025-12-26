@@ -6,8 +6,7 @@ use crate::pages::{Page, Router};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::action_engine::action_decider::handler::ActionResolution;
-use crate::action_engine::orchestrator::focus::FocusManager;
-use crate::action_engine::orchestrator::focus::FocusIdentity;
+use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
 
@@ -62,17 +61,17 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
         }
 
         // Primary Mode selection - Aligned with config.toml
-        match self.focus_manager.current_target() {
+        match self.focus_manager.current() {
             // Use wildcard match for any field index
-            Some(FocusIdentity::CanvasField(_)) => {
+            Some(FocusTarget::CanvasField(_)) => {
                 if app_state.is_canvas_edit_mode() {
                     stack.push("edit".to_string());
                 } else {
                     stack.push("read_only".to_string());
                 }
             }
-            Some(FocusIdentity::Sidebar) => stack.push("sidebar".to_string()),
-            Some(FocusIdentity::UIElement(_)) => stack.push("general".to_string()),
+            Some(FocusTarget::Sidebar) => stack.push("sidebar".to_string()),
+            Some(FocusTarget::Button(_)) => stack.push("general".to_string()),
             _ => stack.push("general".to_string()),
         }
 
@@ -97,13 +96,13 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
         let response = pipeline.process(event, context.mode_stack.clone(), config);
 
         // FIX: Define a variable to hold the fallback so it lives long enough
-        let fallback = FocusIdentity::UIElement("none".into());
-        let focus_identity = self.focus_manager.current_target()
-            .unwrap_or(&fallback);
+        let fallback = FocusTarget::Button("none".into());
+        let focus_identity = self.focus_manager.current()
+            .unwrap_or(fallback);
 
         dispatcher.resolve_intent(
             response,
-            focus_identity,
+            &focus_identity,
             &context.focus,
         )
     }
@@ -111,42 +110,42 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
 
 impl InputOrchestrator {
     // TODO: [REPLACEMENT] Remove this entire function once Page Loaders call 
-    // focus_manager.register_targets() directly during initialization.
+    // focus_manager.register_page() directly during initialization.
     /// This is the Stage 1 Bridge. It looks at the old flags and
     /// populates the FocusManager so the rest of the engine can use it.
     pub fn sync_with_page(&mut self, router: &Router) {
-        use crate::action_engine::orchestrator::focus::FocusIdentity;
+        use crate::focus_manager::{FocusManager, FocusTarget};
 
         let new_targets = match &router.current {
             // Form page will eventually push its own quota, 
             // for now, we just give it one field to satisfy the logic.
-            Page::Form(_) => vec![FocusIdentity::CanvasField(0)], 
+            Page::Form(_) => vec![FocusTarget::CanvasField(0)], 
             Page::Login(s) => {
                 if s.focus_outside_canvas {
                     vec![
-                        FocusIdentity::UIElement("login".into()),
-                        FocusIdentity::UIElement("return".into()),
+                        FocusTarget::Button("login".into()),
+                        FocusTarget::Button("return".into()),
                     ]
                 } else {
-                    vec![FocusIdentity::CanvasField(0), FocusIdentity::CanvasField(1)]
+                    vec![FocusTarget::CanvasField(0), FocusTarget::CanvasField(1)]
                 }
             }
             Page::Register(s) => {
                 if s.focus_outside_canvas {
                     vec![
-                        FocusIdentity::UIElement("register".into()),
-                        FocusIdentity::UIElement("return".into()),
+                        FocusTarget::Button("register".into()),
+                        FocusTarget::Button("return".into()),
                     ]
                 } else {
-                    vec![FocusIdentity::CanvasField(0)]
+                    vec![FocusTarget::CanvasField(0)]
                 }
             }
             // ... apply similar changes to AddTable and AddLogic ...
             _ => vec![],
         };
 
-        if !new_targets.is_empty() && self.focus_manager.targets != new_targets {
-            self.focus_manager.register_targets(new_targets);
+        if !new_targets.is_empty() && self.focus_manager.targets() != new_targets {
+            self.focus_manager.targets() != new_targets.as_slice();
         }
     }
 }

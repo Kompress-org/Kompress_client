@@ -6,7 +6,7 @@ use canvas::{CharacterLimits, ValidationConfig, ValidationConfigBuilder};
 #[cfg(feature = "validation")]
 use canvas::validation::limits::CountMode;
 use common::proto::komp_ac::search::search_response::Hit;
-use crate::action_engine::orchestrator::focus::FocusIdentity;
+use crate::focus_manager::FocusTarget;
 use std::collections::HashMap;
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
@@ -296,13 +296,13 @@ impl FormState {
 
     // This is the MAPPING. 
     // It figures out what the focus index means for this specific page.
-    pub fn map_focus(&self, focus_index: usize) -> FocusIdentity {
+    pub fn map_focus(&self, focus_index: usize) -> FocusTarget {
         if focus_index < self.fields.len() {
-            FocusIdentity::CanvasField(focus_index)
+            FocusTarget::CanvasField(focus_index)
         } else if focus_index == self.fields.len() {
-            FocusIdentity::UIElement("save".into())
+            FocusTarget::Button("save".into())
         } else {
-            FocusIdentity::UIElement("revert".into())
+            FocusTarget::Button("revert".into())
         }
     }
 }

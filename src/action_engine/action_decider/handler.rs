@@ -1,5 +1,5 @@
 // src/action_engine/action_decider/handler.rs
-use crate::action_engine::orchestrator::focus::FocusIdentity; // The Address
+use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
 use crate::input_pipeline::catalog::NAVIGATION_ACTIONS;
@@ -41,7 +41,7 @@ pub struct ActionDecider;
 impl ActionDecider {
     pub fn resolve(
         action_id: &str,
-        focus: &FocusIdentity,
+        focus: &FocusTarget,
         page_id: &PageIdentifier,
     ) -> ActionResolution {
         // 1. Global System actions always take priority
@@ -60,14 +60,17 @@ impl ActionDecider {
 
         // 3. Delegate to Focus "Address"
         match focus {
-                    FocusIdentity::CanvasField(_) => ActionResolution::CanvasLogic {
+            FocusTarget::CanvasField(_) => ActionResolution::CanvasLogic {
                 action: action_id.to_string(),
             },
-            FocusIdentity::UIElement(_) => ActionResolution::PageLogic {
+            FocusTarget::Button(_) => ActionResolution::PageLogic {
                 page_id: page_id.clone(),
                 action: action_id.to_string(),
             },
-            FocusIdentity::Sidebar | FocusIdentity::CommandBar => {
+            FocusTarget::Sidebar | FocusTarget::CommandBar => {
+                ActionResolution::GlobalLogic(action_id.to_string())
+            }
+            FocusTarget::DialogButton(_) | FocusTarget::SearchPalette => {
                 ActionResolution::GlobalLogic(action_id.to_string())
             }
         }

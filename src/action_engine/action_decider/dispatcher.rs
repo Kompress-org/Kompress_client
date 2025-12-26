@@ -1,6 +1,6 @@
 // src/action_engine/action_decider/dispatcher.rs
 use crate::action_engine::action_decider::handler::{ActionDecider, ActionResolution, PageIdentifier};
-use crate::action_engine::orchestrator::focus::FocusIdentity;
+use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::response::PipelineResponse;
 
 pub struct ActionDispatcher;
@@ -11,7 +11,7 @@ impl ActionDispatcher {
     pub fn resolve_intent(
         &self,
         response: PipelineResponse,
-        focus_identity: &FocusIdentity, // CHANGED from mode_stack
+        focus_identity: &FocusTarget, // CHANGED from mode_stack
         current_page: &PageIdentifier,
     ) -> ActionResolution {
         match response {
