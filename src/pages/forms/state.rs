@@ -6,7 +6,7 @@ use canvas::{CharacterLimits, ValidationConfig, ValidationConfigBuilder};
 #[cfg(feature = "validation")]
 use canvas::validation::limits::CountMode;
 use common::proto::komp_ac::search::search_response::Hit;
-use crate::focus_manager::FocusTarget;
+use crate::focus_manager::{Focusable, FocusTarget};
 use std::collections::HashMap;
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
@@ -352,5 +352,20 @@ impl DataProvider for FormState {
                 .with_character_limits(limits)
                 .build(),
         )
+    }
+}
+
+impl Focusable for FormState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        let mut targets: Vec<FocusTarget> = (0..self.fields.len())
+            .map(FocusTarget::CanvasField)
+            .collect();
+        targets
+    }
+
+    fn on_focus_change(&mut self, target: &FocusTarget) {
+        if let FocusTarget::CanvasField(idx) = target {
+            self.set_current_field(*idx);
+        }
     }
 }

@@ -1,43 +1,12 @@
 // src/pages/forms/event.rs
 
 use anyhow::Result;
-use crossterm::event::Event;
-use canvas::keymap::KeyEventOutcome;
 use crate::{
     state::app::state::AppState,
-    pages::forms::FormState,
-    modes::handlers::event::EventOutcome,
 };
+use crate::modes::event::EventOutcome;
 use crate::pages::forms::logic::{self, FormOutcome, SaveOutcome};
 
-
-pub fn handle_form_event(
-    event: Event,
-    app_state: &mut AppState,
-    path: &str,
-    ideal_cursor_column: &mut usize,
-) -> Result<EventOutcome> {
-    if let Event::Key(key_event) = event {
-        if let Some(editor) = app_state.editor_for_path(path) {
-            match editor.handle_key_event(key_event) {
-                KeyEventOutcome::Consumed(Some(msg)) => {
-                    return Ok(EventOutcome::Ok(msg));
-                }
-                KeyEventOutcome::Consumed(None) => {
-                    return Ok(EventOutcome::Ok("Form input updated".into()));
-                }
-                KeyEventOutcome::Pending => {
-                    return Ok(EventOutcome::Ok("Waiting for next key...".into()));
-                }
-                KeyEventOutcome::NotMatched => {
-                    // fall through to navigation / save / revert
-                }
-            }
-        }
-    }
-
-    Ok(EventOutcome::Ok(String::new()))
-}
 
 pub async fn save_form(
     app_state: &mut AppState,

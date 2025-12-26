@@ -7,6 +7,7 @@ use crate::input_pipeline::pipeline::InputPipeline;
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::focus_manager::Focusable;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
 
@@ -113,13 +114,19 @@ impl InputOrchestrator {
     // focus_manager.register_page() directly during initialization.
     /// This is the Stage 1 Bridge. It looks at the old flags and
     /// populates the FocusManager so the rest of the engine can use it.
-    pub fn sync_with_page(&mut self, router: &Router) {
+    pub fn sync_with_page(&mut self, state: &mut AppState, router: &Router) {
         use crate::focus_manager::{FocusManager, FocusTarget};
 
         let new_targets = match &router.current {
             // Form page will eventually push its own quota, 
             // for now, we just give it one field to satisfy the logic.
-            Page::Form(_) => vec![FocusTarget::CanvasField(0)], 
+            Page::Form(path) => {
+                if let Some(fs) = state.form_state_for_path(path) {
+                    fs.focus_targets()
+                } else {
+                    vec![]
+                }
+            }
             Page::Login(s) => {
                 if s.focus_outside_canvas {
                     vec![

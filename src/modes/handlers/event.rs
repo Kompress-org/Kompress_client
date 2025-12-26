@@ -322,7 +322,6 @@ impl EventHandler {
             match &mut router.current {
                 Page::Login(p) => login::event::handle_login_event(event.clone(), app_state, p),
                 Page::Register(p) => register::event::handle_register_event(event.clone(), app_state, p),
-                Page::Form(path) => forms::event::handle_form_event(event.clone(), app_state, path, &mut self.ideal_cursor_column),
                 Page::AddLogic(p) => add_logic::event::handle_add_logic_event(*key_event, None, config, app_state, p, self.grpc_client.clone(), self.save_logic_result_sender.clone()),
                 Page::Admin(_) => {
                     admin::event::handle_admin_event(*key_event, config, app_state, buffer_state, router, &mut self.command_message)?;
