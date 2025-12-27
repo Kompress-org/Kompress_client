@@ -27,10 +27,8 @@ use super::target::FocusTarget;
 pub struct FocusManager {
     /// Ordered list of focusable targets for the current page
     targets: Vec<FocusTarget>,
-
     /// Current index into targets
     index: usize,
-
     /// Active overlay (takes priority over page targets)
     overlay: Option<OverlayFocus>,
 }
@@ -59,10 +57,7 @@ impl FocusManager {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // PAGE REGISTRATION
-    // ═══════════════════════════════════════════════════════════════════
-
     /// Called by pages on load/activation to declare their focusable elements.
     /// Clears previous targets and resets index to 0.
     pub fn register_page(&mut self, targets: Vec<FocusTarget>) {
@@ -89,10 +84,7 @@ impl FocusManager {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // QUERY - What has focus?
-    // ═══════════════════════════════════════════════════════════════════
-
     /// Get the currently focused target.
     /// Overlay focus takes priority over page focus.
     pub fn current(&self) -> Option<FocusTarget> {
@@ -137,10 +129,7 @@ impl FocusManager {
             .unwrap_or("general")
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // NAVIGATION - Move focus
-    // ═══════════════════════════════════════════════════════════════════
-
     /// Move to next focusable target (wraps around)
     pub fn next(&mut self) {
         if let Some(overlay) = &mut self.overlay {
@@ -241,10 +230,7 @@ impl FocusManager {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // OVERLAY MANAGEMENT
-    // ═══════════════════════════════════════════════════════════════════
-
     /// Show a dialog and capture focus
     pub fn show_dialog(&mut self, buttons: Vec<String>) {
         self.overlay = Some(OverlayFocus::Dialog { buttons, index: 0 });
@@ -295,10 +281,7 @@ impl FocusManager {
         self.overlay = None;
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // DEBUG / INSPECTION
-    // ═══════════════════════════════════════════════════════════════════
-
     /// Get all registered targets (for debugging)
     pub fn targets(&self) -> &[FocusTarget] {
         &self.targets

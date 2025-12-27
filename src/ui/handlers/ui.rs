@@ -168,8 +168,6 @@ pub async fn run_ui() -> Result<()> {
     let mut table_just_switched = false;
 
     loop {
-        orchestrator.sync_with_page(&mut app_state, &router);
-
         let position_before_event = if let Page::Form(path) = &router.current {
             app_state.form_state_for_path(path).map(|fs| fs.current_position).unwrap_or(1)
         } else {
@@ -469,6 +467,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut grpc_client,
                         &mut app_state,
                         &config,
+                        &mut orchestrator,
                         prof_name,
                         tbl_name,
                     ).await {

@@ -6,6 +6,7 @@ use crossterm::event::KeyModifiers;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
 use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
+use tracing::{info, debug, warn};
 
 #[derive(Debug, Clone)]
 pub struct KeyMap {
@@ -35,27 +36,30 @@ impl InputRegistry {
     }
 
     pub fn load_from_config(config: &crate::config::binds::config::Config) -> Self {
-        // Start with the defaults instead of empty()
+        info!("Loading input registry from config...");
         let mut reg = InputRegistry::system_defaults();
 
         macro_rules! merge_mode {
             ($name:literal, $map:expr) => {{
-                // Get existing default map or create new one
                 let keymap = reg.maps.entry($name.to_string()).or_insert_with(|| KeyMap::new($name));
-                
+                let count_before = keymap.bindings.len();
+
                 for (action, seqs) in $map {
                     for seq_str in seqs {
                         let parsed: Vec<ParsedKey> = parse_binding(seq_str);
-                        if parsed.is_empty() { continue; }
-                        
+                        if parsed.is_empty() { 
+                            warn!("Failed to parse binding '{}' for action '{}'", seq_str, action);
+                            continue; 
+                        }
+
                         let seq: Vec<KeyChord> = parsed.iter()
                             .map(|pk| KeyChord { code: pk.code, modifiers: pk.modifiers })
                             .collect();
-                            
-                        // This OVERWRITES the default if the key matches
+
                         keymap.bindings.insert(seq, action.clone());
                     }
                 }
+                info!("Mode '{}' initialized: {} bindings ({} from config)", $name, keymap.bindings.len(), keymap.bindings.len() - count_before);
             }};
         }
 

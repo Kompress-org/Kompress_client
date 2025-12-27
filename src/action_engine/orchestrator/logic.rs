@@ -10,6 +10,7 @@ use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::focus_manager::Focusable;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
+use tracing::info;
 
 pub struct InputOrchestrator {
     pub focus_manager: FocusManager,
@@ -94,6 +95,7 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
         command_mode_active: bool,
     ) -> ActionResolution {
         let context = self.assemble(state, command_mode_active, router);
+        info!("Orchestrator: Event {:?} | Focus: {:?} | Modes: {:?}", event.code, context.focus, context.mode_stack);
         let response = pipeline.process(event, context.mode_stack.clone(), config);
 
         // FIX: Define a variable to hold the fallback so it lives long enough
@@ -106,53 +108,5 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
             &focus_identity,
             &context.focus,
         )
-    }
-}
-
-impl InputOrchestrator {
-    // TODO: [REPLACEMENT] Remove this entire function once Page Loaders call 
-    // focus_manager.register_page() directly during initialization.
-    /// This is the Stage 1 Bridge. It looks at the old flags and
-    /// populates the FocusManager so the rest of the engine can use it.
-    pub fn sync_with_page(&mut self, state: &mut AppState, router: &Router) {
-        use crate::focus_manager::{FocusManager, FocusTarget};
-
-        let new_targets = match &router.current {
-            // Form page will eventually push its own quota, 
-            // for now, we just give it one field to satisfy the logic.
-            Page::Form(path) => {
-                if let Some(fs) = state.form_state_for_path(path) {
-                    fs.focus_targets()
-                } else {
-                    vec![]
-                }
-            }
-            Page::Login(s) => {
-                if s.focus_outside_canvas {
-                    vec![
-                        FocusTarget::Button("login".into()),
-                        FocusTarget::Button("return".into()),
-                    ]
-                } else {
-                    vec![FocusTarget::CanvasField(0), FocusTarget::CanvasField(1)]
-                }
-            }
-            Page::Register(s) => {
-                if s.focus_outside_canvas {
-                    vec![
-                        FocusTarget::Button("register".into()),
-                        FocusTarget::Button("return".into()),
-                    ]
-                } else {
-                    vec![FocusTarget::CanvasField(0)]
-                }
-            }
-            // ... apply similar changes to AddTable and AddLogic ...
-            _ => vec![],
-        };
-
-        if !new_targets.is_empty() && self.focus_manager.targets() != new_targets {
-            self.focus_manager.targets() != new_targets.as_slice();
-        }
     }
 }

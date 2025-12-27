@@ -7,12 +7,15 @@ use crate::{
     config::binds::Config,
     pages::forms::FormState,
 };
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::Focusable;
 use tracing::info;
 
 pub async fn ensure_form_loaded_and_count(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
+    orchestrator: &mut InputOrchestrator,
     profile: &str,
     table: &str,
 ) -> Result<()> {
@@ -58,6 +61,7 @@ pub async fn ensure_form_loaded_and_count(
         } else {
             form_state.reset_to_empty();
         }
+        orchestrator.focus_manager.register_page(form_state.focus_targets());
     }
 
     Ok(())
