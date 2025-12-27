@@ -54,10 +54,6 @@ pub async fn back_to_login(
     buffer_state.close_active_buffer();
     buffer_state.update_history(AppView::Login);
 
-    // Reset focus state
-    register_state.focus_outside_canvas = false;
-    register_state.focused_button_index = 0;
-
     "Returned to main menu".to_string()
 }
 

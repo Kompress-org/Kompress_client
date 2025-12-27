@@ -82,7 +82,7 @@ pub fn render_ui(
             theme,
             page,
             app_state,
-            focus_manager,
+            &focus_manager.query(),
         ),
         Page::Register(state) => render_register(
             f,
@@ -90,6 +90,7 @@ pub fn render_ui(
             theme,
             state,
             app_state,
+            &focus_manager.query(),
         ),
         Page::Admin(state) => crate::pages::admin::main::ui::render_admin_panel(
             f,

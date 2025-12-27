@@ -1,6 +1,7 @@
 // src/focus_manager/manager.rs
 
 use super::target::FocusTarget;
+use crate::focus_manager::FocusQuery;
 
 /// The single source of truth for what has focus.
 /// 
@@ -290,6 +291,13 @@ impl FocusManager {
     /// Get current index (for debugging)
     pub fn index(&self) -> usize {
         self.index
+    }
+
+    /// Create a read-only snapshot for rendering
+    pub fn query(&self) -> FocusQuery {
+        FocusQuery {
+            current: self.current(),
+        }
     }
 }
 

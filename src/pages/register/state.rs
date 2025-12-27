@@ -148,8 +148,6 @@ impl DataProvider for RegisterState {
 pub struct RegisterFormState {
     pub state: RegisterState,
     pub editor: FormEditor<RegisterState>,
-    pub focus_outside_canvas: bool,
-    pub focused_button_index: usize,
 }
 
 impl Default for RegisterFormState {
@@ -181,8 +179,6 @@ impl RegisterFormState {
         Self {
             state,
             editor,
-            focus_outside_canvas: false,
-            focused_button_index: 0,
         }
     }
 
