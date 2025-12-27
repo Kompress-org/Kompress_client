@@ -121,11 +121,11 @@ impl ActionExecutor {
                         state.interaction.should_exit = true;
                     }
                     KeybindAction::EnterCommandMode => {
-                        state.interaction.command_mode = true;
+                        orchestrator.focus_manager.open_command_bar();
                         state.interaction.command_input.clear();
                     }
                     KeybindAction::ExitCommandMode => {
-                        state.interaction.command_mode = false;
+                        orchestrator.focus_manager.close_command_bar();
                         state.interaction.command_input.clear();
                         state.interaction.command_message.clear();
                     }

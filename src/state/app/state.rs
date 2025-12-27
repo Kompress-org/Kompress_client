@@ -3,7 +3,6 @@
 use anyhow::Result;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
-use crate::modes::handlers::mode_manager::AppMode;
 use crate::search::state::SearchState;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::config::binds::Config;
@@ -41,7 +40,6 @@ pub struct DebugState {
 }
 
 pub struct InteractionState {
-    pub command_mode: bool,
     pub command_input: String,
     pub command_message: String,
     pub input_hints: Vec<InputHint>,
@@ -85,7 +83,6 @@ pub struct AppState {
     pub current_dir: String,
     pub profile_tree: ProfileTreeResponse,
     pub selected_profile: Option<String>,
-    pub current_mode: AppMode,
     pub current_view_profile_name: Option<String>,
     pub current_view_table_name: Option<String>,
 
@@ -115,13 +112,11 @@ impl AppState {
             selected_profile: None,
             current_view_profile_name: None,
             current_view_table_name: None,
-            current_mode: AppMode::General,
             schema_cache: HashMap::new(), // NEW: Initialize the cache
             pending_table_structure_fetch: None,
             search_state: None,
             ui: UiState::default(),
             interaction: InteractionState {
-                command_mode: false,
                 command_input: String::new(),
                 command_message: String::new(),
                 input_hints: Vec::new(),
@@ -133,12 +128,6 @@ impl AppState {
             #[cfg(feature = "ui-debug")]
             debug_state: None,
         })
-    }
-
-    // --- ALL YOUR EXISTING METHODS ARE UNTOUCHED ---
-
-    pub fn update_mode(&mut self, mode: AppMode) {
-        self.current_mode = mode;
     }
 
     pub fn set_current_view_table(&mut self, profile_name: String, table_name: String) {
