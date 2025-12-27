@@ -4,6 +4,7 @@ use crate::executor::handler::ActionHandler;
 use crate::executor::action::AppAction;
 use crate::ui::DialogPurpose;
 use crate::state::app::state::AppState;
+use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
 use canvas::{AppMode, DataProvider};
 use canvas::FormEditor;
 use std::fmt;
@@ -253,11 +254,11 @@ impl LoginFormState {
     }
 }
 
-
 impl ActionHandler for LoginFormState {
-    fn handle_action(&mut self, action: &str) -> anyhow::Result<Vec<AppAction>> {
+    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Vec<AppAction>> {
         match action {
-            "save" => {
+            // Save / submit login data
+            ResolvedAction::Keybind(KeybindAction::Save) => {
                 self.sync_from_editor();
                 let username = self.username().trim().to_string();
                 let password = self.password().trim().to_string();
@@ -270,13 +271,22 @@ impl ActionHandler for LoginFormState {
                         purpose: DialogPurpose::LoginFailed,
                     }]);
                 }
-                // Brain requests the TriggerLogin intent
+
                 Ok(vec![AppAction::TriggerLogin { username, password }])
             }
-            "revert" => {
+
+            // Reset the form
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
                 Ok(vec![AppAction::HideDialog])
             }
+
+            // Exit or global actions (optional)
+            ResolvedAction::Keybind(KeybindAction::ForceQuit) => {
+                Ok(vec![AppAction::HideDialog])
+            }
+
+            // Everything else: ignore
             _ => Ok(vec![]),
         }
     }

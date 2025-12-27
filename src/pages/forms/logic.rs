@@ -3,10 +3,12 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::pages::forms::FormState;
 use crate::utils::data_converter;
-use anyhow::{anyhow, Context, Result};
-use std::collections::HashMap;
 use crate::executor::action::AppAction;
 use crate::modes::handlers::event::EventOutcome;
+use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
+use canvas::CanvasAction;
+use anyhow::{anyhow, Context, Result};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormOutcome {
@@ -218,23 +220,35 @@ pub async fn handle_action(
 }
 
 pub fn handle_form_action(
-    action: &str,
+    action: &ResolvedAction,
     state: &mut FormState,
     path: &str,
 ) -> Vec<AppAction> {
     match action {
-        // Internal Page Work (Sync)
-        "next_entry" => {
-             if !state.has_unsaved_changes() && state.current_position <= state.total_count {
-                 state.current_position += 1;
-                 return vec![AppAction::FormFetchData { path: path.to_string() }];
-             }
-             vec![]
-        },
-        // External Heavy Labor (Async Intent)
-        "save" => vec![AppAction::FormSave { path: path.to_string() }],
-        "revert" => vec![AppAction::FormRevert { path: path.to_string() }],
-        _ => vec![]
+        ResolvedAction::Keybind(KeybindAction::Save) => {
+            vec![AppAction::FormSave { path: path.to_string() }]
+        }
+        ResolvedAction::Keybind(KeybindAction::Revert) => {
+            vec![AppAction::FormRevert { path: path.to_string() }]
+        }
+        ResolvedAction::Canvas(CanvasAction::NextField)
+            | ResolvedAction::Canvas(CanvasAction::MoveDown)
+            | ResolvedAction::Canvas(CanvasAction::MoveRight) => {
+                vec![AppAction::FormChangePosition {
+                    path: path.to_string(),
+                    delta: 1,
+                }]
+            }
+
+        ResolvedAction::Canvas(CanvasAction::PrevField)
+            | ResolvedAction::Canvas(CanvasAction::MoveUp)
+            | ResolvedAction::Canvas(CanvasAction::MoveLeft) => {
+                vec![AppAction::FormChangePosition {
+                    path: path.to_string(),
+                    delta: -1,
+                }]
+            }
+        _ => vec![],
     }
 }
 

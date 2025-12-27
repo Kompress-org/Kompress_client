@@ -29,73 +29,63 @@ impl ActionExecutor {
 
         match resolution {
             // === Zone 2: Deliver High-Level Intent to Canvas or App ===
-            ActionResolution::CanvasLogic { action } => {
-                match action {
-                    // --- Canvas actions go directly to the editor ---
-                    ResolvedAction::Canvas(canvas_act) => {
-                        // Find whichever editor corresponds to the focused form
-                        if let Page::Form(path) = &mut router.current {
-                            if let Some(editor) = state.editor_for_path(path) {
-                                editor.execute(canvas_act);
-                            }
+            ActionResolution::CanvasLogic { action } => match action {
+                // Canvas actions go straight to the active editor
+                ResolvedAction::Canvas(canvas_act) => {
+                    if let Page::Form(path) = &mut router.current {
+                        if let Some(editor) = state.editor_for_path(path) {
+                            editor.execute(canvas_act);
                         }
                     }
-
-                    // --- Global keybind actions handled at the app-layer ---
-                    ResolvedAction::Keybind(kb_act) => match kb_act {
-                        KeybindAction::ToggleSidebar => {
-                            state.ui.show_sidebar = !state.ui.show_sidebar;
-                        }
-                        KeybindAction::ForceQuit => {
-                            let _ = terminal.cleanup();
-                            state.interaction.should_exit = true;
-                        }
-                        KeybindAction::Save
-                        | KeybindAction::SaveAndQuit
-                        | KeybindAction::Revert => {
-                            // Convert into form save/revert intents for the current form
-                            if let Page::Form(path) = &mut router.current {
-                                intents.push(AppAction::FormSave {
-                                    path: path.clone(),
-                                });
-                            }
-                        }
-                        _ => {
-                            // For example: unhandled variants like ToggleBufferList or OpenSearch
-                            // Just ignore or log them for now
-                            tracing::debug!("KeybindAction {:?} not handled by executor", kb_act);
-                        }
-                    },
                 }
-            }
+
+                // Global keybinds handled on the application layer
+                ResolvedAction::Keybind(kb_act) => match kb_act {
+                    KeybindAction::ToggleSidebar => {
+                        state.ui.show_sidebar = !state.ui.show_sidebar;
+                    }
+                    KeybindAction::ForceQuit => {
+                        let _ = terminal.cleanup();
+                        state.interaction.should_exit = true;
+                    }
+                    KeybindAction::Save
+                    | KeybindAction::SaveAndQuit
+                    | KeybindAction::Revert => {
+                        if let Page::Form(path) = &mut router.current {
+                            intents.push(AppAction::FormSave {
+                                path: path.clone(),
+                            });
+                        }
+                    }
+                    _ => debug!("Unhandled KeybindAction in executor: {:?}", kb_act),
+                },
+            },
 
             // === Zone 1 & 2: Deliver Page-Level Intent (UI / Forms) ===
             ActionResolution::PageLogic { action, .. } => {
                 let res = match &mut router.current {
-                    Page::Login(s) => s.handle_action(&action.to_string()),
+                    Page::Login(page) => page.handle_action(&action),
                     Page::Form(path) => {
-                        if let Some(fs) = state.form_state_for_path(path) {
+                        if let Some(state_ref) = state.form_state_for_path(path) {
                             Ok(crate::pages::forms::logic::handle_form_action(
-                                &action.to_string(),
-                                fs,
+                                &action,
+                                state_ref,
                                 path,
                             ))
                         } else {
                             Ok(vec![])
                         }
                     }
-                    // Optional: add other pages later
                     _ => Ok(vec![]),
                 };
 
                 match res {
                     Ok(p_intents) if !p_intents.is_empty() => intents = p_intents,
-                    // UNIVERSAL NAVIGATION FALLBACK (typed)
                     _ => Self::apply_universal_navigation(&action, orchestrator),
                 }
             }
 
-            // === Zone 3: Deliver Raw Keystrokes ===
+            // === Zone 3: Raw Keystrokes passthrough ===
             ActionResolution::Type(chord) => {
                 let ev = KeyEvent {
                     code: chord.code,
@@ -117,7 +107,7 @@ impl ActionExecutor {
                 }
             }
 
-            // === Zone 0: Global (non-editor) actions ===
+            // === Zone 0: Global, non‑editor actions ===
             ActionResolution::GlobalLogic(action) => match action {
                 ResolvedAction::Keybind(kb) => match kb {
                     KeybindAction::ToggleSidebar => {
@@ -132,10 +122,11 @@ impl ActionExecutor {
                 _ => {}
             },
 
+            // Anything else → ignore
             _ => {}
         }
 
-        // --- Handle Side Effects after intent resolution ---
+        // === Handle side effects after intent resolution ===
         for intent in intents {
             match intent {
                 AppAction::TriggerLogin { username, password } => {
@@ -183,8 +174,7 @@ impl ActionExecutor {
         }
     }
 
-    /// (Legacy) Converts symbolic nav actions into a simulated event for the TUI editor.
-    /// Still useful when raw typing is required.
+    /// Legacy helper, still useful for raw typing simulation.
     fn action_to_event(action: &str) -> KeyEvent {
         let code = match action {
             "nav_up" => KeyCode::Up,
