@@ -7,12 +7,13 @@ use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
 use crate::pages::Router;
+use crate::focus_manager::{FocusManager, FocusTarget};
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).
 pub fn bottom_panel_constraints(
     app_state: &AppState,
     navigation_state: &NavigationState,
-    event_handler_command_mode_active: bool,
+    focus_manager: &FocusManager,
 ) -> Vec<Constraint> {
     let mut status_line_height = 1;
     #[cfg(feature = "ui-debug")]
@@ -27,7 +28,7 @@ pub fn bottom_panel_constraints(
     const PALETTE_OPTIONS_HEIGHT_FOR_LAYOUT: u16 = 15;
     let command_palette_area_height = if navigation_state.active {
         1 + PALETTE_OPTIONS_HEIGHT_FOR_LAYOUT
-    } else if event_handler_command_mode_active {
+    } else if matches!(focus_manager.current(), Some(FocusTarget::CommandBar)) {
         1
     } else {
         0
@@ -52,14 +53,14 @@ pub fn render_bottom_panel(
     router: &Router,
     navigation_state: &NavigationState,
     event_handler_command_input: &str,
-    event_handler_command_mode_active: bool,
+    focus_manager: &FocusManager,
     event_handler_command_message: &str,
 ) {
-    // --- Status line area ---
+    // Status line area
     let status_line_area = root_chunks[*chunk_idx];
     *chunk_idx += 1;
 
-    // --- Command line / palette area ---
+    // Command line / palette area
     let command_render_area = if root_chunks.len() > *chunk_idx {
         Some(root_chunks[*chunk_idx])
     } else {
@@ -69,7 +70,6 @@ pub fn render_bottom_panel(
         *chunk_idx += 1;
     }
 
-    // --- Render status line ---
     render_status_line(
         f,
         status_line_area,
@@ -80,11 +80,11 @@ pub fn render_bottom_panel(
         router,
     );
 
-    // --- Render command line or palette ---
+    // Render command line or palette
     if let Some(area) = command_render_area {
         if navigation_state.active {
             find_file_palette::render_find_file_palette(f, area, theme, navigation_state);
-        } else if event_handler_command_mode_active {
+        } else if matches!(focus_manager.current(), Some(FocusTarget::CommandBar)) {
             render_command_line(
                 f,
                 area,

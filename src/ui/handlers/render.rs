@@ -7,7 +7,6 @@ use crate::pages::login::render_login;
 use crate::pages::register::render_register;
 use crate::pages::intro::render_intro;
 use crate::bottom_panel::{
-    command_line::render_command_line,
     status_line::render_status_line,
     find_file_palette,
 };
@@ -27,6 +26,7 @@ use ratatui::{
 };
 use crate::pages::{Router, Page};
 use crate::dialog::render_dialog;
+use crate::focus_manager::FocusManager;
 use crate::pages::forms::render_form_page;
 
 pub fn render_ui(
@@ -35,7 +35,7 @@ pub fn render_ui(
     buffer_state: &BufferState,
     theme: &Theme,
     event_handler_command_input: &str,
-    event_handler_command_mode_active: bool,
+    focus_manager: &FocusManager,
     event_handler_command_message: &str,
     navigation_state: &NavigationState,
     current_dir: &str,
@@ -53,7 +53,7 @@ pub fn render_ui(
     main_layout_constraints.extend(bottom_panel_constraints(
         app_state,
         navigation_state,
-        event_handler_command_mode_active,
+        focus_manager,
     ));
 
     let root_chunks = Layout::default()
@@ -198,7 +198,7 @@ pub fn render_ui(
         router,
         navigation_state,
         event_handler_command_input,
-        event_handler_command_mode_active,
+        focus_manager,
         event_handler_command_message,
     );
 }

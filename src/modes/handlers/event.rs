@@ -80,7 +80,6 @@ impl EventOutcome {
 }
 
 pub struct EventHandler {
-    pub command_mode: bool,
     pub command_input: String,
     pub command_message: String,
     pub pipeline: InputPipeline,
@@ -111,7 +110,6 @@ impl EventHandler {
         let (search_tx, search_rx) = unbounded_channel();
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
         Ok(EventHandler {
-            command_mode: false,
             command_input: String::new(),
             command_message: String::new(),
             edit_mode_cooldown: false,

@@ -39,6 +39,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use crate::utils::columns::filter_user_columns;
 use crate::focus_manager::Focusable;
 use canvas::keymap::KeyEventOutcome;
+use crate::focus_manager::FocusTarget;
 use canvas::CursorManager;
 use canvas::FormEditor;
 use anyhow::{Context, Result};
@@ -586,7 +587,10 @@ pub async fn run_ui() -> Result<()> {
         }
 
         if event_processed || needs_redraw || position_changed {
-            let current_mode = ModeManager::derive_mode(&app_state, &event_handler, &router);
+            let current_mode = match orchestrator.focus_manager.current() {
+                Some(FocusTarget::CommandBar) => AppMode::Command,
+                _ => AppMode::General,
+            };
 
             match current_mode {
                 AppMode::General => {
@@ -630,7 +634,7 @@ pub async fn run_ui() -> Result<()> {
                         &buffer_state,
                         &theme,
                         &event_handler.command_input,
-                        event_handler.command_mode,
+                        &orchestrator.focus_manager,
                         &event_handler.command_message,
                         &event_handler.navigation_state,
                         &current_dir,

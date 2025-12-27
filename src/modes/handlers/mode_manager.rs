@@ -32,11 +32,6 @@ impl ModeManager {
             return AppMode::General;
         }
 
-        // Explicit command overlay flag
-        if event_handler.command_mode {
-            return AppMode::Command;
-        }
-
         // If focus is inside a canvas, we don't duplicate canvas modes here.
         // Canvas crate owns ReadOnly/Edit/Highlight internally.
         match &router.current {
