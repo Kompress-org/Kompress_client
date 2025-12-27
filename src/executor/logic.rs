@@ -173,25 +173,4 @@ impl ActionExecutor {
             }
         }
     }
-
-    /// Legacy helper, still useful for raw typing simulation.
-    fn action_to_event(action: &str) -> KeyEvent {
-        let code = match action {
-            "nav_up" => KeyCode::Up,
-            "nav_down" => KeyCode::Down,
-            "nav_left" => KeyCode::Left,
-            "nav_right" => KeyCode::Right,
-            "nav_next" => KeyCode::Tab,
-            "nav_prev" => KeyCode::BackTab,
-            "nav_select" => KeyCode::Enter,
-            "nav_esc" => KeyCode::Esc,
-            _ => KeyCode::Null,
-        };
-        KeyEvent {
-            code,
-            modifiers: KeyModifiers::empty(),
-            kind: KeyEventKind::Press,
-            state: KeyEventState::empty(),
-        }
-    }
 }
