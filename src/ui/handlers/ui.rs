@@ -11,7 +11,7 @@ use crate::executor::logic::ActionExecutor;
 use crate::config::storage::storage::load_auth_data;
 use crate::modes::common::commands::CommandHandler;
 use crate::modes::handlers::event::{EventHandler, EventOutcome};
-use crate::modes::handlers::mode_manager::{AppMode, ModeManager};
+use crate::modes::handlers::mode_manager::AppMode;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
 use crate::pages::login::LoginFormState;
