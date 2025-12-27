@@ -26,41 +26,27 @@ impl InputOrchestrator {
     pub fn assemble(
         &self,
         app_state: &AppState,
-        command_mode_active: bool,
         router: &Router,
     ) -> CurrentContext {
         // 1. Identify Focus via Priority Matrix
         // Priority: Command Overlay > Search Palette > Dialog > Active Page
-        let focus = match (
-            command_mode_active,
-            app_state.ui.show_search_palette,
-            app_state.ui.dialog.dialog_show,
-            &router.current,
-        ) {
-            (true, _, _, _) => PageIdentifier::Admin, // Placeholder for CommandOverlay
-            (_, true, _, _) => PageIdentifier::Admin, // Placeholder for SearchOverlay
-            (_, _, true, _) => PageIdentifier::Admin, // Placeholder for DialogFocus
-            (_, _, _, Page::Intro(_)) => PageIdentifier::Intro,
-            (_, _, _, Page::Login(_)) => PageIdentifier::Login,
-            (_, _, _, Page::Register(_)) => PageIdentifier::Register,
-            (_, _, _, Page::Admin(_)) => PageIdentifier::Admin,
-            (_, _, _, Page::AddLogic(_)) => PageIdentifier::AddLogic,
-            (_, _, _, Page::AddTable(_)) => PageIdentifier::AddTable,
-            (_, _, _, Page::Form(path)) => PageIdentifier::Form(path.clone()),
+        let focus = match self.focus_manager.current() { 
+            Some(FocusTarget::CommandBar) => PageIdentifier::Admin,
+            Some(FocusTarget::SearchPalette) => PageIdentifier::Admin,
+            Some(FocusTarget::DialogButton(_)) => {
+                // Dialog is showing, but keep the underlying page identifier
+                self.page_identifier_from_router(router)
+            }
+            // If no overlay, determine from current page
+            _ => self.page_identifier_from_router(router),
         };
 
-        // 2. Build Mode Stack based on the determined focus and internal state
-        let mode_stack = self.resolve_mode_stack(app_state, command_mode_active);
-
+        let mode_stack = self.resolve_mode_stack(app_state);
         CurrentContext { focus, mode_stack }
     }
 
-fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<String> {
+    fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         let mut stack = Vec::new();
-
-        if cmd_active {
-            stack.push("command".to_string());
-        }
 
         // Primary Mode selection - Aligned with config.toml
         match self.focus_manager.current() {
@@ -74,6 +60,8 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
             }
             Some(FocusTarget::Sidebar) => stack.push("sidebar".to_string()),
             Some(FocusTarget::Button(_)) => stack.push("general".to_string()),
+            Some(FocusTarget::CommandBar) => stack.push("command".to_string()),
+            Some(FocusTarget::SearchPalette) => stack.push("search".to_string()),
             _ => stack.push("general".to_string()),
         }
 
@@ -84,6 +72,19 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
         stack
     }
 
+    // Helper to reduce duplication
+    fn page_identifier_from_router(&self, router: &Router) -> PageIdentifier {
+        match &router.current {
+            Page::Intro(_) => PageIdentifier::Intro,
+            Page::Login(_) => PageIdentifier::Login,
+            Page::Register(_) => PageIdentifier::Register,
+            Page::Admin(_) => PageIdentifier::Admin,
+            Page::AddLogic(_) => PageIdentifier::AddLogic,
+            Page::AddTable(_) => PageIdentifier::AddTable,
+            Page::Form(path) => PageIdentifier::Form(path.clone()),
+        }
+    }
+
     pub fn determine_intent(
         &mut self,
         event: KeyEvent,
@@ -92,18 +93,18 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
         dispatcher: &ActionDispatcher,
         router: &Router,
         config: &crate::config::binds::config::Config,
-        command_mode_active: bool,
     ) -> ActionResolution {
-        let context = self.assemble(state, command_mode_active, router);
-        if command_mode_active {
-            debug!("Command mode active: event {:?}", event.code);
+        let context = self.assemble(state, router);
+        if matches!(
+            self.focus_manager.current(),
+            Some(FocusTarget::CommandBar) | Some(FocusTarget::SearchPalette)
+        ) {
+            debug!("Overlay active: {:?}", self.focus_manager.current());
         }
         let response = pipeline.process(event, context.mode_stack.clone(), config);
 
-        // FIX: Define a variable to hold the fallback so it lives long enough
         let fallback = FocusTarget::Button("none".into());
-        let focus_identity = self.focus_manager.current()
-            .unwrap_or(fallback);
+        let focus_identity = self.focus_manager.current().unwrap_or(fallback);
 
         dispatcher.resolve_intent(
             response,

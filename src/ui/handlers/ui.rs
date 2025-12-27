@@ -238,7 +238,6 @@ pub async fn run_ui() -> Result<()> {
                     &event_handler.dispatcher,
                     &router,
                     &config,
-                    event_handler.command_mode,
                 );
 
                 // 2. Execute side effects (State mutations / Grpc calls)
