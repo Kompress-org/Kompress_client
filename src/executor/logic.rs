@@ -98,7 +98,7 @@ impl ActionExecutor {
                     "toggle_sidebar" => state.ui.show_sidebar = !state.ui.show_sidebar,
                     "force_quit" => {
                         let _ = terminal.cleanup();
-                        std::process::exit(0);
+                        state.interaction.should_exit = true;
                     }
                     _ => {}
                 }

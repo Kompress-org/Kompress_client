@@ -46,6 +46,7 @@ pub struct InteractionState {
     pub command_message: String,
     pub input_hints: Vec<InputHint>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
+    pub should_exit: bool,
 }
 
 pub struct PageRegistry {
@@ -125,6 +126,7 @@ impl AppState {
                 command_message: String::new(),
                 input_hints: Vec::new(),
                 login_result_sender: login_tx,
+                should_exit: false,
             },
             form_editor: HashMap::new(),
 

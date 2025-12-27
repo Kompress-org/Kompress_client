@@ -37,6 +37,7 @@ use crate::pages::login::LoginState;
 use crate::pages::register::RegisterResult;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::utils::columns::filter_user_columns;
+use crate::focus_manager::Focusable;
 use canvas::keymap::KeyEventOutcome;
 use canvas::CursorManager;
 use canvas::FormEditor;
@@ -53,7 +54,6 @@ use crate::state::app::state::DebugState;
 #[cfg(feature = "ui-debug")]
 use crate::utils::debug_logger::pop_next_debug_message;
 
-// Rest of the file remains the same...
 pub async fn run_ui() -> Result<()> {
     let config = Config::load().context("Failed to load configuration")?;
     let theme = Theme::from_str(&config.colors.theme);
@@ -150,6 +150,7 @@ pub async fn run_ui() -> Result<()> {
         } else {
             form_state.reset_to_empty();
         }
+        orchestrator.focus_manager.register_page(form_state.focus_targets());
     }
 
     if auto_logged_in {
@@ -223,13 +224,13 @@ pub async fn run_ui() -> Result<()> {
             needs_redraw = true;
         }
 
-
         if crossterm_event::poll(std::time::Duration::from_millis(1))? {
             let event = event_reader.read_event().context("Failed to read terminal event")?;
             event_processed = true;
 
-            // --- 1. MODERN EXECUTION PATH (The Gateway) ---
+            // --- UNIFIED EXECUTION PATH ---
             if let crossterm_event::Event::Key(key_event) = event {
+                // 1. Determine Intent (Pipeline + Decider)
                 let resolution = orchestrator.determine_intent(
                     key_event,
                     &app_state,
@@ -240,74 +241,24 @@ pub async fn run_ui() -> Result<()> {
                     event_handler.command_mode,
                 );
 
-                if let ActionResolution::PageLogic { .. } | ActionResolution::GlobalLogic(_) = resolution {
-                    // We pass the individual pieces of the system directly to the switchboard
-                    ActionExecutor::execute(
-                        resolution,
-                        &mut app_state,
-                        &mut orchestrator,
-                        &mut grpc_client,
-                        &mut router,
-                        &mut buffer_state,
-                        &mut terminal,
-                    );
+                // 2. Execute side effects (State mutations / Grpc calls)
+                ActionExecutor::execute(
+                    resolution,
+                    &mut app_state,
+                    &mut orchestrator,
+                    &mut grpc_client,
+                    &mut router,
+                    &mut buffer_state,
+                    &mut terminal,
+                );
 
-                    // Sync command message for UI rendering
-                    event_handler.command_message = app_state.interaction.command_message.clone();
-
-                    needs_redraw = true;
-                    continue;
-                }
+                // 3. Sync UI feedback
+                event_handler.command_message = app_state.interaction.command_message.clone();
+                needs_redraw = true;
             }
 
-            let event_outcome_result = event_handler.handle_event(
-                event,
-                &config,
-                &mut terminal,
-                &mut command_handler,
-                &mut auth_state,
-                &mut buffer_state,
-                &mut app_state,
-                &mut router,
-            ).await;
-
-            let mut should_exit = false;
-            match event_outcome_result {
-                Ok(outcome) => match outcome {
-                    EventOutcome::Ok(message) => {
-                        if !message.is_empty() {
-                            event_handler.command_message = message;
-                        }
-                    }
-                    EventOutcome::Exit(message) => {
-                        event_handler.command_message = message;
-                        should_exit = true;
-                    }
-                    EventOutcome::DataSaved(save_outcome, message) => {
-                        event_handler.command_message = message;
-                        if let Page::Form(path) = &router.current {
-                            if let Some(mut temp_form_state) = app_state.form_state_for_path(path).cloned() {
-                                if let Err(e) = UiService::handle_save_outcome(
-                                    save_outcome,
-                                    &mut grpc_client,
-                                    &mut app_state,
-                                    &mut temp_form_state,
-                                ).await {
-                                    event_handler.command_message = format!("Error: {}", e);
-                                }
-                                if let Some(form_state) = app_state.form_state_for_path(path) {
-                                    *form_state = temp_form_state;
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                },
-                Err(e) => {
-                    event_handler.command_message = format!("Error: {}", e);
-                }
-            }
-            if should_exit {
+            // Check if we need to exit (handled inside ActionExecutor by setting a state or just checking app_state)
+            if app_state.interaction.should_exit {
                 return Ok(());
             }
         }
@@ -640,35 +591,26 @@ pub async fn run_ui() -> Result<()> {
 
             match current_mode {
                 AppMode::General => {
-                    let outside_canvas = match &router.current {
-                        Page::Login(state) => state.focus_outside_canvas,
-                        Page::Register(state) => state.focus_outside_canvas,
-                        Page::AddTable(state) => state.focus_outside_canvas,
-                        Page::AddLogic(state) => state.focus_outside_canvas,
-                        _ => false, // Form and Admin don’t use this flag
-                    };
+                    let focus = orchestrator.focus_manager.current();
+                    let is_canvas_focused = matches!(focus, Some(crate::focus_manager::FocusTarget::CanvasField(_)));
 
-                    if outside_canvas {
-                        // Outside canvas → app decides
+                    if !is_canvas_focused {
+                        // Focus is on a Button or Sidebar item
                         terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
                         terminal.show_cursor()?;
                     } else {
-                        // Inside canvas → let canvas handle it
+                        // Focus is inside a text editor field
                         if let Page::Form(path) = &router.current {
                             if let Some(editor) = app_state.editor_for_path(path) {
                                 let _ = CursorManager::update_for_mode(editor.mode());
                             }
-                        }
-                        if let Page::Login(page) = &router.current {
+                        } else if let Page::Login(page) = &router.current {
                             let _ = CursorManager::update_for_mode(page.editor.mode());
-                        }
-                        if let Page::Register(page) = &router.current {
+                        } else if let Page::Register(page) = &router.current {
                             let _ = CursorManager::update_for_mode(page.editor.mode());
-                        }
-                        if let Page::AddTable(page) = &router.current {
+                        } else if let Page::AddTable(page) = &router.current {
                             let _ = CursorManager::update_for_mode(page.editor.mode());
-                        }
-                        if let Page::AddLogic(page) = &router.current {
+                        } else if let Page::AddLogic(page) = &router.current {
                             let _ = CursorManager::update_for_mode(page.editor.mode());
                         }
                     }
