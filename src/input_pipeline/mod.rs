@@ -5,4 +5,3 @@ pub mod registry;
 pub mod sequence;
 pub mod pipeline;
 pub mod response;
-pub mod catalog;

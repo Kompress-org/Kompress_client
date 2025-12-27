@@ -1,7 +1,6 @@
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
-use crate::input_pipeline::catalog::NAVIGATION_ACTIONS;
 use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
 use canvas::CanvasAction;
 

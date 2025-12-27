@@ -118,22 +118,89 @@ pub fn string_to_keycode(s: &str) -> Option<KeyCode> {
 pub fn parse_binding(binding: &str) -> Vec<ParsedKey> {
     let mut sequence = Vec::new();
 
-    // Split into multi-key sequence:
-    // - If contains space → sequence split by space
-    // - Else split by '+'
-    let parts: Vec<&str> = if binding.contains(' ') {
-        binding.split(' ').collect()
-    } else {
-        binding.split('+').collect()
+    // Helper to check if a string is a modifier name
+    let is_modifier = |s: &str| {
+        matches!(s.to_lowercase().as_str(),
+            "ctrl" | "control" | "shift" | "alt" | 
+            "super" | "windows" | "cmd" | "hyper" | "meta"
+        )
     };
 
-    for part in parts {
-        if let Some(parsed) = parse_key_part(part) {
-            sequence.push(parsed);
+    // Split by space first (explicit sequence separator)
+    let space_parts: Vec<&str> = if binding.contains(' ') {
+        binding.split(' ').collect()
+    } else {
+        vec![binding]
+    };
+
+    for space_part in space_parts {
+        // For each space-separated part, check if it's a modifier combo or sequence
+        if space_part.contains('+') {
+            let plus_parts: Vec<&str> = space_part.split('+').collect();
+            
+            // Count how many parts (excluding the last) are modifiers
+            let modifier_count = plus_parts.iter()
+                .take(plus_parts.len().saturating_sub(1))
+                .filter(|p| is_modifier(p))
+                .count();
+            
+            let expected_modifiers = plus_parts.len().saturating_sub(1);
+            
+            if modifier_count == expected_modifiers && expected_modifiers > 0 {
+                // ALL parts except last are modifiers → single chord with modifiers
+                // e.g., "ctrl+t", "ctrl+shift+s"
+                if let Some(parsed) = parse_single_chord(space_part) {
+                    sequence.push(parsed);
+                }
+            } else {
+                // Some parts are NOT modifiers → multi-key sequence
+                // e.g., "g+g", "space+b+r"
+                for part in plus_parts {
+                    if let Some(parsed) = parse_single_chord(part) {
+                        sequence.push(parsed);
+                    }
+                }
+            }
+        } else {
+            // No '+' → simple single key
+            if let Some(parsed) = parse_single_chord(space_part) {
+                sequence.push(parsed);
+            }
         }
     }
 
     sequence
+}
+
+/// Parse a single chord (possibly with modifiers like "ctrl+t" or just "t")
+fn parse_single_chord(part: &str) -> Option<ParsedKey> {
+    let mut modifiers = KeyModifiers::empty();
+    let mut code = None;
+
+    if part.contains('+') {
+        // Has modifiers: "ctrl+t", "ctrl+shift+s"
+        let components: Vec<&str> = part.split('+').collect();
+
+        for component in components {
+            match component.to_lowercase().as_str() {
+                "ctrl" | "control" => modifiers |= KeyModifiers::CONTROL,
+                "shift" => modifiers |= KeyModifiers::SHIFT,
+                "alt" => modifiers |= KeyModifiers::ALT,
+                "super" | "windows" | "cmd" => modifiers |= KeyModifiers::SUPER,
+                "hyper" => modifiers |= KeyModifiers::HYPER,
+                "meta" => modifiers |= KeyModifiers::META,
+                key_str => {
+                    // Not a modifier → must be the actual key
+                    code = string_to_keycode(key_str);
+                }
+            }
+        }
+    } else {
+        // Simple key without modifiers
+        code = string_to_keycode(part);
+    }
+
+    code.map(|c| ParsedKey { code: c, modifiers })
 }
 
 fn is_compound_key(part: &str) -> bool {
