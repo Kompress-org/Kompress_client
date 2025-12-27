@@ -82,6 +82,7 @@ pub fn render_ui(
             theme,
             page,
             app_state,
+            focus_manager,
         ),
         Page::Register(state) => render_register(
             f,

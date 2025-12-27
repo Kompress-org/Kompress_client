@@ -15,7 +15,6 @@ use crate::modes::general::command_navigation::{
 };
 use crate::modes::{
     common::commands::CommandHandler,
-    general::navigation,
 };
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;

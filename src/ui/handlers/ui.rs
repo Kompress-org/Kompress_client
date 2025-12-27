@@ -335,14 +335,13 @@ pub async fn run_ui() -> Result<()> {
                     router.navigate(Page::Intro(intro_state.clone()));
                 }
                 AppView::Login => {
-                    // Do not re-create the page every frame. If we're already on Login,
-                    // keep it. If we just switched into Login, create it once and
-                    // inject the keymap.
                     if let Page::Login(_) = &router.current {
                         // Already on login page; keep existing state
                     } else {
                         let mut page = LoginFormState::new();
                         page.editor.set_keymap(config.build_canvas_keymap());
+
+                        orchestrator.focus_manager.register_page(page.focus_targets());
                         router.navigate(Page::Login(page));
                     }
                 }
@@ -352,6 +351,8 @@ pub async fn run_ui() -> Result<()> {
                     } else {
                         let mut page = RegisterFormState::new();
                         page.editor.set_keymap(config.build_canvas_keymap());
+                        // orchestrator.focus_manager.register_page(page.focus_targets());
+                        // TODO at migration to the new system
                         router.navigate(Page::Register(page));
                     }
                 }

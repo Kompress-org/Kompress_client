@@ -16,7 +16,7 @@ use canvas::{
     render_suggestions_dropdown,
     DefaultCanvasTheme,
 };
-
+use crate::focus_manager::FocusTarget;
 use crate::pages::login::LoginFormState;
 use crate::dialog;
 
@@ -26,6 +26,7 @@ pub fn render_login(
     theme: &Theme,
     login_page: &LoginFormState,
     app_state: &AppState,
+    focus_manager: &crate::focus_manager::FocusManager,
 ) {
     let login_state = &login_page.state;
     let editor = &login_page.editor;
@@ -79,9 +80,7 @@ pub fn render_login(
         .split(chunks[2]);
 
     // Login Button
-    let login_button_index = 0;
-    let login_active = login_page.focus_outside_canvas
-        && login_page.focused_button_index == login_button_index;
+    let login_active = focus_manager.is_focused(&FocusTarget::Button("login".into()));
     let mut login_style = Style::default().fg(theme.fg);
     let mut login_border = Style::default().fg(theme.border);
     if login_active {
@@ -103,9 +102,7 @@ pub fn render_login(
     );
 
     // Return Button
-    let return_button_index = 1;
-    let return_active = login_page.focus_outside_canvas
-        && login_page.focused_button_index == return_button_index;
+    let return_active = focus_manager.is_focused(&FocusTarget::Button("return".into()));
     let mut return_style = Style::default().fg(theme.fg);
     let mut return_border = Style::default().fg(theme.border);
     if return_active {

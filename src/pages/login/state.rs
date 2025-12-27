@@ -5,6 +5,7 @@ use crate::executor::action::AppAction;
 use crate::ui::DialogPurpose;
 use crate::state::app::state::AppState;
 use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
+use crate::focus_manager::{Focusable, FocusTarget};
 use canvas::{AppMode, DataProvider};
 use canvas::FormEditor;
 use std::fmt;
@@ -132,10 +133,6 @@ impl DataProvider for LoginState {
 pub struct LoginFormState {
     pub state: LoginState,
     pub editor: FormEditor<LoginState>,
-    // TODO: [CLEANUP] Delete this. Focus status is now owned by 
-    // Orchestrator::FocusManager. Update UI code to query the manager instead.
-    pub focus_outside_canvas: bool,
-    pub focused_button_index: usize,
 }
 
 // manual debug because FormEditor doesnt implement debug
@@ -162,8 +159,6 @@ impl LoginFormState {
         Self {
             state,
             editor,
-            focus_outside_canvas: false,
-            focused_button_index: 0,
         }
     }
 
@@ -288,6 +283,23 @@ impl ActionHandler for LoginFormState {
 
             // Everything else: ignore
             _ => Ok(vec![]),
+        }
+    }
+}
+
+impl Focusable for LoginFormState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        vec![
+            FocusTarget::CanvasField(0),  // username field
+            FocusTarget::CanvasField(1),  // password field
+            FocusTarget::Button("login".into()),
+            FocusTarget::Button("return".into()),
+        ]
+    }
+
+    fn on_focus_change(&mut self, target: &FocusTarget) {
+        if let FocusTarget::CanvasField(idx) = target {
+            self.state.set_current_field(*idx);
         }
     }
 }
