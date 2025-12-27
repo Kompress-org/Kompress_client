@@ -34,55 +34,54 @@ impl InputPipeline {
         self.ensure_registry(config);
         let reg = self.registry.as_ref().unwrap();
         let chord = KeyChord::from_event(&event);
-        debug!("Input Engine: Processing chord {:?} | Active Modes: {:?}", chord, modes);
-
         let modes_refs: Vec<&str> = modes.iter().map(|s| s.as_str()).collect();
 
-        // 1. If we have an active sequence, try to continue it
-        if !self.tracker.is_empty() {
+        let response = if !self.tracker.is_empty() {
             self.tracker.maybe_expire();
             if self.tracker.is_empty() {
-                return PipelineResponse::Cancel;
+                PipelineResponse::Cancel
+            } else {
+                self.tracker.add(chord);
+                let current_seq = self.tracker.get();
+
+                if let Some(action) = reg.match_action(current_seq, &modes_refs) {
+                    self.tracker.reset();
+                    PipelineResponse::Execute(action)
+                } else {
+                    let hints = reg.get_hints(current_seq, &modes_refs);
+                    if !hints.is_empty() {
+                        PipelineResponse::Wait(hints)
+                    } else {
+                        self.tracker.reset();
+                        PipelineResponse::Cancel
+                    }
+                }
             }
-
-            self.tracker.add(chord);
-            let current_seq = self.tracker.get();
-
-            if let Some(action) = reg.match_action(current_seq, &modes_refs) {
-                info!("Input Match: Sequence matched action '{}'", action);
-                self.tracker.reset();
-                return PipelineResponse::Execute(action);
+        } else {
+            let single_seq = [chord];
+            if let Some(action) = reg.match_action(&single_seq, &modes_refs) {
+                PipelineResponse::Execute(action)
+            } else if reg.starts_sequence(&chord, &modes_refs) {
+                self.tracker.add(chord);
+                PipelineResponse::Wait(reg.get_hints(&[chord], &modes_refs))
+            } else {
+                PipelineResponse::Type(chord)
             }
+        };
 
-            let hints = reg.get_hints(current_seq, &modes_refs);
-            if !hints.is_empty() {
-                return PipelineResponse::Wait(hints);
-            }
+        debug!(
+            "Input: {:?} → {:?} (modes: {:?})",
+            event.code,
+            match &response {
+                PipelineResponse::Execute(a) => format!("Execute({})", a),
+                PipelineResponse::Wait(_) => "WaitSequence".to_string(),
+                PipelineResponse::Cancel => "Cancel".to_string(),
+                PipelineResponse::Type(_) => "TypeInput".to_string(),
+            },
+            modes
+        );
 
-            // Sequence broken
-            self.tracker.reset();
-            return PipelineResponse::Cancel;
-        }
-
-        // 2. No active sequence. Is this chord a shortcut or a prefix?
-        let single_seq = [chord];
-        
-        // Exact match for single key (e.g. 'q' for quit in ReadOnly)
-        if let Some(action) = reg.match_action(&single_seq, &modes_refs) {
-            info!("Input Match: Chord {:?} matched action '{}'", chord, action);
-            return PipelineResponse::Execute(action);
-        }
-
-        // Is it a prefix? (e.g. 'space' or 'g')
-        if reg.starts_sequence(&chord, &modes_refs) {
-            info!("Input Match: Chord {:?} starts a sequence", chord);
-            self.tracker.add(chord);
-            return PipelineResponse::Wait(reg.get_hints(&[chord], &modes_refs));
-        }
-
-        // 3. Not a shortcut, not a prefix -> Universal Transport (Type)
-        debug!("Input Match: No binding found for {:?}. Defaulting to Type.", chord); 
-        PipelineResponse::Type(chord)
+        response
     }
 
     pub fn active(&self) -> bool {

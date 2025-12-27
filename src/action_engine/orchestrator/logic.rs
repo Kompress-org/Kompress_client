@@ -10,7 +10,7 @@ use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::focus_manager::Focusable;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
-use tracing::info;
+use tracing::debug;
 
 pub struct InputOrchestrator {
     pub focus_manager: FocusManager,
@@ -95,7 +95,9 @@ fn resolve_mode_stack(&self, app_state: &AppState, cmd_active: bool) -> Vec<Stri
         command_mode_active: bool,
     ) -> ActionResolution {
         let context = self.assemble(state, command_mode_active, router);
-        info!("Orchestrator: Event {:?} | Focus: {:?} | Modes: {:?}", event.code, context.focus, context.mode_stack);
+        if command_mode_active {
+            debug!("Command mode active: event {:?}", event.code);
+        }
         let response = pipeline.process(event, context.mode_stack.clone(), config);
 
         // FIX: Define a variable to hold the fallback so it lives long enough
