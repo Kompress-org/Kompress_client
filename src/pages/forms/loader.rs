@@ -9,6 +9,7 @@ use crate::{
 };
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::Focusable;
+use crate::focus_manager::FocusIntent;
 use tracing::info;
 
 pub async fn ensure_form_loaded_and_count(
@@ -61,7 +62,7 @@ pub async fn ensure_form_loaded_and_count(
         } else {
             form_state.reset_to_empty();
         }
-        orchestrator.focus_manager.register_page(form_state.focus_targets());
+        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(form_state.focus_targets()));
     }
 
     Ok(())

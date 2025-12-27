@@ -184,7 +184,6 @@ impl AppState {
     {
         if !self.form_editor.contains_key(path) {
             let mut editor = FormEditor::new(loader());
-            editor.set_keymap(config.build_canvas_keymap());
             self.form_editor.insert(path.to_string(), editor);
         }
     }

@@ -8,6 +8,7 @@ use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::focus_manager::Focusable;
+use crate::focus_manager::FocusIntent;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
 use tracing::debug;
@@ -111,5 +112,27 @@ impl InputOrchestrator {
             &focus_identity,
             &context.focus,
         )
+    }
+
+    /// The ONLY place FocusManager is mutated
+    pub fn apply_focus_intent(&mut self, intent: FocusIntent) {
+        match intent {
+            FocusIntent::Next => self.focus_manager.next(),
+            FocusIntent::Prev => self.focus_manager.prev(),
+            FocusIntent::SetFocus(target) => self.focus_manager.set_focus(target),
+            FocusIntent::RegisterPage(targets) => self.focus_manager.register_page(targets),
+            FocusIntent::OpenCommandBar => self.focus_manager.open_command_bar(),
+            FocusIntent::CloseCommandBar => self.focus_manager.close_command_bar(),
+            FocusIntent::OpenSearch => self.focus_manager.open_search(),
+            FocusIntent::CloseSearch => self.focus_manager.close_search(),
+            FocusIntent::ShowDialog(buttons) => self.focus_manager.show_dialog(buttons),
+            FocusIntent::HideDialog => self.focus_manager.hide_dialog(),
+            FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
+        }
+    }
+    
+    /// Read-only access for queries
+    pub fn focus(&self) -> &FocusManager {
+        &self.focus_manager
     }
 }

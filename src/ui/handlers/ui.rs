@@ -40,6 +40,7 @@ use crate::utils::columns::filter_user_columns;
 use crate::focus_manager::Focusable;
 use canvas::keymap::KeyEventOutcome;
 use crate::focus_manager::FocusTarget;
+use crate::focus_manager::FocusIntent;
 use canvas::CursorManager;
 use canvas::FormEditor;
 use anyhow::{Context, Result};
@@ -80,9 +81,7 @@ pub async fn run_ui() -> Result<()> {
 
     let mut auth_state = AuthState::default();
     let mut login_state = LoginFormState::new();
-    login_state.editor.set_keymap(config.build_canvas_keymap());
     let mut register_state = RegisterFormState::default();
-    register_state.editor.set_keymap(config.build_canvas_keymap());
     let mut intro_state = IntroState::default();
     let mut admin_state = AdminState::default();
     let mut router = Router::new();
@@ -151,7 +150,7 @@ pub async fn run_ui() -> Result<()> {
         } else {
             form_state.reset_to_empty();
         }
-        orchestrator.focus_manager.register_page(form_state.focus_targets());
+        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(form_state.focus_targets()));
     }
 
     if auto_logged_in {
@@ -339,9 +338,7 @@ pub async fn run_ui() -> Result<()> {
                         // Already on login page; keep existing state
                     } else {
                         let mut page = LoginFormState::new();
-                        page.editor.set_keymap(config.build_canvas_keymap());
-
-                        orchestrator.focus_manager.register_page(page.focus_targets());
+                        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
                         router.navigate(Page::Login(page));
                     }
                 }
@@ -350,9 +347,7 @@ pub async fn run_ui() -> Result<()> {
                         // already on register page
                     } else {
                         let mut page = RegisterFormState::new();
-                        page.editor.set_keymap(config.build_canvas_keymap());
-                        // orchestrator.focus_manager.register_page(page.focus_targets());
-                        // TODO at migration to the new system
+                        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
                         router.navigate(Page::Register(page));
                     }
                 }
@@ -372,16 +367,10 @@ pub async fn run_ui() -> Result<()> {
                 }
                 AppView::AddTable => {
                     if let Page::AddTable(page) = &mut router.current {
-                        // Ensure keymap is set once (same as AddLogic)
-                        page.editor.set_keymap(config.build_canvas_keymap());
-                    } else {
-                        // Page is created by admin navigation (Button2). No-op here.
                     }
                 }
                 AppView::AddLogic => {
                     if let Page::AddLogic(page) = &mut router.current {
-                        // Ensure keymap is set once
-                        page.editor.set_keymap(config.build_canvas_keymap());
                     }
                 }
                 AppView::Form(path) => {

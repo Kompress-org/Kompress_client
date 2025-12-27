@@ -45,6 +45,10 @@ impl ActionDecider {
         page_id: &PageIdentifier,
     ) -> ActionResolution {
         match action {
+            ResolvedAction::Focus(intent) => {
+                // Focus changes are always handled globally by orchestrator
+                ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))
+            }
             // === UI / Global keybind scope ===
             ResolvedAction::Keybind(kb) => match kb {
                 KeybindAction::ToggleSidebar

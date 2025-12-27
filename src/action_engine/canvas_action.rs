@@ -1,8 +1,8 @@
 // src/action_engine/canvas_action.rs
 
+use crate::focus_manager::FocusIntent;
 use canvas::CanvasAction;
 use strum_macros::Display;
-
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindAction {
@@ -34,4 +34,5 @@ pub enum ResolvedAction {
     Keybind(KeybindAction),
     #[strum(serialize = "canvas_{0:?}")]
     Canvas(CanvasAction),
+    Focus(FocusIntent),
 }

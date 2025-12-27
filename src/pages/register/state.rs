@@ -7,6 +7,7 @@ use std::fmt;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use canvas::keymap::KeyEventOutcome;
 use crate::pages::register::suggestions::role_suggestions_sync;
+use crate::focus_manager::{Focusable, FocusTarget};
 
 /// Represents the state of the Registration form UI
 #[derive(Debug, Clone)]
@@ -380,6 +381,26 @@ impl RegisterFormState {
                 true
             }
             _ => false,
+        }
+    }
+}
+
+impl Focusable for RegisterFormState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        vec![
+            FocusTarget::CanvasField(0),  // username
+            FocusTarget::CanvasField(1),  // email
+            FocusTarget::CanvasField(2),  // password
+            FocusTarget::CanvasField(3),  // password confirmation
+            FocusTarget::CanvasField(4),  // role
+            FocusTarget::Button("register".into()),
+            FocusTarget::Button("return".into()),
+        ]
+    }
+
+    fn on_focus_change(&mut self, target: &FocusTarget) {
+        if let FocusTarget::CanvasField(idx) = target {
+            self.state.set_current_field(*idx);
         }
     }
 }

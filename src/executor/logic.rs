@@ -13,6 +13,7 @@ use canvas::CanvasAction;
 use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode, KeyModifiers};
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::action_engine::action_decider::handler::ActionDecider;
+use crate::focus_manager::FocusIntent;
 use crate::focus_manager::FocusTarget;
 use tracing::debug;
 
@@ -33,7 +34,6 @@ impl ActionExecutor {
         match resolution {
             // === Zone 2: Deliver High-Level Intent to Canvas or App ===
             ActionResolution::CanvasLogic { action } => match action {
-                // Canvas actions go straight to the active editor
                 ResolvedAction::Canvas(canvas_act) => {
                     if let Page::Form(path) = &mut router.current {
                         if let Some(editor) = state.editor_for_path(path) {
@@ -41,8 +41,6 @@ impl ActionExecutor {
                         }
                     }
                 }
-
-                // Global keybinds handled on the application layer
                 ResolvedAction::Keybind(kb_act) => match kb_act {
                     KeybindAction::ToggleSidebar => {
                         state.ui.show_sidebar = !state.ui.show_sidebar;
@@ -61,6 +59,10 @@ impl ActionExecutor {
                         }
                     }
                     _ => debug!("Unhandled KeybindAction in executor: {:?}", kb_act),
+                }
+                ResolvedAction::Focus(_) => {
+                    // Focus intents shouldn't be in CanvasLogic, but handle gracefully
+                    debug!("Focus intent in CanvasLogic - ignoring");
                 },
             },
 
@@ -121,11 +123,11 @@ impl ActionExecutor {
                         state.interaction.should_exit = true;
                     }
                     KeybindAction::EnterCommandMode => {
-                        orchestrator.focus_manager.open_command_bar();
+                        orchestrator.apply_focus_intent(FocusIntent::OpenCommandBar);
                         state.interaction.command_input.clear();
                     }
                     KeybindAction::ExitCommandMode => {
-                        orchestrator.focus_manager.close_command_bar();
+                        orchestrator.apply_focus_intent(FocusIntent::CloseCommandBar);
                         state.interaction.command_input.clear();
                         state.interaction.command_message.clear();
                     }
@@ -138,6 +140,9 @@ impl ActionExecutor {
                         // stoopid
                     }
                     _ => {}
+                }
+                ResolvedAction::Focus(intent) => {
+                    orchestrator.apply_focus_intent(intent);
                 },
                 _ => {}
             },
@@ -185,10 +190,10 @@ impl ActionExecutor {
             match ca {
                 CanvasAction::MoveDown
                 | CanvasAction::NextField
-                | CanvasAction::MoveRight => orchestrator.focus_manager.next(),
+                | CanvasAction::MoveRight => orchestrator.apply_focus_intent(FocusIntent::Next),
                 CanvasAction::MoveUp
                 | CanvasAction::PrevField
-                | CanvasAction::MoveLeft => orchestrator.focus_manager.prev(),
+                | CanvasAction::MoveLeft => orchestrator.apply_focus_intent(FocusIntent::Prev),
                 _ => {}
             }
         }
