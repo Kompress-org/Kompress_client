@@ -64,6 +64,7 @@ impl ActionDecider {
                         action: ResolvedAction::Keybind(kb.clone()),
                     }
                 }
+                _ => ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone())),
             },
 
             // === Canvas / editor actions ===

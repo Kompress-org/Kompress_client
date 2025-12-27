@@ -11,6 +11,9 @@ use crate::tui::terminal::core::TerminalCore;
 use crate::buffer::BufferState;
 use canvas::CanvasAction;
 use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode, KeyModifiers};
+use crate::input_pipeline::key_chord::KeyChord;
+use crate::action_engine::action_decider::handler::ActionDecider;
+use crate::focus_manager::FocusTarget;
 use tracing::debug;
 
 pub struct ActionExecutor;
@@ -22,7 +25,7 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
         grpc: &mut GrpcClient,
         router: &mut Router,
-        _buffer: &mut BufferState,
+        buffer: &mut BufferState,
         terminal: &mut TerminalCore,
     ) {
         let mut intents = Vec::new();
@@ -94,10 +97,10 @@ impl ActionExecutor {
                     state: KeyEventState::empty(),
                 };
                 match &mut router.current {
-                    Page::Login(s) => { let _ = s.editor.handle_key_event(ev); }
-                    Page::Register(s) => { let _ = s.editor.handle_key_event(ev); }
-                    Page::AddTable(s) => { let _ = s.editor.handle_key_event(ev); }
-                    Page::AddLogic(s) => { let _ = s.editor.handle_key_event(ev); }
+                    Page::Login(s) => { s.editor.handle_key_event(ev); }
+                    Page::Register(s) => { s.editor.handle_key_event(ev); }
+                    Page::AddTable(s) => { s.editor.handle_key_event(ev); }
+                    Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
                     Page::Form(path) => {
                         if let Some(editor) = state.editor_for_path(path) {
                             let _ = editor.handle_key_event(ev);
@@ -116,6 +119,23 @@ impl ActionExecutor {
                     KeybindAction::ForceQuit => {
                         let _ = terminal.cleanup();
                         state.interaction.should_exit = true;
+                    }
+                    KeybindAction::EnterCommandMode => {
+                        state.interaction.command_mode = true;
+                        state.interaction.command_input.clear();
+                    }
+                    KeybindAction::ExitCommandMode => {
+                        state.interaction.command_mode = false;
+                        state.interaction.command_input.clear();
+                        state.interaction.command_message.clear();
+                    }
+                    KeybindAction::CommandBackspace => {
+                        state.interaction.command_input.pop();
+                    }
+                    KeybindAction::CommandExecute => {
+                        let cmd = state.interaction.command_input.trim().to_string();
+                        // TODO check if this is correct, it was a problem to implement cos I am
+                        // stoopid
                     }
                     _ => {}
                 },

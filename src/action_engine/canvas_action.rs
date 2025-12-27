@@ -20,6 +20,12 @@ pub enum KeybindAction {
     SaveAndQuit,
     #[strum(serialize = "revert")]
     Revert,
+
+    // Command mode
+    EnterCommandMode,
+    ExitCommandMode,
+    CommandExecute,
+    CommandBackspace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

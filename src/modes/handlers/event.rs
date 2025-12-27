@@ -14,7 +14,7 @@ use crate::modes::general::command_navigation::{
     handle_command_navigation_event, NavigationState,
 };
 use crate::modes::{
-    common::{command_mode, commands::CommandHandler},
+    common::commands::CommandHandler,
     general::navigation,
     handlers::mode_manager::{AppMode, ModeManager},
 };

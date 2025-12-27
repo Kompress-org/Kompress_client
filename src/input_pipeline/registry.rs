@@ -234,10 +234,16 @@ impl InputRegistry {
             "toggle_sidebar" => Some(KeybindAction::ToggleSidebar),
             "toggle_buffer_list" => Some(KeybindAction::ToggleBufferList),
             "open_search" => Some(KeybindAction::OpenSearch),
-            "force_quit" => Some(KeybindAction::ForceQuit),
-            "save" => Some(KeybindAction::Save),
-            "save_and_quit" => Some(KeybindAction::SaveAndQuit),
+            "force_quit" | "q" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
+            "save" | "w" | "write" => Some(KeybindAction::Save),
+            "save_and_quit" | "wq" => Some(KeybindAction::SaveAndQuit),
             "revert" => Some(KeybindAction::Revert),
+
+            // Command mode
+            "enter_command_mode" => Some(KeybindAction::EnterCommandMode),
+            "exit_command_mode" => Some(KeybindAction::ExitCommandMode),
+            "command_execute" => Some(KeybindAction::CommandExecute),
+            "command_backspace" => Some(KeybindAction::CommandBackspace),
             _ => None,
         };
 
