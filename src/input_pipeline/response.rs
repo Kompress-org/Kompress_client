@@ -1,18 +1,18 @@
 // src/input_pipeline/response.rs
 
 use crate::input_pipeline::key_chord::KeyChord;
+use crate::action_engine::canvas_action::ResolvedAction;
 
 #[derive(Debug, Clone)]
 pub struct InputHint {
     pub key: KeyChord,
-    pub action_id: String,
-    pub description: String,
+    pub action: ResolvedAction,
 }
 
 #[derive(Debug, Clone)]
 pub enum PipelineResponse {
     /// A complete sequence matched an action (e.g., 'space b r' -> "revert").
-    Execute(String),
+    Execute(ResolvedAction),
     /// No shortcut or sequence found. Treat as a literal character (e.g., 'a' in command mode).
     Type(KeyChord),
     /// A sequence has started. Show these hints in the "Which-Key" menu.

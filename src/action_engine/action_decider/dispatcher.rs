@@ -11,12 +11,12 @@ impl ActionDispatcher {
     pub fn resolve_intent(
         &self,
         response: PipelineResponse,
-        focus_identity: &FocusTarget, // CHANGED from mode_stack
+        focus_identity: &FocusTarget,
         current_page: &PageIdentifier,
     ) -> ActionResolution {
         match response {
-            PipelineResponse::Execute(action_id) => {
-                ActionDecider::resolve(&action_id, focus_identity, current_page)
+            PipelineResponse::Execute(action) => {
+                ActionDecider::resolve(&action, focus_identity, current_page)
             }
             PipelineResponse::Type(chord) => ActionResolution::Type(chord),
             PipelineResponse::Wait(hints) => ActionResolution::Wait(hints),

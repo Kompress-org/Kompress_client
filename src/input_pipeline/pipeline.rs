@@ -73,7 +73,7 @@ impl InputPipeline {
             "Input: {:?} → {:?} (modes: {:?})",
             event.code,
             match &response {
-                PipelineResponse::Execute(a) => format!("Execute({})", a),
+                PipelineResponse::Execute(a) => format!("Execute({:?})", a),
                 PipelineResponse::Wait(_) => "WaitSequence".to_string(),
                 PipelineResponse::Cancel => "Cancel".to_string(),
                 PipelineResponse::Type(_) => "TypeInput".to_string(),

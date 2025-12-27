@@ -6,12 +6,15 @@ use crossterm::event::KeyModifiers;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
 use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
+use crate::action_engine::canvas_action::KeybindAction;
+use crate::action_engine::canvas_action::ResolvedAction;
 use tracing::{info, debug, warn};
+use canvas::CanvasAction;
 
 #[derive(Debug, Clone)]
 pub struct KeyMap {
     pub id: String,
-    pub bindings: HashMap<Vec<KeyChord>, String>,
+    pub bindings: HashMap<Vec<KeyChord>, ResolvedAction>,
 }
 
 impl KeyMap {
@@ -47,16 +50,17 @@ impl InputRegistry {
                 for (action, seqs) in $map {
                     for seq_str in seqs {
                         let parsed: Vec<ParsedKey> = parse_binding(seq_str);
-                        if parsed.is_empty() { 
-                            warn!("Failed to parse binding '{}' for action '{}'", seq_str, action);
-                            continue; 
-                        }
+                        if parsed.is_empty() { continue; }
 
                         let seq: Vec<KeyChord> = parsed.iter()
                             .map(|pk| KeyChord { code: pk.code, modifiers: pk.modifiers })
                             .collect();
 
-                        keymap.bindings.insert(seq, action.clone());
+                        if let Some(resolved) = Self::resolve_action(action) {
+                            keymap.bindings.insert(seq, resolved);
+                        } else {
+                            warn!("Unknown action '{}'", action);
+                        }
                     }
                 }
                 info!("Mode '{}' initialized: {} bindings ({} from config)", $name, keymap.bindings.len(), keymap.bindings.len() - count_before);
@@ -74,7 +78,7 @@ impl InputRegistry {
         reg
     }
 
-    pub fn match_action(&self, seq: &[KeyChord], modes: &[&str]) -> Option<String> {
+    pub fn match_action(&self, seq: &[KeyChord], modes: &[&str]) -> Option<ResolvedAction> {
         for mode in modes {
             if let Some(map) = self.maps.get(*mode) {
                 if let Some(action) = map.bindings.get(seq) {
@@ -97,8 +101,7 @@ impl InputRegistry {
                         if seen_keys.insert(next_chord) {
                             hints.push(InputHint {
                                 key: next_chord,
-                                action_id: action.clone(),
-                                description: action.replace('_', " "),
+                                action: action.clone(),
                             });
                         }
                     }
@@ -144,14 +147,19 @@ impl InputRegistry {
         self.maps.values().map(|m| m.bindings.len()).sum()
     }
 
-    /// The "Universal Truths" that work out of the box.
+/// Built‑in universal bindings that always work even without a config.
     pub fn system_defaults() -> Self {
         let mut reg = InputRegistry::empty();
 
-        // General Navigation Defaults
+        // --- General Navigation Defaults ---
         let mut general = KeyMap::new("general");
         let mut add_gen = |code: KeyCode, act: &str| {
-            general.bindings.insert(vec![KeyChord::new(code, KeyModifiers::empty())], act.to_string());
+            if let Some(resolved) = Self::resolve_action(act) {
+                general.bindings
+                    .insert(vec![KeyChord::new(code, KeyModifiers::empty())], resolved);
+            } else {
+                warn!("Could not resolve default action: {}", act);
+            }
         };
         add_gen(KeyCode::Up, "nav_up");
         add_gen(KeyCode::Down, "nav_down");
@@ -163,22 +171,76 @@ impl InputRegistry {
         add_gen(KeyCode::BackTab, "nav_prev");
         reg.maps.insert("general".to_string(), general);
 
-        // Common / Global Defaults
+        // --- Common / Global Defaults ---
         let mut common = KeyMap::new("common");
-        // Ctrl+C is the universal panic button
-        common.bindings.insert(
-            vec![KeyChord::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
-            "force_quit".to_string()
-        );
+        if let Some(resolved) = Self::resolve_action("force_quit") {
+            common.bindings.insert(
+                vec![KeyChord::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
+                resolved,
+            );
+        }
         reg.maps.insert("common".to_string(), common);
 
-        // Command Mode Defaults
+        // --- Command Mode Defaults ---
         let mut command = KeyMap::new("command");
-        command.bindings.insert(vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())], "command_execute".to_string());
-        command.bindings.insert(vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())], "exit_command_mode".to_string());
-        command.bindings.insert(vec![KeyChord::new(KeyCode::Backspace, KeyModifiers::empty())], "command_backspace".to_string());
+        if let Some(e) = Self::resolve_action("command_execute") {
+            command.bindings.insert(
+                vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())],
+                e,
+            );
+        }
+        if let Some(e) = Self::resolve_action("exit_command_mode") {
+            command.bindings.insert(
+                vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())],
+                e,
+            );
+        }
+        if let Some(e) = Self::resolve_action("command_backspace") {
+            command.bindings.insert(
+                vec![KeyChord::new(KeyCode::Backspace, KeyModifiers::empty())],
+                e,
+            );
+        }
         reg.maps.insert("command".to_string(), command);
 
         reg
+    }
+
+    fn resolve_action(name: &str) -> Option<ResolvedAction> {
+        // --- Canvas (editor) actions ---
+        let ca = match name {
+            "move_up" | "nav_up" => Some(CanvasAction::MoveUp),
+            "move_down" | "nav_down" => Some(CanvasAction::MoveDown),
+            "move_left" | "nav_left" => Some(CanvasAction::MoveLeft),
+            "move_right" | "nav_right" => Some(CanvasAction::MoveRight),
+            "delete_char_forward" | "delete_forward" => Some(CanvasAction::DeleteForward),
+            "delete_char_backward" | "backspace" => Some(CanvasAction::DeleteBackward),
+            "enter_edit_mode_before" => Some(CanvasAction::EnterEditMode),
+            "enter_edit_mode_after" => Some(CanvasAction::EnterEditModeAfter),
+            "exit_edit_mode" | "exit" => Some(CanvasAction::ExitEditMode),
+            "enter_highlight_mode" => Some(CanvasAction::EnterHighlightMode),
+            "enter_highlight_mode_linewise" => Some(CanvasAction::EnterHighlightModeLinewise),
+            "exit_highlight_mode" => Some(CanvasAction::ExitHighlightMode),
+            "next_field" | "nav_next" => Some(CanvasAction::NextField),
+            "prev_field" | "nav_prev" => Some(CanvasAction::PrevField),
+            _ => None,
+        };
+        if let Some(ca) = ca {
+            return Some(ResolvedAction::Canvas(ca));
+        }
+
+        // --- App/global keybind actions ---
+        let kb = match name {
+            "toggle_sidebar" => Some(KeybindAction::ToggleSidebar),
+            "toggle_buffer_list" => Some(KeybindAction::ToggleBufferList),
+            "open_search" => Some(KeybindAction::OpenSearch),
+            "force_quit" => Some(KeybindAction::ForceQuit),
+            "save" => Some(KeybindAction::Save),
+            "save_and_quit" => Some(KeybindAction::SaveAndQuit),
+            "revert" => Some(KeybindAction::Revert),
+            _ => None,
+        };
+
+        kb.map(ResolvedAction::Keybind)
     }
 }

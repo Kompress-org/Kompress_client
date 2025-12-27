@@ -28,6 +28,8 @@ tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 tui-textarea = { version = "0.7.0", features = ["crossterm", "ratatui", "search"] }
 unicode-segmentation = "1.12.0"
 unicode-width.workspace = true
+strum = "0.27.2"
+strum_macros = "0.27.2"
 
 [features]
 default = ["validation"]
