@@ -37,11 +37,14 @@ impl InputPipeline {
         let reg = self.registry.as_ref().unwrap();
         let chord = KeyChord::from_event(&event);
         let modes_refs: Vec<&str> = modes.iter().map(|s| s.as_str()).collect();
-        
-        // Helper to detect if we are in edit mode
+
+        // Helper to detect typing modes (edit OR command)
         let is_edit = modes_refs.contains(&"edit");
+        let is_command = modes_refs.contains(&"command");
+        let is_typing_mode = is_edit || is_command;
+
         // Helper to detect if this is a plain character (no Ctrl/Alt)
-        let is_plain_char = matches!(chord.code, KeyCode::Char(_)) 
+        let is_plain_char = matches!(chord.code, KeyCode::Char(_))
             && (chord.modifiers == KeyModifiers::empty() || chord.modifiers == KeyModifiers::SHIFT);
 
         let response = if !self.tracker.is_empty() {
@@ -69,15 +72,20 @@ impl InputPipeline {
             let single_seq = [chord];
             if let Some(action) = reg.match_action(&single_seq, &modes_refs) {
                 PipelineResponse::Execute(action)
-            } else if reg.starts_sequence(&chord, &modes_refs) && (!is_edit || !is_plain_char) {
-                // Only start a sequence if we aren't trying to type a plain character in Edit mode
+            } else if reg.starts_sequence(&chord, &modes_refs) && (!is_typing_mode || !is_plain_char) {
+                // CHANGED: Don't start sequences for plain chars in ANY typing mode
                 self.tracker.add(chord);
                 PipelineResponse::Wait(reg.get_hints(&[chord], &modes_refs))
-            } else if is_edit && is_plain_char {
-                // FIX: Automatically convert unmapped characters to InsertChar actions in Edit mode
-                if let KeyCode::Char(c) = chord.code {
-                    PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(c)))
+            } else if is_typing_mode && is_plain_char {
+                // CHANGED: Handle both edit and command mode
+                if is_edit {
+                    if let KeyCode::Char(c) = chord.code {
+                        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(c)))
+                    } else {
+                        PipelineResponse::Type(chord)
+                    }
                 } else {
+                    // Command mode - pass through as Type for executor to handle
                     PipelineResponse::Type(chord)
                 }
             } else {
