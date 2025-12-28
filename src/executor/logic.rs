@@ -93,10 +93,8 @@ impl ActionExecutor {
 
             // === Zone 3: Raw Keystrokes passthrough ===
             ActionResolution::Type(chord) => {
-                debug!("Type received: {:?}, Focus: {:?}", chord.code, orchestrator.focus().current());
                 if matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
                     if let KeyCode::Char(c) = chord.code {
-                        debug!("Pushing char '{}' to command_input", c);
                         state.interaction.command_input.push(c);
                     }
                 } else {

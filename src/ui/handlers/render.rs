@@ -34,9 +34,7 @@ pub fn render_ui(
     router: &mut Router,
     buffer_state: &BufferState,
     theme: &Theme,
-    event_handler_command_input: &str,
     focus_manager: &FocusManager,
-    event_handler_command_message: &str,
     navigation_state: &NavigationState,
     current_dir: &str,
     current_fps: f64,
@@ -199,8 +197,6 @@ pub fn render_ui(
         app_state,
         router,
         navigation_state,
-        event_handler_command_input,
         focus_manager,
-        event_handler_command_message,
     );
 }

@@ -52,9 +52,7 @@ pub fn render_bottom_panel(
     app_state: &AppState,
     router: &Router,
     navigation_state: &NavigationState,
-    event_handler_command_input: &str,
     focus_manager: &FocusManager,
-    event_handler_command_message: &str,
 ) {
     // Status line area
     let status_line_area = root_chunks[*chunk_idx];
@@ -88,10 +86,10 @@ pub fn render_bottom_panel(
             render_command_line(
                 f,
                 area,
-                event_handler_command_input,
+                &app_state.interaction.command_input,
                 true,
                 theme,
-                event_handler_command_message,
+                &app_state.interaction.command_message,
             );
         }
     }
