@@ -5,6 +5,25 @@ use canvas::CanvasAction;
 use strum_macros::Display;
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
+pub enum KeybindActionCommand {
+    EnterCommandMode,
+    ExitCommandMode,
+    CommandExecute,
+    CommandBackspace,
+
+    ToggleBufferList,
+    OpenSearch,
+    FindFilePaletteToggle,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display)]
+pub enum KeybindActionBuffer {
+    NextBuffer,
+    PreviousBuffer,
+    CloseBuffer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindAction {
     #[strum(serialize = "toggle_sidebar")]
     ToggleSidebar,
@@ -21,16 +40,11 @@ pub enum KeybindAction {
     #[strum(serialize = "revert")]
     Revert,
 
-    // Command mode
-    EnterCommandMode,
-    ExitCommandMode,
-    CommandExecute,
-    CommandBackspace,
-
     // Buffer
-    NextBuffer,
-    PreviousBuffer,
-    CloseBuffer,
+    Buffer(KeybindActionBuffer),
+
+    // Command line
+    CommandLine(KeybindActionCommand),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

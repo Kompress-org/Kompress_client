@@ -7,7 +7,7 @@ use ratatui::{
     Frame,
 };
 use crate::config::colors::themes::Theme;
-use unicode_width::UnicodeWidthStr; // Import for width calculation
+use unicode_width::UnicodeWidthStr;
 
 pub fn render_command_line(
     f: &mut Frame,
@@ -22,18 +22,18 @@ pub fn render_command_line(
         // If not in normal command mode, but there's a message (e.g. from Find File palette closing)
         // Or if command mode is off and message is empty (render minimally)
         if message.is_empty() {
-            "".to_string() // Render an empty string, background will cover
+            "".to_string()
         } else {
             message.to_string()
         }
-    } else { // active is true (normal command mode)
+    } else {
         let prompt = ":";
         if message.is_empty() || message == ":" {
             format!("{}{}", prompt, input)
         } else {
-            if input.is_empty() { // If command was just executed, input is cleared, show message
+            if input.is_empty() {
                 message.to_string()
-            } else { // Show input and message
+            } else {
                 format!("{}{} | {}", prompt, input, message)
             }
         }
@@ -62,8 +62,8 @@ pub fn render_command_line(
     };
 
     let paragraph = Paragraph::new(display_text_padded)
-        .block(Block::default().style(Style::default().bg(theme.bg))) // Block ensures bg for whole area
-        .style(text_style); // Style for the text itself
+        .block(Block::default().style(Style::default().bg(theme.bg)))
+        .style(text_style);
 
     f.render_widget(paragraph, area);
 }

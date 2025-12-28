@@ -13,6 +13,7 @@ use canvas::CanvasAction;
 use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode, KeyModifiers};
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::action_engine::action_decider::handler::ActionDecider;
+use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::FocusTarget;
 use tracing::debug;
@@ -122,19 +123,19 @@ impl ActionExecutor {
                         let _ = terminal.cleanup();
                         state.interaction.should_exit = true;
                     }
-                    KeybindAction::EnterCommandMode => {
+                    KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode) => {
                         orchestrator.apply_focus_intent(FocusIntent::OpenCommandBar);
                         state.interaction.command_input.clear();
                     }
-                    KeybindAction::ExitCommandMode => {
+                    KeybindAction::CommandLine(KeybindActionCommand::ExitCommandMode) => {
                         orchestrator.apply_focus_intent(FocusIntent::CloseCommandBar);
                         state.interaction.command_input.clear();
                         state.interaction.command_message.clear();
                     }
-                    KeybindAction::CommandBackspace => {
+                    KeybindAction::CommandLine(KeybindActionCommand::CommandBackspace) => {
                         state.interaction.command_input.pop();
                     }
-                    KeybindAction::CommandExecute => {
+                    KeybindAction::CommandLine(KeybindActionCommand::CommandExecute) => {
                         let cmd = state.interaction.command_input.trim().to_string();
                         // TODO check if this is correct, it was a problem to implement cos I am
                         // stoopid

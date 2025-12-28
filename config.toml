@@ -105,6 +105,8 @@ move_line_end = ["End"]
 exit_command_mode = ["ctrl+g", "esc"]
 command_execute = ["enter"]
 command_backspace = ["backspace"]
+
+[command]
 save = ["w"]
 quit = ["q"]
 force_quit = ["q!"]

@@ -8,6 +8,8 @@ use crate::input_pipeline::response::InputHint;
 use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
 use crate::action_engine::canvas_action::KeybindAction;
 use crate::action_engine::canvas_action::ResolvedAction;
+use crate::action_engine::canvas_action::KeybindActionCommand;
+use crate::action_engine::canvas_action::KeybindActionBuffer;
 use tracing::{info, debug, warn};
 use canvas::CanvasAction;
 
@@ -251,19 +253,20 @@ impl InputRegistry {
             "toggle_sidebar" => Some(KeybindAction::ToggleSidebar),
             "toggle_buffer_list" => Some(KeybindAction::ToggleBufferList),
             "open_search" => Some(KeybindAction::OpenSearch),
-            "force_quit" | "q" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
-            "save" | "w" | "write" => Some(KeybindAction::Save),
-            "save_and_quit" | "wq" => Some(KeybindAction::SaveAndQuit),
-            "revert" => Some(KeybindAction::Revert),
+            // "save" | "w" | "write" => Some(KeybindAction::Save),
+            // "force_quit" | "q" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
+            // "save_and_quit" | "wq" => Some(KeybindAction::SaveAndQuit),
+            // "revert" => Some(KeybindAction::Revert),
+            // "find_file_palette_toggle" => Some(KeybindAction::CommandLine(KeybindActionCommand::FindFilePaletteToggle)),
             
-            "next_buffer" => Some(KeybindAction::NextBuffer),
-            "previous_buffer" => Some(KeybindAction::PreviousBuffer),
-            "close_buffer" => Some(KeybindAction::CloseBuffer),
+            "next_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
+            "previous_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),
+            "close_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
 
-            "enter_command_mode" => Some(KeybindAction::EnterCommandMode),
-            "exit_command_mode" => Some(KeybindAction::ExitCommandMode),
-            "command_execute" => Some(KeybindAction::CommandExecute),
-            "command_backspace" => Some(KeybindAction::CommandBackspace),
+            "enter_command_mode" => Some(KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode)),
+            "exit_command_mode" => Some(KeybindAction::CommandLine(KeybindActionCommand::ExitCommandMode)),
+            "command_execute" => Some(KeybindAction::CommandLine(KeybindActionCommand::CommandExecute)),
+            "command_backspace" => Some(KeybindAction::CommandLine(KeybindActionCommand::CommandBackspace)),
             _ => None,
         };
 
