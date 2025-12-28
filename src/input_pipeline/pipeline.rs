@@ -3,7 +3,9 @@ use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::registry::InputRegistry;
 use crate::input_pipeline::sequence::ChordSequenceTracker;
 use crate::input_pipeline::response::PipelineResponse;
-use crossterm::event::KeyEvent;
+use crate::action_engine::canvas_action::ResolvedAction;
+use canvas::CanvasAction;
+use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
 use tracing::{info, debug};
 
 pub struct InputPipeline {
@@ -35,6 +37,12 @@ impl InputPipeline {
         let reg = self.registry.as_ref().unwrap();
         let chord = KeyChord::from_event(&event);
         let modes_refs: Vec<&str> = modes.iter().map(|s| s.as_str()).collect();
+        
+        // Helper to detect if we are in edit mode
+        let is_edit = modes_refs.contains(&"edit");
+        // Helper to detect if this is a plain character (no Ctrl/Alt)
+        let is_plain_char = matches!(chord.code, KeyCode::Char(_)) 
+            && (chord.modifiers == KeyModifiers::empty() || chord.modifiers == KeyModifiers::SHIFT);
 
         let response = if !self.tracker.is_empty() {
             self.tracker.maybe_expire();
@@ -61,9 +69,17 @@ impl InputPipeline {
             let single_seq = [chord];
             if let Some(action) = reg.match_action(&single_seq, &modes_refs) {
                 PipelineResponse::Execute(action)
-            } else if reg.starts_sequence(&chord, &modes_refs) {
+            } else if reg.starts_sequence(&chord, &modes_refs) && (!is_edit || !is_plain_char) {
+                // Only start a sequence if we aren't trying to type a plain character in Edit mode
                 self.tracker.add(chord);
                 PipelineResponse::Wait(reg.get_hints(&[chord], &modes_refs))
+            } else if is_edit && is_plain_char {
+                // FIX: Automatically convert unmapped characters to InsertChar actions in Edit mode
+                if let KeyCode::Char(c) = chord.code {
+                    PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(c)))
+                } else {
+                    PipelineResponse::Type(chord)
+                }
             } else {
                 PipelineResponse::Type(chord)
             }
