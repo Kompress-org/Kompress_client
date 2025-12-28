@@ -26,6 +26,11 @@ pub enum KeybindAction {
     ExitCommandMode,
     CommandExecute,
     CommandBackspace,
+
+    // Buffer
+    NextBuffer,
+    PreviousBuffer,
+    CloseBuffer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

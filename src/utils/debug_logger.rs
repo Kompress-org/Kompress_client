@@ -1,8 +1,8 @@
 // client/src/utils/debug_logger.rs
 use lazy_static::lazy_static;
-use std::collections::VecDeque; // <-- FIX: Import VecDeque
+use std::collections::VecDeque;
 use std::io::{self, Write};
-use std::sync::{Arc, Mutex}; // <-- FIX: Import Mutex
+use std::sync::{Arc, Mutex};
 use std::fs::OpenOptions;
 use std::thread;
 use std::time::Duration;
@@ -36,15 +36,6 @@ impl io::Write for UiDebugWriter {
         // Keep in memory for UI
         buffer.push_back((message.clone(), is_error));
 
-        // ALSO log directly to file (non-blocking best effort)
-        if let Ok(mut file) = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open("ui_debug.log")
-        {
-            let _ = writeln!(file, "{message}");
-        }
-
         Ok(buf.len())
     }
 
@@ -61,6 +52,7 @@ pub fn pop_next_debug_message() -> Option<(String, bool)> {
 /// spawn a background thread that keeps draining UI_DEBUG_BUFFER
 /// and writes messages into ui_debug.log continuously
 pub fn spawn_file_logger() {
+    let _ = std::fs::File::create("ui_debug.log");
     thread::spawn(|| loop {
         // pop one message if present
         if let Some((msg, _)) = pop_next_debug_message() {

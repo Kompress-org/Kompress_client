@@ -209,22 +209,39 @@ impl InputRegistry {
     fn resolve_action(name: &str) -> Option<ResolvedAction> {
         // --- Canvas (editor) actions ---
         let ca = match name {
-            "move_up" | "nav_up" => Some(CanvasAction::MoveUp),
-            "move_down" | "nav_down" => Some(CanvasAction::MoveDown),
-            "move_left" | "nav_left" => Some(CanvasAction::MoveLeft),
-            "move_right" | "nav_right" => Some(CanvasAction::MoveRight),
+            "move_up" | "nav_up" | "previous_line" => Some(CanvasAction::MoveUp),
+            "move_down" | "nav_down" | "next_line" => Some(CanvasAction::MoveDown),
+            "move_left" | "nav_left" | "previous_entry" => Some(CanvasAction::MoveLeft),
+            "move_right" | "nav_right" | "next_entry" => Some(CanvasAction::MoveRight),
+            
+            "move_line_start" | "0" | "Home" => Some(CanvasAction::MoveLineStart),
+            "move_line_end" | "$" | "End" => Some(CanvasAction::MoveLineEnd),
+            "move_word_next" | "w" => Some(CanvasAction::MoveWordNext),
+            "move_word_prev" | "b" => Some(CanvasAction::MoveWordPrev),
+            "move_word_end" | "e" => Some(CanvasAction::MoveWordEnd),
+            "move_word_end_prev" | "ge" => Some(CanvasAction::MoveWordEndPrev),
+            "move_first_line" | "gg" => Some(CanvasAction::MoveFirstLine),
+            "move_last_line" | "G" => Some(CanvasAction::MoveLastLine),
+
             "delete_char_forward" | "delete_forward" => Some(CanvasAction::DeleteForward),
             "delete_char_backward" | "backspace" => Some(CanvasAction::DeleteBackward),
-            "enter_edit_mode_before" => Some(CanvasAction::EnterEditMode),
-            "enter_edit_mode_after" => Some(CanvasAction::EnterEditModeAfter),
-            "exit_edit_mode" | "exit" => Some(CanvasAction::ExitEditMode),
-            "enter_highlight_mode" => Some(CanvasAction::EnterHighlightMode),
-            "enter_highlight_mode_linewise" => Some(CanvasAction::EnterHighlightModeLinewise),
+            "enter_edit_mode_before" | "i" => Some(CanvasAction::EnterEditMode),
+            "enter_edit_mode_after" | "a" => Some(CanvasAction::EnterEditModeAfter),
+            "exit_edit_mode" | "exit" | "nav_esc" => Some(CanvasAction::ExitEditMode),
+            
+            "enter_highlight_mode" | "v" => Some(CanvasAction::EnterHighlightMode),
+            "enter_highlight_mode_linewise" | "V" => Some(CanvasAction::EnterHighlightModeLinewise),
             "exit_highlight_mode" => Some(CanvasAction::ExitHighlightMode),
-            "next_field" | "nav_next" => Some(CanvasAction::NextField),
+            
+            "next_field" | "nav_next" | "nav_select" | "enter_decider" => Some(CanvasAction::NextField),
             "prev_field" | "nav_prev" => Some(CanvasAction::PrevField),
+
+            // Use variants already existing in CanvasAction
+            "suggestion_up" => Some(CanvasAction::SuggestionUp),
+            "suggestion_down" => Some(CanvasAction::SuggestionDown),
             _ => None,
         };
+        
         if let Some(ca) = ca {
             return Some(ResolvedAction::Canvas(ca));
         }
@@ -238,8 +255,11 @@ impl InputRegistry {
             "save" | "w" | "write" => Some(KeybindAction::Save),
             "save_and_quit" | "wq" => Some(KeybindAction::SaveAndQuit),
             "revert" => Some(KeybindAction::Revert),
+            
+            "next_buffer" => Some(KeybindAction::NextBuffer),
+            "previous_buffer" => Some(KeybindAction::PreviousBuffer),
+            "close_buffer" => Some(KeybindAction::CloseBuffer),
 
-            // Command mode
             "enter_command_mode" => Some(KeybindAction::EnterCommandMode),
             "exit_command_mode" => Some(KeybindAction::ExitCommandMode),
             "command_execute" => Some(KeybindAction::CommandExecute),
