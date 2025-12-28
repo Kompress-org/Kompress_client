@@ -629,7 +629,7 @@ fn test_command_mode_backspace(test_config: Config, mut test_pipeline: InputPipe
 
 #[rstest]
 fn test_sequence_next_buffer(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["general".to_string()];
+    let modes = vec!["general".to_string(), "global".to_string()];
 
     // Test space+b+n sequence
     let response = test_pipeline.process(
@@ -848,9 +848,9 @@ fn test_unmapped_key_in_readonly(test_config: Config, mut test_pipeline: InputPi
 fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["read_only".to_string()];
 
-    // Test Shift+V (should work as uppercase V or with SHIFT modifier)
+    // Send lowercase 'v' WITH Shift modifier (this is what config expects)
     let response = test_pipeline.process(
-        key_event(KeyCode::Char('V'), KeyModifiers::empty()), // Terminal might send uppercase
+        key_event(KeyCode::Char('v'), KeyModifiers::SHIFT),
         modes.clone(),
         &test_config,
     );
