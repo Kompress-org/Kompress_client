@@ -93,27 +93,33 @@ impl ActionExecutor {
 
             // === Zone 3: Raw Keystrokes passthrough ===
             ActionResolution::Type(chord) => {
-                let ev = KeyEvent {
-                    code: chord.code,
-                    modifiers: chord.modifiers,
-                    kind: KeyEventKind::Press,
-                    state: KeyEventState::empty(),
-                };
-                match &mut router.current {
-                    Page::Login(s) => { s.editor.handle_key_event(ev); }
-                    Page::Register(s) => { s.editor.handle_key_event(ev); }
-                    Page::AddTable(s) => { s.editor.handle_key_event(ev); }
-                    Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
-                    Page::Form(path) => {
-                        if let Some(editor) = state.editor_for_path(path) {
-                            let _ = editor.handle_key_event(ev);
-                        }
+                if matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
+                    if let KeyCode::Char(c) = chord.code {
+                        state.interaction.command_input.push(c);
                     }
-                    _ => {}
+                } else {
+                    let ev = KeyEvent {
+                        code: chord.code,
+                        modifiers: chord.modifiers,
+                        kind: KeyEventKind::Press,
+                        state: KeyEventState::empty(),
+                    };
+                    match &mut router.current {
+                        Page::Login(s) => { s.editor.handle_key_event(ev); }
+                        Page::Register(s) => { s.editor.handle_key_event(ev); }
+                        Page::AddTable(s) => { s.editor.handle_key_event(ev); }
+                        Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
+                        Page::Form(path) => {
+                            if let Some(editor) = state.editor_for_path(path) {
+                                let _ = editor.handle_key_event(ev);
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
 
-            // === Zone 0: Global, non‑editor actions ===
+            // === Zone 0: Global, non-editor actions ===
             ActionResolution::GlobalLogic(action) => match action {
                 ResolvedAction::Keybind(kb) => match kb {
                     KeybindAction::ToggleSidebar => {

@@ -47,8 +47,16 @@ impl InputOrchestrator {
         CurrentContext { focus, mode_stack }
     }
 
+    // This defines what pipeline gets as modes we are in
     fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         let mut stack = Vec::new();
+
+        // command bar is pushing lobal, general and command
+        if matches!(self.focus_manager.current(), Some(FocusTarget::CommandBar)) {
+            stack.push("command".to_string());
+            stack.push("general".to_string());
+            return stack;
+        }
 
         match self.focus_manager.current() {
             Some(FocusTarget::CanvasField(_)) => {
@@ -61,7 +69,8 @@ impl InputOrchestrator {
             }
             Some(FocusTarget::Sidebar) => stack.push("sidebar".to_string()),
             Some(FocusTarget::Button(_)) => stack.push("general".to_string()),
-            Some(FocusTarget::CommandBar) => stack.push("command".to_string()),
+            // this is not here cos of the common mode
+            // Some(FocusTarget::CommandBar) => stack.push("command".to_string()),
             Some(FocusTarget::SearchPalette) => stack.push("search".to_string()),
             _ => stack.push("general".to_string()),
         }
