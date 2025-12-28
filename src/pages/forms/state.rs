@@ -35,9 +35,7 @@ pub struct FormState {
     pub current_position: u64,
     pub fields: Vec<FieldDefinition>,
     pub values: Vec<String>,
-    pub current_field: usize,
     pub has_unsaved_changes: bool,
-    pub current_cursor_pos: usize,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
     pub selected_suggestion_index: Option<usize>,
@@ -82,9 +80,7 @@ impl FormState {
             current_position: 1,
             fields,
             values,
-            current_field: 0,
             has_unsaved_changes: false,
-            current_cursor_pos: 0,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
             selected_suggestion_index: None,
@@ -135,8 +131,6 @@ impl FormState {
     pub fn reset_to_empty(&mut self) {
         self.id = 0;
         self.values.iter_mut().for_each(|v| v.clear());
-        self.current_field = 0;
-        self.current_cursor_pos = 0;
         self.has_unsaved_changes = false;
         if self.total_count > 0 {
             self.current_position = self.total_count + 1;
@@ -145,20 +139,6 @@ impl FormState {
         }
         self.deactivate_autocomplete();
         self.link_display_map.clear();
-    }
-
-    pub fn get_current_input(&self) -> &str {
-        self.values
-            .get(self.current_field)
-            .map(|s| s.as_str())
-            .unwrap_or("")
-    }
-
-    pub fn get_current_input_mut(&mut self) -> &mut String {
-        self.link_display_map.remove(&self.current_field);
-        self.values
-            .get_mut(self.current_field)
-            .expect("Invalid current_field index")
     }
 
     pub fn update_from_response(
@@ -200,8 +180,6 @@ impl FormState {
 
         self.current_position = new_position;
         self.has_unsaved_changes = false;
-        self.current_field = 0;
-        self.current_cursor_pos = 0;
         self.deactivate_autocomplete();
         self.link_display_map.clear();
     }
@@ -255,25 +233,6 @@ impl FormState {
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
         self.has_unsaved_changes = changed;
-    }
-
-    pub fn current_field(&self) -> usize {
-        self.current_field
-    }
-
-    pub fn set_current_field(&mut self, index: usize) {
-        if index < self.fields.len() {
-            self.current_field = index;
-        }
-        self.deactivate_autocomplete();
-    }
-
-    pub fn current_cursor_pos(&self) -> usize {
-        self.current_cursor_pos
-    }
-
-    pub fn set_current_cursor_pos(&mut self, pos: usize) {
-        self.current_cursor_pos = pos;
     }
 
     #[cfg(feature = "validation")]
@@ -357,15 +316,7 @@ impl DataProvider for FormState {
 
 impl Focusable for FormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut targets: Vec<FocusTarget> = (0..self.fields.len())
-            .map(FocusTarget::CanvasField)
-            .collect();
-        targets
-    }
-
-    fn on_focus_change(&mut self, target: &FocusTarget) {
-        if let FocusTarget::CanvasField(idx) = target {
-            self.set_current_field(*idx);
-        }
+        // Buttons would be added by the page if needed
+        vec![FocusTarget::CanvasField(0)] // Placeholder index
     }
 }

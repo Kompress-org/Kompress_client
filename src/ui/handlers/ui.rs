@@ -480,73 +480,35 @@ pub async fn run_ui() -> Result<()> {
         let position_changed = current_position != position_before_event;
         let mut position_logic_needs_redraw = false;
 
+        // Canvas manages its own cursor position
         if let Page::Form(path) = &router.current {
-            if !table_just_switched {
-                if position_changed && !app_state.is_canvas_edit_mode_at(path) {
-                    position_logic_needs_redraw = true;
+            if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
+                position_logic_needs_redraw = true;
 
-                    if let Some(form_state) = app_state.form_state_for_path(path) {
-                        if form_state.current_position > form_state.total_count {
-                            form_state.reset_to_empty();
-                            event_handler.command_message = format!(
-                                "New entry for {}.{}",
-                                form_state.profile_name,
-                                form_state.table_name
-                            );
-                        } else {
-                            match UiService::load_table_data_by_position(&mut grpc_client, form_state).await {
-                                Ok(load_message) => {
-                                    if event_handler.command_message.is_empty()
-                                        || !load_message.starts_with("Error")
-                                    {
-                                        event_handler.command_message = load_message;
-                                    }
-                                }
-                                Err(e) => {
-                                    event_handler.command_message =
-                                        format!("Error loading data: {}", e);
+                if let Some(form_state) = app_state.form_state_for_path(path) {
+                    if form_state.current_position > form_state.total_count {
+                        form_state.reset_to_empty();
+                        event_handler.command_message = format!(
+                            "New entry for {}.{}",
+                            form_state.profile_name,
+                            form_state.table_name
+                        );
+                    } else {
+                        match UiService::load_table_data_by_position(&mut grpc_client, form_state).await {
+                            Ok(load_message) => {
+                                if event_handler.command_message.is_empty()
+                                    || !load_message.starts_with("Error")
+                                {
+                                    event_handler.command_message = load_message;
                                 }
                             }
+                            Err(e) => {
+                                event_handler.command_message = format!("Error loading data: {}", e);
+                            }
                         }
-
-                        let current_input_after_load_str = form_state.get_current_input();
-                        let current_input_len_after_load =
-                            current_input_after_load_str.chars().count();
-                        let max_cursor_pos = if current_input_len_after_load > 0 {
-                            current_input_len_after_load.saturating_sub(1)
-                        } else {
-                            0
-                        };
-                        form_state.current_cursor_pos =
-                            event_handler.ideal_cursor_column.min(max_cursor_pos);
                     }
-                } else if !position_changed && !app_state.is_canvas_edit_mode_at(path) {
-                    if let Some(form_state) = app_state.form_state_for_path(path) {
-                        let current_input_str = form_state.get_current_input();
-                        let current_input_len = current_input_str.chars().count();
-                        let max_cursor_pos = if current_input_len > 0 {
-                            current_input_len.saturating_sub(1)
-                        } else {
-                            0
-                        };
-                        form_state.current_cursor_pos =
-                            event_handler.ideal_cursor_column.min(max_cursor_pos);
-                    }
+                    // Canvas will reset cursor position on data load automatically
                 }
-            }
-        } else if let Page::Register(state) = &mut router.current {
-            if !app_state.is_canvas_edit_mode() {
-                let current_input = state.get_current_input();
-                let max_cursor_pos =
-                    if !current_input.is_empty() { current_input.len() - 1 } else { 0 };
-                state.set_current_cursor_pos(event_handler.ideal_cursor_column.min(max_cursor_pos));
-            }
-        } else if let Page::Login(state) = &mut router.current {
-            if !app_state.is_canvas_edit_mode() {
-                let current_input = state.get_current_input();
-                let max_cursor_pos =
-                    if !current_input.is_empty() { current_input.len() - 1 } else { 0 };
-                state.set_current_cursor_pos(event_handler.ideal_cursor_column.min(max_cursor_pos));
             }
         }
 

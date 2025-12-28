@@ -108,10 +108,11 @@ impl FocusManager {
         self.current().as_ref() == Some(target)
     }
 
-    /// Check if focus is on any canvas field
-    pub fn is_on_canvas(&self) -> bool {
-        self.current().map(|t| t.is_canvas()).unwrap_or(false)
-    }
+    // TODO mismatch
+    // /// Check if focus is on any canvas field
+    // pub fn is_on_canvas(&self) -> bool {
+    //     self.current().map(|t| t.is_canvas()).unwrap_or(false)
+    // }
 
     /// Check if focus is on any button
     pub fn is_on_button(&self) -> bool {
@@ -131,8 +132,9 @@ impl FocusManager {
     }
 
     // NAVIGATION - Move focus
-    /// Move to next focusable target (wraps around)
+    /// Move to next focusable target
     pub fn next(&mut self) {
+        // Overlay takes priority
         if let Some(overlay) = &mut self.overlay {
             match overlay {
                 OverlayFocus::Dialog { buttons, index } => {
@@ -145,22 +147,26 @@ impl FocusManager {
             return;
         }
 
+        // If on canvas, don't navigate - canvas handles internal movement
+        // Orchestrator will call exit_canvas_to_buttons() when at boundary
+        if self.is_on_canvas() {
+            return;
+        }
+
+        // Normal navigation for buttons
         if !self.targets.is_empty() {
             self.index = (self.index + 1) % self.targets.len();
         }
     }
 
-    /// Move to previous focusable target (wraps around)
+    /// Move to previous focusable target
     pub fn prev(&mut self) {
+        // Overlay takes priority
         if let Some(overlay) = &mut self.overlay {
             match overlay {
                 OverlayFocus::Dialog { buttons, index } => {
                     if !buttons.is_empty() {
-                        *index = if *index == 0 {
-                            buttons.len() - 1
-                        } else {
-                            *index - 1
-                        };
+                        *index = if *index == 0 { buttons.len() - 1 } else { *index - 1 };
                     }
                 }
                 _ => {}
@@ -168,6 +174,12 @@ impl FocusManager {
             return;
         }
 
+        // If on canvas, don't navigate - canvas handles internal movement
+        if self.is_on_canvas() {
+            return;
+        }
+
+        // Normal navigation for buttons
         if !self.targets.is_empty() {
             self.index = if self.index == 0 {
                 self.targets.len() - 1
@@ -297,6 +309,73 @@ impl FocusManager {
     pub fn query(&self) -> FocusQuery {
         FocusQuery {
             current: self.current(),
+        }
+    }
+
+    /// Get currently focused target
+    /// When on canvas, caller must provide canvas's current field
+    pub fn current_with_canvas(&self, canvas_field: Option<usize>) -> Option<FocusTarget> {
+        // Overlay takes priority (unchanged)
+        if let Some(overlay) = &self.overlay {
+            return Some(match overlay {
+                OverlayFocus::Dialog { index, .. } => FocusTarget::DialogButton(*index),
+                OverlayFocus::CommandBar => FocusTarget::CommandBar,
+                OverlayFocus::SearchPalette => FocusTarget::SearchPalette,
+                OverlayFocus::Sidebar => FocusTarget::Sidebar,
+            });
+        }
+
+        // Page focus
+        let target = self.targets.get(self.index)?;
+        
+        // If on canvas field, use canvas's authoritative index
+        if matches!(target, FocusTarget::CanvasField(_)) {
+            if let Some(field) = canvas_field {
+                return Some(FocusTarget::CanvasField(field));
+            }
+        }
+        
+        Some(target.clone())
+    }
+    
+    /// Is focus currently on ANY canvas field?
+    pub fn is_on_canvas(&self) -> bool {
+        self.targets.get(self.index)
+            .map(|t| matches!(t, FocusTarget::CanvasField(_)))
+            .unwrap_or(false)
+    }
+
+    /// Called when canvas hits bottom boundary - move focus to first button
+    pub fn exit_canvas_forward(&mut self) {
+        // Find first non-canvas target
+        for (i, target) in self.targets.iter().enumerate() {
+            if !matches!(target, FocusTarget::CanvasField(_)) {
+                self.index = i;
+                return;
+            }
+        }
+    }
+
+    /// Called when canvas hits top boundary while on first field
+    /// Wraps to last button (or stays if no buttons)
+    pub fn exit_canvas_backward(&mut self) {
+        // Find last non-canvas target
+        for (i, target) in self.targets.iter().enumerate().rev() {
+            if !matches!(target, FocusTarget::CanvasField(_)) {
+                self.index = i;
+                return;
+            }
+        }
+    }
+
+    /// Called when button navigation needs to enter canvas
+    pub fn enter_canvas(&mut self) {
+        // Find canvas target
+        for (i, target) in self.targets.iter().enumerate() {
+            if matches!(target, FocusTarget::CanvasField(_)) {
+                self.index = i;
+                return;
+            }
         }
     }
 }

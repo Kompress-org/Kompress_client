@@ -10,6 +10,7 @@ use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::focus_manager::Focusable;
 use crate::focus_manager::FocusIntent;
 use crate::state::app::state::AppState;
+use canvas::AppMode;
 use crossterm::event::KeyEvent;
 use tracing::debug;
 
@@ -49,10 +50,9 @@ impl InputOrchestrator {
     fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         let mut stack = Vec::new();
 
-        // Primary Mode selection - Aligned with config.toml
         match self.focus_manager.current() {
-            // Use wildcard match for any field index
             Some(FocusTarget::CanvasField(_)) => {
+                // Use app_state helper - it checks the editor internally
                 if app_state.is_canvas_edit_mode() {
                     stack.push("edit".to_string());
                 } else {
@@ -67,7 +67,6 @@ impl InputOrchestrator {
         }
 
         stack.push("common".to_string());
-        stack.push("general".to_string());
         stack.push("global".to_string());
 
         stack

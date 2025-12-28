@@ -15,8 +15,6 @@ pub struct LoginState {
     pub username: String,
     pub password: String,
     pub error_message: Option<String>,
-    pub current_field: usize,
-    pub current_cursor_pos: usize,
     pub has_unsaved_changes: bool,
     pub login_request_pending: bool,
     pub app_mode: AppMode,
@@ -28,8 +26,6 @@ impl Default for LoginState {
             username: String::new(),
             password: String::new(),
             error_message: None,
-            current_field: 0,
-            current_cursor_pos: 0,
             has_unsaved_changes: false,
             login_request_pending: false,
             app_mode: canvas::AppMode::Edit,
@@ -42,40 +38,6 @@ impl LoginState {
         Self {
             app_mode: canvas::AppMode::Edit,
             ..Default::default()
-        }
-    }
-
-    pub fn current_field(&self) -> usize {
-        self.current_field
-    }
-
-    pub fn current_cursor_pos(&self) -> usize {
-        self.current_cursor_pos
-    }
-
-    pub fn set_current_field(&mut self, index: usize) {
-        if index < 2 {
-            self.current_field = index;
-        }
-    }
-
-    pub fn set_current_cursor_pos(&mut self, pos: usize) {
-        self.current_cursor_pos = pos;
-    }
-
-    pub fn get_current_input(&self) -> &str {
-        match self.current_field {
-            0 => &self.username,
-            1 => &self.password,
-            _ => "",
-        }
-    }
-
-    pub fn get_current_input_mut(&mut self) -> &mut String {
-        match self.current_field {
-            0 => &mut self.username,
-            1 => &mut self.password,
-            _ => panic!("Invalid current_field index in LoginState"),
         }
     }
 
@@ -202,33 +164,6 @@ impl LoginFormState {
         self.state.error_message = None;
         self.state.has_unsaved_changes = false;
         self.state.login_request_pending = false;
-        self.state.current_cursor_pos = 0;
-    }
-
-    // === Delegates to LoginState cursor/input ===
-
-    pub fn current_field(&self) -> usize {
-        self.state.current_field()
-    }
-
-    pub fn set_current_field(&mut self, index: usize) {
-        self.state.set_current_field(index);
-    }
-
-    pub fn current_cursor_pos(&self) -> usize {
-        self.state.current_cursor_pos()
-    }
-
-    pub fn set_current_cursor_pos(&mut self, pos: usize) {
-        self.state.set_current_cursor_pos(pos);
-    }
-
-    pub fn get_current_input(&self) -> &str {
-        self.state.get_current_input()
-    }
-
-    pub fn get_current_input_mut(&mut self) -> &mut String {
-        self.state.get_current_input_mut()
     }
 
     // === Delegates to FormEditor ===
@@ -290,16 +225,9 @@ impl ActionHandler for LoginFormState {
 impl Focusable for LoginFormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         vec![
-            FocusTarget::CanvasField(0),  // username field
-            FocusTarget::CanvasField(1),  // password field
+            FocusTarget::CanvasField(0), // Canvas as ONE target (placeholder index) 
             FocusTarget::Button("login".into()),
             FocusTarget::Button("return".into()),
         ]
-    }
-
-    fn on_focus_change(&mut self, target: &FocusTarget) {
-        if let FocusTarget::CanvasField(idx) = target {
-            self.state.set_current_field(*idx);
-        }
     }
 }

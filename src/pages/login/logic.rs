@@ -86,7 +86,6 @@ pub async fn save(
 
             login_state.username_mut().clear();
             login_state.password_mut().clear();
-            login_state.set_current_cursor_pos(0);
 
             Ok("Login successful, details shown in dialog.".to_string())
         }
@@ -120,8 +119,6 @@ pub async fn revert(
         let dp = login_state.editor.data_provider_mut();
         dp.set_field_value(0, "".to_string());
         dp.set_field_value(1, "".to_string());
-        dp.set_current_field(0);
-        dp.set_current_cursor_pos(0);
         dp.set_has_unsaved_changes(false);
     }
 
@@ -248,7 +245,6 @@ pub fn handle_login_result(
     login_state.username_mut().clear();
     login_state.password_mut().clear();
     login_state.set_has_unsaved_changes(false);
-    login_state.set_current_cursor_pos(0);
 
     true
 }
