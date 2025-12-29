@@ -8,8 +8,10 @@ use strum_macros::Display;
 pub enum KeybindActionCommand {
     EnterCommandMode,
     ExitCommandMode,
-    CommandExecute,
+    CommandExecute, // "Enter pressed" - gets intercepted by orchestrator
     CommandBackspace,
+    CommandIncomplete,
+    CommandUnknown,
 
     ToggleBufferList,
     OpenSearch,

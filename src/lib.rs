@@ -18,6 +18,8 @@ pub mod input_pipeline;
 pub mod action_engine;
 pub mod executor;
 pub mod focus_manager;
+pub mod action_handlers;
+pub mod command_pipeline;
 
 pub use ui::run_ui;
 

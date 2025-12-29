@@ -1,23 +1,25 @@
 // src/executor/logic.rs
-use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
+
+use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
-use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionBuffer};
+use crate::action_engine::canvas_action::KeybindActionCommand;
+use crate::action_handlers::{command_bar, form, app, palette};
 use crate::pages::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;
 use crate::buffer::BufferState;
+use crate::command_pipeline::resolver::CommandResolver;
+use crate::modes::general::command_navigation::NavigationState;
+use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::executor::handler::ActionHandler;
+use crate::executor::action::AppAction;
 use canvas::CanvasAction;
-use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode, KeyModifiers};
-use crate::input_pipeline::key_chord::KeyChord;
-use crate::action_engine::action_decider::handler::ActionDecider;
-use crate::action_engine::canvas_action::KeybindActionCommand;
-use crate::focus_manager::FocusIntent;
-use crate::focus_manager::FocusTarget;
+use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode};
 use tracing::debug;
 
+/// Executor is THIN - it only routes to handlers, contains no business logic
 pub struct ActionExecutor;
 
 impl ActionExecutor {
@@ -29,180 +31,241 @@ impl ActionExecutor {
         router: &mut Router,
         buffer: &mut BufferState,
         terminal: &mut TerminalCore,
+        command_resolver: &mut CommandResolver,
+        navigation_state: &mut NavigationState,
     ) {
-        let mut intents = Vec::new();
-
         match resolution {
-            // === Zone 2: Deliver High-Level Intent to Canvas or App ===
-            ActionResolution::CanvasLogic { action } => match action {
-                ResolvedAction::Canvas(canvas_act) => {
-                    if let Page::Form(path) = &mut router.current {
-                        if let Some(editor) = state.editor_for_path(path) {
-                            editor.execute(canvas_act);
-                        }
-                    }
-                }
-                ResolvedAction::Keybind(kb_act) => match kb_act {
-                    KeybindAction::ToggleSidebar => {
-                        state.ui.show_sidebar = !state.ui.show_sidebar;
-                    }
-                    KeybindAction::ForceQuit => {
-                        let _ = terminal.cleanup();
-                        state.interaction.should_exit = true;
-                    }
-                    KeybindAction::Save
-                    | KeybindAction::SaveAndQuit
-                    | KeybindAction::Revert => {
-                        if let Page::Form(path) = &mut router.current {
-                            intents.push(AppAction::FormSave {
-                                path: path.clone(),
-                            });
-                        }
-                    }
-                    _ => debug!("Unhandled KeybindAction in executor: {:?}", kb_act),
-                }
-                ResolvedAction::Focus(_) => {
-                    // Focus intents shouldn't be in CanvasLogic, but handle gracefully
-                    debug!("Focus intent in CanvasLogic - ignoring");
-                },
-            },
+            // === Canvas/Editor actions ===
+            ActionResolution::CanvasLogic { action } => {
+                Self::route_canvas(action, state, router);
+            }
 
-            // === Zone 1 & 2: Deliver Page-Level Intent (UI / Forms) ===
+            // === Page-level actions ===
             ActionResolution::PageLogic { action, .. } => {
-                let res = match &mut router.current {
-                    Page::Login(page) => page.handle_action(&action),
-                    Page::Form(path) => {
-                        if let Some(state_ref) = state.form_state_for_path(path) {
-                            Ok(crate::pages::forms::logic::handle_form_action(
-                                &action,
-                                state_ref,
-                                path,
-                            ))
-                        } else {
-                            Ok(vec![])
-                        }
-                    }
-                    _ => Ok(vec![]),
-                };
-
-                match res {
-                    Ok(p_intents) if !p_intents.is_empty() => intents = p_intents,
-                    _ => Self::apply_universal_navigation(&action, orchestrator),
-                }
+                Self::route_page(action, state, orchestrator, router, grpc);
             }
 
-            // === Zone 3: Raw Keystrokes passthrough ===
+            // === Raw keystroke passthrough ===
             ActionResolution::Type(chord) => {
-                if matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
-                    if let KeyCode::Char(c) = chord.code {
-                        state.interaction.command_input.push(c);
-                    }
-                } else {
-                    let ev = KeyEvent {
-                        code: chord.code,
-                        modifiers: chord.modifiers,
-                        kind: KeyEventKind::Press,
-                        state: KeyEventState::empty(),
-                    };
-                    match &mut router.current {
-                        Page::Login(s) => { s.editor.handle_key_event(ev); }
-                        Page::Register(s) => { s.editor.handle_key_event(ev); }
-                        Page::AddTable(s) => { s.editor.handle_key_event(ev); }
-                        Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
-                        Page::Form(path) => {
-                            if let Some(editor) = state.editor_for_path(path) {
-                                let _ = editor.handle_key_event(ev);
-                            }
-                        }
-                        _ => {}
+                Self::route_type(chord, state, orchestrator, router, command_resolver);
+            }
+
+            // === Global actions ===
+            ActionResolution::GlobalLogic(action) => {
+                Self::route_global(
+                    action,
+                    state,
+                    orchestrator,
+                    router,
+                    terminal,
+                    grpc,
+                    command_resolver,
+                    navigation_state,
+                );
+            }
+
+            // Hints / Cancel - no routing needed
+            ActionResolution::Wait(_hints) => {
+                // Could show which-key menu here
+            }
+            ActionResolution::Unresolved => {}
+        }
+    }
+
+    fn route_canvas(action: ResolvedAction, state: &mut AppState, router: &mut Router) {
+        match action {
+            ResolvedAction::Canvas(canvas_act) => {
+                if let Page::Form(path) = &router.current {
+                    if let Some(editor) = state.editor_for_path(path) {
+                        editor.execute(canvas_act);
                     }
                 }
             }
-
-            // === Zone 0: Global, non-editor actions ===
-            ActionResolution::GlobalLogic(action) => match action {
-                ResolvedAction::Keybind(kb) => match kb {
-                    KeybindAction::ToggleSidebar => {
-                        state.ui.show_sidebar = !state.ui.show_sidebar;
-                    }
-                    KeybindAction::ForceQuit => {
-                        let _ = terminal.cleanup();
-                        state.interaction.should_exit = true;
-                    }
-                    KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode) => {
-                        orchestrator.apply_focus_intent(FocusIntent::OpenCommandBar);
-                        state.interaction.command_input.clear();
-                    }
-                    KeybindAction::CommandLine(KeybindActionCommand::ExitCommandMode) => {
-                        orchestrator.apply_focus_intent(FocusIntent::CloseCommandBar);
-                        state.interaction.command_input.clear();
-                        state.interaction.command_message.clear();
-                    }
-                    KeybindAction::CommandLine(KeybindActionCommand::CommandBackspace) => {
-                        state.interaction.command_input.pop();
-                    }
-                    KeybindAction::CommandLine(KeybindActionCommand::CommandExecute) => {
-                        let cmd = state.interaction.command_input.trim().to_string();
-                        // TODO check if this is correct, it was a problem to implement cos I am
-                        // stoopid
-                    }
-                    _ => {}
-                }
-                ResolvedAction::Focus(intent) => {
-                    orchestrator.apply_focus_intent(intent);
-                },
-                _ => {}
-            },
-
-            // Anything else → ignore
-            _ => {}
+            _ => debug!("Unexpected action in CanvasLogic: {:?}", action),
         }
+    }
 
-        // === Handle side effects after intent resolution ===
-        for intent in intents {
-            match intent {
-                AppAction::TriggerLogin { username, password } => {
-                    crate::pages::login::logic::handle_login_side_effect(
-                        username,
-                        password,
-                        state,
-                        grpc,
-                    );
+    fn route_page(
+        action: ResolvedAction,
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        router: &mut Router,
+        grpc: &mut GrpcClient,
+    ) {
+        let handled = match &mut router.current {
+            Page::Login(page) => {
+                page.handle_action(&action).ok().map(|intents| !intents.is_empty()).unwrap_or(false)
+            }
+            Page::Form(path) => {
+                if let Some(form_state) = state.form_state_for_path(path) {
+                    let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
+                    for intent in intents {
+                        Self::handle_app_action(intent, state, grpc);
+                    }
+                    true
+                } else {
+                    false
                 }
-                AppAction::ShowDialog {
-                    title,
-                    message,
-                    buttons,
-                    purpose,
-                } => {
-                    state.ui.dialog.show(&title, &message, buttons, purpose);
-                }
-                AppAction::HideDialog => state.ui.dialog.hide(),
-                intent
-                    @ (AppAction::FormSave { .. }
-                    | AppAction::FormRevert { .. }
-                    | AppAction::FormChangePosition { .. }
-                    | AppAction::FormFetchData { .. }) =>
-                {
-                    crate::pages::forms::logic::handle_side_effect(state, grpc, intent);
+            }
+            _ => false,
+        };
+
+        // Fallback to navigation if page didn't handle it
+        if !handled {
+            Self::apply_navigation_fallback(&action, orchestrator);
+        }
+    }
+
+    fn route_type(
+        chord: crate::input_pipeline::key_chord::KeyChord,
+        state: &mut AppState,
+        orchestrator: &InputOrchestrator,
+        router: &mut Router,
+        command_resolver: &mut CommandResolver,
+    ) {
+        if matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
+            // Command bar typing
+            if let KeyCode::Char(c) = chord.code {
+                command_bar::CommandBarHandler::type_char(state, c, command_resolver);
+            }
+        } else {
+            // Editor typing
+            let ev = KeyEvent {
+                code: chord.code,
+                modifiers: chord.modifiers,
+                kind: KeyEventKind::Press,
+                state: crossterm::event::KeyEventState::empty(),
+            };
+            match &mut router.current {
+                Page::Login(s) => { s.editor.handle_key_event(ev); }
+                Page::Register(s) => { s.editor.handle_key_event(ev); }
+                Page::AddTable(s) => { s.editor.handle_key_event(ev); }
+                Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
+                Page::Form(path) => {
+                    if let Some(editor) = state.editor_for_path(path) {
+                        let _ = editor.handle_key_event(ev);
+                    }
                 }
                 _ => {}
             }
         }
     }
 
-    /// Generic navigation fallback for Up/Down etc. between fields or widgets.
-    fn apply_universal_navigation(action: &ResolvedAction, orchestrator: &mut InputOrchestrator) {
+    fn route_global(
+        action: ResolvedAction,
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        router: &Router,
+        terminal: &mut TerminalCore,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver,
+        navigation_state: &mut NavigationState,
+    ) {
+        match action {
+            ResolvedAction::Keybind(kb) => match kb {
+                // === App-level ===
+                KeybindAction::ForceQuit => {
+                    app::AppHandler::force_quit(state, terminal);
+                }
+                KeybindAction::ToggleSidebar => {
+                    app::AppHandler::toggle_sidebar(state);
+                }
+
+                // === Form-level ===
+                KeybindAction::Save => {
+                    form::FormHandler::save(state, grpc, router);
+                }
+                KeybindAction::Revert => {
+                    form::FormHandler::revert(state, grpc, router);
+                }
+                KeybindAction::SaveAndQuit => {
+                    form::FormHandler::save(state, grpc, router);
+                    app::AppHandler::force_quit(state, terminal);
+                }
+
+                // === Command bar ===
+                KeybindAction::CommandLine(cmd) => match cmd {
+                    KeybindActionCommand::EnterCommandMode => {
+                        command_bar::CommandBarHandler::enter(state, orchestrator, command_resolver);
+                    }
+                    KeybindActionCommand::ExitCommandMode => {
+                        command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
+                    }
+                    KeybindActionCommand::CommandBackspace => {
+                        command_bar::CommandBarHandler::backspace(state, command_resolver);
+                    }
+                    KeybindActionCommand::CommandIncomplete => {
+                        // Hints are stored in command_resolver, but we need to fetch them
+                        // For now, show generic message
+                        command_bar::CommandBarHandler::show_incomplete(state, &[]);
+                    }
+                    KeybindActionCommand::CommandUnknown => {
+                        command_bar::CommandBarHandler::show_unknown(state);
+                        command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
+                    }
+                    KeybindActionCommand::FindFilePaletteToggle => {
+                        command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
+                        palette::PaletteHandler::activate_find_file(state, navigation_state);
+                    }
+                    _ => {}
+                },
+
+                // === Buffer ===
+                KeybindAction::Buffer(buf) => match buf {
+                    KeybindActionBuffer::NextBuffer => {
+                        debug!("Buffer: next");
+                    }
+                    KeybindActionBuffer::PreviousBuffer => {
+                        debug!("Buffer: previous");
+                    }
+                    KeybindActionBuffer::CloseBuffer => {
+                        debug!("Buffer: close");
+                    }
+                },
+
+                _ => debug!("Unhandled keybind: {:?}", kb),
+            },
+
+            ResolvedAction::Focus(intent) => {
+                orchestrator.apply_focus_intent(intent);
+            }
+
+            _ => {}
+        }
+    }
+
+    fn apply_navigation_fallback(action: &ResolvedAction, orchestrator: &mut InputOrchestrator) {
         if let ResolvedAction::Canvas(ca) = action {
             match ca {
-                CanvasAction::MoveDown
-                | CanvasAction::NextField
-                | CanvasAction::MoveRight => orchestrator.apply_focus_intent(FocusIntent::Next),
-                CanvasAction::MoveUp
-                | CanvasAction::PrevField
-                | CanvasAction::MoveLeft => orchestrator.apply_focus_intent(FocusIntent::Prev),
+                CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
+                    orchestrator.apply_focus_intent(FocusIntent::Next);
+                }
+                CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => {
+                    orchestrator.apply_focus_intent(FocusIntent::Prev);
+                }
                 _ => {}
             }
+        }
+    }
+
+    fn handle_app_action(action: AppAction, state: &mut AppState, grpc: &mut GrpcClient) {
+        match action {
+            AppAction::FormSave { ref path } => {
+                crate::pages::forms::logic::handle_side_effect(state, grpc, action);
+            }
+            AppAction::FormRevert { ref path } => {
+                crate::pages::forms::logic::handle_side_effect(state, grpc, action);
+            }
+            AppAction::TriggerLogin { username, password } => {
+                crate::pages::login::logic::handle_login_side_effect(username, password, state, grpc);
+            }
+            AppAction::ShowDialog { title, message, buttons, purpose } => {
+                state.ui.dialog.show(&title, &message, buttons, purpose);
+            }
+            AppAction::HideDialog => {
+                state.ui.dialog.hide();
+            }
+            _ => {}
         }
     }
 }

@@ -235,6 +235,7 @@ pub async fn run_ui() -> Result<()> {
                     key_event,
                     &app_state,
                     &mut event_handler.pipeline,
+                    &mut event_handler.command_pipeline,
                     &event_handler.dispatcher,
                     &router,
                     &config,
@@ -249,6 +250,8 @@ pub async fn run_ui() -> Result<()> {
                     &mut router,
                     &mut buffer_state,
                     &mut terminal,
+                    &mut event_handler.command_pipeline,
+                    &mut event_handler.navigation_state,
                 );
 
                 // 3. Sync UI feedback

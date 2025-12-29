@@ -64,20 +64,41 @@ fn default_theme() -> String {
     "light".to_string()
 }
 
+#[derive(Debug, Deserialize, Default, Clone)]
+pub struct CommandAliases {
+    #[serde(default)]
+    pub save: Vec<String>,
+    #[serde(default)]
+    pub quit: Vec<String>,
+    #[serde(default)]
+    pub force_quit: Vec<String>,
+    #[serde(default)]
+    pub save_and_quit: Vec<String>,
+    #[serde(default)]
+    pub revert: Vec<String>,
+    #[serde(default)]
+    pub find_file_palette_toggle: Vec<String>,
+    #[serde(default)]
+    pub next_buffer: Vec<String>,
+    #[serde(default)]
+    pub previous_buffer: Vec<String>,
+    #[serde(default)]
+    pub close_buffer: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Config {
     #[serde(rename = "keybindings")]
     pub keybindings: ModeKeybindings,
     #[serde(default)]
     pub colors: ColorsConfig,
-    // NEW: Add editor configuration
     #[serde(default)]
     pub editor: EditorConfig,
+    #[serde(default)]
+    pub commands: CommandAliases,
 }
 
-// ... (rest of your Config struct and impl Config remains the same)
-// Make sure ModeKeybindings is also deserializable if it's not already
-#[derive(Debug, Deserialize, Default)] // Added Default here if not present
+#[derive(Debug, Deserialize, Default)]
 pub struct ModeKeybindings {
     #[serde(default)]
     pub general: HashMap<String, Vec<String>>,

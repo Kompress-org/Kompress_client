@@ -1,15 +1,20 @@
 // src/action_engine/orchestrator/logic.rs
+
 use crate::action_engine::action_decider::handler::PageIdentifier;
-use crate::executor::logic::ActionExecutor;
 use crate::action_engine::orchestrator::context::CurrentContext;
+use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionCommand};
 use crate::pages::{Page, Router};
 use crate::input_pipeline::pipeline::InputPipeline;
+use crate::input_pipeline::response::PipelineResponse;
+use crate::command_pipeline::resolver::CommandResolver;
+use crate::command_pipeline::response::CommandResponse;
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::focus_manager::Focusable;
 use crate::focus_manager::FocusIntent;
 use crate::state::app::state::AppState;
+use crate::config::binds::config::Config;
 use canvas::AppMode;
 use crossterm::event::KeyEvent;
 use tracing::debug;
@@ -30,16 +35,12 @@ impl InputOrchestrator {
         app_state: &AppState,
         router: &Router,
     ) -> CurrentContext {
-        // 1. Identify Focus via Priority Matrix
-        // Priority: Command Overlay > Search Palette > Dialog > Active Page
-        let focus = match self.focus_manager.current() { 
+        let focus = match self.focus_manager.current() {
             Some(FocusTarget::CommandBar) => PageIdentifier::Admin,
             Some(FocusTarget::SearchPalette) => PageIdentifier::Admin,
             Some(FocusTarget::DialogButton(_)) => {
-                // Dialog is showing, but keep the underlying page identifier
                 self.page_identifier_from_router(router)
             }
-            // If no overlay, determine from current page
             _ => self.page_identifier_from_router(router),
         };
 
@@ -47,11 +48,9 @@ impl InputOrchestrator {
         CurrentContext { focus, mode_stack }
     }
 
-    // This defines what pipeline gets as modes we are in
     fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         let mut stack = Vec::new();
 
-        // command bar is pushing lobal, general and command
         if matches!(self.focus_manager.current(), Some(FocusTarget::CommandBar)) {
             stack.push("command".to_string());
             stack.push("general".to_string());
@@ -60,7 +59,6 @@ impl InputOrchestrator {
 
         match self.focus_manager.current() {
             Some(FocusTarget::CanvasField(_)) => {
-                // Use app_state helper - it checks the editor internally
                 if app_state.is_canvas_edit_mode() {
                     stack.push("edit".to_string());
                 } else {
@@ -69,8 +67,6 @@ impl InputOrchestrator {
             }
             Some(FocusTarget::Sidebar) => stack.push("sidebar".to_string()),
             Some(FocusTarget::Button(_)) => stack.push("general".to_string()),
-            // this is not here cos of the common mode
-            // Some(FocusTarget::CommandBar) => stack.push("command".to_string()),
             Some(FocusTarget::SearchPalette) => stack.push("search".to_string()),
             _ => stack.push("general".to_string()),
         }
@@ -81,7 +77,6 @@ impl InputOrchestrator {
         stack
     }
 
-    // Helper to reduce duplication
     fn page_identifier_from_router(&self, router: &Router) -> PageIdentifier {
         match &router.current {
             Page::Intro(_) => PageIdentifier::Intro,
@@ -94,32 +89,104 @@ impl InputOrchestrator {
         }
     }
 
+    /// Main entry point - determines intent from keyboard input
+    /// This is where we intercept CommandExecute and route through CommandPipeline
     pub fn determine_intent(
         &mut self,
         event: KeyEvent,
         state: &AppState,
-        pipeline: &mut InputPipeline,
+        input_pipeline: &mut InputPipeline,
+        command_pipeline: &mut CommandResolver,
         dispatcher: &ActionDispatcher,
         router: &Router,
-        config: &crate::config::binds::config::Config,
+        config: &Config,
     ) -> ActionResolution {
         let context = self.assemble(state, router);
+        
         if matches!(
             self.focus_manager.current(),
             Some(FocusTarget::CommandBar) | Some(FocusTarget::SearchPalette)
         ) {
             debug!("Overlay active: {:?}", self.focus_manager.current());
         }
-        let response = pipeline.process(event, context.mode_stack.clone(), config);
 
+        // Step 1: Run through InputPipeline (keybind resolution)
+        let pipeline_response = input_pipeline.process(event, context.mode_stack.clone(), config);
+
+        // Step 2: Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
+        let resolved_action = self.maybe_resolve_command(
+            &pipeline_response,
+            state,
+            command_pipeline,
+            config,
+        );
+
+        // Step 3: Use the resolved action (either from intercept or original)
+        let final_response = match resolved_action {
+            Some(action) => PipelineResponse::Execute(action),
+            None => pipeline_response,
+        };
+
+        // Step 4: Route through ActionDecider
         let fallback = FocusTarget::Button("none".into());
         let focus_identity = self.focus_manager.current().unwrap_or(fallback);
 
         dispatcher.resolve_intent(
-            response,
+            final_response,
             &focus_identity,
             &context.focus,
         )
+    }
+
+    /// Intercepts CommandExecute and resolves the command via CommandPipeline
+    /// Returns Some(ResolvedAction) if command was resolved, None otherwise
+    fn maybe_resolve_command(
+        &self,
+        response: &PipelineResponse,
+        state: &AppState,
+        command_pipeline: &mut CommandResolver,
+        config: &Config,
+    ) -> Option<ResolvedAction> {
+        // Only intercept CommandExecute
+        let is_command_execute = matches!(
+            response,
+            PipelineResponse::Execute(ResolvedAction::Keybind(
+                KeybindAction::CommandLine(KeybindActionCommand::CommandExecute)
+            ))
+        );
+
+        if !is_command_execute {
+            return None;
+        }
+
+        let cmd = state.interaction.command_input.trim();
+        debug!("Intercepted CommandExecute, resolving '{}'", cmd);
+
+        match command_pipeline.process(cmd, config) {
+            CommandResponse::Execute(action) => {
+                debug!("Command '{}' resolved to {:?}", cmd, action);
+                Some(action)
+            }
+            CommandResponse::Incomplete(hints) => {
+                debug!("Command '{}' is incomplete, {} hints", cmd, hints.len());
+                // Return a special action to show hints (or handle in executor minimally)
+                Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CommandIncomplete
+                )))
+            }
+            CommandResponse::Unknown => {
+                debug!("Command '{}' is unknown", cmd);
+                Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CommandUnknown
+                )))
+            }
+            CommandResponse::Empty => {
+                debug!("Command is empty, just close");
+                Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::ExitCommandMode
+                )))
+            }
+        }
     }
 
     /// The ONLY place FocusManager is mutated
@@ -138,8 +205,7 @@ impl InputOrchestrator {
             FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
         }
     }
-    
-    /// Read-only access for queries
+
     pub fn focus(&self) -> &FocusManager {
         &self.focus_manager
     }

@@ -2,6 +2,7 @@
 use crate::config::binds::config::Config;
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
+use crate::command_pipeline::resolver::CommandResolver;
 use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
 use crate::sidebar::toggle_sidebar;
 use crate::search::event::handle_search_palette_event;
@@ -81,6 +82,7 @@ pub struct EventHandler {
     pub command_input: String,
     pub command_message: String,
     pub pipeline: InputPipeline,
+    pub command_pipeline: CommandResolver,
     pub dispatcher: ActionDispatcher,
     pub edit_mode_cooldown: bool,
     pub ideal_cursor_column: usize,
@@ -124,6 +126,7 @@ impl EventHandler {
             search_result_sender: search_tx,
             search_result_receiver: search_rx,
             pipeline: InputPipeline::new(400),
+            command_pipeline: CommandResolver::default(),
             dispatcher: ActionDispatcher::new(),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,
