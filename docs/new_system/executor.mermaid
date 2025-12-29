@@ -1,33 +1,48 @@
 flowchart TB
-    subgraph INPUTS
+    subgraph INPUTS[Inputs]
         AR[ActionResolution]
-        AS[AppState]
+        STATE[AppState]
         ORCH[InputOrchestrator]
-        RT[Router]
+        ROUTER[Router]
+        GRPC[GrpcClient]
+        TERM[TerminalCore]
+        CMD[CommandResolver]
+        NAV[NavigationState]
     end
 
-    subgraph Executor
+    subgraph EXECUTOR[ActionExecutor - Thin Router]
         MATCH{Resolution type}
-        
-        MATCH -->|CanvasLogic| CE[editor.handle_key_event]
-        MATCH -->|PageLogic| PE[page.handle_action]
-        MATCH -->|GlobalLogic| GE[state mutation]
-        MATCH -->|Type| TE[editor.handle_key_event]
-        
-        PE --> INT[Vec AppAction]
-        
-        INT --> SE{Side Effects}
-        SE --> TL[TriggerLogin]
-        SE --> SD[ShowDialog]
-        SE --> FS[FormSave/Revert]
-    end
 
-    subgraph NAV[Navigation Fallback]
-        PE -.->|no intents + nav action| UFN[apply_universal_navigation]
-        UFN --> FM[FocusManager.next/prev]
+        MATCH -->|CanvasLogic| RC[route_canvas]
+        MATCH -->|PageLogic| RP[route_page]
+        MATCH -->|GlobalLogic| RG[route_global]
+        MATCH -->|Type| RT[route_type]
     end
 
     AR --> MATCH
-    AS --> Executor
-    ORCH --> NAV
-    RT --> Executor
+
+    subgraph ROUTES[Execution Paths]
+        RC --> FE[FormEditor.execute]
+        RP --> PH[Page.handle_action]
+        PH --> AA[AppAction intents]
+        AA --> SA[handle_app_action]
+        RP -.-> NF[apply_navigation_fallback]
+        NF --> FM[FocusManager.next/prev]
+
+        RT -->|CommandBar focus| CBH[CommandBarHandler.typing]
+        RT -->|Editor focus| EH[Editor.handle_key_event]
+
+        RG -->|App| AH[AppHandler]
+        RG -->|Form| FH[FormHandler]
+        RG -->|Command| CBHR[CommandBarHandler]
+        RG -->|Palette| PLH[PaletteHandler]
+        RG -->|Focus| FOC[FocusManager.apply_intent]
+    end
+
+    STATE --> EXECUTOR
+    ORCH --> EXECUTOR
+    ROUTER --> EXECUTOR
+    GRPC --> EXECUTOR
+    TERM --> EXECUTOR
+    CMD --> EXECUTOR
+    NAV --> EXECUTOR
