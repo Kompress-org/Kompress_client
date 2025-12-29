@@ -19,6 +19,8 @@ pub enum FocusTarget {
     DialogButton(usize),
     /// Search palette input
     SearchPalette,
+    /// Find File palette input
+    FindFilePalette,
 }
 
 impl FocusTarget {
@@ -40,6 +42,7 @@ impl FocusTarget {
                 | FocusTarget::CommandBar
                 | FocusTarget::DialogButton(_)
                 | FocusTarget::SearchPalette
+                | FocusTarget::FindFilePalette
         )
     }
 
@@ -52,6 +55,7 @@ impl FocusTarget {
             FocusTarget::CommandBar => "command",
             FocusTarget::DialogButton(_) => "dialog",
             FocusTarget::SearchPalette => "search",
+            FocusTarget::FindFilePalette => "find_file",
         }
     }
 }

@@ -40,6 +40,7 @@ pub enum OverlayFocus {
     Dialog { buttons: Vec<String>, index: usize },
     CommandBar,
     SearchPalette,
+    FindFilePalette,
     Sidebar,
 }
 
@@ -95,6 +96,7 @@ impl FocusManager {
                 OverlayFocus::Dialog { index, .. } => FocusTarget::DialogButton(*index),
                 OverlayFocus::CommandBar => FocusTarget::CommandBar,
                 OverlayFocus::SearchPalette => FocusTarget::SearchPalette,
+                OverlayFocus::FindFilePalette => FocusTarget::FindFilePalette,
                 OverlayFocus::Sidebar => FocusTarget::Sidebar,
             });
         }
@@ -280,6 +282,25 @@ impl FocusManager {
         }
     }
 
+    /// Toggle Find File Palette focus
+    pub fn toggle_find_file_palette(&mut self) {
+        if matches!(self.overlay, Some(OverlayFocus::FindFilePalette)) {
+            self.overlay = None;
+        } else {
+            self.overlay = Some(OverlayFocus::FindFilePalette);
+        }
+    }
+
+    pub fn open_find_file_palette(&mut self) {
+        self.overlay = Some(OverlayFocus::FindFilePalette);
+    }
+
+    pub fn close_find_file_palette(&mut self) {
+        if matches!(self.overlay, Some(OverlayFocus::FindFilePalette)) {
+            self.overlay = None;
+        }
+    }
+
     /// Toggle sidebar focus
     pub fn toggle_sidebar(&mut self) {
         if matches!(self.overlay, Some(OverlayFocus::Sidebar)) {
@@ -321,6 +342,7 @@ impl FocusManager {
                 OverlayFocus::Dialog { index, .. } => FocusTarget::DialogButton(*index),
                 OverlayFocus::CommandBar => FocusTarget::CommandBar,
                 OverlayFocus::SearchPalette => FocusTarget::SearchPalette,
+                OverlayFocus::FindFilePalette => FocusTarget::FindFilePalette,
                 OverlayFocus::Sidebar => FocusTarget::Sidebar,
             });
         }

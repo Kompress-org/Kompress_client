@@ -205,6 +205,7 @@ impl ActionExecutor {
                     }
                     KeybindActionCommand::FindFilePaletteToggle => {
                         command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
+                        orchestrator.apply_focus_intent(FocusIntent::FindPalette);
                         palette::PaletteHandler::activate_find_file(state, navigation_state);
                     }
                     _ => {}

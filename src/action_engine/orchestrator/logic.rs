@@ -203,6 +203,7 @@ impl InputOrchestrator {
             FocusIntent::ShowDialog(buttons) => self.focus_manager.show_dialog(buttons),
             FocusIntent::HideDialog => self.focus_manager.hide_dialog(),
             FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
+            FocusIntent::FindPalette => self.focus_manager.toggle_find_file_palette(),
         }
     }
 

@@ -21,6 +21,7 @@ pub enum FocusIntent {
     CloseSearch,
     ShowDialog(Vec<String>),
     HideDialog,
+    FindPalette,
     
     /// Escape overlays, return to page
     ClearOverlay,
