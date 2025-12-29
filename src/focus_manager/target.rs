@@ -34,8 +34,8 @@ impl FocusTarget {
         matches!(self, FocusTarget::Button(_))
     }
 
-    /// Returns true if this target is a global/overlay element
-    pub fn is_global(&self) -> bool {
+    /// Returns true if this target is an overlay element
+    pub fn is_overlay(&self) -> bool {
         matches!(
             self,
             FocusTarget::Sidebar
@@ -44,6 +44,11 @@ impl FocusTarget {
                 | FocusTarget::SearchPalette
                 | FocusTarget::FindFilePalette
         )
+    }
+
+    /// Alias for is_overlay (backward compat)
+    pub fn is_global(&self) -> bool {
+        self.is_overlay()
     }
 
     /// Get the mode stack hint for InputPipeline
@@ -58,4 +63,26 @@ impl FocusTarget {
             FocusTarget::FindFilePalette => "find_file",
         }
     }
+
+    /// Convert FocusTarget to OverlayFocus if applicable
+    /// Returns None if target is not an overlay type
+    pub fn to_overlay(&self) -> Option<OverlayKind> {
+        match self {
+            FocusTarget::CommandBar => Some(OverlayKind::CommandBar),
+            FocusTarget::SearchPalette => Some(OverlayKind::SearchPalette),
+            FocusTarget::FindFilePalette => Some(OverlayKind::FindFilePalette),
+            FocusTarget::Sidebar => Some(OverlayKind::Sidebar),
+            _ => None,
+        }
+    }
+}
+
+/// Overlay types - used internally by FocusManager
+/// Dialog is special because it carries state (buttons)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverlayKind {
+    CommandBar,
+    SearchPalette,
+    FindFilePalette,
+    Sidebar,
 }

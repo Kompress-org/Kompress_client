@@ -35,22 +35,22 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
     ) {
         match resolution {
-            // === Canvas/Editor actions ===
+            // Canvas/Editor actions
             ActionResolution::CanvasLogic { action } => {
                 Self::route_canvas(action, state, router);
             }
 
-            // === Page-level actions ===
+            // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
                 Self::route_page(action, state, orchestrator, router, grpc);
             }
 
-            // === Raw keystroke passthrough ===
+            // Raw keystroke passthrough
             ActionResolution::Type(chord) => {
                 Self::route_type(chord, state, orchestrator, router, command_resolver);
             }
 
-            // === Global actions ===
+            // Global actions
             ActionResolution::GlobalLogic(action) => {
                 Self::route_global(
                     action,
@@ -163,7 +163,7 @@ impl ActionExecutor {
     ) {
         match action {
             ResolvedAction::Keybind(kb) => match kb {
-                // === App-level ===
+                // App-level
                 KeybindAction::ForceQuit => {
                     app::AppHandler::force_quit(state, terminal);
                 }
@@ -171,7 +171,7 @@ impl ActionExecutor {
                     app::AppHandler::toggle_sidebar(state);
                 }
 
-                // === Form-level ===
+                // Form-level
                 KeybindAction::Save => {
                     form::FormHandler::save(state, grpc, router);
                 }
@@ -183,7 +183,7 @@ impl ActionExecutor {
                     app::AppHandler::force_quit(state, terminal);
                 }
 
-                // === Command bar ===
+                // Command bar
                 KeybindAction::CommandLine(cmd) => match cmd {
                     KeybindActionCommand::EnterCommandMode => {
                         command_bar::CommandBarHandler::enter(state, orchestrator, command_resolver);
@@ -195,8 +195,6 @@ impl ActionExecutor {
                         command_bar::CommandBarHandler::backspace(state, command_resolver);
                     }
                     KeybindActionCommand::CommandIncomplete => {
-                        // Hints are stored in command_resolver, but we need to fetch them
-                        // For now, show generic message
                         command_bar::CommandBarHandler::show_incomplete(state, &[]);
                     }
                     KeybindActionCommand::CommandUnknown => {
@@ -205,13 +203,13 @@ impl ActionExecutor {
                     }
                     KeybindActionCommand::FindFilePaletteToggle => {
                         command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
-                        orchestrator.apply_focus_intent(FocusIntent::FindPalette);
+                        orchestrator.apply_focus_intent(FocusIntent::Toggle(FocusTarget::FindFilePalette));
                         palette::PaletteHandler::activate_find_file(state, navigation_state);
                     }
                     _ => {}
                 },
 
-                // === Buffer ===
+                // Buffer
                 KeybindAction::Buffer(buf) => match buf {
                     KeybindActionBuffer::NextBuffer => {
                         debug!("Buffer: next");

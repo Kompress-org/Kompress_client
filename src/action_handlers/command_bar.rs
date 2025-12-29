@@ -4,6 +4,7 @@ use crate::state::app::state::AppState;
 use crate::focus_manager::FocusIntent;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::command_pipeline::resolver::CommandResolver;
+use crate::focus_manager::FocusTarget;
 
 pub struct CommandBarHandler;
 
@@ -13,7 +14,7 @@ impl CommandBarHandler {
         orchestrator: &mut InputOrchestrator,
         command_resolver: &mut CommandResolver,
     ) {
-        orchestrator.apply_focus_intent(FocusIntent::OpenCommandBar);
+        orchestrator.apply_focus_intent(FocusIntent::Open(FocusTarget::CommandBar));
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
@@ -24,7 +25,7 @@ impl CommandBarHandler {
         orchestrator: &mut InputOrchestrator,
         command_resolver: &mut CommandResolver,
     ) {
-        orchestrator.apply_focus_intent(FocusIntent::CloseCommandBar);
+        orchestrator.apply_focus_intent(FocusIntent::Close(FocusTarget::CommandBar));
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();

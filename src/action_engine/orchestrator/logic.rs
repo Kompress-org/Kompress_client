@@ -68,6 +68,7 @@ impl InputOrchestrator {
             Some(FocusTarget::Sidebar) => stack.push("sidebar".to_string()),
             Some(FocusTarget::Button(_)) => stack.push("general".to_string()),
             Some(FocusTarget::SearchPalette) => stack.push("search".to_string()),
+            Some(FocusTarget::FindFilePalette) => stack.push("find_file".to_string()),
             _ => stack.push("general".to_string()),
         }
 
@@ -90,7 +91,6 @@ impl InputOrchestrator {
     }
 
     /// Main entry point - determines intent from keyboard input
-    /// This is where we intercept CommandExecute and route through CommandPipeline
     pub fn determine_intent(
         &mut self,
         event: KeyEvent,
@@ -102,7 +102,7 @@ impl InputOrchestrator {
         config: &Config,
     ) -> ActionResolution {
         let context = self.assemble(state, router);
-        
+
         if matches!(
             self.focus_manager.current(),
             Some(FocusTarget::CommandBar) | Some(FocusTarget::SearchPalette)
@@ -139,7 +139,6 @@ impl InputOrchestrator {
     }
 
     /// Intercepts CommandExecute and resolves the command via CommandPipeline
-    /// Returns Some(ResolvedAction) if command was resolved, None otherwise
     fn maybe_resolve_command(
         &self,
         response: &PipelineResponse,
@@ -147,7 +146,6 @@ impl InputOrchestrator {
         command_pipeline: &mut CommandResolver,
         config: &Config,
     ) -> Option<ResolvedAction> {
-        // Only intercept CommandExecute
         let is_command_execute = matches!(
             response,
             PipelineResponse::Execute(ResolvedAction::Keybind(
@@ -169,7 +167,6 @@ impl InputOrchestrator {
             }
             CommandResponse::Incomplete(hints) => {
                 debug!("Command '{}' is incomplete, {} hints", cmd, hints.len());
-                // Return a special action to show hints (or handle in executor minimally)
                 Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
                     KeybindActionCommand::CommandIncomplete
                 )))
@@ -192,18 +189,26 @@ impl InputOrchestrator {
     /// The ONLY place FocusManager is mutated
     pub fn apply_focus_intent(&mut self, intent: FocusIntent) {
         match intent {
+            // Navigation
             FocusIntent::Next => self.focus_manager.next(),
             FocusIntent::Prev => self.focus_manager.prev(),
-            FocusIntent::SetFocus(target) => self.focus_manager.set_focus(target),
+            
+            // Direct focus
+            FocusIntent::Set(target) => self.focus_manager.set_focus(target),
+            
+            // Overlay control - uniform API
+            FocusIntent::Open(target) => self.focus_manager.open_overlay(target),
+            FocusIntent::Close(target) => self.focus_manager.close_overlay(target),
+            FocusIntent::Toggle(target) => self.focus_manager.toggle_overlay(target),
+            
+            // Page lifecycle
             FocusIntent::RegisterPage(targets) => self.focus_manager.register_page(targets),
-            FocusIntent::OpenCommandBar => self.focus_manager.open_command_bar(),
-            FocusIntent::CloseCommandBar => self.focus_manager.close_command_bar(),
-            FocusIntent::OpenSearch => self.focus_manager.open_search(),
-            FocusIntent::CloseSearch => self.focus_manager.close_search(),
+            
+            // Dialog (special case - needs buttons)
             FocusIntent::ShowDialog(buttons) => self.focus_manager.show_dialog(buttons),
-            FocusIntent::HideDialog => self.focus_manager.hide_dialog(),
+            
+            // Clear
             FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
-            FocusIntent::FindPalette => self.focus_manager.toggle_find_file_palette(),
         }
     }
 

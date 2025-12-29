@@ -7,22 +7,21 @@ pub enum FocusIntent {
     /// Navigate to next/prev focusable
     Next,
     Prev,
+
+    /// Direct focus control - works for any target
+    Set(FocusTarget),
     
-    /// Jump to specific target
-    SetFocus(FocusTarget),
-    
+    /// Overlay control - uniform API for all overlays
+    Open(FocusTarget),
+    Close(FocusTarget),
+    Toggle(FocusTarget),
+
     /// Page lifecycle
     RegisterPage(Vec<FocusTarget>),
-    
-    /// Overlay control
-    OpenCommandBar,
-    CloseCommandBar,
-    OpenSearch,
-    CloseSearch,
+
+    /// Dialog-specific (needs button list)
     ShowDialog(Vec<String>),
-    HideDialog,
-    FindPalette,
-    
+
     /// Escape overlays, return to page
     ClearOverlay,
 }
