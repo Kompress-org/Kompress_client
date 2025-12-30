@@ -29,6 +29,8 @@ use crate::pages::login;
 use crate::pages::register;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
+use crate::pages::navigation::NavigationResult;
+use crate::pages::admin::admin::loader;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::utils::columns::filter_user_columns;
 use crate::focus_manager::{Focusable, FocusIntent, FocusTarget};
@@ -580,11 +582,13 @@ fn process_save_table_result(
 
 // ═══════════════════════════════════════════════════════════════════════════
 // VIEW SWITCHING
-// TODO [MIGRATE]: This entire function should become methods on Router
-// Example: router.navigate_to_login(&mut orchestrator)
 // ═══════════════════════════════════════════════════════════════════════════
 
-async fn handle_view_switch(
+/// Unified view switch handler that delegates to Router methods.
+/// 
+/// This is a transitional function - prefer calling router methods directly
+/// when the view is known at compile time.
+pub async fn handle_view_switch(
     active_view: &AppView,
     router: &mut Router,
     orchestrator: &mut InputOrchestrator,
@@ -593,58 +597,34 @@ async fn handle_view_switch(
     auth_state: &AuthState,
     command_message: &mut String,
 ) {
+    use crate::pages::admin;
+    use tracing::{info, error};
+
     match active_view {
         AppView::Intro => {
-            // TODO [MIGRATE]: router.navigate_to_intro()
-            if !matches!(router.current, Page::Intro(_)) {
-                router.navigate(Page::Intro(IntroState::default()));
-            }
+            router.navigate_to_intro();
         }
         AppView::Login => {
-            // TODO [MIGRATE]: router.navigate_to_login(&mut orchestrator)
-            if !matches!(router.current, Page::Login(_)) {
-                let page = LoginFormState::new();
-                orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
-                router.navigate(Page::Login(page));
-            }
+            router.navigate_to_login(orchestrator);
         }
         AppView::Register => {
-            // TODO [MIGRATE]: router.navigate_to_register(&mut orchestrator)
-            if !matches!(router.current, Page::Register(_)) {
-                let page = RegisterFormState::new();
-                orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
-                router.navigate(Page::Register(page));
-            }
+            router.navigate_to_register(orchestrator);
         }
         AppView::Admin => {
-            // TODO [MIGRATE]: router.navigate_to_admin(&mut orchestrator, &mut grpc_client, ...)
-            let mut admin_state = if let Page::Admin(current) = &router.current {
-                current.clone()
-            } else {
-                AdminState::default()
-            };
-
-            info!("Auth role at render: {:?}", auth_state.role);
-
-            if let Err(e) = admin::loader::refresh_admin_state(grpc_client, app_state, &mut admin_state).await {
-                error!("Failed to refresh admin state: {}", e);
-                *command_message = format!("Error refreshing admin data: {}", e);
+            if let NavigationResult::NeedsAdminRefresh(mut admin_state) = router.prepare_admin_navigation() {
+                info!("Auth role at render: {:?}", auth_state.role);
+                if let Err(e) = loader::refresh_admin_state(grpc_client, app_state, &mut admin_state).await {
+                    error!("Failed to refresh admin state: {}", e);
+                    *command_message = format!("Error refreshing admin data: {}", e);
+                }
+                router.complete_admin_navigation(admin_state);
             }
-
-            router.navigate(Page::Admin(admin_state));
         }
-        AppView::AddTable => {
-            // Already handled by router
-        }
-        AppView::AddLogic => {
+        AppView::AddTable | AppView::AddLogic => {
             // Already handled by router
         }
         AppView::Form(path) => {
-            // TODO [MIGRATE]: router.navigate_to_form(&path, &mut orchestrator)
-            if let Some((profile, table)) = path.split_once('/') {
-                app_state.set_current_view_table(profile.to_string(), table.to_string());
-            }
-            router.navigate(Page::Form(path.to_string()));
+            router.navigate_to_form(path, app_state);
         }
         AppView::Scratch => {}
     }
