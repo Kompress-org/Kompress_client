@@ -45,12 +45,12 @@ impl FocusTarget {
             FocusTarget::CanvasField(_) => ModeHint::Canvas(&[Common, Global]),
 
             FocusTarget::CommandBar => ModeHint::Stack(&[Command, General]),
-            FocusTarget::FindFilePalette => ModeHint::Stack(&[Command]),
+            FocusTarget::FindFilePalette => ModeHint::Stack(&[Command, General]),
 
-            FocusTarget::Button(_) => ModeHint::Stack(&[General, Common, Global]),
-            FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Common, Global]),
-            FocusTarget::SearchPalette => ModeHint::Stack(&[General, Common, Global]),
-            FocusTarget::Sidebar => ModeHint::Stack(&[General, Common, Global]),
+            FocusTarget::Button(_) => ModeHint::Stack(&[General, Global]),
+            FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Global]),
+            FocusTarget::SearchPalette => ModeHint::Stack(&[General, Global]),
+            FocusTarget::Sidebar => ModeHint::Stack(&[General, Global]),
         }
     }
 

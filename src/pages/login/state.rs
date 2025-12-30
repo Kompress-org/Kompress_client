@@ -6,6 +6,7 @@ use crate::ui::DialogPurpose;
 use crate::state::app::state::AppState;
 use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
 use crate::focus_manager::{Focusable, FocusTarget};
+use crate::focus_manager::PageFocusBuilder;
 use canvas::{AppMode, DataProvider};
 use canvas::FormEditor;
 use std::fmt;
@@ -224,10 +225,16 @@ impl ActionHandler for LoginFormState {
 
 impl Focusable for LoginFormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        vec![
-            FocusTarget::CanvasField(0), // Canvas as ONE target (placeholder index) 
-            FocusTarget::Button("login".into()),
-            FocusTarget::Button("return".into()),
-        ]
+        // vec![
+        //     FocusTarget::CanvasField(0), // Canvas as ONE target (placeholder index)
+        //     FocusTarget::Button("login".into()),
+        //     FocusTarget::Button("return".into()),
+        // ]
+
+        PageFocusBuilder::new()
+            .canvas_fields(2)
+            .button("login")
+            .button("return")
+            .build()
     }
 }
