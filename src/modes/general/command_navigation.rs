@@ -300,6 +300,52 @@ impl NavigationState {
             self.selected_index = Some(0);
         }
     }
+
+    /// Handle character input
+    pub fn type_char(&mut self, c: char) {
+        self.input.push(c);
+        self.update_filtered_options();
+    }
+    
+    /// Handle backspace
+    pub fn backspace(&mut self) {
+        self.input.pop();
+        self.update_filtered_options();
+    }
+    
+    /// Get currently selected path (if any)
+    pub fn get_selected_path(&self) -> Option<String> {
+        self.selected_index
+            .and_then(|idx| self.filtered_options.get(idx))
+            .map(|(_, path)| path.clone())
+    }
+    
+    /// Select next item
+    pub fn select_next(&mut self) {
+        if self.filtered_options.is_empty() {
+            self.selected_index = None;
+            return;
+        }
+        
+        self.selected_index = Some(match self.selected_index {
+            Some(idx) => (idx + 1) % self.filtered_options.len(),
+            None => 0,
+        });
+    }
+    
+    /// Select previous item
+    pub fn select_previous(&mut self) {
+        if self.filtered_options.is_empty() {
+            self.selected_index = None;
+            return;
+        }
+        
+        self.selected_index = Some(match self.selected_index {
+            Some(0) => self.filtered_options.len() - 1,
+            Some(idx) => idx - 1,
+            None => self.filtered_options.len() - 1,
+        });
+    }
 }
 
 

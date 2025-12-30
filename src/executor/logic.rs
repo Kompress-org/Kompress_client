@@ -2,15 +2,16 @@
 
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionBuffer};
-use crate::action_engine::canvas_action::KeybindActionCommand;
+use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionBuffer, KeybindActionCommand};
 use crate::action_handlers::{command_bar, form, app, palette};
+use crate::action_handlers::overlay_input;
 use crate::pages::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
+use crate::bottom_panel::handler::CommandHandler;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::executor::handler::ActionHandler;
@@ -47,7 +48,7 @@ impl ActionExecutor {
 
             // Raw keystroke passthrough
             ActionResolution::Type(chord) => {
-                Self::route_type(chord, state, orchestrator, router, command_resolver);
+                Self::route_type(chord, state, orchestrator, router, command_resolver, navigation_state);
             }
 
             // Global actions
@@ -122,32 +123,49 @@ impl ActionExecutor {
         orchestrator: &InputOrchestrator,
         router: &mut Router,
         command_resolver: &mut CommandResolver,
+        navigation_state: &mut NavigationState,
     ) {
-        if matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
-            // Command bar typing
-            if let KeyCode::Char(c) = chord.code {
-                command_bar::CommandBarHandler::type_char(state, c, command_resolver);
-            }
-        } else {
-            // Editor typing
-            let ev = KeyEvent {
-                code: chord.code,
-                modifiers: chord.modifiers,
-                kind: KeyEventKind::Press,
-                state: crossterm::event::KeyEventState::empty(),
-            };
-            match &mut router.current {
-                Page::Login(s) => { s.editor.handle_key_event(ev); }
-                Page::Register(s) => { s.editor.handle_key_event(ev); }
-                Page::AddTable(s) => { s.editor.handle_key_event(ev); }
-                Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
-                Page::Form(path) => {
-                    if let Some(editor) = state.editor_for_path(path) {
-                        let _ = editor.handle_key_event(ev);
+        let current_focus = orchestrator.focus().current();
+
+        // Check if we're on an input overlay
+        if let Some(ref target) = current_focus {
+            if overlay_input::is_input_overlay(target) {
+                // Route to overlay input handler
+                if let KeyCode::Char(c) = chord.code {
+                    let result = overlay_input::route_char(
+                        target,
+                        c,
+                        state,
+                        command_resolver,
+                        navigation_state,
+                    );
+
+                    if matches!(result, overlay_input::OverlayInputResult::Consumed) {
+                        return;
                     }
                 }
-                _ => {}
             }
+        }
+
+        // Not an overlay or not handled - route to editor
+        let ev = KeyEvent {
+            code: chord.code,
+            modifiers: chord.modifiers,
+            kind: KeyEventKind::Press,
+            state: crossterm::event::KeyEventState::empty(),
+        };
+
+        match &mut router.current {
+            Page::Login(s) => { s.editor.handle_key_event(ev); }
+            Page::Register(s) => { s.editor.handle_key_event(ev); }
+            Page::AddTable(s) => { s.editor.handle_key_event(ev); }
+            Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
+            Page::Form(path) => {
+                if let Some(editor) = state.editor_for_path(path) {
+                    let _ = editor.handle_key_event(ev);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -184,29 +202,36 @@ impl ActionExecutor {
                 }
 
                 // Command bar
-                KeybindAction::CommandLine(cmd) => match cmd {
-                    KeybindActionCommand::EnterCommandMode => {
-                        command_bar::CommandBarHandler::enter(state, orchestrator, command_resolver);
+                KeybindAction::CommandLine(cmd) => {
+                    let current = orchestrator.focus().current();
+                    let target = current.as_ref();
+
+                    match cmd {
+                        KeybindActionCommand::EnterCommandMode => {
+                            CommandHandler::open(state, orchestrator, command_resolver);
+                        }
+                        KeybindActionCommand::ExitCommandMode => {
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                        }
+                        KeybindActionCommand::CommandBackspace => {
+                            CommandHandler::backspace(target, state, command_resolver, navigation_state);
+                        }
+                        KeybindActionCommand::CommandExecute => {
+                            CommandHandler::execute(target, state, orchestrator, command_resolver, navigation_state);
+                        }
+                        KeybindActionCommand::CommandIncomplete => {
+                            CommandHandler::show_incomplete(state);
+                        }
+                        KeybindActionCommand::CommandUnknown => {
+                            CommandHandler::show_unknown(state);
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                        }
+                        KeybindActionCommand::FindFilePaletteToggle => {
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::open_find_file(state, orchestrator, navigation_state);
+                        }
+                        _ => {}
                     }
-                    KeybindActionCommand::ExitCommandMode => {
-                        command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
-                    }
-                    KeybindActionCommand::CommandBackspace => {
-                        command_bar::CommandBarHandler::backspace(state, command_resolver);
-                    }
-                    KeybindActionCommand::CommandIncomplete => {
-                        command_bar::CommandBarHandler::show_incomplete(state, &[]);
-                    }
-                    KeybindActionCommand::CommandUnknown => {
-                        command_bar::CommandBarHandler::show_unknown(state);
-                        command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
-                    }
-                    KeybindActionCommand::FindFilePaletteToggle => {
-                        command_bar::CommandBarHandler::exit(state, orchestrator, command_resolver);
-                        orchestrator.apply_focus_intent(FocusIntent::Toggle(FocusTarget::FindFilePalette));
-                        palette::PaletteHandler::activate_find_file(state, navigation_state);
-                    }
-                    _ => {}
                 },
 
                 // Buffer
