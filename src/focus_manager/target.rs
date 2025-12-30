@@ -23,7 +23,37 @@ pub enum FocusTarget {
     FindFilePalette,
 }
 
+/// Keybinding modes - matches config/binds/config.rs ModeKeybindings
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyMode {
+    General,
+    ReadOnly,
+    Edit,
+    Highlight,
+    Command,
+    Common,
+    Global,
+}
+
 impl FocusTarget {
+    // EDIT THIS TO ADD NEW ELEMENT MOVEMENT TYPE
+    /// Get the mode stack hint for InputPipeline
+    pub fn mode_hint(&self) -> ModeHint {
+        use KeyMode::*;
+
+        match self {
+            FocusTarget::CanvasField(_) => ModeHint::Canvas(&[Common, Global]),
+
+            FocusTarget::CommandBar => ModeHint::Stack(&[Command, General]),
+            FocusTarget::FindFilePalette => ModeHint::Stack(&[Command]),
+
+            FocusTarget::Button(_) => ModeHint::Stack(&[General, Common, Global]),
+            FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Common, Global]),
+            FocusTarget::SearchPalette => ModeHint::Stack(&[General, Common, Global]),
+            FocusTarget::Sidebar => ModeHint::Stack(&[General, Common, Global]),
+        }
+    }
+
     /// Returns true if this target is a canvas field
     pub fn is_canvas(&self) -> bool {
         matches!(self, FocusTarget::CanvasField(_))
@@ -51,19 +81,6 @@ impl FocusTarget {
         self.is_overlay()
     }
 
-    /// Get the mode stack hint for InputPipeline
-    pub fn mode_hint(&self) -> &'static str {
-        match self {
-            FocusTarget::CanvasField(_) => "canvas",
-            FocusTarget::Button(_) => "general",
-            FocusTarget::Sidebar => "sidebar",
-            FocusTarget::CommandBar => "command",
-            FocusTarget::DialogButton(_) => "dialog",
-            FocusTarget::SearchPalette => "search",
-            FocusTarget::FindFilePalette => "find_file",
-        }
-    }
-
     /// Convert FocusTarget to OverlayFocus if applicable
     /// Returns None if target is not an overlay type
     pub fn to_overlay(&self) -> Option<OverlayKind> {
@@ -85,4 +102,26 @@ pub enum OverlayKind {
     SearchPalette,
     FindFilePalette,
     Sidebar,
+}
+
+impl KeyMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            KeyMode::General => "general",
+            KeyMode::ReadOnly => "read_only",
+            KeyMode::Edit => "edit",
+            KeyMode::Highlight => "highlight",
+            KeyMode::Command => "command",
+            KeyMode::Common => "common",
+            KeyMode::Global => "global",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModeHint {
+    /// Canvas - resolves edit/read_only from app_state, then suffix
+    Canvas(&'static [KeyMode]),
+    /// Explicit full stack
+    Stack(&'static [KeyMode]),
 }

@@ -2,6 +2,7 @@
 
 use super::target::{FocusTarget, OverlayKind};
 use crate::focus_manager::FocusQuery;
+use crate::focus_manager::ModeHint;
 
 /// The single source of truth for what has focus.
 #[derive(Debug, Clone)]
@@ -113,8 +114,10 @@ impl FocusManager {
     }
 
     /// Get mode hint for InputPipeline
-    pub fn mode_hint(&self) -> &'static str {
-        self.current().map(|t| t.mode_hint()).unwrap_or("general")
+    pub fn mode_hint(&self) -> ModeHint {
+        use crate::focus_manager::KeyMode::Global;
+        let backup = ModeHint::Stack(&[Global]);
+        self.current().map(|t| t.mode_hint()).unwrap_or(backup)
     }
 
     // NAVIGATION - Move focus

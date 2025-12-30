@@ -48,34 +48,32 @@ impl InputOrchestrator {
         CurrentContext { focus, mode_stack }
     }
 
-    fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
-        let mut stack = Vec::new();
+fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
+        use crate::focus_manager::target::{KeyMode, ModeHint};
 
-        if matches!(self.focus_manager.current(), Some(FocusTarget::CommandBar)) {
-            stack.push("command".to_string());
-            stack.push("general".to_string());
-            return stack;
-        }
+        // Get the hint from the current focus, or use a default if nothing is focused
+        let hint = self
+            .focus_manager
+            .current()
+            .map(|t| t.mode_hint())
+            .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
 
-        match self.focus_manager.current() {
-            Some(FocusTarget::CanvasField(_)) => {
-                if app_state.is_canvas_edit_mode() {
-                    stack.push("edit".to_string());
+        match hint {
+            ModeHint::Canvas(suffix) => {
+                let primary = if app_state.is_canvas_edit_mode() {
+                    KeyMode::Edit
                 } else {
-                    stack.push("read_only".to_string());
-                }
+                    KeyMode::ReadOnly
+                };
+                std::iter::once(primary)
+                    .chain(suffix.iter().copied())
+                    .map(|m| m.as_str().to_string())
+                    .collect()
             }
-            Some(FocusTarget::Sidebar) => stack.push("sidebar".to_string()),
-            Some(FocusTarget::Button(_)) => stack.push("general".to_string()),
-            Some(FocusTarget::SearchPalette) => stack.push("search".to_string()),
-            Some(FocusTarget::FindFilePalette) => stack.push("find_file".to_string()),
-            _ => stack.push("general".to_string()),
+            ModeHint::Stack(modes) => {
+                modes.iter().map(|m| m.as_str().to_string()).collect()
+            }
         }
-
-        stack.push("common".to_string());
-        stack.push("global".to_string());
-
-        stack
     }
 
     fn page_identifier_from_router(&self, router: &Router) -> PageIdentifier {
