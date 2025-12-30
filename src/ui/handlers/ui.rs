@@ -5,11 +5,9 @@ use crate::config::colors::themes::Theme;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_engine::orchestrator::context::ActionContext;
-use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::executor::logic::ActionExecutor;
 use crate::config::storage::storage::load_auth_data;
-use crate::modes::handlers::event::{EventHandler, EventOutcome};
+use crate::modes::handlers::event::EventHandler;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
 use crate::pages::login::LoginFormState;
@@ -17,7 +15,6 @@ use crate::pages::register::RegisterFormState;
 use crate::pages::admin_panel::add_table;
 use crate::pages::admin_panel::add_logic;
 use crate::pages::admin::AdminState;
-use crate::pages::admin::AdminFocus;
 use crate::pages::admin::admin;
 use crate::pages::intro::IntroState;
 use crate::pages::forms::{FormState, FieldDefinition};
@@ -31,24 +28,19 @@ use crate::ui::handlers::render::render_ui;
 use crate::pages::login;
 use crate::pages::register;
 use crate::pages::login::LoginResult;
-use crate::pages::login::LoginState;
 use crate::pages::register::RegisterResult;
-use crate::modes::mode_manager::AppMode;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::utils::columns::filter_user_columns;
-use crate::focus_manager::Focusable;
-use canvas::keymap::KeyEventOutcome;
-use crate::focus_manager::FocusTarget;
-use crate::focus_manager::FocusIntent;
+use crate::focus_manager::{Focusable, FocusIntent, FocusTarget};
 use canvas::CursorManager;
-use canvas::FormEditor;
 use anyhow::{Context, Result};
-use crossterm::cursor::{SetCursorStyle, MoveTo};
+use crossterm::cursor::SetCursorStyle;
 use crossterm::event as crossterm_event;
-use crossterm::ExecutableCommand;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use tokio::sync::mpsc;
 use std::time::Instant;
+
+#[cfg(feature = "ui-debug")]
 use std::time::Duration;
 #[cfg(feature = "ui-debug")]
 use crate::state::app::state::DebugState;
@@ -56,11 +48,16 @@ use crate::state::app::state::DebugState;
 use crate::utils::debug_logger::pop_next_debug_message;
 
 pub async fn run_ui() -> Result<()> {
+    // ═══════════════════════════════════════════════════════════════════════
+    // INITIALIZATION
+    // ═══════════════════════════════════════════════════════════════════════
+    
     let config = Config::load().context("Failed to load configuration")?;
     let theme = Theme::from_str(&config.colors.theme);
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new().await.context("Failed to create GrpcClient")?;
 
+    // Channels for async operations
     let (login_result_sender, mut login_result_receiver) = mpsc::channel::<LoginResult>(1);
     let (register_result_sender, mut register_result_receiver) = mpsc::channel::<RegisterResult>(1);
     let (save_table_result_sender, mut save_table_result_receiver) = mpsc::channel::<Result<String>>(1);
@@ -75,18 +72,21 @@ pub async fn run_ui() -> Result<()> {
     )
     .await
     .context("Failed to create event handler")?;
+    
     let event_reader = EventReader::new();
 
+    // Core state
     let mut auth_state = AuthState::default();
-    let mut login_state = LoginFormState::new();
-    let mut register_state = RegisterFormState::default();
-    let mut intro_state = IntroState::default();
-    let mut admin_state = AdminState::default();
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
-    let mut app_state = AppState::new(login_result_sender.clone()).context("Failed to create initial app state")?;
+    let mut app_state = AppState::new(login_result_sender.clone())
+        .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // AUTO-LOGIN CHECK
+    // ═══════════════════════════════════════════════════════════════════════
+    
     let mut auto_logged_in = false;
     match load_auth_data() {
         Ok(Some(stored_data)) => {
@@ -105,6 +105,10 @@ pub async fn run_ui() -> Result<()> {
         }
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // INITIAL FORM SETUP
+    // ═══════════════════════════════════════════════════════════════════════
+    
     let (initial_profile, initial_table, initial_columns_from_service) =
         UiService::initialize_app_state_and_form(&mut grpc_client, &mut app_state)
             .await
@@ -120,19 +124,20 @@ pub async fn run_ui() -> Result<()> {
         })
         .collect();
 
-    // Replace local form_state with app_state.form_editor
     let path = format!("{}/{}", initial_profile, initial_table);
     app_state.ensure_form_editor(&path, &config, || {
         FormState::new(initial_profile.clone(), initial_table.clone(), initial_field_defs)
     });
+    
     #[cfg(feature = "validation")]
     UiService::apply_validation1_for_form(&mut grpc_client, &mut app_state, &path)
         .await
         .ok();
+    
     buffer_state.update_history(AppView::Form(path.clone()));
     router.navigate(Page::Form(path.clone()));
 
-    // Fetch initial count using app_state accessor
+    // Fetch initial count and register focus targets
     if let Some(form_state) = app_state.form_state_for_path(&path) {
         UiService::fetch_and_set_table_count(&mut grpc_client, form_state)
             .await
@@ -159,6 +164,10 @@ pub async fn run_ui() -> Result<()> {
         info!("Initial view set to Form due to auto-login.");
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // MAIN LOOP STATE
+    // ═══════════════════════════════════════════════════════════════════════
+    
     let mut last_frame_time = Instant::now();
     let mut current_fps = 0.0;
     let mut needs_redraw = true;
@@ -166,67 +175,33 @@ pub async fn run_ui() -> Result<()> {
     let mut prev_view_table_name = app_state.current_view_table_name.clone();
     let mut table_just_switched = false;
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // MAIN EVENT LOOP
+    // ═══════════════════════════════════════════════════════════════════════
+    
     loop {
-        let position_before_event = if let Page::Form(path) = &router.current {
-            app_state.form_state_for_path(path).map(|fs| fs.current_position).unwrap_or(1)
-        } else {
-            1
-        };
+        let position_before_event = get_current_position(&router, &mut app_state);
         let mut event_processed = false;
 
-        // --- CHANNEL RECEIVERS ---
-
-        // For main search palette
-        match event_handler.search_result_receiver.try_recv() {
-            Ok(hits) => {
-                info!("--- 4. Main loop received message from channel. ---");
-                if let Some(search_state) = app_state.search_state.as_mut() {
-                    search_state.results = hits;
-                    search_state.is_loading = false;
-                }
-                needs_redraw = true;
-            }
-            Err(mpsc::error::TryRecvError::Empty) => {
-            }
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                error!("Search result channel disconnected!");
-            }
-        }
-
-        // --- ADDED: For live form autocomplete ---
-        match event_handler.autocomplete_result_receiver.try_recv() {
-            Ok(hits) => {
-                if let Page::Form(path) = &router.current {
-                    if let Some(form_state) = app_state.form_state_for_path(path) {
-                        if form_state.autocomplete_active {
-                            form_state.autocomplete_suggestions = hits;
-                            form_state.autocomplete_loading = false;
-                            if !form_state.autocomplete_suggestions.is_empty() {
-                                form_state.selected_suggestion_index = Some(0);
-                            } else {
-                                form_state.selected_suggestion_index = None;
-                            }
-                            event_handler.command_message = format!("Found {} suggestions.", form_state.autocomplete_suggestions.len());
-                        }
-                    }
-                }
-                needs_redraw = true;
-            }
-            Err(mpsc::error::TryRecvError::Empty) => {}
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                error!("Autocomplete result channel disconnected!");
-            }
-        }
+        // ───────────────────────────────────────────────────────────────────
+        // ASYNC CHANNEL RECEIVERS
+        // ───────────────────────────────────────────────────────────────────
+        
+        needs_redraw |= process_search_results(&mut event_handler, &mut app_state);
+        needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
 
         if app_state.ui.show_search_palette {
             needs_redraw = true;
         }
 
+        // ───────────────────────────────────────────────────────────────────
+        // INPUT EVENT HANDLING (NEW SYSTEM)
+        // ───────────────────────────────────────────────────────────────────
+        
         if crossterm_event::poll(std::time::Duration::from_millis(1))? {
             let event = event_reader.read_event().context("Failed to read terminal event")?;
             event_processed = true;
 
-            // --- UNIFIED EXECUTION PATH ---
             if let crossterm_event::Event::Key(key_event) = event {
                 // 1. Determine Intent (Pipeline + Decider)
                 let resolution = orchestrator.determine_intent(
@@ -239,7 +214,7 @@ pub async fn run_ui() -> Result<()> {
                     &config,
                 );
 
-                // 2. Execute side effects (State mutations / Grpc calls)
+                // 2. Execute (State mutations / Grpc calls)
                 ActionExecutor::execute(
                     resolution,
                     &mut app_state,
@@ -257,270 +232,117 @@ pub async fn run_ui() -> Result<()> {
                 needs_redraw = true;
             }
 
-            // Check if we need to exit (handled inside ActionExecutor by setting a state or just checking app_state)
             if app_state.interaction.should_exit {
                 return Ok(());
             }
         }
 
-        match login_result_receiver.try_recv() {
-            Ok(result) => {
-                // Apply result to the active router Login page if present,
-                // otherwise update the local copy.
-                let updated = if let Page::Login(page) = &mut router.current {
-                    login::handle_login_result(
-                        result,
-                        &mut app_state,
-                        &mut auth_state,
-                        page,
-                    )
-                } else {
-                    login::handle_login_result(result, &mut app_state, &mut auth_state, &mut login_state)
-                };
-                if updated { needs_redraw = true; }
-            }
-            Err(mpsc::error::TryRecvError::Empty) => {}
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                error!("Login result channel disconnected unexpectedly.");
-            }
-        }
+        // ───────────────────────────────────────────────────────────────────
+        // ASYNC RESULT RECEIVERS
+        // ───────────────────────────────────────────────────────────────────
+        
+        needs_redraw |= process_login_result(
+            &mut login_result_receiver,
+            &mut router,
+            &mut app_state,
+            &mut auth_state,
+        );
 
-        match register_result_receiver.try_recv() {
-            Ok(result) => {
-                if register::handle_registration_result(result, &mut app_state, &mut register_state) {
-                    needs_redraw = true;
-                }
-            }
-            Err(mpsc::error::TryRecvError::Empty) => {}
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                error!("Register result channel disconnected unexpectedly.");
-            }
-        }
+        needs_redraw |= process_register_result(
+            &mut register_result_receiver,
+            &mut app_state,
+            // TODO [MIGRATE]: Remove this - register_state should live in router only
+            &mut RegisterFormState::default(),
+        );
 
-        match save_table_result_receiver.try_recv() {
-            Ok(result) => {
-                app_state.ui.dialog.hide();
-                match result {
-                    Ok(ref success_message) => {
-                        app_state.ui.dialog.show(
-                            "Save Successful",
-                            success_message,
-                            vec!["OK".to_string()],
-                            DialogPurpose::SaveTableSuccess,
-                        );
-                        if let Page::AddTable(page) = &mut router.current {
-                            page.state.has_unsaved_changes = false;
-                        }
-                    }
-                    Err(e) => {
-                        event_handler.command_message = format!("Save failed: {}", e);
-                    }
-                }
-                needs_redraw = true;
-            }
-            Err(mpsc::error::TryRecvError::Empty) => {}
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                error!("Save table result channel disconnected unexpectedly.");
-            }
-        }
+        needs_redraw |= process_save_table_result(
+            &mut save_table_result_receiver,
+            &mut router,
+            &mut app_state,
+            &mut event_handler.command_message,
+        );
 
+        // ───────────────────────────────────────────────────────────────────
+        // VIEW SWITCHING (TODO [MIGRATE]: Move to Router methods)
+        // ───────────────────────────────────────────────────────────────────
+        
+        // TODO [MIGRATE]: This entire block should be refactored into Router
+        // The router should handle navigation + focus registration together
+        // Example: router.navigate_to_login(&mut orchestrator)
         if let Some(active_view) = buffer_state.get_active_view() {
-            match active_view {
-                AppView::Intro => {
-                    // Keep external intro_state in sync with the live Router state
-                    if let Page::Intro(current) = &router.current {
-                        intro_state = current.clone();
-                    }
-                    // Navigate with the up-to-date state
-                    router.navigate(Page::Intro(intro_state.clone()));
-                }
-                AppView::Login => {
-                    if let Page::Login(_) = &router.current {
-                        // Already on login page; keep existing state
-                    } else {
-                        let mut page = LoginFormState::new();
-                        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
-                        router.navigate(Page::Login(page));
-                    }
-                }
-                AppView::Register => {
-                    if let Page::Register(_) = &router.current {
-                        // already on register page
-                    } else {
-                        let mut page = RegisterFormState::new();
-                        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
-                        router.navigate(Page::Register(page));
-                    }
-                }
-                AppView::Admin => {
-                    if let Page::Admin(current) = &router.current {
-                        admin_state = current.clone();
-                    }
-                    info!("Auth role at render: {:?}", auth_state.role);
-
-                    // Use the admin loader instead of inline logic
-                    if let Err(e) = admin::loader::refresh_admin_state(&mut grpc_client, &mut app_state, &mut admin_state).await {
-                        error!("Failed to refresh admin state: {}", e);
-                        event_handler.command_message = format!("Error refreshing admin data: {}", e);
-                    }
-
-                    router.navigate(Page::Admin(admin_state.clone()));
-                }
-                AppView::AddTable => {
-                    if let Page::AddTable(page) = &mut router.current {
-                    }
-                }
-                AppView::AddLogic => {
-                    if let Page::AddLogic(page) = &mut router.current {
-                    }
-                }
-                AppView::Form(path) => {
-                    // Keep current_view_* consistent with the active buffer path
-                    if let Some((profile, table)) = path.split_once('/') {
-                        app_state.set_current_view_table(
-                            profile.to_string(),
-                            table.to_string(),
-                        );
-                    }
-                    router.navigate(Page::Form(path.clone()));
-                }
-                AppView::Scratch => {}
-            }
+            handle_view_switch(
+                active_view,
+                &mut router,
+                &mut orchestrator,
+                &mut grpc_client,
+                &mut app_state,
+                &auth_state,
+                &mut event_handler.command_message,
+            ).await;
         }
 
-        if let Page::Form(_current_path) = &router.current {
-            let current_view_profile = app_state.current_view_profile_name.clone();
-            let current_view_table = app_state.current_view_table_name.clone();
-
-            if prev_view_profile_name != current_view_profile
-                || prev_view_table_name != current_view_table
-            {
-                if let (Some(prof_name), Some(tbl_name)) =
-                    (current_view_profile.as_ref(), current_view_table.as_ref())
-                {
-                    app_state.ui.dialog.show_loading(
-                        "Loading Table",
-                        &format!("Fetching data for {}.{}...", prof_name, tbl_name),
-                    );
-                    needs_redraw = true;
-
-                    // DELEGATE to the forms loader
-                    match forms::loader::ensure_form_loaded_and_count(
-                        &mut grpc_client,
-                        &mut app_state,
-                        &config,
-                        &mut orchestrator,
-                        prof_name,
-                        tbl_name,
-                    ).await {
-                        Ok(()) => {
-                            app_state.ui.dialog.hide();
-                            prev_view_profile_name = current_view_profile;
-                            prev_view_table_name = current_view_table;
-                            table_just_switched = true;
-                            // Apply character-limit validation for the new form
-                            #[cfg(feature = "validation")]
-                            if let (Some(prof), Some(tbl)) = (
-                                app_state.current_view_profile_name.as_ref(),
-                                app_state.current_view_table_name.as_ref(),
-                            ) {
-                                let p = format!("{}/{}", prof, tbl);
-                                UiService::apply_validation1_for_form(
-                                    &mut grpc_client,
-                                    &mut app_state,
-                                    &p,
-                                )
-                                    .await
-                                    .ok();
-                            }
-                        }
-                        Err(e) => {
-                            app_state.ui.dialog.update_content(
-                                &format!("Error loading table: {}", e),
-                                vec!["OK".to_string()],
-                                DialogPurpose::LoginFailed,
-                            );
-                            // Reset to previous state on error
-                            app_state.current_view_profile_name = prev_view_profile_name.clone();
-                            app_state.current_view_table_name = prev_view_table_name.clone();
-                        }
-                    }
-                }
-                needs_redraw = true;
-            }
+        // ───────────────────────────────────────────────────────────────────
+        // TABLE SWITCHING LOGIC
+        // ───────────────────────────────────────────────────────────────────
+        
+        if let Page::Form(_) = &router.current {
+            let (switched, redraw) = handle_table_switch(
+                &mut grpc_client,
+                &mut app_state,
+                &config,
+                &mut orchestrator,
+                &mut prev_view_profile_name,
+                &mut prev_view_table_name,
+            ).await;
+            table_just_switched = switched;
+            needs_redraw |= redraw;
         }
 
-        let needs_redraw_from_fetch = add_logic::loader::process_pending_table_structure_fetch(
+        // ───────────────────────────────────────────────────────────────────
+        // ADD LOGIC PAGE LOADERS
+        // ───────────────────────────────────────────────────────────────────
+        
+        needs_redraw |= add_logic::loader::process_pending_table_structure_fetch(
             &mut app_state,
             &mut router,
             &mut grpc_client,
             &mut event_handler.command_message,
         ).await.unwrap_or(false);
 
-        if needs_redraw_from_fetch {
-            needs_redraw = true;
-        }
-
         if let Page::AddLogic(state) = &mut router.current {
-            let needs_redraw_from_columns = add_logic::loader::maybe_fetch_columns_for_awaiting_table(
+            needs_redraw |= add_logic::loader::maybe_fetch_columns_for_awaiting_table(
                 &mut grpc_client,
                 state,
                 &mut event_handler.command_message,
             ).await.unwrap_or(false);
-
-            if needs_redraw_from_columns {
-                needs_redraw = true;
-            }
         }
 
-        let current_position = if let Page::Form(path) = &router.current {
-            app_state.form_state_for_path(path).map(|fs| fs.current_position).unwrap_or(1)
-        } else {
-            1
-        };
+        // ───────────────────────────────────────────────────────────────────
+        // POSITION CHANGE HANDLING
+        // ───────────────────────────────────────────────────────────────────
+        
+        let current_position = get_current_position(&router, &mut app_state);
         let position_changed = current_position != position_before_event;
-        let mut position_logic_needs_redraw = false;
 
-        // Canvas manages its own cursor position
         if let Page::Form(path) = &router.current {
             if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
-                position_logic_needs_redraw = true;
-
-                if let Some(form_state) = app_state.form_state_for_path(path) {
-                    if form_state.current_position > form_state.total_count {
-                        form_state.reset_to_empty();
-                        event_handler.command_message = format!(
-                            "New entry for {}.{}",
-                            form_state.profile_name,
-                            form_state.table_name
-                        );
-                    } else {
-                        match UiService::load_table_data_by_position(&mut grpc_client, form_state).await {
-                            Ok(load_message) => {
-                                if event_handler.command_message.is_empty()
-                                    || !load_message.starts_with("Error")
-                                {
-                                    event_handler.command_message = load_message;
-                                }
-                            }
-                            Err(e) => {
-                                event_handler.command_message = format!("Error loading data: {}", e);
-                            }
-                        }
-                    }
-                    // Canvas will reset cursor position on data load automatically
-                }
+                needs_redraw |= handle_position_change(
+                    &mut grpc_client,
+                    &mut app_state,
+                    path,
+                    &mut event_handler.command_message,
+                ).await;
             }
-        }
-
-        if position_logic_needs_redraw {
-            needs_redraw = true;
         }
 
         if app_state.ui.dialog.is_loading {
             needs_redraw = true;
         }
 
+        // ───────────────────────────────────────────────────────────────────
+        // DEBUG STATE (feature-gated)
+        // ───────────────────────────────────────────────────────────────────
+        
         #[cfg(feature = "ui-debug")]
         {
             let can_display_next = match &app_state.debug_state {
@@ -539,44 +361,12 @@ pub async fn run_ui() -> Result<()> {
             }
         }
 
+        // ───────────────────────────────────────────────────────────────────
+        // RENDER
+        // ───────────────────────────────────────────────────────────────────
+        
         if event_processed || needs_redraw || position_changed {
-            let current_mode = match orchestrator.focus_manager.current() {
-                Some(FocusTarget::CommandBar) => AppMode::Command,
-                _ => AppMode::General,
-            };
-
-            match current_mode {
-                AppMode::General => {
-                    let focus = orchestrator.focus_manager.current();
-                    let is_canvas_focused = matches!(focus, Some(crate::focus_manager::FocusTarget::CanvasField(_)));
-
-                    if !is_canvas_focused {
-                        // Focus is on a Button or Sidebar item
-                        terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
-                        terminal.show_cursor()?;
-                    } else {
-                        // Focus is inside a text editor field
-                        if let Page::Form(path) = &router.current {
-                            if let Some(editor) = app_state.editor_for_path(path) {
-                                let _ = CursorManager::update_for_mode(editor.mode());
-                            }
-                        } else if let Page::Login(page) = &router.current {
-                            let _ = CursorManager::update_for_mode(page.editor.mode());
-                        } else if let Page::Register(page) = &router.current {
-                            let _ = CursorManager::update_for_mode(page.editor.mode());
-                        } else if let Page::AddTable(page) = &router.current {
-                            let _ = CursorManager::update_for_mode(page.editor.mode());
-                        } else if let Page::AddLogic(page) = &router.current {
-                            let _ = CursorManager::update_for_mode(page.editor.mode());
-                        }
-                    }
-                }
-                AppMode::Command => {
-                    // Command line overlay → app decides
-                    terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
-                    terminal.show_cursor()?;
-                }
-            }
+            update_cursor(&orchestrator, &router, &app_state, &mut terminal)?;
 
             let current_dir = app_state.current_dir.clone();
             terminal
@@ -594,10 +384,12 @@ pub async fn run_ui() -> Result<()> {
                         &auth_state,
                     );
                 })
-            .context("Terminal draw call failed")?;
+                .context("Terminal draw call failed")?;
+            
             needs_redraw = false;
         }
 
+        // FPS tracking
         let now = Instant::now();
         let frame_duration = now.duration_since(last_frame_time);
         last_frame_time = now;
@@ -607,4 +399,355 @@ pub async fn run_ui() -> Result<()> {
 
         table_just_switched = false;
     }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPER FUNCTIONS
+// ═══════════════════════════════════════════════════════════════════════════
+
+fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
+    if let Page::Form(path) = &router.current {
+        app_state.form_state_for_path(path).map(|fs| fs.current_position).unwrap_or(1)
+    } else {
+        1
+    }
+}
+
+/// Update cursor style based on current focus (NEW SYSTEM - uses FocusTarget directly)
+fn update_cursor(
+    orchestrator: &InputOrchestrator,
+    router: &Router,
+    app_state: &AppState,
+    terminal: &mut TerminalCore,
+) -> Result<()> {
+    match orchestrator.focus_manager.current() {
+        Some(FocusTarget::CommandBar) | Some(FocusTarget::FindFilePalette) => {
+            terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
+            terminal.show_cursor()?;
+        }
+        Some(FocusTarget::CanvasField(_)) => {
+            // Delegate to canvas cursor manager
+            match &router.current {
+                Page::Form(path) => {
+                    if let Some(editor) = app_state.editor_for_path_ref(path) {
+                        let _ = CursorManager::update_for_mode(editor.mode());
+                    }
+                }
+                Page::Login(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
+                Page::Register(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
+                Page::AddTable(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
+                Page::AddLogic(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
+                _ => {}
+            }
+        }
+        _ => {
+            // Buttons, sidebar, etc.
+            terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
+            terminal.show_cursor()?;
+        }
+    }
+    Ok(())
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CHANNEL PROCESSORS
+// ═══════════════════════════════════════════════════════════════════════════
+
+fn process_search_results(event_handler: &mut EventHandler, app_state: &mut AppState) -> bool {
+    match event_handler.search_result_receiver.try_recv() {
+        Ok(hits) => {
+            info!("Search results received");
+            if let Some(search_state) = app_state.search_state.as_mut() {
+                search_state.results = hits;
+                search_state.is_loading = false;
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Search result channel disconnected!");
+            false
+        }
+    }
+}
+
+fn process_autocomplete_results(
+    router: &Router,
+    event_handler: &mut EventHandler,
+    app_state: &mut AppState,
+) -> bool {
+    match event_handler.autocomplete_result_receiver.try_recv() {
+        Ok(hits) => {
+            if let Page::Form(path) = &router.current {
+                if let Some(form_state) = app_state.form_state_for_path(path) {
+                    if form_state.autocomplete_active {
+                        form_state.autocomplete_suggestions = hits;
+                        form_state.autocomplete_loading = false;
+                        form_state.selected_suggestion_index = if !form_state.autocomplete_suggestions.is_empty() {
+                            Some(0)
+                        } else {
+                            None
+                        };
+                    }
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Autocomplete result channel disconnected!");
+            false
+        }
+    }
+}
+
+fn process_login_result(
+    receiver: &mut mpsc::Receiver<LoginResult>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    auth_state: &mut AuthState,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            // TODO [MIGRATE]: This pattern of checking router.current then falling back
+            // to a default state is awkward. Login state should only live in router.
+            if let Page::Login(page) = &mut router.current {
+                login::handle_login_result(result, app_state, auth_state, page)
+            } else {
+                // Fallback - shouldn't happen in normal flow
+                let mut fallback = LoginFormState::new();
+                login::handle_login_result(result, app_state, auth_state, &mut fallback)
+            }
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Login result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+fn process_register_result(
+    receiver: &mut mpsc::Receiver<RegisterResult>,
+    app_state: &mut AppState,
+    register_state: &mut RegisterFormState,
+) -> bool {
+    // TODO [MIGRATE]: register_state should come from router, not passed in
+    match receiver.try_recv() {
+        Ok(result) => register::handle_registration_result(result, app_state, register_state),
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Register result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+fn process_save_table_result(
+    receiver: &mut mpsc::Receiver<Result<String>>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    command_message: &mut String,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            app_state.ui.dialog.hide();
+            match result {
+                Ok(ref success_message) => {
+                    app_state.ui.dialog.show(
+                        "Save Successful",
+                        success_message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveTableSuccess,
+                    );
+                    if let Page::AddTable(page) = &mut router.current {
+                        page.state.has_unsaved_changes = false;
+                    }
+                }
+                Err(e) => {
+                    *command_message = format!("Save failed: {}", e);
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save table result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VIEW SWITCHING
+// TODO [MIGRATE]: This entire function should become methods on Router
+// Example: router.navigate_to_login(&mut orchestrator)
+// ═══════════════════════════════════════════════════════════════════════════
+
+async fn handle_view_switch(
+    active_view: &AppView,
+    router: &mut Router,
+    orchestrator: &mut InputOrchestrator,
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    auth_state: &AuthState,
+    command_message: &mut String,
+) {
+    match active_view {
+        AppView::Intro => {
+            // TODO [MIGRATE]: router.navigate_to_intro()
+            if !matches!(router.current, Page::Intro(_)) {
+                router.navigate(Page::Intro(IntroState::default()));
+            }
+        }
+        AppView::Login => {
+            // TODO [MIGRATE]: router.navigate_to_login(&mut orchestrator)
+            if !matches!(router.current, Page::Login(_)) {
+                let page = LoginFormState::new();
+                orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
+                router.navigate(Page::Login(page));
+            }
+        }
+        AppView::Register => {
+            // TODO [MIGRATE]: router.navigate_to_register(&mut orchestrator)
+            if !matches!(router.current, Page::Register(_)) {
+                let page = RegisterFormState::new();
+                orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
+                router.navigate(Page::Register(page));
+            }
+        }
+        AppView::Admin => {
+            // TODO [MIGRATE]: router.navigate_to_admin(&mut orchestrator, &mut grpc_client, ...)
+            let mut admin_state = if let Page::Admin(current) = &router.current {
+                current.clone()
+            } else {
+                AdminState::default()
+            };
+
+            info!("Auth role at render: {:?}", auth_state.role);
+
+            if let Err(e) = admin::loader::refresh_admin_state(grpc_client, app_state, &mut admin_state).await {
+                error!("Failed to refresh admin state: {}", e);
+                *command_message = format!("Error refreshing admin data: {}", e);
+            }
+
+            router.navigate(Page::Admin(admin_state));
+        }
+        AppView::AddTable => {
+            // Already handled by router
+        }
+        AppView::AddLogic => {
+            // Already handled by router
+        }
+        AppView::Form(path) => {
+            // TODO [MIGRATE]: router.navigate_to_form(&path, &mut orchestrator)
+            if let Some((profile, table)) = path.split_once('/') {
+                app_state.set_current_view_table(profile.to_string(), table.to_string());
+            }
+            router.navigate(Page::Form(path.to_string()));
+        }
+        AppView::Scratch => {}
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TABLE SWITCHING
+// ═══════════════════════════════════════════════════════════════════════════
+
+async fn handle_table_switch(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    config: &Config,
+    orchestrator: &mut InputOrchestrator,
+    prev_profile: &mut Option<String>,
+    prev_table: &mut Option<String>,
+) -> (bool, bool) {
+    let current_profile = app_state.current_view_profile_name.clone();
+    let current_table = app_state.current_view_table_name.clone();
+
+    if *prev_profile == current_profile && *prev_table == current_table {
+        return (false, false);
+    }
+
+    let (Some(prof_name), Some(tbl_name)) = (current_profile.as_ref(), current_table.as_ref()) else {
+        return (false, false);
+    };
+
+    app_state.ui.dialog.show_loading(
+        "Loading Table",
+        &format!("Fetching data for {}.{}...", prof_name, tbl_name),
+    );
+
+    match forms::loader::ensure_form_loaded_and_count(
+        grpc_client,
+        app_state,
+        config,
+        orchestrator,
+        prof_name,
+        tbl_name,
+    ).await {
+        Ok(()) => {
+            app_state.ui.dialog.hide();
+            *prev_profile = current_profile;
+            *prev_table = current_table;
+
+            #[cfg(feature = "validation")]
+            if let (Some(prof), Some(tbl)) = (
+                app_state.current_view_profile_name.as_ref(),
+                app_state.current_view_table_name.as_ref(),
+            ) {
+                let p = format!("{}/{}", prof, tbl);
+                UiService::apply_validation1_for_form(grpc_client, app_state, &p).await.ok();
+            }
+
+            (true, true)
+        }
+        Err(e) => {
+            app_state.ui.dialog.update_content(
+                &format!("Error loading table: {}", e),
+                vec!["OK".to_string()],
+                DialogPurpose::LoginFailed,
+            );
+            app_state.current_view_profile_name = prev_profile.clone();
+            app_state.current_view_table_name = prev_table.clone();
+            (false, true)
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// POSITION CHANGE
+// ═══════════════════════════════════════════════════════════════════════════
+
+async fn handle_position_change(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    path: &str,
+    command_message: &mut String,
+) -> bool {
+    let Some(form_state) = app_state.form_state_for_path(path) else {
+        return false;
+    };
+
+    if form_state.current_position > form_state.total_count {
+        form_state.reset_to_empty();
+        *command_message = format!(
+            "New entry for {}.{}",
+            form_state.profile_name,
+            form_state.table_name
+        );
+    } else {
+        match UiService::load_table_data_by_position(grpc_client, form_state).await {
+            Ok(load_message) => {
+                if command_message.is_empty() || !load_message.starts_with("Error") {
+                    *command_message = load_message;
+                }
+            }
+            Err(e) => {
+                *command_message = format!("Error loading data: {}", e);
+            }
+        }
+    }
+
+    true
 }
