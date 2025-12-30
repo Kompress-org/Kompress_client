@@ -9,7 +9,6 @@ use crate::action_engine::orchestrator::context::ActionContext;
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::executor::logic::ActionExecutor;
 use crate::config::storage::storage::load_auth_data;
-use crate::modes::common::commands::CommandHandler;
 use crate::modes::handlers::event::{EventHandler, EventOutcome};
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
@@ -61,7 +60,6 @@ pub async fn run_ui() -> Result<()> {
     let theme = Theme::from_str(&config.colors.theme);
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new().await.context("Failed to create GrpcClient")?;
-    let mut command_handler = CommandHandler::new();
 
     let (login_result_sender, mut login_result_receiver) = mpsc::channel::<LoginResult>(1);
     let (register_result_sender, mut register_result_receiver) = mpsc::channel::<RegisterResult>(1);

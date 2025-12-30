@@ -12,10 +12,7 @@ use crate::pages::register::suggestions::RoleSuggestionsProvider;
 use crate::pages::admin::main::logic::handle_admin_navigation;
 use crate::pages::admin::admin;
 use crate::modes::general::command_navigation::{
-    handle_command_navigation_event, NavigationState,
-};
-use crate::modes::{
-    common::commands::CommandHandler,
+    NavigationState,
 };
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
