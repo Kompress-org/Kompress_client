@@ -248,16 +248,16 @@ impl InputRegistry {
             return Some(ResolvedAction::Canvas(ca));
         }
 
-        // --- App/global keybind actions ---
+        // TOTO je len na input_pipeline parsing z configu
         let kb = match name {
             "toggle_sidebar" => Some(KeybindAction::ToggleSidebar),
             "toggle_buffer_list" => Some(KeybindAction::ToggleBufferList),
             "open_search" => Some(KeybindAction::OpenSearch),
-            // "save" | "w" | "write" => Some(KeybindAction::Save),
-            // "force_quit" | "q" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
-            // "save_and_quit" | "wq" => Some(KeybindAction::SaveAndQuit),
-            // "revert" => Some(KeybindAction::Revert),
-            // "find_file_palette_toggle" => Some(KeybindAction::CommandLine(KeybindActionCommand::FindFilePaletteToggle)),
+            "save" => Some(KeybindAction::Save),
+            "force_quit" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
+            "save_and_quit" => Some(KeybindAction::SaveAndQuit),
+            "revert" => Some(KeybindAction::Revert),
+            "find_file_palette_toggle" => Some(KeybindAction::CommandLine(KeybindActionCommand::FindFilePaletteToggle)),
             
             "next_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
             "previous_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),

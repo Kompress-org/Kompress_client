@@ -419,7 +419,7 @@ fn update_cursor(
     terminal: &mut TerminalCore,
 ) -> Result<()> {
     let focus = orchestrator.focus_manager.current();
-    tracing::debug!("update_cursor: focus = {:?}, page = {:?}", focus, std::mem::discriminant(&router.current));
+    // tracing::debug!("update_cursor: focus = {:?}, page = {:?}", focus, std::mem::discriminant(&router.current));
     
     match focus {
         Some(FocusTarget::CommandBar) | Some(FocusTarget::FindFilePalette) => {
@@ -432,7 +432,7 @@ fn update_cursor(
                 Page::Form(path) => {
                     if let Some(editor) = app_state.editor_for_path(path) {
                         let mode = editor.mode();
-                        tracing::debug!("editor.mode() = {:?}", mode);
+                        // tracing::debug!("editor.mode() = {:?}", mode);
                         let _ = CursorManager::update_for_mode(mode);
                     } else {
                         tracing::debug!("No editor for path: {}", path);
@@ -603,9 +603,6 @@ pub async fn handle_view_switch(
     auth_state: &AuthState,
     command_message: &mut String,
 ) {
-    use crate::pages::admin;
-    use tracing::{info, error};
-
     match active_view {
         AppView::Intro => {
             router.navigate_to_intro();
