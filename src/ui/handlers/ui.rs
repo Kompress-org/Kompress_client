@@ -253,8 +253,7 @@ pub async fn run_ui() -> Result<()> {
         needs_redraw |= process_register_result(
             &mut register_result_receiver,
             &mut app_state,
-            // TODO [MIGRATE]: Remove this - register_state should live in router only
-            &mut RegisterFormState::default(),
+            &mut router,
         );
 
         needs_redraw |= process_save_table_result(
@@ -265,12 +264,9 @@ pub async fn run_ui() -> Result<()> {
         );
 
         // ───────────────────────────────────────────────────────────────────
-        // VIEW SWITCHING (TODO [MIGRATE]: Move to Router methods)
+        // VIEW SWITCHING
         // ───────────────────────────────────────────────────────────────────
         
-        // TODO [MIGRATE]: This entire block should be refactored into Router
-        // The router should handle navigation + focus registration together
-        // Example: router.navigate_to_login(&mut orchestrator)
         if let Some(active_view) = buffer_state.get_active_view() {
             handle_view_switch(
                 active_view,
@@ -368,7 +364,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         
         if event_processed || needs_redraw || position_changed {
-            update_cursor(&orchestrator, &router, &app_state, &mut terminal)?;
+            update_cursor(&orchestrator, &router, &mut app_state, &mut terminal)?;
 
             let current_dir = app_state.current_dir.clone();
             terminal
@@ -419,10 +415,13 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
 fn update_cursor(
     orchestrator: &InputOrchestrator,
     router: &Router,
-    app_state: &AppState,
+    app_state: &mut AppState,
     terminal: &mut TerminalCore,
 ) -> Result<()> {
-    match orchestrator.focus_manager.current() {
+    let focus = orchestrator.focus_manager.current();
+    tracing::debug!("update_cursor: focus = {:?}, page = {:?}", focus, std::mem::discriminant(&router.current));
+    
+    match focus {
         Some(FocusTarget::CommandBar) | Some(FocusTarget::FindFilePalette) => {
             terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
             terminal.show_cursor()?;
@@ -431,8 +430,12 @@ fn update_cursor(
             // Delegate to canvas cursor manager
             match &router.current {
                 Page::Form(path) => {
-                    if let Some(editor) = app_state.editor_for_path_ref(path) {
-                        let _ = CursorManager::update_for_mode(editor.mode());
+                    if let Some(editor) = app_state.editor_for_path(path) {
+                        let mode = editor.mode();
+                        tracing::debug!("editor.mode() = {:?}", mode);
+                        let _ = CursorManager::update_for_mode(mode);
+                    } else {
+                        tracing::debug!("No editor for path: {}", path);
                     }
                 }
                 Page::Login(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
@@ -509,18 +512,14 @@ fn process_login_result(
     app_state: &mut AppState,
     auth_state: &mut AuthState,
 ) -> bool {
+    let Page::Login(page) = &mut router.current else {
+        // Drain the channel to prevent stale results
+        let _ = receiver.try_recv();
+        return false;
+    };
+
     match receiver.try_recv() {
-        Ok(result) => {
-            // TODO [MIGRATE]: This pattern of checking router.current then falling back
-            // to a default state is awkward. Login state should only live in router.
-            if let Page::Login(page) = &mut router.current {
-                login::handle_login_result(result, app_state, auth_state, page)
-            } else {
-                // Fallback - shouldn't happen in normal flow
-                let mut fallback = LoginFormState::new();
-                login::handle_login_result(result, app_state, auth_state, &mut fallback)
-            }
-        }
+        Ok(result) => login::handle_login_result(result, app_state, auth_state, page),
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Login result channel disconnected unexpectedly.");
@@ -532,9 +531,16 @@ fn process_login_result(
 fn process_register_result(
     receiver: &mut mpsc::Receiver<RegisterResult>,
     app_state: &mut AppState,
-    register_state: &mut RegisterFormState,
+    router: &mut Router,
 ) -> bool {
-    // TODO [MIGRATE]: register_state should come from router, not passed in
+    // Only process if we're on the Register page
+    let Page::Register(register_state) = &mut router.current else {
+        // Drain the channel even if we're not on register page
+        // to prevent stale results
+        let _ = receiver.try_recv();
+        return false;
+    };
+
     match receiver.try_recv() {
         Ok(result) => register::handle_registration_result(result, app_state, register_state),
         Err(mpsc::error::TryRecvError::Empty) => false,
