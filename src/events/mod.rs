@@ -6,4 +6,6 @@ use crate::buffer::AppView;
 pub enum AppEvent {
     Navigate(AppView),
     CloseBuffer,
+    NextBuffer,
+    PreviousBuffer,
 }

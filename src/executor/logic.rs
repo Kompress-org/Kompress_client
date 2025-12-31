@@ -95,6 +95,12 @@ impl ActionExecutor {
             AppEvent::CloseBuffer => {
                 let _ = buffer.close_active_buffer();
             }
+            AppEvent::NextBuffer => {
+                crate::buffer::switch_buffer(buffer, true);
+            }
+            AppEvent::PreviousBuffer => {
+                crate::buffer::switch_buffer(buffer, false);
+            }
         }
     }
 
@@ -322,11 +328,11 @@ impl ActionExecutor {
                 KeybindAction::Buffer(buf) => match buf {
                     KeybindActionBuffer::NextBuffer => {
                         debug!("Buffer: next");
-                        None
+                        Some(AppEvent::NextBuffer)
                     }
                     KeybindActionBuffer::PreviousBuffer => {
                         debug!("Buffer: previous");
-                        None
+                        Some(AppEvent::PreviousBuffer)
                     }
                     KeybindActionBuffer::CloseBuffer => {
                         debug!("Buffer: close");
