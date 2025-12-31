@@ -10,6 +10,7 @@ use crate::action_engine::canvas_action::KeybindAction;
 use crate::action_engine::canvas_action::ResolvedAction;
 use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindActionBuffer;
+use crate::action_engine::canvas_action::KeybindDefaults;
 use tracing::{info, debug, warn};
 use canvas::CanvasAction;
 
@@ -209,13 +210,28 @@ impl InputRegistry {
     }
 
     fn resolve_action(name: &str) -> Option<ResolvedAction> {
+        match name {
+            "nav_up" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up))),
+            "nav_down" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down))),
+            "nav_left" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left))),
+            "nav_right" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right))),
+            "nav_select" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))),
+            "nav_next" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))),
+            "nav_prev" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Prev))),
+            "nav_esc" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))),
+            _ => {}
+        }
+
         // --- Canvas (editor) actions ---
         let ca = match name {
-            "move_up" | "nav_up" | "previous_line" => Some(CanvasAction::MoveUp),
-            "move_down" | "nav_down" | "next_line" => Some(CanvasAction::MoveDown),
-            "move_left" | "nav_left" | "previous_entry" => Some(CanvasAction::MoveLeft),
-            "move_right" | "nav_right" | "next_entry" => Some(CanvasAction::MoveRight),
-            
+            "move_up" | "previous_line" => Some(CanvasAction::MoveUp),
+            "move_down" | "next_line" => Some(CanvasAction::MoveDown),
+            "move_left" => Some(CanvasAction::MoveLeft),
+            "move_right" => Some(CanvasAction::MoveRight),
+            // TODO
+            // "previous_entry" => Some(CanvasAction::PreviousEntry),
+            // "next_entry" => Some(CanvasAction::NextEntry), 
+
             "move_line_start" => Some(CanvasAction::MoveLineStart),
             "move_line_end" => Some(CanvasAction::MoveLineEnd),
             "move_word_next" => Some(CanvasAction::MoveWordNext),

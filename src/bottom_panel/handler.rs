@@ -7,6 +7,9 @@ use crate::command_pipeline::resolver::CommandResolver;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
+use crate::config::binds::Config;
+use crate::services::GrpcClient;
+use crate::pages::{Router, Page};
 use tracing::debug;
 
 pub struct CommandHandler;
@@ -74,6 +77,9 @@ impl CommandHandler {
         orchestrator: &mut InputOrchestrator,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
+        router: &mut Router,
+        grpc: &mut GrpcClient,
+        config: &Config,
     ) {
         let Some(t) = target else { return };
 
@@ -87,11 +93,41 @@ impl CommandHandler {
                 if let Some(path) = navigation_state.get_selected_path() {
                     debug!("Navigate to: {}", path);
                     Self::close(target, state, orchestrator, command_resolver, navigation_state);
+
+                    // Parse path into profile/table
+                    let parts: Vec<&str> = path.split('/').collect();
+                    if parts.len() == 2 {
+                        let profile = parts[0];
+                        let table = parts[1];
+
+                        // Actually load the form data!
+                        let result = tokio::task::block_in_place(|| {
+                            tokio::runtime::Handle::current().block_on(
+                                crate::pages::forms::loader::ensure_form_loaded_and_count(
+                                    grpc,
+                                    state,
+                                    config,
+                                    orchestrator,
+                                    profile,
+                                    table,
+                                )
+                            )
+                        });
+
+                        if let Err(e) = result {
+                            tracing::error!("Failed to load form: {}", e);
+                            state.interaction.command_message = format!("[Load Error: {}]", e);
+                            return;
+                        }
+
+                        // Navigate to the form page
+                        router.current = Page::Form(path);
+                    } else {
+                        state.interaction.command_message = "[Invalid Path Format]".to_string();
+                    }
                 } else {
-                    // Set error message instead of closing
                     state.interaction.command_message = "[Invalid Path]".to_string();
                 }
-
             }
             _ => {
                 Self::close(target, state, orchestrator, command_resolver, navigation_state);

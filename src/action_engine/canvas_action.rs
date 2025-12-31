@@ -26,6 +26,18 @@ pub enum KeybindActionBuffer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
+pub enum KeybindDefaults {
+    Up,
+    Down,
+    Left,
+    Right,
+    Select,
+    Next,
+    Prev,
+    Escape,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindAction {
     #[strum(serialize = "toggle_sidebar")]
     ToggleSidebar,
@@ -47,6 +59,9 @@ pub enum KeybindAction {
 
     // Command line
     CommandLine(KeybindActionCommand),
+
+    // General mode
+    Navigation(KeybindDefaults),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

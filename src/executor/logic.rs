@@ -16,6 +16,7 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::executor::handler::ActionHandler;
 use crate::executor::action::AppAction;
+use crate::config::binds::Config;
 use canvas::CanvasAction;
 use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode};
 use tracing::debug;
@@ -34,6 +35,7 @@ impl ActionExecutor {
         terminal: &mut TerminalCore,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
+        config: &Config,
     ) {
         match resolution {
             // Canvas/Editor actions
@@ -62,6 +64,7 @@ impl ActionExecutor {
                     grpc,
                     command_resolver,
                     navigation_state,
+                    config,
                 );
             }
 
@@ -173,11 +176,12 @@ impl ActionExecutor {
         action: ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
-        router: &Router,
+        router: &mut Router,
         terminal: &mut TerminalCore,
         grpc: &mut GrpcClient,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
+        config: &Config,
     ) {
         match action {
             ResolvedAction::Keybind(kb) => match kb {
@@ -217,7 +221,7 @@ impl ActionExecutor {
                             CommandHandler::backspace(target, state, command_resolver, navigation_state);
                         }
                         KeybindActionCommand::CommandExecute => {
-                            CommandHandler::command_execute(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::command_execute(target, state, orchestrator, command_resolver, navigation_state, router, grpc, config);
                         }
                         KeybindActionCommand::CommandIncomplete => {
                             CommandHandler::show_incomplete(state);
@@ -246,14 +250,61 @@ impl ActionExecutor {
                         debug!("Buffer: close");
                     }
                 },
+                // Navigation (general mode)
+                KeybindAction::Navigation(nav) => {
+                    use crate::action_engine::canvas_action::KeybindDefaults;
+
+                    let current = orchestrator.focus().current();
+                    let target = current.as_ref();
+
+                    match nav {
+                        KeybindDefaults::Up => {
+                            if matches!(current, Some(FocusTarget::FindFilePalette)) {
+                                navigation_state.select_previous();
+                                state.interaction.command_message.clear();
+                            }
+                        }
+                        KeybindDefaults::Down => {
+                            if matches!(current, Some(FocusTarget::FindFilePalette)) {
+                                navigation_state.select_next();
+                                state.interaction.command_message.clear();
+                            }
+                        }
+                        KeybindDefaults::Select => {
+                            if matches!(current, Some(FocusTarget::FindFilePalette)) {
+                                CommandHandler::command_execute(target, state, orchestrator, command_resolver, navigation_state, router, grpc, config);
+                            }
+                        }
+                        KeybindDefaults::Escape => {
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                        }
+                        _ => {
+                            debug!("Unhandled navigation: {:?}", nav);
+                        }
+                    }
+                },
 
                 _ => debug!("Unhandled keybind: {:?}", kb),
             },
-
             ResolvedAction::Focus(intent) => {
                 orchestrator.apply_focus_intent(intent);
             }
-
+            ResolvedAction::Canvas(ca) => {
+                let current_focus = orchestrator.focus().current();
+                if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
+                    match ca {
+                        CanvasAction::MoveDown | CanvasAction::NextField => {
+                            navigation_state.select_next();
+                            state.interaction.command_message.clear();
+                        }
+                        CanvasAction::MoveUp | CanvasAction::PrevField => {
+                            navigation_state.select_previous();
+                            state.interaction.command_message.clear();
+                        }
+                        _ => {}
+                    }
+                }
+            }
             _ => {}
         }
     }

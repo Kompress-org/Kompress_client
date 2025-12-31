@@ -227,6 +227,7 @@ pub async fn run_ui() -> Result<()> {
                     &mut terminal,
                     &mut event_handler.command_pipeline,
                     &mut event_handler.navigation_state,
+                    &config
                 );
 
                 // 3. Sync UI feedback
