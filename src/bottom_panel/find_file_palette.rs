@@ -18,6 +18,7 @@ pub fn render_find_file_palette(
     area: Rect,
     theme: &Theme,
     navigation_state: &NavigationState,
+    message: &str,
 ) {
     let palette_display_input = navigation_state.get_display_input(); // Use the new method
 
@@ -73,7 +74,12 @@ pub fn render_find_file_palette(
         crate::modes::general::command_navigation::NavigationType::FindFile => "Find File: ",
         crate::modes::general::command_navigation::NavigationType::TableTree => "Table Path: ",
     };
-    let base_prompt_text = format!("{}{}", prompt_prefix, palette_display_input);
+    let base_prompt_text = if message.is_empty() {
+        format!("{}{}", prompt_prefix, palette_display_input)
+    } else {
+        tracing::info!("error spravicka {}", message);
+        format!("{}{} | {}", prompt_prefix, palette_display_input, message)
+    };
     let prompt_text_width = UnicodeWidthStr::width(base_prompt_text.as_str());
     let input_area_width = input_area.width as usize;
     let input_padding_needed =

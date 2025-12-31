@@ -217,7 +217,7 @@ impl ActionExecutor {
                             CommandHandler::backspace(target, state, command_resolver, navigation_state);
                         }
                         KeybindActionCommand::CommandExecute => {
-                            CommandHandler::execute(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::command_execute(target, state, orchestrator, command_resolver, navigation_state);
                         }
                         KeybindActionCommand::CommandIncomplete => {
                             CommandHandler::show_incomplete(state);

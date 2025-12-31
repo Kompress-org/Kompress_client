@@ -81,7 +81,13 @@ pub fn render_bottom_panel(
     // Render command line or palette
     if let Some(area) = command_render_area {
         if navigation_state.active {
-            find_file_palette::render_find_file_palette(f, area, theme, navigation_state);
+            find_file_palette::render_find_file_palette(
+                f,
+                area,
+                theme,
+                navigation_state,
+                &app_state.interaction.command_message,
+            );
         } else if matches!(focus_manager.current(), Some(FocusTarget::CommandBar)) {
             render_command_line(
                 f,

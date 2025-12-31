@@ -49,6 +49,7 @@ pub fn route_char(
         }
         FocusTarget::FindFilePalette => {
             navigation_state.type_char(c);
+            state.interaction.command_message.clear();
             OverlayInputResult::Consumed
         }
         FocusTarget::SearchPalette => {

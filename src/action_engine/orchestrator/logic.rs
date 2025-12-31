@@ -144,6 +144,10 @@ fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         command_pipeline: &mut CommandResolver,
         config: &Config,
     ) -> Option<ResolvedAction> {
+        if matches!(self.focus_manager.current(), Some(FocusTarget::FindFilePalette)) {
+            return None;
+        }
+
         let is_command_execute = matches!(
             response,
             PipelineResponse::Execute(ResolvedAction::Keybind(

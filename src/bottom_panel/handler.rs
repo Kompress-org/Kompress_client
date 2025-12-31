@@ -32,11 +32,12 @@ impl CommandHandler {
     ) {
         let Some(t) = target else { return };
 
+        state.interaction.command_input.clear();
+        state.interaction.command_message.clear();
+        command_resolver.reset();
+
         match t {
             FocusTarget::CommandBar => {
-                state.interaction.command_input.clear();
-                state.interaction.command_message.clear();
-                command_resolver.reset();
             }
             FocusTarget::FindFilePalette => {
                 navigation_state.deactivate();
@@ -61,12 +62,13 @@ impl CommandHandler {
             }
             FocusTarget::FindFilePalette => {
                 navigation_state.backspace();
+                state.interaction.command_message.clear();
             }
             _ => {}
         }
     }
 
-    pub fn execute(
+    pub fn command_execute(
         target: Option<&FocusTarget>,
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
@@ -77,18 +79,23 @@ impl CommandHandler {
 
         match t {
             FocusTarget::CommandBar => {
-                // Command resolution happens in orchestrator.maybe_resolve_command
-                // Here we just close
-                Self::close(target, state, orchestrator, command_resolver, navigation_state);
+                if !state.interaction.command_message.contains("Unknown") {
+                    Self::close(target, state, orchestrator, command_resolver, navigation_state);
+                }
             }
             FocusTarget::FindFilePalette => {
                 if let Some(path) = navigation_state.get_selected_path() {
                     debug!("Navigate to: {}", path);
-                    // TODO: router.navigate_to_form(path)
+                    Self::close(target, state, orchestrator, command_resolver, navigation_state);
+                } else {
+                    // Set error message instead of closing
+                    state.interaction.command_message = "[Invalid Path]".to_string();
                 }
+
+            }
+            _ => {
                 Self::close(target, state, orchestrator, command_resolver, navigation_state);
             }
-            _ => {}
         }
     }
 
