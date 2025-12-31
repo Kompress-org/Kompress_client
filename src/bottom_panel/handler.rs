@@ -10,6 +10,8 @@ use crate::state::app::state::AppState;
 use crate::config::binds::Config;
 use crate::services::GrpcClient;
 use crate::pages::{Router, Page};
+use crate::buffer::AppView;
+use crate::events::AppEvent;
 use tracing::debug;
 
 pub struct CommandHandler;
@@ -80,57 +82,52 @@ impl CommandHandler {
         router: &mut Router,
         grpc: &mut GrpcClient,
         config: &Config,
-    ) {
-        let Some(t) = target else { return };
+    ) -> Option<AppEvent> {
+        let t = target?;
 
         match t {
             FocusTarget::CommandBar => {
                 if !state.interaction.command_message.contains("Unknown") {
                     Self::close(target, state, orchestrator, command_resolver, navigation_state);
                 }
+                None
             }
+            
             FocusTarget::FindFilePalette => {
-                if let Some(path) = navigation_state.get_selected_path() {
-                    debug!("Navigate to: {}", path);
-                    Self::close(target, state, orchestrator, command_resolver, navigation_state);
+                let path = navigation_state.get_selected_path()?;
+                debug!("Navigate to: {}", path);
+                
+                Self::close(target, state, orchestrator, command_resolver, navigation_state);
 
-                    // Parse path into profile/table
-                    let parts: Vec<&str> = path.split('/').collect();
-                    if parts.len() == 2 {
-                        let profile = parts[0];
-                        let table = parts[1];
-
-                        // Actually load the form data!
-                        let result = tokio::task::block_in_place(|| {
-                            tokio::runtime::Handle::current().block_on(
-                                crate::pages::forms::loader::ensure_form_loaded_and_count(
-                                    grpc,
-                                    state,
-                                    config,
-                                    orchestrator,
-                                    profile,
-                                    table,
-                                )
-                            )
-                        });
-
-                        if let Err(e) = result {
-                            tracing::error!("Failed to load form: {}", e);
-                            state.interaction.command_message = format!("[Load Error: {}]", e);
-                            return;
-                        }
-
-                        // Navigate to the form page
-                        router.current = Page::Form(path);
-                    } else {
-                        state.interaction.command_message = "[Invalid Path Format]".to_string();
-                    }
-                } else {
-                    state.interaction.command_message = "[Invalid Path]".to_string();
+                let parts: Vec<&str> = path.split('/').collect();
+                if parts.len() != 2 {
+                    state.interaction.command_message = "[Invalid Path Format]".to_string();
+                    return None;
                 }
+
+                let (profile, table) = (parts[0], parts[1]);
+
+                let result = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::pages::forms::loader::ensure_form_loaded_and_count(
+                            grpc, state, config, orchestrator, profile, table,
+                        )
+                    )
+                });
+
+                if let Err(e) = result {
+                    tracing::error!("Failed to load form: {}", e);
+                    state.interaction.command_message = format!("[Load Error: {}]", e);
+                    return None;
+                }
+
+                router.current = Page::Form(path.clone());
+                Some(AppEvent::Navigate(AppView::Form(path)))
             }
+            
             _ => {
                 Self::close(target, state, orchestrator, command_resolver, navigation_state);
+                None
             }
         }
     }

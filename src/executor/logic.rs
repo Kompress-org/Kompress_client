@@ -2,23 +2,26 @@
 
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionBuffer, KeybindActionCommand};
+use crate::action_engine::canvas_action::{
+    ResolvedAction, KeybindAction, KeybindActionBuffer, KeybindActionCommand,
+};
 use crate::action_handlers::{command_bar, form, app, palette};
 use crate::action_handlers::overlay_input;
+use crate::bottom_panel::handler::CommandHandler;
+use crate::buffer::BufferState;
+use crate::command_pipeline::resolver::CommandResolver;
+use crate::config::binds::Config;
+use crate::events::AppEvent;
+use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::modes::general::command_navigation::NavigationState;
 use crate::pages::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;
-use crate::buffer::BufferState;
-use crate::command_pipeline::resolver::CommandResolver;
-use crate::bottom_panel::handler::CommandHandler;
-use crate::modes::general::command_navigation::NavigationState;
-use crate::focus_manager::{FocusIntent, FocusTarget};
-use crate::executor::handler::ActionHandler;
 use crate::executor::action::AppAction;
-use crate::config::binds::Config;
+use crate::executor::handler::ActionHandler;
 use canvas::CanvasAction;
-use crossterm::event::{KeyEvent, KeyEventKind, KeyEventState, KeyCode};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 
 /// Executor is THIN - it only routes to handlers, contains no business logic
@@ -37,42 +40,61 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
     ) {
-        match resolution {
-            // Canvas/Editor actions
+        let event = match resolution {
+            // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
                 Self::route_canvas(action, state, router);
+                None
             }
 
             // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
                 Self::route_page(action, state, orchestrator, router, grpc);
+                None
             }
 
             // Raw keystroke passthrough
             ActionResolution::Type(chord) => {
-                Self::route_type(chord, state, orchestrator, router, command_resolver, navigation_state);
-            }
-
-            // Global actions
-            ActionResolution::GlobalLogic(action) => {
-                Self::route_global(
-                    action,
+                Self::route_type(
+                    chord,
                     state,
                     orchestrator,
                     router,
-                    terminal,
-                    grpc,
                     command_resolver,
                     navigation_state,
-                    config,
                 );
+                None
             }
 
-            // Hints / Cancel - no routing needed
-            ActionResolution::Wait(_hints) => {
-                // Could show which-key menu here
+            // Global actions (may produce AppEvent)
+            ActionResolution::GlobalLogic(action) => Self::route_global(
+                action,
+                state,
+                orchestrator,
+                router,
+                terminal,
+                grpc,
+                command_resolver,
+                navigation_state,
+                config,
+            ),
+
+            // Hints or no-op
+            ActionResolution::Wait(_) | ActionResolution::Unresolved => None,
+        };
+
+        // Single place where buffer is updated
+        if let Some(e) = event {
+            Self::apply_event(e, buffer);
+        }
+    }
+
+    fn apply_event(event: AppEvent, buffer: &mut BufferState) {
+        match event {
+            AppEvent::Navigate(view) => buffer.update_history(view),
+            AppEvent::CloseBuffer => {
+                let _ = buffer.close_active_buffer();
             }
-            ActionResolution::Unresolved => {}
         }
     }
 
@@ -97,12 +119,16 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
     ) {
         let handled = match &mut router.current {
-            Page::Login(page) => {
-                page.handle_action(&action).ok().map(|intents| !intents.is_empty()).unwrap_or(false)
-            }
+            Page::Login(page) => page
+                .handle_action(&action)
+                .ok()
+                .map(|intents| !intents.is_empty())
+                .unwrap_or(false),
+
             Page::Form(path) => {
                 if let Some(form_state) = state.form_state_for_path(path) {
-                    let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
+                    let intents =
+                        crate::pages::forms::logic::handle_form_action(&action, form_state, path);
                     for intent in intents {
                         Self::handle_app_action(intent, state, grpc);
                     }
@@ -111,10 +137,11 @@ impl ActionExecutor {
                     false
                 }
             }
+
             _ => false,
         };
 
-        // Fallback to navigation if page didn't handle it
+        // Fallback navigation if page didn’t handle it
         if !handled {
             Self::apply_navigation_fallback(&action, orchestrator);
         }
@@ -130,10 +157,9 @@ impl ActionExecutor {
     ) {
         let current_focus = orchestrator.focus().current();
 
-        // Check if we're on an input overlay
+        // Check if overlay input should handle the character
         if let Some(ref target) = current_focus {
             if overlay_input::is_input_overlay(target) {
-                // Route to overlay input handler
                 if let KeyCode::Char(c) = chord.code {
                     let result = overlay_input::route_char(
                         target,
@@ -142,7 +168,6 @@ impl ActionExecutor {
                         command_resolver,
                         navigation_state,
                     );
-
                     if matches!(result, overlay_input::OverlayInputResult::Consumed) {
                         return;
                     }
@@ -150,7 +175,7 @@ impl ActionExecutor {
             }
         }
 
-        // Not an overlay or not handled - route to editor
+        // Otherwise, route to editor
         let ev = KeyEvent {
             code: chord.code,
             modifiers: chord.modifiers,
@@ -159,10 +184,18 @@ impl ActionExecutor {
         };
 
         match &mut router.current {
-            Page::Login(s) => { s.editor.handle_key_event(ev); }
-            Page::Register(s) => { s.editor.handle_key_event(ev); }
-            Page::AddTable(s) => { s.editor.handle_key_event(ev); }
-            Page::AddLogic(s) => { s.editor.handle_key_event(ev); }
+            Page::Login(s) => {
+                s.editor.handle_key_event(ev);
+            }
+            Page::Register(s) => {
+                s.editor.handle_key_event(ev);
+            }
+            Page::AddTable(s) => {
+                s.editor.handle_key_event(ev);
+            }
+            Page::AddLogic(s) => {
+                s.editor.handle_key_event(ev);
+            }
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
                     let _ = editor.handle_key_event(ev);
@@ -182,78 +215,128 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
         config: &Config,
-    ) {
+    ) -> Option<AppEvent> {
         match action {
             ResolvedAction::Keybind(kb) => match kb {
                 // App-level
                 KeybindAction::ForceQuit => {
                     app::AppHandler::force_quit(state, terminal);
+                    None
                 }
                 KeybindAction::ToggleSidebar => {
                     app::AppHandler::toggle_sidebar(state);
+                    None
                 }
 
                 // Form-level
                 KeybindAction::Save => {
                     form::FormHandler::save(state, grpc, router);
+                    None
                 }
                 KeybindAction::Revert => {
                     form::FormHandler::revert(state, grpc, router);
+                    None
                 }
                 KeybindAction::SaveAndQuit => {
                     form::FormHandler::save(state, grpc, router);
                     app::AppHandler::force_quit(state, terminal);
+                    None
                 }
 
-                // Command bar
+                // Command line actions that may produce events
                 KeybindAction::CommandLine(cmd) => {
                     let current = orchestrator.focus().current();
                     let target = current.as_ref();
 
                     match cmd {
                         KeybindActionCommand::EnterCommandMode => {
-                            CommandHandler::open(state, orchestrator, command_resolver);
+                            crate::bottom_panel::handler::CommandHandler::open(
+                                state, orchestrator, command_resolver,
+                            );
+                            None
                         }
                         KeybindActionCommand::ExitCommandMode => {
-                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            None
                         }
                         KeybindActionCommand::CommandBackspace => {
-                            CommandHandler::backspace(target, state, command_resolver, navigation_state);
+                            CommandHandler::backspace(
+                                target,
+                                state,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            None
                         }
-                        KeybindActionCommand::CommandExecute => {
-                            CommandHandler::command_execute(target, state, orchestrator, command_resolver, navigation_state, router, grpc, config);
-                        }
+                        KeybindActionCommand::CommandExecute => CommandHandler::command_execute(
+                            target,
+                            state,
+                            orchestrator,
+                            command_resolver,
+                            navigation_state,
+                            router,
+                            grpc,
+                            config,
+                        ),
                         KeybindActionCommand::CommandIncomplete => {
                             CommandHandler::show_incomplete(state);
+                            None
                         }
                         KeybindActionCommand::CommandUnknown => {
                             CommandHandler::show_unknown(state);
-                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            None
                         }
                         KeybindActionCommand::FindFilePaletteToggle => {
-                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
-                            CommandHandler::open_find_file(state, orchestrator, navigation_state);
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            CommandHandler::open_find_file(
+                                state,
+                                orchestrator,
+                                navigation_state,
+                            );
+                            None
                         }
-                        _ => {}
+                        _ => None,
                     }
-                },
+                }
 
-                // Buffer
+                // Buffer actions
                 KeybindAction::Buffer(buf) => match buf {
                     KeybindActionBuffer::NextBuffer => {
                         debug!("Buffer: next");
+                        None
                     }
                     KeybindActionBuffer::PreviousBuffer => {
                         debug!("Buffer: previous");
+                        None
                     }
                     KeybindActionBuffer::CloseBuffer => {
                         debug!("Buffer: close");
+                        Some(AppEvent::CloseBuffer)
                     }
                 },
-                // Navigation (general mode)
+
+                // Navigation in general mode
                 KeybindAction::Navigation(nav) => {
                     use crate::action_engine::canvas_action::KeybindDefaults;
-
                     let current = orchestrator.focus().current();
                     let target = current.as_ref();
 
@@ -263,32 +346,59 @@ impl ActionExecutor {
                                 navigation_state.select_previous();
                                 state.interaction.command_message.clear();
                             }
+                            None
                         }
                         KeybindDefaults::Down => {
                             if matches!(current, Some(FocusTarget::FindFilePalette)) {
                                 navigation_state.select_next();
                                 state.interaction.command_message.clear();
                             }
+                            None
                         }
                         KeybindDefaults::Select => {
                             if matches!(current, Some(FocusTarget::FindFilePalette)) {
-                                CommandHandler::command_execute(target, state, orchestrator, command_resolver, navigation_state, router, grpc, config);
+                                CommandHandler::command_execute(
+                                    target,
+                                    state,
+                                    orchestrator,
+                                    command_resolver,
+                                    navigation_state,
+                                    router,
+                                    grpc,
+                                    config,
+                                )
+                            } else {
+                                None
                             }
                         }
                         KeybindDefaults::Escape => {
-                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            None
                         }
                         _ => {
                             debug!("Unhandled navigation: {:?}", nav);
+                            None
                         }
                     }
-                },
+                }
 
-                _ => debug!("Unhandled keybind: {:?}", kb),
+                _ => {
+                    debug!("Unhandled keybind: {:?}", kb);
+                    None
+                }
             },
+
             ResolvedAction::Focus(intent) => {
                 orchestrator.apply_focus_intent(intent);
+                None
             }
+
             ResolvedAction::Canvas(ca) => {
                 let current_focus = orchestrator.focus().current();
                 if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
@@ -304,8 +414,10 @@ impl ActionExecutor {
                         _ => {}
                     }
                 }
+                None
             }
-            _ => {}
+
+            _ => None,
         }
     }
 
@@ -332,9 +444,16 @@ impl ActionExecutor {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
             }
             AppAction::TriggerLogin { username, password } => {
-                crate::pages::login::logic::handle_login_side_effect(username, password, state, grpc);
+                crate::pages::login::logic::handle_login_side_effect(
+                    username, password, state, grpc,
+                );
             }
-            AppAction::ShowDialog { title, message, buttons, purpose } => {
+            AppAction::ShowDialog {
+                title,
+                message,
+                buttons,
+                purpose,
+            } => {
                 state.ui.dialog.show(&title, &message, buttons, purpose);
             }
             AppAction::HideDialog => {
