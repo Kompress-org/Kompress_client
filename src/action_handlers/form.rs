@@ -2,8 +2,8 @@
 
 use crate::state::app::state::AppState;
 use crate::services::grpc_client::GrpcClient;
-use crate::pages::Router;
-use crate::pages::Page;
+use crate::navigation::Router;
+use crate::navigation::Page;
 use tracing::debug;
 
 pub struct FormHandler;

@@ -14,7 +14,7 @@ use crate::config::binds::Config;
 use crate::events::AppEvent;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
-use crate::pages::{Page, Router};
+use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;

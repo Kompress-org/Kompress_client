@@ -6,7 +6,7 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::pages::admin::main::logic;
 use crate::state::app::state::AppState;
-use crate::pages::{Router, Page};
+use crate::navigation::{Router, Page};
 
 fn to_movement_action(action: &str) -> Option<crate::movement::MovementAction> {
     use crate::movement::MovementAction;

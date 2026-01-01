@@ -24,7 +24,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
     Frame,
 };
-use crate::pages::{Router, Page};
+use crate::navigation::{Router, Page};
 use crate::dialog::render_dialog;
 use crate::focus_manager::FocusManager;
 use crate::pages::forms::render_form_page;

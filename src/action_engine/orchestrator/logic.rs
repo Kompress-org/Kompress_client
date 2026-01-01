@@ -3,7 +3,7 @@
 use crate::action_engine::action_decider::handler::PageIdentifier;
 use crate::action_engine::orchestrator::context::CurrentContext;
 use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionCommand};
-use crate::pages::{Page, Router};
+use crate::navigation::{Page, Router};
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
 use crate::command_pipeline::resolver::CommandResolver;

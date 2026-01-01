@@ -1,7 +1,7 @@
 // src/orchestrator/context.rs
 
 use crate::action_engine::action_decider::handler::PageIdentifier;
-use crate::pages::Router;
+use crate::navigation::Router;
 use crate::buffer::BufferState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{UiState, InteractionState};

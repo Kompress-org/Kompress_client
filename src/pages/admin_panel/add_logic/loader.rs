@@ -3,7 +3,7 @@ use anyhow::{Context, Result};
 use tracing::{error, info, warn};
 
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
-use crate::pages::{Page, Router};
+use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;

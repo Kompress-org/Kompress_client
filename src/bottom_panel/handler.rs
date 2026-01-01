@@ -9,7 +9,7 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
 use crate::config::binds::Config;
 use crate::services::GrpcClient;
-use crate::pages::{Router, Page};
+use crate::navigation::{Router, Page};
 use crate::buffer::AppView;
 use crate::events::AppEvent;
 use tracing::debug;

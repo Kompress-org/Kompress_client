@@ -9,7 +9,7 @@ use crate::pages::admin_panel::add_logic::state::{AddLogicState, AddLogicFocus, 
 use crate::pages::admin_panel::add_table;
 use crate::pages::admin_panel::add_logic;
 use crate::config::binds::EditorConfig;
-use crate::pages::{Page, Router};
+use crate::navigation::{Page, Router};
 use crossterm::event::KeyEvent;
 use crate::pages::admin::AdminOutcome;
 

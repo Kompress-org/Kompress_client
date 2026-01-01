@@ -6,7 +6,7 @@ use crate::bottom_panel::find_file_palette;
 use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
-use crate::pages::Router;
+use crate::navigation::Router;
 use crate::focus_manager::{FocusManager, FocusTarget};
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).

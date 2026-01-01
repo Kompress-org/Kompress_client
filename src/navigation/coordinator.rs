@@ -8,7 +8,7 @@
 
 use crate::buffer::{AppView, BufferState};
 use crate::focus_manager::{FocusManager, FocusTarget};
-use crate::pages::{Page, Router};
+use crate::navigation::{Page, Router};
 use tracing::debug;
 
 /// Navigation events that trigger coordinated state changes
