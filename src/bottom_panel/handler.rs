@@ -9,9 +9,8 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
 use crate::config::binds::Config;
 use crate::services::GrpcClient;
-use crate::navigation::{Router, Page};
+use crate::navigation::{Router, Page, AppEvent};
 use crate::buffer::AppView;
-use crate::events::AppEvent;
 use tracing::debug;
 
 pub struct CommandHandler;

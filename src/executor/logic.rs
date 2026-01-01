@@ -11,7 +11,7 @@ use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
-use crate::events::AppEvent;
+use crate::navigation::AppEvent;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
