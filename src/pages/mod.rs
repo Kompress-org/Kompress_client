@@ -7,6 +7,5 @@ pub mod forms;
 pub mod admin;
 pub mod admin_panel;
 pub mod router;
-pub mod navigation;
 
 pub use router::{Page, Router};

@@ -29,8 +29,8 @@ use crate::pages::login;
 use crate::pages::register;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
-use crate::pages::navigation::NavigationResult;
 use crate::pages::admin::admin::loader;
+use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::ui::handlers::context::DialogPurpose;
 use crate::utils::columns::filter_user_columns;
 use crate::focus_manager::{Focusable, FocusIntent, FocusTarget};
@@ -136,8 +136,12 @@ pub async fn run_ui() -> Result<()> {
         .await
         .ok();
     
-    buffer_state.update_history(AppView::Form(path.clone()));
-    router.navigate(Page::Form(path.clone()));
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Form(path.clone())),
+        &mut router,
+        &mut buffer_state,
+        &mut orchestrator.focus_manager,
+    );
 
     // Fetch initial count and register focus targets
     if let Some(form_state) = app_state.form_state_for_path(&path) {
@@ -235,6 +239,13 @@ pub async fn run_ui() -> Result<()> {
                 needs_redraw = true;
             }
 
+            // SYNC FORM VIEW STATE (Coordinator cannot modify AppState)
+            if let Some(AppView::Form(path)) = buffer_state.get_active_view() {
+                if let Some((profile, table)) = path.split_once('/') {
+                    app_state.set_current_view_table(profile.to_string(), table.to_string());
+                }
+            }
+
             if app_state.interaction.should_exit {
                 return Ok(());
             }
@@ -265,22 +276,6 @@ pub async fn run_ui() -> Result<()> {
         );
 
         // ───────────────────────────────────────────────────────────────────
-        // VIEW SWITCHING
-        // ───────────────────────────────────────────────────────────────────
-        
-        if let Some(active_view) = buffer_state.get_active_view() {
-            handle_view_switch(
-                active_view,
-                &mut router,
-                &mut orchestrator,
-                &mut grpc_client,
-                &mut app_state,
-                &auth_state,
-                &mut event_handler.command_message,
-            ).await;
-        }
-
-        // ───────────────────────────────────────────────────────────────────
         // TABLE SWITCHING LOGIC
         // ───────────────────────────────────────────────────────────────────
         
@@ -295,6 +290,17 @@ pub async fn run_ui() -> Result<()> {
             ).await;
             table_just_switched = switched;
             needs_redraw |= redraw;
+
+            // ADMIN PAGE REFRESH (Coordinator does not perform async data loads)
+            if let Some(AppView::Admin) = buffer_state.get_active_view() {
+                let mut admin_state = AdminState::default();
+                if let Err(e) = loader::refresh_admin_state(&mut grpc_client, &mut app_state, &mut admin_state).await {
+                    error!("Failed to refresh admin state: {}", e);
+                    event_handler.command_message = format!("Error refreshing admin data: {}", e);
+                } else {
+                    router.go_to_admin();
+                }
+            }
         }
 
         // ───────────────────────────────────────────────────────────────────
@@ -584,53 +590,6 @@ fn process_save_table_result(
             error!("Save table result channel disconnected unexpectedly.");
             false
         }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// VIEW SWITCHING
-// ═══════════════════════════════════════════════════════════════════════════
-
-/// Unified view switch handler that delegates to Router methods.
-/// 
-/// This is a transitional function - prefer calling router methods directly
-/// when the view is known at compile time.
-pub async fn handle_view_switch(
-    active_view: &AppView,
-    router: &mut Router,
-    orchestrator: &mut InputOrchestrator,
-    grpc_client: &mut GrpcClient,
-    app_state: &mut AppState,
-    auth_state: &AuthState,
-    command_message: &mut String,
-) {
-    match active_view {
-        AppView::Intro => {
-            router.navigate_to_intro();
-        }
-        AppView::Login => {
-            router.navigate_to_login(orchestrator);
-        }
-        AppView::Register => {
-            router.navigate_to_register(orchestrator);
-        }
-        AppView::Admin => {
-            if let NavigationResult::NeedsAdminRefresh(mut admin_state) = router.prepare_admin_navigation() {
-                info!("Auth role at render: {:?}", auth_state.role);
-                if let Err(e) = loader::refresh_admin_state(grpc_client, app_state, &mut admin_state).await {
-                    error!("Failed to refresh admin state: {}", e);
-                    *command_message = format!("Error refreshing admin data: {}", e);
-                }
-                router.complete_admin_navigation(admin_state);
-            }
-        }
-        AppView::AddTable | AppView::AddLogic => {
-            // Already handled by router
-        }
-        AppView::Form(path) => {
-            router.navigate_to_form(path, app_state);
-        }
-        AppView::Scratch => {}
     }
 }
 

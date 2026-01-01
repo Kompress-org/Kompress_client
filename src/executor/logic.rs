@@ -20,6 +20,9 @@ use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
+use crate::focus_manager::FocusManager;
+use crate::navigation::NavigationCoordinator;
+use crate::navigation::NavigationEvent;
 use canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
@@ -85,21 +88,48 @@ impl ActionExecutor {
 
         // Single place where buffer is updated
         if let Some(e) = event {
-            Self::apply_event(e, buffer);
+            Self::apply_event(e, buffer, router, &mut orchestrator.focus_manager);
         }
     }
 
-    fn apply_event(event: AppEvent, buffer: &mut BufferState) {
+    fn apply_event(
+        event: AppEvent, 
+        buffer: &mut BufferState,
+        router: &mut Router,
+        focus_manager: &mut FocusManager,
+    ) {
         match event {
-            AppEvent::Navigate(view) => buffer.update_history(view),
+            AppEvent::Navigate(view) => {
+                NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(view),
+                    router,
+                    buffer,
+                    focus_manager,
+                );
+            }
             AppEvent::CloseBuffer => {
-                let _ = buffer.close_active_buffer();
+                NavigationCoordinator::navigate(
+                    NavigationEvent::CloseBuffer,
+                    router,
+                    buffer,
+                    focus_manager,
+                );
             }
             AppEvent::NextBuffer => {
-                crate::buffer::switch_buffer(buffer, true);
+                NavigationCoordinator::navigate(
+                    NavigationEvent::NextBuffer,
+                    router,
+                    buffer,
+                    focus_manager,
+                );
             }
             AppEvent::PreviousBuffer => {
-                crate::buffer::switch_buffer(buffer, false);
+                NavigationCoordinator::navigate(
+                    NavigationEvent::PreviousBuffer,
+                    router,
+                    buffer,
+                    focus_manager,
+                );
             }
         }
     }

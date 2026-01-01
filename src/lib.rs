@@ -21,6 +21,7 @@ pub mod focus_manager;
 pub mod action_handlers;
 pub mod command_pipeline;
 pub mod events;
+pub mod navigation;
 
 pub use ui::run_ui;
 

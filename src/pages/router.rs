@@ -1,12 +1,16 @@
 // src/pages/routing/router.rs
 use crate::state::pages::auth::AuthState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
+use crate::pages::admin_panel::add_logic::state::AddLogicState;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
+use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::pages::admin::AdminState;
 use crate::pages::forms::FormState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
+use crate::pages::register::RegisterState;
 use crate::pages::intro::IntroState;
+use crate::buffer::AppView;
 
 #[derive(Debug)]
 pub enum Page {
@@ -32,5 +36,87 @@ impl Router {
 
     pub fn navigate(&mut self, page: Page) {
         self.current = page;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // NAVIGATION METHODS - Called by NavigationCoordinator
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /// Navigate to Intro page
+    pub fn go_to_intro(&mut self) {
+        // Only recreate if not already on intro
+        if !matches!(self.current, Page::Intro(_)) {
+            self.current = Page::Intro(IntroState::default());
+        }
+    }
+
+    /// Navigate to Login page
+    pub fn go_to_login(&mut self) {
+        if !matches!(self.current, Page::Login(_)) {
+            self.current = Page::Login(LoginFormState::new());
+        }
+    }
+
+    /// Navigate to Register page
+    pub fn go_to_register(&mut self) {
+        if !matches!(self.current, Page::Register(_)) {
+            self.current = Page::Register(RegisterFormState::new());
+        }
+    }
+
+    /// Navigate to Admin page
+    pub fn go_to_admin(&mut self) {
+        if !matches!(self.current, Page::Admin(_)) {
+            self.current = Page::Admin(AdminState::default());
+        }
+    }
+
+    /// Navigate to AddTable page
+    pub fn go_to_add_table(&mut self) {
+        // TODO idk what to do, just migrate it later
+        // if !matches!(self.current, Page::AddTable(_)) {
+        //     self.current = Page::AddTable(AddTableFormState::new());
+        // }
+    }
+
+    /// Navigate to AddLogic page
+    pub fn go_to_add_logic(&mut self) {
+        // TODO idk what to do, just migrate it later
+        // if !matches!(self.current, Page::AddLogic(_)) {
+        //     self.current = Page::AddLogic(AddLogicState::default());
+        // }
+    }
+
+    /// Navigate to a Form page by path
+    pub fn go_to_form(&mut self, path: &str) {
+        // Check if already on this exact form
+        if let Page::Form(current_path) = &self.current {
+            if current_path == path {
+                return;
+            }
+        }
+        self.current = Page::Form(path.to_string());
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // QUERY METHODS
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /// Get the current page as AppView (for buffer sync)
+    pub fn current_as_view(&self) -> AppView {
+        match &self.current {
+            Page::Intro(_) => AppView::Intro,
+            Page::Login(_) => AppView::Login,
+            Page::Register(_) => AppView::Register,
+            Page::Admin(_) => AppView::Admin,
+            Page::AddTable(_) => AppView::AddTable,
+            Page::AddLogic(_) => AppView::AddLogic,
+            Page::Form(path) => AppView::Form(path.clone()),
+        }
+    }
+
+    /// Check if current page matches a view
+    pub fn is_on(&self, view: &AppView) -> bool {
+        self.current_as_view() == *view
     }
 }
