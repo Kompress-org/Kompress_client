@@ -1,6 +1,5 @@
 // src/modes/general/command_navigation.rs
 use crate::config::binds::config::Config;
-use crate::modes::handlers::event::EventOutcome;
 use anyhow::Result;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use crossterm::event::{KeyCode, KeyEvent};

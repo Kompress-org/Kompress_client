@@ -7,10 +7,19 @@ use ratatui::{
     prelude::Margin,
     Frame,
 };
-use crate::config::colors::themes::Theme;
+use crate::focus_manager::FocusQuery;
+use crate::focus_manager::FocusTarget;
+use crate::pages::intro::IntroButton;
 use crate::pages::intro::IntroState;
+use crate::config::colors::themes::Theme;
 
-pub fn render_intro(f: &mut Frame, intro_state: &IntroState, area: Rect, theme: &Theme) {
+pub fn render_intro(
+    f: &mut Frame,
+    intro_state: &IntroState,
+    area: Rect,
+    theme: &Theme,
+    focus_query: &FocusQuery,
+) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -54,9 +63,15 @@ pub fn render_intro(f: &mut Frame, intro_state: &IntroState, area: Rect, theme: 
             vertical: 1
         }));
 
-    let buttons = ["Continue", "Admin", "Login", "Register"];
-    for (i, &text) in buttons.iter().enumerate() {
-        let active = intro_state.focused_button_index == i;
+    let buttons = [
+        ("Continue", IntroButton::Continue.index()),
+        ("Admin", IntroButton::Admin.index()),
+        ("Login", IntroButton::Login.index()),
+        ("Register", IntroButton::Register.index()),
+    ];
+
+    for (i, (text, index)) in buttons.iter().enumerate() {
+        let active = focus_query.is_focused(&FocusTarget::Button(*index));
         render_button(f, button_area[i], text, active, theme);
     }
 }

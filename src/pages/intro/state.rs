@@ -1,52 +1,56 @@
 // src/state/pages/intro.rs
 use crate::movement::MovementAction;
+use crate::executor::handler::ActionHandler;
+use crate::executor::action::AppAction;
+use crate::focus_manager::Focusable;
+use crate::focus_manager::FocusTarget;
+use crate::buffer::AppView;
+use crate::define_buttons;
+
+define_buttons!(IntroButton { Continue, Admin, Login, Register });
 
 #[derive(Default, Clone, Debug)]
 pub struct IntroState {
-    pub focus_outside_canvas: bool,
-    pub focused_button_index: usize,
 }
 
 impl IntroState {
     pub fn new() -> Self {
-        Self {
-            focus_outside_canvas: true,
-            focused_button_index: 0,
-        }
-    }
-
-    pub fn next_option(&mut self) {
-        if self.focused_button_index < 3 {
-            self.focused_button_index += 1;
-        }
-    }
-
-    pub fn previous_option(&mut self) {
-        if self.focused_button_index > 0 {
-            self.focused_button_index -= 1;
-        }
+        Self::default()
     }
 }
 
-impl IntroState {
-    pub fn handle_movement(&mut self, action: MovementAction) -> bool {
-        match action {
-            MovementAction::Next | MovementAction::Right | MovementAction::Down => {
-                self.next_option();
-                true
-            }
-            MovementAction::Previous | MovementAction::Left | MovementAction::Up => {
-                self.previous_option();
-                true
-            }
-            MovementAction::Select => {
-                // Actual selection handled in event loop (UiContext::Intro)
-                false
-            }
-            MovementAction::Esc => {
-                // Nothing special for Intro, but could be used to quit
-                true
-            }
-        }
+impl ActionHandler for IntroState {
+    fn handle_action(
+        &mut self,
+        _action: &crate::action_engine::canvas_action::ResolvedAction,
+    ) -> anyhow::Result<Option<AppAction>> {
+        // Intro does not process keybinds directly
+        Ok(None)
+    }
+
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+        let Some(button) = IntroButton::from_index(index) else {
+            return Ok(None);
+        };
+
+        let action = match button {
+            // TODO
+            IntroButton::Continue => AppAction::Navigate(AppView::Intro), // temporary, adjusted below
+            IntroButton::Admin => AppAction::Navigate(AppView::Admin),
+            IntroButton::Login => AppAction::Navigate(AppView::Login),
+            IntroButton::Register => AppAction::Navigate(AppView::Register),
+        };
+        Ok(Some(action))
+    }
+}
+
+impl Focusable for IntroState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        crate::focus_manager::PageFocusBuilder::new()
+            .button(IntroButton::Continue.index())
+            .button(IntroButton::Admin.index())
+            .button(IntroButton::Login.index())
+            .button(IntroButton::Register.index())
+            .build()
     }
 }
