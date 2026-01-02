@@ -4,13 +4,15 @@ use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::action_handlers::overlay_input;
+use crate::executor::action::AppAction;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
 use crate::config::binds::Config;
 use crate::services::GrpcClient;
-use crate::navigation::{Router, Page, AppEvent};
+// use crate::navigation::{Router, Page, AppEvent};
+use crate::navigation::{Router, Page};
 use crate::buffer::AppView;
 use tracing::debug;
 
@@ -26,7 +28,7 @@ impl CommandHandler {
         router: &mut Router,
         grpc: &mut GrpcClient,
         config: &Config,
-    ) -> Option<AppEvent> {
+    ) -> Option<AppAction> {
         match target {
             Some(FocusTarget::CommandBar) => {
                 if let Some(event) = handle_command_bar_nav(
@@ -144,7 +146,7 @@ pub fn handle_find_file_nav(
     router: &mut Router,
     grpc: &mut GrpcClient,
     config: &Config,
-) -> Option<Option<AppEvent>> {
+) -> Option<Option<AppAction>> {
     // only find palette handling
     if !matches!(orchestrator.focus().current(), Some(FocusTarget::FindFilePalette)) {
         return None; // Not handled
@@ -196,7 +198,7 @@ pub fn handle_find_file_nav(
             }
 
             router.current = Page::Form(path.clone());
-            Some(Some(AppEvent::Navigate(AppView::Form(path))))
+            Some(Some(AppAction::Navigate(AppView::Form(path))))
         }
         KeybindDefaults::Escape => {
             CommandHandler::close(
@@ -219,7 +221,7 @@ pub fn handle_command_bar_nav(
     orchestrator: &mut InputOrchestrator,
     command_resolver: &mut CommandResolver,
     navigation_state: &mut NavigationState,
-) -> Option<Option<AppEvent>> {
+) -> Option<Option<AppAction>> {
     // only handle when CommandBar is focused
     if !matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
         return None;

@@ -13,7 +13,6 @@ use crate::bottom_panel::handler;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
-use crate::navigation::AppEvent;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
@@ -89,18 +88,18 @@ impl ActionExecutor {
 
         // Single place where buffer is updated
         if let Some(e) = event {
-            Self::apply_event(e, buffer, router, &mut orchestrator.focus_manager);
+            Self::apply_action(e, buffer, router, &mut orchestrator.focus_manager);
         }
     }
 
-    fn apply_event(
-        event: AppEvent, 
+    fn apply_action(
+        action: AppAction,
         buffer: &mut BufferState,
         router: &mut Router,
         focus_manager: &mut FocusManager,
     ) {
-        match event {
-            AppEvent::Navigate(view) => {
+        match action {
+            AppAction::Navigate(view) => {
                 NavigationCoordinator::navigate(
                     NavigationEvent::NavigateTo(view),
                     router,
@@ -108,7 +107,7 @@ impl ActionExecutor {
                     focus_manager,
                 );
             }
-            AppEvent::CloseBuffer => {
+            AppAction::CloseCurrentBuffer => {
                 NavigationCoordinator::navigate(
                     NavigationEvent::CloseBuffer,
                     router,
@@ -116,7 +115,7 @@ impl ActionExecutor {
                     focus_manager,
                 );
             }
-            AppEvent::NextBuffer => {
+            AppAction::NextBuffer => {
                 NavigationCoordinator::navigate(
                     NavigationEvent::NextBuffer,
                     router,
@@ -124,7 +123,7 @@ impl ActionExecutor {
                     focus_manager,
                 );
             }
-            AppEvent::PreviousBuffer => {
+            AppAction::PreviousBuffer => {
                 NavigationCoordinator::navigate(
                     NavigationEvent::PreviousBuffer,
                     router,
@@ -132,6 +131,7 @@ impl ActionExecutor {
                     focus_manager,
                 );
             }
+            _ => {}
         }
     }
 
@@ -154,7 +154,7 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
-    ) -> Option<AppEvent> {
+    ) -> Option<AppAction> {
         let focus = orchestrator.focus().current();
 
         // Check if this is a button activation (Select on a focused button)
@@ -165,6 +165,7 @@ impl ActionExecutor {
             };
 
             let result = match &mut router.current {
+                Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Form(_path) => {
                     // TODO: form button handling
@@ -175,11 +176,18 @@ impl ActionExecutor {
 
             return match result {
                 Ok(Some(app_action)) => {
-                    if let Some(event) = Self::app_action_to_event(&app_action) {
-                        Some(event)
-                    } else {
-                        Self::handle_app_action(app_action, state, grpc);
-                        None
+                    match app_action {
+                        // Navigate-related actions
+                        AppAction::Navigate(_) |
+                        AppAction::NextBuffer |
+                        AppAction::PreviousBuffer |
+                        AppAction::CloseCurrentBuffer => Some(app_action),
+
+                        // All others trigger side effects directly
+                        _ => {
+                            Self::handle_app_action(app_action, state, grpc);
+                            None
+                        }
                     }
                 }
                 Ok(None) => None,
@@ -197,12 +205,18 @@ impl ActionExecutor {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {
                     let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
-                    // Take first navigation intent if any
                     for intent in intents {
-                        if let Some(event) = Self::app_action_to_event(&intent) {
-                            return Some(event);
+                        match intent {
+                            AppAction::Navigate(_) |
+                            AppAction::NextBuffer |
+                            AppAction::PreviousBuffer |
+                            AppAction::CloseCurrentBuffer => {
+                                return Some(intent);
+                            }
+                            _ => {
+                                Self::handle_app_action(intent, state, grpc);
+                            }
                         }
-                        Self::handle_app_action(intent, state, grpc);
                     }
                 }
                 Ok(None)
@@ -212,11 +226,15 @@ impl ActionExecutor {
 
         match result {
             Ok(Some(app_action)) => {
-                if let Some(event) = Self::app_action_to_event(&app_action) {
-                    Some(event)
-                } else {
-                    Self::handle_app_action(app_action, state, grpc);
-                    None
+                match app_action {
+                    AppAction::Navigate(_) |
+                    AppAction::NextBuffer |
+                    AppAction::PreviousBuffer |
+                    AppAction::CloseCurrentBuffer => Some(app_action),
+                    _ => {
+                        Self::handle_app_action(app_action, state, grpc);
+                        None
+                    }
                 }
             }
             Ok(None) => {
@@ -235,12 +253,12 @@ impl ActionExecutor {
     }
 
     // Convert AppAction to AppEvent for navigation
-    fn app_action_to_event(action: &AppAction) -> Option<AppEvent> {
+    fn app_action_to_event(action: &AppAction) -> Option<AppAction> {
         match action {
-            AppAction::Navigate(view) => Some(AppEvent::Navigate(view.clone())),
-            AppAction::CloseCurrentBuffer => Some(AppEvent::CloseBuffer),
-            AppAction::NextBuffer => Some(AppEvent::NextBuffer),
-            AppAction::PreviousBuffer => Some(AppEvent::PreviousBuffer),
+            AppAction::Navigate(view) => Some(AppAction::Navigate(view.clone())),
+            AppAction::CloseCurrentBuffer => Some(AppAction::CloseCurrentBuffer),
+            AppAction::NextBuffer => Some(AppAction::NextBuffer),
+            AppAction::PreviousBuffer => Some(AppAction::PreviousBuffer),
             _ => None,
         }
     }
@@ -312,7 +330,7 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
         config: &Config,
-    ) -> Option<AppEvent> {
+    ) -> Option<AppAction> {
         match action {
             ResolvedAction::Keybind(kb) => match kb {
                 // App-level
@@ -419,15 +437,15 @@ impl ActionExecutor {
                 KeybindAction::Buffer(buf) => match buf {
                     KeybindActionBuffer::NextBuffer => {
                         debug!("Buffer: next");
-                        Some(AppEvent::NextBuffer)
+                        Some(AppAction::NextBuffer)
                     }
                     KeybindActionBuffer::PreviousBuffer => {
                         debug!("Buffer: previous");
-                        Some(AppEvent::PreviousBuffer)
+                        Some(AppAction::PreviousBuffer)
                     }
                     KeybindActionBuffer::CloseBuffer => {
                         debug!("Buffer: close");
-                        Some(AppEvent::CloseBuffer)
+                        Some(AppAction::CloseCurrentBuffer)
                     }
                 },
 
@@ -441,6 +459,9 @@ impl ActionExecutor {
                     }
                     if let Some(event) = handler::handle_find_file_nav(&nav, state, orchestrator, command_resolver, navigation_state, router, grpc, config) {
                         return event; 
+                    }
+                    if let Some(action) = crate::pages::intro::handle_intro_nav(&nav, orchestrator, router) {
+                        return action;
                     }
 
                     // --- Default navigation fallback ---
