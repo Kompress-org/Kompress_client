@@ -126,7 +126,7 @@ fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         };
 
         // Step 4: Route through ActionDecider
-        let fallback = FocusTarget::Button("none".into());
+        let fallback = FocusTarget::Button(0);
         let focus_identity = self.focus_manager.current().unwrap_or(fallback);
 
         dispatcher.resolve_intent(

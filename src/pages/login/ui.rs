@@ -17,7 +17,7 @@ use canvas::{
     DefaultCanvasTheme,
 };
 use crate::focus_manager::{FocusTarget, FocusQuery};
-use crate::pages::login::LoginFormState;
+use crate::pages::login::{LoginFormState, LoginButton};
 use crate::dialog;
 
 pub fn render_login(
@@ -46,7 +46,6 @@ pub fn render_login(
         vertical: 1,
     });
 
-    // Layout chunks
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -56,14 +55,8 @@ pub fn render_login(
         ])
         .split(inner_area);
 
-    let input_rect = render_canvas(
-        f,
-        chunks[0],
-        editor,
-        &DefaultCanvasTheme,
-    );
+    let input_rect = render_canvas(f, chunks[0], editor, &DefaultCanvasTheme);
 
-    // --- ERROR MESSAGE ---
     if let Some(err) = &login_state.error_message {
         f.render_widget(
             Paragraph::new(err.as_str())
@@ -73,14 +66,13 @@ pub fn render_login(
         );
     }
 
-    // --- BUTTONS (unchanged) ---
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(chunks[2]);
 
-    // Login Button
-    let login_active = focus_query.is_focused(&FocusTarget::Button("login".into()));
+    // Login Button - use enum index
+    let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
     let mut login_style = Style::default().fg(theme.fg);
     let mut login_border = Style::default().fg(theme.border);
     if login_active {
@@ -101,8 +93,8 @@ pub fn render_login(
         button_chunks[0],
     );
 
-    // Return Button
-    let return_active = focus_query.is_focused(&FocusTarget::Button("return".into()));
+    // Return Button - use enum index
+    let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
     let mut return_style = Style::default().fg(theme.fg);
     let mut return_border = Style::default().fg(theme.border);
     if return_active {
@@ -123,20 +115,12 @@ pub fn render_login(
         button_chunks[1],
     );
 
-    // --- SUGGESTIONS DROPDOWN (if active) ---
     if editor.mode() == canvas::AppMode::Edit {
         if let Some(input_rect) = input_rect {
-            render_suggestions_dropdown(
-                f,
-                chunks[0],
-                input_rect,
-                &DefaultCanvasTheme,
-                editor,
-            );
+            render_suggestions_dropdown(f, chunks[0], input_rect, &DefaultCanvasTheme, editor);
         }
     }
 
-    // --- DIALOG ---
     if app_state.ui.dialog.dialog_show {
         dialog::render_dialog(
             f,

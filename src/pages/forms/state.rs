@@ -258,10 +258,10 @@ impl FormState {
     pub fn map_focus(&self, focus_index: usize) -> FocusTarget {
         if focus_index < self.fields.len() {
             FocusTarget::CanvasField(focus_index)
-        } else if focus_index == self.fields.len() {
-            FocusTarget::Button("save".into())
         } else {
-            FocusTarget::Button("revert".into())
+            // TODO form have no buttons this never happens, fix later i dont have metal focus rn
+            tracing::debug!("something is wrong bro");
+            FocusTarget::CanvasField(focus_index)
         }
     }
 }

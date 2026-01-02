@@ -13,6 +13,7 @@ use ratatui::{
 use crate::dialog;
 use crate::focus_manager::{FocusTarget, FocusQuery};
 use crate::pages::register::RegisterFormState;
+use crate::pages::register::RegisterButton;
 use crate::pages::register::suggestions::RoleSuggestionsProvider;
 use tokio::runtime::Handle;
 use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
@@ -81,7 +82,7 @@ pub fn render_register(
         .split(chunks[3]);
 
     // Register Button
-    let register_active = focus_query.is_focused(&FocusTarget::Button("register".into()));
+    let register_active = focus_query.is_focused(&FocusTarget::Button(RegisterButton::Register.index()));
     let mut register_style = Style::default().fg(theme.fg);
     let mut register_border = Style::default().fg(theme.border);
     if register_active {
@@ -103,7 +104,7 @@ pub fn render_register(
     );
 
     // Return Button
-    let return_active = focus_query.is_focused(&FocusTarget::Button("return".into()));
+    let return_active = focus_query.is_focused(&FocusTarget::Button(RegisterButton::Return.index()));
     let mut return_style = Style::default().fg(theme.fg);
     let mut return_border = Style::default().fg(theme.border);
     if return_active {

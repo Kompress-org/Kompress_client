@@ -219,64 +219,54 @@ impl NavigationCoordinator {
     fn get_focus_targets_for_view(view: &AppView, router: &Router) -> Vec<FocusTarget> {
         match view {
             AppView::Intro => vec![
-                FocusTarget::Button("continue".into()),
-                FocusTarget::Button("admin".into()),
-                FocusTarget::Button("login".into()),
-                FocusTarget::Button("register".into()),
+                FocusTarget::Button(0), // continue
+                FocusTarget::Button(1), // admin
+                FocusTarget::Button(2), // login
+                FocusTarget::Button(3), // register
             ],
 
             AppView::Login => vec![
                 FocusTarget::CanvasField(0), // username
                 FocusTarget::CanvasField(1), // password
-                FocusTarget::Button("login".into()),
-                FocusTarget::Button("return".into()),
+                FocusTarget::Button(0),      // login
+                FocusTarget::Button(1),      // return
             ],
 
             AppView::Register => vec![
                 FocusTarget::CanvasField(0), // username
                 FocusTarget::CanvasField(1), // password
                 FocusTarget::CanvasField(2), // confirm password
-                FocusTarget::Button("register".into()),
-                FocusTarget::Button("return".into()),
+                FocusTarget::Button(0),      // register
+                FocusTarget::Button(1),      // return
             ],
 
             AppView::Admin => vec![
-                FocusTarget::Button("add_table".into()),
-                FocusTarget::Button("add_logic".into()),
-                FocusTarget::Button("logout".into()),
+                FocusTarget::Button(0), // add_table
+                FocusTarget::Button(1), // add_logic
+                FocusTarget::Button(2), // logout
             ],
 
             AppView::AddTable => vec![
                 FocusTarget::CanvasField(0),
-                FocusTarget::Button("submit".into()),
-                FocusTarget::Button("cancel".into()),
+                FocusTarget::Button(0), // submit
+                FocusTarget::Button(1), // cancel
             ],
 
             AppView::AddLogic => vec![
                 FocusTarget::CanvasField(0),
-                FocusTarget::Button("submit".into()),
-                FocusTarget::Button("cancel".into()),
+                FocusTarget::Button(0), // submit
+                FocusTarget::Button(1), // cancel
             ],
 
-            AppView::Form(path) => {
-                // Get field count from form - you may need to adjust this
-                // based on how you get field count from the router/state
-                Self::get_form_targets(path, router)
-            }
+            AppView::Form(path) => Self::get_form_targets(path, router),
 
             AppView::Scratch => vec![],
         }
     }
 
-    /// Get focus targets for a form page
     fn get_form_targets(path: &str, router: &Router) -> Vec<FocusTarget> {
-        // Try to get field count from the current page state
         let field_count = match &router.current {
-            Page::Form(form_path) if form_path == path => {
-                // TODO: Get actual field count from form state
-                // For now, use a reasonable default
-                5
-            }
+            Page::Form(form_path) if form_path == path => 5,
             _ => 5,
         };
 
@@ -284,8 +274,8 @@ impl NavigationCoordinator {
             .map(FocusTarget::CanvasField)
             .collect();
 
-        targets.push(FocusTarget::Button("save".into()));
-        targets.push(FocusTarget::Button("revert".into()));
+        targets.push(FocusTarget::Button(0)); // save
+        targets.push(FocusTarget::Button(1)); // revert
 
         targets
     }

@@ -9,7 +9,7 @@ pub enum FocusTarget {
     CanvasField(usize),
     // Page UI Elements (buttons, tabs, etc.)
     /// A button or interactive element identified by name
-    Button(String),
+    Button(usize),
     // Global / Overlay Elements
     /// Sidebar navigation (future)
     Sidebar,

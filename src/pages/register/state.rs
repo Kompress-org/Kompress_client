@@ -8,6 +8,10 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use canvas::keymap::KeyEventOutcome;
 use crate::pages::register::suggestions::role_suggestions_sync;
 use crate::focus_manager::{Focusable, FocusTarget};
+use crate::focus_manager::PageFocusBuilder;
+
+use crate::define_buttons;
+define_buttons!(RegisterButton { Register, Return });
 
 /// Represents the state of the Registration form UI
 #[derive(Debug, Clone)]
@@ -382,16 +386,23 @@ impl RegisterFormState {
 }
 
 impl Focusable for RegisterFormState {
+    // fn focus_targets(&self) -> Vec<FocusTarget> {
+    //     vec![
+    //         FocusTarget::CanvasField(0),  // username
+    //         FocusTarget::CanvasField(1),  // email
+    //         FocusTarget::CanvasField(2),  // password
+    //         FocusTarget::CanvasField(3),  // password confirmation
+    //         FocusTarget::CanvasField(4),  // role
+    //         FocusTarget::Button("register".into()),
+    //         FocusTarget::Button("return".into()),
+    //     ]
+    // }
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        vec![
-            FocusTarget::CanvasField(0),  // username
-            FocusTarget::CanvasField(1),  // email
-            FocusTarget::CanvasField(2),  // password
-            FocusTarget::CanvasField(3),  // password confirmation
-            FocusTarget::CanvasField(4),  // role
-            FocusTarget::Button("register".into()),
-            FocusTarget::Button("return".into()),
-        ]
+        PageFocusBuilder::new()
+            .canvas_fields(5)
+            .button(RegisterButton::Register.index())
+            .button(RegisterButton::Return.index())
+            .build()
     }
 
     fn on_focus_change(&mut self, target: &FocusTarget) {

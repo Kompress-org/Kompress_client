@@ -7,6 +7,7 @@ use crate::action_engine::canvas_action::{
 };
 use crate::action_handlers::{command_bar, form, app, palette};
 use crate::action_handlers::overlay_input;
+use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
@@ -152,51 +153,84 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
-    ) -> Option<AppEvent> { 
-        let mut nav_event: Option<AppEvent> = None;
+    ) -> Option<AppEvent> {
+        let focus = orchestrator.focus().current();
 
-        let handled = match &mut router.current {
-            Page::Login(page) => {
-                match page.handle_action(&action) {
-                    Ok(intents) => {
-                        for intent in intents {
-                            // Check if any intent is navigation
-                            if let Some(event) = Self::app_action_to_event(&intent) {
-                                nav_event = Some(event);
-                            } else {
-                                Self::handle_app_action(intent, state, grpc);
-                            }
-                        }
-                        true
-                    }
-                    Err(_) => false,
+        // Check if this is a button activation (Select on a focused button)
+        if Self::is_button_select(&action, &focus) {
+            let button_name = match focus {
+                Some(FocusTarget::Button(name)) => name,
+                _ => return None,
+            };
+
+            let result = match &mut router.current {
+                Page::Login(page) => page.handle_button(button_name),
+                Page::Form(_path) => {
+                    // TODO: form button handling
+                    Ok(None)
                 }
-            }
+                _ => Ok(None),
+            };
 
-            Page::Form(path) => {
-                if let Some(form_state) = state.form_state_for_path(path) {
-                    let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
-                    for intent in intents {
-                        if let Some(event) = Self::app_action_to_event(&intent) {
-                            nav_event = Some(event);
-                        } else {
-                            Self::handle_app_action(intent, state, grpc);
-                        }
+            return match result {
+                Ok(Some(app_action)) => {
+                    if let Some(event) = Self::app_action_to_event(&app_action) {
+                        Some(event)
+                    } else {
+                        Self::handle_app_action(app_action, state, grpc);
+                        None
                     }
-                    true
-                } else {
-                    false
                 }
-            }
-
-            _ => false,
-        };
-
-        if !handled {
-            Self::apply_navigation_fallback(&action, orchestrator);
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::error!("Button error: {}", e);
+                    None
+                }
+            };
         }
 
-        nav_event
+        // Normal keybind handling
+        let result = match &mut router.current {
+            Page::Login(page) => page.handle_action(&action),
+            Page::Form(path) => {
+                // Forms still use old Vec<AppAction> API - convert it
+                if let Some(form_state) = state.form_state_for_path(path) {
+                    let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
+                    // Take first navigation intent if any
+                    for intent in intents {
+                        if let Some(event) = Self::app_action_to_event(&intent) {
+                            return Some(event);
+                        }
+                        Self::handle_app_action(intent, state, grpc);
+                    }
+                }
+                Ok(None)
+            }
+            _ => Ok(None),
+        };
+
+        match result {
+            Ok(Some(app_action)) => {
+                if let Some(event) = Self::app_action_to_event(&app_action) {
+                    Some(event)
+                } else {
+                    Self::handle_app_action(app_action, state, grpc);
+                    None
+                }
+            }
+            Ok(None) => {
+                Self::apply_navigation_fallback(&action, orchestrator);
+                None
+            }
+            Err(e) => {
+                tracing::error!("Page action error: {}", e);
+                None
+            }
+        }
+    }
+
+    fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
+        matches!(action, ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))) && matches!(focus, Some(FocusTarget::Button(_)))
     }
 
     // Convert AppAction to AppEvent for navigation

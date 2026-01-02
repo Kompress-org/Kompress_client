@@ -7,9 +7,13 @@ use crate::state::app::state::AppState;
 use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
 use crate::focus_manager::{Focusable, FocusTarget};
 use crate::focus_manager::PageFocusBuilder;
+use crate::buffer::AppView;
 use canvas::{AppMode, DataProvider};
 use canvas::FormEditor;
+use crate::define_buttons;
 use std::fmt;
+
+define_buttons!(LoginButton { Login, Return });
 
 #[derive(Debug, Clone)]
 pub struct LoginState {
@@ -186,39 +190,26 @@ impl LoginFormState {
 }
 
 impl ActionHandler for LoginFormState {
-    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Vec<AppAction>> {
+    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
         match action {
-            // Save / submit login data
-            ResolvedAction::Keybind(KeybindAction::Save) => {
-                self.sync_from_editor();
-                let username = self.username().trim().to_string();
-                let password = self.password().trim().to_string();
-
-                if username.is_empty() {
-                    return Ok(vec![AppAction::ShowDialog {
-                        title: "Login Error".to_string(),
-                        message: "Username cannot be empty.".to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose: DialogPurpose::LoginFailed,
-                    }]);
-                }
-
-                Ok(vec![AppAction::TriggerLogin { username, password }])
-            }
-
-            // Reset the form
+            ResolvedAction::Keybind(KeybindAction::Save) => self.try_login(),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(vec![AppAction::HideDialog])
+                Ok(Some(AppAction::HideDialog))
             }
+            _ => Ok(None),
+        }
+    }
 
-            // Exit or global actions (optional)
-            ResolvedAction::Keybind(KeybindAction::ForceQuit) => {
-                Ok(vec![AppAction::HideDialog])
-            }
 
-            // Everything else: ignore
-            _ => Ok(vec![]),
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+        let Some(button) = LoginButton::from_index(index) else {
+            return Ok(None);
+        };
+
+        match button {
+            LoginButton::Login => self.try_login(),
+            LoginButton::Return => Ok(Some(AppAction::Navigate(AppView::Intro))),
         }
     }
 }
@@ -233,8 +224,28 @@ impl Focusable for LoginFormState {
 
         PageFocusBuilder::new()
             .canvas_fields(2)
-            .button("login")
-            .button("return")
+            .button(LoginButton::Login.index())
+            .button(LoginButton::Return.index())
             .build()
+    }
+}
+
+impl LoginFormState {
+    /// Shared login logic for both Save keybind and Login button
+    fn try_login(&mut self) -> anyhow::Result<Option<AppAction>> {
+        self.sync_from_editor();
+        let username = self.username().trim().to_string();
+        let password = self.password().trim().to_string();
+
+        if username.is_empty() {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Login Error".into(),
+                message: "Username cannot be empty.".into(),
+                buttons: vec!["OK".into()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
+        }
+
+        Ok(Some(AppAction::TriggerLogin { username, password }))
     }
 }

@@ -6,6 +6,7 @@ mod focusable;
 mod intent;
 mod query;
 mod builder;
+pub mod button_macro;
 
 pub use target::{FocusTarget, OverlayKind, KeyMode, ModeHint};
 pub use manager::{FocusManager, OverlayFocus};
