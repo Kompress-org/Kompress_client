@@ -1,48 +1,23 @@
 flowchart TB
-    subgraph INPUTS[Inputs]
-        AR[ActionResolution]
-        STATE[AppState]
-        ORCH[InputOrchestrator]
-        ROUTER[Router]
-        GRPC[GrpcClient]
-        TERM[TerminalCore]
-        CMD[CommandResolver]
-        NAV[NavigationState]
-    end
-
-    subgraph EXECUTOR[ActionExecutor - Thin Router]
+    subgraph EXECUTOR[ActionExecutor]
         MATCH{Resolution type}
-
-        MATCH -->|CanvasLogic| RC[route_canvas]
+        
         MATCH -->|PageLogic| RP[route_page]
         MATCH -->|GlobalLogic| RG[route_global]
-        MATCH -->|Type| RT[route_type]
+        
+        RP --> AA[Vec AppAction]
+        RG --> AE[Option AppEvent]
+        
+        AA --> SPLIT{Split actions}
+        SPLIT -->|Navigate variants| CONV[app_action_to_event]
+        SPLIT -->|Other actions| HAA[handle_app_action]
+        
+        CONV --> AE2[Option AppEvent]
     end
-
-    AR --> MATCH
-
-    subgraph ROUTES[Execution Paths]
-        RC --> FE[FormEditor.execute]
-        RP --> PH[Page.handle_action]
-        PH --> AA[AppAction intents]
-        AA --> SA[handle_app_action]
-        RP -.-> NF[apply_navigation_fallback]
-        NF --> FM[FocusManager.next/prev]
-
-        RT -->|CommandBar focus| CBH[CommandBarHandler.typing]
-        RT -->|Editor focus| EH[Editor.handle_key_event]
-
-        RG -->|App| AH[AppHandler]
-        RG -->|Form| FH[FormHandler]
-        RG -->|Command| CBHR[CommandBarHandler]
-        RG -->|Palette| PLH[PaletteHandler]
-        RG -->|Focus| FOC[FocusManager.apply_intent]
-    end
-
-    STATE --> EXECUTOR
-    ORCH --> EXECUTOR
-    ROUTER --> EXECUTOR
-    GRPC --> EXECUTOR
-    TERM --> EXECUTOR
-    CMD --> EXECUTOR
-    NAV --> EXECUTOR
+    
+    AE --> APPLY[apply_event]
+    AE2 --> APPLY
+    
+    APPLY --> NC[NavigationCoordinator::navigate]
+    
+    NC -->|atomic| SYNC[Buffer + Router + FocusManager]

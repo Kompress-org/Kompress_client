@@ -52,8 +52,7 @@ impl ActionExecutor {
 
             // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
-                Self::route_page(action, state, orchestrator, router, grpc);
-                None
+                Self::route_page(action, state, orchestrator, router, grpc)
             }
 
             // Raw keystroke passthrough
@@ -153,20 +152,36 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
-    ) {
+    ) -> Option<AppEvent> { 
+        let mut nav_event: Option<AppEvent> = None;
+
         let handled = match &mut router.current {
-            Page::Login(page) => page
-                .handle_action(&action)
-                .ok()
-                .map(|intents| !intents.is_empty())
-                .unwrap_or(false),
+            Page::Login(page) => {
+                match page.handle_action(&action) {
+                    Ok(intents) => {
+                        for intent in intents {
+                            // Check if any intent is navigation
+                            if let Some(event) = Self::app_action_to_event(&intent) {
+                                nav_event = Some(event);
+                            } else {
+                                Self::handle_app_action(intent, state, grpc);
+                            }
+                        }
+                        true
+                    }
+                    Err(_) => false,
+                }
+            }
 
             Page::Form(path) => {
                 if let Some(form_state) = state.form_state_for_path(path) {
-                    let intents =
-                        crate::pages::forms::logic::handle_form_action(&action, form_state, path);
+                    let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
                     for intent in intents {
-                        Self::handle_app_action(intent, state, grpc);
+                        if let Some(event) = Self::app_action_to_event(&intent) {
+                            nav_event = Some(event);
+                        } else {
+                            Self::handle_app_action(intent, state, grpc);
+                        }
                     }
                     true
                 } else {
@@ -177,12 +192,23 @@ impl ActionExecutor {
             _ => false,
         };
 
-        // Fallback navigation if page didn’t handle it
         if !handled {
             Self::apply_navigation_fallback(&action, orchestrator);
         }
+
+        nav_event
     }
 
+    // Convert AppAction to AppEvent for navigation
+    fn app_action_to_event(action: &AppAction) -> Option<AppEvent> {
+        match action {
+            AppAction::Navigate(view) => Some(AppEvent::Navigate(view.clone())),
+            AppAction::CloseCurrentBuffer => Some(AppEvent::CloseBuffer),
+            AppAction::NextBuffer => Some(AppEvent::NextBuffer),
+            AppAction::PreviousBuffer => Some(AppEvent::PreviousBuffer),
+            _ => None,
+        }
+    }
     fn route_type(
         chord: crate::input_pipeline::key_chord::KeyChord,
         state: &mut AppState,

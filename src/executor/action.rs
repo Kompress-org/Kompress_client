@@ -1,5 +1,6 @@
 // src/executor/action.rs
 use crate::ui::handlers::context::DialogPurpose;
+use crate::buffer::AppView;
 
 #[derive(Debug, Clone)]
 pub enum AppAction {
@@ -30,4 +31,9 @@ pub enum AppAction {
     FormChangePosition { path: String, delta: i32 },
     /// Request to fetch data for the current position from gRPC
     FormFetchData { path: String },
+
+    Navigate(AppView),
+    CloseCurrentBuffer,
+    NextBuffer,
+    PreviousBuffer,
 }
