@@ -47,6 +47,15 @@ impl InputPipeline {
         let is_plain_char = matches!(chord.code, KeyCode::Char(_))
             && (chord.modifiers == KeyModifiers::empty() || chord.modifiers == KeyModifiers::SHIFT);
 
+        let effective_modes: Vec<&str> = if is_typing_mode && is_plain_char {
+            modes_refs.iter()
+                .filter(|m| **m != "general")
+                .copied()
+                .collect()
+        } else {
+            modes_refs.clone()
+        };
+
         let response = if !self.tracker.is_empty() {
             self.tracker.maybe_expire();
             if self.tracker.is_empty() {
@@ -70,12 +79,11 @@ impl InputPipeline {
             }
         } else {
             let single_seq = [chord];
-            if let Some(action) = reg.match_action(&single_seq, &modes_refs) {
+            if let Some(action) = reg.match_action(&single_seq, &effective_modes) {
                 PipelineResponse::Execute(action)
-            } else if reg.starts_sequence(&chord, &modes_refs) && (!is_typing_mode || !is_plain_char) {
-                // CHANGED: Don't start sequences for plain chars in ANY typing mode
+            } else if reg.starts_sequence(&chord, &effective_modes) && (!is_typing_mode || !is_plain_char) {
                 self.tracker.add(chord);
-                PipelineResponse::Wait(reg.get_hints(&[chord], &modes_refs))
+                PipelineResponse::Wait(reg.get_hints(&[chord], &effective_modes))
             } else if is_typing_mode && is_plain_char {
                 // CHANGED: Handle both edit and command mode
                 if is_edit {

@@ -149,3 +149,21 @@ impl CommandHandler {
         state.interaction.command_message = format!("[Unknown: {}]", cmd);
     }
 }
+
+
+
+// // STORING GENERAL MOVEMENT THAT WORKED BEING REWORKED TO GENERALIZE
+// KeybindDefaults::Up => {
+// 	if matches!(current, Some(FocusTarget::FindFilePalette)) {
+// 		navigation_state.select_previous();
+// 		state.interaction.command_message.clear();
+// 	}
+// 	None
+// }
+// KeybindDefaults::Down => {
+// 	if matches!(current, Some(FocusTarget::FindFilePalette)) {
+// 		navigation_state.select_next();
+// 		state.interaction.command_message.clear();
+// 	}
+// 	None
+// }

@@ -437,18 +437,12 @@ impl ActionExecutor {
                     let target = current.as_ref();
 
                     match nav {
-                        KeybindDefaults::Up => {
-                            if matches!(current, Some(FocusTarget::FindFilePalette)) {
-                                navigation_state.select_previous();
-                                state.interaction.command_message.clear();
-                            }
+                        KeybindDefaults::Up | KeybindDefaults::Left => {
+                            orchestrator.apply_focus_intent(FocusIntent::Prev);
                             None
                         }
-                        KeybindDefaults::Down => {
-                            if matches!(current, Some(FocusTarget::FindFilePalette)) {
-                                navigation_state.select_next();
-                                state.interaction.command_message.clear();
-                            }
+                        KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next | KeybindDefaults::Select => {
+                            orchestrator.apply_focus_intent(FocusIntent::Next);
                             None
                         }
                         KeybindDefaults::Select => {
