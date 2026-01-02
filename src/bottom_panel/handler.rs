@@ -17,6 +17,48 @@ use tracing::debug;
 pub struct CommandHandler;
 
 impl CommandHandler {
+    pub fn command_execute(
+        target: Option<&FocusTarget>,
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        command_resolver: &mut CommandResolver,
+        navigation_state: &mut NavigationState,
+        router: &mut Router,
+        grpc: &mut GrpcClient,
+        config: &Config,
+    ) -> Option<AppEvent> {
+        match target {
+            Some(FocusTarget::CommandBar) => {
+                if let Some(event) = handle_command_bar_nav(
+                    &KeybindDefaults::Select,
+                    state,
+                    orchestrator,
+                    command_resolver,
+                    navigation_state,
+                ) {
+                    return event;
+                }
+                None
+            }
+            Some(FocusTarget::FindFilePalette) => {
+                if let Some(event) = handle_find_file_nav(
+                    &KeybindDefaults::Select,
+                    state,
+                    orchestrator,
+                    command_resolver,
+                    navigation_state,
+                    router,
+                    grpc,
+                    config,
+                ) {
+                    return event;
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
     pub fn open(
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
@@ -73,65 +115,6 @@ impl CommandHandler {
         }
     }
 
-    pub fn command_execute(
-        target: Option<&FocusTarget>,
-        state: &mut AppState,
-        orchestrator: &mut InputOrchestrator,
-        command_resolver: &mut CommandResolver,
-        navigation_state: &mut NavigationState,
-        router: &mut Router,
-        grpc: &mut GrpcClient,
-        config: &Config,
-    ) -> Option<AppEvent> {
-        let t = target?;
-
-        match t {
-            FocusTarget::CommandBar => {
-                if !state.interaction.command_message.contains("Unknown") {
-                    Self::close(target, state, orchestrator, command_resolver, navigation_state);
-                }
-                None
-            }
-            
-            FocusTarget::FindFilePalette => {
-                let path = navigation_state.get_selected_path()?;
-                debug!("Navigate to: {}", path);
-                
-                Self::close(target, state, orchestrator, command_resolver, navigation_state);
-
-                let parts: Vec<&str> = path.split('/').collect();
-                if parts.len() != 2 {
-                    state.interaction.command_message = "[Invalid Path Format]".to_string();
-                    return None;
-                }
-
-                let (profile, table) = (parts[0], parts[1]);
-
-                let result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::forms::loader::ensure_form_loaded_and_count(
-                            grpc, state, config, orchestrator, profile, table,
-                        )
-                    )
-                });
-
-                if let Err(e) = result {
-                    tracing::error!("Failed to load form: {}", e);
-                    state.interaction.command_message = format!("[Load Error: {}]", e);
-                    return None;
-                }
-
-                router.current = Page::Form(path.clone());
-                Some(AppEvent::Navigate(AppView::Form(path)))
-            }
-            
-            _ => {
-                Self::close(target, state, orchestrator, command_resolver, navigation_state);
-                None
-            }
-        }
-    }
-
     pub fn open_find_file(
         state: &AppState,
         orchestrator: &mut InputOrchestrator,
@@ -167,9 +150,6 @@ pub fn handle_find_file_nav(
         return None; // Not handled
     }
 
-    let current = orchestrator.focus().current();
-    let target = current.as_ref();
-
     match nav {
         KeybindDefaults::Up | KeybindDefaults::Prev => {
             navigation_state.select_previous();
@@ -182,14 +162,93 @@ pub fn handle_find_file_nav(
             Some(None)
         }
         KeybindDefaults::Select => {
-            let event = CommandHandler::command_execute(
-                target, state, orchestrator, command_resolver,
-                navigation_state, router, grpc, config,
+            // Inline the original FindFilePalette command_execute logic
+            let path = navigation_state.get_selected_path()?;
+            debug!("Navigate to: {}", path);
+
+            CommandHandler::close(
+                orchestrator.focus().current().as_ref(),
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
             );
-            Some(event)
+
+            let parts: Vec<&str> = path.split('/').collect();
+            if parts.len() != 2 {
+                state.interaction.command_message = "[Invalid Path Format]".to_string();
+                return Some(None);
+            }
+
+            let (profile, table) = (parts[0], parts[1]);
+            let result = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(
+                    crate::pages::forms::loader::ensure_form_loaded_and_count(
+                        grpc, state, config, orchestrator, profile, table,
+                    ),
+                )
+            });
+
+            if let Err(e) = result {
+                tracing::error!("Failed to load form: {}", e);
+                state.interaction.command_message = format!("[Load Error: {}]", e);
+                return Some(None);
+            }
+
+            router.current = Page::Form(path.clone());
+            Some(Some(AppEvent::Navigate(AppView::Form(path))))
         }
         KeybindDefaults::Escape => {
-            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+            CommandHandler::close(
+                orchestrator.focus().current().as_ref(),
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
+            );
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
+/// Returns Some(event) if handled, None to fall through to default
+pub fn handle_command_bar_nav(
+    nav: &KeybindDefaults,
+    state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
+    command_resolver: &mut CommandResolver,
+    navigation_state: &mut NavigationState,
+) -> Option<Option<AppEvent>> {
+    // only handle when CommandBar is focused
+    if !matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
+        return None;
+    }
+
+    match nav {
+        KeybindDefaults::Select => {
+            // Enter submits the command and closes the command bar if it’s valid
+            let msg = &state.interaction.command_message;
+            if !msg.contains("Unknown") {
+                CommandHandler::close(
+                    orchestrator.focus().current().as_ref(),
+                    state,
+                    orchestrator,
+                    command_resolver,
+                    navigation_state,
+                );
+            }
+            Some(None)
+        }
+        KeybindDefaults::Escape => {
+            // ESC closes the command bar entirely
+            CommandHandler::close(
+                orchestrator.focus().current().as_ref(),
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
+            );
             Some(None)
         }
         _ => None,

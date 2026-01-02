@@ -48,7 +48,7 @@ impl InputOrchestrator {
         CurrentContext { focus, mode_stack }
     }
 
-fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
+    fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
         use crate::focus_manager::target::{KeyMode, ModeHint};
 
         // Get the hint from the current focus, or use a default if nothing is focused

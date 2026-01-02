@@ -9,7 +9,7 @@ use crate::action_handlers::{command_bar, form, app, palette};
 use crate::action_handlers::overlay_input;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::bottom_panel::handler::handle_find_file_nav;
+use crate::bottom_panel::handler;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
@@ -434,52 +434,31 @@ impl ActionExecutor {
                 // Navigation in general mode
                 KeybindAction::Navigation(nav) => {
                     use crate::action_engine::canvas_action::KeybindDefaults;
-                    let current = orchestrator.focus().current();
-                    let target = current.as_ref();
 
-                    // TODO this commandhandler can be generalized, this is currently only
-                    // findfilepalette. Make it general match and fallback should be default
-                    // behaviour. No time and need to do now, keeping like this for now
-                    if let Some(event) = handle_find_file_nav(
-                        &nav, state, orchestrator, command_resolver,
-                        navigation_state, router, grpc, config,
-                    ) {
+                    // --- Optional overlay delegation before global handling ---
+                    if let Some(event) = handler::handle_command_bar_nav(&nav, state, orchestrator, command_resolver, navigation_state) { 
                         return event;
                     }
+                    if let Some(event) = handler::handle_find_file_nav(&nav, state, orchestrator, command_resolver, navigation_state, router, grpc, config) {
+                        return event; 
+                    }
 
+                    // --- Default navigation fallback ---
                     match nav {
-                        KeybindDefaults::Up | KeybindDefaults::Left => {
+                        KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
                             orchestrator.apply_focus_intent(FocusIntent::Prev);
                             None
                         }
-                        KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next | KeybindDefaults::Select => {
+                        KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
                             orchestrator.apply_focus_intent(FocusIntent::Next);
                             None
                         }
                         KeybindDefaults::Select => {
-                            if matches!(current, Some(FocusTarget::FindFilePalette)) {
-                                CommandHandler::command_execute(
-                                    target,
-                                    state,
-                                    orchestrator,
-                                    command_resolver,
-                                    navigation_state,
-                                    router,
-                                    grpc,
-                                    config,
-                                )
-                            } else {
-                                None
-                            }
+                            // orchestrator.apply_focus_intent(FocusIntent::Next);
+                            None
                         }
                         KeybindDefaults::Escape => {
-                            CommandHandler::close(
-                                target,
-                                state,
-                                orchestrator,
-                                command_resolver,
-                                navigation_state,
-                            );
+                            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                             None
                         }
                         _ => {
@@ -488,7 +467,6 @@ impl ActionExecutor {
                         }
                     }
                 }
-
                 _ => {
                     debug!("Unhandled keybind: {:?}", kb);
                     None
