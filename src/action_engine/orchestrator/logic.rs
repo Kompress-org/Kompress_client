@@ -13,6 +13,7 @@ use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::focus_manager::Focusable;
 use crate::focus_manager::FocusIntent;
+use crate::focus_manager::KeyMode;
 use crate::state::app::state::AppState;
 use crate::config::binds::config::Config;
 use canvas::AppMode;
@@ -44,14 +45,13 @@ impl InputOrchestrator {
             _ => self.page_identifier_from_router(router),
         };
 
-        let mode_stack = self.resolve_mode_stack(app_state);
+        let mode_stack = self.resolve_mode_stack(app_state, router);
         CurrentContext { focus, mode_stack }
     }
 
-    fn resolve_mode_stack(&self, app_state: &AppState) -> Vec<String> {
+    fn resolve_mode_stack(&self, app_state: &AppState, router: &Router) -> Vec<String> {
         use crate::focus_manager::target::{KeyMode, ModeHint};
 
-        // Get the hint from the current focus, or use a default if nothing is focused
         let hint = self
             .focus_manager
             .current()
@@ -60,11 +60,8 @@ impl InputOrchestrator {
 
         match hint {
             ModeHint::Canvas(suffix) => {
-                let primary = if app_state.is_canvas_edit_mode() {
-                    KeyMode::Edit
-                } else {
-                    KeyMode::ReadOnly
-                };
+                // Check actual editor mode based on current page
+                let primary = self.get_editor_mode(app_state, router);
                 std::iter::once(primary)
                     .chain(suffix.iter().copied())
                     .map(|m| m.as_str().to_string())
@@ -73,6 +70,29 @@ impl InputOrchestrator {
             ModeHint::Stack(modes) => {
                 modes.iter().map(|m| m.as_str().to_string()).collect()
             }
+        }
+    }
+
+    fn get_editor_mode(&self, app_state: &AppState, router: &Router) -> KeyMode {
+        use crate::focus_manager::target::KeyMode;
+        use canvas::AppMode;
+
+        let mode = match &router.current {
+            Page::Login(p) => p.editor.mode(),
+            Page::Register(p) => p.editor.mode(),
+            Page::AddTable(p) => p.editor.mode(),
+            Page::AddLogic(p) => p.editor.mode(),
+            Page::Form(path) => {
+                app_state.editor_for_path_ref(path)
+                    .map(|e| e.mode())
+                    .unwrap_or(AppMode::ReadOnly)
+            }
+            _ => AppMode::ReadOnly,
+        };
+
+        match mode {
+            AppMode::Edit => KeyMode::Edit,
+            _ => KeyMode::ReadOnly,
         }
     }
 

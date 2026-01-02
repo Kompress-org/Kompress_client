@@ -138,10 +138,25 @@ impl ActionExecutor {
     fn route_canvas(action: ResolvedAction, state: &mut AppState, router: &mut Router) {
         match action {
             ResolvedAction::Canvas(canvas_act) => {
-                if let Page::Form(path) = &router.current {
-                    if let Some(editor) = state.editor_for_path(path) {
-                        editor.execute(canvas_act);
+                match &mut router.current {
+                    Page::Form(path) => {
+                        if let Some(editor) = state.editor_for_path(path) {
+                            editor.execute(canvas_act);
+                        }
                     }
+                    Page::Login(page) => {
+                        page.editor.execute(canvas_act);
+                    }
+                    Page::Register(page) => {
+                        page.editor.execute(canvas_act);
+                    }
+                    Page::AddTable(page) => {
+                        page.editor.execute(canvas_act);
+                    }
+                    Page::AddLogic(page) => {
+                        page.editor.execute(canvas_act);
+                    }
+                    _ => {}
                 }
             }
             _ => debug!("Unexpected action in CanvasLogic: {:?}", action),
