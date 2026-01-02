@@ -9,6 +9,7 @@ use crate::action_handlers::{command_bar, form, app, palette};
 use crate::action_handlers::overlay_input;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::bottom_panel::handler::CommandHandler;
+use crate::bottom_panel::handler::handle_find_file_nav;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
@@ -435,6 +436,16 @@ impl ActionExecutor {
                     use crate::action_engine::canvas_action::KeybindDefaults;
                     let current = orchestrator.focus().current();
                     let target = current.as_ref();
+
+                    // TODO this commandhandler can be generalized, this is currently only
+                    // findfilepalette. Make it general match and fallback should be default
+                    // behaviour. No time and need to do now, keeping like this for now
+                    if let Some(event) = handle_find_file_nav(
+                        &nav, state, orchestrator, command_resolver,
+                        navigation_state, router, grpc, config,
+                    ) {
+                        return event;
+                    }
 
                     match nav {
                         KeybindDefaults::Up | KeybindDefaults::Left => {

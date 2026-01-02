@@ -1,6 +1,7 @@
 // src/bottom_panel/handler.rs
 
 use crate::action_engine::canvas_action::KeybindActionCommand;
+use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::action_handlers::overlay_input;
 use crate::command_pipeline::resolver::CommandResolver;
@@ -150,20 +151,47 @@ impl CommandHandler {
     }
 }
 
+/// Returns Some(event) if handled, None to fall through to default
+pub fn handle_find_file_nav(
+    nav: &KeybindDefaults,
+    state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
+    command_resolver: &mut CommandResolver,
+    navigation_state: &mut NavigationState,
+    router: &mut Router,
+    grpc: &mut GrpcClient,
+    config: &Config,
+) -> Option<Option<AppEvent>> {
+    // only find palette handling
+    if !matches!(orchestrator.focus().current(), Some(FocusTarget::FindFilePalette)) {
+        return None; // Not handled
+    }
 
+    let current = orchestrator.focus().current();
+    let target = current.as_ref();
 
-// // STORING GENERAL MOVEMENT THAT WORKED BEING REWORKED TO GENERALIZE
-// KeybindDefaults::Up => {
-// 	if matches!(current, Some(FocusTarget::FindFilePalette)) {
-// 		navigation_state.select_previous();
-// 		state.interaction.command_message.clear();
-// 	}
-// 	None
-// }
-// KeybindDefaults::Down => {
-// 	if matches!(current, Some(FocusTarget::FindFilePalette)) {
-// 		navigation_state.select_next();
-// 		state.interaction.command_message.clear();
-// 	}
-// 	None
-// }
+    match nav {
+        KeybindDefaults::Up | KeybindDefaults::Prev => {
+            navigation_state.select_previous();
+            state.interaction.command_message.clear();
+            Some(None)
+        }
+        KeybindDefaults::Down | KeybindDefaults::Next => {
+            navigation_state.select_next();
+            state.interaction.command_message.clear();
+            Some(None)
+        }
+        KeybindDefaults::Select => {
+            let event = CommandHandler::command_execute(
+                target, state, orchestrator, command_resolver,
+                navigation_state, router, grpc, config,
+            );
+            Some(event)
+        }
+        KeybindDefaults::Escape => {
+            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+            Some(None)
+        }
+        _ => None,
+    }
+}
