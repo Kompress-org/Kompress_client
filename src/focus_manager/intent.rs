@@ -24,4 +24,9 @@ pub enum FocusIntent {
 
     /// Escape overlays, return to page
     ClearOverlay,
+
+    /// Exit canvas downward to first button
+    ExitCanvasForward,
+    /// Exit canvas upward to last button
+    ExitCanvasBackward,
 }

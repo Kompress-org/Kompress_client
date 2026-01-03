@@ -47,7 +47,10 @@ impl ActionExecutor {
         let event = match resolution {
             // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
-                Self::route_canvas(action, state, router);
+                if let Some(intent) = Self::route_canvas(action, state, router) {
+                    tracing::info!("Applying focus intent from canvas: {:?}", intent);
+                    orchestrator.apply_focus_intent(intent);
+                }
                 None
             }
 
@@ -58,14 +61,12 @@ impl ActionExecutor {
 
             // Raw keystroke passthrough
             ActionResolution::Type(chord) => {
-                Self::route_type(
-                    chord,
-                    state,
-                    orchestrator,
-                    router,
-                    command_resolver,
-                    navigation_state,
+                let intent = Self::route_type(
+                    chord, state, &orchestrator, router, command_resolver, navigation_state,
                 );
+                if let Some(i) = intent {
+                    orchestrator.apply_focus_intent(i);
+                }
                 None
             }
 
@@ -135,31 +136,52 @@ impl ActionExecutor {
         }
     }
 
-    fn route_canvas(action: ResolvedAction, state: &mut AppState, router: &mut Router) {
-        match action {
-            ResolvedAction::Canvas(canvas_act) => {
-                match &mut router.current {
-                    Page::Form(path) => {
-                        if let Some(editor) = state.editor_for_path(path) {
-                            editor.execute(canvas_act);
-                        }
+    fn route_canvas(action: ResolvedAction, state: &mut AppState, router: &mut Router) -> Option<FocusIntent> {
+        let ResolvedAction::Canvas(canvas_act) = action else {
+            debug!("Unexpected action in CanvasLogic: {:?}", action);
+            return None;
+        };
+
+        use canvas::CanvasAction;
+        use crate::focus_manager::FocusIntent;
+
+        fn handle_editor<D: canvas::DataProvider>(editor: &mut canvas::FormEditor<D>, canvas_act: &CanvasAction) -> Option<FocusIntent> {
+            // Only allow canvas exit in read_only mode
+            let allow_exit = editor.mode() == canvas::AppMode::ReadOnly;
+
+            match canvas_act {
+                CanvasAction::MoveDown | CanvasAction::NextField => {
+                    if !editor.move_down() && allow_exit {
+                        tracing::info!("Canvas boundary hit: bottom (Next)");
+                        return Some(FocusIntent::ExitCanvasForward);
                     }
-                    Page::Login(page) => {
-                        page.editor.execute(canvas_act);
+                }
+                CanvasAction::MoveUp | CanvasAction::PrevField => {
+                    if !editor.move_up() && allow_exit {
+                        tracing::info!("Canvas boundary hit: top (Prev)");
+                        return Some(FocusIntent::ExitCanvasBackward);
                     }
-                    Page::Register(page) => {
-                        page.editor.execute(canvas_act);
-                    }
-                    Page::AddTable(page) => {
-                        page.editor.execute(canvas_act);
-                    }
-                    Page::AddLogic(page) => {
-                        page.editor.execute(canvas_act);
-                    }
-                    _ => {}
+                }
+                _ => {
+                    let _ = editor.execute(canvas_act.clone());
                 }
             }
-            _ => debug!("Unexpected action in CanvasLogic: {:?}", action),
+            None
+        }
+
+        match &mut router.current {
+            Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddLogic(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::Form(path) => {
+                if let Some(editor) = state.editor_for_path(path) {
+                    handle_editor(editor, &canvas_act)
+                } else {
+                    None
+                }
+            }
+            _ => None,
         }
     }
 
@@ -284,7 +306,7 @@ impl ActionExecutor {
         router: &mut Router,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
-    ) {
+    ) -> Option<FocusIntent> {
         let current_focus = orchestrator.focus().current();
 
         // Check if overlay input should handle the character
@@ -299,7 +321,7 @@ impl ActionExecutor {
                         navigation_state,
                     );
                     if matches!(result, overlay_input::OverlayInputResult::Consumed) {
-                        return;
+                        return None;
                     }
                 }
             }
@@ -313,25 +335,30 @@ impl ActionExecutor {
             state: crossterm::event::KeyEventState::empty(),
         };
 
-        match &mut router.current {
-            Page::Login(s) => {
-                s.editor.handle_key_event(ev);
-            }
-            Page::Register(s) => {
-                s.editor.handle_key_event(ev);
-            }
-            Page::AddTable(s) => {
-                s.editor.handle_key_event(ev);
-            }
-            Page::AddLogic(s) => {
-                s.editor.handle_key_event(ev);
-            }
+        let (outcome, allow_exit) = match &mut router.current {
+            Page::Login(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
+            Page::Register(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
+            Page::AddTable(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
+            Page::AddLogic(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
-                    let _ = editor.handle_key_event(ev);
+                    (editor.handle_key_event(ev), editor.mode() == canvas::AppMode::ReadOnly)
+                } else {
+                    return None;
                 }
             }
-            _ => {}
+            _ => return None,
+        };
+
+        // Convert boundary exits to focus intents - only in read_only mode
+        if !allow_exit {
+            return None;
+        }
+
+        match outcome {
+            canvas::KeyEventOutcome::ExitBottom => Some(FocusIntent::ExitCanvasForward),
+            canvas::KeyEventOutcome::ExitTop => Some(FocusIntent::ExitCanvasBackward),
+            _ => None,
         }
     }
 

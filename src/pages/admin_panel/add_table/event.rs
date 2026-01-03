@@ -84,6 +84,7 @@ pub fn handle_add_table_event(
             canvas::keymap::KeyEventOutcome::NotMatched => {
                 // fall through
             }
+            _ => {}
         }
     }
 

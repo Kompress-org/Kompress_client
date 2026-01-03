@@ -231,6 +231,9 @@ impl InputOrchestrator {
             
             // Clear
             FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
+
+            FocusIntent::ExitCanvasForward => self.focus_manager.exit_canvas_forward(),
+            FocusIntent::ExitCanvasBackward => self.focus_manager.exit_canvas_backward(),
         }
     }
 

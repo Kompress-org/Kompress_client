@@ -125,8 +125,8 @@ impl FocusManager {
     pub fn next(&mut self) {
         // Handle dialog navigation
         if let Some(OverlayFocus::Dialog { buttons, index }) = &mut self.overlay {
-            if !buttons.is_empty() {
-                *index = (*index + 1) % buttons.len();
+            if !buttons.is_empty() && *index < buttons.len() - 1 {
+                *index += 1; // No wrapping
             }
             return;
         }
@@ -141,9 +141,9 @@ impl FocusManager {
             return;
         }
 
-        // Normal navigation for buttons
-        if !self.targets.is_empty() {
-            self.index = (self.index + 1) % self.targets.len();
+        // Normal navigation for buttons without wrap
+        if !self.targets.is_empty() && self.index < self.targets.len() - 1 {
+            self.index += 1;
         }
     }
 
@@ -151,12 +151,8 @@ impl FocusManager {
     pub fn prev(&mut self) {
         // Handle dialog navigation
         if let Some(OverlayFocus::Dialog { buttons, index }) = &mut self.overlay {
-            if !buttons.is_empty() {
-                *index = if *index == 0 {
-                    buttons.len() - 1
-                } else {
-                    *index - 1
-                };
+            if *index > 0 {
+                *index -= 1;  // No wrap
             }
             return;
         }
@@ -171,13 +167,9 @@ impl FocusManager {
             return;
         }
 
-        // Normal navigation for buttons
-        if !self.targets.is_empty() {
-            self.index = if self.index == 0 {
-                self.targets.len() - 1
-            } else {
-                self.index - 1
-            };
+        // Normal navigation for buttons - NO WRAP
+        if !self.targets.is_empty() && self.index > 0 {
+            self.index -= 1;
         }
     }
 
@@ -284,18 +276,20 @@ impl FocusManager {
     // CANVAS BOUNDARY HELPERS
     /// Called when canvas hits bottom boundary - move focus to first button
     pub fn exit_canvas_forward(&mut self) {
-        for (i, target) in self.targets.iter().enumerate() {
-            if !matches!(target, FocusTarget::CanvasField(_)) {
+        for i in (self.index + 1)..self.targets.len() {
+            if !matches!(self.targets.get(i), Some(FocusTarget::CanvasField(_))) {
                 self.index = i;
                 return;
             }
         }
     }
 
-    /// Called when canvas hits top boundary - wrap to last button
+    /// Called when canvas hits top boundary
     pub fn exit_canvas_backward(&mut self) {
-        for (i, target) in self.targets.iter().enumerate().rev() {
-            if !matches!(target, FocusTarget::CanvasField(_)) {
+        // TODO nonwrapping, there can be a bug. This is for exiting canvas and moving focus on the
+        // buttons to prevent wrapping. Works on login, not tested on other pages, therefore marked
+        for i in (0..self.index).rev() {
+            if !matches!(self.targets.get(i), Some(FocusTarget::CanvasField(_))) {
                 self.index = i;
                 return;
             }

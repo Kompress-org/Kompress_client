@@ -106,6 +106,7 @@ pub fn handle_add_logic_event(
             canvas::keymap::KeyEventOutcome::NotMatched => {
                 // fall through
             }
+            _ => {}
         }
     }
 
