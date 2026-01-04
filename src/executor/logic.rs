@@ -44,6 +44,33 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
     ) {
+        // Command bar was not closed after a command was executed, but this is the fix
+        let is_command_bar_focused = matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar));
+        if is_command_bar_focused {
+            let should_close = match &resolution {
+                // Resolved keybind from command bar (Save, Quit, etc.) - but NOT CommandLine actions
+                ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb)) => {
+                    !matches!(kb, KeybindAction::CommandLine(_))
+                }
+                ActionResolution::PageLogic { action: ResolvedAction::Keybind(kb), .. } => {
+                    !matches!(kb, KeybindAction::CommandLine(_))
+                }
+                // Don't close for: Type (characters), Canvas, Wait, etc.
+                _ => false,
+            };
+
+            if should_close {
+                tracing::info!("Closing command bar after resolved command");
+                CommandHandler::close(
+                    orchestrator.focus().current().as_ref(),
+                    state,
+                    orchestrator,
+                    command_resolver,
+                    navigation_state,
+                );
+            }
+        }
+
         let event = match resolution {
             // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
@@ -508,11 +535,11 @@ impl ActionExecutor {
 
                     // --- Default navigation fallback ---
                     match nav {
-                        KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
+                        KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
                             orchestrator.apply_focus_intent(FocusIntent::Prev);
                             None
                         }
-                        KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
+                        KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
                             orchestrator.apply_focus_intent(FocusIntent::Next);
                             None
                         }
