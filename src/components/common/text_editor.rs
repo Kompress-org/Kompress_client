@@ -25,6 +25,7 @@ impl VimMode {
     }
 }
 
+// TODO wtf is this, we fixed it similarly for FormEditor already
 impl fmt::Display for VimMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         match self {

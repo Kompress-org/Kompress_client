@@ -96,19 +96,10 @@ impl DataProvider for LoginState {
 }
 
 /// Wrapper that owns both the raw login state and its editor
-
+#[derive(Debug, Default)]
 pub struct LoginFormState {
     pub state: LoginState,
     pub editor: FormEditor<LoginState>,
-}
-
-// manual debug because FormEditor doesnt implement debug
-impl fmt::Debug for LoginFormState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LoginFormState")
-            .field("state", &self.state) // ✅ only print the data
-            .finish()
-    }
 }
 
 impl LoginFormState {

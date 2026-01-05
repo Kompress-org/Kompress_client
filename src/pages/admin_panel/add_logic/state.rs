@@ -332,22 +332,12 @@ impl DataProvider for AddLogicState {
 }
 
 // Wrapper that owns both the raw state and its FormEditor (like LoginFormState)
+#[derive(Debug, Default)]
 pub struct AddLogicFormState {
     pub state: AddLogicState,
     pub editor: FormEditor<AddLogicState>,
     pub focus_outside_canvas: bool,
     pub focused_button_index: usize,
-}
-
-// manual Debug because FormEditor may not implement Debug
-impl std::fmt::Debug for AddLogicFormState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AddLogicFormState")
-            .field("state", &self.state)
-            .field("focus_outside_canvas", &self.focus_outside_canvas)
-            .field("focused_button_index", &self.focused_button_index)
-            .finish()
-    }
 }
 
 impl AddLogicFormState {

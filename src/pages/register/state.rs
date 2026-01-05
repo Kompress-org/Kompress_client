@@ -149,24 +149,10 @@ impl DataProvider for RegisterState {
 }
 
 /// Wrapper that owns both the raw register state and its editor
+#[derive(Debug, Default)]
 pub struct RegisterFormState {
     pub state: RegisterState,
     pub editor: FormEditor<RegisterState>,
-}
-
-impl Default for RegisterFormState {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-// manual Debug because FormEditor doesn’t implement Debug
-impl fmt::Debug for RegisterFormState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RegisterFormState")
-            .field("state", &self.state)
-            .finish()
-    }
 }
 
 impl RegisterFormState {
