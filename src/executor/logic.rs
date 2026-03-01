@@ -25,6 +25,10 @@ use crate::focus_manager::FocusManager;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;
 use canvas::CanvasAction;
+use canvas::integration::focus_handoff::{
+    BoundaryExit, HostActionOutcome, HostKeyEventOutcome,
+    execute_action_for_host, handle_key_event_for_host,
+};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 
@@ -169,31 +173,20 @@ impl ActionExecutor {
             return None;
         };
 
-        use canvas::CanvasAction;
         use crate::focus_manager::FocusIntent;
 
         fn handle_editor<D: canvas::DataProvider>(editor: &mut canvas::FormEditor<D>, canvas_act: &CanvasAction) -> Option<FocusIntent> {
-            // Only allow canvas exit in read_only mode
-            let allow_exit = editor.mode() == canvas::AppMode::ReadOnly;
-
-            match canvas_act {
-                CanvasAction::MoveDown | CanvasAction::NextField => {
-                    if !editor.move_down() && allow_exit {
-                        tracing::info!("Canvas boundary hit: bottom (Next)");
-                        return Some(FocusIntent::ExitCanvasForward);
-                    }
+            match execute_action_for_host(editor, canvas_act.clone()) {
+                HostActionOutcome::ExitCanvas(BoundaryExit::Bottom) => {
+                    tracing::info!("Canvas boundary hit: bottom (Next)");
+                    Some(FocusIntent::ExitCanvasForward)
                 }
-                CanvasAction::MoveUp | CanvasAction::PrevField => {
-                    if !editor.move_up() && allow_exit {
-                        tracing::info!("Canvas boundary hit: top (Prev)");
-                        return Some(FocusIntent::ExitCanvasBackward);
-                    }
+                HostActionOutcome::ExitCanvas(BoundaryExit::Top) => {
+                    tracing::info!("Canvas boundary hit: top (Prev)");
+                    Some(FocusIntent::ExitCanvasBackward)
                 }
-                _ => {
-                    let _ = editor.execute(canvas_act.clone());
-                }
+                HostActionOutcome::Applied(_) => None,
             }
-            None
         }
 
         match &mut router.current {
@@ -362,14 +355,14 @@ impl ActionExecutor {
             state: crossterm::event::KeyEventState::empty(),
         };
 
-        let (outcome, allow_exit) = match &mut router.current {
-            Page::Login(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
-            Page::Register(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
-            Page::AddTable(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
-            Page::AddLogic(s) => (s.editor.handle_key_event(ev), s.editor.mode() == canvas::AppMode::ReadOnly),
+        let outcome = match &mut router.current {
+            Page::Login(s) => handle_key_event_for_host(&mut s.editor, ev),
+            Page::Register(s) => handle_key_event_for_host(&mut s.editor, ev),
+            Page::AddTable(s) => handle_key_event_for_host(&mut s.editor, ev),
+            Page::AddLogic(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
-                    (editor.handle_key_event(ev), editor.mode() == canvas::AppMode::ReadOnly)
+                    handle_key_event_for_host(editor, ev)
                 } else {
                     return None;
                 }
@@ -377,14 +370,9 @@ impl ActionExecutor {
             _ => return None,
         };
 
-        // Convert boundary exits to focus intents - only in read_only mode
-        if !allow_exit {
-            return None;
-        }
-
         match outcome {
-            canvas::KeyEventOutcome::ExitBottom => Some(FocusIntent::ExitCanvasForward),
-            canvas::KeyEventOutcome::ExitTop => Some(FocusIntent::ExitCanvasBackward),
+            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom) => Some(FocusIntent::ExitCanvasForward),
+            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top) => Some(FocusIntent::ExitCanvasBackward),
             _ => None,
         }
     }
