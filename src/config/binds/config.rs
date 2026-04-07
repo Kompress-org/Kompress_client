@@ -1,12 +1,12 @@
 // src/config/binds/config.rs
 
+use crate::input_pipeline::registry::InputRegistry;
+use anyhow::{Context, Result};
+use canvas::CanvasKeyMap;
+use crossterm::event::{KeyCode, KeyModifiers};
 use serde::{Deserialize, Serialize}; // Added Serialize for EditorKeybindingMode if needed elsewhere
 use std::collections::HashMap;
 use std::path::Path;
-use anyhow::{Context, Result};
-use crossterm::event::{KeyCode, KeyModifiers};
-use crate::input_pipeline::registry::InputRegistry;
-use canvas::CanvasKeyMap;
 
 // NEW: Editor Keybinding Mode Enum
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -122,7 +122,7 @@ impl Config {
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
         let config_path = Path::new(manifest_dir).join("config.toml");
         let config_str = std::fs::read_to_string(&config_path)
-             .with_context(|| format!("Failed to read config file at {:?}", config_path))?;
+            .with_context(|| format!("Failed to read config file at {:?}", config_path))?;
         let config: Config = toml::from_str(&config_str)
             .with_context(|| format!("Failed to parse config file: {}. Check for syntax errors or missing fields like an empty [editor] section if you added it.", config_str))?; // Enhanced error message
         Ok(config)
@@ -139,7 +139,11 @@ impl Config {
     }
 
     /// Gets an action for a key in Read-Only mode, also checking common keybindings.
-    pub fn get_read_only_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
+    pub fn get_read_only_action_for_key(
+        &self,
+        key: KeyCode,
+        modifiers: KeyModifiers,
+    ) -> Option<&str> {
         self.get_action_for_key_in_mode(&self.keybindings.read_only, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
@@ -153,15 +157,25 @@ impl Config {
     }
 
     /// Gets an action for a key in Highlight mode, also checking common/global keybindings.
-    pub fn get_highlight_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
+    pub fn get_highlight_action_for_key(
+        &self,
+        key: KeyCode,
+        modifiers: KeyModifiers,
+    ) -> Option<&str> {
         self.get_action_for_key_in_mode(&self.keybindings.highlight, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
-            .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.read_only, key, modifiers))
+            .or_else(|| {
+                self.get_action_for_key_in_mode(&self.keybindings.read_only, key, modifiers)
+            })
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
     }
 
     /// Gets an action for a key in Command mode, also checking common keybindings.
-    pub fn get_command_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
+    pub fn get_command_action_for_key(
+        &self,
+        key: KeyCode,
+        modifiers: KeyModifiers,
+    ) -> Option<&str> {
         self.get_action_for_key_in_mode(&self.keybindings.command, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
@@ -172,7 +186,7 @@ impl Config {
         &self,
         command_mode: bool,
         key: KeyCode,
-        modifiers: KeyModifiers
+        modifiers: KeyModifiers,
     ) -> Option<&str> {
         if command_mode {
             self.get_command_action_for_key(key, modifiers)
@@ -180,7 +194,9 @@ impl Config {
             // fallback: read-only + common + global
             self.get_read_only_action_for_key(key, modifiers)
                 .or_else(|| self.get_common_action(key, modifiers))
-                .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
+                .or_else(|| {
+                    self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers)
+                })
         }
     }
 
@@ -208,13 +224,16 @@ impl Config {
         }
 
         // Convert key sequence to a string (for simple character sequences).
-        let sequence_str: String = sequence.iter().filter_map(|key| {
-            if let KeyCode::Char(c) = key {
-                Some(*c)
-            } else {
-                None
-            }
-        }).collect();
+        let sequence_str: String = sequence
+            .iter()
+            .filter_map(|key| {
+                if let KeyCode::Char(c) = key {
+                    Some(*c)
+                } else {
+                    None
+                }
+            })
+            .collect();
 
         if sequence_str.is_empty() {
             return None;
@@ -267,12 +286,7 @@ impl Config {
     }
 
     /// Checks if a keybinding matches a key and modifiers.
-    fn matches_keybinding(
-        binding: &str,
-        key: KeyCode,
-        modifiers: KeyModifiers,
-    ) -> bool {
-
+    fn matches_keybinding(binding: &str, key: KeyCode, modifiers: KeyModifiers) -> bool {
         // Normalize binding once
         let binding_lc = binding.to_lowercase();
 
@@ -294,7 +308,15 @@ impl Config {
             let is_modifier = |t: &str| {
                 matches!(
                     t,
-                    "ctrl" | "control" | "shift" | "alt" | "super" | "windows" | "cmd" | "hyper" | "meta"
+                    "ctrl"
+                        | "control"
+                        | "shift"
+                        | "alt"
+                        | "super"
+                        | "windows"
+                        | "cmd"
+                        | "hyper"
+                        | "meta"
                 )
             };
             let non_modifier_count = parts.iter().filter(|p| !is_modifier(p)).count();
@@ -338,21 +360,21 @@ impl Config {
                 "end" => key == KeyCode::End,
                 "pageup" | "pgup" => key == KeyCode::PageUp,
                 "pagedown" | "pgdn" => key == KeyCode::PageDown,
-                
+
                 // Editing keys
                 "insert" | "ins" => key == KeyCode::Insert,
                 "delete" | "del" => key == KeyCode::Delete,
                 "backspace" => key == KeyCode::Backspace,
-                
+
                 // Tab keys
                 "tab" => key == KeyCode::Tab,
                 "backtab" => key == KeyCode::BackTab,
-                
+
                 // Special keys
                 "enter" | "return" => key == KeyCode::Enter,
                 "escape" | "esc" => key == KeyCode::Esc,
                 "space" => key == KeyCode::Char(' '),
-                
+
                 // Function keys F1-F24
                 "f1" => key == KeyCode::F(1),
                 "f2" => key == KeyCode::F(2),
@@ -378,33 +400,47 @@ impl Config {
                 "f22" => key == KeyCode::F(22),
                 "f23" => key == KeyCode::F(23),
                 "f24" => key == KeyCode::F(24),
-                
+
                 // Lock keys
                 "capslock" => key == KeyCode::CapsLock,
                 "scrolllock" => key == KeyCode::ScrollLock,
                 "numlock" => key == KeyCode::NumLock,
-                
+
                 // System keys
                 "printscreen" => key == KeyCode::PrintScreen,
                 "pause" => key == KeyCode::Pause,
                 "menu" => key == KeyCode::Menu,
                 "keypadbegin" => key == KeyCode::KeypadBegin,
-                
+
                 // Media keys
                 "mediaplay" => key == KeyCode::Media(crossterm::event::MediaKeyCode::Play),
                 "mediapause" => key == KeyCode::Media(crossterm::event::MediaKeyCode::Pause),
-                "mediaplaypause" => key == KeyCode::Media(crossterm::event::MediaKeyCode::PlayPause),
+                "mediaplaypause" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::PlayPause)
+                }
                 "mediareverse" => key == KeyCode::Media(crossterm::event::MediaKeyCode::Reverse),
                 "mediastop" => key == KeyCode::Media(crossterm::event::MediaKeyCode::Stop),
-                "mediafastforward" => key == KeyCode::Media(crossterm::event::MediaKeyCode::FastForward),
+                "mediafastforward" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::FastForward)
+                }
                 "mediarewind" => key == KeyCode::Media(crossterm::event::MediaKeyCode::Rewind),
-                "mediatracknext" => key == KeyCode::Media(crossterm::event::MediaKeyCode::TrackNext),
-                "mediatrackprevious" => key == KeyCode::Media(crossterm::event::MediaKeyCode::TrackPrevious),
+                "mediatracknext" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::TrackNext)
+                }
+                "mediatrackprevious" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::TrackPrevious)
+                }
                 "mediarecord" => key == KeyCode::Media(crossterm::event::MediaKeyCode::Record),
-                "medialowervolume" => key == KeyCode::Media(crossterm::event::MediaKeyCode::LowerVolume),
-                "mediaraisevolume" => key == KeyCode::Media(crossterm::event::MediaKeyCode::RaiseVolume),
-                "mediamutevolume" => key == KeyCode::Media(crossterm::event::MediaKeyCode::MuteVolume),
-                
+                "medialowervolume" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::LowerVolume)
+                }
+                "mediaraisevolume" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::RaiseVolume)
+                }
+                "mediamutevolume" => {
+                    key == KeyCode::Media(crossterm::event::MediaKeyCode::MuteVolume)
+                }
+
                 // Multi-key sequences need special handling
                 "gg" => false, // This needs sequence handling
                 _ => {
@@ -437,7 +473,7 @@ impl Config {
                 "super" | "windows" | "cmd" => expected_modifiers |= KeyModifiers::SUPER,
                 "hyper" => expected_modifiers |= KeyModifiers::HYPER,
                 "meta" => expected_modifiers |= KeyModifiers::META,
-                
+
                 // Navigation keys
                 "left" => expected_key = Some(KeyCode::Left),
                 "right" => expected_key = Some(KeyCode::Right),
@@ -447,21 +483,21 @@ impl Config {
                 "end" => expected_key = Some(KeyCode::End),
                 "pageup" | "pgup" => expected_key = Some(KeyCode::PageUp),
                 "pagedown" | "pgdn" => expected_key = Some(KeyCode::PageDown),
-                
+
                 // Editing keys
                 "insert" | "ins" => expected_key = Some(KeyCode::Insert),
                 "delete" | "del" => expected_key = Some(KeyCode::Delete),
                 "backspace" => expected_key = Some(KeyCode::Backspace),
-                
+
                 // Tab keys
                 "tab" => expected_key = Some(KeyCode::Tab),
                 "backtab" => expected_key = Some(KeyCode::BackTab),
-                
+
                 // Special keys
                 "enter" | "return" => expected_key = Some(KeyCode::Enter),
                 "escape" | "esc" => expected_key = Some(KeyCode::Esc),
                 "space" => expected_key = Some(KeyCode::Char(' ')),
-                
+
                 // Function keys
                 "f1" => expected_key = Some(KeyCode::F(1)),
                 "f2" => expected_key = Some(KeyCode::F(2)),
@@ -487,21 +523,21 @@ impl Config {
                 "f22" => expected_key = Some(KeyCode::F(22)),
                 "f23" => expected_key = Some(KeyCode::F(23)),
                 "f24" => expected_key = Some(KeyCode::F(24)),
-                
+
                 // Lock keys
                 "capslock" => expected_key = Some(KeyCode::CapsLock),
                 "scrolllock" => expected_key = Some(KeyCode::ScrollLock),
                 "numlock" => expected_key = Some(KeyCode::NumLock),
-                
+
                 // System keys
                 "printscreen" => expected_key = Some(KeyCode::PrintScreen),
                 "pause" => expected_key = Some(KeyCode::Pause),
                 "menu" => expected_key = Some(KeyCode::Menu),
                 "keypadbegin" => expected_key = Some(KeyCode::KeypadBegin),
-                
+
                 // Special characters and colon (legacy support)
                 ":" => expected_key = Some(KeyCode::Char(':')),
-                
+
                 // Single character (letters, numbers, punctuation)
                 part => {
                     if part.len() == 1 {
@@ -551,7 +587,9 @@ impl Config {
     /// Checks if a key is bound to entering Edit mode (before cursor).
     pub fn is_enter_edit_mode_before(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.read_only.get("enter_edit_mode_before") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             false
         }
@@ -560,7 +598,9 @@ impl Config {
     /// Checks if a key is bound to entering Edit mode (after cursor).
     pub fn is_enter_edit_mode_after(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.read_only.get("enter_edit_mode_after") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             false
         }
@@ -568,13 +608,16 @@ impl Config {
 
     /// Checks if a key is bound to entering Edit mode.
     pub fn is_enter_edit_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
-        self.is_enter_edit_mode_before(key, modifiers) || self.is_enter_edit_mode_after(key, modifiers)
+        self.is_enter_edit_mode_before(key, modifiers)
+            || self.is_enter_edit_mode_after(key, modifiers)
     }
 
     /// Checks if a key is bound to exiting Edit mode.
     pub fn is_exit_edit_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.edit.get("exit_edit_mode") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             false
         }
@@ -584,17 +627,20 @@ impl Config {
     /// This method is no longer used in event.rs since we now handle command mode entry only in read-only mode directly.
     pub fn is_enter_command_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.command.get("enter_command_mode") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             false
         }
     }
 
-
     /// Checks if a key is bound to exiting Command mode.
     pub fn is_exit_command_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.command.get("exit_command_mode") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             false
         }
@@ -603,7 +649,9 @@ impl Config {
     /// Checks if a key is bound to executing a command.
     pub fn is_command_execute(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.command.get("command_execute") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             // Fall back to Enter key if no command_execute is defined.
             key == KeyCode::Enter && modifiers.is_empty()
@@ -613,7 +661,9 @@ impl Config {
     /// Checks if a key is bound to backspacing in Command mode.
     pub fn is_command_backspace(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.command.get("command_backspace") {
-            bindings.iter().any(|b| Self::matches_keybinding(b, key, modifiers))
+            bindings
+                .iter()
+                .any(|b| Self::matches_keybinding(b, key, modifiers))
         } else {
             // Fall back to Backspace key if no command_backspace is defined.
             key == KeyCode::Backspace && modifiers.is_empty()
@@ -624,31 +674,46 @@ impl Config {
     pub fn has_key_for_action(&self, action: &str, key_char: char) -> bool {
         // Check all mode-specific keybindings for the action
         if let Some(bindings) = self.keybindings.read_only.get(action) {
-            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+            if bindings
+                .iter()
+                .any(|binding| binding == &key_char.to_string())
+            {
                 return true;
             }
         }
 
         if let Some(bindings) = self.keybindings.edit.get(action) {
-            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+            if bindings
+                .iter()
+                .any(|binding| binding == &key_char.to_string())
+            {
                 return true;
             }
         }
 
         if let Some(bindings) = self.keybindings.command.get(action) {
-            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+            if bindings
+                .iter()
+                .any(|binding| binding == &key_char.to_string())
+            {
                 return true;
             }
         }
 
         if let Some(bindings) = self.keybindings.common.get(action) {
-            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+            if bindings
+                .iter()
+                .any(|binding| binding == &key_char.to_string())
+            {
                 return true;
             }
         }
 
         if let Some(bindings) = self.keybindings.global.get(action) {
-            if bindings.iter().any(|binding| binding == &key_char.to_string()) {
+            if bindings
+                .iter()
+                .any(|binding| binding == &key_char.to_string())
+            {
                 return true;
             }
         }
@@ -663,40 +728,67 @@ impl Config {
         }
 
         // Get string representations of the sequence
-        let sequence_str = sequence.iter()
+        let sequence_str = sequence
+            .iter()
             .map(|k| crate::config::binds::key_sequences::key_to_string(k))
             .collect::<Vec<String>>()
             .join("");
 
         // Add the missing sequence_plus definition
-        let sequence_plus = sequence.iter()
+        let sequence_plus = sequence
+            .iter()
             .map(|k| crate::config::binds::key_sequences::key_to_string(k))
             .collect::<Vec<String>>()
             .join("+");
 
         // Check for matches in all binding formats across all modes
         // First check read_only mode
-        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.read_only, &sequence_str, &sequence_plus, sequence) {
+        if let Some(action) = self.check_bindings_for_sequence(
+            &self.keybindings.read_only,
+            &sequence_str,
+            &sequence_plus,
+            sequence,
+        ) {
             return Some(action);
         }
 
         // Then check edit mode
-        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.edit, &sequence_str, &sequence_plus, sequence) {
+        if let Some(action) = self.check_bindings_for_sequence(
+            &self.keybindings.edit,
+            &sequence_str,
+            &sequence_plus,
+            sequence,
+        ) {
             return Some(action);
         }
 
         // Then check command mode
-        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.command, &sequence_str, &sequence_plus, sequence) {
+        if let Some(action) = self.check_bindings_for_sequence(
+            &self.keybindings.command,
+            &sequence_str,
+            &sequence_plus,
+            sequence,
+        ) {
             return Some(action);
         }
 
         // Then check common keybindings
-        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.common, &sequence_str, &sequence_plus, sequence) {
+        if let Some(action) = self.check_bindings_for_sequence(
+            &self.keybindings.common,
+            &sequence_str,
+            &sequence_plus,
+            sequence,
+        ) {
             return Some(action);
         }
 
         // Finally check global bindings
-        if let Some(action) = self.check_bindings_for_sequence(&self.keybindings.global, &sequence_str, &sequence_plus, sequence) {
+        if let Some(action) = self.check_bindings_for_sequence(
+            &self.keybindings.global,
+            &sequence_str,
+            &sequence_plus,
+            sequence,
+        ) {
             return Some(action);
         }
 
@@ -709,7 +801,7 @@ impl Config {
         mode_bindings: &'a HashMap<String, Vec<String>>,
         sequence_str: &str,
         sequence_plus: &str,
-        sequence: &[KeyCode]
+        sequence: &[KeyCode],
     ) -> Option<&'a str> {
         for (action, bindings) in mode_bindings {
             for binding in bindings {
@@ -722,7 +814,8 @@ impl Config {
 
                 // Special case for + format in bindings
                 if binding.contains('+') {
-                    let normalized_sequence = sequence.iter()
+                    let normalized_sequence = sequence
+                        .iter()
                         .map(|k| crate::config::binds::key_sequences::key_to_string(k))
                         .collect::<Vec<String>>();
 
@@ -750,7 +843,8 @@ impl Config {
         }
 
         // Get string representation of the sequence
-        let sequence_str = sequence.iter()
+        let sequence_str = sequence
+            .iter()
             .map(|k| crate::config::binds::key_sequences::key_to_string(k))
             .collect::<Vec<String>>()
             .join("");
@@ -784,28 +878,32 @@ impl Config {
         &self,
         mode_bindings: &HashMap<String, Vec<String>>,
         sequence_str: &str,
-        sequence: &[KeyCode]
+        sequence: &[KeyCode],
     ) -> bool {
         for (_, bindings) in mode_bindings {
             for binding in bindings {
                 let normalized_binding = binding.to_lowercase();
 
                 // Check standard format
-                if normalized_binding.starts_with(sequence_str) &&
-                   normalized_binding.len() > sequence_str.len() {
+                if normalized_binding.starts_with(sequence_str)
+                    && normalized_binding.len() > sequence_str.len()
+                {
                     return true;
                 }
 
                 // Check + format
                 if binding.contains('+') {
                     let binding_parts: Vec<&str> = binding.split('+').collect();
-                    let sequence_parts = sequence.iter()
+                    let sequence_parts = sequence
+                        .iter()
                         .map(|k| crate::config::binds::key_sequences::key_to_string(k))
                         .collect::<Vec<String>>();
 
                     if binding_parts.len() > sequence_parts.len() {
                         let prefix_matches = sequence_parts.iter().enumerate().all(|(i, part)| {
-                            binding_parts.get(i).map_or(false, |b| b.to_lowercase() == part.to_lowercase())
+                            binding_parts
+                                .get(i)
+                                .map_or(false, |b| b.to_lowercase() == part.to_lowercase())
                         });
 
                         if prefix_matches {
@@ -851,9 +949,7 @@ impl Config {
     // - "shift+<char>" -> also add "<CHAR>"
     // - "shift+tab" -> also add "backtab"
     // This keeps your config human-friendly while making the canvas happy.
-    fn normalize_for_canvas(
-        map: &HashMap<String, Vec<String>>,
-    ) -> HashMap<String, Vec<String>> {
+    fn normalize_for_canvas(map: &HashMap<String, Vec<String>>) -> HashMap<String, Vec<String>> {
         let mut out: HashMap<String, Vec<String>> = HashMap::new();
         for (action, bindings) in map {
             let mut new_list: Vec<String> = Vec::new();
@@ -892,5 +988,3 @@ impl Config {
         InputRegistry::load_from_config(self)
     }
 }
-
-

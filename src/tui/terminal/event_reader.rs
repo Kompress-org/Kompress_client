@@ -1,7 +1,7 @@
 // src/tui/terminal/event_reader.rs
 
-use crossterm::event::{self, Event};
 use anyhow::Result;
+use crossterm::event::{self, Event};
 
 pub struct EventReader;
 

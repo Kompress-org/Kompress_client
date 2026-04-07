@@ -4,9 +4,9 @@ use crossterm::event::KeyEvent;
 
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
+use crate::navigation::{Page, Router};
 use crate::pages::admin::main::logic;
 use crate::state::app::state::AppState;
-use crate::navigation::{Router, Page};
 
 fn to_movement_action(action: &str) -> Option<crate::movement::MovementAction> {
     use crate::movement::MovementAction;

@@ -3,7 +3,10 @@ use crate::ui::handlers::context::DialogPurpose;
 
 pub enum DialogResult {
     Dismissed,
-    Selected { purpose: DialogPurpose, index: usize },
+    Selected {
+        purpose: DialogPurpose,
+        index: usize,
+    },
 }
 
 pub struct DialogState {

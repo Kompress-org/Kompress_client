@@ -1,24 +1,16 @@
 // src/pages/login/ui.rs
 
-use crate::{
-    config::colors::themes::Theme,
-    state::app::state::AppState,
-};
+use crate::dialog;
+use crate::focus_manager::{FocusQuery, FocusTarget};
+use crate::pages::login::{LoginButton, LoginFormState};
+use crate::{config::colors::themes::Theme, state::app::state::AppState};
+use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect, Margin},
-    style::{Style, Modifier, Color},
+    layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
+    style::{Color, Modifier, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
-use canvas::{
-    FormEditor,
-    render_canvas,
-    render_suggestions_dropdown,
-    DefaultCanvasTheme,
-};
-use crate::focus_manager::{FocusTarget, FocusQuery};
-use crate::pages::login::{LoginFormState, LoginButton};
-use crate::dialog;
 
 pub fn render_login(
     f: &mut Frame,
@@ -49,9 +41,9 @@ pub fn render_login(
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4),  // Form (2 fields + padding)
-            Constraint::Length(1),  // Error message
-            Constraint::Length(3),  // Buttons
+            Constraint::Length(4), // Form (2 fields + padding)
+            Constraint::Length(1), // Error message
+            Constraint::Length(3), // Buttons
         ])
         .split(inner_area);
 
@@ -98,7 +90,9 @@ pub fn render_login(
     let mut return_style = Style::default().fg(theme.fg);
     let mut return_border = Style::default().fg(theme.border);
     if return_active {
-        return_style = return_style.fg(theme.highlight).add_modifier(Modifier::BOLD);
+        return_style = return_style
+            .fg(theme.highlight)
+            .add_modifier(Modifier::BOLD);
         return_border = return_border.fg(theme.accent);
     }
 

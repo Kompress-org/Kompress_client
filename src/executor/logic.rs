@@ -1,38 +1,38 @@
 // src/executor/logic.rs
 
 use crate::action_engine::action_decider::handler::ActionResolution;
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_engine::canvas_action::{
-    ResolvedAction, KeybindAction, KeybindActionBuffer, KeybindActionCommand,
-};
-use crate::action_handlers::{command_bar, form, app, palette};
-use crate::action_handlers::overlay_input;
 use crate::action_engine::canvas_action::KeybindDefaults;
-use crate::bottom_panel::handler::CommandHandler;
+use crate::action_engine::canvas_action::{
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
+};
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::action_handlers::overlay_input;
+use crate::action_handlers::{app, command_bar, form, palette};
 use crate::bottom_panel::handler;
+use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::BufferState;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
+use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
+use crate::focus_manager::FocusManager;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
+use crate::navigation::NavigationCoordinator;
+use crate::navigation::NavigationEvent;
 use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::core::TerminalCore;
-use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
-use crate::focus_manager::FocusManager;
-use crate::navigation::NavigationCoordinator;
-use crate::navigation::NavigationEvent;
-use canvas::CanvasAction;
 use canvas::integration::focus_handoff::{
-    BoundaryExit, HostActionOutcome, HostKeyEventOutcome,
-    execute_action_for_host, handle_key_event_for_host,
+    execute_action_for_host, handle_key_event_for_host, BoundaryExit, HostActionOutcome,
+    HostKeyEventOutcome,
 };
+use canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 
-/// Executor is THIN - it only routes to handlers, contains no business logic
+/// Only routes to handlers, contains no business logic
 pub struct ActionExecutor;
 
 impl ActionExecutor {
@@ -49,16 +49,20 @@ impl ActionExecutor {
         config: &Config,
     ) {
         // Command bar was not closed after a command was executed, but this is the fix
-        let is_command_bar_focused = matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar));
+        let is_command_bar_focused = matches!(
+            orchestrator.focus().current(),
+            Some(FocusTarget::CommandBar)
+        );
         if is_command_bar_focused {
             let should_close = match &resolution {
                 // Resolved keybind from command bar (Save, Quit, etc.) - but NOT CommandLine actions
                 ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb)) => {
                     !matches!(kb, KeybindAction::CommandLine(_))
                 }
-                ActionResolution::PageLogic { action: ResolvedAction::Keybind(kb), .. } => {
-                    !matches!(kb, KeybindAction::CommandLine(_))
-                }
+                ActionResolution::PageLogic {
+                    action: ResolvedAction::Keybind(kb),
+                    ..
+                } => !matches!(kb, KeybindAction::CommandLine(_)),
                 // Don't close for: Type (characters), Canvas, Wait, etc.
                 _ => false,
             };
@@ -93,7 +97,12 @@ impl ActionExecutor {
             // Raw keystroke passthrough
             ActionResolution::Type(chord) => {
                 let intent = Self::route_type(
-                    chord, state, &orchestrator, router, command_resolver, navigation_state,
+                    chord,
+                    state,
+                    &orchestrator,
+                    router,
+                    command_resolver,
+                    navigation_state,
                 );
                 if let Some(i) = intent {
                     orchestrator.apply_focus_intent(i);
@@ -167,7 +176,11 @@ impl ActionExecutor {
         }
     }
 
-    fn route_canvas(action: ResolvedAction, state: &mut AppState, router: &mut Router) -> Option<FocusIntent> {
+    fn route_canvas(
+        action: ResolvedAction,
+        state: &mut AppState,
+        router: &mut Router,
+    ) -> Option<FocusIntent> {
         let ResolvedAction::Canvas(canvas_act) = action else {
             debug!("Unexpected action in CanvasLogic: {:?}", action);
             return None;
@@ -175,7 +188,10 @@ impl ActionExecutor {
 
         use crate::focus_manager::FocusIntent;
 
-        fn handle_editor<D: canvas::DataProvider>(editor: &mut canvas::FormEditor<D>, canvas_act: &CanvasAction) -> Option<FocusIntent> {
+        fn handle_editor<D: canvas::DataProvider>(
+            editor: &mut canvas::FormEditor<D>,
+            canvas_act: &CanvasAction,
+        ) -> Option<FocusIntent> {
             match execute_action_for_host(editor, canvas_act.clone()) {
                 HostActionOutcome::ExitCanvas(BoundaryExit::Bottom) => {
                     tracing::info!("Canvas boundary hit: bottom (Next)");
@@ -235,10 +251,10 @@ impl ActionExecutor {
                 Ok(Some(app_action)) => {
                     match app_action {
                         // Navigate-related actions
-                        AppAction::Navigate(_) |
-                        AppAction::NextBuffer |
-                        AppAction::PreviousBuffer |
-                        AppAction::CloseCurrentBuffer => Some(app_action),
+                        AppAction::Navigate(_)
+                        | AppAction::NextBuffer
+                        | AppAction::PreviousBuffer
+                        | AppAction::CloseCurrentBuffer => Some(app_action),
 
                         // All others trigger side effects directly
                         _ => {
@@ -261,13 +277,14 @@ impl ActionExecutor {
             Page::Form(path) => {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {
-                    let intents = crate::pages::forms::logic::handle_form_action(&action, form_state, path);
+                    let intents =
+                        crate::pages::forms::logic::handle_form_action(&action, form_state, path);
                     for intent in intents {
                         match intent {
-                            AppAction::Navigate(_) |
-                            AppAction::NextBuffer |
-                            AppAction::PreviousBuffer |
-                            AppAction::CloseCurrentBuffer => {
+                            AppAction::Navigate(_)
+                            | AppAction::NextBuffer
+                            | AppAction::PreviousBuffer
+                            | AppAction::CloseCurrentBuffer => {
                                 return Some(intent);
                             }
                             _ => {
@@ -282,18 +299,16 @@ impl ActionExecutor {
         };
 
         match result {
-            Ok(Some(app_action)) => {
-                match app_action {
-                    AppAction::Navigate(_) |
-                    AppAction::NextBuffer |
-                    AppAction::PreviousBuffer |
-                    AppAction::CloseCurrentBuffer => Some(app_action),
-                    _ => {
-                        Self::handle_app_action(app_action, state, grpc);
-                        None
-                    }
+            Ok(Some(app_action)) => match app_action {
+                AppAction::Navigate(_)
+                | AppAction::NextBuffer
+                | AppAction::PreviousBuffer
+                | AppAction::CloseCurrentBuffer => Some(app_action),
+                _ => {
+                    Self::handle_app_action(app_action, state, grpc);
+                    None
                 }
-            }
+            },
             Ok(None) => {
                 Self::apply_navigation_fallback(&action, orchestrator);
                 None
@@ -306,7 +321,10 @@ impl ActionExecutor {
     }
 
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
-        matches!(action, ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))) && matches!(focus, Some(FocusTarget::Button(_)))
+        matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+        ) && matches!(focus, Some(FocusTarget::Button(_)))
     }
 
     // Convert AppAction to AppEvent for navigation
@@ -371,8 +389,12 @@ impl ActionExecutor {
         };
 
         match outcome {
-            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom) => Some(FocusIntent::ExitCanvasForward),
-            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top) => Some(FocusIntent::ExitCanvasBackward),
+            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom) => {
+                Some(FocusIntent::ExitCanvasForward)
+            }
+            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top) => {
+                Some(FocusIntent::ExitCanvasBackward)
+            }
             _ => None,
         }
     }
@@ -423,7 +445,9 @@ impl ActionExecutor {
                     match cmd {
                         KeybindActionCommand::EnterCommandMode => {
                             crate::bottom_panel::handler::CommandHandler::open(
-                                state, orchestrator, command_resolver,
+                                state,
+                                orchestrator,
+                                command_resolver,
                             );
                             None
                         }
@@ -479,11 +503,7 @@ impl ActionExecutor {
                                 command_resolver,
                                 navigation_state,
                             );
-                            CommandHandler::open_find_file(
-                                state,
-                                orchestrator,
-                                navigation_state,
-                            );
+                            CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             None
                         }
                         _ => None,
@@ -510,14 +530,31 @@ impl ActionExecutor {
                 KeybindAction::Navigation(nav) => {
                     use crate::action_engine::canvas_action::KeybindDefaults;
 
-                    // --- Optional overlay delegation before global handling ---
-                    if let Some(event) = handler::handle_command_bar_nav(&nav, state, orchestrator, command_resolver, navigation_state) { 
+                    // Optional overlay delegation before global handling
+                    if let Some(event) = handler::handle_command_bar_nav(
+                        &nav,
+                        state,
+                        orchestrator,
+                        command_resolver,
+                        navigation_state,
+                    ) {
                         return event;
                     }
-                    if let Some(event) = handler::handle_find_file_nav(&nav, state, orchestrator, command_resolver, navigation_state, router, grpc, config) {
-                        return event; 
+                    if let Some(event) = handler::handle_find_file_nav(
+                        &nav,
+                        state,
+                        orchestrator,
+                        command_resolver,
+                        navigation_state,
+                        router,
+                        grpc,
+                        config,
+                    ) {
+                        return event;
                     }
-                    if let Some(action) = crate::pages::intro::handle_intro_nav(&nav, orchestrator, router) {
+                    if let Some(action) =
+                        crate::pages::intro::handle_intro_nav(&nav, orchestrator, router)
+                    {
                         return action;
                     }
 

@@ -1,8 +1,8 @@
 // src/pages/admin_panel/add_table/state.rs
 
 use crate::state::app::state::AppState;
-use canvas::{DataProvider, AppMode};
 use canvas::FormEditor;
+use canvas::{AppMode, DataProvider};
 use ratatui::widgets::TableState;
 use serde::{Deserialize, Serialize};
 
@@ -175,7 +175,7 @@ impl AddTableState {
             // Also purge indexes for deleted columns
             self.indexes
                 .retain(|idx| !selected_col_names.contains(&idx.name));
-            }        
+        }
 
         // Remove selected indexes
         let initial_index_count = self.indexes.len();

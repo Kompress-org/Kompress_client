@@ -1,15 +1,13 @@
 // src/pages/forms/ui.rs
 use crate::config::colors::themes::Theme;
+use crate::pages::forms::FormState;
+use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::Style,
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
-use canvas::{
-    render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor,
-};
-use crate::pages::forms::FormState;
 
 pub fn render_form_page(
     f: &mut Frame,
@@ -61,12 +59,6 @@ pub fn render_form_page(
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
     if let Some(active_rect) = active_field_rect {
-        render_suggestions_dropdown(
-            f,
-            main_layout[1],
-            active_rect,
-            &DefaultCanvasTheme,
-            editor,
-        );
+        render_suggestions_dropdown(f, main_layout[1], active_rect, &DefaultCanvasTheme, editor);
     }
 }

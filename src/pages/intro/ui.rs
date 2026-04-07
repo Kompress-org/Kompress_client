@@ -1,17 +1,17 @@
 // src/pages/intro/ui.rs
-use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Style,
-    text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Paragraph},
-    prelude::Margin,
-    Frame,
-};
+use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
 use crate::pages::intro::IntroButton;
 use crate::pages::intro::IntroState;
-use crate::config::colors::themes::Theme;
+use ratatui::{
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    prelude::Margin,
+    style::Style,
+    text::{Line, Span},
+    widgets::{Block, BorderType, Borders, Paragraph},
+    Frame,
+};
 
 pub fn render_intro(
     f: &mut Frame,
@@ -43,10 +43,12 @@ pub fn render_intro(
     let title = Line::from(vec![
         Span::styled("komp_ac", Style::default().fg(theme.highlight)),
         Span::styled(" v", Style::default().fg(theme.fg)),
-        Span::styled(env!("CARGO_PKG_VERSION"), Style::default().fg(theme.secondary)),
+        Span::styled(
+            env!("CARGO_PKG_VERSION"),
+            Style::default().fg(theme.secondary),
+        ),
     ]);
-    let title_para = Paragraph::new(title)
-        .alignment(Alignment::Center);
+    let title_para = Paragraph::new(title).alignment(Alignment::Center);
     f.render_widget(title_para, chunks[1]);
 
     // Buttons - now with 4 options
@@ -60,7 +62,7 @@ pub fn render_intro(
         ])
         .split(chunks[1].inner(Margin {
             horizontal: 1,
-            vertical: 1
+            vertical: 1,
         }));
 
     let buttons = [
@@ -86,17 +88,16 @@ fn render_button(f: &mut Frame, area: Rect, text: &str, selected: bool, theme: &
             ratatui::style::Modifier::empty()
         });
 
-    let border_style = Style::default()
-        .fg(if selected { theme.accent } else { theme.border });
+    let border_style = Style::default().fg(if selected { theme.accent } else { theme.border });
 
     let button = Paragraph::new(text)
         .style(button_style)
         .alignment(Alignment::Center)
         .block(
             Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Double)
-            .border_style(border_style),
+                .borders(Borders::ALL)
+                .border_type(BorderType::Double)
+                .border_style(border_style),
         );
 
     f.render_widget(button, area);

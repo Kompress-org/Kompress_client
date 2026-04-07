@@ -1,5 +1,5 @@
 // src/tui/mod.rs
-pub mod terminal;
 pub mod functions;
+pub mod terminal;
 
 pub use functions::*;

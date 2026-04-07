@@ -1,9 +1,9 @@
 // src/components/common/text_editor.rs
 use crate::config::binds::config::{EditorConfig, EditorKeybindingMode};
-use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
-use ratatui::style::{Color, Style, Modifier};
-use tui_textarea::{Input, Key, TextArea, CursorMove};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::{Color, Modifier, Style};
 use std::fmt;
+use tui_textarea::{CursorMove, Input, Key, TextArea};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VimMode {
@@ -82,98 +82,198 @@ impl VimState {
         match self.mode {
             VimMode::Normal | VimMode::Visual | VimMode::Operator(_) => {
                 match input {
-                    Input { key: Key::Char('h'), .. } => textarea.move_cursor(CursorMove::Back),
-                    Input { key: Key::Char('j'), .. } => textarea.move_cursor(CursorMove::Down),
-                    Input { key: Key::Char('k'), .. } => textarea.move_cursor(CursorMove::Up),
-                    Input { key: Key::Char('l'), .. } => textarea.move_cursor(CursorMove::Forward),
-                    Input { key: Key::Char('w'), .. } => textarea.move_cursor(CursorMove::WordForward),
-                    Input { key: Key::Char('e'), ctrl: false, .. } => {
+                    Input {
+                        key: Key::Char('h'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::Back),
+                    Input {
+                        key: Key::Char('j'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::Down),
+                    Input {
+                        key: Key::Char('k'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::Up),
+                    Input {
+                        key: Key::Char('l'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::Forward),
+                    Input {
+                        key: Key::Char('w'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::WordForward),
+                    Input {
+                        key: Key::Char('e'),
+                        ctrl: false,
+                        ..
+                    } => {
                         textarea.move_cursor(CursorMove::WordEnd);
                         if matches!(self.mode, VimMode::Operator(_)) {
                             textarea.move_cursor(CursorMove::Forward);
                         }
                     }
-                    Input { key: Key::Char('b'), ctrl: false, .. } => textarea.move_cursor(CursorMove::WordBack),
-                    Input { key: Key::Char('^'), .. } => textarea.move_cursor(CursorMove::Head),
-                    Input { key: Key::Char('$'), .. } => textarea.move_cursor(CursorMove::End),
-                    Input { key: Key::Char('0'), .. } => textarea.move_cursor(CursorMove::Head),
-                    Input { key: Key::Char('D'), .. } => {
+                    Input {
+                        key: Key::Char('b'),
+                        ctrl: false,
+                        ..
+                    } => textarea.move_cursor(CursorMove::WordBack),
+                    Input {
+                        key: Key::Char('^'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::Head),
+                    Input {
+                        key: Key::Char('$'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::End),
+                    Input {
+                        key: Key::Char('0'),
+                        ..
+                    } => textarea.move_cursor(CursorMove::Head),
+                    Input {
+                        key: Key::Char('D'),
+                        ..
+                    } => {
                         textarea.delete_line_by_end();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('C'), .. } => {
+                    Input {
+                        key: Key::Char('C'),
+                        ..
+                    } => {
                         textarea.delete_line_by_end();
                         textarea.cancel_selection();
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('p'), .. } => {
+                    Input {
+                        key: Key::Char('p'),
+                        ..
+                    } => {
                         textarea.paste();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('u'), ctrl: false, .. } => {
+                    Input {
+                        key: Key::Char('u'),
+                        ctrl: false,
+                        ..
+                    } => {
                         textarea.undo();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('r'), ctrl: true, .. } => {
+                    Input {
+                        key: Key::Char('r'),
+                        ctrl: true,
+                        ..
+                    } => {
                         textarea.redo();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('x'), .. } => {
+                    Input {
+                        key: Key::Char('x'),
+                        ..
+                    } => {
                         textarea.delete_next_char();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('i'), .. } => {
+                    Input {
+                        key: Key::Char('i'),
+                        ..
+                    } => {
                         textarea.cancel_selection();
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('a'), .. } => {
+                    Input {
+                        key: Key::Char('a'),
+                        ..
+                    } => {
                         textarea.cancel_selection();
                         textarea.move_cursor(CursorMove::Forward);
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('A'), .. } => {
+                    Input {
+                        key: Key::Char('A'),
+                        ..
+                    } => {
                         textarea.cancel_selection();
                         textarea.move_cursor(CursorMove::End);
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('o'), .. } => {
+                    Input {
+                        key: Key::Char('o'),
+                        ..
+                    } => {
                         textarea.move_cursor(CursorMove::End);
                         textarea.insert_newline();
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('O'), .. } => {
+                    Input {
+                        key: Key::Char('O'),
+                        ..
+                    } => {
                         textarea.move_cursor(CursorMove::Head);
                         textarea.insert_newline();
                         textarea.move_cursor(CursorMove::Up);
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('I'), .. } => {
+                    Input {
+                        key: Key::Char('I'),
+                        ..
+                    } => {
                         textarea.cancel_selection();
                         textarea.move_cursor(CursorMove::Head);
                         return Transition::Mode(VimMode::Insert);
                     }
-                    Input { key: Key::Char('v'), ctrl: false, .. } if self.mode == VimMode::Normal => {
+                    Input {
+                        key: Key::Char('v'),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Normal => {
                         textarea.start_selection();
                         return Transition::Mode(VimMode::Visual);
                     }
-                    Input { key: Key::Char('V'), ctrl: false, .. } if self.mode == VimMode::Normal => {
+                    Input {
+                        key: Key::Char('V'),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Normal => {
                         textarea.move_cursor(CursorMove::Head);
                         textarea.start_selection();
                         textarea.move_cursor(CursorMove::End);
                         return Transition::Mode(VimMode::Visual);
                     }
-                    Input { key: Key::Esc, .. } | Input { key: Key::Char('v'), ctrl: false, .. } if self.mode == VimMode::Visual => {
+                    Input { key: Key::Esc, .. }
+                    | Input {
+                        key: Key::Char('v'),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Visual => {
                         textarea.cancel_selection();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('g'), ctrl: false, .. } if matches!(
+                    Input {
+                        key: Key::Char('g'),
+                        ctrl: false,
+                        ..
+                    } if matches!(
                         self.pending,
-                        Input { key: Key::Char('g'), ctrl: false, .. }
-                    ) => {
+                        Input {
+                            key: Key::Char('g'),
+                            ctrl: false,
+                            ..
+                        }
+                    ) =>
+                    {
                         textarea.move_cursor(CursorMove::Top)
                     }
-                    Input { key: Key::Char('G'), ctrl: false, .. } => textarea.move_cursor(CursorMove::Bottom),
-                    Input { key: Key::Char(c), ctrl: false, .. } if self.mode == VimMode::Operator(c) => {
+                    Input {
+                        key: Key::Char('G'),
+                        ctrl: false,
+                        ..
+                    } => textarea.move_cursor(CursorMove::Bottom),
+                    Input {
+                        key: Key::Char(c),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Operator(c) => {
                         textarea.move_cursor(CursorMove::Head);
                         textarea.start_selection();
                         let cursor = textarea.cursor();
@@ -182,21 +282,37 @@ impl VimState {
                             textarea.move_cursor(CursorMove::End);
                         }
                     }
-                    Input { key: Key::Char(op @ ('y' | 'd' | 'c')), ctrl: false, .. } if self.mode == VimMode::Normal => {
+                    Input {
+                        key: Key::Char(op @ ('y' | 'd' | 'c')),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Normal => {
                         textarea.start_selection();
                         return Transition::Mode(VimMode::Operator(op));
                     }
-                    Input { key: Key::Char('y'), ctrl: false, .. } if self.mode == VimMode::Visual => {
+                    Input {
+                        key: Key::Char('y'),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Visual => {
                         textarea.move_cursor(CursorMove::Forward);
                         textarea.copy();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('d'), ctrl: false, .. } if self.mode == VimMode::Visual => {
+                    Input {
+                        key: Key::Char('d'),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Visual => {
                         textarea.move_cursor(CursorMove::Forward);
                         textarea.cut();
                         return Transition::Mode(VimMode::Normal);
                     }
-                    Input { key: Key::Char('c'), ctrl: false, .. } if self.mode == VimMode::Visual => {
+                    Input {
+                        key: Key::Char('c'),
+                        ctrl: false,
+                        ..
+                    } if self.mode == VimMode::Visual => {
                         textarea.move_cursor(CursorMove::Forward);
                         textarea.cut();
                         return Transition::Mode(VimMode::Insert);
@@ -205,7 +321,9 @@ impl VimState {
                     Input { key: Key::Up, .. } => textarea.move_cursor(CursorMove::Up),
                     Input { key: Key::Down, .. } => textarea.move_cursor(CursorMove::Down),
                     Input { key: Key::Left, .. } => textarea.move_cursor(CursorMove::Back),
-                    Input { key: Key::Right, .. } => textarea.move_cursor(CursorMove::Forward),
+                    Input {
+                        key: Key::Right, ..
+                    } => textarea.move_cursor(CursorMove::Forward),
                     input => return Transition::Pending(input),
                 }
 
@@ -227,9 +345,12 @@ impl VimState {
                 }
             }
             VimMode::Insert => match input {
-                Input { key: Key::Esc, .. } | Input { key: Key::Char('c'), ctrl: true, .. } => {
-                    Transition::Mode(VimMode::Normal)
-                }
+                Input { key: Key::Esc, .. }
+                | Input {
+                    key: Key::Char('c'),
+                    ctrl: true,
+                    ..
+                } => Transition::Mode(VimMode::Normal),
                 input => {
                     textarea.input(input);
                     Transition::Mode(VimMode::Insert)
@@ -261,9 +382,7 @@ impl TextEditor {
         vim_state: &mut VimState,
     ) -> bool {
         match keybinding_mode {
-            EditorKeybindingMode::Vim => {
-                Self::handle_vim_input(textarea, key_event, vim_state)
-            }
+            EditorKeybindingMode::Vim => Self::handle_vim_input(textarea, key_event, vim_state),
             _ => {
                 let tui_input: Input = key_event.into();
                 textarea.input(tui_input)
@@ -277,7 +396,7 @@ impl TextEditor {
         vim_state: &mut VimState,
     ) -> bool {
         let input = Self::convert_key_event_to_input(key_event);
-        
+
         *vim_state = match vim_state.transition(input, textarea) {
             Transition::Mode(mode) if vim_state.mode != mode => {
                 // Update cursor style based on mode

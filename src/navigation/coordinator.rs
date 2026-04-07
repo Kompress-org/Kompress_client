@@ -49,15 +49,11 @@ impl NavigationCoordinator {
             NavigationEvent::NavigateTo(view) => {
                 Self::navigate_to(view, router, buffer, focus_manager)
             }
-            NavigationEvent::NextBuffer => {
-                Self::switch_buffer(true, router, buffer, focus_manager)
-            }
+            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer, focus_manager),
             NavigationEvent::PreviousBuffer => {
                 Self::switch_buffer(false, router, buffer, focus_manager)
             }
-            NavigationEvent::CloseBuffer => {
-                Self::close_buffer(router, buffer, focus_manager)
-            }
+            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer, focus_manager),
         }
     }
 
@@ -159,7 +155,10 @@ impl NavigationCoordinator {
         }
 
         // 2. Get new active view
-        let new_view = buffer.history.get(buffer.active_index).cloned()
+        let new_view = buffer
+            .history
+            .get(buffer.active_index)
+            .cloned()
             .unwrap_or(AppView::Intro);
 
         debug!("CloseBuffer: {:?} -> {:?}", closed_view, new_view);
@@ -270,9 +269,8 @@ impl NavigationCoordinator {
             _ => 5,
         };
 
-        let mut targets: Vec<FocusTarget> = (0..field_count)
-            .map(FocusTarget::CanvasField)
-            .collect();
+        let mut targets: Vec<FocusTarget> =
+            (0..field_count).map(FocusTarget::CanvasField).collect();
 
         targets.push(FocusTarget::Button(0)); // save
         targets.push(FocusTarget::Button(1)); // revert

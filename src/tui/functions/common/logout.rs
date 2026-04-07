@@ -1,8 +1,8 @@
 // src/tui/functions/common/logout.rs
-use crate::config::storage::delete_auth_data;
-use crate::state::pages::auth::AuthState;
-use crate::state::app::state::AppState;
 use crate::buffer::state::{AppView, BufferState};
+use crate::config::storage::delete_auth_data;
+use crate::state::app::state::AppState;
+use crate::state::pages::auth::AuthState;
 use crate::ui::handlers::context::DialogPurpose;
 use tracing::{error, info};
 

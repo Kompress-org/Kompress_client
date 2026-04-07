@@ -1,21 +1,21 @@
 // src/action_engine/orchestrator/logic.rs
 
-use crate::action_engine::action_decider::handler::PageIdentifier;
-use crate::action_engine::orchestrator::context::CurrentContext;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction, KeybindActionCommand};
-use crate::navigation::{Page, Router};
-use crate::input_pipeline::pipeline::InputPipeline;
-use crate::input_pipeline::response::PipelineResponse;
-use crate::command_pipeline::resolver::CommandResolver;
-use crate::command_pipeline::response::CommandResponse;
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::action_engine::action_decider::handler::ActionResolution;
-use crate::focus_manager::{FocusManager, FocusTarget};
-use crate::focus_manager::Focusable;
-use crate::focus_manager::FocusIntent;
-use crate::focus_manager::KeyMode;
-use crate::state::app::state::AppState;
+use crate::action_engine::action_decider::handler::PageIdentifier;
+use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use crate::action_engine::orchestrator::context::CurrentContext;
+use crate::command_pipeline::resolver::CommandResolver;
+use crate::command_pipeline::response::CommandResponse;
 use crate::config::binds::config::Config;
+use crate::focus_manager::FocusIntent;
+use crate::focus_manager::Focusable;
+use crate::focus_manager::KeyMode;
+use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::input_pipeline::pipeline::InputPipeline;
+use crate::input_pipeline::response::PipelineResponse;
+use crate::navigation::{Page, Router};
+use crate::state::app::state::AppState;
 use canvas::AppMode;
 use crossterm::event::KeyEvent;
 use tracing::debug;
@@ -31,17 +31,11 @@ impl InputOrchestrator {
         }
     }
 
-    pub fn assemble(
-        &self,
-        app_state: &AppState,
-        router: &Router,
-    ) -> CurrentContext {
+    pub fn assemble(&self, app_state: &AppState, router: &Router) -> CurrentContext {
         let focus = match self.focus_manager.current() {
             Some(FocusTarget::CommandBar) => PageIdentifier::Admin,
             Some(FocusTarget::SearchPalette) => PageIdentifier::Admin,
-            Some(FocusTarget::DialogButton(_)) => {
-                self.page_identifier_from_router(router)
-            }
+            Some(FocusTarget::DialogButton(_)) => self.page_identifier_from_router(router),
             _ => self.page_identifier_from_router(router),
         };
 
@@ -67,9 +61,7 @@ impl InputOrchestrator {
                     .map(|m| m.as_str().to_string())
                     .collect()
             }
-            ModeHint::Stack(modes) => {
-                modes.iter().map(|m| m.as_str().to_string()).collect()
-            }
+            ModeHint::Stack(modes) => modes.iter().map(|m| m.as_str().to_string()).collect(),
         }
     }
 
@@ -82,11 +74,10 @@ impl InputOrchestrator {
             Page::Register(p) => p.editor.mode(),
             Page::AddTable(p) => p.editor.mode(),
             Page::AddLogic(p) => p.editor.mode(),
-            Page::Form(path) => {
-                app_state.editor_for_path_ref(path)
-                    .map(|e| e.mode())
-                    .unwrap_or(AppMode::ReadOnly)
-            }
+            Page::Form(path) => app_state
+                .editor_for_path_ref(path)
+                .map(|e| e.mode())
+                .unwrap_or(AppMode::ReadOnly),
             _ => AppMode::ReadOnly,
         };
 
@@ -132,12 +123,8 @@ impl InputOrchestrator {
         let pipeline_response = input_pipeline.process(event, context.mode_stack.clone(), config);
 
         // Step 2: Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
-        let resolved_action = self.maybe_resolve_command(
-            &pipeline_response,
-            state,
-            command_pipeline,
-            config,
-        );
+        let resolved_action =
+            self.maybe_resolve_command(&pipeline_response, state, command_pipeline, config);
 
         // Step 3: Use the resolved action (either from intercept or original)
         let final_response = match resolved_action {
@@ -149,11 +136,7 @@ impl InputOrchestrator {
         let fallback = FocusTarget::Button(0);
         let focus_identity = self.focus_manager.current().unwrap_or(fallback);
 
-        dispatcher.resolve_intent(
-            final_response,
-            &focus_identity,
-            &context.focus,
-        )
+        dispatcher.resolve_intent(final_response, &focus_identity, &context.focus)
     }
 
     /// Intercepts CommandExecute and resolves the command via CommandPipeline
@@ -164,15 +147,18 @@ impl InputOrchestrator {
         command_pipeline: &mut CommandResolver,
         config: &Config,
     ) -> Option<ResolvedAction> {
-        if matches!(self.focus_manager.current(), Some(FocusTarget::FindFilePalette)) {
+        if matches!(
+            self.focus_manager.current(),
+            Some(FocusTarget::FindFilePalette)
+        ) {
             return None;
         }
 
         let is_command_execute = matches!(
             response,
-            PipelineResponse::Execute(ResolvedAction::Keybind(
-                KeybindAction::CommandLine(KeybindActionCommand::CommandExecute)
-            ))
+            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::CommandExecute
+            )))
         );
 
         if !is_command_execute {
@@ -190,19 +176,19 @@ impl InputOrchestrator {
             CommandResponse::Incomplete(hints) => {
                 debug!("Command '{}' is incomplete, {} hints", cmd, hints.len());
                 Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::CommandIncomplete
+                    KeybindActionCommand::CommandIncomplete,
                 )))
             }
             CommandResponse::Unknown => {
                 debug!("Command '{}' is unknown", cmd);
                 Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::CommandUnknown
+                    KeybindActionCommand::CommandUnknown,
                 )))
             }
             CommandResponse::Empty => {
                 debug!("Command is empty, just close");
                 Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::ExitCommandMode
+                    KeybindActionCommand::ExitCommandMode,
                 )))
             }
         }
@@ -214,21 +200,21 @@ impl InputOrchestrator {
             // Navigation
             FocusIntent::Next => self.focus_manager.next(),
             FocusIntent::Prev => self.focus_manager.prev(),
-            
+
             // Direct focus
             FocusIntent::Set(target) => self.focus_manager.set_focus(target),
-            
+
             // Overlay control - uniform API
             FocusIntent::Open(target) => self.focus_manager.open_overlay(target),
             FocusIntent::Close(target) => self.focus_manager.close_overlay(target),
             FocusIntent::Toggle(target) => self.focus_manager.toggle_overlay(target),
-            
+
             // Page lifecycle
             FocusIntent::RegisterPage(targets) => self.focus_manager.register_page(targets),
-            
+
             // Dialog (special case - needs buttons)
             FocusIntent::ShowDialog(buttons) => self.focus_manager.show_dialog(buttons),
-            
+
             // Clear
             FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
 

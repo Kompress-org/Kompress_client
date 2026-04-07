@@ -1,7 +1,7 @@
 // src/focus_manager/builder.rs
 
-use crate::focus_manager::{FocusTarget, FocusIntent};
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{FocusIntent, FocusTarget};
 
 /// Builder for declaratively constructing page focus targets.
 ///

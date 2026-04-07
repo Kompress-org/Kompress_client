@@ -1,7 +1,7 @@
 // src/sidebar/state.rs
-use crossterm::event::{KeyCode, KeyModifiers};
 use crate::config::binds::config::Config;
 use crate::state::app::state::UiState;
+use crossterm::event::{KeyCode, KeyModifiers};
 
 pub fn toggle_sidebar(
     ui_state: &mut UiState,

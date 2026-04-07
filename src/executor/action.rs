@@ -1,6 +1,6 @@
 // src/executor/action.rs
-use crate::ui::handlers::context::DialogPurpose;
 use crate::buffer::AppView;
+use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]
 pub enum AppAction {
@@ -22,15 +22,24 @@ pub enum AppAction {
     /// Request to close the application immediately
     ForceQuit,
 
-    // FORM 
+    // FORM
     /// Trigger the save logic for a specific form path
-    FormSave { path: String },
+    FormSave {
+        path: String,
+    },
     /// Trigger the revert logic for a specific form path
-    FormRevert { path: String },
+    FormRevert {
+        path: String,
+    },
     /// Request to change the form record position
-    FormChangePosition { path: String, delta: i32 },
+    FormChangePosition {
+        path: String,
+        delta: i32,
+    },
     /// Request to fetch data for the current position from gRPC
-    FormFetchData { path: String },
+    FormFetchData {
+        path: String,
+    },
 
     Navigate(AppView),
     CloseCurrentBuffer,

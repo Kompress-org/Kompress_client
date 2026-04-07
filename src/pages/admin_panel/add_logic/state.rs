@@ -1,8 +1,8 @@
 // src/pages/admin_panel/add_logic/state.rs
-use crate::config::binds::config::{EditorConfig, EditorKeybindingMode};
 use crate::components::common::text_editor::{TextEditor, VimState};
+use crate::config::binds::config::{EditorConfig, EditorKeybindingMode};
 use crate::state::app::state::AppState;
-use canvas::{DataProvider, AppMode, FormEditor, SuggestionItem};
+use canvas::{AppMode, DataProvider, FormEditor, SuggestionItem};
 use crossterm::event::KeyCode;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -110,7 +110,7 @@ impl AddLogicState {
                 display_text: c.clone(),
                 value_to_store: c.clone(),
             })
-        .collect()
+            .collect()
     }
 
     /// Updates the target_column_suggestions based on current input.
@@ -161,7 +161,7 @@ impl AddLogicState {
             self.same_profile_table_names
                 .iter()
                 .filter(|tn| Some(tn.as_str()) != current_selected_table_name)
-                .cloned()
+                .cloned(),
         );
 
         if self.script_editor_filter_text.is_empty() {
@@ -193,10 +193,14 @@ impl AddLogicState {
         if suggestion == "sql" {
             return false;
         }
-        if self.table_columns_for_suggestions.contains(&suggestion.to_string()) {
+        if self
+            .table_columns_for_suggestions
+            .contains(&suggestion.to_string())
+        {
             return false;
         }
-        self.same_profile_table_names.contains(&suggestion.to_string())
+        self.same_profile_table_names
+            .contains(&suggestion.to_string())
     }
 
     /// Sets table columns for autocomplete suggestions
@@ -225,7 +229,8 @@ impl AddLogicState {
     /// Updates autocomplete with columns for a specific table
     pub fn set_columns_for_table_autocomplete(&mut self, columns: Vec<String>) {
         self.script_editor_suggestions = columns;
-        self.script_editor_selected_suggestion_index = if self.script_editor_suggestions.is_empty() {
+        self.script_editor_selected_suggestion_index = if self.script_editor_suggestions.is_empty()
+        {
             None
         } else {
             Some(0)
@@ -265,7 +270,10 @@ impl AddLogicState {
         // Here you would typically save to database/storage
         // For now, just clear the form and mark as saved
         self.has_unsaved_changes = false;
-        Some(format!("Logic '{}' saved successfully", self.logic_name_input.trim()))
+        Some(format!(
+            "Logic '{}' saved successfully",
+            self.logic_name_input.trim()
+        ))
     }
 
     /// Helper method to clear the form
@@ -274,12 +282,12 @@ impl AddLogicState {
         let table_id = self.selected_table_id;
         let table_name = self.selected_table_name.clone();
         let editor_config = EditorConfig::default(); // You might want to preserve the actual config
-        
+
         *self = Self::new(&editor_config);
         self.profile_name = profile;
         self.selected_table_id = table_id;
         self.selected_table_name = table_name;
-        
+
         Some("Form cleared".to_string())
     }
 }
@@ -490,8 +498,7 @@ impl AddLogicFormState {
                     if !self.editor.is_suggestions_active() {
                         if let Some(query) = self.editor.start_suggestions(1) {
                             let items = self.state.column_suggestions_sync(&query);
-                            let applied =
-                                self.editor.apply_suggestions_result(1, &query, items);
+                            let applied = self.editor.apply_suggestions_result(1, &query, items);
                             if applied {
                                 self.editor.update_inline_completion();
                             }
@@ -528,8 +535,7 @@ impl AddLogicFormState {
                     if self.editor.is_suggestions_active() {
                         if let Some(query) = self.editor.start_suggestions(1) {
                             let items = self.state.column_suggestions_sync(&query);
-                            let applied =
-                                self.editor.apply_suggestions_result(1, &query, items);
+                            let applied = self.editor.apply_suggestions_result(1, &query, items);
                             if applied {
                                 self.editor.update_inline_completion();
                             }
@@ -543,8 +549,7 @@ impl AddLogicFormState {
                     if self.editor.is_suggestions_active() {
                         if let Some(query) = self.editor.start_suggestions(1) {
                             let items = self.state.column_suggestions_sync(&query);
-                            let applied =
-                                self.editor.apply_suggestions_result(1, &query, items);
+                            let applied = self.editor.apply_suggestions_result(1, &query, items);
                             if applied {
                                 self.editor.update_inline_completion();
                             }

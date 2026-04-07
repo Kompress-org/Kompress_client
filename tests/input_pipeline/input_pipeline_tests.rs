@@ -1,12 +1,12 @@
 // tests/input_pipeline/input_pipeline_tests.rs
 
-use rstest::{fixture, rstest};
+use canvas::CanvasAction;
+use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use client::config::binds::config::Config;
 use client::input_pipeline::pipeline::InputPipeline;
 use client::input_pipeline::response::PipelineResponse;
-use client::action_engine::canvas_action::{ResolvedAction, KeybindAction};
-use canvas::CanvasAction;
-use crossterm::event::{KeyCode, KeyModifiers, KeyEvent, KeyEventKind, KeyEventState};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use rstest::{fixture, rstest};
 
 // Helper to create a KeyEvent
 fn key_event(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
@@ -161,7 +161,10 @@ fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipelin
 
     // Test force_quit (ctrl+shift+q)
     let response = test_pipeline.process(
-        key_event(KeyCode::Char('q'), KeyModifiers::CONTROL | KeyModifiers::SHIFT),
+        key_event(
+            KeyCode::Char('q'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        ),
         modes.clone(),
         &test_config,
     );
@@ -172,7 +175,10 @@ fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipelin
 
     // Test save_and_quit (ctrl+shift+s)
     let response = test_pipeline.process(
-        key_event(KeyCode::Char('s'), KeyModifiers::CONTROL | KeyModifiers::SHIFT),
+        key_event(
+            KeyCode::Char('s'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        ),
         modes.clone(),
         &test_config,
     );
@@ -290,7 +296,9 @@ fn test_readonly_highlight_mode_entry(test_config: Config, mut test_pipeline: In
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterHighlightModeLinewise))
+        PipelineResponse::Execute(ResolvedAction::Canvas(
+            CanvasAction::EnterHighlightModeLinewise
+        ))
     ));
 }
 
@@ -856,7 +864,9 @@ fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterHighlightModeLinewise))
+        PipelineResponse::Execute(ResolvedAction::Canvas(
+            CanvasAction::EnterHighlightModeLinewise
+        ))
     ));
 }
 

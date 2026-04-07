@@ -6,14 +6,15 @@ use tracing::debug;
 use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::services::grpc_client::GrpcClient;
 use common::proto::komp_ac::table_definition::{
-    ColumnDefinition as ProtoColumnDefinition, PostTableDefinitionRequest, TableLink as ProtoTableLink,
+    ColumnDefinition as ProtoColumnDefinition, PostTableDefinitionRequest,
+    TableLink as ProtoTableLink,
 };
 
 /// Prepares and sends the request to save the new table definition via gRPC.
 pub async fn handle_save_table_action(
     grpc_client: &mut GrpcClient,
     add_table_state: &AddTableState,
- ) -> Result<String> {
+) -> Result<String> {
     if add_table_state.table_name.is_empty() {
         return Err(anyhow!("Table name cannot be empty."));
     }

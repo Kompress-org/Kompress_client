@@ -1,15 +1,12 @@
 // src/pages/forms/loader.rs
-use anyhow::{Context, Result};
-use crate::{
-    state::app::state::AppState,
-    services::grpc_client::GrpcClient,
-    services::ui_service::UiService,
-    config::binds::Config,
-    pages::forms::FormState,
-};
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::focus_manager::Focusable;
 use crate::focus_manager::FocusIntent;
+use crate::focus_manager::Focusable;
+use crate::{
+    config::binds::Config, pages::forms::FormState, services::grpc_client::GrpcClient,
+    services::ui_service::UiService, state::app::state::AppState,
+};
+use anyhow::{Context, Result};
 use tracing::info;
 
 pub async fn ensure_form_loaded_and_count(
@@ -26,8 +23,8 @@ pub async fn ensure_form_loaded_and_count(
     let form_state = UiService::load_table_view(grpc_client, app_state, profile, table)
         .await
         .context(format!(
-                "Failed to load form definition for {}.{}",
-                profile, table
+            "Failed to load form definition for {}.{}",
+            profile, table
         ))?;
 
     #[cfg(feature = "ui-debug")]

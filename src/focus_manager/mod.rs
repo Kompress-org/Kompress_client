@@ -1,16 +1,16 @@
 // src/focus_manager/mod.rs
 
-pub mod target;
-mod manager;
-mod focusable;
-mod intent;
-mod query;
 mod builder;
 pub mod button_macro;
+mod focusable;
+mod intent;
+mod manager;
+mod query;
+pub mod target;
 
-pub use target::{FocusTarget, OverlayKind, KeyMode, ModeHint};
-pub use manager::{FocusManager, OverlayFocus};
+pub use builder::PageFocusBuilder;
 pub use focusable::Focusable;
 pub use intent::*;
+pub use manager::{FocusManager, OverlayFocus};
 pub use query::*;
-pub use builder::PageFocusBuilder;
+pub use target::{FocusTarget, KeyMode, ModeHint, OverlayKind};

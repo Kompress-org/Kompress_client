@@ -1,17 +1,17 @@
 // src/pages/admin_panel/add_table/event.rs
 
-use anyhow::Result;
 use crate::config::binds::config::Config;
+use crate::modes::handlers::event::EventOutcome;
 use crate::movement::{move_focus, MovementAction};
+use crate::pages::admin_panel::add_table::loader::handle_save_table_action;
 use crate::pages::admin_panel::add_table::logic::{
     handle_add_column_action, handle_delete_selected_columns,
 };
-use crate::pages::admin_panel::add_table::loader::handle_save_table_action;
 use crate::pages::admin_panel::add_table::nav::SaveTableResultSender;
 use crate::pages::admin_panel::add_table::state::{AddTableFocus, AddTableFormState};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::modes::handlers::event::EventOutcome;
+use anyhow::Result;
 use canvas::{AppMode as CanvasMode, DataProvider};
 use crossterm::event::KeyEvent;
 
@@ -138,96 +138,92 @@ pub fn handle_add_table_event(
                     _ => {}
                 }
             }
-            AddTableFocus::InsideIndexesTable => {
-                match ma {
-                    MovementAction::Up => {
-                        if let Some(i) = page.state.index_table_state.selected() {
-                            let next = i.saturating_sub(1);
-                            page.state.index_table_state.select(Some(next));
-                        } else if !page.state.indexes.is_empty() {
-                            page.state.index_table_state.select(Some(0));
-                        }
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
+            AddTableFocus::InsideIndexesTable => match ma {
+                MovementAction::Up => {
+                    if let Some(i) = page.state.index_table_state.selected() {
+                        let next = i.saturating_sub(1);
+                        page.state.index_table_state.select(Some(next));
+                    } else if !page.state.indexes.is_empty() {
+                        page.state.index_table_state.select(Some(0));
                     }
-                    MovementAction::Down => {
-                        if let Some(i) = page.state.index_table_state.selected() {
-                            let last = page.state.indexes.len().saturating_sub(1);
-                            let next = if i < last { i + 1 } else { i };
-                            page.state.index_table_state.select(Some(next));
-                        } else if !page.state.indexes.is_empty() {
-                            page.state.index_table_state.select(Some(0));
-                        }
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    MovementAction::Select => {
-                        if let Some(i) = page.state.index_table_state.selected() {
-                            if let Some(ix) = page.state.indexes.get_mut(i) {
-                                ix.selected = !ix.selected;
-                                page.state.has_unsaved_changes = true;
-                            }
-                        }
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    MovementAction::Esc => {
-                        page.state.index_table_state.select(None);
-                        page.set_current_focus(AddTableFocus::IndexesTable);
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    MovementAction::Next | MovementAction::Previous => {
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    _ => {}
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
                 }
-            }
-            AddTableFocus::InsideLinksTable => {
-                match ma {
-                    MovementAction::Up => {
-                        if let Some(i) = page.state.link_table_state.selected() {
-                            let next = i.saturating_sub(1);
-                            page.state.link_table_state.select(Some(next));
-                        } else if !page.state.links.is_empty() {
-                            page.state.link_table_state.select(Some(0));
-                        }
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
+                MovementAction::Down => {
+                    if let Some(i) = page.state.index_table_state.selected() {
+                        let last = page.state.indexes.len().saturating_sub(1);
+                        let next = if i < last { i + 1 } else { i };
+                        page.state.index_table_state.select(Some(next));
+                    } else if !page.state.indexes.is_empty() {
+                        page.state.index_table_state.select(Some(0));
                     }
-                    MovementAction::Down => {
-                        if let Some(i) = page.state.link_table_state.selected() {
-                            let last = page.state.links.len().saturating_sub(1);
-                            let next = if i < last { i + 1 } else { i };
-                            page.state.link_table_state.select(Some(next));
-                        } else if !page.state.links.is_empty() {
-                            page.state.link_table_state.select(Some(0));
-                        }
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    MovementAction::Select => {
-                        if let Some(i) = page.state.link_table_state.selected() {
-                            if let Some(link) = page.state.links.get_mut(i) {
-                                link.selected = !link.selected;
-                                page.state.has_unsaved_changes = true;
-                            }
-                        }
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    MovementAction::Esc => {
-                        page.state.link_table_state.select(None);
-                        page.set_current_focus(AddTableFocus::LinksTable);
-                        page.focus_outside_canvas = true;
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    MovementAction::Next | MovementAction::Previous => {
-                        return Ok(EventOutcome::Ok(String::new()));
-                    }
-                    _ => {}
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
                 }
-            }
+                MovementAction::Select => {
+                    if let Some(i) = page.state.index_table_state.selected() {
+                        if let Some(ix) = page.state.indexes.get_mut(i) {
+                            ix.selected = !ix.selected;
+                            page.state.has_unsaved_changes = true;
+                        }
+                    }
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                MovementAction::Esc => {
+                    page.state.index_table_state.select(None);
+                    page.set_current_focus(AddTableFocus::IndexesTable);
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                MovementAction::Next | MovementAction::Previous => {
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                _ => {}
+            },
+            AddTableFocus::InsideLinksTable => match ma {
+                MovementAction::Up => {
+                    if let Some(i) = page.state.link_table_state.selected() {
+                        let next = i.saturating_sub(1);
+                        page.state.link_table_state.select(Some(next));
+                    } else if !page.state.links.is_empty() {
+                        page.state.link_table_state.select(Some(0));
+                    }
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                MovementAction::Down => {
+                    if let Some(i) = page.state.link_table_state.selected() {
+                        let last = page.state.links.len().saturating_sub(1);
+                        let next = if i < last { i + 1 } else { i };
+                        page.state.link_table_state.select(Some(next));
+                    } else if !page.state.links.is_empty() {
+                        page.state.link_table_state.select(Some(0));
+                    }
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                MovementAction::Select => {
+                    if let Some(i) = page.state.link_table_state.selected() {
+                        if let Some(link) = page.state.links.get_mut(i) {
+                            link.selected = !link.selected;
+                            page.state.has_unsaved_changes = true;
+                        }
+                    }
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                MovementAction::Esc => {
+                    page.state.link_table_state.select(None);
+                    page.set_current_focus(AddTableFocus::LinksTable);
+                    page.focus_outside_canvas = true;
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                MovementAction::Next | MovementAction::Previous => {
+                    return Ok(EventOutcome::Ok(String::new()));
+                }
+                _ => {}
+            },
             _ => {}
         }
 
@@ -237,8 +233,8 @@ pub fn handle_add_table_event(
             page.focus_outside_canvas = !matches!(
                 page.current_focus(),
                 AddTableFocus::InputTableName
-                | AddTableFocus::InputColumnName
-                | AddTableFocus::InputColumnType
+                    | AddTableFocus::InputColumnName
+                    | AddTableFocus::InputColumnType
             );
             return Ok(EventOutcome::Ok(String::new()));
         }

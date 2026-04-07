@@ -1,16 +1,16 @@
 // src/pages/register/logic.rs
 
+use crate::buffer::state::{AppView, BufferState};
+use crate::pages::register::outcome::RegisterOutcome;
+use crate::pages::register::RegisterFormState;
 use crate::services::auth::AuthClient;
 use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
-use crate::buffer::state::{AppView, BufferState};
-use common::proto::komp_ac::auth::AuthResponse;
-use crate::pages::register::RegisterFormState;
-use crate::pages::register::outcome::RegisterOutcome;
 use anyhow::Context;
+use common::proto::komp_ac::auth::AuthResponse;
 use tokio::spawn;
 use tokio::sync::mpsc;
-use tracing::{info, error};
+use tracing::{error, info};
 
 #[derive(Debug)]
 pub enum RegisterResult {
@@ -20,10 +20,7 @@ pub enum RegisterResult {
 }
 
 /// Clears the registration form fields.
-pub async fn revert(
-    register_state: &mut RegisterFormState,
-    app_state: &mut AppState,
-) -> String {
+pub async fn revert(register_state: &mut RegisterFormState, app_state: &mut AppState) -> String {
     register_state.username_mut().clear();
     register_state.email_mut().clear();
     register_state.password_mut().clear();
@@ -101,7 +98,12 @@ pub fn initiate_registration(
     let role = register_state.role().to_string();
 
     match decide_registration_action(&username, &password, &password_confirmation) {
-        RegisterOutcome::ShowDialog { title, message, buttons, purpose } => {
+        RegisterOutcome::ShowDialog {
+            title,
+            message,
+            buttons,
+            purpose,
+        } => {
             app_state.ui.dialog.show(&title, &message, buttons, purpose);
             message
         }
@@ -135,13 +137,26 @@ pub fn spawn_registration_task(
     sender: mpsc::Sender<RegisterResult>,
 ) {
     spawn(async move {
-        let password_opt = if password.is_empty() { None } else { Some(password) };
-        let password_conf_opt =
-            if password_confirmation.is_empty() { None } else { Some(password_confirmation) };
+        let password_opt = if password.is_empty() {
+            None
+        } else {
+            Some(password)
+        };
+        let password_conf_opt = if password_confirmation.is_empty() {
+            None
+        } else {
+            Some(password_confirmation)
+        };
         let role_opt = if role.is_empty() { None } else { Some(role) };
 
         let register_outcome = match auth_client
-            .register(username.clone(), email, password_opt, password_conf_opt, role_opt)
+            .register(
+                username.clone(),
+                email,
+                password_opt,
+                password_conf_opt,
+                role_opt,
+            )
             .await
             .with_context(|| format!("Spawned register task failed for username: {}", username))
         {

@@ -1,11 +1,10 @@
 // src/services/auth.rs
-use tonic::transport::Channel;
-use common::proto::komp_ac::auth::{
-    auth_service_client::AuthServiceClient,
-    LoginRequest, LoginResponse,
-    RegisterRequest, AuthResponse,
-};
 use anyhow::{Context, Result};
+use common::proto::komp_ac::auth::{
+    auth_service_client::AuthServiceClient, AuthResponse, LoginRequest, LoginResponse,
+    RegisterRequest,
+};
+use tonic::transport::Channel;
 
 #[derive(Clone)]
 pub struct AuthClient {
@@ -26,11 +25,14 @@ impl AuthClient {
         Ok(Self {
             client: AuthServiceClient::new(channel),
         })
-    }    
+    }
 
     /// Login user via gRPC.
     pub async fn login(&mut self, identifier: String, password: String) -> Result<LoginResponse> {
-        let request = tonic::Request::new(LoginRequest { identifier, password });
+        let request = tonic::Request::new(LoginRequest {
+            identifier,
+            password,
+        });
         let response = self.client.login(request).await?.into_inner();
         Ok(response)
     }

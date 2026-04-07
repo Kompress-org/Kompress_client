@@ -1,7 +1,7 @@
 // src/input_pipeline/response.rs
 
-use crate::input_pipeline::key_chord::KeyChord;
 use crate::action_engine::canvas_action::ResolvedAction;
+use crate::input_pipeline::key_chord::KeyChord;
 
 #[derive(Debug, Clone)]
 pub struct InputHint {

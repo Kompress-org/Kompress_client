@@ -1,17 +1,21 @@
 // src/state/pages/intro.rs
-use crate::movement::MovementAction;
-use crate::executor::handler::ActionHandler;
-use crate::executor::action::AppAction;
-use crate::focus_manager::Focusable;
-use crate::focus_manager::FocusTarget;
 use crate::buffer::AppView;
 use crate::define_buttons;
+use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
+use crate::focus_manager::FocusTarget;
+use crate::focus_manager::Focusable;
+use crate::movement::MovementAction;
 
-define_buttons!(IntroButton { Continue, Admin, Login, Register });
+define_buttons!(IntroButton {
+    Continue,
+    Admin,
+    Login,
+    Register
+});
 
 #[derive(Default, Clone, Debug)]
-pub struct IntroState {
-}
+pub struct IntroState {}
 
 impl IntroState {
     pub fn new() -> Self {

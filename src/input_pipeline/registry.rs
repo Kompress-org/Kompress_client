@@ -1,18 +1,18 @@
 // src/input_pipeline/registry.rs
-use std::collections::HashMap;
-use std::collections::HashSet;
-use crossterm::event::KeyCode;
-use crossterm::event::KeyModifiers;
+use crate::action_engine::canvas_action::KeybindAction;
+use crate::action_engine::canvas_action::KeybindActionBuffer;
+use crate::action_engine::canvas_action::KeybindActionCommand;
+use crate::action_engine::canvas_action::KeybindDefaults;
+use crate::action_engine::canvas_action::ResolvedAction;
+use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
-use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
-use crate::action_engine::canvas_action::KeybindAction;
-use crate::action_engine::canvas_action::ResolvedAction;
-use crate::action_engine::canvas_action::KeybindActionCommand;
-use crate::action_engine::canvas_action::KeybindActionBuffer;
-use crate::action_engine::canvas_action::KeybindDefaults;
-use tracing::{info, debug, warn};
 use canvas::CanvasAction;
+use crossterm::event::KeyCode;
+use crossterm::event::KeyModifiers;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use tracing::{debug, info, warn};
 
 #[derive(Debug, Clone)]
 pub struct KeyMap {
@@ -47,16 +47,25 @@ impl InputRegistry {
 
         macro_rules! merge_mode {
             ($name:literal, $map:expr) => {{
-                let keymap = reg.maps.entry($name.to_string()).or_insert_with(|| KeyMap::new($name));
+                let keymap = reg
+                    .maps
+                    .entry($name.to_string())
+                    .or_insert_with(|| KeyMap::new($name));
                 let count_before = keymap.bindings.len();
 
                 for (action, seqs) in $map {
                     for seq_str in seqs {
                         let parsed: Vec<ParsedKey> = parse_binding(seq_str);
-                        if parsed.is_empty() { continue; }
+                        if parsed.is_empty() {
+                            continue;
+                        }
 
-                        let seq: Vec<KeyChord> = parsed.iter()
-                            .map(|pk| KeyChord { code: pk.code, modifiers: pk.modifiers })
+                        let seq: Vec<KeyChord> = parsed
+                            .iter()
+                            .map(|pk| KeyChord {
+                                code: pk.code,
+                                modifiers: pk.modifiers,
+                            })
                             .collect();
 
                         if let Some(resolved) = Self::resolve_action(action) {
@@ -66,7 +75,12 @@ impl InputRegistry {
                         }
                     }
                 }
-                info!("Mode '{}' initialized: {} bindings ({} from config)", $name, keymap.bindings.len(), keymap.bindings.len() - count_before);
+                info!(
+                    "Mode '{}' initialized: {} bindings ({} from config)",
+                    $name,
+                    keymap.bindings.len(),
+                    keymap.bindings.len() - count_before
+                );
             }};
         }
 
@@ -77,7 +91,7 @@ impl InputRegistry {
         merge_mode!("highlight", &config.keybindings.highlight);
         merge_mode!("command", &config.keybindings.command);
         merge_mode!("global", &config.keybindings.global);
-        
+
         reg
     }
 
@@ -150,7 +164,7 @@ impl InputRegistry {
         self.maps.values().map(|m| m.bindings.len()).sum()
     }
 
-/// Built‑in universal bindings that always work even without a config.
+    /// Built‑in universal bindings that always work even without a config.
     pub fn system_defaults() -> Self {
         let mut reg = InputRegistry::empty();
 
@@ -158,7 +172,8 @@ impl InputRegistry {
         let mut general = KeyMap::new("general");
         let mut add_gen = |code: KeyCode, act: &str| {
             if let Some(resolved) = Self::resolve_action(act) {
-                general.bindings
+                general
+                    .bindings
                     .insert(vec![KeyChord::new(code, KeyModifiers::empty())], resolved);
             } else {
                 warn!("Could not resolve default action: {}", act);
@@ -193,10 +208,9 @@ impl InputRegistry {
             );
         }
         if let Some(e) = Self::resolve_action("exit_command_mode") {
-            command.bindings.insert(
-                vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())],
-                e,
-            );
+            command
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())], e);
         }
         if let Some(e) = Self::resolve_action("command_backspace") {
             command.bindings.insert(
@@ -211,14 +225,46 @@ impl InputRegistry {
 
     fn resolve_action(name: &str) -> Option<ResolvedAction> {
         match name {
-            "nav_up" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up))),
-            "nav_down" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down))),
-            "nav_left" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left))),
-            "nav_right" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right))),
-            "nav_select" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))),
-            "nav_next" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))),
-            "nav_prev" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Prev))),
-            "nav_esc" => return Some(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))),
+            "nav_up" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Up,
+                )))
+            }
+            "nav_down" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Down,
+                )))
+            }
+            "nav_left" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Left,
+                )))
+            }
+            "nav_right" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Right,
+                )))
+            }
+            "nav_select" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Select,
+                )))
+            }
+            "nav_next" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Next,
+                )))
+            }
+            "nav_prev" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Prev,
+                )))
+            }
+            "nav_esc" => {
+                return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Escape,
+                )))
+            }
             _ => {}
         }
 
@@ -230,8 +276,7 @@ impl InputRegistry {
             "move_right" => Some(CanvasAction::MoveRight),
             // TODO
             // "previous_entry" => Some(CanvasAction::PreviousEntry),
-            // "next_entry" => Some(CanvasAction::NextEntry), 
-
+            // "next_entry" => Some(CanvasAction::NextEntry),
             "move_line_start" => Some(CanvasAction::MoveLineStart),
             "move_line_end" => Some(CanvasAction::MoveLineEnd),
             "move_word_next" => Some(CanvasAction::MoveWordNext),
@@ -246,12 +291,14 @@ impl InputRegistry {
             "enter_edit_mode_before" => Some(CanvasAction::EnterEditMode),
             "enter_edit_mode_after" => Some(CanvasAction::EnterEditModeAfter),
             "exit_edit_mode" | "exit" | "nav_esc" => Some(CanvasAction::ExitEditMode),
-            
+
             "enter_highlight_mode" => Some(CanvasAction::EnterHighlightMode),
             "enter_highlight_mode_linewise" => Some(CanvasAction::EnterHighlightModeLinewise),
             "exit_highlight_mode" => Some(CanvasAction::ExitHighlightMode),
-            
-            "next_field" | "nav_next" | "nav_select" | "enter_decider" => Some(CanvasAction::NextField),
+
+            "next_field" | "nav_next" | "nav_select" | "enter_decider" => {
+                Some(CanvasAction::NextField)
+            }
             "prev_field" | "nav_prev" => Some(CanvasAction::PrevField),
 
             // Use variants already existing in CanvasAction
@@ -259,7 +306,7 @@ impl InputRegistry {
             "suggestion_down" => Some(CanvasAction::SuggestionDown),
             _ => None,
         };
-        
+
         if let Some(ca) = ca {
             return Some(ResolvedAction::Canvas(ca));
         }
@@ -273,16 +320,26 @@ impl InputRegistry {
             "force_quit" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
             "save_and_quit" => Some(KeybindAction::SaveAndQuit),
             "revert" => Some(KeybindAction::Revert),
-            "find_file_palette_toggle" => Some(KeybindAction::CommandLine(KeybindActionCommand::FindFilePaletteToggle)),
-            
+            "find_file_palette_toggle" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::FindFilePaletteToggle,
+            )),
+
             "next_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
             "previous_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),
             "close_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
 
-            "enter_command_mode" => Some(KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode)),
-            "exit_command_mode" => Some(KeybindAction::CommandLine(KeybindActionCommand::ExitCommandMode)),
-            "command_execute" => Some(KeybindAction::CommandLine(KeybindActionCommand::CommandExecute)),
-            "command_backspace" => Some(KeybindAction::CommandLine(KeybindActionCommand::CommandBackspace)),
+            "enter_command_mode" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::EnterCommandMode,
+            )),
+            "exit_command_mode" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::ExitCommandMode,
+            )),
+            "command_execute" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::CommandExecute,
+            )),
+            "command_backspace" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::CommandBackspace,
+            )),
             _ => None,
         };
 

@@ -1,14 +1,14 @@
 // src/pages/admin_panel/add_logic/event.rs
 
-use anyhow::Result;
+use crate::components::common::text_editor::TextEditor;
 use crate::config::binds::config::Config;
+use crate::modes::handlers::event::EventOutcome;
 use crate::movement::{move_focus, MovementAction};
 use crate::pages::admin_panel::add_logic::nav::SaveLogicResultSender;
 use crate::pages::admin_panel::add_logic::state::{AddLogicFocus, AddLogicFormState};
-use crate::components::common::text_editor::TextEditor;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::modes::handlers::event::EventOutcome;
+use anyhow::Result;
 use canvas::{AppMode as CanvasMode, DataProvider};
 use crossterm::event::KeyEvent;
 
@@ -44,8 +44,7 @@ pub fn handle_add_logic_event(
             }
             _ => {
                 let changed = {
-                    let mut editor_borrow =
-                        add_logic_page.state.script_content_editor.borrow_mut();
+                    let mut editor_borrow = add_logic_page.state.script_content_editor.borrow_mut();
                     TextEditor::handle_input(
                         &mut editor_borrow,
                         key_event,

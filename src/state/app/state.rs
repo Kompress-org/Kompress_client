@@ -1,28 +1,28 @@
 // src/state/app/state.rs
 
-use anyhow::Result;
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-use common::proto::komp_ac::table_structure::TableStructureResponse;
-use crate::search::state::SearchState;
-use crate::ui::handlers::context::DialogPurpose;
 use crate::config::binds::Config;
-use crate::pages::forms::FormState;
-use crate::pages::intro::IntroState;
-use crate::pages::login::LoginFormState;
-use crate::pages::register::RegisterFormState;
+use crate::dialog::DialogState;
+use crate::input_pipeline::response::InputHint;
 use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
-use crate::input_pipeline::response::InputHint;
+use crate::pages::forms::FormState;
+use crate::pages::intro::IntroState;
+use crate::pages::login::LoginFormState;
+use crate::pages::login::LoginResult;
+use crate::pages::register::RegisterFormState;
+use crate::search::state::SearchState;
+use crate::ui::handlers::context::DialogPurpose;
+use anyhow::Result;
 use canvas::FormEditor;
-use crate::dialog::DialogState;
+use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
-use tokio::sync::mpsc;
-use crate::pages::login::LoginResult;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
+use tokio::sync::mpsc;
 
 pub struct UiState {
     pub show_sidebar: bool,
@@ -138,9 +138,10 @@ impl AppState {
     /// Returns true if the current view's editor is in Edit mode.
     /// Uses current_view_profile_name/current_view_table_name to build the path.
     pub fn is_canvas_edit_mode(&self) -> bool {
-        if let (Some(profile), Some(table)) =
-            (self.current_view_profile_name.as_ref(), self.current_view_table_name.as_ref())
-        {
+        if let (Some(profile), Some(table)) = (
+            self.current_view_profile_name.as_ref(),
+            self.current_view_table_name.as_ref(),
+        ) {
             let path = format!("{}/{}", profile, table);
             if let Some(editor) = self.form_editor.get(&path) {
                 return matches!(editor.mode(), canvas::AppMode::Edit);

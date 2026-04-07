@@ -1,10 +1,10 @@
 // src/dialog/mod.rs
 
-pub mod ui;
+pub mod functions;
 pub mod logic;
 pub mod state;
-pub mod functions;
+pub mod ui;
 
-pub use ui::render_dialog;
 pub use logic::handle_dialog_input;
-pub use state::{DialogState, DialogResult};
+pub use state::{DialogResult, DialogState};
+pub use ui::render_dialog;

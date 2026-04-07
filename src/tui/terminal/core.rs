@@ -1,14 +1,14 @@
 // src/tui/terminal/core.rs
 
+use anyhow::Result;
+use crossterm::ExecutableCommand;
 use crossterm::{
+    cursor::{EnableBlinking, Hide, MoveTo, SetCursorStyle, Show},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
-    cursor::{SetCursorStyle, EnableBlinking, Show, Hide, MoveTo},
 };
-use crossterm::ExecutableCommand;
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io::{self, stdout, Write};
-use anyhow::Result;
 
 pub struct TerminalCore {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
@@ -55,31 +55,18 @@ impl TerminalCore {
         Ok(())
     }
 
-    pub fn set_cursor_style(
-        &mut self,
-        style: SetCursorStyle,
-    ) -> Result<()> {
-        execute!(
-            self.terminal.backend_mut(),
-            style,
-            EnableBlinking,
-        )?;
+    pub fn set_cursor_style(&mut self, style: SetCursorStyle) -> Result<()> {
+        execute!(self.terminal.backend_mut(), style, EnableBlinking,)?;
         Ok(())
     }
 
     pub fn show_cursor(&mut self) -> Result<()> {
-        execute!(
-            self.terminal.backend_mut(),
-            Show
-        )?;
+        execute!(self.terminal.backend_mut(), Show)?;
         Ok(())
     }
 
     pub fn hide_cursor(&mut self) -> Result<()> {
-        execute!(
-            self.terminal.backend_mut(),
-            Hide
-        )?;
+        execute!(self.terminal.backend_mut(), Hide)?;
         Ok(())
     }
 

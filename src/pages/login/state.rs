@@ -1,16 +1,16 @@
 // src/pages/login/state.rs
 
-use crate::executor::handler::ActionHandler;
-use crate::executor::action::AppAction;
-use crate::ui::DialogPurpose;
-use crate::state::app::state::AppState;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
-use crate::focus_manager::{Focusable, FocusTarget};
-use crate::focus_manager::PageFocusBuilder;
+use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::buffer::AppView;
-use canvas::{AppMode, DataProvider};
-use canvas::FormEditor;
 use crate::define_buttons;
+use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
+use crate::focus_manager::PageFocusBuilder;
+use crate::focus_manager::{FocusTarget, Focusable};
+use crate::state::app::state::AppState;
+use crate::ui::DialogPurpose;
+use canvas::FormEditor;
+use canvas::{AppMode, DataProvider};
 use std::fmt;
 
 define_buttons!(LoginButton { Login, Return });
@@ -114,10 +114,7 @@ impl LoginFormState {
     pub fn new() -> Self {
         let state = LoginState::default();
         let editor = FormEditor::new(state.clone());
-        Self {
-            state,
-            editor,
-        }
+        Self { state, editor }
     }
 
     // Delegates to LoginState fields
@@ -191,7 +188,6 @@ impl ActionHandler for LoginFormState {
             _ => Ok(None),
         }
     }
-
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
         let Some(button) = LoginButton::from_index(index) else {

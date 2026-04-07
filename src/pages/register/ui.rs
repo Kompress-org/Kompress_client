@@ -1,23 +1,20 @@
 // src/pages/register/ui.rs
 
-use crate::{
-    config::colors::themes::Theme,
-    state::app::state::AppState,
-};
+use crate::dialog;
+use crate::focus_manager::{FocusQuery, FocusTarget};
+use crate::pages::register::suggestions::RoleSuggestionsProvider;
+use crate::pages::register::RegisterButton;
+use crate::pages::register::RegisterFormState;
+use crate::{config::colors::themes::Theme, state::app::state::AppState};
+use canvas::SuggestionsProvider;
+use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect, Margin},
-    style::{Style, Modifier, Color},
+    layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
+    style::{Color, Modifier, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
-use crate::dialog;
-use crate::focus_manager::{FocusTarget, FocusQuery};
-use crate::pages::register::RegisterFormState;
-use crate::pages::register::RegisterButton;
-use crate::pages::register::suggestions::RoleSuggestionsProvider;
 use tokio::runtime::Handle;
-use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
-use canvas::SuggestionsProvider;
 
 pub fn render_register(
     f: &mut Frame,
@@ -58,7 +55,6 @@ pub fn render_register(
     // Render the form canvas
     let input_rect = render_canvas(f, chunks[0], editor, theme);
 
-
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")
         .style(Style::default().fg(theme.fg))
@@ -82,11 +78,14 @@ pub fn render_register(
         .split(chunks[3]);
 
     // Register Button
-    let register_active = focus_query.is_focused(&FocusTarget::Button(RegisterButton::Register.index()));
+    let register_active =
+        focus_query.is_focused(&FocusTarget::Button(RegisterButton::Register.index()));
     let mut register_style = Style::default().fg(theme.fg);
     let mut register_border = Style::default().fg(theme.border);
     if register_active {
-        register_style = register_style.fg(theme.highlight).add_modifier(Modifier::BOLD);
+        register_style = register_style
+            .fg(theme.highlight)
+            .add_modifier(Modifier::BOLD);
         register_border = register_border.fg(theme.accent);
     }
 
@@ -104,11 +103,14 @@ pub fn render_register(
     );
 
     // Return Button
-    let return_active = focus_query.is_focused(&FocusTarget::Button(RegisterButton::Return.index()));
+    let return_active =
+        focus_query.is_focused(&FocusTarget::Button(RegisterButton::Return.index()));
     let mut return_style = Style::default().fg(theme.fg);
     let mut return_border = Style::default().fg(theme.border);
     if return_active {
-        return_style = return_style.fg(theme.highlight).add_modifier(Modifier::BOLD);
+        return_style = return_style
+            .fg(theme.highlight)
+            .add_modifier(Modifier::BOLD);
         return_border = return_border.fg(theme.accent);
     }
 
@@ -142,13 +144,7 @@ pub fn render_register(
     // Render suggestions dropdown if active (library GUI)
     if editor.mode() == canvas::AppMode::Edit {
         if let Some(input_rect) = input_rect {
-            render_suggestions_dropdown(
-                f,
-                f.area(),
-                input_rect,
-                &DefaultCanvasTheme,
-                editor,
-            );
+            render_suggestions_dropdown(f, f.area(), input_rect, &DefaultCanvasTheme, editor);
         }
     }
 }

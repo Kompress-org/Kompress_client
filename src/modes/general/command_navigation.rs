@@ -245,15 +245,13 @@ impl NavigationState {
                 // Return the highlighted option, not the raw input buffer.
                 self.get_selected_option_str().map(|s| s.to_string())
             }
-            NavigationType::TableTree => {
-                self.get_selected_option_str().map(|selected_name| {
-                    if self.current_path.is_empty() {
-                        selected_name.to_string()
-                    } else {
-                        format!("{}/{}", self.current_path, selected_name)
-                    }
-                })
-            }
+            NavigationType::TableTree => self.get_selected_option_str().map(|selected_name| {
+                if self.current_path.is_empty() {
+                    selected_name.to_string()
+                } else {
+                    format!("{}/{}", self.current_path, selected_name)
+                }
+            }),
         }
     }
     // --- END FIX ---
@@ -305,40 +303,40 @@ impl NavigationState {
         self.input.push(c);
         self.update_filtered_options();
     }
-    
+
     /// Handle backspace
     pub fn backspace(&mut self) {
         self.input.pop();
         self.update_filtered_options();
     }
-    
+
     /// Get currently selected path (if any)
     pub fn get_selected_path(&self) -> Option<String> {
         self.selected_index
             .and_then(|idx| self.filtered_options.get(idx))
             .map(|(_, path)| path.clone())
     }
-    
+
     /// Select next item
     pub fn select_next(&mut self) {
         if self.filtered_options.is_empty() {
             self.selected_index = None;
             return;
         }
-        
+
         self.selected_index = Some(match self.selected_index {
             Some(idx) => (idx + 1) % self.filtered_options.len(),
             None => 0,
         });
     }
-    
+
     /// Select previous item
     pub fn select_previous(&mut self) {
         if self.filtered_options.is_empty() {
             self.selected_index = None;
             return;
         }
-        
+
         self.selected_index = Some(match self.selected_index {
             Some(0) => self.filtered_options.len() - 1,
             Some(idx) => idx - 1,

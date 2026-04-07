@@ -1,6 +1,6 @@
 // src/state/pages/auth.rs
 
-use canvas::{DataProvider, AppMode};
+use canvas::{AppMode, DataProvider};
 
 /// Strongly typed user roles
 #[derive(Debug, Clone, PartialEq, Eq)]

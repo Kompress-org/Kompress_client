@@ -11,12 +11,7 @@ use ratatui::{
 };
 
 /// Renders the search palette dialog over the main UI.
-pub fn render_search_palette(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    state: &SearchState,
-) {
+pub fn render_search_palette(f: &mut Frame, area: Rect, theme: &Theme, state: &SearchState) {
     // --- Dialog Area Calculation ---
     let height = (area.height as f32 * 0.7).min(30.0) as u16;
     let width = (area.width as f32 * 0.6).min(100.0) as u16;
@@ -71,25 +66,23 @@ pub fn render_search_palette(
             .iter()
             .map(|hit| {
                 // Parse the JSON string to make it readable
-                let content_summary = match serde_json::from_str::<
-                    serde_json::Value,
-                >(&hit.content_json)
-                {
-                    Ok(json) => {
-                        if let Some(obj) = json.as_object() {
-                            // Create a summary from the first few non-null string values
-                            obj.values()
-                                .filter_map(|v| v.as_str())
-                                .filter(|s| !s.is_empty())
-                                .take(3)
-                                .collect::<Vec<_>>()
-                                .join(" | ")
-                        } else {
-                            "Non-object JSON".to_string()
+                let content_summary =
+                    match serde_json::from_str::<serde_json::Value>(&hit.content_json) {
+                        Ok(json) => {
+                            if let Some(obj) = json.as_object() {
+                                // Create a summary from the first few non-null string values
+                                obj.values()
+                                    .filter_map(|v| v.as_str())
+                                    .filter(|s| !s.is_empty())
+                                    .take(3)
+                                    .collect::<Vec<_>>()
+                                    .join(" | ")
+                            } else {
+                                "Non-object JSON".to_string()
+                            }
                         }
-                    }
-                    Err(_) => "Invalid JSON content".to_string(),
-                };
+                        Err(_) => "Invalid JSON content".to_string(),
+                    };
 
                 let line = Line::from(vec![
                     Span::styled(

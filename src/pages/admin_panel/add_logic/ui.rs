@@ -1,7 +1,12 @@
 // src/pages/admin_panel/add_logic/ui.rs
+use crate::components::common::autocomplete;
+use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
+use crate::dialog;
+use crate::pages::admin_panel::add_logic::state::{
+    AddLogicFocus, AddLogicFormState, AddLogicState,
+};
 use crate::state::app::state::AppState;
-use crate::pages::admin_panel::add_logic::state::{AddLogicFocus, AddLogicState, AddLogicFormState};
 use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -10,9 +15,6 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
-use crate::components::common::autocomplete;
-use crate::dialog;
-use crate::config::binds::config::EditorKeybindingMode;
 
 pub fn render_add_logic(
     f: &mut Frame,
@@ -33,16 +35,16 @@ pub fn render_add_logic(
 
     // Handle full-screen script editing
     if add_logic_state.current_focus() == AddLogicFocus::InsideScriptContent {
-        let mut editor_ref = add_logic_state
-            .state
-            .script_content_editor
-            .borrow_mut();
+        let mut editor_ref = add_logic_state.state.script_content_editor.borrow_mut();
 
-        let border_style_color = if crate::components::common::text_editor::TextEditor::is_vim_insert_mode(add_logic_state.vim_state()) {
-            theme.highlight
-        } else {
-            theme.secondary
-        };
+        let border_style_color =
+            if crate::components::common::text_editor::TextEditor::is_vim_insert_mode(
+                add_logic_state.vim_state(),
+            ) {
+                theme.highlight
+            } else {
+                theme.secondary
+            };
         let border_style = Style::default().fg(border_style_color);
 
         editor_ref.set_cursor_line_style(Style::default());
@@ -50,11 +52,16 @@ pub fn render_add_logic(
 
         let script_title_hint = match add_logic_state.editor_keybinding_mode() {
             EditorKeybindingMode::Vim => {
-                let vim_mode_status = crate::components::common::text_editor::TextEditor::get_vim_mode_status(add_logic_state.vim_state());
+                let vim_mode_status =
+                    crate::components::common::text_editor::TextEditor::get_vim_mode_status(
+                        add_logic_state.vim_state(),
+                    );
                 format!("Script {}", vim_mode_status)
             }
             EditorKeybindingMode::Emacs | EditorKeybindingMode::Default => {
-                if crate::components::common::text_editor::TextEditor::is_vim_insert_mode(add_logic_state.vim_state()) {
+                if crate::components::common::text_editor::TextEditor::is_vim_insert_mode(
+                    add_logic_state.vim_state(),
+                ) {
                     "Script (Editing)".to_string()
                 } else {
                     "Script".to_string()
@@ -64,7 +71,10 @@ pub fn render_add_logic(
 
         editor_ref.set_block(
             Block::default()
-                .title(Span::styled(script_title_hint, Style::default().fg(theme.fg)))
+                .title(Span::styled(
+                    script_title_hint,
+                    Style::default().fg(theme.fg),
+                ))
                 .title_alignment(Alignment::Center)
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
@@ -76,7 +86,9 @@ pub fn render_add_logic(
         drop(editor_ref);
 
         // === SCRIPT EDITOR AUTOCOMPLETE RENDERING ===
-        if add_logic_state.script_editor_autocomplete_active() && !add_logic_state.script_editor_suggestions().is_empty() {
+        if add_logic_state.script_editor_autocomplete_active()
+            && !add_logic_state.script_editor_suggestions().is_empty()
+        {
             // Get the current cursor position from textarea
             let current_cursor = {
                 let editor_borrow = add_logic_state.script_content_editor().borrow();
@@ -95,8 +107,10 @@ pub fn render_add_logic(
             let autocomplete_y = cursor_line;
 
             let input_rect = Rect {
-                x: (inner_area.x + block_offset_x + autocomplete_x as u16).min(inner_area.right().saturating_sub(20)),
-                y: (inner_area.y + block_offset_y + autocomplete_y as u16).min(inner_area.bottom().saturating_sub(5)),
+                x: (inner_area.x + block_offset_x + autocomplete_x as u16)
+                    .min(inner_area.right().saturating_sub(20)),
+                y: (inner_area.y + block_offset_y + autocomplete_y as u16)
+                    .min(inner_area.bottom().saturating_sub(5)),
                 width: 1, // Minimum width for positioning
                 height: 1,
             };
@@ -119,10 +133,10 @@ pub fn render_add_logic(
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),  // Top info
-            Constraint::Length(9),  // Canvas for 3 inputs (each 1 line + 1 padding = 2 lines * 3 + 2 border = 8, +1 for good measure)
-            Constraint::Min(5),     // Script preview
-            Constraint::Length(3),  // Buttons
+            Constraint::Length(3), // Top info
+            Constraint::Length(9), // Canvas for 3 inputs (each 1 line + 1 padding = 2 lines * 3 + 2 border = 8, +1 for good measure)
+            Constraint::Min(5),    // Script preview
+            Constraint::Length(3), // Buttons
         ])
         .split(inner_area);
 
@@ -142,19 +156,19 @@ pub fn render_add_logic(
 
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
-                format!("Profile: {}", add_logic_state.profile_name()),
-                Style::default().fg(theme.fg),
+            format!("Profile: {}", add_logic_state.profile_name()),
+            Style::default().fg(theme.fg),
         )),
         Line::from(Span::styled(
-                format!("Table: {}", table_label),
-                Style::default().fg(theme.fg),
+            format!("Table: {}", table_label),
+            Style::default().fg(theme.fg),
         )),
     ])
-        .block(
-            Block::default()
+    .block(
+        Block::default()
             .borders(Borders::BOTTOM)
             .border_style(Style::default().fg(theme.secondary)),
-        );
+    );
     f.render_widget(profile_text, top_info_area);
 
     // Canvas - USING CANVAS LIBRARY
@@ -171,13 +185,7 @@ pub fn render_add_logic(
     // --- Canvas suggestions dropdown (Target Column, etc.) ---
     if editor.mode() == canvas::AppMode::Edit {
         if let Some(input_rect) = active_field_rect {
-            render_suggestions_dropdown(
-                f,
-                f.area(),
-                input_rect,
-                &DefaultCanvasTheme,
-                editor,
-            );
+            render_suggestions_dropdown(f, f.area(), input_rect, &DefaultCanvasTheme, editor);
         }
     }
 
@@ -186,7 +194,8 @@ pub fn render_add_logic(
         let mut editor_ref = add_logic_state.script_content_editor().borrow_mut();
         editor_ref.set_cursor_line_style(Style::default());
 
-        let is_script_preview_focused = add_logic_state.current_focus() == AddLogicFocus::ScriptContentPreview;
+        let is_script_preview_focused =
+            add_logic_state.current_focus() == AddLogicFocus::ScriptContentPreview;
 
         if is_script_preview_focused {
             editor_ref.set_cursor_style(Style::default().add_modifier(Modifier::REVERSED));
@@ -206,7 +215,9 @@ pub fn render_add_logic(
         let title_text = "Script Preview"; // Title doesn't need to change based on focus here
 
         let title_style = if is_script_preview_focused {
-            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(theme.highlight)
+                .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(theme.fg)
         };
@@ -246,10 +257,7 @@ pub fn render_add_logic(
 
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(50),
-            Constraint::Percentage(50),
-        ])
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(buttons_area);
 
     let save_button = Paragraph::new(" Save Logic ")

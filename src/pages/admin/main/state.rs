@@ -4,8 +4,8 @@ use ratatui::widgets::ListState;
 /// State for non-admin users (simple profile browser)
 #[derive(Default, Clone, Debug)]
 pub struct NonAdminState {
-    pub profiles: Vec<String>,          // profile names
-    pub profile_list_state: ListState,  // highlight state
+    pub profiles: Vec<String>,                 // profile names
+    pub profile_list_state: ListState,         // highlight state
     pub selected_profile_index: Option<usize>, // persistent selection
 }
 
@@ -35,7 +35,13 @@ impl NonAdminState {
             return;
         }
         let i = match self.profile_list_state.selected() {
-            Some(i) => if i >= self.profiles.len() - 1 { 0 } else { i + 1 },
+            Some(i) => {
+                if i >= self.profiles.len() - 1 {
+                    0
+                } else {
+                    i + 1
+                }
+            }
             None => 0,
         };
         self.profile_list_state.select(Some(i));
@@ -47,7 +53,13 @@ impl NonAdminState {
             return;
         }
         let i = match self.profile_list_state.selected() {
-            Some(i) => if i == 0 { self.profiles.len() - 1 } else { i - 1 },
+            Some(i) => {
+                if i == 0 {
+                    self.profiles.len() - 1
+                } else {
+                    i - 1
+                }
+            }
             None => self.profiles.len() - 1,
         };
         self.profile_list_state.select(Some(i));

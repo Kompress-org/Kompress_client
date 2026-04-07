@@ -1,7 +1,7 @@
 // src/pages/admin/admin/state.rs
-use ratatui::widgets::ListState;
 use crate::movement::{move_focus, MovementAction};
 use crate::state::app::state::AppState;
+use ratatui::widgets::ListState;
 
 /// Focus states for the admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -35,7 +35,9 @@ impl AdminState {
     }
 
     pub fn get_selected_profile_name(&self) -> Option<&String> {
-        self.profile_list_state.selected().and_then(|i| self.profiles.get(i))
+        self.profile_list_state
+            .selected()
+            .and_then(|i| self.profiles.get(i))
     }
 
     pub fn set_profiles(&mut self, new_profiles: Vec<String>) {
@@ -59,7 +61,13 @@ impl AdminState {
             return;
         }
         let i = match self.profile_list_state.selected() {
-            Some(i) => if i >= self.profiles.len() - 1 { 0 } else { i + 1 },
+            Some(i) => {
+                if i >= self.profiles.len() - 1 {
+                    0
+                } else {
+                    i + 1
+                }
+            }
             None => 0,
         };
         self.profile_list_state.select(Some(i));
@@ -71,26 +79,22 @@ impl AdminState {
             return;
         }
         let i = match self.profile_list_state.selected() {
-            Some(i) => if i == 0 { self.profiles.len() - 1 } else { i - 1 },
+            Some(i) => {
+                if i == 0 {
+                    self.profiles.len() - 1
+                } else {
+                    i - 1
+                }
+            }
             None => self.profiles.len() - 1,
         };
         self.profile_list_state.select(Some(i));
     }
 
-    pub fn handle_movement(
-        &mut self,
-        app: &AppState,
-        action: MovementAction,
-    ) -> bool {
+    pub fn handle_movement(&mut self, app: &AppState, action: MovementAction) -> bool {
         use AdminFocus::*;
 
-        const ORDER: [AdminFocus; 5] = [
-            ProfilesPane,
-            Tables,
-            Button1,
-            Button2,
-            Button3,
-        ];
+        const ORDER: [AdminFocus; 5] = [ProfilesPane, Tables, Button1, Button2, Button3];
 
         match (self.current_focus, action) {
             (ProfilesPane, MovementAction::Select) => {
@@ -155,7 +159,8 @@ impl AdminState {
                     let p_idx = self
                         .selected_profile_index
                         .or_else(|| self.profile_list_state.selected());
-                    p_idx.and_then(|pi| app.profile_tree.profiles.get(pi))
+                    p_idx
+                        .and_then(|pi| app.profile_tree.profiles.get(pi))
                         .map(|p| p.tables.len())
                         .unwrap_or(0)
                 };
@@ -171,7 +176,11 @@ impl AdminState {
                     MovementAction::Down => {
                         if tables_len > 0 {
                             let curr = self.table_list_state.selected().unwrap_or(0);
-                            let next = if curr + 1 < tables_len { curr + 1 } else { curr };
+                            let next = if curr + 1 < tables_len {
+                                curr + 1
+                            } else {
+                                curr
+                            };
                             self.table_list_state.select(Some(next));
                         }
                         true
@@ -185,9 +194,7 @@ impl AdminState {
                     _ => false,
                 }
             }
-            _ => {
-                move_focus(&ORDER, &mut self.current_focus, action)
-            }
+            _ => move_focus(&ORDER, &mut self.current_focus, action),
         }
     }
 }

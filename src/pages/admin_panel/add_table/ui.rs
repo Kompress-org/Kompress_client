@@ -1,7 +1,8 @@
 // src/pages/admin_panel/add_table/ui.rs
 use crate::config::colors::themes::Theme;
-use crate::state::app::state::AppState;
+use crate::dialog;
 use crate::pages::admin_panel::add_table::state::{AddTableFocus, AddTableFormState};
+use crate::state::app::state::AppState;
 use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -10,7 +11,6 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
     Frame,
 };
-use crate::dialog;
 
 /// Renders the Add New Table page layout, structuring the display of table information,
 /// input fields, and action buttons. Adapts layout based on terminal width.
@@ -45,7 +45,9 @@ pub fn render_add_table(
     f.render_widget(main_block, area);
 
     // --- Fullscreen Columns Table Check (Narrow Screens Only) ---
-    if area.width < NARROW_LAYOUT_THRESHOLD && add_table_state.current_focus() == AddTableFocus::InsideColumnsTable {
+    if area.width < NARROW_LAYOUT_THRESHOLD
+        && add_table_state.current_focus() == AddTableFocus::InsideColumnsTable
+    {
         // Render ONLY the columns table taking the full inner area
         let columns_border_style = Style::default().fg(theme.highlight); // Always highlighted when fullscreen
         let column_rows: Vec<Row<'_>> = add_table_state
@@ -64,28 +66,40 @@ pub fn render_add_table(
             .iter()
             .map(|h| Cell::from(*h).style(Style::default().fg(theme.accent)));
         let header = Row::new(header_cells).height(1).bottom_margin(1);
-        let columns_table = Table::new(column_rows, [Constraint::Length(5), Constraint::Percentage(50), Constraint::Percentage(50)])
-            .header(header)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Columns (Fullscreen) ", theme.fg)) // Indicate fullscreen
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(columns_border_style),
-            )
-            .row_highlight_style(
-                Style::default()
+        let columns_table = Table::new(
+            column_rows,
+            [
+                Constraint::Length(5),
+                Constraint::Percentage(50),
+                Constraint::Percentage(50),
+            ],
+        )
+        .header(header)
+        .block(
+            Block::default()
+                .title(Span::styled(" Columns (Fullscreen) ", theme.fg)) // Indicate fullscreen
+                .title_alignment(Alignment::Center)
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(columns_border_style),
+        )
+        .row_highlight_style(
+            Style::default()
                 .add_modifier(Modifier::REVERSED)
                 .fg(theme.highlight),
-            )
-            .highlight_symbol(" > "); // Use the inside symbol
-        f.render_stateful_widget(columns_table, inner_area, add_table_state.column_table_state());
+        )
+        .highlight_symbol(" > "); // Use the inside symbol
+        f.render_stateful_widget(
+            columns_table,
+            inner_area,
+            add_table_state.column_table_state(),
+        );
         return; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
     // --- Fullscreen Indexes Table Check ---
-    if add_table_state.current_focus() == AddTableFocus::InsideIndexesTable { // Remove width check
+    if add_table_state.current_focus() == AddTableFocus::InsideIndexesTable {
+        // Remove width check
         // Render ONLY the indexes table taking the full inner area
         let indexes_border_style = Style::default().fg(theme.highlight); // Always highlighted when fullscreen
         let index_rows: Vec<Row<'_>> = add_table_state
@@ -103,19 +117,30 @@ pub fn render_add_table(
             .iter()
             .map(|h| Cell::from(*h).style(Style::default().fg(theme.accent)));
         let index_header = Row::new(index_header_cells).height(1).bottom_margin(1);
-        let indexes_table = Table::new(index_rows, [Constraint::Length(5), Constraint::Percentage(95)])
-            .header(index_header)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Indexes (Fullscreen) ", theme.fg)) // Indicate fullscreen
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(indexes_border_style),
-            )
-            .row_highlight_style(Style::default().add_modifier(Modifier::REVERSED).fg(theme.highlight))
-            .highlight_symbol(" > "); // Use the inside symbol
-        f.render_stateful_widget(indexes_table, inner_area, &mut add_table_state.index_table_state());
+        let indexes_table = Table::new(
+            index_rows,
+            [Constraint::Length(5), Constraint::Percentage(95)],
+        )
+        .header(index_header)
+        .block(
+            Block::default()
+                .title(Span::styled(" Indexes (Fullscreen) ", theme.fg)) // Indicate fullscreen
+                .title_alignment(Alignment::Center)
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(indexes_border_style),
+        )
+        .row_highlight_style(
+            Style::default()
+                .add_modifier(Modifier::REVERSED)
+                .fg(theme.highlight),
+        )
+        .highlight_symbol(" > "); // Use the inside symbol
+        f.render_stateful_widget(
+            indexes_table,
+            inner_area,
+            &mut add_table_state.index_table_state(),
+        );
         return; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
@@ -129,29 +154,39 @@ pub fn render_add_table(
             .map(|link_def| {
                 Row::new(vec![
                     Cell::from(if link_def.selected { "[*]" } else { "[ ]" }), // Selection first
-                    Cell::from(link_def.linked_table_name.clone()), // Table name second
+                    Cell::from(link_def.linked_table_name.clone()),            // Table name second
                 ])
                 .style(Style::default().fg(theme.fg))
             })
             .collect();
         let link_header_cells = ["Sel", "Available Table"]
-
             .iter()
             .map(|h| Cell::from(*h).style(Style::default().fg(theme.accent)));
         let link_header = Row::new(link_header_cells).height(1).bottom_margin(1);
-        let links_table = Table::new(link_rows, [Constraint::Length(5), Constraint::Percentage(95)])
-            .header(link_header)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Links (Fullscreen) ", theme.fg)) // Indicate fullscreen
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(links_border_style),
-            )
-            .row_highlight_style(Style::default().add_modifier(Modifier::REVERSED).fg(theme.highlight))
-            .highlight_symbol(" > "); // Use the inside symbol
-        f.render_stateful_widget(links_table, inner_area, &mut add_table_state.link_table_state());
+        let links_table = Table::new(
+            link_rows,
+            [Constraint::Length(5), Constraint::Percentage(95)],
+        )
+        .header(link_header)
+        .block(
+            Block::default()
+                .title(Span::styled(" Links (Fullscreen) ", theme.fg)) // Indicate fullscreen
+                .title_alignment(Alignment::Center)
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(links_border_style),
+        )
+        .row_highlight_style(
+            Style::default()
+                .add_modifier(Modifier::REVERSED)
+                .fg(theme.highlight),
+        )
+        .highlight_symbol(" > "); // Use the inside symbol
+        f.render_stateful_widget(
+            links_table,
+            inner_area,
+            &mut add_table_state.link_table_state(),
+        );
         return; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
@@ -269,10 +304,7 @@ pub fn render_add_table(
         // --- Top Info Rendering (Narrow - 1 line) ---
         let top_info_chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Percentage(50),
-                Constraint::Percentage(50),
-            ])
+            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
             .split(top_info_area);
 
         let profile_text = Paragraph::new(Span::styled(
@@ -293,7 +325,10 @@ pub fn render_add_table(
     // --- Common Widget Rendering (Uses calculated areas) ---
 
     // --- Columns Table Rendering ---
-    let columns_focused = matches!(add_table_state.current_focus(), AddTableFocus::ColumnsTable | AddTableFocus::InsideColumnsTable);
+    let columns_focused = matches!(
+        add_table_state.current_focus(),
+        AddTableFocus::ColumnsTable | AddTableFocus::InsideColumnsTable
+    );
     let columns_border_style = if columns_focused {
         Style::default().fg(theme.highlight)
     } else {
@@ -317,7 +352,8 @@ pub fn render_add_table(
     let header = Row::new(header_cells).height(1).bottom_margin(1);
     let columns_table = Table::new(
         column_rows,
-        [ // Define constraints for 3 columns: Sel, Name, Type
+        [
+            // Define constraints for 3 columns: Sel, Name, Type
             Constraint::Length(5),
             Constraint::Percentage(60),
             Constraint::Percentage(35),
@@ -377,20 +413,26 @@ pub fn render_add_table(
 
     // Create the Add button Paragraph widget
     let add_button = Paragraph::new(" Add ")
-        .style(get_button_style(AddTableFocus::AddColumnButton, add_table_state.current_focus())) // Use existing closure
+        .style(get_button_style(
+            AddTableFocus::AddColumnButton,
+            add_table_state.current_focus(),
+        )) // Use existing closure
         .alignment(Alignment::Center)
         .block(
             Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(get_button_border_style(is_add_button_focused, theme)), // Pass bool and theme
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(get_button_border_style(is_add_button_focused, theme)), // Pass bool and theme
         );
 
     // Render the button in its designated area
     f.render_widget(add_button, add_button_area);
 
     // --- Indexes Table Rendering ---
-    let indexes_focused = matches!(add_table_state.current_focus(), AddTableFocus::IndexesTable | AddTableFocus::InsideIndexesTable);
+    let indexes_focused = matches!(
+        add_table_state.current_focus(),
+        AddTableFocus::IndexesTable | AddTableFocus::InsideIndexesTable
+    );
     let indexes_border_style = if indexes_focused {
         Style::default().fg(theme.highlight)
     } else {
@@ -399,35 +441,38 @@ pub fn render_add_table(
     let index_rows: Vec<Row<'_>> = add_table_state
         .indexes()
         .iter()
-        .map(|index_def| { // Use index_def now
+        .map(|index_def| {
+            // Use index_def now
             Row::new(vec![
                 Cell::from(if index_def.selected { "[*]" } else { "[ ]" }), // Display selection
                 Cell::from(index_def.name.clone()),
             ])
-                .style(Style::default().fg(theme.fg))
+            .style(Style::default().fg(theme.fg))
         })
         .collect();
     let index_header_cells = ["Sel", "Column Name"]
         .iter()
         .map(|h| Cell::from(*h).style(Style::default().fg(theme.accent)));
     let index_header = Row::new(index_header_cells).height(1).bottom_margin(1);
-    let indexes_table =
-        Table::new(index_rows, [Constraint::Length(5), Constraint::Percentage(95)])
-            .header(index_header)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Indexes ", theme.fg))
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(indexes_border_style),
-            )
-            .row_highlight_style(
-                Style::default()
-                    .add_modifier(Modifier::REVERSED)
-                    .fg(theme.highlight),
-            )
-            .highlight_symbol(" > ");
+    let indexes_table = Table::new(
+        index_rows,
+        [Constraint::Length(5), Constraint::Percentage(95)],
+    )
+    .header(index_header)
+    .block(
+        Block::default()
+            .title(Span::styled(" Indexes ", theme.fg))
+            .title_alignment(Alignment::Center)
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(indexes_border_style),
+    )
+    .row_highlight_style(
+        Style::default()
+            .add_modifier(Modifier::REVERSED)
+            .fg(theme.highlight),
+    )
+    .highlight_symbol(" > ");
     f.render_stateful_widget(
         indexes_table,
         indexes_area,
@@ -435,7 +480,10 @@ pub fn render_add_table(
     );
 
     // --- Links Table Rendering ---
-    let links_focused = matches!(add_table_state.current_focus(), AddTableFocus::LinksTable | AddTableFocus::InsideLinksTable);
+    let links_focused = matches!(
+        add_table_state.current_focus(),
+        AddTableFocus::LinksTable | AddTableFocus::InsideLinksTable
+    );
     let links_border_style = if links_focused {
         Style::default().fg(theme.highlight)
     } else {
@@ -456,23 +504,25 @@ pub fn render_add_table(
         .iter()
         .map(|h| Cell::from(*h).style(Style::default().fg(theme.accent)));
     let link_header = Row::new(link_header_cells).height(1).bottom_margin(1);
-    let links_table =
-        Table::new(link_rows, [Constraint::Length(5), Constraint::Percentage(95)])
-            .header(link_header)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Links ", theme.fg))
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(links_border_style),
-            )
-            .row_highlight_style(
-                Style::default()
-                    .add_modifier(Modifier::REVERSED)
-                    .fg(theme.highlight),
-            )
-            .highlight_symbol(" > ");
+    let links_table = Table::new(
+        link_rows,
+        [Constraint::Length(5), Constraint::Percentage(95)],
+    )
+    .header(link_header)
+    .block(
+        Block::default()
+            .title(Span::styled(" Links ", theme.fg))
+            .title_alignment(Alignment::Center)
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(links_border_style),
+    )
+    .row_highlight_style(
+        Style::default()
+            .add_modifier(Modifier::REVERSED)
+            .fg(theme.highlight),
+    )
+    .highlight_symbol(" > ");
     f.render_stateful_widget(
         links_table,
         links_area,
@@ -490,11 +540,15 @@ pub fn render_add_table(
         .split(bottom_buttons_area);
 
     let save_button = Paragraph::new(" Save table ")
-        .style(if add_table_state.current_focus() == AddTableFocus::SaveButton {
-            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme.secondary)
-        })
+        .style(
+            if add_table_state.current_focus() == AddTableFocus::SaveButton {
+                Style::default()
+                    .fg(theme.highlight)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.secondary)
+            },
+        )
         .alignment(Alignment::Center)
         .block(
             Block::default()
@@ -508,11 +562,15 @@ pub fn render_add_table(
     f.render_widget(save_button, bottom_button_chunks[0]);
 
     let delete_button = Paragraph::new(" Delete Selected ")
-        .style(if add_table_state.current_focus() == AddTableFocus::DeleteSelectedButton {
-            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme.secondary)
-        })
+        .style(
+            if add_table_state.current_focus() == AddTableFocus::DeleteSelectedButton {
+                Style::default()
+                    .fg(theme.highlight)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.secondary)
+            },
+        )
         .alignment(Alignment::Center)
         .block(
             Block::default()
@@ -526,11 +584,15 @@ pub fn render_add_table(
     f.render_widget(delete_button, bottom_button_chunks[1]);
 
     let cancel_button = Paragraph::new(" Cancel ")
-        .style(if add_table_state.current_focus() == AddTableFocus::CancelButton {
-            Style::default().fg(theme.highlight).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme.secondary)
-        })
+        .style(
+            if add_table_state.current_focus() == AddTableFocus::CancelButton {
+                Style::default()
+                    .fg(theme.highlight)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.secondary)
+            },
+        )
         .alignment(Alignment::Center)
         .block(
             Block::default()

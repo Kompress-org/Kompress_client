@@ -26,7 +26,10 @@ impl KeySequenceTracker {
     }
 
     pub fn reset(&mut self) {
-        info!("KeySequenceTracker.reset() from {:?}", self.current_sequence);
+        info!(
+            "KeySequenceTracker.reset() from {:?}",
+            self.current_sequence
+        );
         self.current_sequence.clear();
         self.last_key_time = Instant::now();
     }
@@ -40,7 +43,10 @@ impl KeySequenceTracker {
 
         self.current_sequence.push(key);
         self.last_key_time = now;
-        info!("KeySequenceTracker state after add: {:?}", self.current_sequence);
+        info!(
+            "KeySequenceTracker state after add: {:?}",
+            self.current_sequence
+        );
         true
     }
 
@@ -50,7 +56,10 @@ impl KeySequenceTracker {
 
     // Convert a sequence of keys to a string representation
     pub fn sequence_to_string(&self) -> String {
-        self.current_sequence.iter().map(|k| key_to_string(k)).collect()
+        self.current_sequence
+            .iter()
+            .map(|k| key_to_string(k))
+            .collect()
     }
 
     // Convert a sequence to a format with + between keys
@@ -59,7 +68,9 @@ impl KeySequenceTracker {
             return String::new();
         }
 
-        let parts: Vec<String> = self.current_sequence.iter()
+        let parts: Vec<String> = self
+            .current_sequence
+            .iter()
             .map(|k| key_to_string(k))
             .collect();
 
@@ -120,9 +131,9 @@ pub fn parse_binding(binding: &str) -> Vec<ParsedKey> {
 
     // Helper to check if a string is a modifier name
     let is_modifier = |s: &str| {
-        matches!(s.to_lowercase().as_str(),
-            "ctrl" | "control" | "shift" | "alt" | 
-            "super" | "windows" | "cmd" | "hyper" | "meta"
+        matches!(
+            s.to_lowercase().as_str(),
+            "ctrl" | "control" | "shift" | "alt" | "super" | "windows" | "cmd" | "hyper" | "meta"
         )
     };
 
@@ -137,15 +148,16 @@ pub fn parse_binding(binding: &str) -> Vec<ParsedKey> {
         // For each space-separated part, check if it's a modifier combo or sequence
         if space_part.contains('+') {
             let plus_parts: Vec<&str> = space_part.split('+').collect();
-            
+
             // Count how many parts (excluding the last) are modifiers
-            let modifier_count = plus_parts.iter()
+            let modifier_count = plus_parts
+                .iter()
                 .take(plus_parts.len().saturating_sub(1))
                 .filter(|p| is_modifier(p))
                 .count();
-            
+
             let expected_modifiers = plus_parts.len().saturating_sub(1);
-            
+
             if modifier_count == expected_modifiers && expected_modifiers > 0 {
                 // ALL parts except last are modifiers → single chord with modifiers
                 // e.g., "ctrl+t", "ctrl+shift+s"
@@ -204,10 +216,24 @@ fn parse_single_chord(part: &str) -> Option<ParsedKey> {
 }
 
 fn is_compound_key(part: &str) -> bool {
-    matches!(part.to_lowercase().as_str(),
-        "esc" | "up" | "down" | "left" | "right" | "enter" |
-        "backspace" | "delete" | "tab" | "backtab" | "home" |
-        "end" | "pageup" | "pagedown" | "insert" | "space"
+    matches!(
+        part.to_lowercase().as_str(),
+        "esc"
+            | "up"
+            | "down"
+            | "left"
+            | "right"
+            | "enter"
+            | "backspace"
+            | "delete"
+            | "tab"
+            | "backtab"
+            | "home"
+            | "end"
+            | "pageup"
+            | "pagedown"
+            | "insert"
+            | "space"
     )
 }
 

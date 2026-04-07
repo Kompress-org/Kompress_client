@@ -1,9 +1,9 @@
 // src/dialog/logic.rs
 
-use crossterm::event::{Event, KeyCode, KeyEvent};
 use crate::config::binds::config::Config;
+use crate::dialog::state::{DialogResult, DialogState};
 use crate::ui::handlers::context::DialogPurpose;
-use crate::dialog::state::{DialogState, DialogResult};
+use crossterm::event::{Event, KeyCode, KeyEvent};
 
 /// Handles only dialog navigation and selection.
 /// It no longer mutates app/router/global state.
@@ -13,7 +13,10 @@ pub fn handle_dialog_input(
     config: &Config,
     dialog: &mut DialogState,
 ) -> Option<DialogResult> {
-    if let Event::Key(KeyEvent { code, modifiers, .. }) = event {
+    if let Event::Key(KeyEvent {
+        code, modifiers, ..
+    }) = event
+    {
         // Esc always dismisses
         if *code == KeyCode::Esc {
             dialog.hide();

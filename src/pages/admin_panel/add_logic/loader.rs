@@ -2,8 +2,8 @@
 use anyhow::{Context, Result};
 use tracing::{error, info, warn};
 
-use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::navigation::{Page, Router};
+use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
@@ -56,10 +56,10 @@ pub async fn process_pending_table_structure_fetch(
                 error!(
                     "Mismatch in pending_table_structure_fetch: app_state wants {}.{}, \
                      but AddLogic state is for {}.{:?}",
-                     profile_name,
-                     table_name,
-                     page.profile_name(),
-                     page.selected_table_name()
+                    profile_name,
+                    table_name,
+                    page.profile_name(),
+                    page.selected_table_name()
                 );
             }
         } else {
@@ -93,10 +93,14 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
         );
         match UiService::fetch_columns_for_table(grpc_client, &profile_name, &table_name).await {
             Ok(columns) => {
-                page.state.set_columns_for_table_autocomplete(columns.clone());
-                info!("Loaded {} columns for table '{}'", columns.len(), table_name);
-                *command_message =
-                    format!("Columns for '{}' loaded. Select a column.", table_name);
+                page.state
+                    .set_columns_for_table_autocomplete(columns.clone());
+                info!(
+                    "Loaded {} columns for table '{}'",
+                    columns.len(),
+                    table_name
+                );
+                *command_message = format!("Columns for '{}' loaded. Select a column.", table_name);
             }
             Err(e) => {
                 error!(

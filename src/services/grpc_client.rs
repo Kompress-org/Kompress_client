@@ -1,44 +1,33 @@
 // src/services/grpc_client.rs
 
+use crate::search::SearchGrpc;
+use anyhow::{Context, Result};
 use common::proto::komp_ac::common::Empty;
-use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
-use common::proto::komp_ac::table_structure::{
-    GetTableStructureRequest, TableStructureResponse,
-};
+use common::proto::komp_ac::search::SearchResponse;
 use common::proto::komp_ac::table_definition::{
-    table_definition_client::TableDefinitionClient,
-    PostTableDefinitionRequest, ProfileTreeResponse, TableDefinitionResponse,
+    table_definition_client::TableDefinitionClient, PostTableDefinitionRequest,
+    ProfileTreeResponse, TableDefinitionResponse,
 };
 use common::proto::komp_ac::table_script::{
-    table_script_client::TableScriptClient,
-    PostTableScriptRequest, TableScriptResponse,
+    table_script_client::TableScriptClient, PostTableScriptRequest, TableScriptResponse,
 };
-use common::proto::komp_ac::tables_data::{
-    tables_data_client::TablesDataClient,
-    GetTableDataByPositionRequest,
-    GetTableDataRequest,
-    GetTableDataResponse,
-    DeleteTableDataRequest,
-    DeleteTableDataResponse,
-    GetTableDataCountRequest,
-    PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
-    PutTableDataResponse,
-};
-use crate::search::SearchGrpc;
-use common::proto::komp_ac::search::SearchResponse;
+use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
+use common::proto::komp_ac::table_structure::{GetTableStructureRequest, TableStructureResponse};
 use common::proto::komp_ac::table_validation::{
     table_validation_service_client::TableValidationServiceClient,
-    GetTableValidationRequest,
-    TableValidationResponse,
-    CountMode as PbCountMode,
-    FieldValidation as PbFieldValidation,
-    CharacterLimits as PbCharacterLimits,
+    CharacterLimits as PbCharacterLimits, CountMode as PbCountMode,
+    FieldValidation as PbFieldValidation, GetTableValidationRequest, TableValidationResponse,
 };
-use anyhow::{Context, Result};
-use std::collections::HashMap;
-use tonic::transport::{Channel, Endpoint};
+use common::proto::komp_ac::tables_data::{
+    tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,
+    GetTableDataByPositionRequest, GetTableDataCountRequest, GetTableDataRequest,
+    GetTableDataResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
+    PutTableDataResponse,
+};
 use prost_types::Value;
+use std::collections::HashMap;
 use std::time::Duration;
+use tonic::transport::{Channel, Endpoint};
 
 #[derive(Clone)]
 pub struct GrpcClient {
@@ -65,15 +54,12 @@ impl GrpcClient {
             .await
             .context("Failed to create gRPC channel")?;
 
-        let table_structure_client =
-            TableStructureServiceClient::new(channel.clone());
-        let table_definition_client =
-            TableDefinitionClient::new(channel.clone());
+        let table_structure_client = TableStructureServiceClient::new(channel.clone());
+        let table_definition_client = TableDefinitionClient::new(channel.clone());
         let table_script_client = TableScriptClient::new(channel.clone());
         let tables_data_client = TablesDataClient::new(channel.clone());
         let search_client = SearchGrpc::new(channel.clone());
-        let table_validation_client =
-            TableValidationServiceClient::new(channel.clone());
+        let table_validation_client = TableValidationServiceClient::new(channel.clone());
 
         Ok(Self {
             channel,
@@ -127,9 +113,7 @@ impl GrpcClient {
         Ok(response.into_inner())
     }
 
-    pub async fn get_profile_tree(
-        &mut self,
-    ) -> Result<ProfileTreeResponse> {
+    pub async fn get_profile_tree(&mut self) -> Result<ProfileTreeResponse> {
         let request = tonic::Request::new(Empty::default());
         let response = self
             .table_definition_client

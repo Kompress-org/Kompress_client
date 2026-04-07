@@ -4,16 +4,16 @@ use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::action_handlers::overlay_input;
-use crate::executor::action::AppAction;
 use crate::command_pipeline::resolver::CommandResolver;
+use crate::config::binds::Config;
+use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
-use crate::state::app::state::AppState;
-use crate::config::binds::Config;
 use crate::services::GrpcClient;
+use crate::state::app::state::AppState;
 // use crate::navigation::{Router, Page, AppEvent};
-use crate::navigation::{Router, Page};
 use crate::buffer::AppView;
+use crate::navigation::{Page, Router};
 use tracing::debug;
 
 pub struct CommandHandler;
@@ -86,8 +86,7 @@ impl CommandHandler {
         command_resolver.reset();
 
         match t {
-            FocusTarget::CommandBar => {
-            }
+            FocusTarget::CommandBar => {}
             FocusTarget::FindFilePalette => {
                 navigation_state.deactivate();
             }
@@ -123,7 +122,10 @@ impl CommandHandler {
         navigation_state: &mut NavigationState,
     ) {
         orchestrator.apply_focus_intent(FocusIntent::Open(FocusTarget::FindFilePalette));
-        crate::action_handlers::palette::PaletteHandler::activate_find_file(state, navigation_state);
+        crate::action_handlers::palette::PaletteHandler::activate_find_file(
+            state,
+            navigation_state,
+        );
     }
 
     pub fn show_incomplete(state: &mut AppState) {
@@ -148,7 +150,10 @@ pub fn handle_find_file_nav(
     config: &Config,
 ) -> Option<Option<AppAction>> {
     // only find palette handling
-    if !matches!(orchestrator.focus().current(), Some(FocusTarget::FindFilePalette)) {
+    if !matches!(
+        orchestrator.focus().current(),
+        Some(FocusTarget::FindFilePalette)
+    ) {
         return None; // Not handled
     }
 
@@ -186,7 +191,12 @@ pub fn handle_find_file_nav(
             let result = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(
                     crate::pages::forms::loader::ensure_form_loaded_and_count(
-                        grpc, state, config, orchestrator, profile, table,
+                        grpc,
+                        state,
+                        config,
+                        orchestrator,
+                        profile,
+                        table,
                     ),
                 )
             });
@@ -223,7 +233,10 @@ pub fn handle_command_bar_nav(
     navigation_state: &mut NavigationState,
 ) -> Option<Option<AppAction>> {
     // only handle when CommandBar is focused
-    if !matches!(orchestrator.focus().current(), Some(FocusTarget::CommandBar)) {
+    if !matches!(
+        orchestrator.focus().current(),
+        Some(FocusTarget::CommandBar)
+    ) {
         return None;
     }
 

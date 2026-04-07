@@ -1,10 +1,10 @@
 // src/action_handlers/command_bar.rs
 
-use crate::state::app::state::AppState;
-use crate::focus_manager::FocusIntent;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::command_pipeline::resolver::CommandResolver;
+use crate::focus_manager::FocusIntent;
 use crate::focus_manager::FocusTarget;
+use crate::state::app::state::AppState;
 
 pub struct CommandBarHandler;
 

@@ -1,9 +1,9 @@
 // src/action_handlers/form.rs
 
-use crate::state::app::state::AppState;
-use crate::services::grpc_client::GrpcClient;
-use crate::navigation::Router;
 use crate::navigation::Page;
+use crate::navigation::Router;
+use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
 use tracing::debug;
 
 pub struct FormHandler;

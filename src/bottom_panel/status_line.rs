@@ -1,5 +1,6 @@
 // client/src/components/common/status_line.rs
 use crate::config::colors::themes::Theme;
+use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
 use ratatui::{
     layout::Rect,
@@ -8,7 +9,6 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
     Frame,
 };
-use crate::navigation::{Page, Router};
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 
@@ -62,7 +62,7 @@ pub fn render_status_line(
         }
     } else {
         "" // No canvas active
-    };    
+    };
 
     let home_dir = dirs::home_dir()
         .map(|p| p.to_string_lossy().into_owned())
@@ -102,24 +102,23 @@ pub fn render_status_line(
             }),
     );
 
-    let dir_display_text_str = if UnicodeWidthStr::width(display_dir.as_str())
-        <= remaining_width_for_dir
-    {
-        display_dir
-    } else {
-        let dir_name = Path::new(current_dir)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(current_dir);
-        if UnicodeWidthStr::width(dir_name) <= remaining_width_for_dir {
-            dir_name.to_string()
+    let dir_display_text_str =
+        if UnicodeWidthStr::width(display_dir.as_str()) <= remaining_width_for_dir {
+            display_dir
         } else {
-            dir_name
-                .chars()
-                .take(remaining_width_for_dir)
-                .collect::<String>()
-        }
-    };
+            let dir_name = Path::new(current_dir)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(current_dir);
+            if UnicodeWidthStr::width(dir_name) <= remaining_width_for_dir {
+                dir_name.to_string()
+            } else {
+                dir_name
+                    .chars()
+                    .take(remaining_width_for_dir)
+                    .collect::<String>()
+            }
+        };
 
     let mut current_content_width = mode_width
         + separator_width
@@ -133,20 +132,13 @@ pub fn render_status_line(
     let mut line_spans = vec![
         Span::styled(mode_text, Style::default().fg(theme.accent)),
         Span::styled(separator, Style::default().fg(theme.border)),
-        Span::styled(
-            dir_display_text_str.as_str(),
-            Style::default().fg(theme.fg),
-        ),
+        Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
         Span::styled(separator, Style::default().fg(theme.border)),
-        Span::styled(
-            program_info.as_str(),
-            Style::default().fg(theme.secondary),
-        ),
+        Span::styled(program_info.as_str(), Style::default().fg(theme.secondary)),
     ];
 
     if show_fps {
-        line_spans
-            .push(Span::styled(separator, Style::default().fg(theme.border)));
+        line_spans.push(Span::styled(separator, Style::default().fg(theme.border)));
         line_spans.push(Span::styled(
             fps_text.as_str(),
             Style::default().fg(theme.secondary),
@@ -161,8 +153,7 @@ pub fn render_status_line(
         ));
     }
 
-    let paragraph =
-        Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
+    let paragraph = Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
 
     f.render_widget(paragraph, area);
 }

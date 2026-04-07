@@ -3,7 +3,13 @@ use crate::dialog::DialogState;
 use crate::ui::handlers::context::DialogPurpose;
 
 impl DialogState {
-    pub fn show(&mut self, title: &str, message: &str, buttons: Vec<String>, purpose: DialogPurpose) {
+    pub fn show(
+        &mut self,
+        title: &str,
+        message: &str,
+        buttons: Vec<String>,
+        purpose: DialogPurpose,
+    ) {
         self.dialog_title = title.to_string();
         self.dialog_message = message.to_string();
         self.dialog_buttons = buttons;
@@ -45,7 +51,8 @@ impl DialogState {
 
     pub fn next_button(&mut self) {
         if !self.dialog_buttons.is_empty() {
-            self.dialog_active_button_index = (self.dialog_active_button_index + 1) % self.dialog_buttons.len();
+            self.dialog_active_button_index =
+                (self.dialog_active_button_index + 1) % self.dialog_buttons.len();
         }
     }
 

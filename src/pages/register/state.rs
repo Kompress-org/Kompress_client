@@ -1,14 +1,14 @@
 // src/pages/register/state.rs
 
-use canvas::{DataProvider, AppMode, FormEditor};
 use crate::state::app::state::AppState;
+use canvas::{AppMode, DataProvider, FormEditor};
 use std::fmt;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use canvas::keymap::KeyEventOutcome;
-use crate::pages::register::suggestions::role_suggestions_sync;
-use crate::focus_manager::{Focusable, FocusTarget};
 use crate::focus_manager::PageFocusBuilder;
+use crate::focus_manager::{FocusTarget, Focusable};
+use crate::pages::register::suggestions::role_suggestions_sync;
+use canvas::keymap::KeyEventOutcome;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::define_buttons;
 define_buttons!(RegisterButton { Register, Return });
@@ -107,7 +107,9 @@ impl RegisterState {
 }
 
 impl DataProvider for RegisterState {
-    fn field_count(&self) -> usize { 5 }
+    fn field_count(&self) -> usize {
+        5
+    }
 
     fn field_name(&self, index: usize) -> &str {
         match index {
@@ -166,10 +168,7 @@ impl RegisterFormState {
     pub fn new() -> Self {
         let state = RegisterState::default();
         let editor = FormEditor::new(state.clone());
-        Self {
-            state,
-            editor,
-        }
+        Self { state, editor }
     }
 
     // === Delegates to RegisterState ===
@@ -277,8 +276,7 @@ impl RegisterFormState {
                     if !self.editor.is_suggestions_active() {
                         if let Some(query) = self.editor.start_suggestions(4) {
                             let items = role_suggestions_sync(&query);
-                            let applied =
-                                self.editor.apply_suggestions_result(4, &query, items);
+                            let applied = self.editor.apply_suggestions_result(4, &query, items);
                             if applied {
                                 self.editor.update_inline_completion();
                             }
@@ -322,8 +320,7 @@ impl RegisterFormState {
                     if self.editor.is_suggestions_active() {
                         if let Some(query) = self.editor.start_suggestions(4) {
                             let items = role_suggestions_sync(&query);
-                            let applied =
-                                self.editor.apply_suggestions_result(4, &query, items);
+                            let applied = self.editor.apply_suggestions_result(4, &query, items);
                             if applied {
                                 self.editor.update_inline_completion();
                             }
@@ -338,8 +335,7 @@ impl RegisterFormState {
                     if self.editor.is_suggestions_active() {
                         if let Some(query) = self.editor.start_suggestions(4) {
                             let items = role_suggestions_sync(&query);
-                            let applied =
-                                self.editor.apply_suggestions_result(4, &query, items);
+                            let applied = self.editor.apply_suggestions_result(4, &query, items);
                             if applied {
                                 self.editor.update_inline_completion();
                             }

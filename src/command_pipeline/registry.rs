@@ -1,10 +1,10 @@
 // src/command_pipeline/registry.rs
 
-use std::collections::HashMap;
 use crate::action_engine::canvas_action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use crate::command_pipeline::response::CommandHint;
+use std::collections::HashMap;
 use tracing::{debug, info};
 
 /// Maps command strings to actions.
@@ -92,12 +92,36 @@ impl CommandRegistry {
         // Default vim-like commands
         let defaults: Vec<(&str, &str, ResolvedAction)> = vec![
             ("save", "w", ResolvedAction::Keybind(KeybindAction::Save)),
-            ("save", "write", ResolvedAction::Keybind(KeybindAction::Save)),
-            ("quit", "q", ResolvedAction::Keybind(KeybindAction::ForceQuit)),
-            ("force_quit", "q!", ResolvedAction::Keybind(KeybindAction::ForceQuit)),
-            ("save_and_quit", "wq", ResolvedAction::Keybind(KeybindAction::SaveAndQuit)),
-            ("save_and_quit", "x", ResolvedAction::Keybind(KeybindAction::SaveAndQuit)),
-            ("revert", "e!", ResolvedAction::Keybind(KeybindAction::Revert)),
+            (
+                "save",
+                "write",
+                ResolvedAction::Keybind(KeybindAction::Save),
+            ),
+            (
+                "quit",
+                "q",
+                ResolvedAction::Keybind(KeybindAction::ForceQuit),
+            ),
+            (
+                "force_quit",
+                "q!",
+                ResolvedAction::Keybind(KeybindAction::ForceQuit),
+            ),
+            (
+                "save_and_quit",
+                "wq",
+                ResolvedAction::Keybind(KeybindAction::SaveAndQuit),
+            ),
+            (
+                "save_and_quit",
+                "x",
+                ResolvedAction::Keybind(KeybindAction::SaveAndQuit),
+            ),
+            (
+                "revert",
+                "e!",
+                ResolvedAction::Keybind(KeybindAction::Revert),
+            ),
             (
                 "find_file_palette_toggle",
                 "ff",
@@ -143,7 +167,9 @@ impl CommandRegistry {
             return false;
         }
         let input = input.trim().to_lowercase();
-        self.bindings.keys().any(|k| k.starts_with(&input) && k != &input)
+        self.bindings
+            .keys()
+            .any(|k| k.starts_with(&input) && k != &input)
     }
 
     /// Get all commands that start with input (for hints)

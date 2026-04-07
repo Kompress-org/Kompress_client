@@ -10,7 +10,7 @@ pub enum FocusIntent {
 
     /// Direct focus control - works for any target
     Set(FocusTarget),
-    
+
     /// Overlay control - uniform API for all overlays
     Open(FocusTarget),
     Close(FocusTarget),

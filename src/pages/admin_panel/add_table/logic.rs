@@ -1,8 +1,8 @@
 // src/pages/admin_panel/add_table/logic.rs
 
-use crate::pages::admin_panel::add_table::state::{AddTableState, AddTableFocus};
-use crate::pages::admin_panel::add_table::outcome::AddTableOutcome;
 use crate::config::binds::Config;
+use crate::pages::admin_panel::add_table::outcome::AddTableOutcome;
+use crate::pages::admin_panel::add_table::state::{AddTableFocus, AddTableState};
 use crossterm::event::KeyEvent;
 
 /// Thin wrapper around AddTableState::add_column_from_inputs
@@ -29,7 +29,7 @@ pub fn handle_delete_selected_columns(add_table_state: &mut AddTableState) -> St
 pub fn decide_add_table_action(
     key_event: KeyEvent,
     config: &Config,
-    state: &AddTableState
+    state: &AddTableState,
 ) -> AddTableOutcome {
     if let Some(act) = config.get_general_action(key_event.code, key_event.modifiers) {
         match act.as_ref() {

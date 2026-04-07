@@ -1,12 +1,12 @@
 // src/input_pipeline/pipeline.rs
+use crate::action_engine::canvas_action::ResolvedAction;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::registry::InputRegistry;
-use crate::input_pipeline::sequence::ChordSequenceTracker;
 use crate::input_pipeline::response::PipelineResponse;
-use crate::action_engine::canvas_action::ResolvedAction;
+use crate::input_pipeline::sequence::ChordSequenceTracker;
 use canvas::CanvasAction;
-use crossterm::event::{KeyEvent, KeyCode, KeyModifiers};
-use tracing::{info, debug};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tracing::{debug, info};
 
 pub struct InputPipeline {
     pub registry: Option<InputRegistry>,
@@ -48,7 +48,8 @@ impl InputPipeline {
             && (chord.modifiers == KeyModifiers::empty() || chord.modifiers == KeyModifiers::SHIFT);
 
         let effective_modes: Vec<&str> = if is_typing_mode && is_plain_char {
-            modes_refs.iter()
+            modes_refs
+                .iter()
                 .filter(|m| **m != "general")
                 .copied()
                 .collect()
@@ -81,14 +82,18 @@ impl InputPipeline {
             let single_seq = [chord];
             if let Some(action) = reg.match_action(&single_seq, &effective_modes) {
                 PipelineResponse::Execute(action)
-            } else if reg.starts_sequence(&chord, &effective_modes) && (!is_typing_mode || !is_plain_char) {
+            } else if reg.starts_sequence(&chord, &effective_modes)
+                && (!is_typing_mode || !is_plain_char)
+            {
                 self.tracker.add(chord);
                 PipelineResponse::Wait(reg.get_hints(&[chord], &effective_modes))
             } else if is_typing_mode && is_plain_char {
                 // CHANGED: Handle both edit and command mode
                 if is_edit {
                     if let KeyCode::Char(c) = chord.code {
-                        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(c)))
+                        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(
+                            c,
+                        )))
                     } else {
                         PipelineResponse::Type(chord)
                     }

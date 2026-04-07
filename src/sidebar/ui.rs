@@ -1,14 +1,14 @@
 // src/sidebar/ui.rs
+use crate::components::utils::text::truncate_string;
+use crate::config::colors::themes::Theme;
+use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use ratatui::text::{Line, Span};
 use ratatui::{
-    widgets::{Block, List, ListItem},
-    layout::{Rect, Direction, Layout, Constraint},
+    layout::{Constraint, Direction, Layout, Rect},
     style::Style,
+    widgets::{Block, List, ListItem},
     Frame,
 };
-use crate::config::colors::themes::Theme;
-use common::proto::komp_ac::table_definition::{ProfileTreeResponse};
-use ratatui::text::{Span, Line};
-use crate::components::utils::text::truncate_string;
 
 // Reduced sidebar width
 const SIDEBAR_WIDTH: u16 = 20;
@@ -16,15 +16,15 @@ const SIDEBAR_WIDTH: u16 = 20;
 // --- Icons ---
 const ICON_PROFILE: &str = "📁";
 const ICON_TABLE: &str = "📄";
-                                 
-pub fn calculate_sidebar_layout(show_sidebar: bool, main_content_area: Rect) -> (Option<Rect>, Rect) {
+
+pub fn calculate_sidebar_layout(
+    show_sidebar: bool,
+    main_content_area: Rect,
+) -> (Option<Rect>, Rect) {
     if show_sidebar {
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Length(SIDEBAR_WIDTH),
-                Constraint::Min(0),
-            ])
+            .constraints([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(0)])
             .split(main_content_area);
         (Some(chunks[0]), chunks[1])
     } else {
@@ -41,7 +41,7 @@ pub fn render_sidebar(
 ) {
     let sidebar_block = Block::default().style(Style::default().bg(theme.bg));
     let mut items = Vec::new();
-        let profile_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(3);
+    let profile_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(3);
     let table_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(5);
 
     if let Some(profile_name) = selected_profile {
@@ -53,10 +53,13 @@ pub fn render_sidebar(
         {
             // Add profile name as header
             items.push(ListItem::new(Line::from(vec![
-                Span::styled(format!("{} ", ICON_PROFILE), Style::default().fg(theme.accent)),
+                Span::styled(
+                    format!("{} ", ICON_PROFILE),
+                    Style::default().fg(theme.accent),
+                ),
                 Span::styled(
                     truncate_string(&profile.name, profile_name_available_width),
-                    Style::default().fg(theme.highlight)
+                    Style::default().fg(theme.highlight),
                 ),
             ])));
 
@@ -70,10 +73,13 @@ pub fn render_sidebar(
                 };
                 items.push(ListItem::new(Line::from(vec![
                     Span::raw("  "), // Indentation
-                    Span::styled(format!("{} ", ICON_TABLE), Style::default().fg(theme.secondary)),
+                    Span::styled(
+                        format!("{} ", ICON_TABLE),
+                        Style::default().fg(theme.secondary),
+                    ),
                     Span::styled(
                         truncate_string(display_name, table_name_available_width),
-                        theme.fg
+                        theme.fg,
                     ),
                 ])));
             }
@@ -83,11 +89,11 @@ pub fn render_sidebar(
         for (profile_idx, profile) in profile_tree.profiles.iter().enumerate() {
             // Profile header - more compact
             items.push(ListItem::new(Line::from(vec![
-                Span::styled(format!("{} ", ICON_PROFILE), Style::default().fg(theme.accent)),
                 Span::styled(
-                    &profile.name,
-                    Style::default().fg(theme.highlight)
+                    format!("{} ", ICON_PROFILE),
+                    Style::default().fg(theme.accent),
                 ),
+                Span::styled(&profile.name, Style::default().fg(theme.highlight)),
             ])));
             // Tables with compact prefixes
             for (table_idx, table) in profile.tables.iter().enumerate() {
@@ -118,8 +124,14 @@ pub fn render_sidebar(
 
                 let line = vec![
                     Span::styled(prefix, Style::default().fg(theme.fg)),
-                    Span::styled(format!("{} ", ICON_TABLE), Style::default().fg(theme.secondary)),
-                    Span::styled(truncate_string(display_name, current_table_available_width), Style::default().fg(theme.fg)),
+                    Span::styled(
+                        format!("{} ", ICON_TABLE),
+                        Style::default().fg(theme.secondary),
+                    ),
+                    Span::styled(
+                        truncate_string(display_name, current_table_available_width),
+                        Style::default().fg(theme.fg),
+                    ),
                 ];
 
                 items.push(ListItem::new(Line::from(line)));
@@ -127,16 +139,17 @@ pub fn render_sidebar(
 
             // Compact separator between profiles
             if profile_idx < profile_tree.profiles.len() - 1 {
-                items.push(ListItem::new(Line::from(
-                    Span::styled("│", Style::default().fg(theme.secondary))
-                )));
+                items.push(ListItem::new(Line::from(Span::styled(
+                    "│",
+                    Style::default().fg(theme.secondary),
+                ))));
             }
         }
 
         if profile_tree.profiles.is_empty() {
             items.push(ListItem::new(Span::styled(
                 "No profiles",
-                Style::default().fg(theme.secondary)
+                Style::default().fg(theme.secondary),
             )));
         }
     }

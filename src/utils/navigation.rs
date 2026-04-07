@@ -1,16 +1,17 @@
 // src/utils/navigation.rs
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NavDir { Forward, Backward }
+pub enum NavDir {
+    Forward,
+    Backward,
+}
 
 /// Generic focus mover - keeps the logic you liked from src/movement/lib.rs
 #[inline]
-pub fn move_focus<T: Copy + Eq>(
-    order: &[T],
-    current: &mut T,
-    dir: NavDir,
-) -> bool {
-    if order.is_empty() { return false; }
+pub fn move_focus<T: Copy + Eq>(order: &[T], current: &mut T, dir: NavDir) -> bool {
+    if order.is_empty() {
+        return false;
+    }
     if let Some(pos) = order.iter().position(|k| *k == *current) {
         match dir {
             NavDir::Backward => {

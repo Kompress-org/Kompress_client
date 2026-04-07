@@ -1,8 +1,8 @@
 // src/components/common/autocomplete.rs
 
 use crate::config::colors::themes::Theme;
-use common::proto::komp_ac::search::search_response::Hit;
 use crate::pages::forms::FormState;
+use common::proto::komp_ac::search::search_response::Hit;
 use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
@@ -24,8 +24,7 @@ pub fn render_autocomplete_dropdown(
     if suggestions.is_empty() {
         return;
     }
-    let max_suggestion_width =
-        suggestions.iter().map(|s| s.width()).max().unwrap_or(0) as u16;
+    let max_suggestion_width = suggestions.iter().map(|s| s.width()).max().unwrap_or(0) as u16;
     let horizontal_padding: u16 = 2;
     let dropdown_width = (max_suggestion_width + horizontal_padding).max(10);
     let dropdown_height = (suggestions.len() as u16).min(5);
@@ -46,8 +45,7 @@ pub fn render_autocomplete_dropdown(
     dropdown_area.x = dropdown_area.x.max(0);
     dropdown_area.y = dropdown_area.y.max(0);
 
-    let background_block =
-        Block::default().style(Style::default().bg(Color::DarkGray));
+    let background_block = Block::default().style(Style::default().bg(Color::DarkGray));
     f.render_widget(background_block, dropdown_area);
 
     let items: Vec<ListItem> = suggestions
@@ -57,8 +55,7 @@ pub fn render_autocomplete_dropdown(
             let is_selected = selected_index == Some(i);
             let s_width = s.width() as u16;
             let padding_needed = dropdown_width.saturating_sub(s_width);
-            let padded_s =
-                format!("{}{}", s, " ".repeat(padding_needed as usize));
+            let padded_s = format!("{}{}", s, " ".repeat(padding_needed as usize));
 
             ListItem::new(padded_s).style(if is_selected {
                 Style::default()
@@ -98,8 +95,7 @@ pub fn render_hit_autocomplete_dropdown(
         .map(|hit| form_state.get_display_name_for_hit(hit))
         .collect();
 
-    let max_suggestion_width =
-        display_names.iter().map(|s| s.width()).max().unwrap_or(0) as u16;
+    let max_suggestion_width = display_names.iter().map(|s| s.width()).max().unwrap_or(0) as u16;
     let horizontal_padding: u16 = 2;
     let dropdown_width = (max_suggestion_width + horizontal_padding).max(10);
     let dropdown_height = (suggestions.len() as u16).min(5);
@@ -120,8 +116,7 @@ pub fn render_hit_autocomplete_dropdown(
     dropdown_area.x = dropdown_area.x.max(0);
     dropdown_area.y = dropdown_area.y.max(0);
 
-    let background_block =
-        Block::default().style(Style::default().bg(Color::DarkGray));
+    let background_block = Block::default().style(Style::default().bg(Color::DarkGray));
     f.render_widget(background_block, dropdown_area);
 
     let items: Vec<ListItem> = display_names
@@ -131,8 +126,7 @@ pub fn render_hit_autocomplete_dropdown(
             let is_selected = selected_index == Some(i);
             let s_width = s.width() as u16;
             let padding_needed = dropdown_width.saturating_sub(s_width);
-            let padded_s =
-                format!("{}{}", s, " ".repeat(padding_needed as usize));
+            let padded_s = format!("{}{}", s, " ".repeat(padding_needed as usize));
 
             ListItem::new(padded_s).style(if is_selected {
                 Style::default()

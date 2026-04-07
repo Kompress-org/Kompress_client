@@ -1,11 +1,11 @@
 // client/src/main.rs
+use anyhow::Result;
 use client::run_ui;
 #[cfg(feature = "ui-debug")]
 use client::utils::debug_logger::UiDebugWriter;
 use dotenvy::dotenv;
-use anyhow::Result;
-use tracing_subscriber::EnvFilter;
 use std::env;
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<()> {

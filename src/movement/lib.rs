@@ -4,11 +4,7 @@ use crate::movement::MovementAction;
 
 // TODO THIS WAS MOVED TO UTILS NEEDS TO BE REMOVED
 #[inline]
-pub fn move_focus<T: Copy + Eq>(
-    order: &[T],
-    current: &mut T,
-    action: MovementAction,
-) -> bool {
+pub fn move_focus<T: Copy + Eq>(order: &[T], current: &mut T, action: MovementAction) -> bool {
     if order.is_empty() {
         return false;
     }

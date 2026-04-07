@@ -1,11 +1,11 @@
 // src/orchestrator/context.rs
 
 use crate::action_engine::action_decider::handler::PageIdentifier;
-use crate::navigation::Router;
 use crate::buffer::BufferState;
+use crate::navigation::Router;
 use crate::services::grpc_client::GrpcClient;
-use crate::state::app::state::{UiState, InteractionState};
 use crate::state::app::state::AppState;
+use crate::state::app::state::{InteractionState, UiState};
 use crate::tui::terminal::core::TerminalCore;
 
 pub struct CurrentContext {

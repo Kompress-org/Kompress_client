@@ -1,12 +1,16 @@
 // src/buffer/functions/buffer.rs
 
-use crate::buffer::state::BufferState;
 use crate::buffer::state::AppView;
+use crate::buffer::state::BufferState;
 
 pub fn get_view_layer(view: &AppView) -> u8 {
     match view {
         AppView::Intro => 1,
-        AppView::Login | AppView::Register | AppView::Admin | AppView::AddTable | AppView::AddLogic => 2,
+        AppView::Login
+        | AppView::Register
+        | AppView::Admin
+        | AppView::AddTable
+        | AppView::AddLogic => 2,
         AppView::Form(_) | AppView::Scratch => 3,
     }
 }
@@ -32,4 +36,3 @@ pub fn switch_buffer(buffer_state: &mut BufferState, next: bool) -> bool {
         false
     }
 }
-

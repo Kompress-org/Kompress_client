@@ -1,12 +1,12 @@
 // src/pages/forms/state.rs
 
-use canvas::{DataProvider, AppMode};
-#[cfg(feature = "validation")]
-use canvas::{CharacterLimits, ValidationConfig, ValidationConfigBuilder};
+use crate::focus_manager::{FocusTarget, Focusable};
 #[cfg(feature = "validation")]
 use canvas::validation::limits::CountMode;
+use canvas::{AppMode, DataProvider};
+#[cfg(feature = "validation")]
+use canvas::{CharacterLimits, ValidationConfig, ValidationConfigBuilder};
 use common::proto::komp_ac::search::search_response::Hit;
-use crate::focus_manager::{Focusable, FocusTarget};
 use std::collections::HashMap;
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
@@ -65,11 +65,7 @@ impl FormState {
         self.autocomplete_loading = false;
     }
 
-    pub fn new(
-        profile_name: String,
-        table_name: String,
-        fields: Vec<FieldDefinition>,
-    ) -> Self {
+    pub fn new(profile_name: String, table_name: String, fields: Vec<FieldDefinition>) -> Self {
         let values = vec![String::new(); fields.len()];
         let len = values.len();
         FormState {
@@ -93,9 +89,7 @@ impl FormState {
 
     pub fn get_display_name_for_hit(&self, hit: &Hit) -> String {
         if let Ok(content_map) =
-            serde_json::from_str::<HashMap<String, serde_json::Value>>(
-                &hit.content_json,
-            )
+            serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
         {
             const IGNORED_KEYS: &[&str] = &["id", "deleted", "created_at"];
             let mut keys: Vec<_> = content_map
@@ -196,7 +190,11 @@ impl FormState {
     pub fn activate_rich_suggestions(&mut self, suggestions: Vec<Hit>) {
         self.autocomplete_suggestions = suggestions;
         self.autocomplete_active = !self.autocomplete_suggestions.is_empty();
-        self.selected_suggestion_index = if self.autocomplete_active { Some(0) } else { None };
+        self.selected_suggestion_index = if self.autocomplete_active {
+            Some(0)
+        } else {
+            None
+        };
         self.autocomplete_loading = false;
     }
 
@@ -212,10 +210,7 @@ impl FormState {
         if let Some(display_text) = self.link_display_map.get(&index) {
             return display_text.as_str();
         }
-        self.values
-            .get(index)
-            .map(|s| s.as_str())
-            .unwrap_or("")
+        self.values.get(index).map(|s| s.as_str()).unwrap_or("")
     }
 
     pub fn has_display_override(&self, index: usize) -> bool {
@@ -236,10 +231,7 @@ impl FormState {
     }
 
     #[cfg(feature = "validation")]
-    pub fn set_character_limits_rules(
-        &mut self,
-        rules: Vec<Option<CharLimitsRule>>,
-    ) {
+    pub fn set_character_limits_rules(&mut self, rules: Vec<Option<CharLimitsRule>>) {
         if rules.len() == self.fields.len() {
             self.char_limits = rules;
         } else {
@@ -253,7 +245,7 @@ impl FormState {
         }
     }
 
-    // This is the MAPPING. 
+    // This is the MAPPING.
     // It figures out what the focus index means for this specific page.
     pub fn map_focus(&self, focus_index: usize) -> FocusTarget {
         if focus_index < self.fields.len() {
@@ -288,7 +280,10 @@ impl DataProvider for FormState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        self.fields.get(field_index).map(|f| f.is_link).unwrap_or(false)
+        self.fields
+            .get(field_index)
+            .map(|f| f.is_link)
+            .unwrap_or(false)
     }
 
     // Validation 1: Provide character-limit-based validation to canvas

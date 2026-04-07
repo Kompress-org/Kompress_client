@@ -1,7 +1,7 @@
 // src/action_handlers/palette.rs
 
-use crate::state::app::state::AppState;
 use crate::modes::general::command_navigation::NavigationState;
+use crate::state::app::state::AppState;
 use tracing::debug;
 
 pub struct PaletteHandler;
@@ -13,13 +13,17 @@ impl PaletteHandler {
             .profiles
             .iter()
             .flat_map(|profile| {
-                profile.tables.iter().map(move |table| {
-                    format!("{}/{}", profile.name, table.name)
-                })
+                profile
+                    .tables
+                    .iter()
+                    .map(move |table| format!("{}/{}", profile.name, table.name))
             })
             .collect();
 
-        debug!("PaletteHandler: activating with {} paths", all_table_paths.len());
+        debug!(
+            "PaletteHandler: activating with {} paths",
+            all_table_paths.len()
+        );
         navigation_state.activate_find_file(all_table_paths);
     }
 }

@@ -1,8 +1,9 @@
 // src/buffer/ui.rs
 
-use crate::config::colors::themes::Theme;
+use crate::buffer::functions::get_view_layer;
 use crate::buffer::state::BufferState;
-use crate::state::app::state::AppState;  // Add this import
+use crate::config::colors::themes::Theme;
+use crate::state::app::state::AppState; // Add this import
 use ratatui::{
     layout::{Alignment, Rect},
     style::Style,
@@ -11,7 +12,6 @@ use ratatui::{
     Frame,
 };
 use unicode_width::UnicodeWidthStr;
-use crate::buffer::functions::get_view_layer;
 
 pub fn render_buffer_list(
     f: &mut Frame,
@@ -21,13 +21,9 @@ pub fn render_buffer_list(
     app_state: &AppState,
 ) {
     // --- Style Definitions ---
-    let active_style = Style::default()
-        .fg(theme.bg)
-        .bg(theme.highlight);
+    let active_style = Style::default().fg(theme.bg).bg(theme.highlight);
 
-    let inactive_style = Style::default()
-        .fg(theme.fg)
-        .bg(theme.bg);
+    let inactive_style = Style::default().fg(theme.fg).bg(theme.bg);
 
     // --- Determine Active Layer ---
     let active_layer = match buffer_state.history.get(buffer_state.active_index) {
@@ -59,7 +55,11 @@ pub fn render_buffer_list(
         }
 
         // Add the buffer text itself
-        let text_style = if is_active { active_style } else { inactive_style };
+        let text_style = if is_active {
+            active_style
+        } else {
+            inactive_style
+        };
         spans.push(Span::styled(buffer_text, text_style));
         current_width += text_width;
     }
@@ -68,8 +68,8 @@ pub fn render_buffer_list(
     let remaining_width = area.width.saturating_sub(current_width as u16);
     if !spans.is_empty() || remaining_width > 0 {
         spans.push(Span::styled(
-                " ".repeat(remaining_width as usize),
-                inactive_style,
+            " ".repeat(remaining_width as usize),
+            inactive_style,
         ));
     }
 

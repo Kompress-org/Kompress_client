@@ -26,17 +26,29 @@ pub fn convert_and_validate_data(
                 match *expected_type {
                     "BOOL" => match str_value.to_lowercase().parse::<bool>() {
                         Ok(v) => Kind::BoolValue(v),
-                        Err(_) => return Err(format!("Invalid boolean for '{}': must be 'true' or 'false'", key)),
+                        Err(_) => {
+                            return Err(format!(
+                                "Invalid boolean for '{}': must be 'true' or 'false'",
+                                key
+                            ))
+                        }
                     },
                     "INT8" | "INT4" | "INT2" | "SERIAL" | "BIGSERIAL" => {
                         match str_value.parse::<f64>() {
                             Ok(v) => Kind::NumberValue(v),
-                            Err(_) => return Err(format!("Invalid number for '{}': must be a whole number", key)),
+                            Err(_) => {
+                                return Err(format!(
+                                    "Invalid number for '{}': must be a whole number",
+                                    key
+                                ))
+                            }
                         }
                     }
                     "NUMERIC" | "FLOAT4" | "FLOAT8" => match str_value.parse::<f64>() {
                         Ok(v) => Kind::NumberValue(v),
-                        Err(_) => return Err(format!("Invalid decimal for '{}': must be a number", key)),
+                        Err(_) => {
+                            return Err(format!("Invalid decimal for '{}': must be a number", key))
+                        }
                     },
                     "TIMESTAMPTZ" | "DATE" | "TIME" | "TEXT" | "VARCHAR" | "UUID" => {
                         Kind::StringValue(str_value.clone())

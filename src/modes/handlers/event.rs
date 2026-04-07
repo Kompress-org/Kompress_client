@@ -1,59 +1,55 @@
 // src/modes/handlers/event.rs
+use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
+use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::buffer::{switch_buffer, toggle_buffer_list, AppView, BufferState};
+use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::config::Config;
+use crate::dialog;
+use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
-use crate::command_pipeline::resolver::CommandResolver;
-use crate::buffer::{AppView, BufferState, switch_buffer, toggle_buffer_list};
-use crate::sidebar::toggle_sidebar;
-use crate::search::event::handle_search_palette_event;
+use crate::modes::general::command_navigation::NavigationState;
+use crate::modes::handlers::dialog_event;
+use crate::movement::MovementAction;
+use crate::navigation::{Page, Router};
+use crate::pages::admin::admin;
+use crate::pages::admin::main::logic::handle_admin_navigation;
+use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic;
 use crate::pages::admin_panel::add_table;
-use crate::pages::register::suggestions::RoleSuggestionsProvider;
-use crate::pages::admin::main::logic::handle_admin_navigation;
-use crate::pages::admin::admin;
-use crate::modes::general::command_navigation::{
-    NavigationState,
-};
-use crate::services::auth::AuthClient;
-use crate::services::grpc_client::GrpcClient;
-use canvas::AppMode as CanvasMode;
-use canvas::DataProvider;
-use crate::modes::handlers::dialog_event;
-use crate::state::app::state::AppState;
-use crate::pages::admin::AdminState;
-use crate::state::pages::auth::AuthState;
-use crate::state::pages::auth::UserRole;
-use crate::pages::login::LoginState;
-use crate::pages::register::RegisterState;
+use crate::pages::forms;
+use crate::pages::forms::logic::{revert, save, SaveOutcome};
+use crate::pages::forms::FormState;
+use crate::pages::intro;
 use crate::pages::intro::IntroState;
 use crate::pages::login;
-use crate::pages::register;
-use crate::pages::intro;
 use crate::pages::login::logic::LoginResult;
+use crate::pages::login::LoginState;
+use crate::pages::register;
+use crate::pages::register::suggestions::RoleSuggestionsProvider;
 use crate::pages::register::RegisterResult;
-use crate::navigation::{Router, Page};
-use crate::movement::MovementAction;
-use crate::dialog;
-use crate::pages::forms;
-use crate::pages::forms::FormState;
-use crate::pages::forms::logic::{save, revert, SaveOutcome};
+use crate::pages::register::RegisterState;
+use crate::search::event::handle_search_palette_event;
 use crate::search::state::SearchState;
-use crate::tui::{
-    terminal::core::TerminalCore,
-};
+use crate::services::auth::AuthClient;
+use crate::services::grpc_client::GrpcClient;
+use crate::sidebar::toggle_sidebar;
+use crate::state::app::state::AppState;
+use crate::state::pages::auth::AuthState;
+use crate::state::pages::auth::UserRole;
+use crate::tui::terminal::core::TerminalCore;
 use crate::ui::handlers::context::UiContext;
+use anyhow::Result;
+use canvas::AppMode as CanvasMode;
+use canvas::DataProvider;
 use canvas::KeyEventOutcome;
 use canvas::SuggestionsProvider;
-use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-use crate::input_pipeline::key_chord::KeyChord;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tracing::info;
-use crate::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
-use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventOutcome {
@@ -110,9 +106,7 @@ impl EventHandler {
             command_message: String::new(),
             edit_mode_cooldown: false,
             ideal_cursor_column: 0,
-            auth_client: AuthClient::with_channel(
-                grpc_client.channel()
-            ).await?,
+            auth_client: AuthClient::with_channel(grpc_client.channel()).await?,
             grpc_client,
             login_result_sender,
             register_result_sender,

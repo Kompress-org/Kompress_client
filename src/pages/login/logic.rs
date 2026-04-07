@@ -1,20 +1,20 @@
 // src/pages/login/logic.rs
 
-use crate::services::auth::AuthClient;
-use crate::state::pages::auth::AuthState;
-use crate::state::app::state::AppState;
 use crate::buffer::state::{AppView, BufferState};
-use crate::config::storage::storage::{StoredAuthData, save_auth_data};
-use crate::ui::handlers::context::DialogPurpose;
-use common::proto::komp_ac::auth::LoginResponse;
+use crate::config::storage::storage::{save_auth_data, StoredAuthData};
 use crate::pages::login::outcome::LoginOutcome;
 use crate::pages::login::LoginFormState;
+use crate::services::auth::AuthClient;
+use crate::state::app::state::AppState;
+use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
+use crate::ui::handlers::context::DialogPurpose;
+use anyhow::{anyhow, Context, Result};
 use canvas::DataProvider;
-use anyhow::{Context, Result, anyhow};
+use common::proto::komp_ac::auth::LoginResponse;
 use tokio::spawn;
 use tokio::sync::mpsc;
-use tracing::{info, error};
+use tracing::{error, info};
 
 use crate::services::grpc_client::GrpcClient;
 
@@ -36,7 +36,7 @@ pub async fn save(
     let identifier = login_state.username().to_string();
     let password = login_state.password().to_string();
 
-    // --- Client-side validation ---
+    // Client-side validation
     if identifier.trim().is_empty() {
         let error_message = "Username/Email cannot be empty.".to_string();
         app_state.ui.dialog.show(
@@ -54,7 +54,9 @@ pub async fn save(
     app_state.ui.dialog.hide();
 
     // Call the gRPC login method
-    match auth_client.login(identifier.clone(), password).await
+    match auth_client
+        .login(identifier.clone(), password)
+        .await
         .with_context(|| format!("gRPC login attempt failed for identifier: {}", identifier))
     {
         Ok(response) => {
@@ -72,9 +74,7 @@ pub async fn save(
                  Username: {}\n\
                  User ID: {}\n\
                  Role: {}",
-                response.username,
-                response.user_id,
-                response.role
+                response.username, response.user_id, response.role
             );
 
             app_state.ui.dialog.show(
@@ -107,10 +107,7 @@ pub async fn save(
 }
 
 /// Reverts the login form fields to empty and returns to the previous screen (Intro).
-pub async fn revert(
-    login_state: &mut LoginFormState,
-    app_state: &mut AppState,
-) -> String {
+pub async fn revert(login_state: &mut LoginFormState, app_state: &mut AppState) -> String {
     // Clear the underlying state
     login_state.clear();
 
@@ -153,7 +150,12 @@ pub fn initiate_login(
     let password = login_state.password().to_string();
 
     match decide_login_action(&username, &password) {
-        LoginOutcome::ShowDialog { title, message, buttons, purpose } => {
+        LoginOutcome::ShowDialog {
+            title,
+            message,
+            buttons,
+            purpose,
+        } => {
             app_state.ui.dialog.show(&title, &message, buttons, purpose);
             message
         }
@@ -259,16 +261,14 @@ pub async fn handle_action(action: &str) -> Result<String> {
 
 /// THE BRAIN'S INSTRUCTIONS:
 /// The Executor calls this and gives it all the global tools it needs.
-pub fn handle_login_side_effect(
-    u: String,
-    p: String,
-    state: &mut AppState,
-    grpc: &mut GrpcClient
-) {
-    // 1. Update the Global UI immediately (since we have &mut AppState)
-    state.ui.dialog.show_loading("Authentication", "Connecting to server...");
+pub fn handle_login_side_effect(u: String, p: String, state: &mut AppState, grpc: &mut GrpcClient) {
+    // Update the Global UI immediately (since we have &mut AppState)
+    state
+        .ui
+        .dialog
+        .show_loading("Authentication", "Connecting to server...");
 
-    // 2. Setup the background task
+    // Setup the background task
     let channel = grpc.channel();
     let sender = state.interaction.login_result_sender.clone();
 

@@ -24,16 +24,14 @@ pub fn handle_intro_nav(
     };
 
     match nav {
-        KeybindDefaults::Select => {
-            match page.handle_button(index) {
-                Ok(Some(action)) => Some(Some(action)),
-                Ok(None) => Some(None),
-                Err(e) => {
-                    tracing::error!("Intro button error: {}", e);
-                    Some(None)
-                }
+        KeybindDefaults::Select => match page.handle_button(index) {
+            Ok(Some(action)) => Some(Some(action)),
+            Ok(None) => Some(None),
+            Err(e) => {
+                tracing::error!("Intro button error: {}", e);
+                Some(None)
             }
-        }
+        },
         _ => None, // Other nav keys fall through to default
     }
 }

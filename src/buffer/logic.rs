@@ -1,7 +1,7 @@
 // src/buffer/logic.rs
-use crossterm::event::{KeyCode, KeyModifiers};
 use crate::config::binds::config::Config;
 use crate::state::app::state::UiState;
+use crossterm::event::{KeyCode, KeyModifiers};
 
 /// Toggle the buffer list visibility based on keybindings.
 pub fn toggle_buffer_list(

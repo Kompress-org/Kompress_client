@@ -1,9 +1,9 @@
 // src/pages/admin/admin/mod.rs
 
-pub mod state;
-pub mod ui;
-pub mod tui;
 pub mod event;
 pub mod loader;
+pub mod state;
+pub mod tui;
+pub mod ui;
 
-pub use state::{AdminState, AdminFocus};
+pub use state::{AdminFocus, AdminState};

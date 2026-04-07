@@ -1,13 +1,13 @@
 // src/modes/handlers/dialog_event.rs
-use crate::{
-    dialog::{self, DialogResult},
-    navigation::{self, Page, Router},
-    state::{app::state::AppState},
-    buffer::{state::BufferState, AppView},
-    modes::handlers::event::EventOutcome,
-    config::binds::config::Config,
-};
 use crate::pages;
+use crate::{
+    buffer::{state::BufferState, AppView},
+    config::binds::config::Config,
+    dialog::{self, DialogResult},
+    modes::handlers::event::EventOutcome,
+    navigation::{self, Page, Router},
+    state::app::state::AppState,
+};
 
 use anyhow::Result;
 use crossterm::event::Event;

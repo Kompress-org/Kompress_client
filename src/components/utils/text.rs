@@ -1,7 +1,7 @@
 // src/components/utils/text.rs
 
-use unicode_width::UnicodeWidthStr;
 use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 /// Truncates a string to a maximum width, adding an ellipsis if truncated.
 /// Considers unicode character widths.

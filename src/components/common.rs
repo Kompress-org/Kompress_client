@@ -1,9 +1,9 @@
 // src/components/common.rs
 
-pub mod text_editor;
-pub mod background;
 pub mod autocomplete;
+pub mod background;
+pub mod text_editor;
 
-pub use text_editor::*;
-pub use background::*;
 pub use autocomplete::*;
+pub use background::*;
+pub use text_editor::*;

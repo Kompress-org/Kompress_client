@@ -1,6 +1,5 @@
 // src/focus_manager/button_macro.rs
 
-
 /// Every page that has buttons has to only specify name properly and this gets automatically
 /// generated for the focus manager to know what button is focused and which to trigger
 #[macro_export]

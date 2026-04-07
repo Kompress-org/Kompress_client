@@ -1,69 +1,73 @@
 // src/ui/handlers/ui.rs
 
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::buffer::state::AppView;
+use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
+use crate::config::storage::storage::load_auth_data;
+use crate::executor::logic::ActionExecutor;
+use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::modes::handlers::event::EventHandler;
+use crate::navigation::{NavigationCoordinator, NavigationEvent};
+use crate::navigation::{Page, Router};
+use crate::pages::admin::admin;
+use crate::pages::admin::admin::loader;
+use crate::pages::admin::AdminState;
+use crate::pages::admin_panel::add_logic;
+use crate::pages::admin_panel::add_table;
+use crate::pages::forms;
+use crate::pages::forms::{FieldDefinition, FormState};
+use crate::pages::intro::IntroState;
+use crate::pages::login;
+use crate::pages::login::LoginFormState;
+use crate::pages::login::LoginResult;
+use crate::pages::register;
+use crate::pages::register::RegisterFormState;
+use crate::pages::register::RegisterResult;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::executor::logic::ActionExecutor;
-use crate::config::storage::storage::load_auth_data;
-use crate::modes::handlers::event::EventHandler;
+use crate::state::app::state::AppState;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
-use crate::pages::login::LoginFormState;
-use crate::pages::register::RegisterFormState;
-use crate::pages::admin_panel::add_table;
-use crate::pages::admin_panel::add_logic;
-use crate::pages::admin::AdminState;
-use crate::pages::admin::admin;
-use crate::pages::intro::IntroState;
-use crate::pages::forms::{FormState, FieldDefinition};
-use crate::pages::forms;
-use crate::navigation::{Router, Page};
-use crate::buffer::state::BufferState;
-use crate::buffer::state::AppView;
-use crate::state::app::state::AppState;
 use crate::tui::terminal::{EventReader, TerminalCore};
-use crate::ui::handlers::render::render_ui;
-use crate::pages::login;
-use crate::pages::register;
-use crate::pages::login::LoginResult;
-use crate::pages::register::RegisterResult;
-use crate::pages::admin::admin::loader;
-use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::ui::handlers::context::DialogPurpose;
+use crate::ui::handlers::render::render_ui;
 use crate::utils::columns::filter_user_columns;
-use crate::focus_manager::{Focusable, FocusIntent, FocusTarget};
-use canvas::CursorManager;
 use anyhow::{Context, Result};
+use canvas::CursorManager;
 use crossterm::cursor::SetCursorStyle;
 use crossterm::event as crossterm_event;
-use tracing::{error, info};
-use tokio::sync::mpsc;
 use std::time::Instant;
+use tokio::sync::mpsc;
+use tracing::{error, info};
 
-#[cfg(feature = "ui-debug")]
-use std::time::Duration;
 #[cfg(feature = "ui-debug")]
 use crate::state::app::state::DebugState;
 #[cfg(feature = "ui-debug")]
 use crate::utils::debug_logger::pop_next_debug_message;
+#[cfg(feature = "ui-debug")]
+use std::time::Duration;
 
 pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // INITIALIZATION
     // ═══════════════════════════════════════════════════════════════════════
-    
+
     let config = Config::load().context("Failed to load configuration")?;
     let theme = Theme::from_str(&config.colors.theme);
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
-    let mut grpc_client = GrpcClient::new().await.context("Failed to create GrpcClient")?;
+    let mut grpc_client = GrpcClient::new()
+        .await
+        .context("Failed to create GrpcClient")?;
 
     // Channels for async operations
     let (login_result_sender, mut login_result_receiver) = mpsc::channel::<LoginResult>(1);
     let (register_result_sender, mut register_result_receiver) = mpsc::channel::<RegisterResult>(1);
-    let (save_table_result_sender, mut save_table_result_receiver) = mpsc::channel::<Result<String>>(1);
-    let (save_logic_result_sender, _save_logic_result_receiver) = mpsc::channel::<Result<String>>(1);
+    let (save_table_result_sender, mut save_table_result_receiver) =
+        mpsc::channel::<Result<String>>(1);
+    let (save_logic_result_sender, _save_logic_result_receiver) =
+        mpsc::channel::<Result<String>>(1);
 
     let mut event_handler = EventHandler::new(
         login_result_sender.clone(),
@@ -74,21 +78,21 @@ pub async fn run_ui() -> Result<()> {
     )
     .await
     .context("Failed to create event handler")?;
-    
+
     let event_reader = EventReader::new();
 
     // Core state
     let mut auth_state = AuthState::default();
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
-    let mut app_state = AppState::new(login_result_sender.clone())
-        .context("Failed to create initial app state")?;
+    let mut app_state =
+        AppState::new(login_result_sender.clone()).context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
 
     // ═══════════════════════════════════════════════════════════════════════
     // AUTO-LOGIN CHECK
     // ═══════════════════════════════════════════════════════════════════════
-    
+
     let mut auto_logged_in = false;
     match load_auth_data() {
         Ok(Some(stored_data)) => {
@@ -110,32 +114,37 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // INITIAL FORM SETUP
     // ═══════════════════════════════════════════════════════════════════════
-    
+
     let (initial_profile, initial_table, initial_columns_from_service) =
         UiService::initialize_app_state_and_form(&mut grpc_client, &mut app_state)
             .await
             .context("Failed to initialize app state and form")?;
 
-    let initial_field_defs: Vec<FieldDefinition> = filter_user_columns(initial_columns_from_service)
-        .into_iter()
-        .map(|col_name| FieldDefinition {
-            display_name: col_name.clone(),
-            data_key: col_name,
-            is_link: false,
-            link_target_table: None,
-        })
-        .collect();
+    let initial_field_defs: Vec<FieldDefinition> =
+        filter_user_columns(initial_columns_from_service)
+            .into_iter()
+            .map(|col_name| FieldDefinition {
+                display_name: col_name.clone(),
+                data_key: col_name,
+                is_link: false,
+                link_target_table: None,
+            })
+            .collect();
 
     let path = format!("{}/{}", initial_profile, initial_table);
     app_state.ensure_form_editor(&path, &config, || {
-        FormState::new(initial_profile.clone(), initial_table.clone(), initial_field_defs)
+        FormState::new(
+            initial_profile.clone(),
+            initial_table.clone(),
+            initial_field_defs,
+        )
     });
-    
+
     #[cfg(feature = "validation")]
     UiService::apply_validation1_for_form(&mut grpc_client, &mut app_state, &path)
         .await
         .ok();
-    
+
     NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(AppView::Form(path.clone())),
         &mut router,
@@ -153,7 +162,9 @@ pub async fn run_ui() -> Result<()> {
             ))?;
 
         if form_state.total_count > 0 {
-            if let Err(e) = UiService::load_table_data_by_position(&mut grpc_client, form_state).await {
+            if let Err(e) =
+                UiService::load_table_data_by_position(&mut grpc_client, form_state).await
+            {
                 event_handler.command_message = format!("Error loading initial data: {}", e);
             }
         } else {
@@ -173,7 +184,7 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // MAIN LOOP STATE
     // ═══════════════════════════════════════════════════════════════════════
-    
+
     let mut last_frame_time = Instant::now();
     let mut current_fps = 0.0;
     let mut needs_redraw = true;
@@ -184,7 +195,7 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // MAIN EVENT LOOP
     // ═══════════════════════════════════════════════════════════════════════
-    
+
     loop {
         let position_before_event = get_current_position(&router, &mut app_state);
         let mut event_processed = false;
@@ -192,7 +203,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // ASYNC CHANNEL RECEIVERS
         // ───────────────────────────────────────────────────────────────────
-        
+
         needs_redraw |= process_search_results(&mut event_handler, &mut app_state);
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
 
@@ -203,9 +214,11 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // INPUT EVENT HANDLING (NEW SYSTEM)
         // ───────────────────────────────────────────────────────────────────
-        
+
         if crossterm_event::poll(std::time::Duration::from_millis(1))? {
-            let event = event_reader.read_event().context("Failed to read terminal event")?;
+            let event = event_reader
+                .read_event()
+                .context("Failed to read terminal event")?;
             event_processed = true;
 
             if let crossterm_event::Event::Key(key_event) = event {
@@ -231,7 +244,7 @@ pub async fn run_ui() -> Result<()> {
                     &mut terminal,
                     &mut event_handler.command_pipeline,
                     &mut event_handler.navigation_state,
-                    &config
+                    &config,
                 );
 
                 // 3. Sync UI feedback
@@ -254,7 +267,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // ASYNC RESULT RECEIVERS
         // ───────────────────────────────────────────────────────────────────
-        
+
         needs_redraw |= process_login_result(
             &mut login_result_receiver,
             &mut router,
@@ -262,11 +275,8 @@ pub async fn run_ui() -> Result<()> {
             &mut auth_state,
         );
 
-        needs_redraw |= process_register_result(
-            &mut register_result_receiver,
-            &mut app_state,
-            &mut router,
-        );
+        needs_redraw |=
+            process_register_result(&mut register_result_receiver, &mut app_state, &mut router);
 
         needs_redraw |= process_save_table_result(
             &mut save_table_result_receiver,
@@ -278,7 +288,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // TABLE SWITCHING LOGIC
         // ───────────────────────────────────────────────────────────────────
-        
+
         if let Page::Form(_) = &router.current {
             let (switched, redraw) = handle_table_switch(
                 &mut grpc_client,
@@ -287,14 +297,18 @@ pub async fn run_ui() -> Result<()> {
                 &mut orchestrator,
                 &mut prev_view_profile_name,
                 &mut prev_view_table_name,
-            ).await;
+            )
+            .await;
             table_just_switched = switched;
             needs_redraw |= redraw;
 
             // ADMIN PAGE REFRESH (Coordinator does not perform async data loads)
             if let Some(AppView::Admin) = buffer_state.get_active_view() {
                 let mut admin_state = AdminState::default();
-                if let Err(e) = loader::refresh_admin_state(&mut grpc_client, &mut app_state, &mut admin_state).await {
+                if let Err(e) =
+                    loader::refresh_admin_state(&mut grpc_client, &mut app_state, &mut admin_state)
+                        .await
+                {
                     error!("Failed to refresh admin state: {}", e);
                     event_handler.command_message = format!("Error refreshing admin data: {}", e);
                 } else {
@@ -306,26 +320,30 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // ADD LOGIC PAGE LOADERS
         // ───────────────────────────────────────────────────────────────────
-        
+
         needs_redraw |= add_logic::loader::process_pending_table_structure_fetch(
             &mut app_state,
             &mut router,
             &mut grpc_client,
             &mut event_handler.command_message,
-        ).await.unwrap_or(false);
+        )
+        .await
+        .unwrap_or(false);
 
         if let Page::AddLogic(state) = &mut router.current {
             needs_redraw |= add_logic::loader::maybe_fetch_columns_for_awaiting_table(
                 &mut grpc_client,
                 state,
                 &mut event_handler.command_message,
-            ).await.unwrap_or(false);
+            )
+            .await
+            .unwrap_or(false);
         }
 
         // ───────────────────────────────────────────────────────────────────
         // POSITION CHANGE HANDLING
         // ───────────────────────────────────────────────────────────────────
-        
+
         let current_position = get_current_position(&router, &mut app_state);
         let position_changed = current_position != position_before_event;
 
@@ -336,7 +354,8 @@ pub async fn run_ui() -> Result<()> {
                     &mut app_state,
                     path,
                     &mut event_handler.command_message,
-                ).await;
+                )
+                .await;
             }
         }
 
@@ -347,7 +366,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // DEBUG STATE (feature-gated)
         // ───────────────────────────────────────────────────────────────────
-        
+
         #[cfg(feature = "ui-debug")]
         {
             let can_display_next = match &app_state.debug_state {
@@ -369,7 +388,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // RENDER
         // ───────────────────────────────────────────────────────────────────
-        
+
         if event_processed || needs_redraw || position_changed {
             update_cursor(&orchestrator, &router, &mut app_state, &mut terminal)?;
 
@@ -390,7 +409,7 @@ pub async fn run_ui() -> Result<()> {
                     );
                 })
                 .context("Terminal draw call failed")?;
-            
+
             needs_redraw = false;
         }
 
@@ -412,7 +431,10 @@ pub async fn run_ui() -> Result<()> {
 
 fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
     if let Page::Form(path) = &router.current {
-        app_state.form_state_for_path(path).map(|fs| fs.current_position).unwrap_or(1)
+        app_state
+            .form_state_for_path(path)
+            .map(|fs| fs.current_position)
+            .unwrap_or(1)
     } else {
         1
     }
@@ -427,7 +449,7 @@ fn update_cursor(
 ) -> Result<()> {
     let focus = orchestrator.focus_manager.current();
     // tracing::debug!("update_cursor: focus = {:?}, page = {:?}", focus, std::mem::discriminant(&router.current));
-    
+
     match focus {
         Some(FocusTarget::CommandBar) | Some(FocusTarget::FindFilePalette) => {
             terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
@@ -445,10 +467,18 @@ fn update_cursor(
                         tracing::debug!("No editor for path: {}", path);
                     }
                 }
-                Page::Login(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
-                Page::Register(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
-                Page::AddTable(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
-                Page::AddLogic(p) => { let _ = CursorManager::update_for_mode(p.editor.mode()); }
+                Page::Login(p) => {
+                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                }
+                Page::Register(p) => {
+                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                }
+                Page::AddTable(p) => {
+                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                }
+                Page::AddLogic(p) => {
+                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                }
                 _ => {}
             }
         }
@@ -495,11 +525,12 @@ fn process_autocomplete_results(
                     if form_state.autocomplete_active {
                         form_state.autocomplete_suggestions = hits;
                         form_state.autocomplete_loading = false;
-                        form_state.selected_suggestion_index = if !form_state.autocomplete_suggestions.is_empty() {
-                            Some(0)
-                        } else {
-                            None
-                        };
+                        form_state.selected_suggestion_index =
+                            if !form_state.autocomplete_suggestions.is_empty() {
+                                Some(0)
+                            } else {
+                                None
+                            };
                     }
                 }
             }
@@ -612,7 +643,8 @@ async fn handle_table_switch(
         return (false, false);
     }
 
-    let (Some(prof_name), Some(tbl_name)) = (current_profile.as_ref(), current_table.as_ref()) else {
+    let (Some(prof_name), Some(tbl_name)) = (current_profile.as_ref(), current_table.as_ref())
+    else {
         return (false, false);
     };
 
@@ -628,7 +660,9 @@ async fn handle_table_switch(
         orchestrator,
         prof_name,
         tbl_name,
-    ).await {
+    )
+    .await
+    {
         Ok(()) => {
             app_state.ui.dialog.hide();
             *prev_profile = current_profile;
@@ -640,7 +674,9 @@ async fn handle_table_switch(
                 app_state.current_view_table_name.as_ref(),
             ) {
                 let p = format!("{}/{}", prof, tbl);
-                UiService::apply_validation1_for_form(grpc_client, app_state, &p).await.ok();
+                UiService::apply_validation1_for_form(grpc_client, app_state, &p)
+                    .await
+                    .ok();
             }
 
             (true, true)
@@ -676,8 +712,7 @@ async fn handle_position_change(
         form_state.reset_to_empty();
         *command_message = format!(
             "New entry for {}.{}",
-            form_state.profile_name,
-            form_state.table_name
+            form_state.profile_name, form_state.table_name
         );
     } else {
         match UiService::load_table_data_by_position(grpc_client, form_state).await {

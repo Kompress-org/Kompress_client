@@ -1,5 +1,5 @@
 // src/config/binds.rs
- 
+
 pub mod config;
 pub mod key_sequences;
 

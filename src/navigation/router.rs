@@ -1,16 +1,16 @@
 // src/pages/routing/router.rs
-use crate::state::pages::auth::AuthState;
+use crate::buffer::AppView;
+use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::pages::admin_panel::add_logic::state::AddLogicState;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
 use crate::pages::admin_panel::add_table::state::AddTableState;
-use crate::pages::admin::AdminState;
 use crate::pages::forms::FormState;
+use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
 use crate::pages::register::RegisterState;
-use crate::pages::intro::IntroState;
-use crate::buffer::AppView;
+use crate::state::pages::auth::AuthState;
 
 #[derive(Debug)]
 pub enum Page {

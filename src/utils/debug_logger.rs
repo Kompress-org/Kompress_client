@@ -1,15 +1,16 @@
 // client/src/utils/debug_logger.rs
 use lazy_static::lazy_static;
 use std::collections::VecDeque;
+use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
-use std::fs::OpenOptions;
 use std::thread;
 use std::time::Duration;
 
 lazy_static! {
-    static ref UI_DEBUG_BUFFER: Arc<Mutex<VecDeque<(String, bool)>>> =
-        Arc::new(Mutex::new(VecDeque::from([(String::from("Logger initialized..."), false)])));
+    static ref UI_DEBUG_BUFFER: Arc<Mutex<VecDeque<(String, bool)>>> = Arc::new(Mutex::new(
+        VecDeque::from([(String::from("Logger initialized..."), false)])
+    ));
 }
 
 #[derive(Clone)]

@@ -1,13 +1,13 @@
 // src/pages/forms/logic.rs
-use crate::services::grpc_client::GrpcClient;
-use crate::state::app::state::AppState;
-use crate::pages::forms::FormState;
-use crate::utils::data_converter;
+use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::executor::action::AppAction;
 use crate::modes::handlers::event::EventOutcome;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
-use canvas::CanvasAction;
+use crate::pages::forms::FormState;
+use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
+use crate::utils::data_converter;
 use anyhow::{anyhow, Context, Result};
+use canvas::CanvasAction;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,15 +44,12 @@ pub async fn save(
         let current_position = fs.current_position;
 
         let cache_key = format!("{}.{}", profile_name, table_name);
-        let schema = app_state
-            .schema_cache
-            .get(&cache_key)
-            .ok_or_else(|| {
-                anyhow!(
-                    "Schema for table '{}' not found in cache. Cannot save.",
-                    table_name
-                )
-            })?;
+        let schema = app_state.schema_cache.get(&cache_key).ok_or_else(|| {
+            anyhow!(
+                "Schema for table '{}' not found in cache. Cannot save.",
+                table_name
+            )
+        })?;
 
         let data_map: HashMap<String, String> = fields
             .iter()
@@ -60,8 +57,7 @@ pub async fn save(
             .map(|(field_def, value)| (field_def.data_key.clone(), value.clone()))
             .collect();
 
-        let converted_data =
-            data_converter::convert_and_validate_data(&data_map, schema)
+        let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
             .map_err(|user_error| anyhow!(user_error))?;
 
         let is_new_entry = id == 0
@@ -83,7 +79,10 @@ pub async fn save(
                 }
                 SaveOutcome::CreatedNew(response.inserted_id)
             } else {
-                return Err(anyhow!("Server failed to insert data: {}", response.message));
+                return Err(anyhow!(
+                    "Server failed to insert data: {}",
+                    response.message
+                ));
             }
         } else {
             if id == 0 {
@@ -102,7 +101,10 @@ pub async fn save(
                 }
                 SaveOutcome::UpdatedExisting
             } else {
-                return Err(anyhow!("Server failed to update data: {}", response.message));
+                return Err(anyhow!(
+                    "Server failed to update data: {}",
+                    response.message
+                ));
             }
         };
 
@@ -193,8 +195,7 @@ pub async fn handle_action(
 ) -> Result<String> {
     if form_state.has_unsaved_changes() {
         return Ok(
-            "Unsaved changes. Save (Ctrl+S) or Revert (Ctrl+R) before navigating."
-                .to_string(),
+            "Unsaved changes. Save (Ctrl+S) or Revert (Ctrl+R) before navigating.".to_string(),
         );
     }
 
@@ -226,28 +227,32 @@ pub fn handle_form_action(
 ) -> Vec<AppAction> {
     match action {
         ResolvedAction::Keybind(KeybindAction::Save) => {
-            vec![AppAction::FormSave { path: path.to_string() }]
+            vec![AppAction::FormSave {
+                path: path.to_string(),
+            }]
         }
         ResolvedAction::Keybind(KeybindAction::Revert) => {
-            vec![AppAction::FormRevert { path: path.to_string() }]
+            vec![AppAction::FormRevert {
+                path: path.to_string(),
+            }]
         }
         ResolvedAction::Canvas(CanvasAction::NextField)
-            | ResolvedAction::Canvas(CanvasAction::MoveDown)
-            | ResolvedAction::Canvas(CanvasAction::MoveRight) => {
-                vec![AppAction::FormChangePosition {
-                    path: path.to_string(),
-                    delta: 1,
-                }]
-            }
+        | ResolvedAction::Canvas(CanvasAction::MoveDown)
+        | ResolvedAction::Canvas(CanvasAction::MoveRight) => {
+            vec![AppAction::FormChangePosition {
+                path: path.to_string(),
+                delta: 1,
+            }]
+        }
 
         ResolvedAction::Canvas(CanvasAction::PrevField)
-            | ResolvedAction::Canvas(CanvasAction::MoveUp)
-            | ResolvedAction::Canvas(CanvasAction::MoveLeft) => {
-                vec![AppAction::FormChangePosition {
-                    path: path.to_string(),
-                    delta: -1,
-                }]
-            }
+        | ResolvedAction::Canvas(CanvasAction::MoveUp)
+        | ResolvedAction::Canvas(CanvasAction::MoveLeft) => {
+            vec![AppAction::FormChangePosition {
+                path: path.to_string(),
+                delta: -1,
+            }]
+        }
         _ => vec![],
     }
 }
@@ -262,16 +267,14 @@ pub fn handle_side_effect(
     match intent {
         AppAction::FormSave { path } => {
             let _ = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(
-                    crate::pages::forms::event::save_form(state, &path, grpc)
-                )
+                tokio::runtime::Handle::current()
+                    .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
             });
         }
         AppAction::FormRevert { path } => {
             let _ = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(
-                    crate::pages::forms::event::revert_form(state, &path, grpc)
-                )
+                tokio::runtime::Handle::current()
+                    .block_on(crate::pages::forms::event::revert_form(state, &path, grpc))
             });
         }
         AppAction::FormChangePosition { path, delta } => {
@@ -287,7 +290,9 @@ pub fn handle_side_effect(
             if let Some(fs) = state.form_state_for_path(&path) {
                 let _ = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
-                        crate::services::ui_service::UiService::load_table_data_by_position(grpc, fs)
+                        crate::services::ui_service::UiService::load_table_data_by_position(
+                            grpc, fs,
+                        ),
                     )
                 });
             }

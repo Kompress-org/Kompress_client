@@ -1,9 +1,11 @@
 // src/pages/admin/main/ui.rs
 
 use crate::config::colors::themes::Theme;
-use crate::state::pages::auth::AuthState;
-use crate::state::app::state::AppState;
+use crate::pages::admin::admin::ui::render_admin_panel_admin;
 use crate::pages::admin::AdminState;
+use crate::state::app::state::AppState;
+use crate::state::pages::auth::AuthState;
+use crate::state::pages::auth::UserRole;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
@@ -12,8 +14,6 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
     Frame,
 };
-use crate::state::pages::auth::UserRole;
-use crate::pages::admin::admin::ui::render_admin_panel_admin;
 
 pub fn render_admin_panel(
     f: &mut Frame,
@@ -78,7 +78,11 @@ fn render_admin_panel_non_admin(
         .map(|p| {
             ListItem::new(Line::from(vec![
                 Span::styled(
-                    if Some(p) == selected_profile.as_ref() { "✓ " } else { "  " },
+                    if Some(p) == selected_profile.as_ref() {
+                        "✓ "
+                    } else {
+                        "  "
+                    },
                     Style::default().fg(theme.accent),
                 ),
                 Span::styled(p, Style::default().fg(theme.fg)),

@@ -1,10 +1,10 @@
 // src/search/grpc.rs
 
+use anyhow::Result;
 use common::proto::komp_ac::search::{
     searcher_client::SearcherClient, SearchRequest, SearchResponse,
 };
 use tonic::transport::Channel;
-use anyhow::Result;
 
 /// Internal search gRPC wrapper
 #[derive(Clone)]

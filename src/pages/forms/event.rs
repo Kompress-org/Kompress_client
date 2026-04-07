@@ -1,12 +1,9 @@
 // src/pages/forms/event.rs
 
-use anyhow::Result;
-use crate::{
-    state::app::state::AppState,
-};
 use crate::modes::event::EventOutcome;
 use crate::pages::forms::logic::{self, FormOutcome, SaveOutcome};
-
+use crate::state::app::state::AppState;
+use anyhow::Result;
 
 pub async fn save_form(
     app_state: &mut AppState,

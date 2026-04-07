@@ -1,13 +1,13 @@
 // src/bottom_panel/layout.rs
 
-use ratatui::{layout::Constraint, layout::Rect, Frame};
-use crate::bottom_panel::{status_line::render_status_line, command_line::render_command_line};
 use crate::bottom_panel::find_file_palette;
+use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line};
 use crate::config::colors::themes::Theme;
-use crate::modes::general::command_navigation::NavigationState;
-use crate::state::app::state::AppState;
-use crate::navigation::Router;
 use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::modes::general::command_navigation::NavigationState;
+use crate::navigation::Router;
+use crate::state::app::state::AppState;
+use ratatui::{layout::Constraint, layout::Rect, Frame};
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).
 pub fn bottom_panel_constraints(

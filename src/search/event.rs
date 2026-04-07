@@ -1,12 +1,12 @@
 // src/search/event.rs
-use crate::state::app::state::AppState;
 use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
+use anyhow::Result;
 use common::proto::komp_ac::search::search_response::Hit;
 use crossterm::event::KeyCode;
+use std::collections::HashMap;
 use tokio::sync::mpsc;
 use tracing::{error, info};
-use std::collections::HashMap;
-use anyhow::Result;
 
 pub async fn handle_search_palette_event(
     key_event: crossterm::event::KeyEvent,
@@ -33,7 +33,8 @@ pub async fn handle_search_palette_event(
 
                 // Step 2: Process outside the borrow
                 if let Some((id, content_json)) = maybe_data {
-                    if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content_json) {
+                    if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content_json)
+                    {
                         // Use current view path to access the active form
                         if let (Some(profile), Some(table)) = (
                             app_state.current_view_profile_name.clone(),
@@ -65,8 +66,7 @@ pub async fn handle_search_palette_event(
                 }
             }
             KeyCode::Left => {
-                search_state.cursor_position =
-                    search_state.cursor_position.saturating_sub(1);
+                search_state.cursor_position = search_state.cursor_position.saturating_sub(1);
             }
             KeyCode::Right => {
                 if search_state.cursor_position < search_state.input.len() {

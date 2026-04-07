@@ -6,7 +6,7 @@ use ratatui::{
     prelude::Alignment,
     style::{Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, BorderType, Borders, Paragraph, Clear},
+    widgets::{Block, BorderType, Borders, Clear, Paragraph},
     Frame,
 };
 use unicode_segmentation::UnicodeSegmentation; // For grapheme clusters
@@ -30,8 +30,7 @@ pub fn render_dialog(
     let inner_vertical_margin = 2; // Margin inside block (top/bottom)
 
     // Calculate required height based on actual message lines
-    let required_inner_height =
-        message_height + button_row_height + inner_vertical_margin;
+    let required_inner_height = message_height + button_row_height + inner_vertical_margin;
     let required_total_height = required_inner_height + vertical_padding;
 
     // Use a fixed percentage width, clamped to min/max
@@ -68,9 +67,10 @@ pub fn render_dialog(
 
     if is_loading {
         // --- Loading State ---
-        let loading_text = Paragraph::new(dialog_message) // Use the message passed for loading
-            .style(Style::default().fg(theme.fg).add_modifier(Modifier::ITALIC))
-            .alignment(Alignment::Center);
+        let loading_text =
+            Paragraph::new(dialog_message) // Use the message passed for loading
+                .style(Style::default().fg(theme.fg).add_modifier(Modifier::ITALIC))
+                .alignment(Alignment::Center);
         // Render loading message centered in the inner area
         f.render_widget(loading_text, inner_area);
     } else {
@@ -113,17 +113,13 @@ pub fn render_dialog(
                         current_width += grapheme_width;
                         truncated_len = idx + grapheme.len();
                     }
-                    let truncated_line =
-                        format!("{}{}", &line[..truncated_len], ellipsis);
-                    Line::from(Span::styled(
-                            truncated_line,
-                            Style::default().fg(theme.fg),
-                    ))
+                    let truncated_line = format!("{}{}", &line[..truncated_len], ellipsis);
+                    Line::from(Span::styled(truncated_line, Style::default().fg(theme.fg)))
                 } else {
                     Line::from(Span::styled(line, Style::default().fg(theme.fg)))
                 }
             })
-        .collect();
+            .collect();
 
         let message_paragraph =
             Paragraph::new(Text::from(processed_lines)).alignment(Alignment::Center);
@@ -134,10 +130,7 @@ pub fn render_dialog(
             let button_area = chunks[1];
             let button_count = dialog_buttons.len();
 
-            let button_constraints = std::iter::repeat(Constraint::Ratio(
-                    1,
-                    button_count as u32,
-            ))
+            let button_constraints = std::iter::repeat(Constraint::Ratio(1, button_count as u32))
                 .take(button_count)
                 .collect::<Vec<_>>();
 
@@ -156,8 +149,8 @@ pub fn render_dialog(
                 let (button_style, border_style) = if is_active {
                     (
                         Style::default()
-                        .fg(theme.highlight)
-                        .add_modifier(Modifier::BOLD),
+                            .fg(theme.highlight)
+                            .add_modifier(Modifier::BOLD),
                         Style::default().fg(theme.accent),
                     )
                 } else {
@@ -174,9 +167,9 @@ pub fn render_dialog(
 
                 f.render_widget(
                     Paragraph::new(button_label.as_str())
-                    .block(button_block)
-                    .style(button_style)
-                    .alignment(Alignment::Center),
+                        .block(button_block)
+                        .style(button_style)
+                        .alignment(Alignment::Center),
                     button_chunks[i],
                 );
             }
