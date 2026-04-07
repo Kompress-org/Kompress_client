@@ -1,3 +1,4 @@
+// src/action_engine/action_decider/handler.rs
 use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
@@ -47,6 +48,9 @@ impl ActionDecider {
                 // Focus changes are always handled globally by orchestrator
                 ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))
             }
+            ResolvedAction::Keybind(kb) if matches!(focus, FocusTarget::DialogButton(_)) => {
+                ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
+            }
             // UI / Global keybind scope
             ResolvedAction::Keybind(kb) => match kb {
                 KeybindAction::ToggleSidebar
@@ -67,7 +71,7 @@ impl ActionDecider {
                 _ => ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone())),
             },
 
-            // === Canvas / editor actions ===
+            // Canvas / editor actions
             ResolvedAction::Canvas(ca) => match focus {
                 FocusTarget::CanvasField(_) => ActionResolution::CanvasLogic {
                     // direct editor‑level operation

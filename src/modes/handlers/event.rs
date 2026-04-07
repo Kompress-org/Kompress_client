@@ -10,7 +10,7 @@ use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
 use crate::modes::general::command_navigation::NavigationState;
-use crate::modes::handlers::dialog_event;
+// use crate::modes::handlers::dialog_event;
 use crate::movement::MovementAction;
 use crate::navigation::{Page, Router};
 use crate::pages::admin::admin;

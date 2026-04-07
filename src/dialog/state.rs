@@ -32,3 +32,18 @@ impl Default for DialogState {
         }
     }
 }
+
+impl DialogState {
+    /// The "New System" way:
+    /// The FocusManager tells us which index was clicked.
+    /// We just process the result and hide.
+    pub fn handle_selection(&mut self, index: usize) -> DialogResult {
+        let result = if let Some(purpose) = self.purpose.clone() {
+            DialogResult::Selected { purpose, index }
+        } else {
+            DialogResult::Dismissed
+        };
+        self.hide();
+        result
+    }
+}

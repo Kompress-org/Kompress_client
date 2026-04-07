@@ -49,20 +49,6 @@ impl DialogState {
         self.is_loading = false;
     }
 
-    pub fn next_button(&mut self) {
-        if !self.dialog_buttons.is_empty() {
-            self.dialog_active_button_index =
-                (self.dialog_active_button_index + 1) % self.dialog_buttons.len();
-        }
-    }
-
-    pub fn previous_button(&mut self) {
-        if !self.dialog_buttons.is_empty() {
-            let len = self.dialog_buttons.len();
-            self.dialog_active_button_index = (self.dialog_active_button_index + len - 1) % len;
-        }
-    }
-
     pub fn is_visible(&self) -> bool {
         self.dialog_show
     }
