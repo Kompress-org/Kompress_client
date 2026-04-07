@@ -1,14 +1,14 @@
 // src/services/ui_service.rs
 
-use crate::services::grpc_client::GrpcClient;
-use crate::state::app::state::AppState;
 use crate::pages::admin_panel::add_logic::state::AddLogicState;
 use crate::pages::forms::logic::SaveOutcome;
-use crate::utils::columns::filter_user_columns;
 use crate::pages::forms::{FieldDefinition, FormState};
-use common::proto::komp_ac::table_validation::CountMode as PbCountMode;
-use canvas::validation::limits::CountMode;
+use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
+use crate::utils::columns::filter_user_columns;
 use anyhow::{anyhow, Context, Result};
+use canvas::validation::limits::CountMode;
+use common::proto::komp_ac::table_validation::CountMode as PbCountMode;
 use std::sync::Arc;
 
 pub struct UiService;
@@ -20,7 +20,7 @@ impl UiService {
         profile_name: &str,
         table_name: &str,
     ) -> Result<FormState> {
-        // 1. & 2. Fetch and Cache Schema - UNCHANGED
+        // Fetch and Cache Schema - UNCHANGED
         let table_structure = grpc_client
             .get_table_structure(profile_name.to_string(), table_name.to_string())
             .await
@@ -34,9 +34,7 @@ impl UiService {
             .insert(cache_key, Arc::new(table_structure.clone()));
         tracing::info!("Schema for '{}.{}' cached.", profile_name, table_name);
 
-        // --- START: FINAL, SIMPLIFIED, CORRECT LOGIC ---
-
-        // 3a. Create definitions for REGULAR fields first.
+        // Create definitions for REGULAR fields first.
         let mut fields: Vec<FieldDefinition> = table_structure
             .columns
             .iter()
@@ -54,7 +52,7 @@ impl UiService {
             })
             .collect();
 
-        // 3b. Now, find and APPEND definitions for LINK fields based on the `_id` convention.
+        // Now, find and APPEND definitions for LINK fields based on the `_id` convention.
         let link_fields: Vec<FieldDefinition> = table_structure
             .columns
             .iter()
@@ -62,10 +60,7 @@ impl UiService {
             .map(|col| {
                 // The table we link to is derived from the column name.
                 // e.g., "test_diacritics_id" -> "test_diacritics"
-                let target_table_base = col
-                    .name
-                    .strip_suffix("_id")
-                    .unwrap_or(&col.name);
+                let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
 
                 // Find the full table name from the profile tree for display.
                 // e.g., "test_diacritics" -> "2025_test_diacritics"
@@ -74,7 +69,11 @@ impl UiService {
                     .profiles
                     .iter()
                     .find(|p| p.name == profile_name)
-                    .and_then(|p| p.tables.iter().find(|t| t.name.ends_with(target_table_base)))
+                    .and_then(|p| {
+                        p.tables
+                            .iter()
+                            .find(|t| t.name.ends_with(target_table_base))
+                    })
                     .map_or(target_table_base.to_string(), |t| t.name.clone());
 
                 FieldDefinition {
@@ -86,9 +85,7 @@ impl UiService {
             })
             .collect();
 
-        fields.extend(link_fields); // Append the link fields to the end
-
-        // --- END: FINAL, SIMPLIFIED, CORRECT LOGIC ---
+        fields.extend(link_fields);
 
         #[cfg(feature = "ui-debug")]
         {
@@ -122,22 +119,32 @@ impl UiService {
         let table_name_opt_clone = add_logic_state.selected_table_name.clone();
 
         // Collect table names from SAME profile only
-        let same_profile_table_names: Vec<String> = profile_tree.profiles
+        let same_profile_table_names: Vec<String> = profile_tree
+            .profiles
             .iter()
             .find(|profile| profile.name == add_logic_state.profile_name)
-            .map(|profile| profile.tables.iter().map(|table| table.name.clone()).collect())
+            .map(|profile| {
+                profile
+                    .tables
+                    .iter()
+                    .map(|table| table.name.clone())
+                    .collect()
+            })
             .unwrap_or_default();
 
         // Set same profile table names for autocomplete
         add_logic_state.set_same_profile_table_names(same_profile_table_names.clone());
 
-        if let (Some(profile_name_clone), Some(table_name_clone)) = (profile_name_clone_opt, table_name_opt_clone) {
-            match grpc_client.get_table_structure(profile_name_clone.clone(), table_name_clone.clone()).await {
+        if let (Some(profile_name_clone), Some(table_name_clone)) =
+            (profile_name_clone_opt, table_name_opt_clone)
+        {
+            match grpc_client
+                .get_table_structure(profile_name_clone.clone(), table_name_clone.clone())
+                .await
+            {
                 Ok(response) => {
-                    let column_names: Vec<String> = response.columns
-                        .into_iter()
-                        .map(|col| col.name)
-                        .collect();
+                    let column_names: Vec<String> =
+                        response.columns.into_iter().map(|col| col.name).collect();
 
                     add_logic_state.set_table_columns(column_names.clone());
 
@@ -179,16 +186,22 @@ impl UiService {
         profile_name: &str,
         table_name: &str,
     ) -> Result<Vec<String>> {
-        match grpc_client.get_table_structure(profile_name.to_string(), table_name.to_string()).await {
+        match grpc_client
+            .get_table_structure(profile_name.to_string(), table_name.to_string())
+            .await
+        {
             Ok(response) => {
-                let column_names: Vec<String> = response.columns
-                    .into_iter()
-                    .map(|col| col.name)
-                    .collect();
+                let column_names: Vec<String> =
+                    response.columns.into_iter().map(|col| col.name).collect();
                 Ok(filter_user_columns(column_names))
             }
             Err(e) => {
-                tracing::warn!("Failed to fetch columns for {}.{}: {}", profile_name, table_name, e);
+                tracing::warn!(
+                    "Failed to fetch columns for {}.{}: {}",
+                    profile_name,
+                    table_name,
+                    e
+                );
                 Err(e.into())
             }
         }
@@ -213,16 +226,14 @@ impl UiService {
             .iter()
             .find(|profile| !profile.tables.is_empty())
             .and_then(|profile| {
-                profile.tables.first().map(|table| {
-                    (profile.name.clone(), table.name.clone())
-                })
+                profile
+                    .tables
+                    .first()
+                    .map(|table| (profile.name.clone(), table.name.clone()))
             })
             .ok_or_else(|| anyhow!("No profiles with tables found. Create a table first."))?;
 
-        app_state.set_current_view_table(
-            initial_profile_name.clone(),
-            initial_table_name.clone(),
-        );
+        app_state.set_current_view_table(initial_profile_name.clone(), initial_table_name.clone());
 
         let form_state = Self::load_table_view(
             grpc_client,
@@ -232,7 +243,11 @@ impl UiService {
         )
         .await?;
 
-        let field_names = form_state.fields.iter().map(|f| f.display_name.clone()).collect();
+        let field_names = form_state
+            .fields
+            .iter()
+            .map(|f| f.display_name.clone())
+            .collect();
 
         Ok((initial_profile_name, initial_table_name, field_names))
     }
@@ -265,7 +280,9 @@ impl UiService {
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,
     ) -> Result<String> {
-        if form_state.current_position == 0 || (form_state.total_count > 0 && form_state.current_position > form_state.total_count) {
+        if form_state.current_position == 0
+            || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
+        {
             form_state.reset_to_empty();
             return Ok(format!(
                 "New entry mode for table {}.{}",
@@ -289,7 +306,6 @@ impl UiService {
             .await
         {
             Ok(response) => {
-                // FIX: Pass the current position as the second argument
                 form_state.update_from_response(&response.data, form_state.current_position);
                 Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
@@ -318,8 +334,8 @@ impl UiService {
 
     pub async fn handle_save_outcome(
         save_outcome: SaveOutcome,
-        _grpc_client: &mut GrpcClient,
-        _app_state: &mut AppState,
+        grpc_client: &mut GrpcClient,
+        app_state: &mut AppState,
         form_state: &mut FormState,
     ) -> Result<()> {
         match save_outcome {
@@ -358,15 +374,24 @@ impl UiService {
                         let has_any =
                             limits.min != 0 || limits.max != 0 || limits.warn_at.is_some();
                         if has_any {
-                            let cm = match PbCountMode::from_i32(limits.count_mode) {
-                                Some(PbCountMode::Unspecified) | None => CountMode::Characters, // protobuf default → fallback
-                                Some(PbCountMode::Chars) => CountMode::Characters,
-                                Some(PbCountMode::Bytes) => CountMode::Bytes,
-                                Some(PbCountMode::DisplayWidth) => CountMode::DisplayWidth,
+                            let cm = match PbCountMode::try_from(limits.count_mode) {
+                                Ok(PbCountMode::Chars) => CountMode::Characters,
+                                Ok(PbCountMode::Bytes) => CountMode::Bytes,
+                                Ok(PbCountMode::DisplayWidth) => CountMode::DisplayWidth,
+                                Ok(PbCountMode::Unspecified) => CountMode::Characters,
+                                Err(_) => CountMode::Characters,
                             };
 
-                            let min = if limits.min == 0 { None } else { Some(limits.min as usize) };
-                            let max = if limits.max == 0 { None } else { Some(limits.max as usize) };
+                            let min = if limits.min == 0 {
+                                None
+                            } else {
+                                Some(limits.min as usize)
+                            };
+                            let max = if limits.max == 0 {
+                                None
+                            } else {
+                                Some(limits.max as usize)
+                            };
                             let warn_at = limits.warn_at.map(|w| w as usize);
 
                             rules[idx] = Some(crate::pages::forms::state::CharLimitsRule {

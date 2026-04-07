@@ -13,4 +13,4 @@ pub use manager::{FocusManager, OverlayFocus};
 pub use focusable::Focusable;
 pub use intent::*;
 pub use query::*;
-pub use builder::{PageFocusBuilder, form_page, menu_page};
+pub use builder::PageFocusBuilder;

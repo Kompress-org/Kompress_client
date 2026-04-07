@@ -152,7 +152,7 @@ impl FocusManager {
         // Handle dialog navigation
         if let Some(OverlayFocus::Dialog { buttons, index }) = &mut self.overlay {
             if *index > 0 {
-                *index -= 1;  // No wrap
+                *index -= 1; // No wrap
             }
             return;
         }

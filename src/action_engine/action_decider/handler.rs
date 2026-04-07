@@ -1,7 +1,7 @@
+use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
-use crate::action_engine::canvas_action::{ResolvedAction, KeybindAction};
 use canvas::CanvasAction;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,9 +23,7 @@ pub enum ActionResolution {
         action: ResolvedAction,
     },
     /// Action delivered to the FormEditor (for fields/text)
-    CanvasLogic {
-        action: ResolvedAction,
-    },
+    CanvasLogic { action: ResolvedAction },
     /// Action delivered to the System (Sidebar/Global)
     GlobalLogic(ResolvedAction),
     /// Raw key passthrough
@@ -49,7 +47,7 @@ impl ActionDecider {
                 // Focus changes are always handled globally by orchestrator
                 ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))
             }
-            // === UI / Global keybind scope ===
+            // UI / Global keybind scope
             ResolvedAction::Keybind(kb) => match kb {
                 KeybindAction::ToggleSidebar
                 | KeybindAction::ToggleBufferList
@@ -59,9 +57,7 @@ impl ActionDecider {
                     ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
                 }
 
-                KeybindAction::Save
-                | KeybindAction::SaveAndQuit
-                | KeybindAction::Revert => {
+                KeybindAction::Save | KeybindAction::SaveAndQuit | KeybindAction::Revert => {
                     // These usually affect a page (form save/revert)
                     ActionResolution::PageLogic {
                         page_id: page_id.clone(),

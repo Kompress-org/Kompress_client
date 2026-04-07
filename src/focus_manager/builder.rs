@@ -62,19 +62,3 @@ impl PageFocusBuilder {
         orchestrator.apply_focus_intent(FocusIntent::RegisterPage(self.targets));
     }
 }
-
-pub fn form_page(field_count: usize, button_count: usize) -> PageFocusBuilder {
-    let mut builder = PageFocusBuilder::new().canvas_fields(field_count);
-    for i in 0..button_count {
-        builder = builder.button(i);
-    }
-    builder
-}
-
-pub fn menu_page(button_count: usize) -> PageFocusBuilder {
-    let mut builder = PageFocusBuilder::new();
-    for i in 0..button_count {
-        builder = builder.button(i);
-    }
-    builder
-}

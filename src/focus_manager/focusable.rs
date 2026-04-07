@@ -4,9 +4,9 @@ use super::target::FocusTarget;
 
 /// Trait for components that have focusable elements.
 /// Implement this on your page states.
-/// 
+///
 /// # Example
-/// 
+///
 /// ```rust
 /// impl Focusable for LoginFormState {
 ///     fn focus_targets(&self) -> Vec<FocusTarget> {
@@ -28,11 +28,8 @@ pub trait Focusable {
     fn on_focus_change(&mut self, _target: &FocusTarget) {}
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Example implementations (move these to respective page files)
-// ═══════════════════════════════════════════════════════════════════════════
-
 /*
+// Example implementations
 // In src/pages/login/state.rs:
 
 impl Focusable for LoginFormState {
@@ -66,11 +63,11 @@ impl Focusable for FormState {
         let mut targets: Vec<FocusTarget> = (0..self.field_count())
             .map(FocusTarget::CanvasField)
             .collect();
-        
+
         // Add page buttons if any
         targets.push(FocusTarget::Button("save".into()));
         targets.push(FocusTarget::Button("revert".into()));
-        
+
         targets
     }
 }
