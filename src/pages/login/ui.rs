@@ -116,15 +116,6 @@ pub fn render_login(
     }
 
     if app_state.ui.dialog.dialog_show {
-        dialog::render_dialog(
-            f,
-            f.area(),
-            theme,
-            &app_state.ui.dialog.dialog_title,
-            &app_state.ui.dialog.dialog_message,
-            &app_state.ui.dialog.dialog_buttons,
-            app_state.ui.dialog.dialog_active_button_index,
-            app_state.ui.dialog.is_loading,
-        );
+        dialog::render_dialog(f, f.area(), theme, &app_state.ui.dialog, focus_query);
     }
 }

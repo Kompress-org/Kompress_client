@@ -1,6 +1,7 @@
 // src/pages/admin_panel/add_table/ui.rs
 use crate::config::colors::themes::Theme;
 use crate::dialog;
+use crate::focus_manager::FocusQuery;
 use crate::pages::admin_panel::add_table::state::{AddTableFocus, AddTableFormState};
 use crate::state::app::state::AppState;
 use canvas::render_canvas;
@@ -20,12 +21,13 @@ pub fn render_add_table(
     theme: &Theme,
     app_state: &AppState,
     add_table_state: &mut AddTableFormState,
+    focus_query: &FocusQuery,
 ) {
-    // --- Configuration ---
+    // Configuration
     // Threshold width to switch between wide and narrow layouts
     const NARROW_LAYOUT_THRESHOLD: u16 = 120; // Adjust this value as needed
 
-    // --- State Checks ---
+    // State Checks
     let focus_on_canvas_inputs = matches!(
         add_table_state.current_focus(),
         AddTableFocus::InputTableName
@@ -33,7 +35,7 @@ pub fn render_add_table(
             | AddTableFocus::InputColumnType
     );
 
-    // --- Main Page Block ---
+    // Main Page Block
     let main_block = Block::default()
         .title(" Add New Table ")
         .title_alignment(Alignment::Center)
@@ -44,7 +46,7 @@ pub fn render_add_table(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
-    // --- Fullscreen Columns Table Check (Narrow Screens Only) ---
+    // Fullscreen Columns Table Check (Narrow Screens Only)
     if area.width < NARROW_LAYOUT_THRESHOLD
         && add_table_state.current_focus() == AddTableFocus::InsideColumnsTable
     {
@@ -97,7 +99,7 @@ pub fn render_add_table(
         return; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
-    // --- Fullscreen Indexes Table Check ---
+    // Fullscreen Indexes Table Check
     if add_table_state.current_focus() == AddTableFocus::InsideIndexesTable {
         // Remove width check
         // Render ONLY the indexes table taking the full inner area
@@ -144,7 +146,7 @@ pub fn render_add_table(
         return; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
-    // --- Fullscreen Links Table Check ---
+    // Fullscreen Links Table Check
     if add_table_state.current_focus() == AddTableFocus::InsideLinksTable {
         // Render ONLY the links table taking the full inner area
         let links_border_style = Style::default().fg(theme.highlight); // Always highlighted when fullscreen
@@ -190,7 +192,7 @@ pub fn render_add_table(
         return; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
-    // --- Area Variable Declarations ---
+    // Area Variable Declarations
     let top_info_area: Rect;
     let columns_area: Rect;
     let canvas_area: Rect;
@@ -199,9 +201,9 @@ pub fn render_add_table(
     let links_area: Rect;
     let bottom_buttons_area: Rect;
 
-    // --- Layout Decision ---
+    // Layout Decision
     if area.width >= NARROW_LAYOUT_THRESHOLD {
-        // --- WIDE Layout (Based on first screenshot) ---
+        // WIDE Layout (Based on first screenshot)
         let main_chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
@@ -252,7 +254,7 @@ pub fn render_add_table(
         indexes_area = indexes_links_chunks[0];
         links_area = indexes_links_chunks[1];
 
-        // --- Top Info Rendering (Wide - 2 lines) ---
+        // Top Info Rendering (Wide - 2 lines)
         let profile_text = Paragraph::new(vec![
             Line::from(Span::styled(
                 format!("Profile: {}", add_table_state.profile_name()),
@@ -270,7 +272,7 @@ pub fn render_add_table(
         );
         f.render_widget(profile_text, top_info_area);
     } else {
-        // --- NARROW Layout (Based on second screenshot) ---
+        // NARROW Layout (Based on second screenshot)
         let main_chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
@@ -301,7 +303,7 @@ pub fn render_add_table(
         indexes_area = indexes_links_chunks[0];
         links_area = indexes_links_chunks[1];
 
-        // --- Top Info Rendering (Narrow - 1 line) ---
+        // Top Info Rendering (Narrow - 1 line)
         let top_info_chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -322,9 +324,9 @@ pub fn render_add_table(
         f.render_widget(table_name_text, top_info_chunks[1]);
     }
 
-    // --- Common Widget Rendering (Uses calculated areas) ---
+    // Common Widget Rendering (Uses calculated areas)
 
-    // --- Columns Table Rendering ---
+    // Columns Table Rendering
     let columns_focused = matches!(
         add_table_state.current_focus(),
         AddTableFocus::ColumnsTable | AddTableFocus::InsideColumnsTable
@@ -380,10 +382,10 @@ pub fn render_add_table(
         &mut add_table_state.column_table_state(),
     );
 
-    // --- Canvas Rendering (Column Definition Input) - USING CANVAS LIBRARY ---
+    // Canvas Rendering (Column Definition Input) - USING CANVAS LIBRARY
     let _active_field_rect = render_canvas(f, canvas_area, &add_table_state.editor, theme);
 
-    // --- Button Style Helpers ---
+    // Button Style Helpers
     let get_button_style = |button_focus: AddTableFocus, current_focus| {
         // Only handles text style (FG + Bold) now, no BG
         let is_focused = current_focus == button_focus;
@@ -407,7 +409,7 @@ pub fn render_add_table(
         }
     };
 
-    // --- Add Button Rendering ---
+    // Add Button Rendering
     // Determine if the add button is focused
     let is_add_button_focused = add_table_state.current_focus() == AddTableFocus::AddColumnButton;
 
@@ -428,7 +430,7 @@ pub fn render_add_table(
     // Render the button in its designated area
     f.render_widget(add_button, add_button_area);
 
-    // --- Indexes Table Rendering ---
+    // Indexes Table Rendering
     let indexes_focused = matches!(
         add_table_state.current_focus(),
         AddTableFocus::IndexesTable | AddTableFocus::InsideIndexesTable
@@ -479,7 +481,7 @@ pub fn render_add_table(
         &mut add_table_state.index_table_state(),
     );
 
-    // --- Links Table Rendering ---
+    // Links Table Rendering
     let links_focused = matches!(
         add_table_state.current_focus(),
         AddTableFocus::LinksTable | AddTableFocus::InsideLinksTable
@@ -529,7 +531,7 @@ pub fn render_add_table(
         &mut add_table_state.link_table_state(),
     );
 
-    // --- Save/Cancel Buttons Rendering ---
+    // Save/Cancel Buttons Rendering
     let bottom_button_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
@@ -605,18 +607,9 @@ pub fn render_add_table(
         );
     f.render_widget(cancel_button, bottom_button_chunks[2]);
 
-    // --- DIALOG ---
+    // DIALOG
     // Render the dialog overlay if it's active
     if app_state.ui.dialog.dialog_show {
-        dialog::render_dialog(
-            f,
-            f.area(), // Render over the whole frame area
-            theme,
-            &app_state.ui.dialog.dialog_title,
-            &app_state.ui.dialog.dialog_message,
-            &app_state.ui.dialog.dialog_buttons,
-            app_state.ui.dialog.dialog_active_button_index,
-            app_state.ui.dialog.is_loading,
-        );
+        dialog::render_dialog(f, f.area(), theme, &app_state.ui.dialog, focus_query);
     }
 }

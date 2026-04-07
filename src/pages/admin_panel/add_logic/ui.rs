@@ -3,6 +3,7 @@ use crate::components::common::autocomplete;
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::dialog;
+use crate::focus_manager::FocusQuery;
 use crate::pages::admin_panel::add_logic::state::{
     AddLogicFocus, AddLogicFormState, AddLogicState,
 };
@@ -22,6 +23,7 @@ pub fn render_add_logic(
     theme: &Theme,
     app_state: &AppState,
     add_logic_state: &mut AddLogicFormState,
+    focus_query: &FocusQuery,
 ) {
     let main_block = Block::default()
         .title(" Add New Logic Script ")
@@ -296,15 +298,6 @@ pub fn render_add_logic(
 
     // Dialog
     if app_state.ui.dialog.dialog_show {
-        dialog::render_dialog(
-            f,
-            f.area(),
-            theme,
-            &app_state.ui.dialog.dialog_title,
-            &app_state.ui.dialog.dialog_message,
-            &app_state.ui.dialog.dialog_buttons,
-            app_state.ui.dialog.dialog_active_button_index,
-            app_state.ui.dialog.is_loading,
-        );
+        dialog::render_dialog(f, f.area(), theme, &app_state.ui.dialog, focus_query);
     }
 }

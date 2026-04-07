@@ -1,6 +1,10 @@
 // src/dialog/ui.rs
 
-use crate::config::colors::themes::Theme;
+use crate::{
+    config::colors::themes::Theme,
+    dialog::DialogState,
+    focus_manager::{FocusQuery, FocusTarget, OverlayFocus},
+};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Margin, Rect},
     prelude::Alignment,
@@ -16,12 +20,19 @@ pub fn render_dialog(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    dialog_title: &str,
-    dialog_message: &str,
-    dialog_buttons: &[String],
-    dialog_active_button_index: usize,
-    is_loading: bool,
+    dialog: &DialogState,
+    focus_query: &FocusQuery,
 ) {
+    let dialog_active_button_index = match &focus_query.current {
+        Some(FocusTarget::DialogButton(i)) => *i,
+        _ => 0,
+    };
+
+    let dialog_buttons = &dialog.dialog_buttons;
+    let dialog_message = &dialog.dialog_message;
+    let dialog_title = &dialog.dialog_title;
+    let dialog_is_loading = dialog.is_loading;
+
     // Calculate required height based on the actual number of lines in the message
     let message_lines: Vec<_> = dialog_message.lines().collect();
     let message_height = message_lines.len() as u16;
@@ -65,16 +76,15 @@ pub fn render_dialog(
         vertical: 1,   // Top/Bottom padding inside border
     });
 
-    if is_loading {
-        // --- Loading State ---
+    if dialog_is_loading {
         let loading_text =
-            Paragraph::new(dialog_message) // Use the message passed for loading
+            Paragraph::new(dialog_message.as_str()) // Use the message passed for loading
                 .style(Style::default().fg(theme.fg).add_modifier(Modifier::ITALIC))
                 .alignment(Alignment::Center);
         // Render loading message centered in the inner area
         f.render_widget(loading_text, inner_area);
     } else {
-        // --- Normal State (Message + Buttons) ---
+        // Normal State (Message + Buttons)
 
         // Layout for Message and Buttons based on actual message height
         let mut constraints = vec![

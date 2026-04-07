@@ -7,7 +7,7 @@ use crate::buffer::state::BufferState;
 use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
-use crate::focus_manager::FocusManager;
+use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
 use crate::pages::admin_panel::add_logic::ui::render_add_logic;
@@ -99,8 +99,22 @@ pub fn render_ui(
             &app_state.profile_tree,
             &app_state.selected_profile,
         ),
-        Page::AddLogic(state) => render_add_logic(f, main_content_area, theme, app_state, state),
-        Page::AddTable(state) => render_add_table(f, main_content_area, theme, app_state, state),
+        Page::AddLogic(state) => render_add_logic(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            &focus_manager.query(),
+        ),
+        Page::AddTable(state) => render_add_table(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            &focus_manager.query(),
+        ),
         Page::Form(path) => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
@@ -166,16 +180,8 @@ pub fn render_ui(
             render_search_palette(f, f.area(), theme, search_state);
         }
     } else if app_state.ui.dialog.is_visible() {
-        render_dialog(
-            f,
-            f.area(),
-            theme,
-            &app_state.ui.dialog.dialog_title,
-            &app_state.ui.dialog.dialog_message,
-            &app_state.ui.dialog.dialog_buttons,
-            app_state.ui.dialog.dialog_active_button_index,
-            app_state.ui.dialog.is_loading,
-        );
+        let focus_query = focus_manager.query();
+        render_dialog(f, f.area(), theme, &app_state.ui.dialog, &focus_query);
     }
 
     render_bottom_panel(
