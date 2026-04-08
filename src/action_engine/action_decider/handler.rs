@@ -48,28 +48,44 @@ impl ActionDecider {
                 // Focus changes are always handled globally by orchestrator
                 ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))
             }
-            ResolvedAction::Keybind(kb) if matches!(focus, FocusTarget::DialogButton(_)) => {
-                ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
-            }
             // UI / Global keybind scope
-            ResolvedAction::Keybind(kb) => match kb {
-                KeybindAction::ToggleSidebar
-                | KeybindAction::ToggleBufferList
-                | KeybindAction::OpenSearch
-                | KeybindAction::ForceQuit => {
-                    // These are global UI actions
-                    ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
-                }
+            ResolvedAction::Keybind(kb) => {
+                if matches!(
+                    kb,
+                    KeybindAction::Navigation(
+                        crate::action_engine::canvas_action::KeybindDefaults::Select
+                    )
+                ) {
+                    if matches!(focus, FocusTarget::Button(_)) {
+                        return ActionResolution::PageLogic {
+                            page_id: page_id.clone(),
+                            action: ResolvedAction::Keybind(kb.clone()),
+                        };
+                    }
 
-                KeybindAction::Save | KeybindAction::SaveAndQuit | KeybindAction::Revert => {
-                    // These usually affect a page (form save/revert)
-                    ActionResolution::PageLogic {
-                        page_id: page_id.clone(),
-                        action: ResolvedAction::Keybind(kb.clone()),
+                    if matches!(focus, FocusTarget::DialogButton(_)) {
+                        return ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()));
                     }
                 }
-                _ => ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone())),
-            },
+
+                // Existing match block for other global/page actions
+                match kb {
+                    KeybindAction::ToggleSidebar
+                    | KeybindAction::ToggleBufferList
+                    | KeybindAction::OpenSearch
+                    | KeybindAction::ForceQuit => {
+                        ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
+                    }
+
+                    KeybindAction::Save | KeybindAction::SaveAndQuit | KeybindAction::Revert => {
+                        ActionResolution::PageLogic {
+                            page_id: page_id.clone(),
+                            action: ResolvedAction::Keybind(kb.clone()),
+                        }
+                    }
+                    _ => ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone())),
+                }
+            }
 
             // Canvas / editor actions
             ResolvedAction::Canvas(ca) => match focus {

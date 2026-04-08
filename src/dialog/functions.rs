@@ -13,7 +13,6 @@ impl DialogState {
         self.dialog_title = title.to_string();
         self.dialog_message = message.to_string();
         self.dialog_buttons = buttons;
-        self.dialog_active_button_index = 0;
         self.purpose = Some(purpose);
         self.is_loading = false;
         self.dialog_show = true;
@@ -23,7 +22,6 @@ impl DialogState {
         self.dialog_title = title.to_string();
         self.dialog_message = message.to_string();
         self.dialog_buttons.clear();
-        self.dialog_active_button_index = 0;
         self.purpose = None;
         self.is_loading = true;
         self.dialog_show = true;
@@ -33,7 +31,6 @@ impl DialogState {
         if self.dialog_show {
             self.dialog_message = message.to_string();
             self.dialog_buttons = buttons;
-            self.dialog_active_button_index = 0;
             self.purpose = Some(purpose);
             self.is_loading = false;
         }
@@ -44,7 +41,6 @@ impl DialogState {
         self.dialog_title.clear();
         self.dialog_message.clear();
         self.dialog_buttons.clear();
-        self.dialog_active_button_index = 0;
         self.purpose = None;
         self.is_loading = false;
     }
