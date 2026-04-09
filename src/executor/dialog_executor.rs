@@ -1,7 +1,7 @@
 // src/executor/dialog_executor.rs
 
 // TODO THIS IS PORTED src/modes/handlers/dialog_event.rs THAT IS BEING DEPRECATED
-use crate::buffer::state::AppView;
+use crate::buffer::state::{AppView, BufferState};
 use crate::executor::action::AppAction;
 use crate::executor::logic::ActionExecutor;
 use crate::navigation::Page;
@@ -16,6 +16,7 @@ impl ActionExecutor {
     pub fn handle_dialog_result(
         result: DialogResult,
         state: &mut AppState,
+        buffer: &mut BufferState,
         router: &mut Router,
     ) -> Option<AppAction> {
         let (purpose, index) = match result {
@@ -26,9 +27,9 @@ impl ActionExecutor {
         match purpose {
             LoginSuccess => {
                 if index == 0 {
-                    // Instead of async back_to_main, we return the action
-                    // so the executor can handle the transition.
                     state.ui.dialog.hide();
+                    buffer.close_active_buffer();
+                    buffer.update_history(AppView::Intro);
                     return Some(AppAction::Navigate(AppView::Intro));
                 } else {
                     state.ui.dialog.hide();
@@ -39,6 +40,8 @@ impl ActionExecutor {
             RegisterSuccess => {
                 if index == 0 {
                     state.ui.dialog.hide();
+                    buffer.close_active_buffer();
+                    buffer.update_history(AppView::Login);
                     return Some(AppAction::Navigate(AppView::Login));
                 }
             }
@@ -46,7 +49,6 @@ impl ActionExecutor {
             ConfirmDeleteColumns => {
                 if index == 0 {
                     if let Page::AddTable(ref mut p) = router.current {
-                        // This logic is sync, so we run it immediately
                         let msg = crate::pages::admin_panel::add_table::logic::handle_delete_selected_columns(&mut p.state);
                         state.interaction.command_message = msg;
                     }
@@ -60,7 +62,6 @@ impl ActionExecutor {
                 if index == 0 {
                     state.ui.dialog.hide();
                     state.interaction.command_message = format!("{:?} dismissed.", purpose);
-                    // Replaces buffer_state.update_history(AppView::Admin)
                     return Some(AppAction::Navigate(AppView::Admin));
                 }
             }

@@ -121,6 +121,7 @@ impl ActionExecutor {
                 command_resolver,
                 navigation_state,
                 config,
+                buffer,
             ),
 
             // Hints or no-op
@@ -417,6 +418,7 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
         config: &Config,
+        buffer: &mut BufferState,
     ) -> Option<AppAction> {
         match action {
             ResolvedAction::Keybind(kb) => match kb {
@@ -583,9 +585,10 @@ impl ActionExecutor {
                                 if !state.ui.dialog.dialog_buttons.is_empty() {
                                     let result = state.ui.dialog.handle_selection(index);
                                     orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                                    Self::handle_dialog_result(result, state, router);
+                                    return Self::handle_dialog_result(
+                                        result, state, buffer, router,
+                                    );
                                 }
-                                return None;
                             }
 
                             // orchestrator.apply_focus_intent(FocusIntent::Next);

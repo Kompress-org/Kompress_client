@@ -159,7 +159,7 @@ impl LoginFormState {
         self.state.login_request_pending = false;
     }
 
-    // === Delegates to FormEditor ===
+    // Delegates to FormEditor
 
     pub fn mode(&self) -> AppMode {
         self.editor.mode()
