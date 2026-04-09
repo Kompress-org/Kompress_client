@@ -1,4 +1,5 @@
 // src/dialog/state.rs
+use crate::dialog::focus_intent::DialogFocusIntent;
 use crate::ui::handlers::context::DialogPurpose;
 
 pub enum DialogResult {
@@ -16,6 +17,7 @@ pub struct DialogState {
     pub dialog_buttons: Vec<String>,
     pub purpose: Option<DialogPurpose>,
     pub is_loading: bool,
+    pub(crate) focus_sender: Option<tokio::sync::mpsc::UnboundedSender<DialogFocusIntent>>,
 }
 
 impl Default for DialogState {
@@ -27,7 +29,17 @@ impl Default for DialogState {
             dialog_buttons: Vec::new(),
             purpose: None,
             is_loading: false,
+            focus_sender: None,
         }
+    }
+}
+
+impl DialogState {
+    pub fn set_focus_sender(
+        &mut self,
+        sender: tokio::sync::mpsc::UnboundedSender<DialogFocusIntent>,
+    ) {
+        self.focus_sender = Some(sender);
     }
 }
 

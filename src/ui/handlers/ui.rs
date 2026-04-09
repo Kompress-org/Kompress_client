@@ -32,6 +32,7 @@ use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
+use crate::dialog::DialogFocusIntent;
 use crate::ui::handlers::render::render_ui;
 use crate::utils::columns::filter_user_columns;
 use anyhow::{Context, Result};
@@ -68,6 +69,8 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<Result<String>>(1);
     let (save_logic_result_sender, _save_logic_result_receiver) =
         mpsc::channel::<Result<String>>(1);
+    let (dialog_focus_sender, mut dialog_focus_receiver) =
+        tokio::sync::mpsc::unbounded_channel::<DialogFocusIntent>();
 
     let mut event_handler = EventHandler::new(
         login_result_sender.clone(),
@@ -88,6 +91,8 @@ pub async fn run_ui() -> Result<()> {
     let mut app_state =
         AppState::new(login_result_sender.clone()).context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
+
+    app_state.ui.dialog.set_focus_sender(dialog_focus_sender);
 
     // ═══════════════════════════════════════════════════════════════════════
     // AUTO-LOGIN CHECK
@@ -284,6 +289,8 @@ pub async fn run_ui() -> Result<()> {
             &mut app_state,
             &mut event_handler.command_message,
         );
+
+        process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator);
 
         // ───────────────────────────────────────────────────────────────────
         // TABLE SWITCHING LOGIC
@@ -620,6 +627,24 @@ fn process_save_table_result(
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Save table result channel disconnected unexpectedly.");
             false
+        }
+    }
+}
+
+fn process_dialog_focus_intent(
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<DialogFocusIntent>,
+    orchestrator: &mut InputOrchestrator,
+) {
+    while let Ok(intent) = receiver.try_recv() {
+        match intent {
+            DialogFocusIntent::Show(buttons) => {
+                tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Show with {} buttons", buttons.len());
+                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(buttons));
+            }
+            DialogFocusIntent::Hide => {
+                tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Hide");
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            }
         }
     }
 }
