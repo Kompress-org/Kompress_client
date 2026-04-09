@@ -111,32 +111,36 @@ impl InputOrchestrator {
         config: &Config,
     ) -> ActionResolution {
         let context = self.assemble(state, router);
+        let current_focus = self.focus_manager.current();
+        tracing::info!(target: "ui_focus", "ORCHESTRATOR: Entry focus: {:?}", current_focus);
 
         if matches!(
-            self.focus_manager.current(),
+            current_focus,
             Some(FocusTarget::CommandBar) | Some(FocusTarget::SearchPalette)
         ) {
-            debug!("Overlay active: {:?}", self.focus_manager.current());
+            debug!("Overlay active: {:?}", current_focus);
         }
 
-        // Step 1: Run through InputPipeline (keybind resolution)
+        // Run through InputPipeline (keybind resolution)
         let pipeline_response = input_pipeline.process(event, context.mode_stack.clone(), config);
 
-        // Step 2: Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
+        // Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
         let resolved_action =
             self.maybe_resolve_command(&pipeline_response, state, command_pipeline, config);
 
-        // Step 3: Use the resolved action (either from intercept or original)
+        // Use the resolved action (either from intercept or original)
         let final_response = match resolved_action {
             Some(action) => PipelineResponse::Execute(action),
             None => pipeline_response,
         };
 
-        // Step 4: Route through ActionDecider
+        // Route through ActionDecider
         let fallback = FocusTarget::Button(0);
         let focus_identity = self.focus_manager.current().unwrap_or(fallback);
 
-        dispatcher.resolve_intent(final_response, &focus_identity, &context.focus)
+        let res = dispatcher.resolve_intent(final_response, &focus_identity, &context.focus);
+        tracing::info!(target: "ui_focus", "ORCHESTRATOR: Resolved to: {:?}", res);
+        res
     }
 
     /// Intercepts CommandExecute and resolves the command via CommandPipeline

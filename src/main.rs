@@ -18,11 +18,12 @@ async fn main() -> Result<()> {
             let writer = UiDebugWriter::new();
             let _ = tracing_subscriber::fmt()
                 .with_max_level(tracing::Level::DEBUG)
-                .with_target(false)
+                .with_target(true)
                 .without_time()
                 .with_writer(move || writer.clone())
                 // Filter out noisy grpc/h2 internals
-                .with_env_filter("client=debug,tonic=info,h2=info,tower=info")
+                // .with_env_filter("client=debug,tonic=info,h2=info,tower=info")
+                .with_env_filter("off,ui_focus=info")
                 .try_init();
 
             client::utils::debug_logger::spawn_file_logger();

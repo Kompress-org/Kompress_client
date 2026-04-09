@@ -191,6 +191,10 @@ impl FocusManager {
 
         // Page target
         if let Some(pos) = self.targets.iter().position(|t| t == &target) {
+            if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
+                tracing::warn!("Blocked attempt to steal focus from Dialog to {:?}", target);
+                return;
+            }
             self.index = pos;
             self.overlay = None; // Clear overlay when focusing page element
         }

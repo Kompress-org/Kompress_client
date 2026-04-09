@@ -258,12 +258,17 @@ impl ActionExecutor {
 
                         // All others trigger side effects directly
                         _ => {
-                            Self::handle_app_action(app_action, state, grpc);
-                            None
+                            Self::handle_app_action(app_action, state, orchestrator, grpc);
+                            return None;
                         }
                     }
                 }
-                Ok(None) => None,
+                Ok(None) => {
+                    if !orchestrator.focus().has_overlay() {
+                        Self::apply_navigation_fallback(&action, orchestrator);
+                    }
+                    None
+                }
                 Err(e) => {
                     tracing::error!("Button error: {}", e);
                     None
@@ -288,7 +293,7 @@ impl ActionExecutor {
                                 return Some(intent);
                             }
                             _ => {
-                                Self::handle_app_action(intent, state, grpc);
+                                Self::handle_app_action(intent, state, orchestrator, grpc);
                             }
                         }
                     }
@@ -305,12 +310,14 @@ impl ActionExecutor {
                 | AppAction::PreviousBuffer
                 | AppAction::CloseCurrentBuffer => Some(app_action),
                 _ => {
-                    Self::handle_app_action(app_action, state, grpc);
-                    None
+                    Self::handle_app_action(app_action, state, orchestrator, grpc);
+                    return None;
                 }
             },
             Ok(None) => {
-                Self::apply_navigation_fallback(&action, orchestrator);
+                if !orchestrator.focus().has_overlay() {
+                    Self::apply_navigation_fallback(&action, orchestrator);
+                }
                 None
             }
             Err(e) => {
@@ -616,7 +623,12 @@ impl ActionExecutor {
     }
 
     fn apply_navigation_fallback(action: &ResolvedAction, orchestrator: &mut InputOrchestrator) {
+        if orchestrator.focus().has_overlay() {
+            tracing::info!(target: "ui_focus", "Fallback BLOCKED, overlay is active");
+            return;
+        }
         if let ResolvedAction::Canvas(ca) = action {
+            tracing::info!(target: "ui_focus", "Fallback APPLYING: {:?}", ca);
             match ca {
                 CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
                     orchestrator.apply_focus_intent(FocusIntent::Next);
@@ -629,7 +641,12 @@ impl ActionExecutor {
         }
     }
 
-    fn handle_app_action(action: AppAction, state: &mut AppState, grpc: &mut GrpcClient) {
+    fn handle_app_action(
+        action: AppAction,
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        grpc: &mut GrpcClient,
+    ) {
         match action {
             AppAction::FormSave { ref path } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
@@ -648,10 +665,16 @@ impl ActionExecutor {
                 buttons,
                 purpose,
             } => {
-                state.ui.dialog.show(&title, &message, buttons, purpose);
+                tracing::info!(target: "ui_focus", "EXECUTOR: Showing Dialog now!");
+                state
+                    .ui
+                    .dialog
+                    .show(&title, &message, buttons.clone(), purpose);
+                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(buttons.clone()));
             }
             AppAction::HideDialog => {
                 state.ui.dialog.hide();
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
             }
             _ => {}
         }
