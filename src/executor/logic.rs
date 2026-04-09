@@ -565,7 +565,7 @@ impl ActionExecutor {
                         return action;
                     }
 
-                    // --- Default navigation fallback ---
+                    // Default navigation fallback
                     match nav {
                         KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
                             orchestrator.apply_focus_intent(FocusIntent::Prev);
@@ -576,6 +576,17 @@ impl ActionExecutor {
                             None
                         }
                         KeybindDefaults::Select => {
+                            let current_focus = orchestrator.focus().current();
+
+                            if let Some(FocusTarget::DialogButton(index)) = current_focus {
+                                if !state.ui.dialog.dialog_buttons.is_empty() {
+                                    let result = state.ui.dialog.handle_selection(index);
+                                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                                    Self::handle_dialog_result(result, state, router);
+                                }
+                                return None;
+                            }
+
                             // orchestrator.apply_focus_intent(FocusIntent::Next);
                             None
                         }

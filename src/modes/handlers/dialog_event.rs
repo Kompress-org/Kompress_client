@@ -1,4 +1,5 @@
 // src/modes/handlers/dialog_event.rs
+/// WARNING DEPRECATED, KEEPING FOR THE REFERENCE UNTIL DIALOG IS BEING ASYNC AND SOLVED
 use crate::pages;
 use crate::{
     buffer::{state::BufferState, AppView},
