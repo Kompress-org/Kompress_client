@@ -10,6 +10,14 @@ pub enum AppAction {
         username: String,
         password: String,
     },
+    /// Request to perform a registration over gRPC
+    TriggerRegister {
+        username: String,
+        email: String,
+        password: String,
+        password_confirmation: String,
+        role: String,
+    },
     /// Request to show a global dialog box
     ShowDialog {
         title: String,

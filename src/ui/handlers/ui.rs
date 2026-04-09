@@ -89,7 +89,7 @@ pub async fn run_ui() -> Result<()> {
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
     let mut app_state =
-        AppState::new(login_result_sender.clone()).context("Failed to create initial app state")?;
+        AppState::new(login_result_sender.clone(), register_result_sender.clone()).context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
 
     app_state.ui.dialog.set_focus_sender(dialog_focus_sender);

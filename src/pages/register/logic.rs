@@ -4,6 +4,7 @@ use crate::buffer::state::{AppView, BufferState};
 use crate::pages::register::outcome::RegisterOutcome;
 use crate::pages::register::RegisterFormState;
 use crate::services::auth::AuthClient;
+use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
 use anyhow::Context;
@@ -202,4 +203,49 @@ pub fn handle_registration_result(
     }
     register_state.set_has_unsaved_changes(false); // Clear flag after processing
     true // Request redraw as dialog content changed
+}
+
+/// THE BRAIN'S INSTRUCTIONS:
+/// The Executor calls this and gives it all the global tools it needs.
+pub fn handle_register_side_effect(
+    u: String,
+    e: String,
+    p: String,
+    pc: String,
+    r: String,
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+) {
+    state
+        .ui
+        .dialog
+        .show_loading("Registering", "Please wait...");
+
+    let channel = grpc.channel();
+    let sender = state.interaction.register_result_sender.clone();
+
+    let un = u.clone();
+    let em = e.clone();
+    let pw = p.clone();
+    let pwc = pc.clone();
+    let rl = r.clone();
+
+    spawn(async move {
+        if let Ok(mut client) = AuthClient::with_channel(channel).await {
+            let password_opt = if pw.is_empty() { None } else { Some(pw) };
+            let password_conf_opt = if pwc.is_empty() { None } else { Some(pwc) };
+            let role_opt = if rl.is_empty() { None } else { Some(rl) };
+
+            let res = client
+                .register(un.clone(), em, password_opt, password_conf_opt, role_opt)
+                .await;
+
+            let outcome = match res {
+                Ok(resp) => RegisterResult::Success(resp),
+                Err(e) => RegisterResult::Failure(e.to_string()),
+            };
+
+            let _ = sender.send(outcome).await;
+        }
+    });
 }

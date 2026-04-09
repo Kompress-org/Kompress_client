@@ -11,6 +11,7 @@ use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterFormState;
+use crate::pages::register::RegisterResult;
 use crate::search::state::SearchState;
 use crate::ui::handlers::context::DialogPurpose;
 use anyhow::Result;
@@ -44,6 +45,7 @@ pub struct InteractionState {
     pub command_message: String,
     pub input_hints: Vec<InputHint>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
+    pub register_result_sender: mpsc::Sender<RegisterResult>,
     pub should_exit: bool,
 }
 
@@ -103,7 +105,10 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(login_tx: mpsc::Sender<LoginResult>) -> Result<Self> {
+    pub fn new(
+        login_tx: mpsc::Sender<LoginResult>,
+        register_tx: mpsc::Sender<RegisterResult>,
+    ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
             registry: PageRegistry::new(),
@@ -121,6 +126,7 @@ impl AppState {
                 command_message: String::new(),
                 input_hints: Vec::new(),
                 login_result_sender: login_tx,
+                register_result_sender: register_tx,
                 should_exit: false,
             },
             form_editor: HashMap::new(),

@@ -1,7 +1,16 @@
 // src/pages/admin/admin/state.rs
+use crate::define_buttons;
+use crate::focus_manager::PageFocusBuilder;
+use crate::focus_manager::{FocusTarget, Focusable};
 use crate::movement::{move_focus, MovementAction};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
+
+define_buttons!(AdminButton {
+    AddTable,
+    AddLogic,
+    Logout
+});
 
 /// Focus states for the admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -196,5 +205,15 @@ impl AdminState {
             }
             _ => move_focus(&ORDER, &mut self.current_focus, action),
         }
+    }
+}
+
+impl Focusable for AdminState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .button(AdminButton::AddTable.index())
+            .button(AdminButton::AddLogic.index())
+            .button(AdminButton::Logout.index())
+            .build()
     }
 }

@@ -7,7 +7,7 @@
 //!
 
 use crate::buffer::{AppView, BufferState};
-use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::focus_manager::{FocusManager, FocusTarget, Focusable};
 use crate::navigation::{Page, Router};
 use tracing::debug;
 
@@ -213,69 +213,18 @@ impl NavigationCoordinator {
         }
     }
 
-    /// Get the focus targets for a given view
-    /// This centralizes "what's focusable on each page"
+    /// Get the focus targets for a given view by asking the page's Focusable implementation
+    /// For Form pages, returns empty vec - focus registration is handled separately via loader.rs
     fn get_focus_targets_for_view(view: &AppView, router: &Router) -> Vec<FocusTarget> {
-        match view {
-            AppView::Intro => vec![
-                FocusTarget::Button(0), // continue
-                FocusTarget::Button(1), // admin
-                FocusTarget::Button(2), // login
-                FocusTarget::Button(3), // register
-            ],
-
-            AppView::Login => vec![
-                FocusTarget::CanvasField(0), // username
-                FocusTarget::CanvasField(1), // password
-                FocusTarget::Button(0),      // login
-                FocusTarget::Button(1),      // return
-            ],
-
-            AppView::Register => vec![
-                FocusTarget::CanvasField(0), // username
-                FocusTarget::CanvasField(1), // password
-                FocusTarget::CanvasField(2), // confirm password
-                FocusTarget::Button(0),      // register
-                FocusTarget::Button(1),      // return
-            ],
-
-            AppView::Admin => vec![
-                FocusTarget::Button(0), // add_table
-                FocusTarget::Button(1), // add_logic
-                FocusTarget::Button(2), // logout
-            ],
-
-            AppView::AddTable => vec![
-                FocusTarget::CanvasField(0),
-                FocusTarget::Button(0), // submit
-                FocusTarget::Button(1), // cancel
-            ],
-
-            AppView::AddLogic => vec![
-                FocusTarget::CanvasField(0),
-                FocusTarget::Button(0), // submit
-                FocusTarget::Button(1), // cancel
-            ],
-
-            AppView::Form(path) => Self::get_form_targets(path, router),
-
-            AppView::Scratch => vec![],
+        match &router.current {
+            Page::Intro(state) => state.focus_targets(),
+            Page::Login(state) => state.focus_targets(),
+            Page::Register(state) => state.focus_targets(),
+            Page::Admin(state) => state.focus_targets(),
+            Page::AddLogic(state) => state.focus_targets(),
+            Page::AddTable(state) => state.focus_targets(),
+            Page::Form(_) => vec![], // Form focus handled separately via loader.rs
         }
-    }
-
-    fn get_form_targets(path: &str, router: &Router) -> Vec<FocusTarget> {
-        let field_count = match &router.current {
-            Page::Form(form_path) if form_path == path => 5,
-            _ => 5,
-        };
-
-        let mut targets: Vec<FocusTarget> =
-            (0..field_count).map(FocusTarget::CanvasField).collect();
-
-        targets.push(FocusTarget::Button(0)); // save
-        targets.push(FocusTarget::Button(1)); // revert
-
-        targets
     }
 }
 

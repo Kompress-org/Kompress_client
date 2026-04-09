@@ -1,16 +1,19 @@
 // src/pages/register/state.rs
 
-use crate::state::app::state::AppState;
-use canvas::{AppMode, DataProvider, FormEditor};
-use std::fmt;
-
+use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use crate::buffer::AppView;
+use crate::define_buttons;
+use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::register::suggestions::role_suggestions_sync;
+use crate::state::app::state::AppState;
 use canvas::keymap::KeyEventOutcome;
+use canvas::{AppMode, DataProvider, FormEditor};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::fmt;
 
-use crate::define_buttons;
 define_buttons!(RegisterButton { Register, Return });
 
 /// Represents the state of the Registration form UI
@@ -233,6 +236,23 @@ impl RegisterFormState {
         self.state.current_cursor_pos = 0;
     }
 
+    pub fn try_register(&mut self) -> anyhow::Result<Option<AppAction>> {
+        self.sync_from_editor();
+        let username = self.username().trim().to_string();
+        let email = self.email().trim().to_string();
+        let password = self.password().trim().to_string();
+        let password_confirmation = self.password_confirmation().trim().to_string();
+        let role = self.role().trim().to_string();
+
+        Ok(Some(AppAction::TriggerRegister {
+            username,
+            email,
+            password,
+            password_confirmation,
+            role,
+        }))
+    }
+
     // === Delegates to cursor/input ===
     pub fn current_field(&self) -> usize {
         self.state.current_field()
@@ -363,6 +383,36 @@ impl RegisterFormState {
                 true
             }
             _ => false,
+        }
+    }
+}
+
+impl ActionHandler for RegisterFormState {
+    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+        match action {
+            ResolvedAction::Keybind(KeybindAction::Save) => {
+                tracing::info!("Register form save via ActionHandler");
+                Ok(Some(AppAction::Navigate(AppView::Intro)))
+            }
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
+                self.clear();
+                Ok(Some(AppAction::Navigate(AppView::Intro)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+        let Some(button) = RegisterButton::from_index(index) else {
+            return Ok(None);
+        };
+
+        match button {
+            RegisterButton::Register => {
+                tracing::info!("Register button pressed");
+                self.try_register()
+            }
+            RegisterButton::Return => Ok(Some(AppAction::Navigate(AppView::Intro))),
         }
     }
 }

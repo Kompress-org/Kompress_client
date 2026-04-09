@@ -1,12 +1,17 @@
 // src/pages/admin_panel/add_logic/state.rs
 use crate::components::common::text_editor::{TextEditor, VimState};
 use crate::config::binds::config::{EditorConfig, EditorKeybindingMode};
+use crate::define_buttons;
+use crate::focus_manager::PageFocusBuilder;
+use crate::focus_manager::{FocusTarget, Focusable};
 use crate::state::app::state::AppState;
 use canvas::{AppMode, DataProvider, FormEditor, SuggestionItem};
 use crossterm::event::KeyCode;
 use std::cell::RefCell;
 use std::rc::Rc;
 use tui_textarea::TextArea;
+
+define_buttons!(AddLogicButton { Save, Cancel });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AddLogicFocus {
@@ -576,5 +581,15 @@ impl AddLogicFormState {
             }
             _ => false,
         }
+    }
+}
+
+impl Focusable for AddLogicFormState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .canvas_field(0)
+            .button(AddLogicButton::Save.index())
+            .button(AddLogicButton::Cancel.index())
+            .build()
     }
 }

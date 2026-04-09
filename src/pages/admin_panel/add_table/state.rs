@@ -1,10 +1,15 @@
 // src/pages/admin_panel/add_table/state.rs
 
+use crate::define_buttons;
+use crate::focus_manager::PageFocusBuilder;
+use crate::focus_manager::{FocusTarget, Focusable};
 use crate::state::app::state::AppState;
 use canvas::FormEditor;
 use canvas::{AppMode, DataProvider};
 use ratatui::widgets::TableState;
 use serde::{Deserialize, Serialize};
+
+define_buttons!(AddTableButton { Submit, Cancel });
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnDefinition {
@@ -334,5 +339,15 @@ impl AddTableFormState {
             }
             _ => false,
         }
+    }
+}
+
+impl Focusable for AddTableFormState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .canvas_field(0)
+            .button(AddTableButton::Submit.index())
+            .button(AddTableButton::Cancel.index())
+            .build()
     }
 }

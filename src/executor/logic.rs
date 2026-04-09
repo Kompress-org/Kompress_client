@@ -240,6 +240,7 @@ impl ActionExecutor {
             let result = match &mut router.current {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
+                Page::Register(page) => page.handle_button(button_name),
                 Page::Form(_path) => {
                     // TODO: form button handling
                     Ok(None)
@@ -668,6 +669,23 @@ impl ActionExecutor {
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
                     username, password, state, grpc,
+                );
+            }
+            AppAction::TriggerRegister {
+                username,
+                email,
+                password,
+                password_confirmation,
+                role,
+            } => {
+                crate::pages::register::logic::handle_register_side_effect(
+                    username,
+                    email,
+                    password,
+                    password_confirmation,
+                    role,
+                    state,
+                    grpc,
                 );
             }
             AppAction::ShowDialog {
