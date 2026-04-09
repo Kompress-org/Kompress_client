@@ -29,8 +29,6 @@ pub async fn revert(register_state: &mut RegisterFormState, app_state: &mut AppS
     register_state.role_mut().clear();
     register_state.set_error_message(None);
     register_state.set_has_unsaved_changes(false);
-    register_state.set_current_field(0); // Reset focus to first field
-    register_state.set_current_cursor_pos(0);
 
     app_state.ui.dialog.hide();
     "Registration form cleared".to_string()

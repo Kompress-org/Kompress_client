@@ -25,8 +25,6 @@ pub struct RegisterState {
     pub password_confirmation: String,
     pub role: String,
     pub error_message: Option<String>,
-    pub current_field: usize,
-    pub current_cursor_pos: usize,
     pub has_unsaved_changes: bool,
     pub app_mode: canvas::AppMode,
 }
@@ -40,8 +38,6 @@ impl Default for RegisterState {
             password_confirmation: String::new(),
             role: String::new(),
             error_message: None,
-            current_field: 0,
-            current_cursor_pos: 0,
             has_unsaved_changes: false,
             app_mode: canvas::AppMode::Edit,
         }
@@ -56,26 +52,8 @@ impl RegisterState {
         }
     }
 
-    pub fn current_field(&self) -> usize {
-        self.current_field
-    }
-
-    pub fn current_cursor_pos(&self) -> usize {
-        self.current_cursor_pos
-    }
-
-    pub fn set_current_field(&mut self, index: usize) {
-        if index < 5 {
-            self.current_field = index;
-        }
-    }
-
-    pub fn set_current_cursor_pos(&mut self, pos: usize) {
-        self.current_cursor_pos = pos;
-    }
-
-    pub fn get_current_input(&self) -> &str {
-        match self.current_field {
+    pub fn get_current_input(&self, field_index: usize) -> &str {
+        match field_index {
             0 => &self.username,
             1 => &self.email,
             2 => &self.password,
@@ -232,8 +210,6 @@ impl RegisterFormState {
         self.state.role.clear();
         self.state.error_message = None;
         self.state.has_unsaved_changes = false;
-        self.state.current_field = 0;
-        self.state.current_cursor_pos = 0;
     }
 
     pub fn try_register(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -254,23 +230,12 @@ impl RegisterFormState {
     }
 
     // === Delegates to cursor/input ===
-    pub fn current_field(&self) -> usize {
-        self.state.current_field()
-    }
-    pub fn set_current_field(&mut self, index: usize) {
-        self.state.set_current_field(index);
-    }
-    pub fn current_cursor_pos(&self) -> usize {
-        self.state.current_cursor_pos()
-    }
-    pub fn set_current_cursor_pos(&mut self, pos: usize) {
-        self.state.set_current_cursor_pos(pos);
-    }
     pub fn get_current_input(&self) -> &str {
-        self.state.get_current_input()
+        self.state.get_current_input(self.editor.current_field())
     }
     pub fn get_current_input_mut(&mut self) -> &mut String {
-        self.state.get_current_input_mut(self.state.current_field)
+        self.state
+            .get_current_input_mut(self.editor.current_field())
     }
 
     // === Delegates to FormEditor ===
@@ -435,11 +400,5 @@ impl Focusable for RegisterFormState {
             .button(RegisterButton::Register.index())
             .button(RegisterButton::Return.index())
             .build()
-    }
-
-    fn on_focus_change(&mut self, target: &FocusTarget) {
-        if let FocusTarget::CanvasField(idx) = target {
-            self.state.set_current_field(*idx);
-        }
     }
 }
