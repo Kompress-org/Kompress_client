@@ -23,7 +23,7 @@ async fn main() -> Result<()> {
                 .with_writer(move || writer.clone())
                 // Filter out noisy grpc/h2 internals
                 // .with_env_filter("client=debug,tonic=info,h2=info,tower=info")
-                .with_env_filter("off,ui_focus=info")
+                .with_env_filter(env::var("LOG_FILTER").unwrap_or_else(|_| "off,ui_focus=info".to_string()))
                 .try_init();
 
             client::utils::debug_logger::spawn_file_logger();
