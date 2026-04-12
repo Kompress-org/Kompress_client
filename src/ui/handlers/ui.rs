@@ -150,12 +150,14 @@ pub async fn run_ui() -> Result<()> {
         .await
         .ok();
 
-    NavigationCoordinator::navigate(
+    let (_, focus_intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(AppView::Form(path.clone())),
         &mut router,
         &mut buffer_state,
-        &mut orchestrator.focus_manager,
     );
+    if let Some(intent) = focus_intent {
+        orchestrator.apply_focus_intent(intent);
+    }
 
     // Fetch initial count and register focus targets
     if let Some(form_state) = app_state.form_state_for_path(&path) {

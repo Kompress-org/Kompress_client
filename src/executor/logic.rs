@@ -130,7 +130,7 @@ impl ActionExecutor {
 
         // Single place where buffer is updated
         if let Some(e) = event {
-            Self::apply_action(e, buffer, router, &mut orchestrator.focus_manager);
+            Self::apply_action(e, buffer, router, orchestrator);
         }
     }
 
@@ -138,40 +138,36 @@ impl ActionExecutor {
         action: AppAction,
         buffer: &mut BufferState,
         router: &mut Router,
-        focus_manager: &mut FocusManager,
+        orchestrator: &mut InputOrchestrator,
     ) {
         match action {
             AppAction::Navigate(view) => {
-                NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(view),
-                    router,
-                    buffer,
-                    focus_manager,
-                );
+                let (_, focus_intent) =
+                    NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
             }
             AppAction::CloseCurrentBuffer => {
-                NavigationCoordinator::navigate(
-                    NavigationEvent::CloseBuffer,
-                    router,
-                    buffer,
-                    focus_manager,
-                );
+                let (_, focus_intent) =
+                    NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, router, buffer);
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
             }
             AppAction::NextBuffer => {
-                NavigationCoordinator::navigate(
-                    NavigationEvent::NextBuffer,
-                    router,
-                    buffer,
-                    focus_manager,
-                );
+                let (_, focus_intent) =
+                    NavigationCoordinator::navigate(NavigationEvent::NextBuffer, router, buffer);
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
             }
             AppAction::PreviousBuffer => {
-                NavigationCoordinator::navigate(
-                    NavigationEvent::PreviousBuffer,
-                    router,
-                    buffer,
-                    focus_manager,
-                );
+                let (_, focus_intent) =
+                    NavigationCoordinator::navigate(NavigationEvent::PreviousBuffer, router, buffer);
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
             }
             _ => {}
         }

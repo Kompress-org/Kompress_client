@@ -1,13 +1,16 @@
 // src/navigation/coordinator.rs
 //!
-//! NavigationCoordinator - The SINGLE place where Buffer, Router, and FocusManager sync.
+//! NavigationCoordinator - The SINGLE place where Buffer and Router sync.
 //!
 //! BEFORE: Buffer, Router, FocusManager updated separately → desync bugs
-//! AFTER:  All three updated atomically through this coordinator
+//! AFTER:  Buffer and Router updated atomically; FocusIntent returned to caller
+//!
+//! The coordinator is now a "pure" decision-maker. It returns a FocusIntent
+//! instead of applying changes itself. The InputOrchestrator is the sole mutation point.
 //!
 
 use crate::buffer::{AppView, BufferState};
-use crate::focus_manager::{FocusManager, FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::navigation::{Page, Router};
 use tracing::debug;
 
@@ -43,17 +46,12 @@ impl NavigationCoordinator {
         event: NavigationEvent,
         router: &mut Router,
         buffer: &mut BufferState,
-        focus_manager: &mut FocusManager,
-    ) -> NavigationResult {
+    ) -> (NavigationResult, Option<FocusIntent>) {
         match event {
-            NavigationEvent::NavigateTo(view) => {
-                Self::navigate_to(view, router, buffer, focus_manager)
-            }
-            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer, focus_manager),
-            NavigationEvent::PreviousBuffer => {
-                Self::switch_buffer(false, router, buffer, focus_manager)
-            }
-            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer, focus_manager),
+            NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer),
+            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer),
+            NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer),
+            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer),
         }
     }
 
@@ -62,8 +60,7 @@ impl NavigationCoordinator {
         view: AppView,
         router: &mut Router,
         buffer: &mut BufferState,
-        focus_manager: &mut FocusManager,
-    ) -> NavigationResult {
+    ) -> (NavigationResult, Option<FocusIntent>) {
         debug!("NavigateTo: {:?}", view);
 
         // 1. Update buffer history
@@ -72,11 +69,15 @@ impl NavigationCoordinator {
         // 2. Sync router to match
         Self::sync_router_to_view(router, &view);
 
-        // 3. Register focus targets for the new page
+        // 3. Return focus intent for the new page (caller applies it)
         let targets = Self::get_focus_targets_for_view(&view, router);
-        focus_manager.register_page(targets);
+        let focus_intent = if targets.is_empty() {
+            None
+        } else {
+            Some(FocusIntent::RegisterPage(targets))
+        };
 
-        NavigationResult::Navigated { to: view }
+        (NavigationResult::Navigated { to: view }, focus_intent)
     }
 
     /// Switch between buffers (next/prev)
@@ -84,10 +85,9 @@ impl NavigationCoordinator {
         forward: bool,
         router: &mut Router,
         buffer: &mut BufferState,
-        focus_manager: &mut FocusManager,
-    ) -> NavigationResult {
+    ) -> (NavigationResult, Option<FocusIntent>) {
         if buffer.history.len() <= 1 {
-            return NavigationResult::NoChange;
+            return (NavigationResult::NoChange, None);
         }
 
         let old_index = buffer.active_index;
@@ -102,7 +102,7 @@ impl NavigationCoordinator {
         };
 
         if new_index == old_index {
-            return NavigationResult::NoChange;
+            return (NavigationResult::NoChange, None);
         }
 
         // 1. Update buffer
@@ -111,7 +111,7 @@ impl NavigationCoordinator {
         // 2. Get the new active view
         let new_view = match buffer.history.get(new_index) {
             Some(v) => v.clone(),
-            None => return NavigationResult::NoChange,
+            None => return (NavigationResult::NoChange, None),
         };
 
         debug!("SwitchBuffer: {:?} -> {:?}", old_view, new_view);
@@ -119,24 +119,30 @@ impl NavigationCoordinator {
         // 3. Sync router
         Self::sync_router_to_view(router, &new_view);
 
-        // 4. Register focus targets for new page
+        // 4. Return focus intent for new page (caller applies it)
         let targets = Self::get_focus_targets_for_view(&new_view, router);
-        focus_manager.register_page(targets);
+        let focus_intent = if targets.is_empty() {
+            None
+        } else {
+            Some(FocusIntent::RegisterPage(targets))
+        };
 
-        NavigationResult::Switched {
-            from: old_view.unwrap_or(AppView::Intro),
-            to: new_view,
-        }
+        (
+            NavigationResult::Switched {
+                from: old_view.unwrap_or(AppView::Intro),
+                to: new_view,
+            },
+            focus_intent,
+        )
     }
 
     /// Close current buffer
     fn close_buffer(
         router: &mut Router,
         buffer: &mut BufferState,
-        focus_manager: &mut FocusManager,
-    ) -> NavigationResult {
+    ) -> (NavigationResult, Option<FocusIntent>) {
         if buffer.history.is_empty() {
-            return NavigationResult::NoChange;
+            return (NavigationResult::NoChange, None);
         }
 
         let closed_view = buffer.history.get(buffer.active_index).cloned();
@@ -166,14 +172,21 @@ impl NavigationCoordinator {
         // 3. Sync router
         Self::sync_router_to_view(router, &new_view);
 
-        // 4. Register focus targets
+        // 4. Return focus intent (caller applies it)
         let targets = Self::get_focus_targets_for_view(&new_view, router);
-        focus_manager.register_page(targets);
+        let focus_intent = if targets.is_empty() {
+            None
+        } else {
+            Some(FocusIntent::RegisterPage(targets))
+        };
 
-        NavigationResult::Closed {
-            closed: closed_view.unwrap_or(AppView::Intro),
-            now_on: new_view,
-        }
+        (
+            NavigationResult::Closed {
+                closed: closed_view.unwrap_or(AppView::Intro),
+                now_on: new_view,
+            },
+            focus_intent,
+        )
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
