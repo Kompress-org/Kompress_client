@@ -10,7 +10,7 @@ use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::register::suggestions::role_suggestions_sync;
 use crate::state::app::state::AppState;
 use canvas::keymap::KeyEventOutcome;
-use canvas::{AppMode, DataProvider, FormEditor};
+use canvas::{AppMode, DataProvider, FormEditor, SuggestionItem};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::fmt;
 
@@ -129,6 +129,15 @@ impl DataProvider for RegisterState {
     fn supports_suggestions(&self, field_index: usize) -> bool {
         field_index == 4 // only Role field supports suggestions
     }
+
+    #[cfg(feature = "suggestions")]
+    fn fetch_suggestions(&mut self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
+        if field_index == 4 {
+            role_suggestions_sync(query)
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// Wrapper that owns both the raw register state and its editor
@@ -149,10 +158,13 @@ impl RegisterFormState {
     pub fn new() -> Self {
         let state = RegisterState::default();
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            state,
+            editor,
+        }
     }
 
-    // === Delegates to RegisterState ===
+    // Delegates to RegisterState
     pub fn username(&self) -> &str {
         &self.state.username
     }
@@ -229,7 +241,7 @@ impl RegisterFormState {
         }))
     }
 
-    // === Delegates to cursor/input ===
+    // Delegates to cursor/input
     pub fn get_current_input(&self) -> &str {
         self.state.get_current_input(self.editor.current_field())
     }
@@ -250,36 +262,30 @@ impl RegisterFormState {
         &mut self,
         key_event: crossterm::event::KeyEvent,
     ) -> canvas::keymap::KeyEventOutcome {
-        // Only customize behavior for the Role field (index 4) in Edit mode
-        let in_role_field = self.editor.current_field() == 4;
+        let current_field = self.editor.current_field();
+        let in_role_field = current_field == 4;
         let in_edit_mode = self.editor.mode() == canvas::AppMode::Edit;
 
         if in_role_field && in_edit_mode {
             match key_event.code {
-                // Tab: open suggestions if inactive; otherwise cycle next
+                // Tab: trigger suggestions if inactive; otherwise cycle next
                 KeyCode::Tab => {
                     if !self.editor.is_suggestions_active() {
-                        if let Some(query) = self.editor.start_suggestions(4) {
-                            let items = role_suggestions_sync(&query);
-                            let applied = self.editor.apply_suggestions_result(4, &query, items);
-                            if applied {
-                                self.editor.update_inline_completion();
-                            }
+                        if self.editor.trigger_suggestions().is_some() {
+                            let items = role_suggestions_sync("");
+                            self.editor.apply_suggestions(items);
                         }
                     } else {
-                        // Cycle to next suggestion
                         self.editor.suggestions_next();
                     }
-                    return KeyEventOutcome::Consumed(None);
+                    return canvas::keymap::KeyEventOutcome::Consumed(None);
                 }
 
-                // Shift+Tab (BackTab): cycle suggestions too (fallback to next)
+                // Shift+Tab (BackTab): cycle suggestions prev
                 KeyCode::BackTab => {
                     if self.editor.is_suggestions_active() {
-                        // If your canvas exposes suggestions_prev(), use it here.
-                        // Fallback: cycle next.
-                        self.editor.suggestions_next();
-                        return KeyEventOutcome::Consumed(None);
+                        self.editor.suggestions_prev();
+                        return canvas::keymap::KeyEventOutcome::Consumed(None);
                     }
                 }
 
@@ -287,44 +293,34 @@ impl RegisterFormState {
                 KeyCode::Enter => {
                     if self.editor.is_suggestions_active() {
                         let _ = self.editor.apply_suggestion();
-                        return KeyEventOutcome::Consumed(None);
+                        return canvas::keymap::KeyEventOutcome::Consumed(None);
                     }
                 }
 
                 // Esc: close suggestions if active
                 KeyCode::Esc => {
                     if self.editor.is_suggestions_active() {
-                        self.editor.close_suggestions();
-                        return KeyEventOutcome::Consumed(None);
+                        self.editor.dismiss_suggestions();
+                        return canvas::keymap::KeyEventOutcome::Consumed(None);
                     }
                 }
 
-                // Character input: first let editor mutate text, then refilter if active
+                // Character input: let editor mutate text, then update suggestions
                 KeyCode::Char(_) => {
                     let outcome = self.editor.handle_key_event(key_event);
                     if self.editor.is_suggestions_active() {
-                        if let Some(query) = self.editor.start_suggestions(4) {
-                            let items = role_suggestions_sync(&query);
-                            let applied = self.editor.apply_suggestions_result(4, &query, items);
-                            if applied {
-                                self.editor.update_inline_completion();
-                            }
-                        }
+                        let items = role_suggestions_sync(&self.editor.current_text());
+                        self.editor.update_suggestions(items);
                     }
                     return outcome;
                 }
 
-                // Backspace/Delete: mutate then refilter if active
+                // Backspace/Delete: mutate then update suggestions if active
                 KeyCode::Backspace | KeyCode::Delete => {
                     let outcome = self.editor.handle_key_event(key_event);
                     if self.editor.is_suggestions_active() {
-                        if let Some(query) = self.editor.start_suggestions(4) {
-                            let items = role_suggestions_sync(&query);
-                            let applied = self.editor.apply_suggestions_result(4, &query, items);
-                            if applied {
-                                self.editor.update_inline_completion();
-                            }
-                        }
+                        let items = role_suggestions_sync(&self.editor.current_text());
+                        self.editor.update_suggestions(items);
                     }
                     return outcome;
                 }
@@ -362,6 +358,34 @@ impl ActionHandler for RegisterFormState {
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
                 Ok(Some(AppAction::Navigate(AppView::Intro)))
+            }
+            ResolvedAction::Keybind(KeybindAction::Navigation(
+                crate::action_engine::canvas_action::KeybindDefaults::Select,
+            )) => {
+                // If suggestions are active, apply the selected suggestion
+                if self.editor.is_suggestions_active() {
+                    let _ = self.editor.apply_suggestion();
+                    return Ok(None);
+                }
+                Ok(None)
+            }
+            ResolvedAction::Canvas(canvas::CanvasAction::SuggestionDown) => {
+                // Tab: trigger suggestions if inactive; otherwise cycle next
+                if !self.editor.is_suggestions_active() {
+                    if self.editor.trigger_suggestions().is_some() {
+                        let items = role_suggestions_sync("");
+                        self.editor.apply_suggestions(items);
+                    }
+                } else {
+                    self.editor.suggestions_next();
+                }
+                Ok(None)
+            }
+            ResolvedAction::Canvas(canvas::CanvasAction::SuggestionUp) => {
+                if self.editor.is_suggestions_active() {
+                    self.editor.suggestions_prev();
+                }
+                Ok(None)
             }
             _ => Ok(None),
         }

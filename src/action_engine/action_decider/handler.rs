@@ -66,6 +66,14 @@ impl ActionDecider {
                     if matches!(focus, FocusTarget::DialogButton(_)) {
                         return ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()));
                     }
+
+                    // CanvasField: route to PageLogic so page can handle (e.g., apply suggestion)
+                    if matches!(focus, FocusTarget::CanvasField(_)) {
+                        return ActionResolution::PageLogic {
+                            page_id: page_id.clone(),
+                            action: ResolvedAction::Keybind(kb.clone()),
+                        };
+                    }
                 }
 
                 // Existing match block for other global/page actions
@@ -88,14 +96,23 @@ impl ActionDecider {
             }
 
             // Canvas / editor actions
-            ResolvedAction::Canvas(ca) => match focus {
-                FocusTarget::CanvasField(_) => ActionResolution::CanvasLogic {
-                    // direct editor‑level operation
-                    action: ResolvedAction::Canvas(ca.clone()),
-                },
-                // Usually other focus targets (sidebar, dialog) still treat them as global
-                _ => ActionResolution::GlobalLogic(ResolvedAction::Canvas(ca.clone())),
-            },
+            ResolvedAction::Canvas(ca) => {
+                // Route suggestion navigation to PageLogic so page can handle via handle_key_event
+                if matches!(ca, CanvasAction::SuggestionDown | CanvasAction::SuggestionUp) {
+                    if matches!(focus, FocusTarget::CanvasField(_)) {
+                        return ActionResolution::PageLogic {
+                            page_id: page_id.clone(),
+                            action: ResolvedAction::Canvas(ca.clone()),
+                        };
+                    }
+                }
+                match focus {
+                    FocusTarget::CanvasField(_) => ActionResolution::CanvasLogic {
+                        action: ResolvedAction::Canvas(ca.clone()),
+                    },
+                    _ => ActionResolution::GlobalLogic(ResolvedAction::Canvas(ca.clone())),
+                }
+            }
         }
     }
 }

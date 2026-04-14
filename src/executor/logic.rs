@@ -142,8 +142,11 @@ impl ActionExecutor {
     ) {
         match action {
             AppAction::Navigate(view) => {
-                let (_, focus_intent) =
-                    NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
+                let (_, focus_intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(view),
+                    router,
+                    buffer,
+                );
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
                 }
@@ -163,8 +166,11 @@ impl ActionExecutor {
                 }
             }
             AppAction::PreviousBuffer => {
-                let (_, focus_intent) =
-                    NavigationCoordinator::navigate(NavigationEvent::PreviousBuffer, router, buffer);
+                let (_, focus_intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::PreviousBuffer,
+                    router,
+                    buffer,
+                );
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
                 }
@@ -277,6 +283,7 @@ impl ActionExecutor {
         // Normal keybind handling
         let result = match &mut router.current {
             Page::Login(page) => page.handle_action(&action),
+            Page::Register(page) => page.handle_action(&action),
             Page::Form(path) => {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {
@@ -380,7 +387,24 @@ impl ActionExecutor {
 
         let outcome = match &mut router.current {
             Page::Login(s) => handle_key_event_for_host(&mut s.editor, ev),
-            Page::Register(s) => handle_key_event_for_host(&mut s.editor, ev),
+            Page::Register(s) => {
+                let ke_outcome = s.handle_key_event(ev);
+                match ke_outcome {
+                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                        HostKeyEventOutcome::Consumed(msg)
+                    }
+                    canvas::keymap::KeyEventOutcome::Pending => {
+                        HostKeyEventOutcome::PendingSequence
+                    }
+                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
+                    }
+                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
+                    }
+                }
+            }
             Page::AddTable(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::AddLogic(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::Form(path) => {
