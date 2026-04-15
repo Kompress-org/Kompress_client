@@ -501,12 +501,10 @@ impl AddLogicFormState {
                 // Tab: open suggestions if inactive; otherwise cycle next
                 KeyCode::Tab => {
                     if !self.editor.is_suggestions_active() {
-                        if let Some(query) = self.editor.start_suggestions(1) {
+                        if self.editor.trigger_suggestions().is_some() {
+                            let query = self.editor.current_text();
                             let items = self.state.column_suggestions_sync(&query);
-                            let applied = self.editor.apply_suggestions_result(1, &query, items);
-                            if applied {
-                                self.editor.update_inline_completion();
-                            }
+                            self.editor.apply_suggestions(items);
                         }
                     } else {
                         self.editor.suggestions_next();
@@ -530,7 +528,7 @@ impl AddLogicFormState {
                 // Esc: close suggestions if active
                 KeyCode::Esc => {
                     if self.editor.is_suggestions_active() {
-                        self.editor.close_suggestions();
+                        self.editor.dismiss_suggestions();
                         return canvas::keymap::KeyEventOutcome::Consumed(None);
                     }
                 }
@@ -538,12 +536,10 @@ impl AddLogicFormState {
                 KeyCode::Char(_) => {
                     let outcome = self.editor.handle_key_event(key_event);
                     if self.editor.is_suggestions_active() {
-                        if let Some(query) = self.editor.start_suggestions(1) {
+                        if self.editor.trigger_suggestions().is_some() {
+                            let query = self.editor.current_text();
                             let items = self.state.column_suggestions_sync(&query);
-                            let applied = self.editor.apply_suggestions_result(1, &query, items);
-                            if applied {
-                                self.editor.update_inline_completion();
-                            }
+                            self.editor.apply_suggestions(items);
                         }
                     }
                     return outcome;
@@ -552,12 +548,10 @@ impl AddLogicFormState {
                 KeyCode::Backspace | KeyCode::Delete => {
                     let outcome = self.editor.handle_key_event(key_event);
                     if self.editor.is_suggestions_active() {
-                        if let Some(query) = self.editor.start_suggestions(1) {
+                        if self.editor.trigger_suggestions().is_some() {
+                            let query = self.editor.current_text();
                             let items = self.state.column_suggestions_sync(&query);
-                            let applied = self.editor.apply_suggestions_result(1, &query, items);
-                            if applied {
-                                self.editor.update_inline_completion();
-                            }
+                            self.editor.apply_suggestions(items);
                         }
                     }
                     return outcome;

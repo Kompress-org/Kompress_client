@@ -1,10 +1,7 @@
 // src/pages/register/suggestions.rs
 
-use anyhow::Result;
-use async_trait::async_trait;
-use canvas::{SuggestionItem, SuggestionsProvider};
+use canvas::SuggestionItem;
 
-// Keep the async provider if you want, but add this sync helper and shared data.
 const ROLES: &[&str] = &["admin", "moderator", "accountant", "viewer"];
 
 pub fn role_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
@@ -17,20 +14,4 @@ pub fn role_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
             value_to_store: (*r).to_string(),
         })
         .collect()
-}
-
-pub struct RoleSuggestionsProvider;
-
-#[async_trait]
-impl SuggestionsProvider for RoleSuggestionsProvider {
-    async fn fetch_suggestions(
-        &mut self,
-        field_index: usize,
-        query: &str,
-    ) -> Result<Vec<SuggestionItem>> {
-        if field_index != 4 {
-            return Ok(Vec::new());
-        }
-        Ok(role_suggestions_sync(query))
-    }
 }
