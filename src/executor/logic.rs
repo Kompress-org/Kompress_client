@@ -29,7 +29,7 @@ use canvas::integration::focus_handoff::{
     HostKeyEventOutcome,
 };
 use canvas::CanvasAction;
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use tracing::debug;
 
 /// Only routes to handlers, contains no business logic
@@ -279,6 +279,8 @@ impl ActionExecutor {
                 }
             };
         }
+
+
 
         // Normal keybind handling
         let result = match &mut router.current {

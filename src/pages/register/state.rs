@@ -130,8 +130,15 @@ impl DataProvider for RegisterState {
         field_index == 4 // only Role field supports suggestions
     }
 
-    #[cfg(feature = "suggestions")]
-    fn fetch_suggestions(&mut self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
+    fn suggestion_trigger(&self, field_index: usize) -> canvas::SuggestionTrigger {
+        if field_index == 4 {
+            canvas::SuggestionTrigger::WhenFieldStarts
+        } else {
+            canvas::SuggestionTrigger::None
+        }
+    }
+
+    fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<canvas::SuggestionItem> {
         if field_index == 4 {
             role_suggestions_sync(query)
         } else {
@@ -303,26 +310,6 @@ impl RegisterFormState {
                         self.editor.dismiss_suggestions();
                         return canvas::keymap::KeyEventOutcome::Consumed(None);
                     }
-                }
-
-                // Character input: let editor mutate text, then update suggestions
-                KeyCode::Char(_) => {
-                    let outcome = self.editor.handle_key_event(key_event);
-                    if self.editor.is_suggestions_active() {
-                        let items = role_suggestions_sync(&self.editor.current_text());
-                        self.editor.update_suggestions(items);
-                    }
-                    return outcome;
-                }
-
-                // Backspace/Delete: mutate then update suggestions if active
-                KeyCode::Backspace | KeyCode::Delete => {
-                    let outcome = self.editor.handle_key_event(key_event);
-                    if self.editor.is_suggestions_active() {
-                        let items = role_suggestions_sync(&self.editor.current_text());
-                        self.editor.update_suggestions(items);
-                    }
-                    return outcome;
                 }
 
                 _ => { /* fall through to default */ }
