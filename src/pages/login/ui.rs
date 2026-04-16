@@ -1,6 +1,5 @@
 // src/pages/login/ui.rs
 
-use crate::dialog;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
@@ -113,9 +112,5 @@ pub fn render_login(
         if let Some(input_rect) = input_rect {
             render_suggestions_dropdown(f, chunks[0], input_rect, &DefaultCanvasTheme, editor);
         }
-    }
-
-    if app_state.ui.dialog.dialog_show {
-        dialog::render_dialog(f, f.area(), theme, &app_state.ui.dialog, focus_query);
     }
 }

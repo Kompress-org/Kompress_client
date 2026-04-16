@@ -33,6 +33,7 @@ use crate::state::pages::auth::UserRole;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
 use crate::dialog::DialogFocusIntent;
+use crate::dialog::state::DialogData;
 use crate::ui::handlers::render::render_ui;
 use crate::utils::columns::filter_user_columns;
 use anyhow::{Context, Result};
@@ -278,10 +279,11 @@ pub async fn run_ui() -> Result<()> {
             &mut login_result_receiver,
             &mut router,
             &mut app_state,
+            &mut orchestrator,
         );
 
         needs_redraw |=
-            process_register_result(&mut register_result_receiver, &mut app_state, &mut router);
+            process_register_result(&mut register_result_receiver, &mut app_state, &mut router, &mut orchestrator);
 
         needs_redraw |= process_save_table_result(
             &mut save_table_result_receiver,
@@ -290,7 +292,7 @@ pub async fn run_ui() -> Result<()> {
             &mut event_handler.command_message,
         );
 
-        process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator);
+        process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator, &app_state);
 
         // ───────────────────────────────────────────────────────────────────
         // TABLE SWITCHING LOGIC
@@ -554,6 +556,7 @@ fn process_login_result(
     receiver: &mut mpsc::Receiver<LoginResult>,
     router: &mut Router,
     app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
         // Drain the channel to prevent stale results
@@ -562,7 +565,7 @@ fn process_login_result(
     };
 
     match receiver.try_recv() {
-        Ok(result) => login::handle_login_result(result, app_state, page),
+        Ok(result) => login::handle_login_result(result, app_state, page, orchestrator),
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Login result channel disconnected unexpectedly.");
@@ -575,6 +578,7 @@ fn process_register_result(
     receiver: &mut mpsc::Receiver<RegisterResult>,
     app_state: &mut AppState,
     router: &mut Router,
+    orchestrator: &mut InputOrchestrator,
 ) -> bool {
     // Only process if we're on the Register page
     let Page::Register(register_state) = &mut router.current else {
@@ -585,7 +589,7 @@ fn process_register_result(
     };
 
     match receiver.try_recv() {
-        Ok(result) => register::handle_registration_result(result, app_state, register_state),
+        Ok(result) => register::handle_registration_result(result, app_state, register_state, orchestrator),
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Register result channel disconnected unexpectedly.");
@@ -635,12 +639,21 @@ fn process_save_table_result(
 fn process_dialog_focus_intent(
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<DialogFocusIntent>,
     orchestrator: &mut InputOrchestrator,
+    app_state: &AppState,
 ) {
     while let Ok(intent) = receiver.try_recv() {
         match intent {
-            DialogFocusIntent::Show(buttons) => {
-                tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Show with {} buttons", buttons.len());
-                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(buttons));
+            DialogFocusIntent::Show(_buttons) => {
+                tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Show");
+                let dialog = &app_state.ui.dialog;
+                let data = DialogData {
+                    title: dialog.dialog_title.clone(),
+                    message: dialog.dialog_message.clone(),
+                    buttons: dialog.dialog_buttons.clone(),
+                    purpose: dialog.purpose,
+                    is_loading: dialog.is_loading,
+                };
+                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data));
             }
             DialogFocusIntent::Hide => {
                 tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Hide");

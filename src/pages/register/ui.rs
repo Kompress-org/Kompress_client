@@ -1,6 +1,5 @@
 // src/pages/register/ui.rs
 
-use crate::dialog;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::register::RegisterButton;
 use crate::pages::register::RegisterFormState;
@@ -124,11 +123,6 @@ pub fn render_register(
             ),
         button_chunks[1],
     );
-
-    // DIALOG
-    if app_state.ui.dialog.dialog_show {
-        dialog::render_dialog(f, f.area(), theme, &app_state.ui.dialog, focus_query);
-    }
 
     // Render suggestions dropdown if active (library GUI)
     if editor.mode() == canvas::AppMode::Edit {

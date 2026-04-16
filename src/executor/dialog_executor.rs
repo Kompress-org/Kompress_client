@@ -5,6 +5,7 @@ use crate::buffer::state::{AppView, BufferState};
 use crate::executor::action::AppAction;
 use crate::executor::logic::ActionExecutor;
 use crate::navigation::Page;
+use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::context::DialogPurpose::*;
 use crate::{
     action_engine::orchestrator::logic::InputOrchestrator, dialog::DialogResult,
@@ -25,49 +26,43 @@ impl ActionExecutor {
         };
 
         match purpose {
-            LoginSuccess => {
+            Some(DialogPurpose::LoginSuccess) => {
                 if index == 0 {
-                    state.ui.dialog.hide();
                     buffer.close_active_buffer();
                     buffer.update_history(AppView::Intro);
                     return Some(AppAction::Navigate(AppView::Intro));
                 } else {
-                    state.ui.dialog.hide();
                     state.interaction.command_message = "Login dialog closed".into();
                 }
             }
 
-            RegisterSuccess => {
+            Some(DialogPurpose::RegisterSuccess) => {
                 if index == 0 {
-                    state.ui.dialog.hide();
                     buffer.close_active_buffer();
                     buffer.update_history(AppView::Login);
                     return Some(AppAction::Navigate(AppView::Login));
                 }
             }
 
-            ConfirmDeleteColumns => {
+            Some(DialogPurpose::ConfirmDeleteColumns) => {
                 if index == 0 {
                     if let Page::AddTable(ref mut p) = router.current {
                         let msg = crate::pages::admin_panel::add_table::logic::handle_delete_selected_columns(&mut p.state);
                         state.interaction.command_message = msg;
                     }
                 } else {
-                    state.ui.dialog.hide();
                     state.interaction.command_message = "Deletion cancelled.".to_string();
                 }
             }
 
-            SaveTableSuccess | SaveLogicSuccess => {
+            Some(DialogPurpose::SaveTableSuccess) | Some(DialogPurpose::SaveLogicSuccess) => {
                 if index == 0 {
-                    state.ui.dialog.hide();
                     state.interaction.command_message = format!("{:?} dismissed.", purpose);
                     return Some(AppAction::Navigate(AppView::Admin));
                 }
             }
 
             _ => {
-                state.ui.dialog.hide();
                 state.interaction.command_message = "Dialog closed.".into();
             }
         }

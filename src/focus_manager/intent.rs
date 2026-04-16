@@ -1,5 +1,6 @@
 // src/focus_manager/intent.rs
 
+use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusTarget;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,8 +20,14 @@ pub enum FocusIntent {
     /// Page lifecycle
     RegisterPage(Vec<FocusTarget>),
 
-    /// Dialog-specific (needs button list)
-    ShowDialog(Vec<String>),
+    /// Dialog with full content
+    ShowDialog(DialogData),
+
+    /// Dialog with loading state
+    ShowLoading { title: String, message: String },
+
+    /// Update dialog content (for async results)
+    UpdateDialog(DialogData),
 
     /// Escape overlays, return to page
     ClearOverlay,

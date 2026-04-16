@@ -2,8 +2,8 @@
 
 use crate::{
     config::colors::themes::Theme,
-    dialog::DialogState,
-    focus_manager::{FocusQuery, FocusTarget, OverlayFocus},
+    dialog::state::DialogData,
+    focus_manager::{FocusQuery, FocusTarget},
 };
 use ratatui::{
     layout::{Constraint, Direction, Layout, Margin, Rect},
@@ -20,7 +20,7 @@ pub fn render_dialog(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    dialog: &DialogState,
+    dialog: &DialogData,
     focus_query: &FocusQuery,
 ) {
     let dialog_active_button_index = match &focus_query.current {
@@ -28,9 +28,9 @@ pub fn render_dialog(
         _ => 0,
     };
 
-    let dialog_buttons = &dialog.dialog_buttons;
-    let dialog_message = &dialog.dialog_message;
-    let dialog_title = &dialog.dialog_title;
+    let dialog_buttons = &dialog.buttons;
+    let dialog_message = &dialog.message;
+    let dialog_title = &dialog.title;
     let dialog_is_loading = dialog.is_loading;
 
     // Calculate required height based on the actual number of lines in the message

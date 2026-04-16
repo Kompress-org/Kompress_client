@@ -2,10 +2,42 @@
 use crate::dialog::focus_intent::DialogFocusIntent;
 use crate::ui::handlers::context::DialogPurpose;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DialogData {
+    pub title: String,
+    pub message: String,
+    pub buttons: Vec<String>,
+    pub purpose: Option<DialogPurpose>,
+    pub is_loading: bool,
+}
+
+impl DialogData {
+    pub fn new(title: &str, message: &str, buttons: Vec<String>, purpose: DialogPurpose) -> Self {
+        Self {
+            title: title.to_string(),
+            message: message.to_string(),
+            buttons,
+            purpose: Some(purpose),
+            is_loading: false,
+        }
+    }
+
+    pub fn loading(title: &str, message: &str) -> Self {
+        Self {
+            title: title.to_string(),
+            message: message.to_string(),
+            buttons: Vec::new(),
+            purpose: None,
+            is_loading: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub enum DialogResult {
     Dismissed,
     Selected {
-        purpose: DialogPurpose,
+        purpose: Option<DialogPurpose>,
         index: usize,
     },
 }
@@ -49,7 +81,7 @@ impl DialogState {
     /// We just process the result and hide.
     pub fn handle_selection(&mut self, index: usize) -> DialogResult {
         let result = if let Some(purpose) = self.purpose.clone() {
-            DialogResult::Selected { purpose, index }
+            DialogResult::Selected { purpose: Some(purpose), index }
         } else {
             DialogResult::Dismissed
         };

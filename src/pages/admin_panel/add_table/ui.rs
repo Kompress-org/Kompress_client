@@ -1,6 +1,5 @@
 // src/pages/admin_panel/add_table/ui.rs
 use crate::config::colors::themes::Theme;
-use crate::dialog;
 use crate::focus_manager::FocusQuery;
 use crate::pages::admin_panel::add_table::state::{AddTableFocus, AddTableFormState};
 use crate::state::app::state::AppState;
@@ -606,10 +605,4 @@ pub fn render_add_table(
                 )),
         );
     f.render_widget(cancel_button, bottom_button_chunks[2]);
-
-    // DIALOG
-    // Render the dialog overlay if it's active
-    if app_state.ui.dialog.dialog_show {
-        dialog::render_dialog(f, f.area(), theme, &app_state.ui.dialog, focus_query);
-    }
 }

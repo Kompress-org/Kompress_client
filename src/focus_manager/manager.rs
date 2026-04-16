@@ -1,8 +1,10 @@
 // src/focus_manager/manager.rs
 
 use super::target::{FocusTarget, OverlayKind};
+use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::ModeHint;
+use crate::ui::handlers::context::DialogPurpose;
 
 /// The single source of truth for what has focus.
 #[derive(Debug, Clone)]
@@ -20,8 +22,37 @@ pub struct FocusManager {
 pub enum OverlayFocus {
     /// Simple overlay - just a kind
     Simple(OverlayKind),
-    /// Dialog with buttons and selection index
-    Dialog { buttons: Vec<String>, index: usize },
+    /// Dialog with full content and selection index
+    Dialog {
+        title: String,
+        message: String,
+        buttons: Vec<String>,
+        purpose: Option<DialogPurpose>,
+        is_loading: bool,
+        index: usize,
+    },
+}
+
+impl OverlayFocus {
+    pub fn dialog(&self) -> Option<DialogData> {
+        match self {
+            OverlayFocus::Dialog {
+                title,
+                message,
+                buttons,
+                purpose,
+                is_loading,
+                ..
+            } => Some(DialogData {
+                title: title.clone(),
+                message: message.clone(),
+                buttons: buttons.clone(),
+                purpose: *purpose,
+                is_loading: *is_loading,
+            }),
+            _ => None,
+        }
+    }
 }
 
 impl Default for FocusManager {
@@ -124,7 +155,7 @@ impl FocusManager {
     /// Move to next focusable target
     pub fn next(&mut self) {
         // Handle dialog navigation
-        if let Some(OverlayFocus::Dialog { buttons, index }) = &mut self.overlay {
+        if let Some(OverlayFocus::Dialog { buttons, index, .. }) = &mut self.overlay {
             if !buttons.is_empty() && *index < buttons.len() - 1 {
                 *index += 1; // No wrapping
             }
@@ -150,7 +181,7 @@ impl FocusManager {
     /// Move to previous focusable target
     pub fn prev(&mut self) {
         // Handle dialog navigation
-        if let Some(OverlayFocus::Dialog { buttons, index }) = &mut self.overlay {
+        if let Some(OverlayFocus::Dialog { buttons, index, .. }) = &mut self.overlay {
             if *index > 0 {
                 *index -= 1; // No wrap
             }
@@ -260,9 +291,79 @@ impl FocusManager {
         }
     }
 
-    /// Show a dialog (special overlay with buttons)
-    pub fn show_dialog(&mut self, buttons: Vec<String>) {
-        self.overlay = Some(OverlayFocus::Dialog { buttons, index: 0 });
+    /// Show a dialog (special overlay with full content)
+    pub fn show_dialog(&mut self, data: DialogData) {
+        self.overlay = Some(OverlayFocus::Dialog {
+            title: data.title,
+            message: data.message,
+            buttons: data.buttons,
+            purpose: data.purpose,
+            is_loading: data.is_loading,
+            index: 0,
+        });
+    }
+
+    /// Show a loading dialog
+    pub fn show_loading(&mut self, title: &str, message: &str) {
+        self.overlay = Some(OverlayFocus::Dialog {
+            title: title.to_string(),
+            message: message.to_string(),
+            buttons: Vec::new(),
+            purpose: None,
+            is_loading: true,
+            index: 0,
+        });
+    }
+
+    /// Update dialog content (e.g., after async operation completes)
+    pub fn update_dialog(&mut self, title: &str, message: &str, buttons: Vec<String>, purpose: DialogPurpose) {
+        if let Some(OverlayFocus::Dialog { .. }) = &mut self.overlay {
+            self.overlay = Some(OverlayFocus::Dialog {
+                title: title.to_string(),
+                message: message.to_string(),
+                buttons,
+                purpose: Some(purpose),
+                is_loading: false,
+                index: 0,
+            });
+        }
+    }
+
+    /// Check if dialog is visible
+    pub fn is_dialog_visible(&self) -> bool {
+        matches!(self.overlay, Some(OverlayFocus::Dialog { .. }))
+    }
+
+    /// Get dialog data for rendering
+    pub fn get_dialog_data(&self) -> Option<DialogData> {
+        match &self.overlay {
+            Some(OverlayFocus::Dialog { title, message, buttons, purpose, is_loading, .. }) => {
+                Some(DialogData {
+                    title: title.clone(),
+                    message: message.clone(),
+                    buttons: buttons.clone(),
+                    purpose: *purpose,
+                    is_loading: *is_loading,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Get the selected button index
+    pub fn get_dialog_index(&self) -> Option<usize> {
+        match &self.overlay {
+            Some(OverlayFocus::Dialog { index, .. }) => Some(*index),
+            _ => None,
+        }
+    }
+
+    /// Get dialog purpose for handling selection
+    pub fn get_dialog_purpose(&self) -> Option<DialogPurpose> {
+        match &self.overlay {
+            Some(OverlayFocus::Dialog { purpose, .. }) => *purpose,
+            _ => None,
+        }
     }
 
     /// Hide dialog if one is open

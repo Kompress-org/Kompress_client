@@ -12,6 +12,7 @@ use crate::focus_manager::FocusIntent;
 use crate::focus_manager::Focusable;
 use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::ui::handlers::context::DialogPurpose;
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
 use crate::navigation::{Page, Router};
@@ -218,7 +219,16 @@ impl InputOrchestrator {
             FocusIntent::RegisterPage(targets) => self.focus_manager.register_page(targets),
 
             // Dialog (special case - needs buttons)
-            FocusIntent::ShowDialog(buttons) => self.focus_manager.show_dialog(buttons),
+            FocusIntent::ShowDialog(data) => self.focus_manager.show_dialog(data),
+
+            FocusIntent::ShowLoading { title, message } => self.focus_manager.show_loading(&title, &message),
+
+            FocusIntent::UpdateDialog(data) => self.focus_manager.update_dialog(
+                &data.title,
+                &data.message,
+                data.buttons,
+                data.purpose.unwrap_or(DialogPurpose::LoginFailed),
+            ),
 
             // Clear
             FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),

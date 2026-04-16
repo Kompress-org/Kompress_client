@@ -12,6 +12,8 @@ use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
 use crate::command_pipeline::resolver::CommandResolver;
+use crate::dialog::state::DialogData;
+use crate::dialog::DialogResult;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
@@ -695,12 +697,17 @@ impl ActionExecutor {
                             }
 
                             if let Some(FocusTarget::DialogButton(index)) = current_focus {
-                                if !state.ui.dialog.dialog_buttons.is_empty() {
-                                    let result = state.ui.dialog.handle_selection(index);
-                                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                                    return Self::handle_dialog_result(
-                                        result, state, buffer, router,
-                                    );
+                                if let Some(dialog_data) = orchestrator.focus().get_dialog_data() {
+                                    if !dialog_data.buttons.is_empty() {
+                                        let purpose = orchestrator.focus().get_dialog_purpose();
+                                        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                                        return Self::handle_dialog_result(
+                                            DialogResult::Selected { purpose, index },
+                                            state,
+                                            buffer,
+                                            router,
+                                        );
+                                    }
                                 }
                             }
 
@@ -783,7 +790,7 @@ impl ActionExecutor {
             }
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
-                    username, password, state, grpc,
+                    username, password, state, grpc, orchestrator,
                 );
             }
             AppAction::TriggerRegister {
@@ -801,6 +808,7 @@ impl ActionExecutor {
                     role,
                     state,
                     grpc,
+                    orchestrator,
                 );
             }
             AppAction::ShowDialog {
@@ -810,14 +818,16 @@ impl ActionExecutor {
                 purpose,
             } => {
                 tracing::info!(target: "ui_focus", "EXECUTOR: Showing Dialog now!");
-                state
-                    .ui
-                    .dialog
-                    .show(&title, &message, buttons.clone(), purpose);
-                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(buttons.clone()));
+                let data = DialogData {
+                    title: title.clone(),
+                    message: message.clone(),
+                    buttons: buttons.clone(),
+                    purpose: Some(purpose),
+                    is_loading: false,
+                };
+                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data));
             }
             AppAction::HideDialog => {
-                state.ui.dialog.hide();
                 orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
             }
             _ => {}
