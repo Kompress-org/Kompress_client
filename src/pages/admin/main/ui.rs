@@ -24,6 +24,7 @@ pub fn render_admin_panel(
     theme: &Theme,
     profile_tree: &ProfileTreeResponse,
     selected_profile: &Option<String>,
+    focus_query: &crate::focus_manager::FocusQuery,
 ) {
     let block = Block::default()
         .borders(Borders::ALL)
@@ -47,7 +48,7 @@ pub fn render_admin_panel(
 
     match auth_state.role {
         Some(UserRole::Admin) => {
-            render_admin_panel_admin(f, chunks[1], app_state, admin_state, theme);
+            render_admin_panel_admin(f, chunks[1], app_state, admin_state, theme, focus_query);
         }
         _ => {
             render_admin_panel_non_admin(

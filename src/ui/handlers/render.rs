@@ -98,6 +98,7 @@ pub fn render_ui(
             theme,
             &app_state.profile_tree,
             &app_state.selected_profile,
+            &focus_manager.query(),
         ),
         Page::AddLogic(state) => render_add_logic(
             f,

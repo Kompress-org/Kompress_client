@@ -62,6 +62,16 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::AdminAddTableNeedsProfile) => {
+                if index == 0 {
+                    // Retry - stay on Admin page, user can select a profile
+                    state.interaction.command_message = "Select a profile and try again.".into();
+                } else {
+                    // Return to Intro
+                    return Some(AppAction::Navigate(AppView::Intro));
+                }
+            }
+
             _ => {
                 state.interaction.command_message = "Dialog closed.".into();
             }

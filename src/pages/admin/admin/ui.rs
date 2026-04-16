@@ -1,6 +1,8 @@
 // src/pages/admin/admin/ui.rs
 
 use crate::config::colors::themes::Theme;
+use crate::focus_manager::FocusQuery;
+use crate::focus_manager::FocusTarget;
 use crate::pages::admin::{AdminFocus, AdminState};
 use crate::state::app::state::AppState;
 use ratatui::{
@@ -17,6 +19,7 @@ pub fn render_admin_panel_admin(
     app_state: &AppState,
     admin_state: &mut AdminState,
     theme: &Theme,
+    focus_query: &FocusQuery,
 ) {
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -297,21 +300,25 @@ pub fn render_admin_panel_admin(
         )
         .split(buttons_area);
     let btn_base_style = Style::default().fg(theme.secondary);
-    let get_btn_style = |button_focus: AdminFocus| {
-        if admin_state.current_focus == button_focus {
+    let is_on_button = matches!(
+        admin_state.current_focus,
+        AdminFocus::Button1 | AdminFocus::Button2 | AdminFocus::Button3
+    );
+    let get_btn_style = |btn_focus: AdminFocus, btn_index: usize| {
+        if is_on_button && focus_query.is_focused(&FocusTarget::Button(btn_index)) {
             btn_base_style.add_modifier(ratatui::style::Modifier::REVERSED)
         } else {
             btn_base_style
         }
     };
     let btn1 = Paragraph::new("Add Logic")
-        .style(get_btn_style(AdminFocus::Button1))
+        .style(get_btn_style(AdminFocus::Button1, 0))
         .alignment(Alignment::Center);
     let btn2 = Paragraph::new("Add Table")
-        .style(get_btn_style(AdminFocus::Button2))
+        .style(get_btn_style(AdminFocus::Button2, 1))
         .alignment(Alignment::Center);
     let btn3 = Paragraph::new("Cancel")
-        .style(get_btn_style(AdminFocus::Button3))
+        .style(get_btn_style(AdminFocus::Button3, 2))
         .alignment(Alignment::Center);
     f.render_widget(btn1, button_chunks[0]);
     f.render_widget(btn2, button_chunks[1]);

@@ -18,6 +18,7 @@ pub enum DialogPurpose {
     ConfirmDeleteColumns,
     SaveTableSuccess,
     SaveLogicSuccess,
+    AdminAddTableNeedsProfile,
     // TODO in the future:
     // ConfirmQuit,
 }

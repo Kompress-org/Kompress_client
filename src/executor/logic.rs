@@ -12,9 +12,9 @@ use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
 use crate::command_pipeline::resolver::CommandResolver;
+use crate::config::binds::Config;
 use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
-use crate::config::binds::Config;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
 use crate::focus_manager::FocusManager;
@@ -252,8 +252,12 @@ impl ActionExecutor {
                 Page::Admin(_) => {
                     let button_index = button_name;
                     match button_index {
-                        0 => { // Add Logic
-                            let profile_name = state.selected_profile.clone().unwrap_or_else(|| "default".to_string());
+                        0 => {
+                            // Add Logic
+                            let profile_name = state
+                                .selected_profile
+                                .clone()
+                                .unwrap_or_else(|| "default".to_string());
                             use crate::config::binds::EditorConfig;
                             let page = crate::pages::admin_panel::add_logic::state::AddLogicFormState::new_with_table(
                                 &EditorConfig::default(),
@@ -265,10 +269,12 @@ impl ActionExecutor {
                             buffer.update_history(AppView::AddLogic);
                             return None;
                         }
-                        1 => { // Add Table
+                        1 => {
+                            // Add Table
                             if let Page::Admin(admin_state) = &mut router.current {
                                 // Use selected_profile_index, or fall back to profile_list_state.selected()
-                                let p_idx = admin_state.selected_profile_index
+                                let p_idx = admin_state
+                                    .selected_profile_index
                                     .or(admin_state.profile_list_state.selected());
                                 if let Some(p_idx) = p_idx {
                                     if let Some(profile) = state.profile_tree.profiles.get(p_idx) {
@@ -281,17 +287,22 @@ impl ActionExecutor {
                                     }
                                 }
                             }
-                            Ok(None)
+                            // No profile selected - show dialog
+                            Ok(Some(AppAction::ShowDialog {
+                                title: "No Profile Selected".to_string(),
+                                message: "Please select a profile first to add a table.".to_string(),
+                                buttons: vec!["Retry".to_string(), "Intro".to_string()],
+                                purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                            }))
                         }
-                        2 => { // Cancel - Return to Intro
+                        2 => {
+                            // Cancel - Return to Intro
                             Ok(Some(AppAction::Navigate(AppView::Intro)))
                         }
                         _ => Ok(None),
                     }
                 }
-                Page::Form(_path) => {
-                    Ok(None)
-                }
+                Page::Form(_path) => Ok(None),
                 _ => Ok(None),
             };
 
@@ -323,8 +334,6 @@ impl ActionExecutor {
                 }
             };
         }
-
-
 
         // Normal keybind handling
         let result = match &mut router.current {
@@ -636,34 +645,42 @@ impl ActionExecutor {
                         return action;
                     }
 
-                    // Admin page internal navigation
-                    if let Page::Admin(admin_state) = &mut router.current {
-                        use crate::action_engine::canvas_action::KeybindDefaults;
-                        use crate::movement::MovementAction;
+                    // Admin page internal navigation - ONLY if no dialog overlay is active
+                    if !orchestrator.focus().has_overlay() {
+                        if let Page::Admin(admin_state) = &mut router.current {
+                            use crate::action_engine::canvas_action::KeybindDefaults;
+                            use crate::movement::MovementAction;
 
-                        let movement = match nav {
-                            KeybindDefaults::Up => Some(MovementAction::Up),
-                            KeybindDefaults::Down => Some(MovementAction::Down),
-                            KeybindDefaults::Left => Some(MovementAction::Left),
-                            KeybindDefaults::Right => Some(MovementAction::Right),
-                            KeybindDefaults::Next => Some(MovementAction::Next),
-                            KeybindDefaults::Prev => Some(MovementAction::Previous),
-                            KeybindDefaults::Select => Some(MovementAction::Select),
-                            KeybindDefaults::Escape => Some(MovementAction::Esc),
-                            _ => None,
-                        };
+                            let movement = match nav {
+                                KeybindDefaults::Up => Some(MovementAction::Up),
+                                KeybindDefaults::Down => Some(MovementAction::Down),
+                                KeybindDefaults::Left => Some(MovementAction::Left),
+                                KeybindDefaults::Right => Some(MovementAction::Right),
+                                KeybindDefaults::Next => Some(MovementAction::Next),
+                                KeybindDefaults::Prev => Some(MovementAction::Previous),
+                                KeybindDefaults::Select => Some(MovementAction::Select),
+                                KeybindDefaults::Escape => Some(MovementAction::Esc),
+                                _ => None,
+                            };
 
-                        if let Some(movement) = movement {
-                            if admin_state.handle_movement(&state, movement) {
-                                // Sync FocusManager with AdminState's current_focus when moving to/from buttons
-                                use crate::pages::admin::AdminFocus;
-                                match admin_state.current_focus {
-                                    AdminFocus::Button1 => orchestrator.apply_focus_intent(FocusIntent::Set(FocusTarget::Button(0))),
-                                    AdminFocus::Button2 => orchestrator.apply_focus_intent(FocusIntent::Set(FocusTarget::Button(1))),
-                                    AdminFocus::Button3 => orchestrator.apply_focus_intent(FocusIntent::Set(FocusTarget::Button(2))),
-                                    _ => {}
+                            if let Some(movement) = movement {
+                                if admin_state.handle_movement(&state, movement) {
+                                    // Sync FocusManager with AdminState's current_focus when moving to/from buttons
+                                    use crate::pages::admin::AdminFocus;
+                                    match admin_state.current_focus {
+                                        AdminFocus::Button1 => orchestrator.apply_focus_intent(
+                                            FocusIntent::Set(FocusTarget::Button(0)),
+                                        ),
+                                        AdminFocus::Button2 => orchestrator.apply_focus_intent(
+                                            FocusIntent::Set(FocusTarget::Button(1)),
+                                        ),
+                                        AdminFocus::Button3 => orchestrator.apply_focus_intent(
+                                            FocusIntent::Set(FocusTarget::Button(2)),
+                                        ),
+                                        _ => {}
+                                    }
+                                    return None;
                                 }
-                                return None;
                             }
                         }
                     }
@@ -788,7 +805,11 @@ impl ActionExecutor {
             }
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
-                    username, password, state, grpc, orchestrator,
+                    username,
+                    password,
+                    state,
+                    grpc,
+                    orchestrator,
                 );
             }
             AppAction::TriggerRegister {
