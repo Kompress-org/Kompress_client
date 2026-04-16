@@ -284,9 +284,7 @@ impl ActionExecutor {
                             Ok(None)
                         }
                         2 => { // Cancel - Return to Intro
-                            router.current = Page::Intro(crate::pages::intro::IntroState::default());
-                            buffer.update_history(AppView::Intro);
-                            return None;
+                            Ok(Some(AppAction::Navigate(AppView::Intro)))
                         }
                         _ => Ok(None),
                     }
