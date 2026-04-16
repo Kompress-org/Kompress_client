@@ -38,8 +38,7 @@ impl ActionHandler for IntroState {
         };
 
         let action = match button {
-            // TODO
-            IntroButton::Continue => AppAction::Navigate(AppView::Intro), // temporary, adjusted below
+            IntroButton::Continue => AppAction::Navigate(AppView::Intro),
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Login => AppAction::Navigate(AppView::Login),
             IntroButton::Register => AppAction::Navigate(AppView::Register),

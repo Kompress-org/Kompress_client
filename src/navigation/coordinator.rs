@@ -205,7 +205,7 @@ impl NavigationCoordinator {
             AppView::Intro => router.go_to_intro(),
             AppView::Login => router.go_to_login(),
             AppView::Register => router.go_to_register(),
-            AppView::Admin => router.go_to_admin(),
+            AppView::Admin => router.go_to_admin(), // kept for back-compat but Intro won't use it
             AppView::AddTable => router.go_to_add_table(),
             AppView::AddTable2 => router.go_to_add_table2("default".to_string()),
             AppView::AddLogic => router.go_to_add_logic(),

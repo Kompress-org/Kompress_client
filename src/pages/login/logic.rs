@@ -202,15 +202,14 @@ pub fn decide_login_action(username: &str, password: &str) -> LoginOutcome {
 pub fn handle_login_result(
     result: LoginResult,
     app_state: &mut AppState,
-    auth_state: &mut AuthState,
     login_state: &mut LoginFormState,
 ) -> bool {
     match result {
         LoginResult::Success(response) => {
-            auth_state.auth_token = Some(response.access_token.clone());
-            auth_state.user_id = Some(response.user_id.clone());
-            auth_state.role = Some(UserRole::from_str(&response.role));
-            auth_state.decoded_username = Some(response.username.clone());
+            app_state.auth_state.auth_token = Some(response.access_token.clone());
+            app_state.auth_state.user_id = Some(response.user_id.clone());
+            app_state.auth_state.role = Some(UserRole::from_str(&response.role));
+            app_state.auth_state.decoded_username = Some(response.username.clone());
 
             let data_to_store = StoredAuthData {
                 access_token: response.access_token.clone(),

@@ -85,7 +85,6 @@ pub async fn run_ui() -> Result<()> {
     let event_reader = EventReader::new();
 
     // Core state
-    let mut auth_state = AuthState::default();
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
     let mut app_state =
@@ -101,10 +100,10 @@ pub async fn run_ui() -> Result<()> {
     let mut auto_logged_in = false;
     match load_auth_data() {
         Ok(Some(stored_data)) => {
-            auth_state.auth_token = Some(stored_data.access_token);
-            auth_state.user_id = Some(stored_data.user_id);
-            auth_state.role = Some(UserRole::from_str(&stored_data.role));
-            auth_state.decoded_username = Some(stored_data.username);
+            app_state.auth_state.auth_token = Some(stored_data.access_token);
+            app_state.auth_state.user_id = Some(stored_data.user_id);
+            app_state.auth_state.role = Some(UserRole::from_str(&stored_data.role));
+            app_state.auth_state.decoded_username = Some(stored_data.username);
             auto_logged_in = true;
             info!("Auth data loaded from file. User is auto-logged in.");
         }
@@ -279,7 +278,6 @@ pub async fn run_ui() -> Result<()> {
             &mut login_result_receiver,
             &mut router,
             &mut app_state,
-            &mut auth_state,
         );
 
         needs_redraw |=
@@ -414,7 +412,6 @@ pub async fn run_ui() -> Result<()> {
                         &current_dir,
                         current_fps,
                         &app_state,
-                        &auth_state,
                     );
                 })
                 .context("Terminal draw call failed")?;
@@ -557,7 +554,6 @@ fn process_login_result(
     receiver: &mut mpsc::Receiver<LoginResult>,
     router: &mut Router,
     app_state: &mut AppState,
-    auth_state: &mut AuthState,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
         // Drain the channel to prevent stale results
@@ -566,7 +562,7 @@ fn process_login_result(
     };
 
     match receiver.try_recv() {
-        Ok(result) => login::handle_login_result(result, app_state, auth_state, page),
+        Ok(result) => login::handle_login_result(result, app_state, page),
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Login result channel disconnected unexpectedly.");

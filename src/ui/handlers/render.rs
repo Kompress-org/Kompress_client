@@ -37,7 +37,6 @@ pub fn render_ui(
     current_dir: &str,
     current_fps: f64,
     app_state: &AppState,
-    auth_state: &AuthState,
 ) {
     render_background(f, f.area(), theme);
 
@@ -93,7 +92,7 @@ pub fn render_ui(
         Page::Admin(state) => crate::pages::admin::main::ui::render_admin_panel(
             f,
             app_state,
-            auth_state,
+            &app_state.auth_state,
             state,
             main_content_area,
             theme,

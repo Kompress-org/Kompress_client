@@ -10,7 +10,7 @@ use crate::action_handlers::overlay_input;
 use crate::action_handlers::{app, command_bar, form, palette};
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::BufferState;
+use crate::buffer::{AppView, BufferState};
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
@@ -91,7 +91,7 @@ impl ActionExecutor {
 
             // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
-                Self::route_page(action, state, orchestrator, router, grpc)
+                Self::route_page(action, state, orchestrator, router, grpc, buffer)
             }
 
             // Raw keystroke passthrough
@@ -231,6 +231,7 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
+        buffer: &mut BufferState,
     ) -> Option<AppAction> {
         let focus = orchestrator.focus().current();
 
@@ -245,8 +246,29 @@ impl ActionExecutor {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
+                Page::Admin(_) => {
+                    let button_index = button_name;
+                    match button_index {
+                        0 => { // AddTable
+                            if let Page::Admin(admin_state) = &mut router.current {
+                                let p_idx = admin_state.selected_profile_index;
+                                if let Some(p_idx) = p_idx {
+                                    if let Some(profile) = state.profile_tree.profiles.get(p_idx) {
+                                        let page = crate::pages::admin_panel::add_table2::state::AddTable2State::new(profile.name.clone());
+                                        router.current = Page::AddTable2(page);
+                                        buffer.update_history(AppView::AddTable2);
+                                        return None;
+                                    }
+                                }
+                            }
+                            Ok(None)
+                        }
+                        1 => Ok(None), // AddLogic - TODO
+                        2 => Ok(None), // Logout - TODO
+                        _ => Ok(None),
+                    }
+                }
                 Page::Form(_path) => {
-                    // TODO: form button handling
                     Ok(None)
                 }
                 _ => Ok(None),
@@ -256,8 +278,19 @@ impl ActionExecutor {
                 Ok(Some(app_action)) => {
                     match app_action {
                         // Navigate-related actions
-                        AppAction::Navigate(_)
-                        | AppAction::NextBuffer
+                        AppAction::Navigate(view) => {
+                            if view == AppView::Admin {
+                                if let Some(crate::state::pages::auth::UserRole::Admin) = state.auth_state.role {
+                                    let profile_name = state.selected_profile.clone().unwrap_or_else(|| "default".to_string());
+                                    let page = crate::pages::admin_panel::add_table2::state::AddTable2State::new(profile_name);
+                                    router.current = Page::AddTable2(page);
+                                    buffer.update_history(AppView::AddTable2);
+                                    return None;
+                                }
+                            }
+                            Some(AppAction::Navigate(view))
+                        }
+                        AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
 

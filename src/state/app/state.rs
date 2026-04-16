@@ -4,6 +4,7 @@ use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
 use crate::pages::admin::AdminState;
+use crate::state::pages::auth::AuthState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
 use crate::pages::forms::FormState;
@@ -99,6 +100,9 @@ pub struct AppState {
     pub ui: UiState,
     pub interaction: InteractionState,
 
+    // Authentication state
+    pub auth_state: AuthState,
+
     pub form_editor: HashMap<String, FormEditor<FormState>>, // key = "profile/table"
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
@@ -129,6 +133,7 @@ impl AppState {
                 register_result_sender: register_tx,
                 should_exit: false,
             },
+            auth_state: AuthState::new(),
             form_editor: HashMap::new(),
 
             #[cfg(feature = "ui-debug")]

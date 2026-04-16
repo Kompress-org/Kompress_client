@@ -2,20 +2,18 @@
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::storage::delete_auth_data;
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::AuthState;
 use crate::ui::handlers::context::DialogPurpose;
 use tracing::{error, info};
 
 pub fn logout(
-    auth_state: &mut AuthState,
     app_state: &mut AppState,
     buffer_state: &mut BufferState,
 ) -> String {
     // Clear auth state in memory
-    auth_state.auth_token = None;
-    auth_state.user_id = None;
-    auth_state.role = None;
-    auth_state.decoded_username = None;
+    app_state.auth_state.auth_token = None;
+    app_state.auth_state.user_id = None;
+    app_state.auth_state.role = None;
+    app_state.auth_state.decoded_username = None;
 
     // Delete stored auth data
     if let Err(e) = delete_auth_data() {
