@@ -1,13 +1,22 @@
 // src/pages/admin_panel/add_table2/state.rs
 
+use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
-use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 
-define_buttons!(AddTable2Button { ColumnsTable, Canvas, AddColumn, IndexesTable, LinksTable, Save, DeleteSelected, Cancel });
+define_buttons!(AddTable2Button {
+    ColumnsTable,
+    Canvas,
+    AddColumn,
+    IndexesTable,
+    LinksTable,
+    Save,
+    DeleteSelected,
+    Cancel
+});
 
 #[derive(Debug, Clone, Default)]
 pub struct AddTable2State {
@@ -53,16 +62,12 @@ impl ActionHandler for AddTable2State {
                 // TODO: implement delete selected logic
                 Ok(None)
             }
-            AddTable2Button::Cancel => {
-                Ok(Some(AppAction::Navigate(crate::buffer::AppView::Admin)))
-            }
+            AddTable2Button::Cancel => Ok(Some(AppAction::Navigate(crate::buffer::AppView::Admin))),
             AddTable2Button::ColumnsTable
             | AddTable2Button::Canvas
             | AddTable2Button::AddColumn
             | AddTable2Button::IndexesTable
-            | AddTable2Button::LinksTable => {
-                Ok(None)
-            }
+            | AddTable2Button::LinksTable => Ok(None),
         }
     }
 }

@@ -316,7 +316,13 @@ impl FocusManager {
     }
 
     /// Update dialog content (e.g., after async operation completes)
-    pub fn update_dialog(&mut self, title: &str, message: &str, buttons: Vec<String>, purpose: DialogPurpose) {
+    pub fn update_dialog(
+        &mut self,
+        title: &str,
+        message: &str,
+        buttons: Vec<String>,
+        purpose: DialogPurpose,
+    ) {
         if let Some(OverlayFocus::Dialog { .. }) = &mut self.overlay {
             self.overlay = Some(OverlayFocus::Dialog {
                 title: title.to_string(),
@@ -337,15 +343,20 @@ impl FocusManager {
     /// Get dialog data for rendering
     pub fn get_dialog_data(&self) -> Option<DialogData> {
         match &self.overlay {
-            Some(OverlayFocus::Dialog { title, message, buttons, purpose, is_loading, .. }) => {
-                Some(DialogData {
-                    title: title.clone(),
-                    message: message.clone(),
-                    buttons: buttons.clone(),
-                    purpose: *purpose,
-                    is_loading: *is_loading,
-                })
-            }
+            Some(OverlayFocus::Dialog {
+                title,
+                message,
+                buttons,
+                purpose,
+                is_loading,
+                ..
+            }) => Some(DialogData {
+                title: title.clone(),
+                message: message.clone(),
+                buttons: buttons.clone(),
+                purpose: *purpose,
+                is_loading: *is_loading,
+            }),
             _ => None,
         }
     }

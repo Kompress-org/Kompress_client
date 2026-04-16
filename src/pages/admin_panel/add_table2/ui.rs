@@ -54,10 +54,7 @@ pub fn render_add_table2(
 
     let middle_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(50),
-            Constraint::Percentage(50),
-        ])
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(middle_area);
 
     columns_area = middle_chunks[0];
@@ -78,10 +75,7 @@ pub fn render_add_table2(
 
     let indexes_links_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(50),
-            Constraint::Percentage(50),
-        ])
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(indexes_links_area);
     indexes_area = indexes_links_chunks[0];
     links_area = indexes_links_chunks[1];

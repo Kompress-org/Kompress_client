@@ -24,7 +24,10 @@ pub enum FocusIntent {
     ShowDialog(DialogData),
 
     /// Dialog with loading state
-    ShowLoading { title: String, message: String },
+    ShowLoading {
+        title: String,
+        message: String,
+    },
 
     /// Update dialog content (for async results)
     UpdateDialog(DialogData),

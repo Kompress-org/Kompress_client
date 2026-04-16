@@ -99,7 +99,10 @@ impl ActionDecider {
             // Canvas / editor actions
             ResolvedAction::Canvas(ca) => {
                 // Route suggestion navigation to PageLogic so page can handle via handle_key_event
-                if matches!(ca, CanvasAction::SuggestionDown | CanvasAction::SuggestionUp) {
+                if matches!(
+                    ca,
+                    CanvasAction::SuggestionDown | CanvasAction::SuggestionUp
+                ) {
                     if matches!(focus, FocusTarget::CanvasField(_)) {
                         return ActionResolution::PageLogic {
                             page_id: page_id.clone(),

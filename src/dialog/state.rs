@@ -81,7 +81,10 @@ impl DialogState {
     /// We just process the result and hide.
     pub fn handle_selection(&mut self, index: usize) -> DialogResult {
         let result = if let Some(purpose) = self.purpose.clone() {
-            DialogResult::Selected { purpose: Some(purpose), index }
+            DialogResult::Selected {
+                purpose: Some(purpose),
+                index,
+            }
         } else {
             DialogResult::Dismissed
         };

@@ -6,6 +6,8 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
+use crate::dialog::state::DialogData;
+use crate::dialog::DialogFocusIntent;
 use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::modes::handlers::event::EventHandler;
@@ -32,8 +34,6 @@ use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
-use crate::dialog::DialogFocusIntent;
-use crate::dialog::state::DialogData;
 use crate::ui::handlers::render::render_ui;
 use crate::utils::columns::filter_user_columns;
 use anyhow::{Context, Result};
@@ -88,8 +88,8 @@ pub async fn run_ui() -> Result<()> {
     // Core state
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
-    let mut app_state =
-        AppState::new(login_result_sender.clone(), register_result_sender.clone()).context("Failed to create initial app state")?;
+    let mut app_state = AppState::new(login_result_sender.clone(), register_result_sender.clone())
+        .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
 
     app_state.ui.dialog.set_focus_sender(dialog_focus_sender);
@@ -282,8 +282,12 @@ pub async fn run_ui() -> Result<()> {
             &mut orchestrator,
         );
 
-        needs_redraw |=
-            process_register_result(&mut register_result_receiver, &mut app_state, &mut router, &mut orchestrator);
+        needs_redraw |= process_register_result(
+            &mut register_result_receiver,
+            &mut app_state,
+            &mut router,
+            &mut orchestrator,
+        );
 
         needs_redraw |= process_save_table_result(
             &mut save_table_result_receiver,
@@ -589,7 +593,9 @@ fn process_register_result(
     };
 
     match receiver.try_recv() {
-        Ok(result) => register::handle_registration_result(result, app_state, register_state, orchestrator),
+        Ok(result) => {
+            register::handle_registration_result(result, app_state, register_state, orchestrator)
+        }
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Register result channel disconnected unexpectedly.");

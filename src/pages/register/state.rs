@@ -138,7 +138,11 @@ impl DataProvider for RegisterState {
         }
     }
 
-    fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<canvas::SuggestionItem> {
+    fn fetch_suggestions_sync(
+        &self,
+        field_index: usize,
+        query: &str,
+    ) -> Vec<canvas::SuggestionItem> {
         if field_index == 4 {
             role_suggestions_sync(query)
         } else {
@@ -165,10 +169,7 @@ impl RegisterFormState {
     pub fn new() -> Self {
         let state = RegisterState::default();
         let editor = FormEditor::new(state.clone());
-        Self {
-            state,
-            editor,
-        }
+        Self { state, editor }
     }
 
     // Delegates to RegisterState

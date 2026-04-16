@@ -5,10 +5,7 @@ use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
 use tracing::{error, info};
 
-pub fn logout(
-    app_state: &mut AppState,
-    buffer_state: &mut BufferState,
-) -> String {
+pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> String {
     // Clear auth state in memory
     app_state.auth_state.auth_token = None;
     app_state.auth_state.user_id = None;
