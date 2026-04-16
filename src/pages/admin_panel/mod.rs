@@ -2,3 +2,4 @@
 
 pub mod add_logic;
 pub mod add_table;
+pub mod add_table2;

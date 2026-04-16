@@ -212,6 +212,7 @@ impl ActionExecutor {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddTable2(_) => None,
             Page::AddLogic(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
@@ -408,6 +409,7 @@ impl ActionExecutor {
                 }
             }
             Page::AddTable(s) => handle_key_event_for_host(&mut s.editor, ev),
+            Page::AddTable2(_) => return None,
             Page::AddLogic(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {

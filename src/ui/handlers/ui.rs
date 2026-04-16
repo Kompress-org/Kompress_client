@@ -618,6 +618,9 @@ fn process_save_table_result(
                     if let Page::AddTable(page) = &mut router.current {
                         page.state.has_unsaved_changes = false;
                     }
+                    if let Page::AddTable2(_) = &mut router.current {
+                        // AddTable2 doesn't have has_unsaved_changes yet
+                    }
                 }
                 Err(e) => {
                     *command_message = format!("Save failed: {}", e);

@@ -12,6 +12,7 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
 use crate::pages::admin_panel::add_logic::ui::render_add_logic;
 use crate::pages::admin_panel::add_table::ui::render_add_table;
+use crate::pages::admin_panel::add_table2::ui::render_add_table2;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
@@ -108,6 +109,14 @@ pub fn render_ui(
             &focus_manager.query(),
         ),
         Page::AddTable(state) => render_add_table(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            &focus_manager.query(),
+        ),
+        Page::AddTable2(state) => render_add_table2(
             f,
             main_content_area,
             theme,

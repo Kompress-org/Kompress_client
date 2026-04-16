@@ -136,7 +136,7 @@ pub fn decide_admin_navigation_action(
             "select" => {
                 if let Some(pi) = admin_state.selected_profile_index {
                     if let Some(pname) = admin_state.profiles.get(pi) {
-                        AdminOutcome::NavigateToAddTable {
+                        AdminOutcome::NavigateToAddTable2 {
                             profile_name: pname.clone(),
                         }
                     } else {
@@ -191,6 +191,13 @@ pub fn execute_admin_navigation(
             router.current = Page::AddTable(add_table_state);
             buffer_state.update_history(AppView::AddTable);
             *command_message = format!("Opening Add Table for '{}'", profile_name);
+        }
+        AdminOutcome::NavigateToAddTable2 { profile_name } => {
+            use crate::pages::admin_panel::add_table2::state::AddTable2State;
+            let add_table2_state = AddTable2State::new(profile_name.clone());
+            router.current = Page::AddTable2(add_table2_state);
+            buffer_state.update_history(AppView::AddTable2);
+            *command_message = format!("Opening Add Table 2 for '{}'", profile_name);
         }
         AdminOutcome::NavigateToAddLogic {
             profile_name,
@@ -529,10 +536,9 @@ pub fn handle_admin_navigation(
         }
 
         AdminFocus::Button2 => {
-            // Add Table Button
+            // Add Table Button - Navigate to AddTable2 (new page)
             match action.as_deref() {
                 Some("select") => {
-                    // Extract needed data first
                     let selected_profile_idx = if let Page::Admin(admin_state) = &router.current {
                         admin_state.selected_profile_index
                     } else {
@@ -542,27 +548,17 @@ pub fn handle_admin_navigation(
                     if let Some(p_idx) = selected_profile_idx {
                         if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
                             let selected_profile_name = profile.name.clone();
-                            // Prepare links from the selected profile's existing tables
-                            let available_links: Vec<LinkDefinition> = profile
-                                .tables
-                                .iter()
-                                .map(|table| LinkDefinition {
-                                    linked_table_name: table.name.clone(),
-                                    is_required: false,
-                                    selected: false,
-                                })
-                                .collect();
 
-                            // Build decoupled AddTable page and route into it
-                            let mut page = AddTableFormState::new(selected_profile_name.clone());
-                            page.state.links = available_links;
+                            // Create AddTable2 page (simple page without canvas)
+                            use crate::pages::admin_panel::add_table2::state::AddTable2State;
+                            let page = AddTable2State::new(selected_profile_name.clone());
 
                             // Now safe to reassign router.current
-                            router.current = Page::AddTable(page);
-                            buffer_state.update_history(AppView::AddTable);
+                            router.current = Page::AddTable2(page);
+                            buffer_state.update_history(AppView::AddTable2);
 
                             *command_message = format!(
-                                "Opening Add Table for profile '{}'...",
+                                "Opening Add Table 2 for profile '{}'...",
                                 selected_profile_name
                             );
                             handled = true;

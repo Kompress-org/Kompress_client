@@ -95,6 +95,7 @@ impl InputOrchestrator {
             Page::Admin(_) => PageIdentifier::Admin,
             Page::AddLogic(_) => PageIdentifier::AddLogic,
             Page::AddTable(_) => PageIdentifier::AddTable,
+            Page::AddTable2(_) => PageIdentifier::AddTable2,
             Page::Form(path) => PageIdentifier::Form(path.clone()),
         }
     }

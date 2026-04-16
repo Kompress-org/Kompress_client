@@ -207,6 +207,7 @@ impl NavigationCoordinator {
             AppView::Register => router.go_to_register(),
             AppView::Admin => router.go_to_admin(),
             AppView::AddTable => router.go_to_add_table(),
+            AppView::AddTable2 => router.go_to_add_table2("default".to_string()),
             AppView::AddLogic => router.go_to_add_logic(),
             AppView::Form(path) => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
@@ -221,6 +222,7 @@ impl NavigationCoordinator {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::AddTable(_) => AppView::AddTable,
+            Page::AddTable2(_) => AppView::AddTable2,
             Page::AddLogic(_) => AppView::AddLogic,
             Page::Form(path) => AppView::Form(path.clone()),
         }
@@ -236,6 +238,7 @@ impl NavigationCoordinator {
             Page::Admin(state) => state.focus_targets(),
             Page::AddLogic(state) => state.focus_targets(),
             Page::AddTable(state) => state.focus_targets(),
+            Page::AddTable2(state) => state.focus_targets(),
             Page::Form(_) => vec![], // Form focus handled separately via loader.rs
         }
     }
@@ -255,6 +258,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::Register => PageIdentifier::Register,
             AppView::Admin => PageIdentifier::Admin,
             AppView::AddTable => PageIdentifier::AddTable,
+            AppView::AddTable2 => PageIdentifier::AddTable2,
             AppView::AddLogic => PageIdentifier::AddLogic,
             AppView::Form(path) => PageIdentifier::Form(path.clone()),
             AppView::Scratch => PageIdentifier::Admin, // fallback
@@ -270,6 +274,7 @@ impl From<&PageIdentifier> for AppView {
             PageIdentifier::Register => AppView::Register,
             PageIdentifier::Admin => AppView::Admin,
             PageIdentifier::AddTable => AppView::AddTable,
+            PageIdentifier::AddTable2 => AppView::AddTable2,
             PageIdentifier::AddLogic => AppView::AddLogic,
             PageIdentifier::Form(path) => AppView::Form(path.clone()),
         }

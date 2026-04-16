@@ -17,6 +17,7 @@ pub enum AdminOutcome {
 
     /// Route intent, meaning the admin requested sub‑screens
     NavigateToAddTable { profile_name: String },
+    NavigateToAddTable2 { profile_name: String },
     NavigateToAddLogic {
         profile_name: String,
         table_name: String,
