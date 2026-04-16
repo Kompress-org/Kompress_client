@@ -586,7 +586,7 @@ pub fn handle_admin_navigation(
                         return false;
                     };
                     admin_state.current_focus = AdminFocus::Button3;
-                    *command_message = "Focus: Change Table Button".to_string();
+                    *command_message = "Focus: Cancel Button".to_string();
                     handled = true;
                 }
                 _ => handled = false,
@@ -594,10 +594,12 @@ pub fn handle_admin_navigation(
         }
 
         AdminFocus::Button3 => {
-            // Change Table Button
+            // Cancel Button - Return to Intro
             match action.as_deref() {
                 Some("select") => {
-                    *command_message = "Action: Change Table (Not Implemented)".to_string();
+                    router.current = Page::Intro(crate::pages::intro::IntroState::default());
+                    buffer_state.update_history(AppView::Intro);
+                    *command_message = "Returning to Intro...".to_string();
                     handled = true;
                 }
                 Some("previous_option") | Some("move_up") => {

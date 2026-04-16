@@ -211,8 +211,8 @@ impl AdminState {
 impl Focusable for AdminState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .button(AdminButton::AddTable.index())
             .button(AdminButton::AddLogic.index())
+            .button(AdminButton::AddTable.index())
             .button(AdminButton::Logout.index())
             .build()
     }

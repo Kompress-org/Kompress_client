@@ -310,7 +310,7 @@ pub fn render_admin_panel_admin(
     let btn2 = Paragraph::new("Add Table")
         .style(get_btn_style(AdminFocus::Button2))
         .alignment(Alignment::Center);
-    let btn3 = Paragraph::new("Change Table")
+    let btn3 = Paragraph::new("Cancel")
         .style(get_btn_style(AdminFocus::Button3))
         .alignment(Alignment::Center);
     f.render_widget(btn1, button_chunks[0]);

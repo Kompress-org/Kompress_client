@@ -246,14 +246,32 @@ impl ActionExecutor {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
+                Page::AddTable2(page) => page.handle_button(button_name),
                 Page::Admin(_) => {
                     let button_index = button_name;
                     match button_index {
-                        0 => { // AddTable
+                        0 => { // Add Logic
+                            let profile_name = state.selected_profile.clone().unwrap_or_else(|| "default".to_string());
+                            use crate::config::binds::EditorConfig;
+                            let page = crate::pages::admin_panel::add_logic::state::AddLogicFormState::new_with_table(
+                                &EditorConfig::default(),
+                                profile_name,
+                                None,
+                                "".to_string(),
+                            );
+                            router.current = Page::AddLogic(page);
+                            buffer.update_history(AppView::AddLogic);
+                            return None;
+                        }
+                        1 => { // Add Table
                             if let Page::Admin(admin_state) = &mut router.current {
-                                let p_idx = admin_state.selected_profile_index;
+                                // Use selected_profile_index, or fall back to profile_list_state.selected()
+                                let p_idx = admin_state.selected_profile_index
+                                    .or(admin_state.profile_list_state.selected());
                                 if let Some(p_idx) = p_idx {
                                     if let Some(profile) = state.profile_tree.profiles.get(p_idx) {
+                                        // Update selected_profile_index to match
+                                        admin_state.selected_profile_index = Some(p_idx);
                                         let page = crate::pages::admin_panel::add_table2::state::AddTable2State::new(profile.name.clone());
                                         router.current = Page::AddTable2(page);
                                         buffer.update_history(AppView::AddTable2);
@@ -263,8 +281,11 @@ impl ActionExecutor {
                             }
                             Ok(None)
                         }
-                        1 => Ok(None), // AddLogic - TODO
-                        2 => Ok(None), // Logout - TODO
+                        2 => { // Cancel - Return to Intro
+                            router.current = Page::Intro(crate::pages::intro::IntroState::default());
+                            buffer.update_history(AppView::Intro);
+                            return None;
+                        }
                         _ => Ok(None),
                     }
                 }
@@ -278,19 +299,8 @@ impl ActionExecutor {
                 Ok(Some(app_action)) => {
                     match app_action {
                         // Navigate-related actions
-                        AppAction::Navigate(view) => {
-                            if view == AppView::Admin {
-                                if let Some(crate::state::pages::auth::UserRole::Admin) = state.auth_state.role {
-                                    let profile_name = state.selected_profile.clone().unwrap_or_else(|| "default".to_string());
-                                    let page = crate::pages::admin_panel::add_table2::state::AddTable2State::new(profile_name);
-                                    router.current = Page::AddTable2(page);
-                                    buffer.update_history(AppView::AddTable2);
-                                    return None;
-                                }
-                            }
-                            Some(AppAction::Navigate(view))
-                        }
-                        AppAction::NextBuffer
+                        AppAction::Navigate(_)
+                        | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
 
@@ -320,6 +330,7 @@ impl ActionExecutor {
         let result = match &mut router.current {
             Page::Login(page) => page.handle_action(&action),
             Page::Register(page) => page.handle_action(&action),
+            Page::AddTable2(page) => page.handle_action(&action),
             Page::Form(path) => {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {
@@ -625,6 +636,38 @@ impl ActionExecutor {
                         return action;
                     }
 
+                    // Admin page internal navigation
+                    if let Page::Admin(admin_state) = &mut router.current {
+                        use crate::action_engine::canvas_action::KeybindDefaults;
+                        use crate::movement::MovementAction;
+
+                        let movement = match nav {
+                            KeybindDefaults::Up => Some(MovementAction::Up),
+                            KeybindDefaults::Down => Some(MovementAction::Down),
+                            KeybindDefaults::Left => Some(MovementAction::Left),
+                            KeybindDefaults::Right => Some(MovementAction::Right),
+                            KeybindDefaults::Next => Some(MovementAction::Next),
+                            KeybindDefaults::Prev => Some(MovementAction::Previous),
+                            KeybindDefaults::Select => Some(MovementAction::Select),
+                            KeybindDefaults::Escape => Some(MovementAction::Esc),
+                            _ => None,
+                        };
+
+                        if let Some(movement) = movement {
+                            if admin_state.handle_movement(&state, movement) {
+                                // Sync FocusManager with AdminState's current_focus when moving to/from buttons
+                                use crate::pages::admin::AdminFocus;
+                                match admin_state.current_focus {
+                                    AdminFocus::Button1 => orchestrator.apply_focus_intent(FocusIntent::Set(FocusTarget::Button(0))),
+                                    AdminFocus::Button2 => orchestrator.apply_focus_intent(FocusIntent::Set(FocusTarget::Button(1))),
+                                    AdminFocus::Button3 => orchestrator.apply_focus_intent(FocusIntent::Set(FocusTarget::Button(2))),
+                                    _ => {}
+                                }
+                                return None;
+                            }
+                        }
+                    }
+
                     // Default navigation fallback
                     match nav {
                         KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
@@ -638,6 +681,19 @@ impl ActionExecutor {
                         KeybindDefaults::Select => {
                             let current_focus = orchestrator.focus().current();
 
+                            if let Some(FocusTarget::Button(_)) = current_focus {
+                                return Self::route_page(
+                                    ResolvedAction::Keybind(KeybindAction::Navigation(
+                                        KeybindDefaults::Select,
+                                    )),
+                                    state,
+                                    orchestrator,
+                                    router,
+                                    grpc,
+                                    buffer,
+                                );
+                            }
+
                             if let Some(FocusTarget::DialogButton(index)) = current_focus {
                                 if !state.ui.dialog.dialog_buttons.is_empty() {
                                     let result = state.ui.dialog.handle_selection(index);
@@ -648,7 +704,6 @@ impl ActionExecutor {
                                 }
                             }
 
-                            // orchestrator.apply_focus_intent(FocusIntent::Next);
                             None
                         }
                         KeybindDefaults::Escape => {
