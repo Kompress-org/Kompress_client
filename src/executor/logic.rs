@@ -726,9 +726,20 @@ impl ActionExecutor {
                                 }
                             }
 
+                            if let Some(FocusTarget::Section(_)) = current_focus {
+                                // Enter section - item count depends on the page
+                                // For now use a default of 10, page can adjust via sync
+                                orchestrator.apply_focus_intent(FocusIntent::EnterSection { item_count: 100 });
+                                return None;
+                            }
+
                             None
                         }
                         KeybindDefaults::Escape => {
+                            // Leave section if inside one, then clear overlay
+                            if orchestrator.focus().is_inside_section() {
+                                orchestrator.apply_focus_intent(FocusIntent::LeaveSection);
+                            }
                             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                             None
                         }

@@ -87,7 +87,7 @@ impl FocusManager {
         self.targets = targets;
         self.index = 0;
         self.entered_section = None; // Clear section state on page change
-        // Don't clear overlay - dialog might still be open
+                                     // Don't clear overlay - dialog might still be open
     }
 
     /// Add a single target (useful for dynamic elements)
@@ -259,9 +259,11 @@ impl FocusManager {
 
         // Handle section focus - move to section in targets but don't enter it yet
         if let FocusTarget::Section(section_id) = target {
-            if let Some(pos) = self.targets.iter().position(|t| {
-                matches!(t, FocusTarget::Section(s) if *s == section_id)
-            }) {
+            if let Some(pos) = self
+                .targets
+                .iter()
+                .position(|t| matches!(t, FocusTarget::Section(s) if *s == section_id))
+            {
                 if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
                     tracing::warn!("Blocked attempt to steal focus from Dialog to {:?}", target);
                     return;
@@ -276,9 +278,11 @@ impl FocusManager {
         // Handle section item focus - update entered_section
         if let FocusTarget::SectionItem { section, item } = target {
             // Find the section in targets and enter it
-            if let Some(pos) = self.targets.iter().position(|t| {
-                matches!(t, FocusTarget::Section(s) if *s == section)
-            }) {
+            if let Some(pos) = self
+                .targets
+                .iter()
+                .position(|t| matches!(t, FocusTarget::Section(s) if *s == section))
+            {
                 if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
                     tracing::warn!("Blocked attempt to steal focus from Dialog to {:?}", target);
                     return;
@@ -525,7 +529,9 @@ impl FocusManager {
 
     /// Get the current section info if inside a section
     pub fn current_section(&self) -> Option<(usize, usize, usize)> {
-        self.entered_section.as_ref().map(|e| (e.section_id, e.item_index, e.item_count))
+        self.entered_section
+            .as_ref()
+            .map(|e| (e.section_id, e.item_index, e.item_count))
     }
 
     // DEBUG / INSPECTION

@@ -179,7 +179,11 @@ impl AdminState {
 
     /// Sync list selection based on FocusManager's current focus state.
     /// Call this at the start of rendering to ensure list selection matches focus.
-    pub fn sync_from_focus_query(&mut self, app: &AppState, focus_query: &crate::focus_manager::FocusQuery) {
+    pub fn sync_from_focus_query(
+        &mut self,
+        app: &AppState,
+        focus_query: &crate::focus_manager::FocusQuery,
+    ) {
         use crate::focus_manager::FocusTarget;
 
         match &focus_query.current {

@@ -48,7 +48,8 @@ pub fn render_admin_panel_admin(
     let deps_pane = pane_chunks[2];
 
     // --- Profiles Pane (Left) ---
-    let profile_pane_has_focus = focus_query.is_focused(&FocusTarget::Section(AdminSection::Profiles as usize));
+    let profile_pane_has_focus =
+        focus_query.is_focused(&FocusTarget::Section(AdminSection::Profiles as usize));
     let profile_border_style = if profile_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
@@ -97,20 +98,12 @@ pub fn render_admin_panel_admin(
         })
         .collect();
     let profile_list = List::new(profile_list_items)
-        .highlight_style(
-            if is_in_profiles_section {
-                Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
-            } else {
-                Style::default()
-            },
-        )
-        .highlight_symbol(
-            if is_in_profiles_section {
-                "> "
-            } else {
-                "  "
-            },
-        );
+        .highlight_style(if is_in_profiles_section {
+            Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
+        } else {
+            Style::default()
+        })
+        .highlight_symbol(if is_in_profiles_section { "> " } else { "  " });
     f.render_stateful_widget(
         profile_list,
         profiles_inner_area,
@@ -118,7 +111,8 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Tables Pane (Middle) ---
-    let table_pane_has_focus = focus_query.is_focused(&FocusTarget::Section(AdminSection::Tables as usize));
+    let table_pane_has_focus =
+        focus_query.is_focused(&FocusTarget::Section(AdminSection::Tables as usize));
     let table_border_style = if table_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
@@ -188,20 +182,12 @@ pub fn render_admin_panel_admin(
         vec![ListItem::new("Select a profile to see tables")]
     };
     let table_list = List::new(table_list_items_for_display)
-        .highlight_style(
-            if is_in_tables_section {
-                Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
-            } else {
-                Style::default()
-            },
-        )
-        .highlight_symbol(
-            if is_in_tables_section {
-                "> "
-            } else {
-                "  "
-            },
-        );
+        .highlight_style(if is_in_tables_section {
+            Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
+        } else {
+            Style::default()
+        })
+        .highlight_symbol(if is_in_tables_section { "> " } else { "  " });
     f.render_stateful_widget(
         table_list,
         tables_inner_area,
