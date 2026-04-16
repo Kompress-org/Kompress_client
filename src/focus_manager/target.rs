@@ -10,6 +10,11 @@ pub enum FocusTarget {
     // Page UI Elements (buttons, tabs, etc.)
     /// A button or interactive element identified by name
     Button(usize),
+    /// A focusable section/region (e.g., profiles pane, tables pane)
+    /// Can be "entered" to navigate within using SectionItem
+    Section(usize),
+    /// An item inside an entered section (navigated with up/down)
+    SectionItem { section: usize, item: usize },
     // Global / Overlay Elements
     /// Sidebar navigation (future)
     Sidebar,
@@ -48,6 +53,8 @@ impl FocusTarget {
             FocusTarget::FindFilePalette => ModeHint::Stack(&[Command, General]),
 
             FocusTarget::Button(_) => ModeHint::Stack(&[General, Global]),
+            FocusTarget::Section(_) => ModeHint::Stack(&[General, Global]),
+            FocusTarget::SectionItem { .. } => ModeHint::Stack(&[General, Global]),
             FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Global]),
             FocusTarget::SearchPalette => ModeHint::Stack(&[General, Global]),
             FocusTarget::Sidebar => ModeHint::Stack(&[General, Global]),

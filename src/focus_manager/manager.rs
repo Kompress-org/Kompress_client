@@ -15,6 +15,16 @@ pub struct FocusManager {
     index: usize,
     /// Active overlay (takes priority over page targets)
     overlay: Option<OverlayFocus>,
+    /// When inside a section, tracks which section and item index
+    entered_section: Option<EnteredSection>,
+}
+
+/// Tracks state when focus is inside a section (e.g., navigating profiles within a pane)
+#[derive(Debug, Clone)]
+struct EnteredSection {
+    section_id: usize,
+    item_index: usize,
+    item_count: usize,
 }
 
 /// Overlays that capture focus away from the page
@@ -67,6 +77,7 @@ impl FocusManager {
             targets: Vec::new(),
             index: 0,
             overlay: None,
+            entered_section: None,
         }
     }
 
@@ -75,6 +86,7 @@ impl FocusManager {
     pub fn register_page(&mut self, targets: Vec<FocusTarget>) {
         self.targets = targets;
         self.index = 0;
+        self.entered_section = None; // Clear section state on page change
         // Don't clear overlay - dialog might still be open
     }
 
@@ -98,12 +110,21 @@ impl FocusManager {
     // QUERY - What has focus?
     /// Get the currently focused target.
     /// Overlay focus takes priority over page focus.
+    /// Section focus takes priority over top-level page targets.
     pub fn current(&self) -> Option<FocusTarget> {
-        // Overlay takes priority
+        // Overlay takes priority over everything
         if let Some(overlay) = &self.overlay {
             return Some(match overlay {
                 OverlayFocus::Simple(kind) => Self::kind_to_target(kind),
                 OverlayFocus::Dialog { index, .. } => FocusTarget::DialogButton(*index),
+            });
+        }
+
+        // Section navigation takes priority over top-level targets
+        if let Some(entered) = &self.entered_section {
+            return Some(FocusTarget::SectionItem {
+                section: entered.section_id,
+                item: entered.item_index,
             });
         }
 
@@ -167,6 +188,14 @@ impl FocusManager {
             return;
         }
 
+        // Section navigation - move within section
+        if let Some(entered) = &mut self.entered_section {
+            if entered.item_index < entered.item_count - 1 {
+                entered.item_index += 1;
+            }
+            return;
+        }
+
         // If on canvas, don't navigate - canvas handles internal movement
         if self.is_on_canvas() {
             return;
@@ -190,6 +219,14 @@ impl FocusManager {
 
         // Other overlays don't have internal navigation
         if self.overlay.is_some() {
+            return;
+        }
+
+        // Section navigation - move within section
+        if let Some(entered) = &mut self.entered_section {
+            if entered.item_index > 0 {
+                entered.item_index -= 1;
+            }
             return;
         }
 
@@ -220,6 +257,44 @@ impl FocusManager {
             return;
         }
 
+        // Handle section focus - move to section in targets but don't enter it yet
+        if let FocusTarget::Section(section_id) = target {
+            if let Some(pos) = self.targets.iter().position(|t| {
+                matches!(t, FocusTarget::Section(s) if *s == section_id)
+            }) {
+                if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
+                    tracing::warn!("Blocked attempt to steal focus from Dialog to {:?}", target);
+                    return;
+                }
+                self.index = pos;
+                self.overlay = None;
+                self.entered_section = None; // Clear section when leaving
+            }
+            return;
+        }
+
+        // Handle section item focus - update entered_section
+        if let FocusTarget::SectionItem { section, item } = target {
+            // Find the section in targets and enter it
+            if let Some(pos) = self.targets.iter().position(|t| {
+                matches!(t, FocusTarget::Section(s) if *s == section)
+            }) {
+                if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
+                    tracing::warn!("Blocked attempt to steal focus from Dialog to {:?}", target);
+                    return;
+                }
+                self.index = pos;
+                self.overlay = None;
+                // We don't know item_count here - use a placeholder, caller should call enter_section
+                self.entered_section = Some(EnteredSection {
+                    section_id: section,
+                    item_index: item,
+                    item_count: 1, // Placeholder - will be updated by enter_section
+                });
+            }
+            return;
+        }
+
         // Page target
         if let Some(pos) = self.targets.iter().position(|t| t == &target) {
             if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
@@ -228,6 +303,7 @@ impl FocusManager {
             }
             self.index = pos;
             self.overlay = None; // Clear overlay when focusing page element
+            self.entered_section = None; // Clear section when navigating away
         }
     }
 
@@ -420,6 +496,36 @@ impl FocusManager {
                 return;
             }
         }
+    }
+
+    // SECTION MANAGEMENT
+    /// Enter the currently focused section, beginning navigation within it.
+    /// Call this when user presses Enter on a Section target.
+    pub fn enter_section(&mut self, item_count: usize) {
+        // Only enter if we're currently on a Section target
+        if let Some(FocusTarget::Section(section_id)) = self.targets.get(self.index) {
+            self.entered_section = Some(EnteredSection {
+                section_id: *section_id,
+                item_index: 0,
+                item_count,
+            });
+        }
+    }
+
+    /// Leave the current section, returning to top-level section navigation.
+    /// Call this when user presses Escape while inside a section.
+    pub fn leave_section(&mut self) {
+        self.entered_section = None;
+    }
+
+    /// Check if currently inside a section (navigating items within a pane)
+    pub fn is_inside_section(&self) -> bool {
+        self.entered_section.is_some()
+    }
+
+    /// Get the current section info if inside a section
+    pub fn current_section(&self) -> Option<(usize, usize, usize)> {
+        self.entered_section.as_ref().map(|e| (e.section_id, e.item_index, e.item_count))
     }
 
     // DEBUG / INSPECTION

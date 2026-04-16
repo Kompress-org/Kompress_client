@@ -12,6 +12,13 @@ define_buttons!(AdminButton {
     Logout
 });
 
+/// Section IDs for the admin panel - corresponds to FocusTarget::Section variants
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminSection {
+    Profiles,
+    Tables,
+}
+
 /// Focus states for the admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AdminFocus {
@@ -34,7 +41,6 @@ pub struct AdminState {
     pub selected_profile_index: Option<usize>,
     pub selected_table_index: Option<usize>,
     pub current_focus: AdminFocus,
-    pub focus_outside_canvas: bool,
     pub focused_button_index: usize,
 }
 
@@ -62,42 +68,6 @@ impl AdminState {
             };
             self.profile_list_state.select(new_selection);
         }
-    }
-
-    pub fn next(&mut self) {
-        if self.profiles.is_empty() {
-            self.profile_list_state.select(None);
-            return;
-        }
-        let i = match self.profile_list_state.selected() {
-            Some(i) => {
-                if i >= self.profiles.len() - 1 {
-                    0
-                } else {
-                    i + 1
-                }
-            }
-            None => 0,
-        };
-        self.profile_list_state.select(Some(i));
-    }
-
-    pub fn previous(&mut self) {
-        if self.profiles.is_empty() {
-            self.profile_list_state.select(None);
-            return;
-        }
-        let i = match self.profile_list_state.selected() {
-            Some(i) => {
-                if i == 0 {
-                    self.profiles.len() - 1
-                } else {
-                    i - 1
-                }
-            }
-            None => self.profiles.len() - 1,
-        };
-        self.profile_list_state.select(Some(i));
     }
 
     pub fn handle_movement(&mut self, app: &AppState, action: MovementAction) -> bool {
@@ -206,11 +176,63 @@ impl AdminState {
             _ => move_focus(&ORDER, &mut self.current_focus, action),
         }
     }
+
+    /// Sync list selection based on FocusManager's current focus state.
+    /// Call this at the start of rendering to ensure list selection matches focus.
+    pub fn sync_from_focus_query(&mut self, app: &AppState, focus_query: &crate::focus_manager::FocusQuery) {
+        use crate::focus_manager::FocusTarget;
+
+        match &focus_query.current {
+            Some(FocusTarget::SectionItem { section: 0, item }) => {
+                // Inside Profiles section
+                if *item < self.profiles.len() {
+                    self.profile_list_state.select(Some(*item));
+                }
+            }
+            Some(FocusTarget::SectionItem { section: 1, item }) => {
+                // Inside Tables section
+                let table_count = self.get_table_count(app);
+                if *item < table_count {
+                    self.table_list_state.select(Some(*item));
+                }
+            }
+            _ => {
+                // Not inside a section - list selection stays as is
+            }
+        }
+    }
+
+    fn table_count_internal(&self) -> usize {
+        let p_idx = self
+            .selected_profile_index
+            .or_else(|| self.profile_list_state.selected());
+        p_idx
+            .and_then(|pi| self.profiles.get(pi))
+            .and_then(|name| {
+                // Find the profile in app_state by name
+                // Note: profiles stored by name, need to look up in profile_tree
+                None::<usize> // Placeholder - actual lookup happens via app_state in handle_movement
+            })
+            .unwrap_or(0)
+    }
+
+    /// Get table count using app_state profile_tree (called from handle_movement)
+    pub fn get_table_count(&self, app: &AppState) -> usize {
+        let p_idx = self
+            .selected_profile_index
+            .or_else(|| self.profile_list_state.selected());
+        p_idx
+            .and_then(|pi| app.profile_tree.profiles.get(pi))
+            .map(|p| p.tables.len())
+            .unwrap_or(0)
+    }
 }
 
 impl Focusable for AdminState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
+            .section(AdminSection::Profiles as usize)
+            .section(AdminSection::Tables as usize)
             .button(AdminButton::AddTable.index())
             .button(AdminButton::AddLogic.index())
             .button(AdminButton::Logout.index())

@@ -54,6 +54,12 @@ impl PageFocusBuilder {
         self
     }
 
+    /// Add a section (a focusable pane/region that can be entered)
+    pub fn section(mut self, id: usize) -> Self {
+        self.targets.push(FocusTarget::Section(id));
+        self
+    }
+
     pub fn build(self) -> Vec<FocusTarget> {
         self.targets
     }

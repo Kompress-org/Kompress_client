@@ -39,4 +39,11 @@ pub enum FocusIntent {
     ExitCanvasForward,
     /// Exit canvas upward to last button
     ExitCanvasBackward,
+
+    /// Enter a section to navigate within it (e.g., profiles pane)
+    EnterSection {
+        item_count: usize,
+    },
+    /// Leave current section, return to top-level navigation
+    LeaveSection,
 }

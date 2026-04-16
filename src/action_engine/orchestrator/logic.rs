@@ -237,6 +237,12 @@ impl InputOrchestrator {
 
             FocusIntent::ExitCanvasForward => self.focus_manager.exit_canvas_forward(),
             FocusIntent::ExitCanvasBackward => self.focus_manager.exit_canvas_backward(),
+
+            // Section navigation
+            FocusIntent::EnterSection { item_count } => {
+                self.focus_manager.enter_section(item_count)
+            }
+            FocusIntent::LeaveSection => self.focus_manager.leave_section(),
         }
     }
 

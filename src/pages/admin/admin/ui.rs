@@ -3,6 +3,7 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
+use crate::pages::admin::admin::state::AdminSection;
 use crate::pages::admin::{AdminFocus, AdminState};
 use crate::state::app::state::AppState;
 use ratatui::{
@@ -21,6 +22,8 @@ pub fn render_admin_panel_admin(
     theme: &Theme,
     focus_query: &FocusQuery,
 ) {
+    // Sync list selection based on FocusManager's current focus state
+    admin_state.sync_from_focus_query(app_state, focus_query);
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
@@ -45,10 +48,7 @@ pub fn render_admin_panel_admin(
     let deps_pane = pane_chunks[2];
 
     // --- Profiles Pane (Left) ---
-    let profile_pane_has_focus = matches!(
-        admin_state.current_focus,
-        AdminFocus::ProfilesPane | AdminFocus::InsideProfilesList
-    );
+    let profile_pane_has_focus = focus_query.is_focused(&FocusTarget::Section(AdminSection::Profiles as usize));
     let profile_border_style = if profile_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
@@ -61,6 +61,13 @@ pub fn render_admin_panel_admin(
         .border_style(profile_border_style);
     let profiles_inner_area = profiles_block.inner(profiles_pane);
     f.render_widget(profiles_block, profiles_pane);
+    // Determine if we're inside the profiles section and which item is focused
+    let profiles_section_item = match &focus_query.current {
+        Some(FocusTarget::SectionItem { section: 0, item }) => Some(*item),
+        _ => None,
+    };
+    let is_in_profiles_section = profiles_section_item.is_some();
+
     let profile_list_items: Vec<ListItem> = app_state
         .profile_tree
         .profiles
@@ -68,8 +75,7 @@ pub fn render_admin_panel_admin(
         .enumerate()
         .map(|(idx, profile)| {
             let is_persistently_selected = admin_state.selected_profile_index == Some(idx);
-            let is_nav_highlighted = admin_state.profile_list_state.selected() == Some(idx)
-                && admin_state.current_focus == AdminFocus::InsideProfilesList;
+            let is_nav_highlighted = profiles_section_item == Some(idx);
             let prefix = if is_persistently_selected {
                 "[*] "
             } else {
@@ -92,14 +98,14 @@ pub fn render_admin_panel_admin(
         .collect();
     let profile_list = List::new(profile_list_items)
         .highlight_style(
-            if admin_state.current_focus == AdminFocus::InsideProfilesList {
+            if is_in_profiles_section {
                 Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
             } else {
                 Style::default()
             },
         )
         .highlight_symbol(
-            if admin_state.current_focus == AdminFocus::InsideProfilesList {
+            if is_in_profiles_section {
                 "> "
             } else {
                 "  "
@@ -112,24 +118,27 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Tables Pane (Middle) ---
-    let table_pane_has_focus = matches!(
-        admin_state.current_focus,
-        AdminFocus::Tables | AdminFocus::InsideTablesList
-    );
+    let table_pane_has_focus = focus_query.is_focused(&FocusTarget::Section(AdminSection::Tables as usize));
     let table_border_style = if table_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
         Style::default().fg(theme.border)
     };
 
-    let profile_to_display_tables_for_idx: Option<usize>;
-    if admin_state.current_focus == AdminFocus::InsideProfilesList {
-        profile_to_display_tables_for_idx = admin_state.profile_list_state.selected();
+    // Determine if we're inside the tables section and which item is focused
+    let tables_section_item = match &focus_query.current {
+        Some(FocusTarget::SectionItem { section: 1, item }) => Some(*item),
+        _ => None,
+    };
+    let is_in_tables_section = tables_section_item.is_some();
+
+    let profile_to_display_tables_for_idx: Option<usize> = if is_in_profiles_section {
+        admin_state.profile_list_state.selected()
     } else {
-        profile_to_display_tables_for_idx = admin_state
+        admin_state
             .selected_profile_index
-            .or_else(|| admin_state.profile_list_state.selected());
-    }
+            .or_else(|| admin_state.profile_list_state.selected())
+    };
     let tables_pane_title_profile_name = profile_to_display_tables_for_idx
         .and_then(|idx| app_state.profile_tree.profiles.get(idx))
         .map_or("None Selected", |p| p.name.as_str());
@@ -154,8 +163,7 @@ pub fn render_admin_panel_admin(
             .map(|(idx, table)| {
                 let is_table_persistently_selected = admin_state.selected_table_index == Some(idx)
                     && profile_to_display_tables_for_idx == admin_state.selected_profile_index;
-                let is_table_nav_highlighted = admin_state.table_list_state.selected() == Some(idx)
-                    && admin_state.current_focus == AdminFocus::InsideTablesList;
+                let is_table_nav_highlighted = tables_section_item == Some(idx);
                 let prefix = if is_table_persistently_selected {
                     "[*] "
                 } else {
@@ -181,14 +189,14 @@ pub fn render_admin_panel_admin(
     };
     let table_list = List::new(table_list_items_for_display)
         .highlight_style(
-            if admin_state.current_focus == AdminFocus::InsideTablesList {
+            if is_in_tables_section {
                 Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
             } else {
                 Style::default()
             },
         )
         .highlight_symbol(
-            if admin_state.current_focus == AdminFocus::InsideTablesList {
+            if is_in_tables_section {
                 "> "
             } else {
                 "  "
