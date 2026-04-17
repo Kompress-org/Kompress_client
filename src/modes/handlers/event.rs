@@ -14,7 +14,6 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::movement::MovementAction;
 use crate::navigation::{Page, Router};
 use crate::pages::admin::admin;
-use crate::pages::admin::main::logic::handle_admin_navigation;
 use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic;
 use crate::pages::admin_panel::add_table;

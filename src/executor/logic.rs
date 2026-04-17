@@ -664,23 +664,9 @@ impl ActionExecutor {
                             };
 
                             if let Some(movement) = movement {
-                                if admin_state.handle_movement(&state, movement) {
-                                    // Sync FocusManager with AdminState's current_focus when moving to/from buttons
-                                    use crate::pages::admin::AdminFocus;
-                                    match admin_state.current_focus {
-                                        AdminFocus::Button1 => orchestrator.apply_focus_intent(
-                                            FocusIntent::Set(FocusTarget::Button(0)),
-                                        ),
-                                        AdminFocus::Button2 => orchestrator.apply_focus_intent(
-                                            FocusIntent::Set(FocusTarget::Button(1)),
-                                        ),
-                                        AdminFocus::Button3 => orchestrator.apply_focus_intent(
-                                            FocusIntent::Set(FocusTarget::Button(2)),
-                                        ),
-                                        _ => {}
-                                    }
-                                    return None;
-                                }
+                                // AdminState.handle_movement returns false to let FocusManager handle navigation.
+                                // It may return true only for internal state updates (not navigation).
+                                admin_state.handle_movement(&state, movement);
                             }
                         }
                     }

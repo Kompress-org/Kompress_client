@@ -71,48 +71,49 @@ impl AdminState {
     }
 
     pub fn handle_movement(&mut self, app: &AppState, action: MovementAction) -> bool {
+        // FocusManager is the single source of truth for focus state.
+        // We only handle internal AdminState state here (selected_profile_index, etc.)
+        // All navigation (Up/Down/Left/Right/Select/etc.) goes to FocusManager.
+
         use AdminFocus::*;
 
-        const ORDER: [AdminFocus; 5] = [ProfilesPane, Tables, Button1, Button2, Button3];
-
-        match (self.current_focus, action) {
-            (ProfilesPane, MovementAction::Select) => {
-                // Let FocusManager handle EnterSection - sync will update state
-                return false;
-            }
-            (Tables, MovementAction::Select) => {
-                // Let FocusManager handle EnterSection - sync will update state
-                return false;
-            }
-            _ => {}
-        }
-
         match self.current_focus {
-            ProfilesPane | Tables | Button1 | Button2 | Button3 => {
-                // Pane/button states - let FocusManager handle navigation
+            // Inside section - handle persistent selection changes
+            InsideProfilesList => {
                 match action {
-                    MovementAction::Select => true, // Select is handled by AdminState
-                    _ => false, // Let FocusManager handle Up/Down/Left/Right/Next/Previous
-                }
-            }
-            InsideProfilesList => match action {
-                MovementAction::Up | MovementAction::Down | MovementAction::Esc => {
-                    false
-                }
-                MovementAction::Next | MovementAction::Previous => true,
-                MovementAction::Select => false,
-                _ => false,
-            },
-            InsideTablesList => {
-                match action {
-                    MovementAction::Up | MovementAction::Down | MovementAction::Esc => {
+                    MovementAction::Esc => {
+                        // Esc exits the section - FocusManager will handle leave_section
+                        // AdminState just needs to sync on next render
                         false
                     }
-                    MovementAction::Next | MovementAction::Previous => true,
-                    MovementAction::Select => false,
-                    _ => false,
+                    MovementAction::Select => {
+                        // Select on an item - persist the profile selection
+                        if let Some(idx) = self.profile_list_state.selected() {
+                            self.selected_profile_index = Some(idx);
+                        }
+                        false
+                    }
+                    _ => false, // Let FocusManager handle Up/Down/Next/Previous
                 }
             }
+            InsideTablesList => {
+                match action {
+                    MovementAction::Esc => {
+                        // Esc exits the section
+                        false
+                    }
+                    MovementAction::Select => {
+                        // Select on an item - persist the table selection
+                        if let Some(idx) = self.table_list_state.selected() {
+                            self.selected_table_index = Some(idx);
+                        }
+                        false
+                    }
+                    _ => false, // Let FocusManager handle Up/Down/Next/Previous
+                }
+            }
+            // Pane/button states - let FocusManager handle everything
+            _ => false,
         }
     }
 
