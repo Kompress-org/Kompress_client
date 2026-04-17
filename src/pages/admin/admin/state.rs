@@ -77,103 +77,42 @@ impl AdminState {
 
         match (self.current_focus, action) {
             (ProfilesPane, MovementAction::Select) => {
-                if !app.profile_tree.profiles.is_empty()
-                    && self.profile_list_state.selected().is_none()
-                {
-                    self.profile_list_state.select(Some(0));
-                }
-                self.current_focus = InsideProfilesList;
-                return true;
+                // Let FocusManager handle EnterSection - sync will update state
+                return false;
             }
             (Tables, MovementAction::Select) => {
-                let p_idx = self
-                    .selected_profile_index
-                    .or_else(|| self.profile_list_state.selected());
-                if let Some(pi) = p_idx {
-                    let len = app
-                        .profile_tree
-                        .profiles
-                        .get(pi)
-                        .map(|p| p.tables.len())
-                        .unwrap_or(0);
-                    if len > 0 && self.table_list_state.selected().is_none() {
-                        self.table_list_state.select(Some(0));
-                    }
-                }
-                self.current_focus = InsideTablesList;
-                return true;
+                // Let FocusManager handle EnterSection - sync will update state
+                return false;
             }
             _ => {}
         }
 
         match self.current_focus {
+            ProfilesPane | Tables | Button1 | Button2 | Button3 => {
+                // Pane/button states - let FocusManager handle navigation
+                match action {
+                    MovementAction::Select => true, // Select is handled by AdminState
+                    _ => false, // Let FocusManager handle Up/Down/Left/Right/Next/Previous
+                }
+            }
             InsideProfilesList => match action {
-                MovementAction::Up => {
-                    if !app.profile_tree.profiles.is_empty() {
-                        let curr = self.profile_list_state.selected().unwrap_or(0);
-                        let next = curr.saturating_sub(1);
-                        self.profile_list_state.select(Some(next));
-                    }
-                    true
-                }
-                MovementAction::Down => {
-                    let len = app.profile_tree.profiles.len();
-                    if len > 0 {
-                        let curr = self.profile_list_state.selected().unwrap_or(0);
-                        let next = if curr + 1 < len { curr + 1 } else { curr };
-                        self.profile_list_state.select(Some(next));
-                    }
-                    true
-                }
-                MovementAction::Esc => {
-                    self.current_focus = ProfilesPane;
-                    true
+                MovementAction::Up | MovementAction::Down | MovementAction::Esc => {
+                    false
                 }
                 MovementAction::Next | MovementAction::Previous => true,
                 MovementAction::Select => false,
                 _ => false,
             },
             InsideTablesList => {
-                let tables_len = {
-                    let p_idx = self
-                        .selected_profile_index
-                        .or_else(|| self.profile_list_state.selected());
-                    p_idx
-                        .and_then(|pi| app.profile_tree.profiles.get(pi))
-                        .map(|p| p.tables.len())
-                        .unwrap_or(0)
-                };
                 match action {
-                    MovementAction::Up => {
-                        if tables_len > 0 {
-                            let curr = self.table_list_state.selected().unwrap_or(0);
-                            let next = curr.saturating_sub(1);
-                            self.table_list_state.select(Some(next));
-                        }
-                        true
-                    }
-                    MovementAction::Down => {
-                        if tables_len > 0 {
-                            let curr = self.table_list_state.selected().unwrap_or(0);
-                            let next = if curr + 1 < tables_len {
-                                curr + 1
-                            } else {
-                                curr
-                            };
-                            self.table_list_state.select(Some(next));
-                        }
-                        true
-                    }
-                    MovementAction::Esc => {
-                        self.current_focus = Tables;
-                        true
+                    MovementAction::Up | MovementAction::Down | MovementAction::Esc => {
+                        false
                     }
                     MovementAction::Next | MovementAction::Previous => true,
                     MovementAction::Select => false,
                     _ => false,
                 }
             }
-            _ => move_focus(&ORDER, &mut self.current_focus, action),
         }
     }
 
@@ -189,16 +128,37 @@ impl AdminState {
         match &focus_query.current {
             Some(FocusTarget::SectionItem { section: 0, item }) => {
                 // Inside Profiles section
+                self.current_focus = AdminFocus::InsideProfilesList;
                 if *item < self.profiles.len() {
                     self.profile_list_state.select(Some(*item));
                 }
             }
             Some(FocusTarget::SectionItem { section: 1, item }) => {
                 // Inside Tables section
+                self.current_focus = AdminFocus::InsideTablesList;
                 let table_count = self.get_table_count(app);
                 if *item < table_count {
                     self.table_list_state.select(Some(*item));
                 }
+            }
+            Some(FocusTarget::Section(0)) => {
+                // FocusManager is on Profiles section (pane focused, not inside list)
+                self.current_focus = AdminFocus::ProfilesPane;
+                // Don't change list selection - pane focus doesn't select an item
+            }
+            Some(FocusTarget::Section(1)) => {
+                // FocusManager is on Tables section (pane focused, not inside list)
+                self.current_focus = AdminFocus::Tables;
+                // Don't change list selection - pane focus doesn't select an item
+            }
+            Some(FocusTarget::Button(0)) => {
+                self.current_focus = AdminFocus::Button1;
+            }
+            Some(FocusTarget::Button(1)) => {
+                self.current_focus = AdminFocus::Button2;
+            }
+            Some(FocusTarget::Button(2)) => {
+                self.current_focus = AdminFocus::Button3;
             }
             _ => {
                 // Not inside a section - list selection stays as is

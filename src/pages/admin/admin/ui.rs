@@ -24,10 +24,104 @@ pub fn render_admin_panel_admin(
 ) {
     // Sync list selection based on FocusManager's current focus state
     admin_state.sync_from_focus_query(app_state, focus_query);
+
+    let main_block = Block::default()
+        .title(" Admin Panel ")
+        .title_alignment(Alignment::Center)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(theme.border));
+    let inner_area = main_block.inner(area);
+    f.render_widget(main_block, area);
+
+    // Fullscreen Profiles Section
+    let is_in_profiles_section = matches!(
+        focus_query.current,
+        Some(FocusTarget::SectionItem { section: 0, .. })
+    );
+
+    if is_in_profiles_section {
+        let profiles_border_style = Style::default().fg(theme.highlight);
+        let profile_items: Vec<ListItem> = app_state
+            .profile_tree
+            .profiles
+            .iter()
+            .enumerate()
+            .map(|(idx, profile)| {
+                let prefix = if Some(idx) == admin_state.profile_list_state.selected() {
+                    "> "
+                } else {
+                    "  "
+                };
+                ListItem::new(Line::from(vec![
+                    Span::raw(prefix),
+                    Span::styled(&profile.name, theme.fg),
+                ]))
+            })
+            .collect();
+        let profiles_list = List::new(profile_items)
+            .block(
+                Block::default()
+                    .title(Span::styled(" Profiles (Fullscreen) ", theme.fg))
+                    .title_alignment(Alignment::Center)
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(profiles_border_style),
+            )
+            .style(Style::default().fg(theme.fg));
+        f.render_stateful_widget(profiles_list, inner_area, &mut admin_state.profile_list_state);
+        return;
+    }
+
+    // Fullscreen Tables Section
+    let is_in_tables_section = matches!(
+        focus_query.current,
+        Some(FocusTarget::SectionItem { section: 1, .. })
+    );
+
+    if is_in_tables_section {
+        let tables_border_style = Style::default().fg(theme.highlight);
+        let p_idx = admin_state
+            .selected_profile_index
+            .or_else(|| admin_state.profile_list_state.selected());
+        let table_items: Vec<ListItem> = p_idx
+            .and_then(|pi| app_state.profile_tree.profiles.get(pi))
+            .map(|p| {
+                p.tables
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, table)| {
+                        let prefix = if Some(idx) == admin_state.table_list_state.selected() {
+                            "> "
+                        } else {
+                            "  "
+                        };
+                        ListItem::new(Line::from(vec![
+                            Span::raw(prefix),
+                            Span::styled(&table.name, theme.fg),
+                        ]))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let tables_list = List::new(table_items)
+            .block(
+                Block::default()
+                    .title(Span::styled(" Tables (Fullscreen) ", theme.fg))
+                    .title_alignment(Alignment::Center)
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(tables_border_style),
+            )
+            .style(Style::default().fg(theme.fg));
+        f.render_stateful_widget(tables_list, inner_area, &mut admin_state.table_list_state);
+        return;
+    }
+
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
-        .split(area);
+        .split(inner_area);
     let panes_area = main_chunks[0];
     let buttons_area = main_chunks[1];
 
@@ -67,7 +161,6 @@ pub fn render_admin_panel_admin(
         Some(FocusTarget::SectionItem { section: 0, item }) => Some(*item),
         _ => None,
     };
-    let is_in_profiles_section = profiles_section_item.is_some();
 
     let profile_list_items: Vec<ListItem> = app_state
         .profile_tree
@@ -124,7 +217,6 @@ pub fn render_admin_panel_admin(
         Some(FocusTarget::SectionItem { section: 1, item }) => Some(*item),
         _ => None,
     };
-    let is_in_tables_section = tables_section_item.is_some();
 
     let profile_to_display_tables_for_idx: Option<usize> = if is_in_profiles_section {
         admin_state.profile_list_state.selected()
