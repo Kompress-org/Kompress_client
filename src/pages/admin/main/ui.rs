@@ -35,22 +35,15 @@ pub fn render_admin_panel(
     let inner_area = block.inner(area);
     f.render_widget(block, area);
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(1)])
-        .split(inner_area);
-
-    // Content
-    let content_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
-        .split(chunks[1]);
-
     match auth_state.role {
         Some(UserRole::Admin) => {
-            render_admin_panel_admin(f, chunks[1], app_state, admin_state, theme, focus_query);
+            render_admin_panel_admin(f, inner_area, app_state, admin_state, theme, focus_query);
         }
         _ => {
+            let content_chunks = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
+                .split(inner_area);
             render_admin_panel_non_admin(
                 f,
                 admin_state,
