@@ -13,6 +13,7 @@ pub enum UiContext {
 pub enum DialogPurpose {
     LoginSuccess,
     LoginFailed,
+    LogoutSuccess,
     RegisterSuccess,
     RegisterFailed,
     ConfirmDeleteColumns,

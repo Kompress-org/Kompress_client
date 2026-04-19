@@ -29,7 +29,7 @@ pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> Strin
         "Logged Out",
         "You have been successfully logged out.",
         vec!["OK".to_string()],
-        DialogPurpose::LoginSuccess,
+        DialogPurpose::LogoutSuccess,
     );
 
     info!("User logged out successfully.");

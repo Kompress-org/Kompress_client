@@ -10,6 +10,7 @@ use crate::ui::handlers::context::DialogPurpose::*;
 use crate::{
     action_engine::orchestrator::logic::InputOrchestrator, dialog::DialogResult,
     navigation::Router, services::GrpcClient, state::app::state::AppState,
+    state::pages::auth::default_view_for_role,
 };
 
 impl ActionExecutor {
@@ -30,8 +31,10 @@ impl ActionExecutor {
             Some(DialogPurpose::LoginSuccess) => {
                 if index == 0 {
                     buffer.close_active_buffer();
-                    buffer.update_history(AppView::Intro);
-                    return Some(AppAction::Navigate(AppView::Intro));
+                    buffer.sanitize_for_role(state.auth_state.role.as_ref());
+                    return Some(AppAction::Navigate(default_view_for_role(
+                        state.auth_state.role.as_ref(),
+                    )));
                 } else {
                     state.interaction.command_message = "Login dialog closed".into();
                 }
@@ -40,9 +43,12 @@ impl ActionExecutor {
             Some(DialogPurpose::RegisterSuccess) => {
                 if index == 0 {
                     buffer.close_active_buffer();
-                    buffer.update_history(AppView::Login);
                     return Some(AppAction::Navigate(AppView::Login));
                 }
+            }
+
+            Some(DialogPurpose::LogoutSuccess) => {
+                state.interaction.command_message = "Logged out successfully".into();
             }
 
             Some(DialogPurpose::ConfirmDeleteColumns) => {
@@ -59,7 +65,9 @@ impl ActionExecutor {
             Some(DialogPurpose::SaveTableSuccess) | Some(DialogPurpose::SaveLogicSuccess) => {
                 if index == 0 {
                     state.interaction.command_message = format!("{:?} dismissed.", purpose);
-                    return Some(AppAction::Navigate(AppView::Admin));
+                    return Some(AppAction::Navigate(default_view_for_role(
+                        state.auth_state.role.as_ref(),
+                    )));
                 }
             }
 

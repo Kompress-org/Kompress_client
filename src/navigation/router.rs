@@ -1,6 +1,7 @@
 // src/pages/routing/router.rs
 use crate::buffer::AppView;
 use crate::pages::admin::AdminState;
+use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
 use crate::pages::admin_panel::add_logic::state::AddLogicState;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
@@ -19,6 +20,7 @@ pub enum Page {
     Login(LoginFormState),
     Register(RegisterFormState),
     Admin(AdminState),
+    NonAdmin(NonAdminState),
     AddLogic(AddLogicFormState),
     AddTable(AddTableFormState),
     AddTable2(AddTable2State),
@@ -73,6 +75,13 @@ impl Router {
         }
     }
 
+    /// Navigate to NonAdmin page (for non-admin users)
+    pub fn go_to_non_admin(&mut self) {
+        if !matches!(self.current, Page::NonAdmin(_)) {
+            self.current = Page::NonAdmin(NonAdminState::default());
+        }
+    }
+
     /// Navigate to AddTable page
     pub fn go_to_add_table(&mut self) {
         // TODO idk what to do, just migrate it later
@@ -118,6 +127,7 @@ impl Router {
             Page::Login(_) => AppView::Login,
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
+            Page::NonAdmin(_) => AppView::NonAdmin,
             Page::AddTable(_) => AppView::AddTable,
             Page::AddTable2(_) => AppView::AddTable2,
             Page::AddLogic(_) => AppView::AddLogic,

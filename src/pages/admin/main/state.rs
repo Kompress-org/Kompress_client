@@ -1,5 +1,21 @@
 // src/pages/admin/main/state.rs
+use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::define_buttons;
+use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
+use crate::focus_manager::PageFocusBuilder;
+use crate::focus_manager::{FocusTarget, Focusable};
 use ratatui::widgets::ListState;
+
+define_buttons!(NonAdminButton {
+    Return,
+});
+
+/// Section IDs for the non-admin panel
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NonAdminSection {
+    Profiles,
+}
 
 /// State for non-admin users (simple profile browser)
 #[derive(Default, Clone, Debug)]
@@ -63,5 +79,56 @@ impl NonAdminState {
             None => self.profiles.len() - 1,
         };
         self.profile_list_state.select(Some(i));
+    }
+}
+
+impl Focusable for NonAdminState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .section(NonAdminSection::Profiles as usize)
+            .button(NonAdminButton::Return.index())
+            .build()
+    }
+}
+
+impl ActionHandler for NonAdminState {
+    fn handle_action(&mut self, focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+        match action {
+            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => {
+                match nav {
+                    KeybindDefaults::Select => {
+                        match focus {
+                            FocusTarget::SectionItem { section: 0, .. } => {
+                                let item_to_select = self.profile_list_state.selected();
+                                if let Some(idx) = item_to_select {
+                                    if self.selected_profile_index == Some(idx) {
+                                        self.selected_profile_index = None;
+                                    } else {
+                                        self.selected_profile_index = Some(idx);
+                                    }
+                                }
+                                Ok(None)
+                            }
+                            _ => Ok(None),
+                        }
+                    }
+                    _ => Ok(None),
+                }
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+        let button = match NonAdminButton::from_index(index) {
+            Some(b) => b,
+            None => return Ok(None),
+        };
+
+        match button {
+            NonAdminButton::Return => {
+                Ok(Some(AppAction::Navigate(crate::buffer::AppView::Intro)))
+            }
+        }
     }
 }

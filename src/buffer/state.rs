@@ -1,11 +1,14 @@
 // src/buffer/state/buffer.rs
 
+use crate::state::pages::auth::{normalize_view_for_role, UserRole};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
     Intro,
     Login,
     Register,
     Admin,
+    NonAdmin,
     AddTable,
     AddTable2,
     AddLogic,
@@ -22,6 +25,7 @@ impl AppView {
             AppView::Login => "Login",
             AppView::Register => "Register",
             AppView::Admin => "Admin_Panel",
+            AppView::NonAdmin => "NonAdmin_Panel",
             AppView::AddTable => "Add_Table",
             AppView::AddTable2 => "Add_Table_2",
             AppView::AddLogic => "Add_Logic",
@@ -76,6 +80,36 @@ impl BufferState {
 
     pub fn get_active_view(&self) -> Option<&AppView> {
         self.history.get(self.active_index)
+    }
+
+    pub fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool {
+        let active_view = self
+            .get_active_view()
+            .cloned()
+            .unwrap_or(AppView::Intro);
+
+        let mut sanitized_history = Vec::new();
+        for view in &self.history {
+            let normalized = normalize_view_for_role(view, role);
+            if !sanitized_history.contains(&normalized) {
+                sanitized_history.push(normalized);
+            }
+        }
+
+        if sanitized_history.is_empty() {
+            sanitized_history.push(normalize_view_for_role(&AppView::Intro, role));
+        }
+
+        let sanitized_active = normalize_view_for_role(&active_view, role);
+        let new_active_index = sanitized_history
+            .iter()
+            .position(|view| view == &sanitized_active)
+            .unwrap_or(0);
+
+        let changed = self.history != sanitized_history || self.active_index != new_active_index;
+        self.history = sanitized_history;
+        self.active_index = new_active_index;
+        changed
     }
 
     pub fn close_active_buffer(&mut self) -> bool {

@@ -94,6 +94,7 @@ impl InputOrchestrator {
             Page::Login(_) => PageIdentifier::Login,
             Page::Register(_) => PageIdentifier::Register,
             Page::Admin(_) => PageIdentifier::Admin,
+            Page::NonAdmin(_) => PageIdentifier::NonAdmin,
             Page::AddLogic(_) => PageIdentifier::AddLogic,
             Page::AddTable(_) => PageIdentifier::AddTable,
             Page::AddTable2(_) => PageIdentifier::AddTable2,

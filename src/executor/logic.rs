@@ -25,6 +25,7 @@ use crate::navigation::NavigationEvent;
 use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
 use canvas::integration::focus_handoff::{
     execute_action_for_host, handle_key_event_for_host, BoundaryExit, HostActionOutcome,
@@ -132,47 +133,58 @@ impl ActionExecutor {
 
         // Single place where buffer is updated
         if let Some(e) = event {
-            Self::apply_action(e, buffer, router, orchestrator);
+            Self::apply_action(e, state, buffer, router, orchestrator);
         }
     }
 
     fn apply_action(
         action: AppAction,
+        state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
         orchestrator: &mut InputOrchestrator,
     ) {
+        let role = state.auth_state.role.as_ref();
+
         match action {
             AppAction::Navigate(view) => {
+                let target_view = normalize_view_for_role(&view, role);
                 let (_, focus_intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(view),
+                    NavigationEvent::NavigateTo(target_view),
                     router,
                     buffer,
                 );
+                buffer.sanitize_for_role(role);
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
                 }
             }
             AppAction::CloseCurrentBuffer => {
+                buffer.sanitize_for_role(role);
                 let (_, focus_intent) =
                     NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, router, buffer);
+                buffer.sanitize_for_role(role);
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
                 }
             }
             AppAction::NextBuffer => {
+                buffer.sanitize_for_role(role);
                 let (_, focus_intent) =
                     NavigationCoordinator::navigate(NavigationEvent::NextBuffer, router, buffer);
+                buffer.sanitize_for_role(role);
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
                 }
             }
             AppAction::PreviousBuffer => {
+                buffer.sanitize_for_role(role);
                 let (_, focus_intent) = NavigationCoordinator::navigate(
                     NavigationEvent::PreviousBuffer,
                     router,
                     buffer,
                 );
+                buffer.sanitize_for_role(role);
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
                 }
@@ -250,6 +262,7 @@ impl ActionExecutor {
                 Page::Register(page) => page.handle_button(button_name),
                 Page::AddTable2(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
+                Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(None),
                 _ => Ok(None),
             };
@@ -289,6 +302,7 @@ impl ActionExecutor {
             Page::Register(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::AddTable2(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Admin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::NonAdmin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Form(path) => {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {

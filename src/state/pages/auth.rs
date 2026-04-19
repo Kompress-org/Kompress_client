@@ -1,6 +1,6 @@
 // src/state/pages/auth.rs
 
-use canvas::{AppMode, DataProvider};
+use crate::buffer::AppView;
 
 /// Strongly typed user roles
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +32,10 @@ impl UserRole {
             UserRole::Unknown(s) => s.as_str(),
         }
     }
+
+    pub fn is_admin(&self) -> bool {
+        matches!(self, UserRole::Admin)
+    }
 }
 
 /// Represents the authenticated session state
@@ -46,5 +50,37 @@ pub struct AuthState {
 impl AuthState {
     pub fn new() -> Self {
         Self::default()
+    }
+}
+
+pub fn default_view_for_role(role: Option<&UserRole>) -> AppView {
+    match role {
+        Some(role) if role.is_admin() => AppView::Admin,
+        Some(_) => AppView::NonAdmin,
+        None => AppView::Login,
+    }
+}
+
+pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppView {
+    match view {
+        AppView::Intro | AppView::Login | AppView::Register | AppView::Scratch => view.clone(),
+        AppView::Admin | AppView::AddTable | AppView::AddTable2 | AppView::AddLogic => match role
+        {
+            Some(role) if role.is_admin() => view.clone(),
+            Some(_) => AppView::NonAdmin,
+            None => AppView::Login,
+        },
+        AppView::NonAdmin => match role {
+            Some(role) if role.is_admin() => AppView::Admin,
+            Some(_) => AppView::NonAdmin,
+            None => AppView::Login,
+        },
+        AppView::Form(path) => {
+            if role.is_some() {
+                AppView::Form(path.clone())
+            } else {
+                AppView::Login
+            }
+        }
     }
 }

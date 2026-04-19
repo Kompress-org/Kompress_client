@@ -89,15 +89,19 @@ pub fn render_ui(
             app_state,
             &focus_manager.query(),
         ),
-        Page::Admin(state) => crate::pages::admin::main::ui::render_admin_panel(
+        Page::Admin(state) => crate::pages::admin::admin::ui::render_admin_panel_admin(
             f,
+            main_content_area,
             app_state,
-            &app_state.auth_state,
             state,
+            theme,
+            &focus_manager.query(),
+        ),
+        Page::NonAdmin(state) => crate::pages::admin::main::ui::render_non_admin_panel(
+            f,
             main_content_area,
             theme,
-            &app_state.profile_tree,
-            &app_state.selected_profile,
+            state,
             &focus_manager.query(),
         ),
         Page::AddLogic(state) => render_add_logic(

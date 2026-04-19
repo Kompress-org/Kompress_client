@@ -9,6 +9,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         AppView::Login
         | AppView::Register
         | AppView::Admin
+        | AppView::NonAdmin
         | AppView::AddTable
         | AppView::AddTable2
         | AppView::AddLogic => 2,

@@ -11,6 +11,7 @@ pub enum PageIdentifier {
     Login,
     Register,
     Admin,
+    NonAdmin,
     AddLogic,
     AddTable,
     AddTable2,

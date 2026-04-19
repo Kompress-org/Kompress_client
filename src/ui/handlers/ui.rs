@@ -32,6 +32,7 @@ use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
+use crate::state::pages::auth::{default_view_for_role, normalize_view_for_role};
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::render::render_ui;
@@ -150,15 +151,6 @@ pub async fn run_ui() -> Result<()> {
         .await
         .ok();
 
-    let (_, focus_intent) = NavigationCoordinator::navigate(
-        NavigationEvent::NavigateTo(AppView::Form(path.clone())),
-        &mut router,
-        &mut buffer_state,
-    );
-    if let Some(intent) = focus_intent {
-        orchestrator.apply_focus_intent(intent);
-    }
-
     // Fetch initial count and register focus targets
     if let Some(form_state) = app_state.form_state_for_path(&path) {
         UiService::fetch_and_set_table_count(&mut grpc_client, form_state)
@@ -177,15 +169,25 @@ pub async fn run_ui() -> Result<()> {
         } else {
             form_state.reset_to_empty();
         }
-        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(form_state.focus_targets()));
+    }
+
+    let initial_view = if auto_logged_in {
+        default_view_for_role(app_state.auth_state.role.as_ref())
+    } else {
+        AppView::Intro
+    };
+    let (_, focus_intent) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(initial_view.clone()),
+        &mut router,
+        &mut buffer_state,
+    );
+    if let Some(intent) = focus_intent {
+        orchestrator.apply_focus_intent(intent);
     }
 
     if auto_logged_in {
-        let path = format!("{}/{}", initial_profile, initial_table);
-        buffer_state.history = vec![AppView::Form(path.clone())];
-        router.navigate(Page::Form(path));
-        buffer_state.active_index = 0;
-        info!("Initial view set to Form due to auto-login.");
+        buffer_state.sanitize_for_role(app_state.auth_state.role.as_ref());
+        info!("Initial view set to {:?} due to stored auth.", initial_view);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -298,6 +300,13 @@ pub async fn run_ui() -> Result<()> {
 
         process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator, &app_state);
 
+        needs_redraw |= sync_navigation_access(
+            &mut router,
+            &mut buffer_state,
+            &mut orchestrator,
+            app_state.auth_state.role.as_ref(),
+        );
+
         // ───────────────────────────────────────────────────────────────────
         // TABLE SWITCHING LOGIC
         // ───────────────────────────────────────────────────────────────────
@@ -314,19 +323,35 @@ pub async fn run_ui() -> Result<()> {
             .await;
             table_just_switched = switched;
             needs_redraw |= redraw;
+        }
 
-            // ADMIN PAGE REFRESH (Coordinator does not perform async data loads)
-            if let Some(AppView::Admin) = buffer_state.get_active_view() {
-                let mut admin_state = AdminState::default();
+        // ADMIN PAGE REFRESH (Coordinator does not perform async data loads)
+        if let Some(AppView::Admin) = buffer_state.get_active_view() {
+            if let Page::Admin(admin_state) = &mut router.current {
                 if let Err(e) =
-                    loader::refresh_admin_state(&mut grpc_client, &mut app_state, &mut admin_state)
+                    loader::refresh_admin_state(&mut grpc_client, &mut app_state, admin_state)
                         .await
                 {
                     error!("Failed to refresh admin state: {}", e);
                     event_handler.command_message = format!("Error refreshing admin data: {}", e);
-                } else {
-                    router.go_to_admin();
                 }
+            } else {
+                router.go_to_admin();
+            }
+        }
+
+        // NON-ADMIN PAGE REFRESH
+        if let Some(AppView::NonAdmin) = buffer_state.get_active_view() {
+            if let Page::NonAdmin(non_admin_state) = &mut router.current {
+                if let Err(e) =
+                    crate::pages::admin::main::loader::refresh_non_admin_state(&mut grpc_client, &mut app_state, non_admin_state)
+                        .await
+                {
+                    error!("Failed to refresh non-admin state: {}", e);
+                    event_handler.command_message = format!("Error refreshing non-admin data: {}", e);
+                }
+            } else {
+                router.go_to_non_admin();
             }
         }
 
@@ -667,6 +692,33 @@ fn process_dialog_focus_intent(
             }
         }
     }
+}
+
+fn sync_navigation_access(
+    router: &mut Router,
+    buffer_state: &mut BufferState,
+    orchestrator: &mut InputOrchestrator,
+    role: Option<&UserRole>,
+) -> bool {
+    let history_changed = buffer_state.sanitize_for_role(role);
+    let target_view = buffer_state
+        .get_active_view()
+        .cloned()
+        .unwrap_or_else(|| normalize_view_for_role(&AppView::Intro, role));
+
+    if history_changed || router.current_as_view() != target_view {
+        let (_, focus_intent) = NavigationCoordinator::navigate(
+            NavigationEvent::NavigateTo(target_view),
+            router,
+            buffer_state,
+        );
+        if let Some(intent) = focus_intent {
+            orchestrator.apply_focus_intent(intent);
+        }
+        return true;
+    }
+
+    false
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
