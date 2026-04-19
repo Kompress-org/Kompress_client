@@ -32,9 +32,7 @@ impl ActionExecutor {
                 if index == 0 {
                     buffer.close_active_buffer();
                     buffer.sanitize_for_role(state.auth_state.role.as_ref());
-                    return Some(AppAction::Navigate(default_view_for_role(
-                        state.auth_state.role.as_ref(),
-                    )));
+                    return Some(AppAction::Navigate(AppView::Intro));
                 } else {
                     state.interaction.command_message = "Login dialog closed".into();
                 }

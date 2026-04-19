@@ -32,7 +32,7 @@ use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
-use crate::state::pages::auth::{default_view_for_role, normalize_view_for_role};
+use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::render::render_ui;
@@ -171,11 +171,7 @@ pub async fn run_ui() -> Result<()> {
         }
     }
 
-    let initial_view = if auto_logged_in {
-        default_view_for_role(app_state.auth_state.role.as_ref())
-    } else {
-        AppView::Intro
-    };
+    let initial_view = AppView::Intro;
     let (_, focus_intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(initial_view.clone()),
         &mut router,
@@ -349,6 +345,12 @@ pub async fn run_ui() -> Result<()> {
                 {
                     error!("Failed to refresh non-admin state: {}", e);
                     event_handler.command_message = format!("Error refreshing non-admin data: {}", e);
+                } else if !non_admin_state.profiles.is_empty()
+                    && !orchestrator.focus().is_inside_section()
+                {
+                    orchestrator.apply_focus_intent(FocusIntent::EnterSection {
+                        item_count: non_admin_state.profiles.len(),
+                    });
                 }
             } else {
                 router.go_to_non_admin();

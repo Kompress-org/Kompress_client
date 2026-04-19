@@ -651,14 +651,23 @@ impl ActionExecutor {
                             }
 
                             if let Some(FocusTarget::Section(section_id)) = current_focus {
-                                let item_count = if let Page::Admin(admin_state) = &router.current {
-                                    match section_id {
+                                let item_count = match &router.current {
+                                    Page::Admin(admin_state) => match section_id {
                                         0 => state.profile_tree.profiles.len(),
-                                        1 => admin_state.get_table_count(&state),
-                                        _ => 1,
-                                    }
-                                } else {
-                                    1
+                                        1 => admin_state.get_table_count(state),
+                                        _ => 0,
+                                    },
+                                    Page::NonAdmin(non_admin_state) => match section_id {
+                                        0 => non_admin_state.profiles.len(),
+                                        _ => 0,
+                                    },
+                                    Page::AddTable2(add_table_state) => match section_id {
+                                        0 => add_table_state.column_count(),
+                                        1 => add_table_state.index_count(),
+                                        2 => add_table_state.link_count(),
+                                        _ => 0,
+                                    },
+                                    _ => 0,
                                 };
                                 // Don't enter section if there are no items
                                 if item_count == 0 {

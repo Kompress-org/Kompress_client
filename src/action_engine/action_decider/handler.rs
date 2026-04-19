@@ -58,7 +58,12 @@ impl ActionDecider {
                         crate::action_engine::canvas_action::KeybindDefaults::Select
                     )
                 ) {
-                    if matches!(focus, FocusTarget::Button(_)) {
+                    if matches!(
+                        focus,
+                        FocusTarget::Button(_)
+                            | FocusTarget::CanvasField(_)
+                            | FocusTarget::SectionItem { .. }
+                    ) {
                         return ActionResolution::PageLogic {
                             page_id: page_id.clone(),
                             action: ResolvedAction::Keybind(kb.clone()),
@@ -69,13 +74,6 @@ impl ActionDecider {
                         return ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()));
                     }
 
-                    // CanvasField: route to PageLogic so page can handle (e.g., apply suggestion)
-                    if matches!(focus, FocusTarget::CanvasField(_)) {
-                        return ActionResolution::PageLogic {
-                            page_id: page_id.clone(),
-                            action: ResolvedAction::Keybind(kb.clone()),
-                        };
-                    }
                 }
 
                 // Existing match block for other global/page actions

@@ -86,7 +86,6 @@ impl Focusable for NonAdminState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(NonAdminSection::Profiles as usize)
-            .button(NonAdminButton::Return.index())
             .build()
     }
 }

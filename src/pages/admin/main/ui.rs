@@ -27,22 +27,43 @@ pub fn render_non_admin_panel(
     // Sync list selection based on FocusManager's current focus state
     sync_from_focus_query(state, focus_query);
 
-    let profiles_section_focused = focus_query.is_focused(&crate::focus_manager::FocusTarget::Section(0));
+    let profiles_section_focused = matches!(
+        focus_query.current,
+        Some(crate::focus_manager::FocusTarget::Section(0))
+            | Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, .. })
+    );
+    let profiles_section_item = match &focus_query.current {
+        Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, item }) => Some(*item),
+        _ => None,
+    };
 
     let items: Vec<ListItem> = state
         .profiles
         .iter()
         .enumerate()
         .map(|(idx, p)| {
-            let is_selected = Some(idx) == state.profile_list_state.selected();
-            let prefix = if is_selected {
-                "> "
+            let is_persistently_selected = state.selected_profile_index == Some(idx);
+            let is_nav_highlighted = profiles_section_item == Some(idx);
+
+            let (prefix, item_style) = if is_nav_highlighted && is_persistently_selected {
+                (
+                    "[*] ",
+                    Style::default()
+                        .bg(theme.highlight)
+                        .fg(theme.accent)
+                        .add_modifier(ratatui::style::Modifier::REVERSED),
+                )
+            } else if is_nav_highlighted {
+                ("> ", Style::default().bg(theme.highlight).fg(theme.bg))
+            } else if is_persistently_selected {
+                ("[*] ", Style::default().fg(theme.accent))
             } else {
-                "  "
+                ("[ ] ", Style::default().fg(theme.fg))
             };
+
             ListItem::new(Line::from(vec![
-                Span::styled(prefix, Style::default().fg(theme.fg)),
-                Span::styled(p, Style::default().fg(theme.fg)),
+                Span::styled(prefix, item_style),
+                Span::styled(p, item_style),
             ]))
         })
         .collect();
@@ -57,12 +78,14 @@ pub fn render_non_admin_panel(
                     Style::default().fg(theme.fg)
                 }),
         )
-        .highlight_style(Style::default().bg(theme.highlight).fg(theme.bg));
+        .highlight_style(Style::default())
+        .highlight_symbol("");
 
     f.render_stateful_widget(list, content_chunks[0], &mut state.profile_list_state);
 
     // Show profile details based on current selection
-    let details_text = if let Some(idx) = state.get_selected_index() {
+    let details_index = state.selected_profile_index.or_else(|| state.get_selected_index());
+    let details_text = if let Some(idx) = details_index {
         if idx < state.profiles.len() {
             let profile_name = &state.profiles[idx];
             Text::from(vec![
@@ -71,7 +94,10 @@ pub fn render_non_admin_panel(
                     Span::styled(profile_name, Style::default().fg(theme.highlight)),
                 ]),
                 Line::from(""),
-                Line::from(Span::styled("Tables: (select a profile)", Style::default().fg(theme.secondary))),
+                Line::from(Span::styled(
+                    "Press Enter to select or deselect this profile.",
+                    Style::default().fg(theme.secondary),
+                )),
             ])
         } else {
             Text::from("Select a profile")
