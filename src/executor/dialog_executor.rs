@@ -19,6 +19,7 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
+        orchestrator: Option<&mut crate::action_engine::orchestrator::logic::InputOrchestrator>,
     ) -> Option<AppAction> {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),
@@ -63,6 +64,12 @@ impl ActionExecutor {
             }
 
             Some(DialogPurpose::AdminAddTableNeedsProfile) => {
+                // Clear the section state since we can't be "inside" a table list without a profile
+                if let Some(orch) = orchestrator {
+                    if orch.focus().is_inside_section() {
+                        orch.apply_focus_intent(crate::focus_manager::FocusIntent::LeaveSection);
+                    }
+                }
                 if index == 0 {
                     // Retry - stay on Admin page, user can select a profile
                     state.interaction.command_message = "Select a profile and try again.".into();

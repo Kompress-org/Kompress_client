@@ -96,7 +96,7 @@ pub fn render_admin_panel_admin(
         .map(|(idx, profile)| {
             let is_persistently_selected = admin_state.selected_profile_index == Some(idx);
             let is_nav_highlighted = profiles_section_item == Some(idx);
-            let prefix = if is_persistently_selected || is_nav_highlighted {
+            let prefix = if is_persistently_selected {
                 "[*] "
             } else {
                 "[ ] "
@@ -168,6 +168,8 @@ pub fn render_admin_panel_admin(
     let tables_inner_area = tables_block.inner(tables_pane);
     f.render_widget(tables_block, tables_pane);
 
+
+
     // Build table list items - only show table names, no prefixes
     #[derive(Clone)]
     struct TableDisplayItem {
@@ -210,11 +212,14 @@ pub fn render_admin_panel_admin(
     let table_list_items_for_display: Vec<ListItem> = table_items
         .iter()
         .map(|item| {
+            // Only consider persistently selected if profile is actually selected
+            // When no profile selected, table selection is invalid
             let is_table_persistently_selected =
-                admin_state.selected_table_index == Some(item.table_idx)
+                selected_profile_idx.is_some()
+                    && admin_state.selected_table_index == Some(item.table_idx)
                     && selected_profile_idx == admin_state.selected_profile_index;
             let is_table_nav_highlighted = tables_section_item == Some(item.table_idx);
-            let prefix = if is_table_persistently_selected || is_table_nav_highlighted {
+            let prefix = if is_table_persistently_selected {
                 "[*] "
             } else {
                 "[ ] "
@@ -246,6 +251,7 @@ pub fn render_admin_panel_admin(
             Style::default()
         })
         .highlight_symbol(if is_in_tables_section { "> " } else { "  " });
+
     f.render_stateful_widget(
         table_list,
         tables_inner_area,
@@ -260,6 +266,7 @@ pub fn render_admin_panel_admin(
         if admin_state.current_focus == AdminFocus::InsideTablesList {
             // If navigating tables, show dependencies for the '>' highlighted table.
             let table_nav_idx = admin_state.table_list_state.selected();
+
             if table_nav_idx.is_none() {
                 return Vec::new();
             } else if let Some(p_idx) = selected_profile_idx {

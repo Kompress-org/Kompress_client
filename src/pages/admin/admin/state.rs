@@ -178,14 +178,21 @@ impl AdminState {
                 self.current_focus = AdminFocus::InsideProfilesList;
                 if *item < self.profiles.len() {
                     self.profile_list_state.select(Some(*item));
+                } else {
+                    self.profile_list_state.select(None);
                 }
             }
             Some(FocusTarget::SectionItem { section: 1, item }) => {
                 // Inside Tables section
                 self.current_focus = AdminFocus::InsideTablesList;
                 let table_count = self.get_table_count(app);
-                if *item < table_count {
+
+                // Only select if there's actually a profile selected (table_count > 0)
+                // Otherwise clear the selection to avoid stale state
+                if table_count > 0 && *item < table_count {
                     self.table_list_state.select(Some(*item));
+                } else {
+                    self.table_list_state.select(None);
                 }
             }
             Some(FocusTarget::Section(0)) => {
@@ -235,10 +242,12 @@ impl AdminState {
         let p_idx = self
             .selected_profile_index
             .or_else(|| self.profile_list_state.selected());
-        p_idx
-            .and_then(|pi| app.profile_tree.profiles.get(pi))
-            .map(|p| p.tables.len())
-            .unwrap_or(0)
+        if let Some(pi) = p_idx {
+            app.profile_tree.profiles.get(pi).map(|p| p.tables.len()).unwrap_or(0)
+        } else {
+            // No profile selected - return total count of all tables
+            app.profile_tree.profiles.iter().map(|p| p.tables.len()).sum()
+        }
     }
 }
 

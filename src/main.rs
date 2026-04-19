@@ -24,7 +24,7 @@ async fn main() -> Result<()> {
                 // Filter out noisy grpc/h2 internals
                 // .with_env_filter("client=debug,tonic=info,h2=info,tower=info")
                 .with_env_filter(
-                    env::var("LOG_FILTER").unwrap_or_else(|_| "off,suggestions=info".to_string()),
+                    env::var("LOG_FILTER").unwrap_or_else(|_| "off,rtec=info".to_string()),
                 )
                 .try_init();
 

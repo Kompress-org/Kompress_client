@@ -720,6 +720,7 @@ impl ActionExecutor {
                                             state,
                                             buffer,
                                             router,
+                                            Some(orchestrator),
                                         );
                                     }
                                 }
@@ -735,7 +736,29 @@ impl ActionExecutor {
                                 } else {
                                     1
                                 };
+                                // Don't enter section if there are no items
+                                if item_count == 0 {
+                                    return None;
+                                }
                                 orchestrator.apply_focus_intent(FocusIntent::EnterSection { item_count });
+                                return None;
+                            }
+
+                            if let Some(FocusTarget::SectionItem { section: 0, .. }) = current_focus {
+                                // Select on a profile item - persist the selection
+                                if let Page::Admin(admin_state) = &mut router.current {
+                                    let current_item = orchestrator.focus().current();
+                                    if let Some(FocusTarget::SectionItem { section: 0, item }) = current_item {
+                                        admin_state.selected_profile_index = Some(item);
+                                    }
+                                }
+                                orchestrator.apply_focus_intent(FocusIntent::LeaveSection);
+                                return None;
+                            }
+
+                            if let Some(FocusTarget::SectionItem { section: 1, .. }) = current_focus {
+                                // Select on a table item - handled via handle_movement dialog flow
+                                // This case is handled earlier in the navigation flow
                                 return None;
                             }
 

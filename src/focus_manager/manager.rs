@@ -506,6 +506,10 @@ impl FocusManager {
     /// Enter the currently focused section, beginning navigation within it.
     /// Call this when user presses Enter on a Section target.
     pub fn enter_section(&mut self, item_count: usize) {
+        // Don't enter section if there are no items
+        if item_count == 0 {
+            return;
+        }
         // Only enter if we're currently on a Section target
         if let Some(FocusTarget::Section(section_id)) = self.targets.get(self.index) {
             self.entered_section = Some(EnteredSection {
