@@ -34,89 +34,15 @@ pub fn render_admin_panel_admin(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
-    // Fullscreen Profiles Section
     let is_in_profiles_section = matches!(
         focus_query.current,
         Some(FocusTarget::SectionItem { section: 0, .. })
     );
 
-    if is_in_profiles_section {
-        let profiles_border_style = Style::default().fg(theme.highlight);
-        let profile_items: Vec<ListItem> = app_state
-            .profile_tree
-            .profiles
-            .iter()
-            .enumerate()
-            .map(|(idx, profile)| {
-                let prefix = if Some(idx) == admin_state.profile_list_state.selected() {
-                    "> "
-                } else {
-                    "  "
-                };
-                ListItem::new(Line::from(vec![
-                    Span::raw(prefix),
-                    Span::styled(&profile.name, theme.fg),
-                ]))
-            })
-            .collect();
-        let profiles_list = List::new(profile_items)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Profiles (Fullscreen) ", theme.fg))
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(profiles_border_style),
-            )
-            .style(Style::default().fg(theme.fg));
-        f.render_stateful_widget(profiles_list, inner_area, &mut admin_state.profile_list_state);
-        return;
-    }
-
-    // Fullscreen Tables Section
     let is_in_tables_section = matches!(
         focus_query.current,
         Some(FocusTarget::SectionItem { section: 1, .. })
     );
-
-    if is_in_tables_section {
-        let tables_border_style = Style::default().fg(theme.highlight);
-        let p_idx = admin_state
-            .selected_profile_index
-            .or_else(|| admin_state.profile_list_state.selected());
-        let table_items: Vec<ListItem> = p_idx
-            .and_then(|pi| app_state.profile_tree.profiles.get(pi))
-            .map(|p| {
-                p.tables
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, table)| {
-                        let prefix = if Some(idx) == admin_state.table_list_state.selected() {
-                            "> "
-                        } else {
-                            "  "
-                        };
-                        ListItem::new(Line::from(vec![
-                            Span::raw(prefix),
-                            Span::styled(&table.name, theme.fg),
-                        ]))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let tables_list = List::new(table_items)
-            .block(
-                Block::default()
-                    .title(Span::styled(" Tables (Fullscreen) ", theme.fg))
-                    .title_alignment(Alignment::Center)
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(tables_border_style),
-            )
-            .style(Style::default().fg(theme.fg));
-        f.render_stateful_widget(tables_list, inner_area, &mut admin_state.table_list_state);
-        return;
-    }
 
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -170,24 +96,32 @@ pub fn render_admin_panel_admin(
         .map(|(idx, profile)| {
             let is_persistently_selected = admin_state.selected_profile_index == Some(idx);
             let is_nav_highlighted = profiles_section_item == Some(idx);
-            let prefix = if is_persistently_selected {
+            let prefix = if is_persistently_selected || is_nav_highlighted {
                 "[*] "
             } else {
                 "[ ] "
             };
-            let item_style = if is_nav_highlighted {
-                Style::default()
-                    .fg(theme.highlight)
-                    .add_modifier(ratatui::style::Modifier::BOLD)
+            let (item_style, line_style) = if is_nav_highlighted {
+                (
+                    Style::default().bg(theme.highlight).fg(theme.bg),
+                    Some(Style::default().bg(theme.highlight)),
+                )
             } else if is_persistently_selected {
-                Style::default().fg(theme.accent)
+                (
+                    Style::default().fg(theme.accent),
+                    None,
+                )
             } else {
-                Style::default().fg(theme.fg)
+                (Style::default().fg(theme.fg), None)
             };
-            ListItem::new(Line::from(vec![
+            let mut list_item = ListItem::new(Line::from(vec![
                 Span::styled(prefix, item_style),
                 Span::styled(&profile.name, item_style),
-            ]))
+            ]));
+            if let Some(ls) = line_style {
+                list_item = list_item.style(ls);
+            }
+            list_item
         })
         .collect();
     let profile_list = List::new(profile_list_items)
@@ -218,16 +152,11 @@ pub fn render_admin_panel_admin(
         _ => None,
     };
 
-    let profile_to_display_tables_for_idx: Option<usize> = if is_in_profiles_section {
-        admin_state.profile_list_state.selected()
-    } else {
-        admin_state
-            .selected_profile_index
-            .or_else(|| admin_state.profile_list_state.selected())
-    };
-    let tables_pane_title_profile_name = profile_to_display_tables_for_idx
+    // Only use selected_profile_index, not the cursor position when navigating
+    let selected_profile_idx = admin_state.selected_profile_index;
+    let tables_pane_title_profile_name = selected_profile_idx
         .and_then(|idx| app_state.profile_tree.profiles.get(idx))
-        .map_or("None Selected", |p| p.name.as_str());
+        .map_or("All Profiles".to_string(), |p| p.name.clone());
     let tables_block = Block::default()
         .title(format!(
             " Tables (Profile: {}) ",
@@ -239,40 +168,77 @@ pub fn render_admin_panel_admin(
     let tables_inner_area = tables_block.inner(tables_pane);
     f.render_widget(tables_block, tables_pane);
 
-    let table_list_items_for_display: Vec<ListItem> = if let Some(profile_data_for_tables) =
-        profile_to_display_tables_for_idx.and_then(|idx| app_state.profile_tree.profiles.get(idx))
-    {
-        profile_data_for_tables
-            .tables
-            .iter()
-            .enumerate()
-            .map(|(idx, table)| {
-                let is_table_persistently_selected = admin_state.selected_table_index == Some(idx)
-                    && profile_to_display_tables_for_idx == admin_state.selected_profile_index;
-                let is_table_nav_highlighted = tables_section_item == Some(idx);
-                let prefix = if is_table_persistently_selected {
-                    "[*] "
-                } else {
-                    "[ ] "
-                };
-                let style = if is_table_nav_highlighted {
-                    Style::default()
-                        .fg(theme.highlight)
-                        .add_modifier(ratatui::style::Modifier::BOLD)
-                } else if is_table_persistently_selected {
-                    Style::default().fg(theme.accent)
-                } else {
-                    Style::default().fg(theme.fg)
-                };
-                ListItem::new(Line::from(vec![
-                    Span::styled(prefix, style),
-                    Span::styled(&table.name, style),
-                ]))
-            })
-            .collect()
+    // Build table list items - only show table names, no prefixes
+    #[derive(Clone)]
+    struct TableDisplayItem {
+        profile_idx: usize,
+        table_idx: usize,
+        display_name: String,
+    }
+
+    let table_items: Vec<TableDisplayItem> = if let Some(profile_idx) = selected_profile_idx {
+        // Show only tables for the selected profile
+        if let Some(profile) = app_state.profile_tree.profiles.get(profile_idx) {
+            profile
+                .tables
+                .iter()
+                .enumerate()
+                .map(|(idx, table)| TableDisplayItem {
+                    profile_idx,
+                    table_idx: idx,
+                    display_name: table.name.clone(),
+                })
+                .collect()
+        } else {
+            vec![]
+        }
     } else {
-        vec![ListItem::new("Select a profile to see tables")]
+        // Show all tables from all profiles - just table names
+        let mut items = vec![];
+        for (p_idx, profile) in app_state.profile_tree.profiles.iter().enumerate() {
+            for (t_idx, table) in profile.tables.iter().enumerate() {
+                items.push(TableDisplayItem {
+                    profile_idx: p_idx,
+                    table_idx: t_idx,
+                    display_name: table.name.clone(),
+                });
+            }
+        }
+        items
     };
+
+    let table_list_items_for_display: Vec<ListItem> = table_items
+        .iter()
+        .map(|item| {
+            let is_table_persistently_selected =
+                admin_state.selected_table_index == Some(item.table_idx)
+                    && selected_profile_idx == admin_state.selected_profile_index;
+            let is_table_nav_highlighted = tables_section_item == Some(item.table_idx);
+            let prefix = if is_table_persistently_selected || is_table_nav_highlighted {
+                "[*] "
+            } else {
+                "[ ] "
+            };
+            let (item_style, line_style) = if is_table_nav_highlighted {
+                (
+                    Style::default().bg(theme.highlight).fg(theme.bg),
+                    Some(Style::default().bg(theme.highlight)),
+                )
+            } else if is_table_persistently_selected {
+                (Style::default().fg(theme.accent), None)
+            } else {
+                (Style::default().fg(theme.fg), None)
+            };
+            let mut list_item = ListItem::new(Line::from(vec![
+                Span::styled(prefix, item_style),
+                Span::styled(&item.display_name, item_style),
+            ]));
+            if let Some(ls) = line_style {
+                list_item = list_item.style(ls);
+            }
+            list_item
+        })
+        .collect();
     let table_list = List::new(table_list_items_for_display)
         .highlight_style(if is_in_tables_section {
             Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
@@ -290,57 +256,52 @@ pub fn render_admin_panel_admin(
     let mut deps_pane_title_table_name = "N/A".to_string();
     let dependencies_to_display: Vec<String>;
 
-    if admin_state.current_focus == AdminFocus::InsideTablesList {
-        // If navigating tables, show dependencies for the '>' highlighted table.
-        // The profile context is `profile_to_display_tables_for_idx` (from Tables pane logic).
-        if let Some(p_idx_for_current_tables) = profile_to_display_tables_for_idx {
-            if let Some(current_profile_showing_tables) = app_state
-                .profile_tree
-                .profiles
-                .get(p_idx_for_current_tables)
-            {
-                if let Some(table_nav_idx) = admin_state.table_list_state.selected() {
-                    // The '>' highlighted table
-                    if let Some(navigated_table) =
-                        current_profile_showing_tables.tables.get(table_nav_idx)
-                    {
-                        deps_pane_title_table_name = navigated_table.name.clone();
-                        dependencies_to_display = navigated_table.depends_on.clone();
-                    } else {
-                        dependencies_to_display = Vec::new(); // Navigated table index out of bounds
+    let mut calc_deps = || -> Vec<String> {
+        if admin_state.current_focus == AdminFocus::InsideTablesList {
+            // If navigating tables, show dependencies for the '>' highlighted table.
+            let table_nav_idx = admin_state.table_list_state.selected();
+            if table_nav_idx.is_none() {
+                return Vec::new();
+            } else if let Some(p_idx) = selected_profile_idx {
+                // Profile is selected - use table_idx directly
+                if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
+                    if let Some(table) = profile.tables.get(table_nav_idx.unwrap()) {
+                        deps_pane_title_table_name = table.name.clone();
+                        return table.depends_on.clone();
                     }
-                } else {
-                    dependencies_to_display = Vec::new(); // No table navigated with '>'
                 }
+                return Vec::new();
             } else {
-                dependencies_to_display = Vec::new(); // Profile for tables out of bounds
+                // No profile selected - find table in flattened list
+                let mut flat_idx = table_nav_idx.unwrap();
+                for profile in app_state.profile_tree.profiles.iter() {
+                    if flat_idx < profile.tables.len() {
+                        if let Some(table) = profile.tables.get(flat_idx) {
+                            deps_pane_title_table_name = table.name.clone();
+                            return table.depends_on.clone();
+                        }
+                        return Vec::new();
+                    }
+                    flat_idx -= profile.tables.len();
+                }
+                return Vec::new();
             }
         } else {
-            dependencies_to_display = Vec::new(); // No profile active for table display
-        }
-    } else {
-        // Otherwise, show dependencies for the '[*]' persistently selected table & profile.
-        if let Some(p_idx) = admin_state.selected_profile_index {
-            // Must be a persistently selected profile
-            if let Some(selected_profile) = app_state.profile_tree.profiles.get(p_idx) {
+            // Show dependencies for the '[*]' persistently selected table & profile.
+            if let Some(p_idx) = admin_state.selected_profile_index {
                 if let Some(t_idx) = admin_state.selected_table_index {
-                    // Must be a persistently selected table
-                    if let Some(selected_table) = selected_profile.tables.get(t_idx) {
-                        deps_pane_title_table_name = selected_table.name.clone();
-                        dependencies_to_display = selected_table.depends_on.clone();
-                    } else {
-                        dependencies_to_display = Vec::new();
+                    if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
+                        if let Some(table) = profile.tables.get(t_idx) {
+                            deps_pane_title_table_name = table.name.clone();
+                            return table.depends_on.clone();
+                        }
                     }
-                } else {
-                    dependencies_to_display = Vec::new();
                 }
-            } else {
-                dependencies_to_display = Vec::new();
             }
-        } else {
-            dependencies_to_display = Vec::new();
+            return Vec::new();
         }
-    }
+    };
+    let dependencies_to_display = calc_deps();
 
     let deps_block = Block::default()
         .title(format!(
@@ -378,9 +339,10 @@ pub fn render_admin_panel_admin(
         .direction(Direction::Horizontal)
         .constraints(
             [
-                Constraint::Percentage(33),
-                Constraint::Percentage(34),
-                Constraint::Percentage(33),
+                Constraint::Percentage(25),
+                Constraint::Percentage(25),
+                Constraint::Percentage(25),
+                Constraint::Percentage(25),
             ]
             .as_ref(),
         )
@@ -388,7 +350,7 @@ pub fn render_admin_panel_admin(
     let btn_base_style = Style::default().fg(theme.secondary);
     let is_on_button = matches!(
         admin_state.current_focus,
-        AdminFocus::Button1 | AdminFocus::Button2 | AdminFocus::Button3
+        AdminFocus::Button1 | AdminFocus::Button2 | AdminFocus::Button3 | AdminFocus::Button4
     );
     let get_btn_style = |btn_focus: AdminFocus, btn_index: usize| {
         if is_on_button && focus_query.is_focused(&FocusTarget::Button(btn_index)) {
@@ -397,16 +359,20 @@ pub fn render_admin_panel_admin(
             btn_base_style
         }
     };
-    let btn1 = Paragraph::new("Add Logic")
+    let btn1 = Paragraph::new("Add Profile")
         .style(get_btn_style(AdminFocus::Button1, 0))
         .alignment(Alignment::Center);
-    let btn2 = Paragraph::new("Add Table")
+    let btn2 = Paragraph::new("Add Logic")
         .style(get_btn_style(AdminFocus::Button2, 1))
         .alignment(Alignment::Center);
-    let btn3 = Paragraph::new("Cancel")
+    let btn3 = Paragraph::new("Add Table")
         .style(get_btn_style(AdminFocus::Button3, 2))
+        .alignment(Alignment::Center);
+    let btn4 = Paragraph::new("Cancel")
+        .style(get_btn_style(AdminFocus::Button4, 3))
         .alignment(Alignment::Center);
     f.render_widget(btn1, button_chunks[0]);
     f.render_widget(btn2, button_chunks[1]);
     f.render_widget(btn3, button_chunks[2]);
+    f.render_widget(btn4, button_chunks[3]);
 }

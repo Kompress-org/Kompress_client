@@ -253,6 +253,15 @@ impl ActionExecutor {
                     let button_index = button_name;
                     match button_index {
                         0 => {
+                            // Add Profile - TODO
+                            Ok(Some(AppAction::ShowDialog {
+                                title: "Not Implemented".to_string(),
+                                message: "Add Profile functionality is not yet implemented.".to_string(),
+                                buttons: vec!["OK".to_string()],
+                                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                            }))
+                        }
+                        1 => {
                             // Add Logic
                             let profile_name = state
                                 .selected_profile
@@ -269,7 +278,7 @@ impl ActionExecutor {
                             buffer.update_history(AppView::AddLogic);
                             return None;
                         }
-                        1 => {
+                        2 => {
                             // Add Table
                             if let Page::Admin(admin_state) = &mut router.current {
                                 // Use selected_profile_index, or fall back to profile_list_state.selected()
@@ -295,7 +304,7 @@ impl ActionExecutor {
                                 purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                             }))
                         }
-                        2 => {
+                        3 => {
                             // Cancel - Return to Intro
                             Ok(Some(AppAction::Navigate(AppView::Intro)))
                         }
@@ -664,9 +673,13 @@ impl ActionExecutor {
                             };
 
                             if let Some(movement) = movement {
-                                // AdminState.handle_movement returns false to let FocusManager handle navigation.
-                                // It may return true only for internal state updates (not navigation).
-                                admin_state.handle_movement(&state, movement);
+                                // AdminState.handle_movement returns None to let FocusManager handle navigation.
+                                // It may return Some(AppAction) for dialogs.
+                                let current_focus = orchestrator.focus().current();
+                                if let Some(app_action) = admin_state.handle_movement(&state, movement, &current_focus) {
+                                    Self::handle_app_action(app_action, state, orchestrator, grpc);
+                                    return None;
+                                }
                             }
                         }
                     }
@@ -712,17 +725,23 @@ impl ActionExecutor {
                                 }
                             }
 
-                            if let Some(FocusTarget::Section(_)) = current_focus {
-                                // Enter section - item count depends on the page
-                                // For now use a default of 10, page can adjust via sync
-                                orchestrator.apply_focus_intent(FocusIntent::EnterSection { item_count: 100 });
+                            if let Some(FocusTarget::Section(section_id)) = current_focus {
+                                let item_count = if let Page::Admin(admin_state) = &router.current {
+                                    match section_id {
+                                        0 => state.profile_tree.profiles.len(),
+                                        1 => admin_state.get_table_count(&state),
+                                        _ => 1,
+                                    }
+                                } else {
+                                    1
+                                };
+                                orchestrator.apply_focus_intent(FocusIntent::EnterSection { item_count });
                                 return None;
                             }
 
                             None
                         }
                         KeybindDefaults::Escape => {
-                            // Leave section if inside one, then clear overlay
                             if orchestrator.focus().is_inside_section() {
                                 orchestrator.apply_focus_intent(FocusIntent::LeaveSection);
                             }

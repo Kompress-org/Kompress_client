@@ -106,6 +106,16 @@ pub fn decide_admin_navigation_action(
             }
             _ => AdminOutcome::None,
         },
+        AdminFocus::InsideTablesList => match action.as_ref() {
+            "select" => {
+                if admin_state.selected_profile_index.is_none() {
+                    AdminOutcome::ShowTableNeedsProfileDialog
+                } else {
+                    AdminOutcome::None
+                }
+            }
+            _ => AdminOutcome::None,
+        },
         _ => AdminOutcome::None,
     }
 }
@@ -167,6 +177,10 @@ pub fn execute_admin_navigation(
             router.current = Page::AddLogic(add_logic_form);
             buffer_state.update_history(AppView::AddLogic);
             *command_message = format!("Add Logic for {}.{}", profile_name, table_name);
+        }
+        AdminOutcome::ShowTableNeedsProfileDialog => {
+            // This is now handled in handle_movement which returns AppAction::ShowDialog directly
+            // This case is kept for exhaustiveness
         }
         AdminOutcome::None => {}
     }

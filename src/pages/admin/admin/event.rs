@@ -37,7 +37,7 @@ pub fn handle_admin_event(
         // TODO this has to get decoupled when doing movement decoupling
         if let Some(act) = config.get_general_action(key_event.code, key_event.modifiers) {
             if let Some(ma) = to_movement_action(&act) {
-                if admin_state.handle_movement(app_state, ma) {
+                if admin_state.handle_movement(app_state, ma, &None).is_some() {
                     return Ok(true);
                 }
             }

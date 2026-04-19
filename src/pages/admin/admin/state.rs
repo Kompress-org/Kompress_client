@@ -1,5 +1,6 @@
 // src/pages/admin/admin/state.rs
 use crate::define_buttons;
+use crate::executor::action::AppAction;
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::movement::{move_focus, MovementAction};
@@ -7,8 +8,9 @@ use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
 define_buttons!(AdminButton {
-    AddTable,
+    AddProfile,
     AddLogic,
+    AddTable,
     Logout
 });
 
@@ -30,6 +32,7 @@ pub enum AdminFocus {
     Button1,
     Button2,
     Button3,
+    Button4,
 }
 
 /// Full admin panel state (for logged-in admins)
@@ -70,50 +73,93 @@ impl AdminState {
         }
     }
 
-    pub fn handle_movement(&mut self, app: &AppState, action: MovementAction) -> bool {
+    pub fn handle_movement(
+        &mut self,
+        app: &AppState,
+        action: MovementAction,
+        current_focus: &Option<crate::focus_manager::FocusTarget>,
+    ) -> Option<AppAction> {
         // FocusManager is the single source of truth for focus state.
         // We only handle internal AdminState state here (selected_profile_index, etc.)
         // All navigation (Up/Down/Left/Right/Select/etc.) goes to FocusManager.
 
         use AdminFocus::*;
+        use crate::focus_manager::FocusTarget;
+        use crate::ui::handlers::context::DialogPurpose;
 
         match self.current_focus {
             // Inside section - handle persistent selection changes
             InsideProfilesList => {
                 match action {
-                    MovementAction::Esc => {
-                        // Esc exits the section - FocusManager will handle leave_section
-                        // AdminState just needs to sync on next render
-                        false
-                    }
-                    MovementAction::Select => {
-                        // Select on an item - persist the profile selection
-                        if let Some(idx) = self.profile_list_state.selected() {
+                    MovementAction::Esc | MovementAction::Select => {
+                        // Esc/Select exits the section - persist current selection
+                        // Use the actual item from FocusTarget, not potentially stale ListState
+                        let item_to_persist = current_focus
+                            .as_ref()
+                            .and_then(|f| match f {
+                                FocusTarget::SectionItem { section: 0, item } => Some(*item),
+                                _ => None,
+                            })
+                            .or(self.profile_list_state.selected());
+                        if let Some(idx) = item_to_persist {
                             self.selected_profile_index = Some(idx);
                         }
-                        false
+                        None
                     }
-                    _ => false, // Let FocusManager handle Up/Down/Next/Previous
+                    _ => None, // Let FocusManager handle Up/Down/Next/Previous
                 }
             }
             InsideTablesList => {
                 match action {
                     MovementAction::Esc => {
-                        // Esc exits the section
-                        false
+                        // Esc exits the section - persist current selection if profile is selected
+                        if self.selected_profile_index.is_some() {
+                            let item_to_persist = current_focus
+                                .as_ref()
+                                .and_then(|f| match f {
+                                    FocusTarget::SectionItem { section: 1, item } => Some(*item),
+                                    _ => None,
+                                })
+                                .or(self.table_list_state.selected());
+                            if let Some(idx) = item_to_persist {
+                                self.selected_table_index = Some(idx);
+                            }
+                        } else {
+                            // No profile selected - clear table selection
+                            self.selected_table_index = None;
+                        }
+                        None
                     }
                     MovementAction::Select => {
-                        // Select on an item - persist the table selection
-                        if let Some(idx) = self.table_list_state.selected() {
-                            self.selected_table_index = Some(idx);
+                        // Select persists table selection only if a profile is selected
+                        if self.selected_profile_index.is_some() {
+                            let item_to_persist = current_focus
+                                .as_ref()
+                                .and_then(|f| match f {
+                                    FocusTarget::SectionItem { section: 1, item } => Some(*item),
+                                    _ => None,
+                                })
+                                .or(self.table_list_state.selected());
+                            if let Some(idx) = item_to_persist {
+                                self.selected_table_index = Some(idx);
+                            }
+                            None
+                        } else {
+                            // No profile selected - show dialog and clear table selection
+                            self.selected_table_index = None;
+                            Some(AppAction::ShowDialog {
+                                title: "No Profile Selected".to_string(),
+                                message: "Please select a profile first to select a table.".to_string(),
+                                buttons: vec!["OK".to_string()],
+                                purpose: DialogPurpose::AdminAddTableNeedsProfile,
+                            })
                         }
-                        false
                     }
-                    _ => false, // Let FocusManager handle Up/Down/Next/Previous
+                    _ => None, // Let FocusManager handle Up/Down/Next/Previous
                 }
             }
             // Pane/button states - let FocusManager handle everything
-            _ => false,
+            _ => None,
         }
     }
 
@@ -161,6 +207,9 @@ impl AdminState {
             Some(FocusTarget::Button(2)) => {
                 self.current_focus = AdminFocus::Button3;
             }
+            Some(FocusTarget::Button(3)) => {
+                self.current_focus = AdminFocus::Button4;
+            }
             _ => {
                 // Not inside a section - list selection stays as is
             }
@@ -198,8 +247,9 @@ impl Focusable for AdminState {
         PageFocusBuilder::new()
             .section(AdminSection::Profiles as usize)
             .section(AdminSection::Tables as usize)
-            .button(AdminButton::AddTable.index())
+            .button(AdminButton::AddProfile.index())
             .button(AdminButton::AddLogic.index())
+            .button(AdminButton::AddTable.index())
             .button(AdminButton::Logout.index())
             .build()
     }

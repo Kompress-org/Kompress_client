@@ -17,6 +17,9 @@ pub enum AdminOutcome {
         table_name: String,
     },
 
+    /// Show dialog: no profile selected when trying to select table
+    ShowTableNeedsProfileDialog,
+
     /// Route intent, meaning the admin requested sub‑screens
     NavigateToAddTable {
         profile_name: String,
