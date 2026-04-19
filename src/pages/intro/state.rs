@@ -26,6 +26,7 @@ impl IntroState {
 impl ActionHandler for IntroState {
     fn handle_action(
         &mut self,
+        _focus: &FocusTarget,
         _action: &crate::action_engine::canvas_action::ResolvedAction,
     ) -> anyhow::Result<Option<AppAction>> {
         // Intro does not process keybinds directly

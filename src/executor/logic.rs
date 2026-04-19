@@ -249,68 +249,7 @@ impl ActionExecutor {
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
                 Page::AddTable2(page) => page.handle_button(button_name),
-                Page::Admin(_) => {
-                    let button_index = button_name;
-                    match button_index {
-                        0 => {
-                            // Add Profile - TODO
-                            Ok(Some(AppAction::ShowDialog {
-                                title: "Not Implemented".to_string(),
-                                message: "Add Profile functionality is not yet implemented.".to_string(),
-                                buttons: vec!["OK".to_string()],
-                                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                            }))
-                        }
-                        1 => {
-                            // Add Logic
-                            let profile_name = state
-                                .selected_profile
-                                .clone()
-                                .unwrap_or_else(|| "default".to_string());
-                            use crate::config::binds::EditorConfig;
-                            let page = crate::pages::admin_panel::add_logic::state::AddLogicFormState::new_with_table(
-                                &EditorConfig::default(),
-                                profile_name,
-                                None,
-                                "".to_string(),
-                            );
-                            router.current = Page::AddLogic(page);
-                            buffer.update_history(AppView::AddLogic);
-                            return None;
-                        }
-                        2 => {
-                            // Add Table
-                            if let Page::Admin(admin_state) = &mut router.current {
-                                // Use selected_profile_index, or fall back to profile_list_state.selected()
-                                let p_idx = admin_state
-                                    .selected_profile_index
-                                    .or(admin_state.profile_list_state.selected());
-                                if let Some(p_idx) = p_idx {
-                                    if let Some(profile) = state.profile_tree.profiles.get(p_idx) {
-                                        // Update selected_profile_index to match
-                                        admin_state.selected_profile_index = Some(p_idx);
-                                        let page = crate::pages::admin_panel::add_table2::state::AddTable2State::new(profile.name.clone());
-                                        router.current = Page::AddTable2(page);
-                                        buffer.update_history(AppView::AddTable2);
-                                        return None;
-                                    }
-                                }
-                            }
-                            // No profile selected - show dialog
-                            Ok(Some(AppAction::ShowDialog {
-                                title: "No Profile Selected".to_string(),
-                                message: "Please select a profile first to add a table.".to_string(),
-                                buttons: vec!["Retry".to_string(), "Intro".to_string()],
-                                purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
-                            }))
-                        }
-                        3 => {
-                            // Cancel - Return to Intro
-                            Ok(Some(AppAction::Navigate(AppView::Intro)))
-                        }
-                        _ => Ok(None),
-                    }
-                }
+                Page::Admin(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(None),
                 _ => Ok(None),
             };
@@ -346,9 +285,10 @@ impl ActionExecutor {
 
         // Normal keybind handling
         let result = match &mut router.current {
-            Page::Login(page) => page.handle_action(&action),
-            Page::Register(page) => page.handle_action(&action),
-            Page::AddTable2(page) => page.handle_action(&action),
+            Page::Login(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Register(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::AddTable2(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Admin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Form(path) => {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {
@@ -654,36 +594,6 @@ impl ActionExecutor {
                         return action;
                     }
 
-                    // Admin page internal navigation - ONLY if no dialog overlay is active
-                    if !orchestrator.focus().has_overlay() {
-                        if let Page::Admin(admin_state) = &mut router.current {
-                            use crate::action_engine::canvas_action::KeybindDefaults;
-                            use crate::movement::MovementAction;
-
-                            let movement = match nav {
-                                KeybindDefaults::Up => Some(MovementAction::Up),
-                                KeybindDefaults::Down => Some(MovementAction::Down),
-                                KeybindDefaults::Left => Some(MovementAction::Left),
-                                KeybindDefaults::Right => Some(MovementAction::Right),
-                                KeybindDefaults::Next => Some(MovementAction::Next),
-                                KeybindDefaults::Prev => Some(MovementAction::Previous),
-                                KeybindDefaults::Select => Some(MovementAction::Select),
-                                KeybindDefaults::Escape => Some(MovementAction::Esc),
-                                _ => None,
-                            };
-
-                            if let Some(movement) = movement {
-                                // AdminState.handle_movement returns None to let FocusManager handle navigation.
-                                // It may return Some(AppAction) for dialogs.
-                                let current_focus = orchestrator.focus().current();
-                                if let Some(app_action) = admin_state.handle_movement(&state, movement, &current_focus) {
-                                    Self::handle_app_action(app_action, state, orchestrator, grpc);
-                                    return None;
-                                }
-                            }
-                        }
-                    }
-
                     // Default navigation fallback
                     match nav {
                         KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
@@ -744,21 +654,40 @@ impl ActionExecutor {
                                 return None;
                             }
 
-                            if let Some(FocusTarget::SectionItem { section: 0, .. }) = current_focus {
-                                // Select on a profile item - persist the selection
+                            if let Some(FocusTarget::SectionItem { section: 0, item }) = current_focus {
+                                // Select on a profile item - toggle selection directly
                                 if let Page::Admin(admin_state) = &mut router.current {
-                                    let current_item = orchestrator.focus().current();
-                                    if let Some(FocusTarget::SectionItem { section: 0, item }) = current_item {
+                                    admin_state.sync_from_focus_query(state, &crate::focus_manager::FocusQuery { current: current_focus.clone() });
+                                    if admin_state.selected_profile_index == Some(item) {
+                                        admin_state.selected_profile_index = None;
+                                    } else {
+                                        // Profile changed - clear table selection since tables are profile-specific
+                                        admin_state.selected_table_index = None;
                                         admin_state.selected_profile_index = Some(item);
                                     }
                                 }
-                                orchestrator.apply_focus_intent(FocusIntent::LeaveSection);
                                 return None;
                             }
 
-                            if let Some(FocusTarget::SectionItem { section: 1, .. }) = current_focus {
-                                // Select on a table item - handled via handle_movement dialog flow
-                                // This case is handled earlier in the navigation flow
+                            if let Some(FocusTarget::SectionItem { section: 1, item }) = current_focus {
+                                // Select on a table item - toggle selection directly
+                                if let Page::Admin(admin_state) = &mut router.current {
+                                    admin_state.sync_from_focus_query(state, &crate::focus_manager::FocusQuery { current: current_focus.clone() });
+                                    if admin_state.selected_profile_index.is_none() {
+                                        // No profile selected - show dialog
+                                        return Some(AppAction::ShowDialog {
+                                            title: "No Profile Selected".to_string(),
+                                            message: "Please select a profile first to select a table.".to_string(),
+                                            buttons: vec!["OK".to_string()],
+                                            purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                                        });
+                                    }
+                                    if admin_state.selected_table_index == Some(item) {
+                                        admin_state.selected_table_index = None;
+                                    } else {
+                                        admin_state.selected_table_index = Some(item);
+                                    }
+                                }
                                 return None;
                             }
 

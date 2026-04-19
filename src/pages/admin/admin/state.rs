@@ -1,6 +1,8 @@
 // src/pages/admin/admin/state.rs
+use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
+use crate::executor::handler::ActionHandler;
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::movement::{move_focus, MovementAction};
@@ -91,18 +93,27 @@ impl AdminState {
             // Inside section - handle persistent selection changes
             InsideProfilesList => {
                 match action {
-                    MovementAction::Esc | MovementAction::Select => {
-                        // Esc/Select exits the section - persist current selection
-                        // Use the actual item from FocusTarget, not potentially stale ListState
-                        let item_to_persist = current_focus
+                    MovementAction::Esc => {
+                        // Esc exits the section WITHOUT selecting anything
+                        None
+                    }
+                    MovementAction::Select => {
+                        // Select toggles: if same item already selected, deselect; otherwise select it
+                        let item_to_select = current_focus
                             .as_ref()
                             .and_then(|f| match f {
                                 FocusTarget::SectionItem { section: 0, item } => Some(*item),
                                 _ => None,
                             })
                             .or(self.profile_list_state.selected());
-                        if let Some(idx) = item_to_persist {
-                            self.selected_profile_index = Some(idx);
+                        if let Some(idx) = item_to_select {
+                            if self.selected_profile_index == Some(idx) {
+                                // Already selected - deselect
+                                self.selected_profile_index = None;
+                            } else {
+                                // Not selected or different item - select it
+                                self.selected_profile_index = Some(idx);
+                            }
                         }
                         None
                     }
@@ -112,48 +123,38 @@ impl AdminState {
             InsideTablesList => {
                 match action {
                     MovementAction::Esc => {
-                        // Esc exits the section - persist current selection if profile is selected
-                        if self.selected_profile_index.is_some() {
-                            let item_to_persist = current_focus
-                                .as_ref()
-                                .and_then(|f| match f {
-                                    FocusTarget::SectionItem { section: 1, item } => Some(*item),
-                                    _ => None,
-                                })
-                                .or(self.table_list_state.selected());
-                            if let Some(idx) = item_to_persist {
-                                self.selected_table_index = Some(idx);
-                            }
-                        } else {
-                            // No profile selected - clear table selection
-                            self.selected_table_index = None;
-                        }
+                        // Esc exits the section WITHOUT selecting anything
                         None
                     }
                     MovementAction::Select => {
-                        // Select persists table selection only if a profile is selected
-                        if self.selected_profile_index.is_some() {
-                            let item_to_persist = current_focus
-                                .as_ref()
-                                .and_then(|f| match f {
-                                    FocusTarget::SectionItem { section: 1, item } => Some(*item),
-                                    _ => None,
-                                })
-                                .or(self.table_list_state.selected());
-                            if let Some(idx) = item_to_persist {
-                                self.selected_table_index = Some(idx);
-                            }
-                            None
-                        } else {
-                            // No profile selected - show dialog and clear table selection
+                        // Select toggles: if same item already selected, deselect; otherwise select it
+                        if self.selected_profile_index.is_none() {
+                            // No profile selected - show dialog
                             self.selected_table_index = None;
-                            Some(AppAction::ShowDialog {
+                            return Some(AppAction::ShowDialog {
                                 title: "No Profile Selected".to_string(),
                                 message: "Please select a profile first to select a table.".to_string(),
                                 buttons: vec!["OK".to_string()],
                                 purpose: DialogPurpose::AdminAddTableNeedsProfile,
-                            })
+                            });
                         }
+                        let item_to_select = current_focus
+                            .as_ref()
+                            .and_then(|f| match f {
+                                FocusTarget::SectionItem { section: 1, item } => Some(*item),
+                                _ => None,
+                            })
+                            .or(self.table_list_state.selected());
+                        if let Some(idx) = item_to_select {
+                            if self.selected_table_index == Some(idx) {
+                                // Already selected - deselect
+                                self.selected_table_index = None;
+                            } else {
+                                // Not selected or different item - select it
+                                self.selected_table_index = Some(idx);
+                            }
+                        }
+                        None
                     }
                     _ => None, // Let FocusManager handle Up/Down/Next/Previous
                 }
@@ -261,5 +262,90 @@ impl Focusable for AdminState {
             .button(AdminButton::AddTable.index())
             .button(AdminButton::Logout.index())
             .build()
+    }
+}
+
+impl ActionHandler for AdminState {
+    fn handle_action(&mut self, focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+        match action {
+            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => {
+                match nav {
+                    KeybindDefaults::Select => {
+                        match focus {
+                            FocusTarget::SectionItem { section: 0, .. } => {
+                                let item_to_select = self.profile_list_state.selected();
+                                if let Some(idx) = item_to_select {
+                                    if self.selected_profile_index == Some(idx) {
+                                        self.selected_profile_index = None;
+                                    } else {
+                                        self.selected_profile_index = Some(idx);
+                                    }
+                                }
+                                Ok(None)
+                            }
+                            FocusTarget::SectionItem { section: 1, .. } => {
+                                if self.selected_profile_index.is_none() {
+                                    self.selected_table_index = None;
+                                    return Ok(Some(AppAction::ShowDialog {
+                                        title: "No Profile Selected".to_string(),
+                                        message: "Please select a profile first to select a table.".to_string(),
+                                        buttons: vec!["OK".to_string()],
+                                        purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                                    }));
+                                }
+                                let item_to_select = self.table_list_state.selected();
+                                if let Some(idx) = item_to_select {
+                                    if self.selected_table_index == Some(idx) {
+                                        self.selected_table_index = None;
+                                    } else {
+                                        self.selected_table_index = Some(idx);
+                                    }
+                                }
+                                Ok(None)
+                            }
+                            _ => Ok(None),
+                        }
+                    }
+                    _ => Ok(None),
+                }
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+        let button = match AdminButton::from_index(index) {
+            Some(b) => b,
+            None => return Ok(None),
+        };
+
+        match button {
+            AdminButton::AddProfile => {
+                Ok(Some(AppAction::ShowDialog {
+                    title: "Not Implemented".to_string(),
+                    message: "Add Profile functionality is not yet implemented.".to_string(),
+                    buttons: vec!["OK".to_string()],
+                    purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                }))
+            }
+            AdminButton::AddLogic => {
+                Ok(Some(AppAction::Navigate(crate::buffer::AppView::AddLogic)))
+            }
+            AdminButton::AddTable => {
+                if self.selected_profile_index.is_some() {
+                    Ok(Some(AppAction::Navigate(crate::buffer::AppView::AddTable2)))
+                } else {
+                    Ok(Some(AppAction::ShowDialog {
+                        title: "No Profile Selected".to_string(),
+                        message: "Please select a profile first to add a table.".to_string(),
+                        buttons: vec!["Retry".to_string(), "Intro".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                    }))
+                }
+            }
+            AdminButton::Logout => {
+                Ok(Some(AppAction::Navigate(crate::buffer::AppView::Intro)))
+            }
+        }
     }
 }

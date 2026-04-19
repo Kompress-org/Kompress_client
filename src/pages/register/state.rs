@@ -337,7 +337,7 @@ impl RegisterFormState {
 }
 
 impl ActionHandler for RegisterFormState {
-    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+    fn handle_action(&mut self, _focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
                 tracing::info!("Register form save via ActionHandler");

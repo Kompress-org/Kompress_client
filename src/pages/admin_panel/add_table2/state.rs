@@ -98,7 +98,7 @@ impl AddTable2State {
 }
 
 impl ActionHandler for AddTable2State {
-    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+    fn handle_action(&mut self, _focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
                 // TODO: implement save logic

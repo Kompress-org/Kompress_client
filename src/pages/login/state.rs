@@ -178,7 +178,7 @@ impl LoginFormState {
 }
 
 impl ActionHandler for LoginFormState {
-    fn handle_action(&mut self, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+    fn handle_action(&mut self, _focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => self.try_login(),
             ResolvedAction::Keybind(KeybindAction::Revert) => {

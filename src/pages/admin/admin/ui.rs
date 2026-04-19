@@ -87,6 +87,7 @@ pub fn render_admin_panel_admin(
         Some(FocusTarget::SectionItem { section: 0, item }) => Some(*item),
         _ => None,
     };
+    let profiles_is_nav_highlighted = profiles_section_item.is_some();
 
     let profile_list_items: Vec<ListItem> = app_state
         .profile_tree
@@ -96,41 +97,47 @@ pub fn render_admin_panel_admin(
         .map(|(idx, profile)| {
             let is_persistently_selected = admin_state.selected_profile_index == Some(idx);
             let is_nav_highlighted = profiles_section_item == Some(idx);
+
+            // Unified logic: cursor-highlighted takes REVERSED, selected takes [*]
             let prefix = if is_persistently_selected {
                 "[*] "
             } else {
                 "[ ] "
             };
-            let (item_style, line_style) = if is_nav_highlighted {
-                (
-                    Style::default().bg(theme.highlight).fg(theme.bg),
-                    Some(Style::default().bg(theme.highlight)),
-                )
+
+            let item_style = if is_nav_highlighted && is_persistently_selected {
+                // Both cursor AND selected: REVERSED with accent text
+                Style::default()
+                    .bg(theme.highlight)
+                    .fg(theme.accent)
+                    .add_modifier(ratatui::style::Modifier::REVERSED)
+            } else if is_nav_highlighted {
+                // Only cursor-highlighted: REVERSED with normal bg/fg
+                Style::default()
+                    .bg(theme.highlight)
+                    .fg(theme.bg)
             } else if is_persistently_selected {
-                (
-                    Style::default().fg(theme.accent),
-                    None,
-                )
+                // Only selected (not cursor): accent color, no cursor
+                Style::default().fg(theme.accent)
             } else {
-                (Style::default().fg(theme.fg), None)
+                // Normal: no effects
+                Style::default().fg(theme.fg)
             };
-            let mut list_item = ListItem::new(Line::from(vec![
+
+            ListItem::new(Line::from(vec![
                 Span::styled(prefix, item_style),
                 Span::styled(&profile.name, item_style),
-            ]));
-            if let Some(ls) = line_style {
-                list_item = list_item.style(ls);
-            }
-            list_item
+            ]))
         })
         .collect();
     let profile_list = List::new(profile_list_items)
-        .highlight_style(if is_in_profiles_section {
+        .highlight_style(if profiles_is_nav_highlighted {
+            // Only apply REVERSED to the cursor-highlighted item
             Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
         } else {
             Style::default()
         })
-        .highlight_symbol(if is_in_profiles_section { "> " } else { "  " });
+        .highlight_symbol("");
     f.render_stateful_widget(
         profile_list,
         profiles_inner_area,
@@ -151,6 +158,7 @@ pub fn render_admin_panel_admin(
         Some(FocusTarget::SectionItem { section: 1, item }) => Some(*item),
         _ => None,
     };
+    let tables_is_nav_highlighted = tables_section_item.is_some();
 
     // Only use selected_profile_index, not the cursor position when navigating
     let selected_profile_idx = admin_state.selected_profile_index;
@@ -219,38 +227,47 @@ pub fn render_admin_panel_admin(
                     && admin_state.selected_table_index == Some(item.table_idx)
                     && selected_profile_idx == admin_state.selected_profile_index;
             let is_table_nav_highlighted = tables_section_item == Some(item.table_idx);
+
+            // Unified logic: cursor-highlighted takes REVERSED, selected takes [*]
             let prefix = if is_table_persistently_selected {
                 "[*] "
             } else {
                 "[ ] "
             };
-            let (item_style, line_style) = if is_table_nav_highlighted {
-                (
-                    Style::default().bg(theme.highlight).fg(theme.bg),
-                    Some(Style::default().bg(theme.highlight)),
-                )
+
+            let item_style = if is_table_nav_highlighted && is_table_persistently_selected {
+                // Both cursor AND selected: REVERSED with accent text
+                Style::default()
+                    .bg(theme.highlight)
+                    .fg(theme.accent)
+                    .add_modifier(ratatui::style::Modifier::REVERSED)
+            } else if is_table_nav_highlighted {
+                // Only cursor-highlighted: REVERSED with normal bg/fg
+                Style::default()
+                    .bg(theme.highlight)
+                    .fg(theme.bg)
             } else if is_table_persistently_selected {
-                (Style::default().fg(theme.accent), None)
+                // Only selected (not cursor): accent color, no cursor
+                Style::default().fg(theme.accent)
             } else {
-                (Style::default().fg(theme.fg), None)
+                // Normal: no effects
+                Style::default().fg(theme.fg)
             };
-            let mut list_item = ListItem::new(Line::from(vec![
+
+            ListItem::new(Line::from(vec![
                 Span::styled(prefix, item_style),
                 Span::styled(&item.display_name, item_style),
-            ]));
-            if let Some(ls) = line_style {
-                list_item = list_item.style(ls);
-            }
-            list_item
+            ]))
         })
         .collect();
     let table_list = List::new(table_list_items_for_display)
-        .highlight_style(if is_in_tables_section {
+        .highlight_style(if tables_is_nav_highlighted {
+            // Only apply REVERSED to the cursor-highlighted item
             Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
         } else {
             Style::default()
         })
-        .highlight_symbol(if is_in_tables_section { "> " } else { "  " });
+        .highlight_symbol("");
 
     f.render_stateful_widget(
         table_list,
