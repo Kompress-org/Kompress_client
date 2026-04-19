@@ -26,24 +26,15 @@ pub fn render_admin_panel(
     selected_profile: &Option<String>,
     focus_query: &crate::focus_manager::FocusQuery,
 ) {
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.accent))
-        .style(Style::default().bg(theme.bg));
-
-    let inner_area = block.inner(area);
-    f.render_widget(block, area);
-
     match auth_state.role {
         Some(UserRole::Admin) => {
-            render_admin_panel_admin(f, inner_area, app_state, admin_state, theme, focus_query);
+            render_admin_panel_admin(f, area, app_state, admin_state, theme, focus_query);
         }
         _ => {
             let content_chunks = Layout::default()
                 .direction(Direction::Horizontal)
                 .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
-                .split(inner_area);
+                .split(area);
             render_admin_panel_non_admin(
                 f,
                 admin_state,
