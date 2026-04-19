@@ -113,9 +113,7 @@ pub fn render_admin_panel_admin(
                     .add_modifier(ratatui::style::Modifier::REVERSED)
             } else if is_nav_highlighted {
                 // Only cursor-highlighted: REVERSED with normal bg/fg
-                Style::default()
-                    .bg(theme.highlight)
-                    .fg(theme.bg)
+                Style::default().bg(theme.highlight).fg(theme.bg)
             } else if is_persistently_selected {
                 // Only selected (not cursor): accent color, no cursor
                 Style::default().fg(theme.accent)
@@ -131,12 +129,7 @@ pub fn render_admin_panel_admin(
         })
         .collect();
     let profile_list = List::new(profile_list_items)
-        .highlight_style(if profiles_is_nav_highlighted {
-            // Only apply REVERSED to the cursor-highlighted item
-            Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
-        } else {
-            Style::default()
-        })
+        .highlight_style(Style::default())
         .highlight_symbol("");
     f.render_stateful_widget(
         profile_list,
@@ -175,8 +168,6 @@ pub fn render_admin_panel_admin(
         .border_style(table_border_style);
     let tables_inner_area = tables_block.inner(tables_pane);
     f.render_widget(tables_block, tables_pane);
-
-
 
     // Build table list items - only show table names, no prefixes
     #[derive(Clone)]
@@ -219,39 +210,41 @@ pub fn render_admin_panel_admin(
 
     let table_list_items_for_display: Vec<ListItem> = table_items
         .iter()
-        .map(|item| {
-            // Only consider persistently selected if profile is actually selected
-            // When no profile selected, table selection is invalid
-            let is_table_persistently_selected =
-                selected_profile_idx.is_some()
-                    && admin_state.selected_table_index == Some(item.table_idx)
-                    && selected_profile_idx == admin_state.selected_profile_index;
-            let is_table_nav_highlighted = tables_section_item == Some(item.table_idx);
+        .enumerate()
+        .map(|(flat_idx, item)| {
+            // Table selection must match BOTH profile_idx and table_idx
+            // since table_idx values repeat across different profiles
+            let is_table_persistently_selected = admin_state.selected_profile_index
+                == Some(item.profile_idx)
+                && admin_state.selected_table_index == Some(item.table_idx);
+            let is_table_nav_highlighted = tables_section_item == Some(flat_idx);
 
-            // Unified logic: cursor-highlighted takes REVERSED, selected takes [*]
-            let prefix = if is_table_persistently_selected {
-                "[*] "
-            } else {
-                "[ ] "
-            };
-
-            let item_style = if is_table_nav_highlighted && is_table_persistently_selected {
-                // Both cursor AND selected: REVERSED with accent text
-                Style::default()
-                    .bg(theme.highlight)
-                    .fg(theme.accent)
-                    .add_modifier(ratatui::style::Modifier::REVERSED)
+            // When cursor-highlighted, show "> " prefix; otherwise show selection bracket
+            let (prefix, item_style) = if is_table_nav_highlighted && is_table_persistently_selected
+            {
+                // Both cursor AND selected: show "[*] " with accent + REVERSED (no "> " since selection marker indicates state)
+                (
+                    "[*] ".to_string(),
+                    Style::default()
+                        .bg(theme.highlight)
+                        .fg(theme.accent)
+                        .add_modifier(ratatui::style::Modifier::REVERSED),
+                )
             } else if is_table_nav_highlighted {
-                // Only cursor-highlighted: REVERSED with normal bg/fg
-                Style::default()
-                    .bg(theme.highlight)
-                    .fg(theme.bg)
+                // Only cursor-highlighted: show "> " prefix with REVERSED
+                (
+                    "> ".to_string(),
+                    Style::default()
+                        .bg(theme.highlight)
+                        .fg(theme.bg)
+                        .add_modifier(ratatui::style::Modifier::REVERSED),
+                )
             } else if is_table_persistently_selected {
-                // Only selected (not cursor): accent color, no cursor
-                Style::default().fg(theme.accent)
+                // Only selected (not cursor): show "[*] " with accent color, no cursor
+                ("[*] ".to_string(), Style::default().fg(theme.accent))
             } else {
-                // Normal: no effects
-                Style::default().fg(theme.fg)
+                // Normal: no cursor, no selection
+                ("[ ] ".to_string(), Style::default().fg(theme.fg))
             };
 
             ListItem::new(Line::from(vec![
@@ -261,12 +254,7 @@ pub fn render_admin_panel_admin(
         })
         .collect();
     let table_list = List::new(table_list_items_for_display)
-        .highlight_style(if tables_is_nav_highlighted {
-            // Only apply REVERSED to the cursor-highlighted item
-            Style::default().add_modifier(ratatui::style::Modifier::REVERSED)
-        } else {
-            Style::default()
-        })
+        .highlight_style(Style::default())
         .highlight_symbol("");
 
     f.render_stateful_widget(
