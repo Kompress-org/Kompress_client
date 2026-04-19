@@ -181,7 +181,19 @@ pub fn handle_find_file_nav(
                 navigation_state,
             );
 
-            let parts: Vec<&str> = path.split('/').collect();
+            let resolved_path = if let Some(selected_profile) = state.selected_profile.as_ref() {
+                let profile_prefix = format!("{}/", selected_profile);
+                if path.starts_with(&profile_prefix) {
+                    path
+                } else {
+                    let table = path.rsplit('/').next().unwrap_or(path.as_str());
+                    format!("{}/{}", selected_profile, table)
+                }
+            } else {
+                path
+            };
+
+            let parts: Vec<&str> = resolved_path.split('/').collect();
             if parts.len() != 2 {
                 state.interaction.command_message = "[Invalid Path Format]".to_string();
                 return Some(None);
@@ -207,8 +219,8 @@ pub fn handle_find_file_nav(
                 return Some(None);
             }
 
-            router.current = Page::Form(path.clone());
-            Some(Some(AppAction::Navigate(AppView::Form(path))))
+            router.current = Page::Form(resolved_path.clone());
+            Some(Some(AppAction::Navigate(AppView::Form(resolved_path))))
         }
         KeybindDefaults::Escape => {
             CommandHandler::close(

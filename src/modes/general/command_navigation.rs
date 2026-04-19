@@ -225,6 +225,22 @@ impl NavigationState {
         }
     }
 
+    pub fn get_autocomplete_suffix(&self) -> Option<String> {
+        let selected = self.get_selected_option_str()?;
+        let input = self.get_display_input();
+        if input.is_empty() {
+            return None;
+        }
+
+        let selected_lower = selected.to_lowercase();
+        let input_lower = input.to_lowercase();
+        if !selected_lower.starts_with(&input_lower) || selected.len() <= input.len() {
+            return None;
+        }
+
+        Some(selected[input.len()..].to_string())
+    }
+
     pub fn get_display_input(&self) -> String {
         match self.navigation_type {
             NavigationType::FindFile => self.input.clone(),
@@ -312,9 +328,7 @@ impl NavigationState {
 
     /// Get currently selected path (if any)
     pub fn get_selected_path(&self) -> Option<String> {
-        self.selected_index
-            .and_then(|idx| self.filtered_options.get(idx))
-            .map(|(_, path)| path.clone())
+        self.get_selected_value()
     }
 
     /// Select next item

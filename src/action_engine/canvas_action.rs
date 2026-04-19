@@ -10,6 +10,7 @@ pub enum KeybindActionCommand {
     ExitCommandMode,
     CommandExecute, // "Enter pressed" - gets intercepted by orchestrator
     CommandBackspace,
+    CommandAutocomplete,
     CommandIncomplete,
     CommandUnknown,
 

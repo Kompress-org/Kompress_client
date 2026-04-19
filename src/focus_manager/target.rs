@@ -35,6 +35,7 @@ pub enum KeyMode {
     ReadOnly,
     Edit,
     Highlight,
+    Palette,
     Command,
     Common,
     Global,
@@ -50,7 +51,7 @@ impl FocusTarget {
             FocusTarget::CanvasField(_) => ModeHint::Canvas(&[Common, Global]),
 
             FocusTarget::CommandBar => ModeHint::Stack(&[Command, General]),
-            FocusTarget::FindFilePalette => ModeHint::Stack(&[Command, General]),
+            FocusTarget::FindFilePalette => ModeHint::Stack(&[Palette, Command, General]),
 
             FocusTarget::Button(_) => ModeHint::Stack(&[General, Global]),
             FocusTarget::Section(_) => ModeHint::Stack(&[General, Global]),
@@ -118,6 +119,7 @@ impl KeyMode {
             KeyMode::ReadOnly => "read_only",
             KeyMode::Edit => "edit",
             KeyMode::Highlight => "highlight",
+            KeyMode::Palette => "palette",
             KeyMode::Command => "command",
             KeyMode::Common => "common",
             KeyMode::Global => "global",

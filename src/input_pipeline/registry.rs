@@ -220,6 +220,16 @@ impl InputRegistry {
         }
         reg.maps.insert("command".to_string(), command);
 
+        // --- Palette Overlay Defaults ---
+        let mut palette = KeyMap::new("palette");
+        if let Some(e) = Self::resolve_action("command_autocomplete") {
+            palette.bindings.insert(
+                vec![KeyChord::new(KeyCode::Tab, KeyModifiers::empty())],
+                e,
+            );
+        }
+        reg.maps.insert("palette".to_string(), palette);
+
         reg
     }
 
@@ -339,6 +349,9 @@ impl InputRegistry {
             )),
             "command_backspace" => Some(KeybindAction::CommandLine(
                 KeybindActionCommand::CommandBackspace,
+            )),
+            "command_autocomplete" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::CommandAutocomplete,
             )),
             _ => None,
         };

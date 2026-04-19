@@ -5,6 +5,7 @@ use crate::modes::general::command_navigation::NavigationState; // Corrected pat
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
+    text::{Line, Span},
     widgets::{Block, List, ListItem, Paragraph},
     Frame,
 };
@@ -21,6 +22,7 @@ pub fn render_find_file_palette(
     message: &str,
 ) {
     let palette_display_input = navigation_state.get_display_input(); // Use the new method
+    let autocomplete_suffix = navigation_state.get_autocomplete_suffix();
 
     let num_total_filtered = navigation_state.filtered_options.len();
     let current_selected_list_idx = navigation_state.selected_index;
@@ -72,28 +74,51 @@ pub fn render_find_file_palette(
         crate::modes::general::command_navigation::NavigationType::FindFile => "Find File: ",
         crate::modes::general::command_navigation::NavigationType::TableTree => "Table Path: ",
     };
-    let base_prompt_text = if message.is_empty() {
-        format!("{}{}", prompt_prefix, palette_display_input)
-    } else {
-        tracing::info!("error spravicka {}", message);
-        format!("{}{} | {}", prompt_prefix, palette_display_input, message)
-    };
-    let prompt_text_width = UnicodeWidthStr::width(base_prompt_text.as_str());
+    let mut prompt_spans = vec![
+        Span::styled(prompt_prefix, Style::default().fg(theme.accent).bg(theme.bg)),
+        Span::styled(
+            palette_display_input.clone(),
+            Style::default().fg(theme.accent).bg(theme.bg),
+        ),
+    ];
+
+    if let Some(suffix) = autocomplete_suffix {
+        prompt_spans.push(Span::styled(
+            suffix,
+            Style::default().fg(theme.secondary).bg(theme.bg),
+        ));
+    }
+
+    if !message.is_empty() {
+        prompt_spans.push(Span::styled(
+            " | ",
+            Style::default().fg(theme.secondary).bg(theme.bg),
+        ));
+        prompt_spans.push(Span::styled(
+            message,
+            Style::default().fg(theme.secondary).bg(theme.bg),
+        ));
+    }
+
+    let prompt_text_width = UnicodeWidthStr::width(
+        prompt_spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect::<String>()
+            .as_str(),
+    );
     let input_area_width = input_area.width as usize;
     let input_padding_needed = input_area_width.saturating_sub(prompt_text_width);
 
-    let padded_prompt_text = if input_padding_needed > 0 {
-        format!(
-            "{}{}",
-            base_prompt_text,
-            PADDING_CHAR.repeat(input_padding_needed)
-        )
-    } else {
-        base_prompt_text
-    };
+    if input_padding_needed > 0 {
+        prompt_spans.push(Span::styled(
+            PADDING_CHAR.repeat(input_padding_needed),
+            Style::default().bg(theme.bg),
+        ));
+    }
 
-    let input_paragraph =
-        Paragraph::new(padded_prompt_text).style(Style::default().fg(theme.accent).bg(theme.bg));
+    let input_paragraph = Paragraph::new(Line::from(prompt_spans))
+        .style(Style::default().fg(theme.accent).bg(theme.bg));
     f.render_widget(input_paragraph, input_area);
 
     let mut display_list_items: Vec<ListItem> = Vec::with_capacity(PALETTE_MAX_VISIBLE_OPTIONS);

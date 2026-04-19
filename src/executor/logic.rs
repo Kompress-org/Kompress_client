@@ -553,6 +553,13 @@ impl ActionExecutor {
                             );
                             None
                         }
+                        KeybindActionCommand::CommandAutocomplete => {
+                            if matches!(target, Some(FocusTarget::FindFilePalette)) {
+                                navigation_state.autocomplete_selected();
+                                state.interaction.command_message.clear();
+                            }
+                            None
+                        }
                         KeybindActionCommand::CommandExecute => CommandHandler::command_execute(
                             target,
                             state,
