@@ -94,7 +94,7 @@ impl ActionExecutor {
 
             // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
-                Self::route_page(action, state, orchestrator, router, grpc, buffer)
+                Self::route_page(action, state, orchestrator, router, grpc, buffer, config)
             }
 
             // Raw keystroke passthrough
@@ -246,6 +246,7 @@ impl ActionExecutor {
         router: &mut Router,
         grpc: &mut GrpcClient,
         buffer: &mut BufferState,
+        config: &Config,
     ) -> Option<AppAction> {
         let focus = orchestrator.focus().current();
 
@@ -278,8 +279,13 @@ impl ActionExecutor {
 
                         // All others trigger side effects directly
                         _ => {
-                            Self::handle_app_action(app_action, state, orchestrator, grpc);
-                            return None;
+                            return Self::handle_app_action(
+                                app_action,
+                                state,
+                                orchestrator,
+                                grpc,
+                                config,
+                            );
                         }
                     }
                 }
@@ -302,7 +308,21 @@ impl ActionExecutor {
             Page::Register(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::AddTable2(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Admin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::NonAdmin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::NonAdmin(page) => {
+                let previous_selection = page.selected_profile_index;
+                let result = page.handle_action(
+                    focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                    &action,
+                );
+
+                if page.selected_profile_index != previous_selection {
+                    state.selected_profile = page
+                        .selected_profile_index
+                        .and_then(|index| page.profiles.get(index).cloned());
+                }
+
+                result
+            }
             Page::Form(path) => {
                 // Forms still use old Vec<AppAction> API - convert it
                 if let Some(form_state) = state.form_state_for_path(path) {
@@ -317,7 +337,15 @@ impl ActionExecutor {
                                 return Some(intent);
                             }
                             _ => {
-                                Self::handle_app_action(intent, state, orchestrator, grpc);
+                                if let Some(event) = Self::handle_app_action(
+                                    intent,
+                                    state,
+                                    orchestrator,
+                                    grpc,
+                                    config,
+                                ) {
+                                    return Some(event);
+                                }
                             }
                         }
                     }
@@ -334,8 +362,13 @@ impl ActionExecutor {
                 | AppAction::PreviousBuffer
                 | AppAction::CloseCurrentBuffer => Some(app_action),
                 _ => {
-                    Self::handle_app_action(app_action, state, orchestrator, grpc);
-                    return None;
+                    return Self::handle_app_action(
+                        app_action,
+                        state,
+                        orchestrator,
+                        grpc,
+                        config,
+                    );
                 }
             },
             Ok(None) => {
@@ -631,6 +664,7 @@ impl ActionExecutor {
                                     router,
                                     grpc,
                                     buffer,
+                                    config,
                                 );
                             }
 
@@ -717,6 +751,13 @@ impl ActionExecutor {
                             None
                         }
                         KeybindDefaults::Escape => {
+                            if let Page::NonAdmin(non_admin_state) = &router.current {
+                                state.selected_profile = non_admin_state
+                                    .selected_profile_index
+                                    .and_then(|index| non_admin_state.profiles.get(index).cloned());
+                                return Some(AppAction::CloseCurrentBuffer);
+                            }
+
                             if orchestrator.focus().is_inside_section() {
                                 orchestrator.apply_focus_intent(FocusIntent::LeaveSection);
                             }
@@ -786,13 +827,16 @@ impl ActionExecutor {
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
         grpc: &mut GrpcClient,
-    ) {
+        config: &Config,
+    ) -> Option<AppAction> {
         match action {
             AppAction::FormSave { ref path } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
+                None
             }
             AppAction::FormRevert { ref path } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
+                None
             }
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
@@ -802,6 +846,7 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                 );
+                None
             }
             AppAction::TriggerRegister {
                 username,
@@ -820,7 +865,16 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                 );
+                None
             }
+            AppAction::ContinueSelectedProfile => Some(
+                crate::pages::intro::handle_continue_selected_profile(
+                    state,
+                    grpc,
+                    config,
+                    orchestrator,
+                ),
+            ),
             AppAction::ShowDialog {
                 title,
                 message,
@@ -836,11 +890,13 @@ impl ActionExecutor {
                     is_loading: false,
                 };
                 orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data));
+                None
             }
             AppAction::HideDialog => {
                 orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                None
             }
-            _ => {}
+            _ => None,
         }
     }
 }

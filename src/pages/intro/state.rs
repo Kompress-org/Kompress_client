@@ -40,7 +40,7 @@ impl ActionHandler for IntroState {
         };
 
         let action = match button {
-            IntroButton::Continue => AppAction::Navigate(AppView::Intro),
+            IntroButton::Continue => AppAction::ContinueSelectedProfile,
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Login => AppAction::Navigate(AppView::Login),
             IntroButton::Register => AppAction::Navigate(AppView::Register),

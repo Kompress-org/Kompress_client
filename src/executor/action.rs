@@ -48,6 +48,7 @@ pub enum AppAction {
     FormFetchData {
         path: String,
     },
+    ContinueSelectedProfile,
 
     Navigate(AppView),
     CloseCurrentBuffer,
