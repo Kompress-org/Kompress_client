@@ -16,6 +16,7 @@ pub fn render_non_admin_panel(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
+    app_state: &AppState,
     state: &mut NonAdminState,
     focus_query: &crate::focus_manager::FocusQuery,
 ) {
@@ -84,21 +85,11 @@ pub fn render_non_admin_panel(
     f.render_stateful_widget(list, content_chunks[0], &mut state.profile_list_state);
 
     // Show profile details based on current selection
-    let details_index = state.selected_profile_index.or_else(|| state.get_selected_index());
+    let details_index = state.get_selected_index().or(state.selected_profile_index);
     let details_text = if let Some(idx) = details_index {
         if idx < state.profiles.len() {
             let profile_name = &state.profiles[idx];
-            Text::from(vec![
-                Line::from(vec![
-                    Span::styled("Profile: ", Style::default().fg(theme.accent)),
-                    Span::styled(profile_name, Style::default().fg(theme.highlight)),
-                ]),
-                Line::from(""),
-                Line::from(Span::styled(
-                    "Press Enter to select or deselect this profile.",
-                    Style::default().fg(theme.secondary),
-                )),
-            ])
+            build_profile_details_text(theme, &app_state.profile_tree, profile_name)
         } else {
             Text::from("Select a profile")
         }
@@ -110,6 +101,72 @@ pub fn render_non_admin_panel(
         .block(Block::default().title("Details"))
         .wrap(Wrap { trim: true });
     f.render_widget(details_widget, content_chunks[1]);
+}
+
+fn build_profile_details_text(
+    theme: &Theme,
+    profile_tree: &ProfileTreeResponse,
+    profile_name: &str,
+) -> Text<'static> {
+    let Some(profile) = profile_tree.profiles.iter().find(|profile| profile.name == profile_name) else {
+        return Text::from(vec![
+            Line::from(vec![
+                Span::styled("Profile: ", Style::default().fg(theme.accent)),
+                Span::styled(profile_name.to_string(), Style::default().fg(theme.highlight)),
+            ]),
+            Line::from(""),
+            Line::from(Span::styled(
+                "No profile structure available.",
+                Style::default().fg(theme.secondary),
+            )),
+        ]);
+    };
+
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled("Profile: ", Style::default().fg(theme.accent)),
+            Span::styled(profile.name.clone(), Style::default().fg(theme.highlight)),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Tables",
+            Style::default().fg(theme.accent),
+        )),
+    ];
+
+    if profile.tables.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  No tables available.",
+            Style::default().fg(theme.secondary),
+        )));
+    } else {
+        for table in &profile.tables {
+            lines.push(Line::from(vec![
+                Span::styled("  > ", Style::default().fg(theme.highlight)),
+                Span::styled(table.name.clone(), Style::default().fg(theme.fg)),
+            ]));
+
+            if table.depends_on.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    "     depends on: none",
+                    Style::default().fg(theme.secondary),
+                )));
+            } else {
+                lines.push(Line::from(Span::styled(
+                    format!("     depends on: {}", table.depends_on.join(", ")),
+                    Style::default().fg(theme.secondary),
+                )));
+            }
+        }
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "Press Enter to select or deselect this profile.",
+        Style::default().fg(theme.secondary),
+    )));
+
+    Text::from(lines)
 }
 
 /// Sync list selection based on FocusManager's current focus state.

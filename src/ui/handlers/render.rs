@@ -101,6 +101,7 @@ pub fn render_ui(
             f,
             main_content_area,
             theme,
+            app_state,
             state,
             &focus_manager.query(),
         ),
