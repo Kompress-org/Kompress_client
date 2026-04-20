@@ -85,7 +85,7 @@ impl ActionExecutor {
         let event = match resolution {
             // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
-                if let Some(intent) = Self::route_canvas(action, state, router) {
+                if let Some(intent) = Self::route_canvas(action, state, router, orchestrator) {
                     tracing::info!("Applying focus intent from canvas: {:?}", intent);
                     orchestrator.apply_focus_intent(intent);
                 }
@@ -171,6 +171,23 @@ impl ActionExecutor {
                     orchestrator.apply_focus_intent(intent);
                 }
             }
+            AppAction::OpenAddLogic2 {
+                profile_name,
+                table_id,
+                table_name,
+            } => {
+                let (_, focus_intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::AddLogic),
+                    router,
+                    buffer,
+                );
+                router.go_to_add_logic2(profile_name.clone(), table_id, table_name.clone());
+                state.pending_table_structure_fetch = Some((profile_name, table_name));
+                buffer.sanitize_for_role(role);
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
+            }
             AppAction::CloseCurrentBuffer => {
                 buffer.sanitize_for_role(role);
                 let (_, focus_intent) =
@@ -209,6 +226,7 @@ impl ActionExecutor {
         action: ResolvedAction,
         state: &mut AppState,
         router: &mut Router,
+        orchestrator: &InputOrchestrator,
     ) -> Option<FocusIntent> {
         let ResolvedAction::Canvas(canvas_act) = action else {
             debug!("Unexpected action in CanvasLogic: {:?}", action);
@@ -239,7 +257,14 @@ impl ActionExecutor {
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable2(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddLogic(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddLogic(p) => {
+                let current_focus = orchestrator.focus().current();
+                if p.is_script_preview_focus(current_focus.as_ref()) {
+                    p.handle_script_canvas_action(&canvas_act)
+                } else {
+                    handle_editor(&mut p.editor, &canvas_act)
+                }
+            }
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
                     handle_editor(editor, &canvas_act)
@@ -273,6 +298,7 @@ impl ActionExecutor {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
+                Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable2(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
@@ -286,6 +312,7 @@ impl ActionExecutor {
                         // Navigate-related actions
                         AppAction::Navigate(_)
                         | AppAction::OpenAddTable2 { .. }
+                        | AppAction::OpenAddLogic2 { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -319,6 +346,7 @@ impl ActionExecutor {
         let result = match &mut router.current {
             Page::Login(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Register(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::AddLogic(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::AddTable2(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Admin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::NonAdmin(page) => {
@@ -345,6 +373,7 @@ impl ActionExecutor {
                         match intent {
                             AppAction::Navigate(_)
                             | AppAction::OpenAddTable2 { .. }
+                            | AppAction::OpenAddLogic2 { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
                             | AppAction::CloseCurrentBuffer => {
@@ -373,6 +402,7 @@ impl ActionExecutor {
             Ok(Some(app_action)) => match app_action {
                 AppAction::Navigate(_)
                 | AppAction::OpenAddTable2 { .. }
+                | AppAction::OpenAddLogic2 { .. }
                 | AppAction::NextBuffer
                 | AppAction::PreviousBuffer
                 | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -491,7 +521,34 @@ impl ActionExecutor {
                     }
                 }
             }
-            Page::AddLogic(s) => handle_key_event_for_host(&mut s.editor, ev),
+            Page::AddLogic(s) => {
+                let current_focus = orchestrator.focus().current();
+                if s.is_script_preview_focus(current_focus.as_ref()) {
+                    if s.is_script_editor_active() {
+                        s.handle_script_key_event(ev);
+                        HostKeyEventOutcome::Consumed(None)
+                    } else {
+                        HostKeyEventOutcome::NotHandled
+                    }
+                } else {
+                    let ke_outcome = s.handle_key_event(ev);
+                    match ke_outcome {
+                        canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                            HostKeyEventOutcome::Consumed(msg)
+                        }
+                        canvas::keymap::KeyEventOutcome::Pending => {
+                            HostKeyEventOutcome::PendingSequence
+                        }
+                        canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                        canvas::keymap::KeyEventOutcome::ExitTop => {
+                            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
+                        }
+                        canvas::keymap::KeyEventOutcome::ExitBottom => {
+                            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
+                        }
+                    }
+                }
+            }
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
                     handle_key_event_for_host(editor, ev)
@@ -914,9 +971,18 @@ impl ActionExecutor {
                     orchestrator,
                 ),
             ),
-            AppAction::OpenAddTable2 { .. } => Some(action),
+            AppAction::OpenAddTable2 { .. } | AppAction::OpenAddLogic2 { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
                 crate::pages::admin_panel::add_table2::logic::handle_save_side_effect(
+                    draft,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
+            AppAction::TriggerSaveLogic { draft } => {
+                crate::pages::admin_panel::add_logic2::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,

@@ -2,8 +2,7 @@
 use crate::buffer::AppView;
 use crate::pages::admin::AdminState;
 use crate::pages::admin::main::NonAdminState;
-use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
-use crate::pages::admin_panel::add_logic::state::AddLogicState;
+use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
 use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::pages::admin_panel::add_table2::state::AddTable2State;
@@ -21,7 +20,7 @@ pub enum Page {
     Register(RegisterFormState),
     Admin(AdminState),
     NonAdmin(NonAdminState),
-    AddLogic(AddLogicFormState),
+    AddLogic(AddLogic2State),
     AddTable(AddTableFormState),
     AddTable2(AddTable2State),
     Form(String),
@@ -92,17 +91,18 @@ impl Router {
 
     /// Navigate to AddTable2 page
     pub fn go_to_add_table2(&mut self, profile_name: String) {
-        if !matches!(self.current, Page::AddTable2(_)) {
-            self.current = Page::AddTable2(AddTable2State::new(profile_name));
-        }
+        self.current = Page::AddTable2(AddTable2State::new(profile_name));
     }
 
     /// Navigate to AddLogic page
+    pub fn go_to_add_logic2(&mut self, profile_name: String, table_id: i64, table_name: String) {
+        self.current = Page::AddLogic(AddLogic2State::new(profile_name, table_id, table_name));
+    }
+
     pub fn go_to_add_logic(&mut self) {
-        // TODO idk what to do, just migrate it later
-        // if !matches!(self.current, Page::AddLogic(_)) {
-        //     self.current = Page::AddLogic(AddLogicState::default());
-        // }
+        if !matches!(self.current, Page::AddLogic(_)) {
+            self.current = Page::AddLogic(AddLogic2State::default());
+        }
     }
 
     /// Navigate to a Form page by path

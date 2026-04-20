@@ -75,7 +75,7 @@ impl InputOrchestrator {
             Page::Register(p) => p.editor.mode(),
             Page::AddTable(p) => p.editor.mode(),
             Page::AddTable2(p) => p.editor.mode(),
-            Page::AddLogic(p) => p.editor.mode(),
+            Page::AddLogic(p) => p.input_mode(self.focus_manager.current().as_ref()),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
                 .map(|e| e.mode())

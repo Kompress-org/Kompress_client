@@ -5,10 +5,7 @@ use crate::config::binds::EditorConfig;
 use crate::navigation::{Page, Router};
 use crate::pages::admin::AdminOutcome;
 use crate::pages::admin::{AdminFocus, AdminState};
-use crate::pages::admin_panel::add_logic;
-use crate::pages::admin_panel::add_logic::state::{
-    AddLogicFocus, AddLogicFormState, AddLogicState,
-};
+use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
 use crate::pages::admin_panel::add_table;
 use crate::pages::admin_panel::add_table::state::{AddTableFormState, LinkDefinition};
 use crate::state::app::state::AppState;
@@ -166,14 +163,7 @@ pub fn execute_admin_navigation(
             profile_name,
             table_name,
         } => {
-            let cfg = crate::config::binds::config::Config::load().unwrap();
-            let editor_conf = EditorConfig::default();
-            let add_logic_form = add_logic::state::AddLogicFormState::new_with_table(
-                &editor_conf,
-                profile_name.clone(),
-                None,
-                table_name.clone(),
-            );
+            let add_logic_form = AddLogic2State::new(profile_name.clone(), 0, table_name.clone());
             router.current = Page::AddLogic(add_logic_form);
             buffer_state.update_history(AppView::AddLogic);
             *command_message = format!("Add Logic for {}.{}", profile_name, table_name);

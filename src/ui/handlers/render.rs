@@ -10,7 +10,7 @@ use crate::dialog::render_dialog;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
-use crate::pages::admin_panel::add_logic::ui::render_add_logic;
+use crate::pages::admin_panel::add_logic2::ui::render_add_logic2;
 use crate::pages::admin_panel::add_table::ui::render_add_table;
 use crate::pages::admin_panel::add_table2::ui::render_add_table2;
 use crate::pages::forms::render_form_page;
@@ -112,7 +112,7 @@ pub fn render_ui(
             );
             None
         }
-        Page::AddLogic(state) => render_add_logic(
+        Page::AddLogic(state) => render_add_logic2(
             f,
             main_content_area,
             theme,

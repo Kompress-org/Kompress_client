@@ -41,12 +41,19 @@ pub enum AdminFocus {
 #[derive(Default, Clone, Debug)]
 pub struct AdminState {
     pub profiles: Vec<String>,
+    pub current_tables: Vec<AdminTableEntry>,
     pub profile_list_state: ListState,
     pub table_list_state: ListState,
     pub selected_profile_index: Option<usize>,
     pub selected_table_index: Option<usize>,
     pub current_focus: AdminFocus,
     pub focused_button_index: usize,
+}
+
+#[derive(Default, Clone, Debug)]
+pub struct AdminTableEntry {
+    pub id: i64,
+    pub name: String,
 }
 
 impl AdminState {
@@ -72,6 +79,22 @@ impl AdminState {
                 None => Some(0),
             };
             self.profile_list_state.select(new_selection);
+        }
+    }
+
+    pub fn set_current_tables(&mut self, new_tables: Vec<AdminTableEntry>) {
+        self.current_tables = new_tables;
+        match self.table_list_state.selected() {
+            Some(index) if index >= self.current_tables.len() => {
+                self.table_list_state.select(self.current_tables.len().checked_sub(1));
+            }
+            None if !self.current_tables.is_empty() => {
+                self.table_list_state.select(Some(0));
+            }
+            _ => {}
+        }
+        if self.current_tables.is_empty() {
+            self.table_list_state.select(None);
         }
     }
 
@@ -329,7 +352,42 @@ impl ActionHandler for AdminState {
                 }))
             }
             AdminButton::AddLogic => {
-                Ok(Some(AppAction::Navigate(crate::buffer::AppView::AddLogic)))
+                let Some(profile_name) = self
+                    .selected_profile_index
+                    .and_then(|index| self.profiles.get(index))
+                    .cloned()
+                else {
+                    return Ok(Some(AppAction::ShowDialog {
+                        title: "No Profile Selected".to_string(),
+                        message: "Please select a profile first to add logic.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                    }));
+                };
+
+                let Some(table_index) = self.selected_table_index else {
+                    return Ok(Some(AppAction::ShowDialog {
+                        title: "No Table Selected".to_string(),
+                        message: "Please select a table first to add logic.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                let Some(table) = self.current_tables.get(table_index).cloned() else {
+                    return Ok(Some(AppAction::ShowDialog {
+                        title: "No Table Selected".to_string(),
+                        message: "The selected table is no longer available.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                Ok(Some(AppAction::OpenAddLogic2 {
+                    profile_name,
+                    table_id: table.id,
+                    table_name: table.name,
+                }))
             }
             AdminButton::AddTable => {
                 if let Some(profile_name) = self

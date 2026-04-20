@@ -4,7 +4,7 @@ use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
 use crate::pages::admin::AdminState;
-use crate::pages::admin_panel::add_logic::state::AddLogicFormState;
+use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
 use crate::pages::admin_panel::add_table::state::AddTableFormState;
 use crate::pages::forms::FormState;
 use crate::pages::intro::IntroState;
@@ -48,6 +48,7 @@ pub struct InteractionState {
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
     pub save_table_result_sender: mpsc::Sender<Result<String>>,
+    pub save_logic_result_sender: mpsc::Sender<Result<String>>,
     pub should_exit: bool,
 }
 
@@ -56,7 +57,7 @@ pub struct PageRegistry {
     pub login: LoginFormState,
     pub register: RegisterFormState,
     pub admin: AdminState,
-    pub add_logic: AddLogicFormState,
+    pub add_logic: AddLogic2State,
     pub add_table: AddTableFormState,
     // Forms remain dynamic:
     pub forms: HashMap<String, FormState>,
@@ -73,7 +74,7 @@ impl PageRegistry {
             admin: AdminState::default(),
 
             // TODO Initialize with a blank, inert editor config.
-            add_logic: AddLogicFormState::new(&EditorConfig::default()),
+            add_logic: AddLogic2State::default(),
             add_table: AddTableFormState::new("default_profile".to_string()),
 
             forms: HashMap::new(),
@@ -114,6 +115,7 @@ impl AppState {
         login_tx: mpsc::Sender<LoginResult>,
         register_tx: mpsc::Sender<RegisterResult>,
         save_table_tx: mpsc::Sender<Result<String>>,
+        save_logic_tx: mpsc::Sender<Result<String>>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
@@ -134,6 +136,7 @@ impl AppState {
                 login_result_sender: login_tx,
                 register_result_sender: register_tx,
                 save_table_result_sender: save_table_tx,
+                save_logic_result_sender: save_logic_tx,
                 should_exit: false,
             },
             auth_state: AuthState::new(),

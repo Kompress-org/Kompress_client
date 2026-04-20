@@ -69,7 +69,7 @@ pub async fn run_ui() -> Result<()> {
     let (register_result_sender, mut register_result_receiver) = mpsc::channel::<RegisterResult>(1);
     let (save_table_result_sender, mut save_table_result_receiver) =
         mpsc::channel::<Result<String>>(1);
-    let (save_logic_result_sender, _save_logic_result_receiver) =
+    let (save_logic_result_sender, mut save_logic_result_receiver) =
         mpsc::channel::<Result<String>>(1);
     let (dialog_focus_sender, mut dialog_focus_receiver) =
         tokio::sync::mpsc::unbounded_channel::<DialogFocusIntent>();
@@ -93,6 +93,7 @@ pub async fn run_ui() -> Result<()> {
         login_result_sender.clone(),
         register_result_sender.clone(),
         save_table_result_sender.clone(),
+        save_logic_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
@@ -298,6 +299,13 @@ pub async fn run_ui() -> Result<()> {
             &mut event_handler.command_message,
         );
 
+        needs_redraw |= process_save_logic_result(
+            &mut save_logic_result_receiver,
+            &mut router,
+            &mut app_state,
+            &mut event_handler.command_message,
+        );
+
         process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator, &app_state);
 
         needs_redraw |= sync_navigation_access(
@@ -365,7 +373,7 @@ pub async fn run_ui() -> Result<()> {
         // ADD LOGIC PAGE LOADERS
         // ───────────────────────────────────────────────────────────────────
 
-        needs_redraw |= add_logic::loader::process_pending_table_structure_fetch(
+        needs_redraw |= crate::pages::admin_panel::add_logic2::loader::process_pending_table_structure_fetch(
             &mut app_state,
             &mut router,
             &mut grpc_client,
@@ -375,7 +383,7 @@ pub async fn run_ui() -> Result<()> {
         .unwrap_or(false);
 
         if let Page::AddLogic(state) = &mut router.current {
-            needs_redraw |= add_logic::loader::maybe_fetch_columns_for_awaiting_table(
+            needs_redraw |= crate::pages::admin_panel::add_logic2::loader::maybe_fetch_columns_for_awaiting_table(
                 &mut grpc_client,
                 state,
                 &mut event_handler.command_message,
@@ -523,7 +531,12 @@ fn update_cursor(
                     let _ = CursorManager::update_for_mode(p.editor.mode());
                 }
                 Page::AddLogic(p) => {
-                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                    if p.is_script_editor_active() {
+                        terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
+                        terminal.show_cursor()?;
+                    } else {
+                        let _ = CursorManager::update_for_mode(p.input_mode(focus.as_ref()));
+                    }
                 }
                 _ => {}
             }
@@ -672,6 +685,42 @@ fn process_save_table_result(
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Save table result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+fn process_save_logic_result(
+    receiver: &mut mpsc::Receiver<Result<String>>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    command_message: &mut String,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            app_state.ui.dialog.hide();
+            match result {
+                Ok(ref success_message) => {
+                    app_state.ui.dialog.show(
+                        "Save Successful",
+                        success_message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveTableSuccess,
+                    );
+                    if let Page::AddLogic(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    }
+                }
+                Err(e) => {
+                    *command_message = format!("Save failed: {}", e);
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save logic result channel disconnected unexpectedly.");
             false
         }
     }

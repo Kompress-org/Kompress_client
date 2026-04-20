@@ -1,19 +1,19 @@
 use canvas::SuggestionItem;
 
 const COLUMN_TYPES: &[&str] = &[
-    "string",
     "text",
-    "integer",
-    "bigint",
-    "float",
-    "double",
-    "decimal",
+    "string",
     "boolean",
-    "date",
-    "datetime",
     "timestamp",
-    "json",
-    "uuid",
+    "timestamptz",
+    "time",
+    "money",
+    "integer",
+    "int",
+    "biginteger",
+    "bigint",
+    "date",
+    "decimal(10,2)",
 ];
 
 pub fn column_type_suggestions_sync(query: &str) -> Vec<SuggestionItem> {

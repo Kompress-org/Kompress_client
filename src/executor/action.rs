@@ -1,5 +1,6 @@
 // src/executor/action.rs
 use crate::buffer::AppView;
+use crate::pages::admin_panel::add_logic::state::AddLogicState;
 use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
 
@@ -53,8 +54,16 @@ pub enum AppAction {
     OpenAddTable2 {
         profile_name: String,
     },
+    OpenAddLogic2 {
+        profile_name: String,
+        table_id: i64,
+        table_name: String,
+    },
     TriggerSaveTable {
         draft: AddTableState,
+    },
+    TriggerSaveLogic {
+        draft: AddLogicState,
     },
 
     Navigate(AppView),
