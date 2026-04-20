@@ -43,7 +43,7 @@ impl TableDependencyGraph {
             .filter(|name| {
                 table_dependencies
                     .get(*name)
-                    .map_or(true, |deps| deps.is_empty())
+                    .map_or(true, |deps| deps.iter().all(|dep| !all_tables_set.contains(dep)))
             })
             .cloned()
             .collect();
@@ -51,8 +51,14 @@ impl TableDependencyGraph {
         let mut sorted_root_tables = root_tables;
         sorted_root_tables.sort();
 
+        if sorted_root_tables.is_empty() {
+            sorted_root_tables = all_tables_set.iter().cloned().collect();
+            sorted_root_tables.sort();
+        }
+
         for dependents_list in dependents_map.values_mut() {
             dependents_list.sort();
+            dependents_list.dedup();
         }
 
         Self {
@@ -78,6 +84,62 @@ impl TableDependencyGraph {
             }
         }
         Vec::new()
+    }
+
+    pub fn get_reachable_paths(&self, current_path: &str) -> Vec<String> {
+        let mut out = Vec::new();
+
+        if current_path.is_empty() {
+            for root in &self.root_tables {
+                let mut stack = HashSet::new();
+                self.collect_reachable_paths(root, root.clone(), &mut stack, &mut out);
+            }
+        } else {
+            for child in self.get_dependent_children(current_path) {
+                let full_path = format!("{}/{}", current_path, child);
+                let mut stack = current_path
+                    .split('/')
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .collect::<HashSet<_>>();
+                self.collect_reachable_paths(&child, full_path, &mut stack, &mut out);
+            }
+        }
+
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn collect_reachable_paths(
+        &self,
+        table: &str,
+        full_path: String,
+        stack: &mut HashSet<String>,
+        out: &mut Vec<String>,
+    ) {
+        out.push(full_path.clone());
+
+        if !stack.insert(table.to_string()) {
+            return;
+        }
+
+        let children = self
+            .dependents_map
+            .get(table)
+            .cloned()
+            .unwrap_or_default();
+
+        for child in children {
+            self.collect_reachable_paths(
+                &child,
+                format!("{}/{}", full_path, child),
+                stack,
+                out,
+            );
+        }
+
+        stack.remove(table);
     }
 }
 
@@ -168,22 +230,11 @@ impl NavigationState {
                 self.update_filtered_options();
             }
             NavigationType::TableTree => {
-                if self.input.is_empty() {
-                    if !self.current_path.is_empty() {
-                        if let Some(last_slash_idx) = self.current_path.rfind('/') {
-                            self.input = self.current_path[last_slash_idx + 1..].to_string();
-                            self.current_path = self.current_path[..last_slash_idx].to_string();
-                        } else {
-                            self.input = self.current_path.clone();
-                            self.current_path.clear();
-                        }
-                        self.update_options_for_path();
-                        self.update_filtered_options();
-                    }
-                } else {
-                    self.input.pop();
-                    self.update_filtered_options();
+                let mut display = self.get_display_input();
+                if display.pop().is_none() {
+                    return;
                 }
+                self.set_table_tree_from_display(&display);
             }
         }
     }
@@ -219,26 +270,98 @@ impl NavigationState {
     }
 
     pub fn autocomplete_selected(&mut self) {
-        if let Some(selected_option_str) = self.get_selected_option_str() {
-            self.input = selected_option_str.to_string();
-            self.update_filtered_options();
+        match self.navigation_type {
+            NavigationType::FindFile => {
+                if let Some(selected_option_str) = self.get_selected_option_str() {
+                    self.input = selected_option_str.to_string();
+                    self.update_filtered_options();
+                }
+            }
+            NavigationType::TableTree => {
+                let Some(selected_path) = self.get_selected_option_str().map(str::to_string) else {
+                    return;
+                };
+
+                let relative = if self.current_path.is_empty() {
+                    selected_path.as_str()
+                } else if let Some(relative) = selected_path.strip_prefix(&(self.current_path.clone() + "/")) {
+                    relative
+                } else {
+                    selected_path.as_str()
+                };
+
+                let next_segment = relative.split('/').next().unwrap_or(relative);
+
+                if !self.input.eq_ignore_ascii_case(next_segment) {
+                    self.input = next_segment.to_string();
+                    self.update_filtered_options();
+                    return;
+                }
+
+                let next_path = if self.current_path.is_empty() {
+                    next_segment.to_string()
+                } else {
+                    format!("{}/{}", self.current_path, next_segment)
+                };
+
+                let has_children = self
+                    .graph
+                    .as_ref()
+                    .map(|graph| !graph.get_dependent_children(&next_path).is_empty())
+                    .unwrap_or(false);
+
+                if has_children {
+                    self.current_path = next_path;
+                    self.input.clear();
+                    self.update_options_for_path();
+                }
+            }
         }
     }
 
     pub fn get_autocomplete_suffix(&self) -> Option<String> {
         let selected = self.get_selected_option_str()?;
-        let input = self.get_display_input();
-        if input.is_empty() {
-            return None;
-        }
+        match self.navigation_type {
+            NavigationType::FindFile => {
+                if self.input.is_empty() {
+                    return Some(selected.to_string());
+                }
 
-        let selected_lower = selected.to_lowercase();
-        let input_lower = input.to_lowercase();
-        if !selected_lower.starts_with(&input_lower) || selected.len() <= input.len() {
-            return None;
-        }
+                let selected_lower = selected.to_lowercase();
+                let input_lower = self.input.to_lowercase();
+                if !selected_lower.starts_with(&input_lower) || selected.len() <= self.input.len() {
+                    return None;
+                }
 
-        Some(selected[input.len()..].to_string())
+                Some(selected[self.input.len()..].to_string())
+            }
+            NavigationType::TableTree => {
+                let display_input = self.get_display_input();
+                let suggestion = if selected == display_input {
+                    let descendant = self
+                        .graph
+                        .as_ref()
+                        .and_then(|graph| graph.get_reachable_paths(selected).into_iter().next());
+                    descendant.unwrap_or_else(|| selected.to_string())
+                } else {
+                    selected.to_string()
+                };
+
+                if display_input.is_empty() {
+                    return Some(suggestion);
+                }
+
+                let selected_lower = suggestion.to_lowercase();
+                let input_lower = display_input.to_lowercase();
+                if !selected_lower.starts_with(&input_lower)
+                    || suggestion.len() <= display_input.len()
+                {
+                    return None;
+                }
+
+                Some(suggestion[display_input.len()..].to_string())
+            }
+        }
     }
 
     pub fn get_display_input(&self) -> String {
@@ -247,6 +370,8 @@ impl NavigationState {
             NavigationType::TableTree => {
                 if self.current_path.is_empty() {
                     self.input.clone()
+                } else if self.input.is_empty() {
+                    format!("{}/", self.current_path)
                 } else {
                     format!("{}/{}", self.current_path, self.input)
                 }
@@ -254,28 +379,24 @@ impl NavigationState {
         }
     }
 
-    // --- START FIX ---
-    pub fn get_selected_value(&self) -> Option<String> {
+    pub fn get_display_option(&self, option: &str) -> String {
         match self.navigation_type {
-            NavigationType::FindFile => {
-                // Return the highlighted option, not the raw input buffer.
-                self.get_selected_option_str().map(|s| s.to_string())
-            }
-            NavigationType::TableTree => self.get_selected_option_str().map(|selected_name| {
-                if self.current_path.is_empty() {
-                    selected_name.to_string()
-                } else {
-                    format!("{}/{}", self.current_path, selected_name)
-                }
-            }),
+            NavigationType::FindFile => option.to_string(),
+            NavigationType::TableTree => option.to_string(),
         }
     }
-    // --- END FIX ---
+
+    pub fn get_selected_value(&self) -> Option<String> {
+        match self.navigation_type {
+            NavigationType::FindFile => self.get_selected_option_str().map(|s| s.to_string()),
+            NavigationType::TableTree => self.get_selected_option_str().map(|s| s.to_string()),
+        }
+    }
 
     fn update_options_for_path(&mut self) {
         if let NavigationType::TableTree = self.navigation_type {
             if let Some(graph) = &self.graph {
-                self.all_options = graph.get_dependent_children(&self.current_path);
+                self.all_options = graph.get_reachable_paths(&self.current_path);
             } else {
                 self.all_options.clear();
             }
@@ -286,11 +407,29 @@ impl NavigationState {
     fn update_filtered_options(&mut self) {
         let filter_text = match self.navigation_type {
             NavigationType::FindFile => &self.input,
-            NavigationType::TableTree => &self.input,
+            NavigationType::TableTree => "",
         }
         .to_lowercase();
 
-        if filter_text.is_empty() {
+        if matches!(self.navigation_type, NavigationType::TableTree) {
+            let display_filter = self.get_display_input().to_lowercase();
+            if display_filter.is_empty() {
+                self.filtered_options = self
+                    .all_options
+                    .iter()
+                    .enumerate()
+                    .map(|(i, opt)| (i, opt.clone()))
+                    .collect();
+            } else {
+                self.filtered_options = self
+                    .all_options
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, opt)| opt.to_lowercase().starts_with(&display_filter))
+                    .map(|(i, opt)| (i, opt.clone()))
+                    .collect();
+            }
+        } else if filter_text.is_empty() {
             self.filtered_options = self
                 .all_options
                 .iter()
@@ -314,16 +453,37 @@ impl NavigationState {
         }
     }
 
+    fn set_table_tree_from_display(&mut self, display: &str) {
+        if display.is_empty() {
+            self.current_path.clear();
+            self.input.clear();
+            self.update_options_for_path();
+            return;
+        }
+
+        if let Some(path) = display.strip_suffix('/') {
+            self.current_path = path.to_string();
+            self.input.clear();
+        } else if let Some((path, input)) = display.rsplit_once('/') {
+            self.current_path = path.to_string();
+            self.input = input.to_string();
+        } else {
+            self.current_path.clear();
+            self.input = display.to_string();
+        }
+
+        self.update_options_for_path();
+        self.update_filtered_options();
+    }
+
     /// Handle character input
     pub fn type_char(&mut self, c: char) {
-        self.input.push(c);
-        self.update_filtered_options();
+        self.add_char(c);
     }
 
     /// Handle backspace
     pub fn backspace(&mut self) {
-        self.input.pop();
-        self.update_filtered_options();
+        self.remove_char();
     }
 
     /// Get currently selected path (if any)

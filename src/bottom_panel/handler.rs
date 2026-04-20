@@ -181,13 +181,15 @@ pub fn handle_find_file_nav(
                 navigation_state,
             );
 
-            let resolved_path = if let Some(selected_profile) = state.selected_profile.as_ref() {
-                let profile_prefix = format!("{}/", selected_profile);
-                if path.starts_with(&profile_prefix) {
-                    path
-                } else {
-                    let table = path.rsplit('/').next().unwrap_or(path.as_str());
+            let resolved_path = if matches!(
+                navigation_state.navigation_type,
+                crate::modes::general::command_navigation::NavigationType::TableTree
+            ) {
+                let table = path.rsplit('/').next().unwrap_or(path.as_str());
+                if let Some(selected_profile) = state.selected_profile.as_ref() {
                     format!("{}/{}", selected_profile, table)
+                } else {
+                    path
                 }
             } else {
                 path

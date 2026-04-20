@@ -135,12 +135,13 @@ pub fn render_find_file_palette(
             Style::default().fg(theme.fg).bg(theme.bg)
         };
 
-        let opt_width = opt_str.width() as u16;
+        let display_option = navigation_state.get_display_option(opt_str);
+        let opt_width = display_option.width() as u16;
         let list_item_width = final_list_area.width;
         let padding_amount = list_item_width.saturating_sub(opt_width);
         let padded_opt_str = format!(
             "{}{}",
-            opt_str,
+            display_option,
             PADDING_CHAR.repeat(padding_amount as usize)
         );
         display_list_items.push(ListItem::new(padded_opt_str).style(style));
