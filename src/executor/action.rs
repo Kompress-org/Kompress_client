@@ -1,5 +1,6 @@
 // src/executor/action.rs
 use crate::buffer::AppView;
+use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]
@@ -49,6 +50,12 @@ pub enum AppAction {
         path: String,
     },
     ContinueSelectedProfile,
+    OpenAddTable2 {
+        profile_name: String,
+    },
+    TriggerSaveTable {
+        draft: AddTableState,
+    },
 
     Navigate(AppView),
     CloseCurrentBuffer,

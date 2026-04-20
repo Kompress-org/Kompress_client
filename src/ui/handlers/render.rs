@@ -21,7 +21,8 @@ use crate::search::render_search_palette;
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::AuthState;
-use canvas::FormEditor;
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use canvas::{render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     Frame,
@@ -68,10 +69,10 @@ pub fn render_ui(
     let main_content_area = root_chunks[chunk_idx];
     chunk_idx += 1;
 
-    // Page rendering is now fully router-driven
-    match &mut router.current {
+    let canvas_suggestions_anchor = match &mut router.current {
         Page::Intro(state) => {
-            render_intro(f, state, main_content_area, theme, &focus_manager.query())
+            render_intro(f, state, main_content_area, theme, &focus_manager.query());
+            None
         }
         Page::Login(page) => render_login(
             f,
@@ -89,22 +90,28 @@ pub fn render_ui(
             app_state,
             &focus_manager.query(),
         ),
-        Page::Admin(state) => crate::pages::admin::admin::ui::render_admin_panel_admin(
-            f,
-            main_content_area,
-            app_state,
-            state,
-            theme,
-            &focus_manager.query(),
-        ),
-        Page::NonAdmin(state) => crate::pages::admin::main::ui::render_non_admin_panel(
-            f,
-            main_content_area,
-            theme,
-            app_state,
-            state,
-            &focus_manager.query(),
-        ),
+        Page::Admin(state) => {
+            crate::pages::admin::admin::ui::render_admin_panel_admin(
+                f,
+                main_content_area,
+                app_state,
+                state,
+                theme,
+                &focus_manager.query(),
+            );
+            None
+        }
+        Page::NonAdmin(state) => {
+            crate::pages::admin::main::ui::render_non_admin_panel(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                &focus_manager.query(),
+            );
+            None
+        }
         Page::AddLogic(state) => render_add_logic(
             f,
             main_content_area,
@@ -179,10 +186,14 @@ pub fn render_ui(
                     theme,
                     total_count,
                     current_position,
-                );
+                )
+            } else {
+                None
             }
         }
-    }
+    };
+
+    render_canvas_suggestions_overlay(f, router, app_state, canvas_suggestions_anchor);
 
     // Global overlays (not tied to a page)
     if let Some(area) = buffer_list_area {
@@ -210,4 +221,75 @@ pub fn render_ui(
         navigation_state,
         focus_manager,
     );
+}
+
+fn render_canvas_suggestions_overlay(
+    f: &mut Frame,
+    router: &Router,
+    app_state: &AppState,
+    anchor: Option<CanvasSuggestionsOverlayAnchor>,
+) {
+    let Some(anchor) = anchor else {
+        return;
+    };
+
+    match &router.current {
+        Page::Login(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::Register(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::AddTable(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::AddTable2(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::AddLogic(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::Form(path) => {
+            if let Some(editor) = app_state.editor_for_path_ref(path) {
+                render_suggestions_dropdown(
+                    f,
+                    anchor.frame_area,
+                    anchor.input_rect,
+                    &DefaultCanvasTheme,
+                    editor,
+                );
+            }
+        }
+        _ => {}
+    }
 }

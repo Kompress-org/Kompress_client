@@ -74,6 +74,7 @@ impl InputOrchestrator {
             Page::Login(p) => p.editor.mode(),
             Page::Register(p) => p.editor.mode(),
             Page::AddTable(p) => p.editor.mode(),
+            Page::AddTable2(p) => p.editor.mode(),
             Page::AddLogic(p) => p.editor.mode(),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)

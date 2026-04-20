@@ -2,8 +2,9 @@
 
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
-use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
+use canvas::{render_canvas, DefaultCanvasTheme};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Color, Modifier, Style},
@@ -18,7 +19,7 @@ pub fn render_login(
     login_page: &LoginFormState,
     app_state: &AppState,
     focus_query: &FocusQuery,
-) {
+) -> Option<CanvasSuggestionsOverlayAnchor> {
     let login_state = &login_page.state;
     let editor = &login_page.editor;
 
@@ -109,8 +110,11 @@ pub fn render_login(
     );
 
     if editor.mode() == canvas::AppMode::Edit {
-        if let Some(input_rect) = input_rect {
-            render_suggestions_dropdown(f, chunks[0], input_rect, &DefaultCanvasTheme, editor);
-        }
+        input_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: chunks[0],
+            input_rect,
+        })
+    } else {
+        None
     }
 }

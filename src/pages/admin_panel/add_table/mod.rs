@@ -6,4 +6,5 @@ pub mod logic;
 pub mod nav;
 pub mod outcome;
 pub mod state;
+pub mod suggestions;
 pub mod ui;

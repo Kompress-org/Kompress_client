@@ -89,8 +89,12 @@ pub async fn run_ui() -> Result<()> {
     // Core state
     let mut router = Router::new();
     let mut buffer_state = BufferState::default();
-    let mut app_state = AppState::new(login_result_sender.clone(), register_result_sender.clone())
-        .context("Failed to create initial app state")?;
+    let mut app_state = AppState::new(
+        login_result_sender.clone(),
+        register_result_sender.clone(),
+        save_table_result_sender.clone(),
+    )
+    .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
 
     app_state.ui.dialog.set_focus_sender(dialog_focus_sender);
@@ -515,6 +519,9 @@ fn update_cursor(
                 Page::AddTable(p) => {
                     let _ = CursorManager::update_for_mode(p.editor.mode());
                 }
+                Page::AddTable2(p) => {
+                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                }
                 Page::AddLogic(p) => {
                     let _ = CursorManager::update_for_mode(p.editor.mode());
                 }
@@ -651,8 +658,9 @@ fn process_save_table_result(
                     if let Page::AddTable(page) = &mut router.current {
                         page.state.has_unsaved_changes = false;
                     }
-                    if let Page::AddTable2(_) = &mut router.current {
-                        // AddTable2 doesn't have has_unsaved_changes yet
+                    if let Page::AddTable2(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
                     }
                 }
                 Err(e) => {

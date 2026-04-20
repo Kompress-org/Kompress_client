@@ -159,6 +159,18 @@ impl ActionExecutor {
                     orchestrator.apply_focus_intent(intent);
                 }
             }
+            AppAction::OpenAddTable2 { profile_name } => {
+                let (_, focus_intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::AddTable2),
+                    router,
+                    buffer,
+                );
+                router.go_to_add_table2(profile_name);
+                buffer.sanitize_for_role(role);
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
+            }
             AppAction::CloseCurrentBuffer => {
                 buffer.sanitize_for_role(role);
                 let (_, focus_intent) =
@@ -226,7 +238,7 @@ impl ActionExecutor {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddTable2(_) => None,
+            Page::AddTable2(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
@@ -273,6 +285,7 @@ impl ActionExecutor {
                     match app_action {
                         // Navigate-related actions
                         AppAction::Navigate(_)
+                        | AppAction::OpenAddTable2 { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -331,6 +344,7 @@ impl ActionExecutor {
                     for intent in intents {
                         match intent {
                             AppAction::Navigate(_)
+                            | AppAction::OpenAddTable2 { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
                             | AppAction::CloseCurrentBuffer => {
@@ -358,6 +372,7 @@ impl ActionExecutor {
         match result {
             Ok(Some(app_action)) => match app_action {
                 AppAction::Navigate(_)
+                | AppAction::OpenAddTable2 { .. }
                 | AppAction::NextBuffer
                 | AppAction::PreviousBuffer
                 | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -458,7 +473,24 @@ impl ActionExecutor {
                 }
             }
             Page::AddTable(s) => handle_key_event_for_host(&mut s.editor, ev),
-            Page::AddTable2(_) => return None,
+            Page::AddTable2(s) => {
+                let ke_outcome = s.handle_key_event(ev);
+                match ke_outcome {
+                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                        HostKeyEventOutcome::Consumed(msg)
+                    }
+                    canvas::keymap::KeyEventOutcome::Pending => {
+                        HostKeyEventOutcome::PendingSequence
+                    }
+                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
+                    }
+                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
+                    }
+                }
+            }
             Page::AddLogic(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
@@ -882,6 +914,16 @@ impl ActionExecutor {
                     orchestrator,
                 ),
             ),
+            AppAction::OpenAddTable2 { .. } => Some(action),
+            AppAction::TriggerSaveTable { draft } => {
+                crate::pages::admin_panel::add_table2::logic::handle_save_side_effect(
+                    draft,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
             AppAction::ShowDialog {
                 title,
                 message,

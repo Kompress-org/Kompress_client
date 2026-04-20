@@ -7,7 +7,8 @@ use crate::pages::admin_panel::add_logic::state::{
     AddLogicFocus, AddLogicFormState, AddLogicState,
 };
 use crate::state::app::state::AppState;
-use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use canvas::{render_canvas, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -23,7 +24,7 @@ pub fn render_add_logic(
     app_state: &AppState,
     add_logic_state: &mut AddLogicFormState,
     focus_query: &FocusQuery,
-) {
+) -> Option<CanvasSuggestionsOverlayAnchor> {
     let main_block = Block::default()
         .title(" Add New Logic Script ")
         .title_alignment(Alignment::Center)
@@ -127,7 +128,7 @@ pub fn render_add_logic(
             );
         }
 
-        return; // Exit early for fullscreen mode
+        return None; // Exit early for fullscreen mode
     }
 
     // Regular layout with preview
@@ -184,11 +185,14 @@ pub fn render_add_logic(
     let active_field_rect = render_canvas(f, canvas_area, editor, theme);
 
     // --- Canvas suggestions dropdown (Target Column, etc.) ---
-    if editor.mode() == canvas::AppMode::Edit {
-        if let Some(input_rect) = active_field_rect {
-            render_suggestions_dropdown(f, f.area(), input_rect, &DefaultCanvasTheme, editor);
-        }
-    }
+    let suggestions_anchor = if editor.mode() == canvas::AppMode::Edit {
+        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: f.area(),
+            input_rect,
+        })
+    } else {
+        None
+    };
 
     // Script content preview
     {
@@ -294,4 +298,6 @@ pub fn render_add_logic(
                 )),
         );
     f.render_widget(cancel_button, button_chunks[1]);
+
+    suggestions_anchor
 }

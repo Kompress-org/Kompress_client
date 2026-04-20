@@ -3,9 +3,12 @@
 use crate::define_buttons;
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
+use crate::pages::admin_panel::add_table::suggestions::column_type_suggestions_sync;
 use crate::state::app::state::AppState;
+use canvas::keymap::KeyEventOutcome;
 use canvas::FormEditor;
-use canvas::{AppMode, DataProvider};
+use canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
+use crossterm::event::KeyCode;
 use ratatui::widgets::TableState;
 use serde::{Deserialize, Serialize};
 
@@ -249,7 +252,23 @@ impl DataProvider for AddTableState {
     }
 
     fn supports_suggestions(&self, _field_index: usize) -> bool {
-        false // AddTableState doesn’t use suggestions
+        _field_index == 2
+    }
+
+    fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
+        if field_index == 2 {
+            SuggestionTrigger::WhenFieldStarts
+        } else {
+            SuggestionTrigger::None
+        }
+    }
+
+    fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
+        if field_index == 2 {
+            column_type_suggestions_sync(query)
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -339,6 +358,51 @@ impl AddTableFormState {
             }
             _ => false,
         }
+    }
+
+    pub fn handle_key_event(
+        &mut self,
+        key_event: crossterm::event::KeyEvent,
+    ) -> KeyEventOutcome {
+        let in_type_field = self.editor.current_field() == 2;
+        let in_edit_mode = self.editor.mode() == canvas::AppMode::Edit;
+
+        if in_type_field && in_edit_mode {
+            match key_event.code {
+                KeyCode::Tab => {
+                    if !self.editor.is_suggestions_active() {
+                        if self.editor.trigger_suggestions().is_some() {
+                            let items = column_type_suggestions_sync("");
+                            self.editor.apply_suggestions(items);
+                        }
+                    } else {
+                        self.editor.suggestions_next();
+                    }
+                    return KeyEventOutcome::Consumed(None);
+                }
+                KeyCode::BackTab => {
+                    if self.editor.is_suggestions_active() {
+                        self.editor.suggestions_prev();
+                        return KeyEventOutcome::Consumed(None);
+                    }
+                }
+                KeyCode::Enter => {
+                    if self.editor.is_suggestions_active() {
+                        let _ = self.editor.apply_suggestion();
+                        return KeyEventOutcome::Consumed(None);
+                    }
+                }
+                KeyCode::Esc => {
+                    if self.editor.is_suggestions_active() {
+                        self.editor.dismiss_suggestions();
+                        return KeyEventOutcome::Consumed(None);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        self.editor.handle_key_event(key_event)
     }
 }
 

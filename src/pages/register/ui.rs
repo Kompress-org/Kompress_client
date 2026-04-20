@@ -3,8 +3,9 @@
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::register::RegisterButton;
 use crate::pages::register::RegisterFormState;
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
-use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme};
+use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Color, Modifier, Style},
@@ -20,7 +21,7 @@ pub fn render_register(
     register_page: &RegisterFormState,
     app_state: &AppState,
     focus_query: &FocusQuery,
-) {
+) -> Option<CanvasSuggestionsOverlayAnchor> {
     let state = &register_page.state;
     let editor = &register_page.editor;
 
@@ -126,8 +127,11 @@ pub fn render_register(
 
     // Render suggestions dropdown if active (library GUI)
     if editor.mode() == canvas::AppMode::Edit {
-        if let Some(input_rect) = input_rect {
-            render_suggestions_dropdown(f, f.area(), input_rect, &DefaultCanvasTheme, editor);
-        }
+        input_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: f.area(),
+            input_rect,
+        })
+    } else {
+        None
     }
 }

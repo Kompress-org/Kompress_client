@@ -47,6 +47,7 @@ pub struct InteractionState {
     pub input_hints: Vec<InputHint>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
+    pub save_table_result_sender: mpsc::Sender<Result<String>>,
     pub should_exit: bool,
 }
 
@@ -112,6 +113,7 @@ impl AppState {
     pub fn new(
         login_tx: mpsc::Sender<LoginResult>,
         register_tx: mpsc::Sender<RegisterResult>,
+        save_table_tx: mpsc::Sender<Result<String>>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
@@ -131,6 +133,7 @@ impl AppState {
                 input_hints: Vec::new(),
                 login_result_sender: login_tx,
                 register_result_sender: register_tx,
+                save_table_result_sender: save_table_tx,
                 should_exit: false,
             },
             auth_state: AuthState::new(),

@@ -69,7 +69,7 @@ pub fn handle_add_table_event(
         }
 
         // Let the FormEditor handle typing
-        match page.editor.handle_key_event(key_event) {
+        match page.handle_key_event(key_event) {
             canvas::keymap::KeyEventOutcome::Consumed(Some(msg)) => {
                 page.sync_from_editor();
                 return Ok(EventOutcome::Ok(msg));

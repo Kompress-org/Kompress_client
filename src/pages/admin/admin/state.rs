@@ -332,8 +332,12 @@ impl ActionHandler for AdminState {
                 Ok(Some(AppAction::Navigate(crate::buffer::AppView::AddLogic)))
             }
             AdminButton::AddTable => {
-                if self.selected_profile_index.is_some() {
-                    Ok(Some(AppAction::Navigate(crate::buffer::AppView::AddTable2)))
+                if let Some(profile_name) = self
+                    .selected_profile_index
+                    .and_then(|index| self.profiles.get(index))
+                    .cloned()
+                {
+                    Ok(Some(AppAction::OpenAddTable2 { profile_name }))
                 } else {
                     Ok(Some(AppAction::ShowDialog {
                         title: "No Profile Selected".to_string(),

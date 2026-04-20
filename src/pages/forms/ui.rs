@@ -1,7 +1,8 @@
 // src/pages/forms/ui.rs
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
-use canvas::{render_canvas, render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use canvas::{render_canvas, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::Style,
@@ -17,7 +18,7 @@ pub fn render_form_page(
     theme: &Theme,
     total_count: u64,
     current_position: u64,
-) {
+) -> Option<CanvasSuggestionsOverlayAnchor> {
     let card_title = format!(" {} ", table_name);
 
     let adresar_card = Block::default()
@@ -58,7 +59,12 @@ pub fn render_form_page(
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
-    if let Some(active_rect) = active_field_rect {
-        render_suggestions_dropdown(f, main_layout[1], active_rect, &DefaultCanvasTheme, editor);
+    if editor.mode() == canvas::AppMode::Edit {
+        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: main_layout[1],
+            input_rect,
+        })
+    } else {
+        None
     }
 }

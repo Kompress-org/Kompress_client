@@ -3,6 +3,7 @@ use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::pages::admin_panel::add_table::state::{AddTableFocus, AddTableFormState};
 use crate::state::app::state::AppState;
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -21,7 +22,7 @@ pub fn render_add_table(
     app_state: &AppState,
     add_table_state: &mut AddTableFormState,
     focus_query: &FocusQuery,
-) {
+) -> Option<CanvasSuggestionsOverlayAnchor> {
     // Configuration
     // Threshold width to switch between wide and narrow layouts
     const NARROW_LAYOUT_THRESHOLD: u16 = 120; // Adjust this value as needed
@@ -95,7 +96,7 @@ pub fn render_add_table(
             inner_area,
             add_table_state.column_table_state(),
         );
-        return; // IMPORTANT: Stop rendering here for fullscreen mode
+        return None; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
     // Fullscreen Indexes Table Check
@@ -142,7 +143,7 @@ pub fn render_add_table(
             inner_area,
             &mut add_table_state.index_table_state(),
         );
-        return; // IMPORTANT: Stop rendering here for fullscreen mode
+        return None; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
     // Fullscreen Links Table Check
@@ -188,7 +189,7 @@ pub fn render_add_table(
             inner_area,
             &mut add_table_state.link_table_state(),
         );
-        return; // IMPORTANT: Stop rendering here for fullscreen mode
+        return None; // IMPORTANT: Stop rendering here for fullscreen mode
     }
 
     // Area Variable Declarations
@@ -382,7 +383,16 @@ pub fn render_add_table(
     );
 
     // Canvas Rendering (Column Definition Input) - USING CANVAS LIBRARY
-    let _active_field_rect = render_canvas(f, canvas_area, &add_table_state.editor, theme);
+    let active_field_rect = render_canvas(f, canvas_area, &add_table_state.editor, theme);
+
+    let suggestions_anchor = if add_table_state.editor.mode() == canvas::AppMode::Edit {
+        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: f.area(),
+            input_rect,
+        })
+    } else {
+        None
+    };
 
     // Button Style Helpers
     let get_button_style = |button_focus: AddTableFocus, current_focus| {
@@ -605,4 +615,6 @@ pub fn render_add_table(
                 )),
         );
     f.render_widget(cancel_button, bottom_button_chunks[2]);
+
+    suggestions_anchor
 }
