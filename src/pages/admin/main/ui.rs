@@ -108,11 +108,18 @@ fn build_profile_details_text(
     profile_tree: &ProfileTreeResponse,
     profile_name: &str,
 ) -> Text<'static> {
-    let Some(profile) = profile_tree.profiles.iter().find(|profile| profile.name == profile_name) else {
+    let Some(profile) = profile_tree
+        .profiles
+        .iter()
+        .find(|profile| profile.name == profile_name)
+    else {
         return Text::from(vec![
             Line::from(vec![
                 Span::styled("Profile: ", Style::default().fg(theme.accent)),
-                Span::styled(profile_name.to_string(), Style::default().fg(theme.highlight)),
+                Span::styled(
+                    profile_name.to_string(),
+                    Style::default().fg(theme.highlight),
+                ),
             ]),
             Line::from(""),
             Line::from(Span::styled(
@@ -128,10 +135,7 @@ fn build_profile_details_text(
             Span::styled(profile.name.clone(), Style::default().fg(theme.highlight)),
         ]),
         Line::from(""),
-        Line::from(Span::styled(
-            "Tables",
-            Style::default().fg(theme.accent),
-        )),
+        Line::from(Span::styled("Tables", Style::default().fg(theme.accent))),
     ];
 
     if profile.tables.is_empty() {

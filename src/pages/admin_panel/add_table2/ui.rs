@@ -1,6 +1,8 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::admin_panel::add_table2::state::{AddTable2Button, AddTable2Section, AddTable2State};
+use crate::pages::admin_panel::add_table2::state::{
+    AddTable2Button, AddTable2Section, AddTable2State,
+};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use canvas::render_canvas;
@@ -61,9 +63,11 @@ pub fn render_add_table2(
                 .style(Style::default().fg(theme.fg))
             })
             .collect();
-        let header = Row::new(["Sel", "Name", "Type"].into_iter().map(|label| {
-            Cell::from(label).style(Style::default().fg(theme.accent))
-        }))
+        let header = Row::new(
+            ["Sel", "Name", "Type"]
+                .into_iter()
+                .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+        )
         .height(1)
         .bottom_margin(1);
         let columns_table = Table::new(
@@ -89,7 +93,11 @@ pub fn render_add_table2(
                 .fg(theme.highlight),
         )
         .highlight_symbol(" > ");
-        f.render_stateful_widget(columns_table, inner_area, &mut state.state.column_table_state);
+        f.render_stateful_widget(
+            columns_table,
+            inner_area,
+            &mut state.state.column_table_state,
+        );
         return None;
     }
 
@@ -106,9 +114,11 @@ pub fn render_add_table2(
                 .style(Style::default().fg(theme.fg))
             })
             .collect();
-        let header = Row::new(["Sel", "Column Name"].into_iter().map(|label| {
-            Cell::from(label).style(Style::default().fg(theme.accent))
-        }))
+        let header = Row::new(
+            ["Sel", "Column Name"]
+                .into_iter()
+                .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+        )
         .height(1)
         .bottom_margin(1);
         let indexes_table = Table::new(
@@ -130,7 +140,11 @@ pub fn render_add_table2(
                 .fg(theme.highlight),
         )
         .highlight_symbol(" > ");
-        f.render_stateful_widget(indexes_table, inner_area, &mut state.state.index_table_state);
+        f.render_stateful_widget(
+            indexes_table,
+            inner_area,
+            &mut state.state.index_table_state,
+        );
         return None;
     }
 
@@ -147,9 +161,11 @@ pub fn render_add_table2(
                 .style(Style::default().fg(theme.fg))
             })
             .collect();
-        let header = Row::new(["Sel", "Available Table"].into_iter().map(|label| {
-            Cell::from(label).style(Style::default().fg(theme.accent))
-        }))
+        let header = Row::new(
+            ["Sel", "Available Table"]
+                .into_iter()
+                .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+        )
         .height(1)
         .bottom_margin(1);
         let links_table = Table::new(
@@ -186,7 +202,11 @@ pub fn render_add_table2(
     if area.width >= NARROW_LAYOUT_THRESHOLD {
         let main_chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(3), Constraint::Min(10), Constraint::Length(3)])
+            .constraints([
+                Constraint::Length(3),
+                Constraint::Min(10),
+                Constraint::Length(3),
+            ])
             .split(inner_area);
 
         top_info_area = main_chunks[0];
@@ -203,7 +223,11 @@ pub fn render_add_table2(
 
         let right_pane_chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(5), Constraint::Length(3), Constraint::Min(5)])
+            .constraints([
+                Constraint::Length(5),
+                Constraint::Length(3),
+                Constraint::Min(5),
+            ])
             .split(right_pane_area);
 
         canvas_area = right_pane_chunks[0];
@@ -301,9 +325,11 @@ pub fn render_add_table2(
             .style(Style::default().fg(theme.fg))
         })
         .collect();
-    let columns_header = Row::new(["Sel", "Name", "Type"].into_iter().map(|label| {
-        Cell::from(label).style(Style::default().fg(theme.accent))
-    }))
+    let columns_header = Row::new(
+        ["Sel", "Name", "Type"]
+            .into_iter()
+            .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+    )
     .height(1)
     .bottom_margin(1);
     let columns_table = Table::new(
@@ -333,7 +359,11 @@ pub fn render_add_table2(
             .fg(theme.highlight),
     )
     .highlight_symbol(" > ");
-    f.render_stateful_widget(columns_table, columns_area, &mut state.state.column_table_state);
+    f.render_stateful_widget(
+        columns_table,
+        columns_area,
+        &mut state.state.column_table_state,
+    );
 
     let active_field_rect = render_canvas(f, canvas_area, &state.editor, theme);
 
@@ -364,7 +394,8 @@ pub fn render_add_table2(
         }
     };
 
-    let add_column_focused = focus_query.is_focused(&FocusTarget::Button(AddTable2Button::AddColumn.index()));
+    let add_column_focused =
+        focus_query.is_focused(&FocusTarget::Button(AddTable2Button::AddColumn.index()));
     let add_button = Paragraph::new(" Add ")
         .style(button_style(add_column_focused))
         .alignment(Alignment::Center)
@@ -392,9 +423,11 @@ pub fn render_add_table2(
             .style(Style::default().fg(theme.fg))
         })
         .collect();
-    let indexes_header = Row::new(["Sel", "Column Name"].into_iter().map(|label| {
-        Cell::from(label).style(Style::default().fg(theme.accent))
-    }))
+    let indexes_header = Row::new(
+        ["Sel", "Column Name"]
+            .into_iter()
+            .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+    )
     .height(1)
     .bottom_margin(1);
     let indexes_table = Table::new(
@@ -420,7 +453,11 @@ pub fn render_add_table2(
             .fg(theme.highlight),
     )
     .highlight_symbol(" > ");
-    f.render_stateful_widget(indexes_table, indexes_area, &mut state.state.index_table_state);
+    f.render_stateful_widget(
+        indexes_table,
+        indexes_area,
+        &mut state.state.index_table_state,
+    );
 
     let links_focused = matches!(
         focus_query.current,
@@ -438,9 +475,11 @@ pub fn render_add_table2(
             .style(Style::default().fg(theme.fg))
         })
         .collect();
-    let links_header = Row::new(["Sel", "Available Table"].into_iter().map(|label| {
-        Cell::from(label).style(Style::default().fg(theme.accent))
-    }))
+    let links_header = Row::new(
+        ["Sel", "Available Table"]
+            .into_iter()
+            .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+    )
     .height(1)
     .bottom_margin(1);
     let links_table = Table::new(
@@ -470,7 +509,11 @@ pub fn render_add_table2(
 
     let bottom_button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(33), Constraint::Percentage(34), Constraint::Percentage(33)])
+        .constraints([
+            Constraint::Percentage(33),
+            Constraint::Percentage(34),
+            Constraint::Percentage(33),
+        ])
         .split(bottom_buttons_area);
 
     let save_focused = focus_query.is_focused(&FocusTarget::Button(AddTable2Button::Save.index()));
@@ -485,8 +528,9 @@ pub fn render_add_table2(
         );
     f.render_widget(save_button, bottom_button_chunks[0]);
 
-    let delete_focused =
-        focus_query.is_focused(&FocusTarget::Button(AddTable2Button::DeleteSelected.index()));
+    let delete_focused = focus_query.is_focused(&FocusTarget::Button(
+        AddTable2Button::DeleteSelected.index(),
+    ));
     let delete_button = Paragraph::new(" Delete Selected ")
         .style(button_style(delete_focused))
         .alignment(Alignment::Center)
@@ -498,7 +542,8 @@ pub fn render_add_table2(
         );
     f.render_widget(delete_button, bottom_button_chunks[1]);
 
-    let cancel_focused = focus_query.is_focused(&FocusTarget::Button(AddTable2Button::Cancel.index()));
+    let cancel_focused =
+        focus_query.is_focused(&FocusTarget::Button(AddTable2Button::Cancel.index()));
     let cancel_button = Paragraph::new(" Cancel ")
         .style(button_style(cancel_focused))
         .alignment(Alignment::Center)

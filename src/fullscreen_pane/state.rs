@@ -37,7 +37,11 @@ impl FullscreenPaneState {
             return;
         }
         let current = self.list_state.selected().unwrap_or(0);
-        let new = if current == 0 { item_count - 1 } else { current - 1 };
+        let new = if current == 0 {
+            item_count - 1
+        } else {
+            current - 1
+        };
         self.list_state.select(Some(new));
     }
 

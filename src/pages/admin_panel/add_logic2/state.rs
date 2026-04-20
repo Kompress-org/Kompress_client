@@ -196,12 +196,12 @@ impl AddLogic2State {
 
         if !self.script_editor_fullscreen {
             return match action {
-                CanvasAction::MoveUp
-                | CanvasAction::PrevField
-                | CanvasAction::MoveLeft => Some(FocusIntent::Prev),
-                CanvasAction::MoveDown
-                | CanvasAction::NextField
-                | CanvasAction::MoveRight => Some(FocusIntent::Next),
+                CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => {
+                    Some(FocusIntent::Prev)
+                }
+                CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
+                    Some(FocusIntent::Next)
+                }
                 _ => None,
             };
         }
@@ -310,11 +310,9 @@ impl ActionHandler for AddLogic2State {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::Navigate(
-                    crate::buffer::AppView::Admin,
-                )))
-            }
+            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
+                AppAction::Navigate(crate::buffer::AppView::Admin),
+            )),
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();

@@ -360,10 +360,7 @@ impl AddTableFormState {
         }
     }
 
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> KeyEventOutcome {
+    pub fn handle_key_event(&mut self, key_event: crossterm::event::KeyEvent) -> KeyEventOutcome {
         let in_type_field = self.editor.current_field() == 2;
         let in_edit_mode = self.editor.mode() == canvas::AppMode::Edit;
 

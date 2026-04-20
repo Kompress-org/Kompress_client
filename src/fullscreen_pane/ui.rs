@@ -29,7 +29,10 @@ pub fn render_fullscreen_pane<'a, T>(
 
     f.render_widget(block, area);
 
-    let inner_area = area.inner(Margin { horizontal: 1, vertical: 1 });
+    let inner_area = area.inner(Margin {
+        horizontal: 1,
+        vertical: 1,
+    });
 
     if items.is_empty() {
         let empty = ListItem::new(Line::from(Span::styled("  (empty)", theme.secondary)));

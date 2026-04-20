@@ -314,24 +314,24 @@ impl ActionExecutor {
 
                     match page_result.app_action {
                         Some(app_action) => match app_action {
-                        // Navigate-related actions
-                        AppAction::Navigate(_)
-                        | AppAction::OpenAddTable2 { .. }
-                        | AppAction::OpenAddLogic2 { .. }
-                        | AppAction::NextBuffer
-                        | AppAction::PreviousBuffer
-                        | AppAction::CloseCurrentBuffer => Some(app_action),
+                            // Navigate-related actions
+                            AppAction::Navigate(_)
+                            | AppAction::OpenAddTable2 { .. }
+                            | AppAction::OpenAddLogic2 { .. }
+                            | AppAction::NextBuffer
+                            | AppAction::PreviousBuffer
+                            | AppAction::CloseCurrentBuffer => Some(app_action),
 
-                        // All others trigger side effects directly
-                        _ => {
-                            return Self::handle_app_action(
-                                app_action,
-                                state,
-                                orchestrator,
-                                grpc,
-                                config,
-                            );
-                        }
+                            // All others trigger side effects directly
+                            _ => {
+                                return Self::handle_app_action(
+                                    app_action,
+                                    state,
+                                    orchestrator,
+                                    grpc,
+                                    config,
+                                );
+                            }
                         },
                         None => {
                             if !orchestrator.focus().has_overlay() {
@@ -350,11 +350,31 @@ impl ActionExecutor {
 
         // Normal keybind handling
         let result = match &mut router.current {
-            Page::Login(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::Register(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::AddLogic(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::AddTable2(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::Admin(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Login(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Register(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddLogic(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddTable2(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Admin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::NonAdmin(page) => {
                 let previous_selection = page.selected_profile_index;
                 let result = page.handle_action(
@@ -554,7 +574,9 @@ impl ActionExecutor {
                         canvas::keymap::KeyEventOutcome::Pending => {
                             HostKeyEventOutcome::PendingSequence
                         }
-                        canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                        canvas::keymap::KeyEventOutcome::NotMatched => {
+                            HostKeyEventOutcome::NotHandled
+                        }
                         canvas::keymap::KeyEventOutcome::ExitTop => {
                             HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                         }
@@ -914,14 +936,14 @@ impl ActionExecutor {
                 );
                 None
             }
-            AppAction::ContinueSelectedProfile => Some(
-                crate::pages::intro::handle_continue_selected_profile(
+            AppAction::ContinueSelectedProfile => {
+                Some(crate::pages::intro::handle_continue_selected_profile(
                     state,
                     grpc,
                     config,
                     orchestrator,
-                ),
-            ),
+                ))
+            }
             AppAction::OpenAddTable2 { .. } | AppAction::OpenAddLogic2 { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
                 crate::pages::admin_panel::add_table2::logic::handle_save_side_effect(

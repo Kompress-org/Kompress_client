@@ -83,10 +83,7 @@ impl BufferState {
     }
 
     pub fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool {
-        let active_view = self
-            .get_active_view()
-            .cloned()
-            .unwrap_or(AppView::Intro);
+        let active_view = self.get_active_view().cloned().unwrap_or(AppView::Intro);
 
         let mut sanitized_history = Vec::new();
         for view in &self.history {

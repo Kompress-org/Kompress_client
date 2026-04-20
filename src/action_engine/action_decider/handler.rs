@@ -74,7 +74,6 @@ impl ActionDecider {
                     if matches!(focus, FocusTarget::DialogButton(_)) {
                         return ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()));
                     }
-
                 }
 
                 // Existing match block for other global/page actions

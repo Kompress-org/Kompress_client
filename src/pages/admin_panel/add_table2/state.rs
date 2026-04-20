@@ -4,11 +4,11 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_table::suggestions::column_type_suggestions_sync;
 use crate::pages::admin_panel::add_table::state::AddTableState;
+use crate::pages::admin_panel::add_table::suggestions::column_type_suggestions_sync;
 use crate::ui::handlers::context::DialogPurpose;
-use crossterm::event::KeyCode;
 use canvas::{AppMode, FormEditor};
+use crossterm::event::KeyCode;
 
 define_buttons!(AddTable2Button {
     Canvas,
@@ -126,13 +126,19 @@ impl AddTable2State {
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
-            Some(FocusTarget::SectionItem { section: 0, item }) if *item < self.state.columns.len() => {
+            Some(FocusTarget::SectionItem { section: 0, item })
+                if *item < self.state.columns.len() =>
+            {
                 self.state.column_table_state.select(Some(*item));
             }
-            Some(FocusTarget::SectionItem { section: 1, item }) if *item < self.state.indexes.len() => {
+            Some(FocusTarget::SectionItem { section: 1, item })
+                if *item < self.state.indexes.len() =>
+            {
                 self.state.index_table_state.select(Some(*item));
             }
-            Some(FocusTarget::SectionItem { section: 2, item }) if *item < self.state.links.len() => {
+            Some(FocusTarget::SectionItem { section: 2, item })
+                if *item < self.state.links.len() =>
+            {
                 self.state.link_table_state.select(Some(*item));
             }
             _ => {}
@@ -214,12 +220,12 @@ impl ActionHandler for AddTable2State {
     ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
-            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self.try_save().map(Into::into),
-            ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::Navigate(
-                    crate::buffer::AppView::Admin,
-                )))
+            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
+                self.try_save().map(Into::into)
             }
+            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
+                AppAction::Navigate(crate::buffer::AppView::Admin),
+            )),
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
@@ -235,7 +241,9 @@ impl ActionHandler for AddTable2State {
                     if item_count == 0 {
                         return Ok(PageActionResult::none());
                     }
-                    return Ok(PageActionResult::focus(FocusIntent::EnterSection { item_count }));
+                    return Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                        item_count,
+                    }));
                 }
                 if let FocusTarget::SectionItem { section, item } = focus {
                     self.toggle_section_item(*section, *item);

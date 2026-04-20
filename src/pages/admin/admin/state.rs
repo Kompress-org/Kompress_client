@@ -86,7 +86,8 @@ impl AdminState {
         self.current_tables = new_tables;
         match self.table_list_state.selected() {
             Some(index) if index >= self.current_tables.len() => {
-                self.table_list_state.select(self.current_tables.len().checked_sub(1));
+                self.table_list_state
+                    .select(self.current_tables.len().checked_sub(1));
             }
             None if !self.current_tables.is_empty() => {
                 self.table_list_state.select(Some(0));
@@ -108,9 +109,9 @@ impl AdminState {
         // We only handle internal AdminState state here (selected_profile_index, etc.)
         // All navigation (Up/Down/Left/Right/Select/etc.) goes to FocusManager.
 
-        use AdminFocus::*;
         use crate::focus_manager::FocusTarget;
         use crate::ui::handlers::context::DialogPurpose;
+        use AdminFocus::*;
 
         match self.current_focus {
             // Inside section - handle persistent selection changes
@@ -156,7 +157,8 @@ impl AdminState {
                             self.selected_table_index = None;
                             return Some(AppAction::ShowDialog {
                                 title: "No Profile Selected".to_string(),
-                                message: "Please select a profile first to select a table.".to_string(),
+                                message: "Please select a profile first to select a table."
+                                    .to_string(),
                                 buttons: vec!["OK".to_string()],
                                 purpose: DialogPurpose::AdminAddTableNeedsProfile,
                             });
@@ -267,10 +269,18 @@ impl AdminState {
             .selected_profile_index
             .or_else(|| self.profile_list_state.selected());
         if let Some(pi) = p_idx {
-            app.profile_tree.profiles.get(pi).map(|p| p.tables.len()).unwrap_or(0)
+            app.profile_tree
+                .profiles
+                .get(pi)
+                .map(|p| p.tables.len())
+                .unwrap_or(0)
         } else {
             // No profile selected - return total count of all tables
-            app.profile_tree.profiles.iter().map(|p| p.tables.len()).sum()
+            app.profile_tree
+                .profiles
+                .iter()
+                .map(|p| p.tables.len())
+                .sum()
         }
     }
 }
@@ -296,58 +306,56 @@ impl ActionHandler for AdminState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => {
-                match nav {
-                    KeybindDefaults::Select => {
-                        match focus {
-                            FocusTarget::Section(section) => {
-                                let item_count = match section {
-                                    0 => self.profiles.len(),
-                                    1 => self.get_table_count(app_state),
-                                    _ => 0,
-                                };
-                                if item_count == 0 {
-                                    return Ok(PageActionResult::none());
-                                }
-                                Ok(PageActionResult::focus(FocusIntent::EnterSection { item_count }))
+            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
+                KeybindDefaults::Select => match focus {
+                    FocusTarget::Section(section) => {
+                        let item_count = match section {
+                            0 => self.profiles.len(),
+                            1 => self.get_table_count(app_state),
+                            _ => 0,
+                        };
+                        if item_count == 0 {
+                            return Ok(PageActionResult::none());
+                        }
+                        Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                            item_count,
+                        }))
+                    }
+                    FocusTarget::SectionItem { section: 0, .. } => {
+                        let item_to_select = self.profile_list_state.selected();
+                        if let Some(idx) = item_to_select {
+                            if self.selected_profile_index == Some(idx) {
+                                self.selected_profile_index = None;
+                            } else {
+                                self.selected_profile_index = Some(idx);
                             }
-                            FocusTarget::SectionItem { section: 0, .. } => {
-                                let item_to_select = self.profile_list_state.selected();
-                                if let Some(idx) = item_to_select {
-                                    if self.selected_profile_index == Some(idx) {
-                                        self.selected_profile_index = None;
-                                    } else {
-                                        self.selected_profile_index = Some(idx);
-                                    }
-                                }
-                                Ok(PageActionResult::none())
-                            }
-                            FocusTarget::SectionItem { section: 1, .. } => {
-                                if self.selected_profile_index.is_none() {
-                                    self.selected_table_index = None;
-                                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        }
+                        Ok(PageActionResult::none())
+                    }
+                    FocusTarget::SectionItem { section: 1, .. } => {
+                        if self.selected_profile_index.is_none() {
+                            self.selected_table_index = None;
+                            return Ok(PageActionResult::app(AppAction::ShowDialog {
                                         title: "No Profile Selected".to_string(),
                                         message: "Please select a profile first to select a table.".to_string(),
                                         buttons: vec!["OK".to_string()],
                                         purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                                     }));
-                                }
-                                let item_to_select = self.table_list_state.selected();
-                                if let Some(idx) = item_to_select {
-                                    if self.selected_table_index == Some(idx) {
-                                        self.selected_table_index = None;
-                                    } else {
-                                        self.selected_table_index = Some(idx);
-                                    }
-                                }
-                                Ok(PageActionResult::none())
-                            }
-                            _ => Ok(PageActionResult::none()),
                         }
+                        let item_to_select = self.table_list_state.selected();
+                        if let Some(idx) = item_to_select {
+                            if self.selected_table_index == Some(idx) {
+                                self.selected_table_index = None;
+                            } else {
+                                self.selected_table_index = Some(idx);
+                            }
+                        }
+                        Ok(PageActionResult::none())
                     }
                     _ => Ok(PageActionResult::none()),
-                }
-            }
+                },
+                _ => Ok(PageActionResult::none()),
+            },
             _ => Ok(PageActionResult::none()),
         }
     }
@@ -359,14 +367,12 @@ impl ActionHandler for AdminState {
         };
 
         match button {
-            AdminButton::AddProfile => {
-                Ok(PageActionResult::app(AppAction::ShowDialog {
-                    title: "Not Implemented".to_string(),
-                    message: "Add Profile functionality is not yet implemented.".to_string(),
-                    buttons: vec!["OK".to_string()],
-                    purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                }))
-            }
+            AdminButton::AddProfile => Ok(PageActionResult::app(AppAction::ShowDialog {
+                title: "Not Implemented".to_string(),
+                message: "Add Profile functionality is not yet implemented.".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+            })),
             AdminButton::AddLogic => {
                 let Some(profile_name) = self
                     .selected_profile_index
@@ -377,7 +383,8 @@ impl ActionHandler for AdminState {
                         title: "No Profile Selected".to_string(),
                         message: "Please select a profile first to add logic.".to_string(),
                         buttons: vec!["OK".to_string()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                        purpose:
+                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                     }));
                 };
 
@@ -411,21 +418,22 @@ impl ActionHandler for AdminState {
                     .and_then(|index| self.profiles.get(index))
                     .cloned()
                 {
-                    Ok(PageActionResult::app(AppAction::OpenAddTable2 { profile_name }))
+                    Ok(PageActionResult::app(AppAction::OpenAddTable2 {
+                        profile_name,
+                    }))
                 } else {
                     Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: "No Profile Selected".to_string(),
                         message: "Please select a profile first to add a table.".to_string(),
                         buttons: vec!["Retry".to_string(), "Intro".to_string()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                        purpose:
+                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                     }))
                 }
             }
-            AdminButton::Logout => {
-                Ok(PageActionResult::app(AppAction::Navigate(
-                    crate::buffer::AppView::Intro,
-                )))
-            }
+            AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::Intro,
+            ))),
         }
     }
 }

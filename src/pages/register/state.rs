@@ -394,7 +394,9 @@ impl ActionHandler for RegisterFormState {
                 tracing::info!("Register button pressed");
                 self.try_register().map(Into::into)
             }
-            RegisterButton::Return => Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro))),
+            RegisterButton::Return => {
+                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
+            }
         }
     }
 }

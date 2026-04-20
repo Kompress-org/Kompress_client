@@ -15,7 +15,8 @@ use ratatui::{
     Frame,
 };
 
-const SCRIPT_PREVIEW_FIELD_INDEX: usize = crate::pages::admin_panel::add_logic::state::AddLogicState::INPUT_FIELD_COUNT;
+const SCRIPT_PREVIEW_FIELD_INDEX: usize =
+    crate::pages::admin_panel::add_logic::state::AddLogicState::INPUT_FIELD_COUNT;
 
 pub fn render_add_logic2(
     f: &mut Frame,
@@ -68,7 +69,10 @@ pub fn render_add_logic2(
 
         editor_ref.set_block(
             Block::default()
-                .title(Span::styled(script_title_hint, Style::default().fg(theme.fg)))
+                .title(Span::styled(
+                    script_title_hint,
+                    Style::default().fg(theme.fg),
+                ))
                 .title_alignment(Alignment::Center)
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
@@ -86,8 +90,10 @@ pub fn render_add_logic2(
             };
             let (cursor_line, cursor_col) = current_cursor;
             let input_rect = Rect {
-                x: (inner_area.x + 1 + cursor_col as u16).min(inner_area.right().saturating_sub(20)),
-                y: (inner_area.y + 1 + cursor_line as u16).min(inner_area.bottom().saturating_sub(5)),
+                x: (inner_area.x + 1 + cursor_col as u16)
+                    .min(inner_area.right().saturating_sub(20)),
+                y: (inner_area.y + 1 + cursor_line as u16)
+                    .min(inner_area.bottom().saturating_sub(5)),
                 width: 1,
                 height: 1,
             };
@@ -194,14 +200,14 @@ pub fn render_add_logic2(
 
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(12), Constraint::Length(12), Constraint::Min(0)])
+        .constraints([
+            Constraint::Length(12),
+            Constraint::Length(12),
+            Constraint::Min(0),
+        ])
         .split(buttons_area);
 
-    let render_button = |f: &mut Frame,
-                         area: Rect,
-                         label: &str,
-                         focused: bool,
-                         theme: &Theme| {
+    let render_button = |f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme| {
         let border_style = if focused {
             Style::default().fg(theme.highlight)
         } else {

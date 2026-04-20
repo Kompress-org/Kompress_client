@@ -30,9 +30,9 @@ use crate::pages::register::RegisterResult;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
+use crate::state::pages::auth::normalize_view_for_role;
 use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
-use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::render::render_ui;
@@ -337,8 +337,7 @@ pub async fn run_ui() -> Result<()> {
         if let Some(AppView::Admin) = buffer_state.get_active_view() {
             if let Page::Admin(admin_state) = &mut router.current {
                 if let Err(e) =
-                    loader::refresh_admin_state(&mut grpc_client, &mut app_state, admin_state)
-                        .await
+                    loader::refresh_admin_state(&mut grpc_client, &mut app_state, admin_state).await
                 {
                     error!("Failed to refresh admin state: {}", e);
                     event_handler.command_message = format!("Error refreshing admin data: {}", e);
@@ -351,12 +350,16 @@ pub async fn run_ui() -> Result<()> {
         // NON-ADMIN PAGE REFRESH
         if let Some(AppView::NonAdmin) = buffer_state.get_active_view() {
             if let Page::NonAdmin(non_admin_state) = &mut router.current {
-                if let Err(e) =
-                    crate::pages::admin::main::loader::refresh_non_admin_state(&mut grpc_client, &mut app_state, non_admin_state)
-                        .await
+                if let Err(e) = crate::pages::admin::main::loader::refresh_non_admin_state(
+                    &mut grpc_client,
+                    &mut app_state,
+                    non_admin_state,
+                )
+                .await
                 {
                     error!("Failed to refresh non-admin state: {}", e);
-                    event_handler.command_message = format!("Error refreshing non-admin data: {}", e);
+                    event_handler.command_message =
+                        format!("Error refreshing non-admin data: {}", e);
                 } else if !non_admin_state.profiles.is_empty()
                     && !orchestrator.focus().is_inside_section()
                 {
@@ -373,14 +376,15 @@ pub async fn run_ui() -> Result<()> {
         // ADD LOGIC PAGE LOADERS
         // ───────────────────────────────────────────────────────────────────
 
-        needs_redraw |= crate::pages::admin_panel::add_logic2::loader::process_pending_table_structure_fetch(
-            &mut app_state,
-            &mut router,
-            &mut grpc_client,
-            &mut event_handler.command_message,
-        )
-        .await
-        .unwrap_or(false);
+        needs_redraw |=
+            crate::pages::admin_panel::add_logic2::loader::process_pending_table_structure_fetch(
+                &mut app_state,
+                &mut router,
+                &mut grpc_client,
+                &mut event_handler.command_message,
+            )
+            .await
+            .unwrap_or(false);
 
         if let Page::AddLogic(state) = &mut router.current {
             needs_redraw |= crate::pages::admin_panel::add_logic2::loader::maybe_fetch_columns_for_awaiting_table(

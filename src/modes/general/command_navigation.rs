@@ -41,9 +41,9 @@ impl TableDependencyGraph {
         let root_tables: Vec<String> = all_tables_set
             .iter()
             .filter(|name| {
-                table_dependencies
-                    .get(*name)
-                    .map_or(true, |deps| deps.iter().all(|dep| !all_tables_set.contains(dep)))
+                table_dependencies.get(*name).map_or(true, |deps| {
+                    deps.iter().all(|dep| !all_tables_set.contains(dep))
+                })
             })
             .cloned()
             .collect();
@@ -124,19 +124,10 @@ impl TableDependencyGraph {
             return;
         }
 
-        let children = self
-            .dependents_map
-            .get(table)
-            .cloned()
-            .unwrap_or_default();
+        let children = self.dependents_map.get(table).cloned().unwrap_or_default();
 
         for child in children {
-            self.collect_reachable_paths(
-                &child,
-                format!("{}/{}", full_path, child),
-                stack,
-                out,
-            );
+            self.collect_reachable_paths(&child, format!("{}/{}", full_path, child), stack, out);
         }
 
         stack.remove(table);
@@ -284,7 +275,9 @@ impl NavigationState {
 
                 let relative = if self.current_path.is_empty() {
                     selected_path.as_str()
-                } else if let Some(relative) = selected_path.strip_prefix(&(self.current_path.clone() + "/")) {
+                } else if let Some(relative) =
+                    selected_path.strip_prefix(&(self.current_path.clone() + "/"))
+                {
                     relative
                 } else {
                     selected_path.as_str()

@@ -75,7 +75,10 @@ pub fn render_find_file_palette(
         crate::modes::general::command_navigation::NavigationType::TableTree => "Table Path: ",
     };
     let mut prompt_spans = vec![
-        Span::styled(prompt_prefix, Style::default().fg(theme.accent).bg(theme.bg)),
+        Span::styled(
+            prompt_prefix,
+            Style::default().fg(theme.accent).bg(theme.bg),
+        ),
         Span::styled(
             palette_display_input.clone(),
             Style::default().fg(theme.accent).bg(theme.bg),

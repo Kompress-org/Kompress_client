@@ -8,9 +8,7 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
-define_buttons!(NonAdminButton {
-    Return,
-});
+define_buttons!(NonAdminButton { Return });
 
 /// Section IDs for the non-admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,34 +97,32 @@ impl ActionHandler for NonAdminState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => {
-                match nav {
-                    KeybindDefaults::Select => {
-                        match focus {
-                            FocusTarget::Section(0) => {
-                                let item_count = self.profiles.len();
-                                if item_count == 0 {
-                                    return Ok(PageActionResult::none());
-                                }
-                                Ok(PageActionResult::focus(FocusIntent::EnterSection { item_count }))
-                            }
-                            FocusTarget::SectionItem { section: 0, .. } => {
-                                let item_to_select = self.profile_list_state.selected();
-                                if let Some(idx) = item_to_select {
-                                    if self.selected_profile_index == Some(idx) {
-                                        self.selected_profile_index = None;
-                                    } else {
-                                        self.selected_profile_index = Some(idx);
-                                    }
-                                }
-                                Ok(PageActionResult::none())
-                            }
-                            _ => Ok(PageActionResult::none()),
+            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
+                KeybindDefaults::Select => match focus {
+                    FocusTarget::Section(0) => {
+                        let item_count = self.profiles.len();
+                        if item_count == 0 {
+                            return Ok(PageActionResult::none());
                         }
+                        Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                            item_count,
+                        }))
+                    }
+                    FocusTarget::SectionItem { section: 0, .. } => {
+                        let item_to_select = self.profile_list_state.selected();
+                        if let Some(idx) = item_to_select {
+                            if self.selected_profile_index == Some(idx) {
+                                self.selected_profile_index = None;
+                            } else {
+                                self.selected_profile_index = Some(idx);
+                            }
+                        }
+                        Ok(PageActionResult::none())
                     }
                     _ => Ok(PageActionResult::none()),
-                }
-            }
+                },
+                _ => Ok(PageActionResult::none()),
+            },
             _ => Ok(PageActionResult::none()),
         }
     }
