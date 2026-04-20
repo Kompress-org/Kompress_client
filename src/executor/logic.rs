@@ -16,7 +16,7 @@ use crate::config::binds::Config;
 use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::FocusManager;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
@@ -302,13 +302,18 @@ impl ActionExecutor {
                 Page::AddTable2(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
-                Page::Form(_path) => Ok(None),
-                _ => Ok(None),
+                Page::Form(_path) => Ok(PageActionResult::none()),
+                _ => Ok(PageActionResult::none()),
             };
 
             return match result {
-                Ok(Some(app_action)) => {
-                    match app_action {
+                Ok(page_result) => {
+                    if let Some(intent) = page_result.focus_intent {
+                        orchestrator.apply_focus_intent(intent);
+                    }
+
+                    match page_result.app_action {
+                        Some(app_action) => match app_action {
                         // Navigate-related actions
                         AppAction::Navigate(_)
                         | AppAction::OpenAddTable2 { .. }
@@ -327,13 +332,14 @@ impl ActionExecutor {
                                 config,
                             );
                         }
+                        },
+                        None => {
+                            if !orchestrator.focus().has_overlay() {
+                                Self::apply_navigation_fallback(&action, orchestrator);
+                            }
+                            None
+                        }
                     }
-                }
-                Ok(None) => {
-                    if !orchestrator.focus().has_overlay() {
-                        Self::apply_navigation_fallback(&action, orchestrator);
-                    }
-                    None
                 }
                 Err(e) => {
                     tracing::error!("Button error: {}", e);
@@ -344,14 +350,15 @@ impl ActionExecutor {
 
         // Normal keybind handling
         let result = match &mut router.current {
-            Page::Login(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::Register(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::AddLogic(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::AddTable2(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::Admin(page) => page.handle_action(focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Login(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Register(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::AddLogic(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::AddTable2(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Admin(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::NonAdmin(page) => {
                 let previous_selection = page.selected_profile_index;
                 let result = page.handle_action(
+                    state,
                     focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                     &action,
                 );
@@ -393,34 +400,42 @@ impl ActionExecutor {
                         }
                     }
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
-            _ => Ok(None),
+            _ => Ok(PageActionResult::none()),
         };
 
         match result {
-            Ok(Some(app_action)) => match app_action {
-                AppAction::Navigate(_)
-                | AppAction::OpenAddTable2 { .. }
-                | AppAction::OpenAddLogic2 { .. }
-                | AppAction::NextBuffer
-                | AppAction::PreviousBuffer
-                | AppAction::CloseCurrentBuffer => Some(app_action),
-                _ => {
-                    return Self::handle_app_action(
-                        app_action,
-                        state,
-                        orchestrator,
-                        grpc,
-                        config,
-                    );
+            Ok(page_result) => {
+                if let Some(intent) = page_result.focus_intent {
+                    orchestrator.apply_focus_intent(intent);
                 }
-            },
-            Ok(None) => {
-                if !orchestrator.focus().has_overlay() {
-                    Self::apply_navigation_fallback(&action, orchestrator);
+
+                match page_result.app_action {
+                    Some(app_action) => match app_action {
+                        AppAction::Navigate(_)
+                        | AppAction::OpenAddTable2 { .. }
+                        | AppAction::OpenAddLogic2 { .. }
+                        | AppAction::NextBuffer
+                        | AppAction::PreviousBuffer
+                        | AppAction::CloseCurrentBuffer => Some(app_action),
+                        _ => {
+                            return Self::handle_app_action(
+                                app_action,
+                                state,
+                                orchestrator,
+                                grpc,
+                                config,
+                            );
+                        }
+                    },
+                    None => {
+                        if !orchestrator.focus().has_overlay() {
+                            Self::apply_navigation_fallback(&action, orchestrator);
+                        }
+                        None
+                    }
                 }
-                None
             }
             Err(e) => {
                 tracing::error!("Page action error: {}", e);
@@ -778,70 +793,6 @@ impl ActionExecutor {
                                         );
                                     }
                                 }
-                            }
-
-                            if let Some(FocusTarget::Section(section_id)) = current_focus {
-                                let item_count = match &router.current {
-                                    Page::Admin(admin_state) => match section_id {
-                                        0 => state.profile_tree.profiles.len(),
-                                        1 => admin_state.get_table_count(state),
-                                        _ => 0,
-                                    },
-                                    Page::NonAdmin(non_admin_state) => match section_id {
-                                        0 => non_admin_state.profiles.len(),
-                                        _ => 0,
-                                    },
-                                    Page::AddTable2(add_table_state) => match section_id {
-                                        0 => add_table_state.column_count(),
-                                        1 => add_table_state.index_count(),
-                                        2 => add_table_state.link_count(),
-                                        _ => 0,
-                                    },
-                                    _ => 0,
-                                };
-                                // Don't enter section if there are no items
-                                if item_count == 0 {
-                                    return None;
-                                }
-                                orchestrator.apply_focus_intent(FocusIntent::EnterSection { item_count });
-                                return None;
-                            }
-
-                            if let Some(FocusTarget::SectionItem { section: 0, item }) = current_focus {
-                                // Select on a profile item - toggle selection directly
-                                if let Page::Admin(admin_state) = &mut router.current {
-                                    admin_state.sync_from_focus_query(state, &crate::focus_manager::FocusQuery { current: current_focus.clone() });
-                                    if admin_state.selected_profile_index == Some(item) {
-                                        admin_state.selected_profile_index = None;
-                                    } else {
-                                        // Profile changed - clear table selection since tables are profile-specific
-                                        admin_state.selected_table_index = None;
-                                        admin_state.selected_profile_index = Some(item);
-                                    }
-                                }
-                                return None;
-                            }
-
-                            if let Some(FocusTarget::SectionItem { section: 1, item }) = current_focus {
-                                // Select on a table item - toggle selection directly
-                                if let Page::Admin(admin_state) = &mut router.current {
-                                    admin_state.sync_from_focus_query(state, &crate::focus_manager::FocusQuery { current: current_focus.clone() });
-                                    if admin_state.selected_profile_index.is_none() {
-                                        // No profile selected - show dialog
-                                        return Some(AppAction::ShowDialog {
-                                            title: "No Profile Selected".to_string(),
-                                            message: "Please select a profile first to select a table.".to_string(),
-                                            buttons: vec!["OK".to_string()],
-                                            purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
-                                        });
-                                    }
-                                    if admin_state.selected_table_index == Some(item) {
-                                        admin_state.selected_table_index = None;
-                                    } else {
-                                        admin_state.selected_table_index = Some(item);
-                                    }
-                                }
-                                return None;
                             }
 
                             None

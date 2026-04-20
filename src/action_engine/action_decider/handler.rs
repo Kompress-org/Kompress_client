@@ -62,6 +62,7 @@ impl ActionDecider {
                         focus,
                         FocusTarget::Button(_)
                             | FocusTarget::CanvasField(_)
+                            | FocusTarget::Section(_)
                             | FocusTarget::SectionItem { .. }
                     ) {
                         return ActionResolution::PageLogic {

@@ -2,7 +2,7 @@ use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, Resolv
 use crate::components::common::text_editor::TextEditor;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::admin_panel::add_logic::state::AddLogicState;
@@ -301,25 +301,30 @@ impl AddLogic2State {
 impl ActionHandler for AddLogic2State {
     fn handle_action(
         &mut self,
+        _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<Option<AppAction>> {
+    ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
-            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self.validate_for_save(),
+            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
+                self.validate_for_save().map(Into::into)
+            }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(Some(AppAction::Navigate(crate::buffer::AppView::Admin)))
+                Ok(PageActionResult::app(AppAction::Navigate(
+                    crate::buffer::AppView::Admin,
+                )))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
-                    return Ok(None);
+                    return Ok(PageActionResult::none());
                 }
 
                 if self.is_script_preview_focus(Some(focus)) {
                     self.enter_script_editor();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Canvas(CanvasAction::SuggestionDown) => {
                 if !self.editor.is_suggestions_active() {
@@ -331,26 +336,28 @@ impl ActionHandler for AddLogic2State {
                 } else {
                     self.editor.suggestions_next();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Canvas(CanvasAction::SuggestionUp) => {
                 if self.editor.is_suggestions_active() {
                     self.editor.suggestions_prev();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
-            _ => Ok(None),
+            _ => Ok(PageActionResult::none()),
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = AddLogic2Button::from_index(index) else {
-            return Ok(None);
+            return Ok(PageActionResult::none());
         };
 
         match button {
-            AddLogic2Button::Save => self.validate_for_save(),
-            AddLogic2Button::Cancel => Ok(Some(AppAction::Navigate(crate::buffer::AppView::Admin))),
+            AddLogic2Button::Save => self.validate_for_save().map(Into::into),
+            AddLogic2Button::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::Admin,
+            ))),
         }
     }
 }

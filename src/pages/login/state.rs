@@ -4,7 +4,7 @@ use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::buffer::AppView;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::state::app::state::AppState;
@@ -178,25 +178,30 @@ impl LoginFormState {
 }
 
 impl ActionHandler for LoginFormState {
-    fn handle_action(&mut self, _focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+    fn handle_action(
+        &mut self,
+        _app_state: &AppState,
+        _focus: &FocusTarget,
+        action: &ResolvedAction,
+    ) -> anyhow::Result<PageActionResult> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Save) => self.try_login(),
+            ResolvedAction::Keybind(KeybindAction::Save) => self.try_login().map(Into::into),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(Some(AppAction::HideDialog))
+                Ok(PageActionResult::app(AppAction::HideDialog))
             }
-            _ => Ok(None),
+            _ => Ok(PageActionResult::none()),
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = LoginButton::from_index(index) else {
-            return Ok(None);
+            return Ok(PageActionResult::none());
         };
 
         match button {
-            LoginButton::Login => self.try_login(),
-            LoginButton::Return => Ok(Some(AppAction::Navigate(AppView::Intro))),
+            LoginButton::Login => self.try_login().map(Into::into),
+            LoginButton::Return => Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro))),
         }
     }
 }

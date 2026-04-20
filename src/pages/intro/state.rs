@@ -2,10 +2,11 @@
 use crate::buffer::AppView;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::FocusTarget;
 use crate::focus_manager::Focusable;
 use crate::movement::MovementAction;
+use crate::state::app::state::AppState;
 use crate::state::pages::auth::UserRole;
 
 define_buttons!(IntroButton {
@@ -27,16 +28,17 @@ impl IntroState {
 impl ActionHandler for IntroState {
     fn handle_action(
         &mut self,
+        _app_state: &AppState,
         _focus: &FocusTarget,
         _action: &crate::action_engine::canvas_action::ResolvedAction,
-    ) -> anyhow::Result<Option<AppAction>> {
+    ) -> anyhow::Result<PageActionResult> {
         // Intro does not process keybinds directly
-        Ok(None)
+        Ok(PageActionResult::none())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = IntroButton::from_index(index) else {
-            return Ok(None);
+            return Ok(PageActionResult::none());
         };
 
         let action = match button {
@@ -45,7 +47,7 @@ impl ActionHandler for IntroState {
             IntroButton::Login => AppAction::Navigate(AppView::Login),
             IntroButton::Register => AppAction::Navigate(AppView::Register),
         };
-        Ok(Some(action))
+        Ok(PageActionResult::app(action))
     }
 }
 

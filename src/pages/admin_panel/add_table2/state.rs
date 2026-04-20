@@ -1,9 +1,9 @@
 use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
 use crate::pages::admin_panel::add_table::suggestions::column_type_suggestions_sync;
 use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
@@ -208,24 +208,39 @@ impl AddTable2State {
 impl ActionHandler for AddTable2State {
     fn handle_action(
         &mut self,
+        _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<Option<AppAction>> {
+    ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
-            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self.try_save(),
+            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self.try_save().map(Into::into),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(Some(AppAction::Navigate(crate::buffer::AppView::Admin)))
+                Ok(PageActionResult::app(AppAction::Navigate(
+                    crate::buffer::AppView::Admin,
+                )))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
-                    return Ok(None);
+                    return Ok(PageActionResult::none());
+                }
+                if let FocusTarget::Section(section) = focus {
+                    let item_count = match section {
+                        0 => self.column_count(),
+                        1 => self.index_count(),
+                        2 => self.link_count(),
+                        _ => 0,
+                    };
+                    if item_count == 0 {
+                        return Ok(PageActionResult::none());
+                    }
+                    return Ok(PageActionResult::focus(FocusIntent::EnterSection { item_count }));
                 }
                 if let FocusTarget::SectionItem { section, item } = focus {
                     self.toggle_section_item(*section, *item);
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Canvas(canvas::CanvasAction::SuggestionDown) => {
                 if !self.editor.is_suggestions_active() {
@@ -236,35 +251,37 @@ impl ActionHandler for AddTable2State {
                 } else {
                     self.editor.suggestions_next();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Canvas(canvas::CanvasAction::SuggestionUp) => {
                 if self.editor.is_suggestions_active() {
                     self.editor.suggestions_prev();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
-            _ => Ok(None),
+            _ => Ok(PageActionResult::none()),
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = AddTable2Button::from_index(index) else {
-            return Ok(None);
+            return Ok(PageActionResult::none());
         };
 
         match button {
-            AddTable2Button::Save => self.try_save(),
+            AddTable2Button::Save => self.try_save().map(Into::into),
             AddTable2Button::DeleteSelected => {
                 self.delete_selected();
-                Ok(None)
+                Ok(PageActionResult::none())
             }
-            AddTable2Button::Cancel => Ok(Some(AppAction::Navigate(crate::buffer::AppView::Admin))),
+            AddTable2Button::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::Admin,
+            ))),
             AddTable2Button::AddColumn => {
                 self.add_column();
-                Ok(None)
+                Ok(PageActionResult::none())
             }
-            AddTable2Button::Canvas => Ok(None),
+            AddTable2Button::Canvas => Ok(PageActionResult::none()),
         }
     }
 }

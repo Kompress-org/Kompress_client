@@ -4,7 +4,7 @@ use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::buffer::AppView;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::register::suggestions::role_suggestions_sync;
@@ -337,15 +337,20 @@ impl RegisterFormState {
 }
 
 impl ActionHandler for RegisterFormState {
-    fn handle_action(&mut self, _focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+    fn handle_action(
+        &mut self,
+        _app_state: &AppState,
+        _focus: &FocusTarget,
+        action: &ResolvedAction,
+    ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
                 tracing::info!("Register form save via ActionHandler");
-                Ok(Some(AppAction::Navigate(AppView::Intro)))
+                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(Some(AppAction::Navigate(AppView::Intro)))
+                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(
                 crate::action_engine::canvas_action::KeybindDefaults::Select,
@@ -353,9 +358,9 @@ impl ActionHandler for RegisterFormState {
                 // If suggestions are active, apply the selected suggestion
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
-                    return Ok(None);
+                    return Ok(PageActionResult::none());
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Canvas(canvas::CanvasAction::SuggestionDown) => {
                 // Tab: trigger suggestions if inactive; otherwise cycle next
@@ -367,29 +372,29 @@ impl ActionHandler for RegisterFormState {
                 } else {
                     self.editor.suggestions_next();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Canvas(canvas::CanvasAction::SuggestionUp) => {
                 if self.editor.is_suggestions_active() {
                     self.editor.suggestions_prev();
                 }
-                Ok(None)
+                Ok(PageActionResult::none())
             }
-            _ => Ok(None),
+            _ => Ok(PageActionResult::none()),
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = RegisterButton::from_index(index) else {
-            return Ok(None);
+            return Ok(PageActionResult::none());
         };
 
         match button {
             RegisterButton::Register => {
                 tracing::info!("Register button pressed");
-                self.try_register()
+                self.try_register().map(Into::into)
             }
-            RegisterButton::Return => Ok(Some(AppAction::Navigate(AppView::Intro))),
+            RegisterButton::Return => Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro))),
         }
     }
 }

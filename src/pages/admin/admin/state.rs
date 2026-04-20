@@ -2,9 +2,9 @@
 use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
-use crate::executor::handler::ActionHandler;
+use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::movement::{move_focus, MovementAction};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
@@ -289,12 +289,28 @@ impl Focusable for AdminState {
 }
 
 impl ActionHandler for AdminState {
-    fn handle_action(&mut self, focus: &FocusTarget, action: &ResolvedAction) -> anyhow::Result<Option<AppAction>> {
+    fn handle_action(
+        &mut self,
+        app_state: &AppState,
+        focus: &FocusTarget,
+        action: &ResolvedAction,
+    ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => {
                 match nav {
                     KeybindDefaults::Select => {
                         match focus {
+                            FocusTarget::Section(section) => {
+                                let item_count = match section {
+                                    0 => self.profiles.len(),
+                                    1 => self.get_table_count(app_state),
+                                    _ => 0,
+                                };
+                                if item_count == 0 {
+                                    return Ok(PageActionResult::none());
+                                }
+                                Ok(PageActionResult::focus(FocusIntent::EnterSection { item_count }))
+                            }
                             FocusTarget::SectionItem { section: 0, .. } => {
                                 let item_to_select = self.profile_list_state.selected();
                                 if let Some(idx) = item_to_select {
@@ -304,12 +320,12 @@ impl ActionHandler for AdminState {
                                         self.selected_profile_index = Some(idx);
                                     }
                                 }
-                                Ok(None)
+                                Ok(PageActionResult::none())
                             }
                             FocusTarget::SectionItem { section: 1, .. } => {
                                 if self.selected_profile_index.is_none() {
                                     self.selected_table_index = None;
-                                    return Ok(Some(AppAction::ShowDialog {
+                                    return Ok(PageActionResult::app(AppAction::ShowDialog {
                                         title: "No Profile Selected".to_string(),
                                         message: "Please select a profile first to select a table.".to_string(),
                                         buttons: vec!["OK".to_string()],
@@ -324,27 +340,27 @@ impl ActionHandler for AdminState {
                                         self.selected_table_index = Some(idx);
                                     }
                                 }
-                                Ok(None)
+                                Ok(PageActionResult::none())
                             }
-                            _ => Ok(None),
+                            _ => Ok(PageActionResult::none()),
                         }
                     }
-                    _ => Ok(None),
+                    _ => Ok(PageActionResult::none()),
                 }
             }
-            _ => Ok(None),
+            _ => Ok(PageActionResult::none()),
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<Option<AppAction>> {
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let button = match AdminButton::from_index(index) {
             Some(b) => b,
-            None => return Ok(None),
+            None => return Ok(PageActionResult::none()),
         };
 
         match button {
             AdminButton::AddProfile => {
-                Ok(Some(AppAction::ShowDialog {
+                Ok(PageActionResult::app(AppAction::ShowDialog {
                     title: "Not Implemented".to_string(),
                     message: "Add Profile functionality is not yet implemented.".to_string(),
                     buttons: vec!["OK".to_string()],
@@ -357,7 +373,7 @@ impl ActionHandler for AdminState {
                     .and_then(|index| self.profiles.get(index))
                     .cloned()
                 else {
-                    return Ok(Some(AppAction::ShowDialog {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: "No Profile Selected".to_string(),
                         message: "Please select a profile first to add logic.".to_string(),
                         buttons: vec!["OK".to_string()],
@@ -366,7 +382,7 @@ impl ActionHandler for AdminState {
                 };
 
                 let Some(table_index) = self.selected_table_index else {
-                    return Ok(Some(AppAction::ShowDialog {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: "No Table Selected".to_string(),
                         message: "Please select a table first to add logic.".to_string(),
                         buttons: vec!["OK".to_string()],
@@ -375,7 +391,7 @@ impl ActionHandler for AdminState {
                 };
 
                 let Some(table) = self.current_tables.get(table_index).cloned() else {
-                    return Ok(Some(AppAction::ShowDialog {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: "No Table Selected".to_string(),
                         message: "The selected table is no longer available.".to_string(),
                         buttons: vec!["OK".to_string()],
@@ -383,7 +399,7 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
-                Ok(Some(AppAction::OpenAddLogic2 {
+                Ok(PageActionResult::app(AppAction::OpenAddLogic2 {
                     profile_name,
                     table_id: table.id,
                     table_name: table.name,
@@ -395,9 +411,9 @@ impl ActionHandler for AdminState {
                     .and_then(|index| self.profiles.get(index))
                     .cloned()
                 {
-                    Ok(Some(AppAction::OpenAddTable2 { profile_name }))
+                    Ok(PageActionResult::app(AppAction::OpenAddTable2 { profile_name }))
                 } else {
-                    Ok(Some(AppAction::ShowDialog {
+                    Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: "No Profile Selected".to_string(),
                         message: "Please select a profile first to add a table.".to_string(),
                         buttons: vec!["Retry".to_string(), "Intro".to_string()],
@@ -406,7 +422,9 @@ impl ActionHandler for AdminState {
                 }
             }
             AdminButton::Logout => {
-                Ok(Some(AppAction::Navigate(crate::buffer::AppView::Intro)))
+                Ok(PageActionResult::app(AppAction::Navigate(
+                    crate::buffer::AppView::Intro,
+                )))
             }
         }
     }
