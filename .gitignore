@@ -2,3 +2,4 @@ canvas_config.toml.txt
 ui_debug.log
 summary_dialog.md
 .codex
+.forge/

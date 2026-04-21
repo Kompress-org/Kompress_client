@@ -1,6 +1,6 @@
 // src/services/ui_service.rs
 
-use crate::pages::admin_panel::add_logic::state::AddLogicState;
+use crate::pages::admin_panel::add_logic2::data::AddLogicState;
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::{FieldDefinition, FormState};
 use crate::services::grpc_client::GrpcClient;

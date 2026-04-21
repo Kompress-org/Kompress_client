@@ -1,17 +1,15 @@
 // src/ui/handlers/render.rs
 
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
-use crate::bottom_panel::{find_file_palette, status_line::render_status_line};
 use crate::buffer::render_buffer_list;
 use crate::buffer::state::BufferState;
 use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
-use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::focus_manager::FocusManager;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
 use crate::pages::admin_panel::add_logic2::ui::render_add_logic2;
-use crate::pages::admin_panel::add_table::ui::render_add_table;
 use crate::pages::admin_panel::add_table2::ui::render_add_table2;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
@@ -20,9 +18,8 @@ use crate::pages::register::render_register;
 use crate::search::render_search_palette;
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::AuthState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
-use canvas::{render_suggestions_dropdown, DefaultCanvasTheme, FormEditor};
+use canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     Frame,
@@ -113,14 +110,6 @@ pub fn render_ui(
             None
         }
         Page::AddLogic(state) => render_add_logic2(
-            f,
-            main_content_area,
-            theme,
-            app_state,
-            state,
-            &focus_manager.query(),
-        ),
-        Page::AddTable(state) => render_add_table(
             f,
             main_content_area,
             theme,
@@ -244,15 +233,6 @@ fn render_canvas_suggestions_overlay(
             );
         }
         Page::Register(page) => {
-            render_suggestions_dropdown(
-                f,
-                anchor.frame_area,
-                anchor.input_rect,
-                &DefaultCanvasTheme,
-                &page.editor,
-            );
-        }
-        Page::AddTable(page) => {
             render_suggestions_dropdown(
                 f,
                 anchor.frame_area,

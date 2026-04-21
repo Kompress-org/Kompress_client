@@ -15,8 +15,6 @@ use crate::movement::MovementAction;
 use crate::navigation::{Page, Router};
 use crate::pages::admin::admin;
 use crate::pages::admin::AdminState;
-use crate::pages::admin_panel::add_logic;
-use crate::pages::admin_panel::add_table;
 use crate::pages::forms;
 use crate::pages::forms::logic::{revert, save, SaveOutcome};
 use crate::pages::forms::FormState;
@@ -79,8 +77,8 @@ pub struct EventHandler {
     pub grpc_client: GrpcClient,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
-    pub save_table_result_sender: add_table::nav::SaveTableResultSender,
-    pub save_logic_result_sender: add_logic::nav::SaveLogicResultSender,
+    pub save_table_result_sender: mpsc::Sender<Result<String>>,
+    pub save_logic_result_sender: mpsc::Sender<Result<String>>,
     pub navigation_state: NavigationState,
     pub search_result_sender: mpsc::UnboundedSender<Vec<Hit>>,
     pub search_result_receiver: mpsc::UnboundedReceiver<Vec<Hit>>,
@@ -92,8 +90,8 @@ impl EventHandler {
     pub async fn new(
         login_result_sender: mpsc::Sender<LoginResult>,
         register_result_sender: mpsc::Sender<RegisterResult>,
-        save_table_result_sender: add_table::nav::SaveTableResultSender,
-        save_logic_result_sender: add_logic::nav::SaveLogicResultSender,
+        save_table_result_sender: mpsc::Sender<Result<String>>,
+        save_logic_result_sender: mpsc::Sender<Result<String>>,
         grpc_client: GrpcClient,
     ) -> Result<Self> {
         let (search_tx, search_rx) = unbounded_channel();

@@ -55,8 +55,11 @@ pub async fn handle_dialog_result(
                     }
                     ConfirmDeleteColumns => {
                         if index == 0 {
-                            if let Page::AddTable(p) = &mut router.current {
-                                let msg = pages::admin_panel::add_table::logic::handle_delete_selected_columns(&mut p.state);
+                            if let Page::AddTable2(page) = &mut router.current {
+                                let msg = page
+                                    .state
+                                    .delete_selected_items()
+                                    .unwrap_or_else(|| "No items selected for deletion".to_string());
                                 return Ok(EventOutcome::Ok(msg));
                             }
                         } else {

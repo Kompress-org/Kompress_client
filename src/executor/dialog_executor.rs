@@ -51,8 +51,11 @@ impl ActionExecutor {
 
             Some(DialogPurpose::ConfirmDeleteColumns) => {
                 if index == 0 {
-                    if let Page::AddTable(ref mut p) = router.current {
-                        let msg = crate::pages::admin_panel::add_table::logic::handle_delete_selected_columns(&mut p.state);
+                    if let Page::AddTable2(ref mut page) = router.current {
+                        let msg = page
+                            .state
+                            .delete_selected_items()
+                            .unwrap_or_else(|| "No items selected for deletion".to_string());
                         state.interaction.command_message = msg;
                     }
                 } else {

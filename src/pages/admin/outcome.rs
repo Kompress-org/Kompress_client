@@ -7,9 +7,7 @@ pub enum AdminOutcome {
     FocusChanged(String),
 
     /// Select or activate profile
-    ProfileSelected {
-        profile_name: String,
-    },
+    ProfileSelected { profile_name: String },
 
     /// Select or activate table
     TableSelected {
@@ -21,12 +19,7 @@ pub enum AdminOutcome {
     ShowTableNeedsProfileDialog,
 
     /// Route intent, meaning the admin requested sub‑screens
-    NavigateToAddTable {
-        profile_name: String,
-    },
-    NavigateToAddTable2 {
-        profile_name: String,
-    },
+    NavigateToAddTable2 { profile_name: String },
     NavigateToAddLogic {
         profile_name: String,
         table_name: String,

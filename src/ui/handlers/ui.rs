@@ -9,29 +9,21 @@ use crate::config::storage::storage::load_auth_data;
 use crate::dialog::state::DialogData;
 use crate::dialog::DialogFocusIntent;
 use crate::executor::logic::ActionExecutor;
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::handlers::event::EventHandler;
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
-use crate::pages::admin::admin;
 use crate::pages::admin::admin::loader;
-use crate::pages::admin::AdminState;
-use crate::pages::admin_panel::add_logic;
-use crate::pages::admin_panel::add_table;
 use crate::pages::forms;
 use crate::pages::forms::{FieldDefinition, FormState};
-use crate::pages::intro::IntroState;
 use crate::pages::login;
-use crate::pages::login::LoginFormState;
 use crate::pages::login::LoginResult;
 use crate::pages::register;
-use crate::pages::register::RegisterFormState;
 use crate::pages::register::RegisterResult;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
-use crate::state::pages::auth::AuthState;
 use crate::state::pages::auth::UserRole;
 use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
@@ -528,11 +520,8 @@ fn update_cursor(
                 Page::Register(p) => {
                     let _ = CursorManager::update_for_mode(p.editor.mode());
                 }
-                Page::AddTable(p) => {
-                    let _ = CursorManager::update_for_mode(p.editor.mode());
-                }
-                Page::AddTable2(p) => {
-                    let _ = CursorManager::update_for_mode(p.editor.mode());
+                Page::AddTable2(page) => {
+                    let _ = CursorManager::update_for_mode(page.editor.mode());
                 }
                 Page::AddLogic(p) => {
                     if p.is_script_editor_active() {
@@ -672,9 +661,6 @@ fn process_save_table_result(
                         vec!["OK".to_string()],
                         DialogPurpose::SaveTableSuccess,
                     );
-                    if let Page::AddTable(page) = &mut router.current {
-                        page.state.has_unsaved_changes = false;
-                    }
                     if let Page::AddTable2(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
                         page.sync_editor_from_state();

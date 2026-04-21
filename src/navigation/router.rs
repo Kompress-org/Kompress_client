@@ -3,15 +3,10 @@ use crate::buffer::AppView;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
-use crate::pages::admin_panel::add_table::state::AddTableFormState;
-use crate::pages::admin_panel::add_table::state::AddTableState;
 use crate::pages::admin_panel::add_table2::state::AddTable2State;
-use crate::pages::forms::FormState;
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
-use crate::pages::register::RegisterState;
-use crate::state::pages::auth::AuthState;
 
 #[derive(Debug)]
 pub enum Page {
@@ -21,7 +16,6 @@ pub enum Page {
     Admin(AdminState),
     NonAdmin(NonAdminState),
     AddLogic(AddLogic2State),
-    AddTable(AddTableFormState),
     AddTable2(AddTable2State),
     Form(String),
 }
@@ -81,14 +75,6 @@ impl Router {
         }
     }
 
-    /// Navigate to AddTable page
-    pub fn go_to_add_table(&mut self) {
-        // TODO idk what to do, just migrate it later
-        // if !matches!(self.current, Page::AddTable(_)) {
-        //     self.current = Page::AddTable(AddTableFormState::new());
-        // }
-    }
-
     /// Navigate to AddTable2 page
     pub fn go_to_add_table2(&mut self, profile_name: String) {
         self.current = Page::AddTable2(AddTable2State::new(profile_name));
@@ -128,7 +114,6 @@ impl Router {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::AddTable(_) => AppView::AddTable,
             Page::AddTable2(_) => AppView::AddTable2,
             Page::AddLogic(_) => AppView::AddLogic,
             Page::Form(path) => AppView::Form(path.clone()),

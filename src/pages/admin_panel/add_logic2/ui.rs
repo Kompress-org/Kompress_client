@@ -3,6 +3,7 @@ use crate::components::common::text_editor::TextEditor;
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
+use crate::pages::admin_panel::add_logic2::data::AddLogicState;
 use crate::pages::admin_panel::add_logic2::state::{AddLogic2Button, AddLogic2State};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
@@ -15,8 +16,7 @@ use ratatui::{
     Frame,
 };
 
-const SCRIPT_PREVIEW_FIELD_INDEX: usize =
-    crate::pages::admin_panel::add_logic::state::AddLogicState::INPUT_FIELD_COUNT;
+const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
 pub fn render_add_logic2(
     f: &mut Frame,

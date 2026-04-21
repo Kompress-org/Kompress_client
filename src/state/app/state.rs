@@ -5,7 +5,7 @@ use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
 use crate::pages::admin::AdminState;
 use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
-use crate::pages::admin_panel::add_table::state::AddTableFormState;
+use crate::pages::admin_panel::add_table2::state::AddTable2State;
 use crate::pages::forms::FormState;
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
@@ -58,7 +58,7 @@ pub struct PageRegistry {
     pub register: RegisterFormState,
     pub admin: AdminState,
     pub add_logic: AddLogic2State,
-    pub add_table: AddTableFormState,
+    pub add_table: AddTable2State,
     // Forms remain dynamic:
     pub forms: HashMap<String, FormState>,
 }
@@ -75,7 +75,7 @@ impl PageRegistry {
 
             // TODO Initialize with a blank, inert editor config.
             add_logic: AddLogic2State::default(),
-            add_table: AddTableFormState::new("default_profile".to_string()),
+            add_table: AddTable2State::new("default_profile".to_string()),
 
             forms: HashMap::new(),
         }

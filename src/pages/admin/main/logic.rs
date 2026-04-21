@@ -1,13 +1,11 @@
 // src/pages/admin/main/logic.rs
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
-use crate::config::binds::EditorConfig;
 use crate::navigation::{Page, Router};
 use crate::pages::admin::AdminOutcome;
 use crate::pages::admin::{AdminFocus, AdminState};
 use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
-use crate::pages::admin_panel::add_table;
-use crate::pages::admin_panel::add_table::state::{AddTableFormState, LinkDefinition};
+use crate::pages::admin_panel::add_table2::state::AddTable2State;
 use crate::state::app::state::AppState;
 use crossterm::event::KeyEvent;
 use ratatui::widgets::ListState;
@@ -146,16 +144,8 @@ pub fn execute_admin_navigation(
                 table_name, profile_name
             );
         }
-        AdminOutcome::NavigateToAddTable { profile_name } => {
-            let add_table_state = add_table::state::AddTableFormState::new(profile_name.clone());
-            router.current = Page::AddTable(add_table_state);
-            buffer_state.update_history(AppView::AddTable);
-            *command_message = format!("Opening Add Table for '{}'", profile_name);
-        }
         AdminOutcome::NavigateToAddTable2 { profile_name } => {
-            use crate::pages::admin_panel::add_table2::state::AddTable2State;
-            let add_table2_state = AddTable2State::new(profile_name.clone());
-            router.current = Page::AddTable2(add_table2_state);
+            router.current = Page::AddTable2(AddTable2State::new(profile_name.clone()));
             buffer_state.update_history(AppView::AddTable2);
             *command_message = format!("Opening Add Table 2 for '{}'", profile_name);
         }

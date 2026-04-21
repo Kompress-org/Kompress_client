@@ -1,7 +1,7 @@
 // src/executor/action.rs
 use crate::buffer::AppView;
-use crate::pages::admin_panel::add_logic::state::AddLogicState;
-use crate::pages::admin_panel::add_table::state::AddTableState;
+use crate::pages::admin_panel::add_logic2::data::AddLogicState;
+use crate::pages::admin_panel::add_table2::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]

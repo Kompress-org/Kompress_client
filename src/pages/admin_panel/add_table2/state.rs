@@ -4,10 +4,9 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_table::state::AddTableState;
-use crate::pages::admin_panel::add_table::suggestions::column_type_suggestions_sync;
+use crate::pages::admin_panel::add_table2::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, FormEditor};
+use canvas::{AppMode, DataProvider, FormEditor};
 use crossterm::event::KeyCode;
 
 define_buttons!(AddTable2Button {
@@ -67,7 +66,7 @@ impl AddTable2State {
                 KeyCode::Tab => {
                     if !self.editor.is_suggestions_active() {
                         if self.editor.trigger_suggestions().is_some() {
-                            let items = column_type_suggestions_sync("");
+                            let items = self.state.fetch_suggestions_sync(2, "");
                             self.editor.apply_suggestions(items);
                         }
                     } else {
@@ -253,7 +252,7 @@ impl ActionHandler for AddTable2State {
             ResolvedAction::Canvas(canvas::CanvasAction::SuggestionDown) => {
                 if !self.editor.is_suggestions_active() {
                     if self.editor.trigger_suggestions().is_some() {
-                        let items = column_type_suggestions_sync("");
+                        let items = self.state.fetch_suggestions_sync(2, "");
                         self.editor.apply_suggestions(items);
                     }
                 } else {

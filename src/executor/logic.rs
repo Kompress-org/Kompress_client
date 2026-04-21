@@ -255,7 +255,6 @@ impl ActionExecutor {
         match &mut router.current {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable2(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
@@ -537,7 +536,6 @@ impl ActionExecutor {
                     }
                 }
             }
-            Page::AddTable(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::AddTable2(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
