@@ -66,15 +66,7 @@ pub async fn run_ui() -> Result<()> {
     let (dialog_focus_sender, mut dialog_focus_receiver) =
         tokio::sync::mpsc::unbounded_channel::<DialogFocusIntent>();
 
-    let mut event_handler = EventHandler::new(
-        login_result_sender.clone(),
-        register_result_sender.clone(),
-        save_table_result_sender.clone(),
-        save_logic_result_sender.clone(),
-        grpc_client.clone(),
-    )
-    .await
-    .context("Failed to create event handler")?;
+    let mut event_handler = EventHandler::new().context("Failed to create event handler")?;
 
     let event_reader = EventReader::new();
 
@@ -161,7 +153,8 @@ pub async fn run_ui() -> Result<()> {
             if let Err(e) =
                 UiService::load_table_data_by_position(&mut grpc_client, form_state).await
             {
-                event_handler.command_message = format!("Error loading initial data: {}", e);
+                app_state.interaction.command_message =
+                    format!("Error loading initial data: {}", e);
             }
         } else {
             form_state.reset_to_empty();
@@ -250,7 +243,6 @@ pub async fn run_ui() -> Result<()> {
                 );
 
                 // 3. Sync UI feedback
-                event_handler.command_message = app_state.interaction.command_message.clone();
                 needs_redraw = true;
             }
 
@@ -284,19 +276,11 @@ pub async fn run_ui() -> Result<()> {
             &mut orchestrator,
         );
 
-        needs_redraw |= process_save_table_result(
-            &mut save_table_result_receiver,
-            &mut router,
-            &mut app_state,
-            &mut event_handler.command_message,
-        );
+        needs_redraw |=
+            process_save_table_result(&mut save_table_result_receiver, &mut router, &mut app_state);
 
-        needs_redraw |= process_save_logic_result(
-            &mut save_logic_result_receiver,
-            &mut router,
-            &mut app_state,
-            &mut event_handler.command_message,
-        );
+        needs_redraw |=
+            process_save_logic_result(&mut save_logic_result_receiver, &mut router, &mut app_state);
 
         process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator, &app_state);
 
@@ -332,7 +316,8 @@ pub async fn run_ui() -> Result<()> {
                     loader::refresh_admin_state(&mut grpc_client, &mut app_state, admin_state).await
                 {
                     error!("Failed to refresh admin state: {}", e);
-                    event_handler.command_message = format!("Error refreshing admin data: {}", e);
+                    app_state.interaction.command_message =
+                        format!("Error refreshing admin data: {}", e);
                 }
             } else {
                 router.go_to_admin();
@@ -350,7 +335,7 @@ pub async fn run_ui() -> Result<()> {
                 .await
                 {
                     error!("Failed to refresh non-admin state: {}", e);
-                    event_handler.command_message =
+                    app_state.interaction.command_message =
                         format!("Error refreshing non-admin data: {}", e);
                 } else if !non_admin_state.profiles.is_empty()
                     && !orchestrator.focus().is_inside_section()
@@ -368,21 +353,25 @@ pub async fn run_ui() -> Result<()> {
         // ADD LOGIC PAGE LOADERS
         // ───────────────────────────────────────────────────────────────────
 
-        needs_redraw |=
-            crate::pages::admin_panel::add_logic2::loader::process_pending_table_structure_fetch(
-                &mut app_state,
-                &mut router,
-                &mut grpc_client,
-                &mut event_handler.command_message,
-            )
-            .await
-            .unwrap_or(false);
+        {
+            let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
+            needs_redraw |=
+                crate::pages::admin_panel::add_logic2::loader::process_pending_table_structure_fetch(
+                    &mut app_state,
+                    &mut router,
+                    &mut grpc_client,
+                    &mut command_message,
+                )
+                .await
+                .unwrap_or(false);
+            app_state.interaction.command_message = command_message;
+        }
 
         if let Page::AddLogic(state) = &mut router.current {
             needs_redraw |= crate::pages::admin_panel::add_logic2::loader::maybe_fetch_columns_for_awaiting_table(
                 &mut grpc_client,
                 state,
-                &mut event_handler.command_message,
+                &mut app_state.interaction.command_message,
             )
             .await
             .unwrap_or(false);
@@ -397,13 +386,16 @@ pub async fn run_ui() -> Result<()> {
 
         if let Page::Form(path) = &router.current {
             if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
+                let mut command_message =
+                    std::mem::take(&mut app_state.interaction.command_message);
                 needs_redraw |= handle_position_change(
                     &mut grpc_client,
                     &mut app_state,
                     path,
-                    &mut event_handler.command_message,
+                    &mut command_message,
                 )
                 .await;
+                app_state.interaction.command_message = command_message;
             }
         }
 
@@ -648,7 +640,6 @@ fn process_save_table_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
-    command_message: &mut String,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
@@ -667,7 +658,7 @@ fn process_save_table_result(
                     }
                 }
                 Err(e) => {
-                    *command_message = format!("Save failed: {}", e);
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
                 }
             }
             true
@@ -684,7 +675,6 @@ fn process_save_logic_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
-    command_message: &mut String,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
@@ -695,7 +685,7 @@ fn process_save_logic_result(
                         "Save Successful",
                         success_message,
                         vec!["OK".to_string()],
-                        DialogPurpose::SaveTableSuccess,
+                        DialogPurpose::SaveLogicSuccess,
                     );
                     if let Page::AddLogic(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
@@ -703,7 +693,7 @@ fn process_save_logic_result(
                     }
                 }
                 Err(e) => {
-                    *command_message = format!("Save failed: {}", e);
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
                 }
             }
             true

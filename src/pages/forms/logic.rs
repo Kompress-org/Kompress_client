@@ -1,7 +1,6 @@
 // src/pages/forms/logic.rs
 use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::executor::action::AppAction;
-use crate::modes::handlers::event::EventOutcome;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;

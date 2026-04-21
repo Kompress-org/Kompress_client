@@ -1,15 +1,12 @@
 // src/executor/dialog_executor.rs
 
-// TODO THIS IS PORTED src/modes/handlers/dialog_event.rs THAT IS BEING DEPRECATED
 use crate::buffer::state::{AppView, BufferState};
 use crate::executor::action::AppAction;
 use crate::executor::logic::ActionExecutor;
 use crate::navigation::Page;
 use crate::ui::handlers::context::DialogPurpose;
-use crate::ui::handlers::context::DialogPurpose::*;
 use crate::{
-    action_engine::orchestrator::logic::InputOrchestrator, dialog::DialogResult,
-    navigation::Router, services::GrpcClient, state::app::state::AppState,
+    dialog::DialogResult, navigation::Router, state::app::state::AppState,
     state::pages::auth::default_view_for_role,
 };
 

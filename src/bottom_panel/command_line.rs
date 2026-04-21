@@ -12,10 +12,11 @@ use unicode_width::UnicodeWidthStr;
 pub fn render_command_line(
     f: &mut Frame,
     area: Rect,
-    input: &str,  // This is event_handler.command_input
-    active: bool, // This is event_handler.command_mode
+    input: &str,
+    // `active` means the command bar currently owns focus.
+    active: bool,
     theme: &Theme,
-    message: &str, // This is event_handler.command_message
+    message: &str,
 ) {
     // Original logic for determining display_text
     let display_text = if !active {

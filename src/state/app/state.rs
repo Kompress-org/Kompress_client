@@ -3,18 +3,11 @@
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
-use crate::pages::admin::AdminState;
-use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
-use crate::pages::admin_panel::add_table2::state::AddTable2State;
 use crate::pages::forms::FormState;
-use crate::pages::intro::IntroState;
-use crate::pages::login::LoginFormState;
 use crate::pages::login::LoginResult;
-use crate::pages::register::RegisterFormState;
 use crate::pages::register::RegisterResult;
 use crate::search::state::SearchState;
 use crate::state::pages::auth::AuthState;
-use crate::ui::handlers::context::DialogPurpose;
 use anyhow::Result;
 use canvas::FormEditor;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
@@ -52,38 +45,7 @@ pub struct InteractionState {
     pub should_exit: bool,
 }
 
-pub struct PageRegistry {
-    pub intro: IntroState,
-    pub login: LoginFormState,
-    pub register: RegisterFormState,
-    pub admin: AdminState,
-    pub add_logic: AddLogic2State,
-    pub add_table: AddTable2State,
-    // Forms remain dynamic:
-    pub forms: HashMap<String, FormState>,
-}
-
-impl PageRegistry {
-    pub fn new() -> Self {
-        use crate::config::binds::EditorConfig;
-
-        Self {
-            intro: IntroState::default(),
-            login: LoginFormState::new(),
-            register: RegisterFormState::default(),
-            admin: AdminState::default(),
-
-            // TODO Initialize with a blank, inert editor config.
-            add_logic: AddLogic2State::default(),
-            add_table: AddTable2State::new("default_profile".to_string()),
-
-            forms: HashMap::new(),
-        }
-    }
-}
-
 pub struct AppState {
-    pub registry: PageRegistry,
     // Core editor state
     pub current_dir: String,
     pub profile_tree: ProfileTreeResponse,
@@ -119,7 +81,6 @@ impl AppState {
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
-            registry: PageRegistry::new(),
             current_dir,
             profile_tree: ProfileTreeResponse::default(),
             selected_profile: None,
