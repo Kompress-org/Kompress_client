@@ -4,6 +4,7 @@ use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::action_handlers::overlay_input;
+use crate::buffer::AppView;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
@@ -11,9 +12,6 @@ use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::services::GrpcClient;
 use crate::state::app::state::AppState;
-// use crate::navigation::{Router, Page, AppEvent};
-use crate::buffer::AppView;
-use crate::navigation::{Page, Router};
 use tracing::debug;
 
 pub struct CommandHandler;
@@ -25,7 +23,6 @@ impl CommandHandler {
         orchestrator: &mut InputOrchestrator,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
-        router: &mut Router,
         grpc: &mut GrpcClient,
         config: &Config,
     ) -> Option<AppAction> {
@@ -49,7 +46,6 @@ impl CommandHandler {
                     orchestrator,
                     command_resolver,
                     navigation_state,
-                    router,
                     grpc,
                     config,
                 ) {
@@ -145,7 +141,6 @@ pub fn handle_find_file_nav(
     orchestrator: &mut InputOrchestrator,
     command_resolver: &mut CommandResolver,
     navigation_state: &mut NavigationState,
-    router: &mut Router,
     grpc: &mut GrpcClient,
     config: &Config,
 ) -> Option<Option<AppAction>> {
@@ -221,7 +216,6 @@ pub fn handle_find_file_nav(
                 return Some(None);
             }
 
-            router.current = Page::Form(resolved_path.clone());
             Some(Some(AppAction::Navigate(AppView::Form(resolved_path))))
         }
         KeybindDefaults::Escape => {

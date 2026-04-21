@@ -320,7 +320,14 @@ pub async fn run_ui() -> Result<()> {
                         format!("Error refreshing admin data: {}", e);
                 }
             } else {
-                router.go_to_admin();
+                let (_, focus_intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::Admin),
+                    &mut router,
+                    &mut buffer_state,
+                );
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
             }
         }
 
@@ -345,7 +352,14 @@ pub async fn run_ui() -> Result<()> {
                     });
                 }
             } else {
-                router.go_to_non_admin();
+                let (_, focus_intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::NonAdmin),
+                    &mut router,
+                    &mut buffer_state,
+                );
+                if let Some(intent) = focus_intent {
+                    orchestrator.apply_focus_intent(intent);
+                }
             }
         }
 

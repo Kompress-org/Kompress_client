@@ -31,10 +31,6 @@ impl Router {
         }
     }
 
-    pub fn navigate(&mut self, page: Page) {
-        self.current = page;
-    }
-
     // ═══════════════════════════════════════════════════════════════════════════
     // NAVIGATION METHODS - Called by NavigationCoordinator
     // ═══════════════════════════════════════════════════════════════════════════
@@ -85,12 +81,6 @@ impl Router {
         self.current = Page::AddLogic(AddLogic2State::new(profile_name, table_id, table_name));
     }
 
-    pub fn go_to_add_logic(&mut self) {
-        if !matches!(self.current, Page::AddLogic(_)) {
-            self.current = Page::AddLogic(AddLogic2State::default());
-        }
-    }
-
     /// Navigate to a Form page by path
     pub fn go_to_form(&mut self, path: &str) {
         // Check if already on this exact form
@@ -114,8 +104,14 @@ impl Router {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::AddTable2(_) => AppView::AddTable2,
-            Page::AddLogic(_) => AppView::AddLogic,
+            Page::AddTable2(page) => AppView::AddTable2 {
+                profile_name: page.state.profile_name.clone(),
+            },
+            Page::AddLogic(page) => AppView::AddLogic {
+                profile_name: page.state.profile_name.clone(),
+                table_id: page.state.selected_table_id.unwrap_or_default(),
+                table_name: page.state.selected_table_name.clone().unwrap_or_default(),
+            },
             Page::Form(path) => AppView::Form(path.clone()),
         }
     }

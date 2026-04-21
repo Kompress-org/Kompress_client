@@ -70,7 +70,7 @@ impl NavigationCoordinator {
         Self::sync_router_to_view(router, &view);
 
         // 3. Return focus intent for the new page (caller applies it)
-        let targets = Self::get_focus_targets_for_view(&view, router);
+        let targets = Self::get_focus_targets_for_view(router);
         let focus_intent = if targets.is_empty() {
             None
         } else {
@@ -120,7 +120,7 @@ impl NavigationCoordinator {
         Self::sync_router_to_view(router, &new_view);
 
         // 4. Return focus intent for new page (caller applies it)
-        let targets = Self::get_focus_targets_for_view(&new_view, router);
+        let targets = Self::get_focus_targets_for_view(router);
         let focus_intent = if targets.is_empty() {
             None
         } else {
@@ -173,7 +173,7 @@ impl NavigationCoordinator {
         Self::sync_router_to_view(router, &new_view);
 
         // 4. Return focus intent (caller applies it)
-        let targets = Self::get_focus_targets_for_view(&new_view, router);
+        let targets = Self::get_focus_targets_for_view(router);
         let focus_intent = if targets.is_empty() {
             None
         } else {
@@ -207,8 +207,12 @@ impl NavigationCoordinator {
             AppView::Register => router.go_to_register(),
             AppView::Admin => router.go_to_admin(),
             AppView::NonAdmin => router.go_to_non_admin(),
-            AppView::AddTable2 => router.go_to_add_table2("default".to_string()),
-            AppView::AddLogic => router.go_to_add_logic(),
+            AppView::AddTable2 { profile_name } => router.go_to_add_table2(profile_name.clone()),
+            AppView::AddLogic {
+                profile_name,
+                table_id,
+                table_name,
+            } => router.go_to_add_logic2(profile_name.clone(), *table_id, table_name.clone()),
             AppView::Form(path) => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -222,15 +226,21 @@ impl NavigationCoordinator {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::AddTable2(_) => AppView::AddTable2,
-            Page::AddLogic(_) => AppView::AddLogic,
+            Page::AddTable2(page) => AppView::AddTable2 {
+                profile_name: page.state.profile_name.clone(),
+            },
+            Page::AddLogic(page) => AppView::AddLogic {
+                profile_name: page.state.profile_name.clone(),
+                table_id: page.state.selected_table_id.unwrap_or_default(),
+                table_name: page.state.selected_table_name.clone().unwrap_or_default(),
+            },
             Page::Form(path) => AppView::Form(path.clone()),
         }
     }
 
     /// Get the focus targets for a given view by asking the page's Focusable implementation
     /// For Form pages, returns empty vec - focus registration is handled separately via loader.rs
-    fn get_focus_targets_for_view(view: &AppView, router: &Router) -> Vec<FocusTarget> {
+    fn get_focus_targets_for_view(router: &Router) -> Vec<FocusTarget> {
         match &router.current {
             Page::Intro(state) => state.focus_targets(),
             Page::Login(state) => state.focus_targets(),
@@ -258,25 +268,10 @@ impl From<&AppView> for PageIdentifier {
             AppView::Register => PageIdentifier::Register,
             AppView::Admin => PageIdentifier::Admin,
             AppView::NonAdmin => PageIdentifier::NonAdmin,
-            AppView::AddTable2 => PageIdentifier::AddTable2,
-            AppView::AddLogic => PageIdentifier::AddLogic,
+            AppView::AddTable2 { .. } => PageIdentifier::AddTable2,
+            AppView::AddLogic { .. } => PageIdentifier::AddLogic,
             AppView::Form(path) => PageIdentifier::Form(path.clone()),
             AppView::Scratch => PageIdentifier::Admin, // fallback
-        }
-    }
-}
-
-impl From<&PageIdentifier> for AppView {
-    fn from(page: &PageIdentifier) -> Self {
-        match page {
-            PageIdentifier::Intro => AppView::Intro,
-            PageIdentifier::Login => AppView::Login,
-            PageIdentifier::Register => AppView::Register,
-            PageIdentifier::Admin => AppView::Admin,
-            PageIdentifier::NonAdmin => AppView::NonAdmin,
-            PageIdentifier::AddTable2 => AppView::AddTable2,
-            PageIdentifier::AddLogic => AppView::AddLogic,
-            PageIdentifier::Form(path) => AppView::Form(path.clone()),
         }
     }
 }

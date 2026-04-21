@@ -161,11 +161,10 @@ impl ActionExecutor {
             }
             AppAction::OpenAddTable2 { profile_name } => {
                 let (_, focus_intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::AddTable2),
+                    NavigationEvent::NavigateTo(AppView::AddTable2 { profile_name }),
                     router,
                     buffer,
                 );
-                router.go_to_add_table2(profile_name);
                 buffer.sanitize_for_role(role);
                 if let Some(intent) = focus_intent {
                     orchestrator.apply_focus_intent(intent);
@@ -177,11 +176,14 @@ impl ActionExecutor {
                 table_name,
             } => {
                 let (_, focus_intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::AddLogic),
+                    NavigationEvent::NavigateTo(AppView::AddLogic {
+                        profile_name: profile_name.clone(),
+                        table_id,
+                        table_name: table_name.clone(),
+                    }),
                     router,
                     buffer,
                 );
-                router.go_to_add_logic2(profile_name.clone(), table_id, table_name.clone());
                 state.pending_table_structure_fetch = Some((profile_name, table_name));
                 buffer.sanitize_for_role(role);
                 if let Some(intent) = focus_intent {
@@ -690,7 +692,6 @@ impl ActionExecutor {
                             orchestrator,
                             command_resolver,
                             navigation_state,
-                            router,
                             grpc,
                             config,
                         ),
@@ -760,7 +761,6 @@ impl ActionExecutor {
                         orchestrator,
                         command_resolver,
                         navigation_state,
-                        router,
                         grpc,
                         config,
                     ) {
