@@ -148,79 +148,100 @@ impl ActionExecutor {
 
         match action {
             AppAction::Navigate(view) => {
-                let target_view = normalize_view_for_role(&view, role);
-                let (_, focus_intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(target_view),
-                    router,
-                    buffer,
-                );
-                buffer.sanitize_for_role(role);
-                if let Some(intent) = focus_intent {
-                    orchestrator.apply_focus_intent(intent);
-                }
+                Self::navigate_to_view(view, role, buffer, router, orchestrator);
             }
             AppAction::OpenAddTable2 { profile_name } => {
-                let (_, focus_intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::AddTable2 { profile_name }),
-                    router,
+                Self::navigate_to_view(
+                    AppView::AddTable2 { profile_name },
+                    role,
                     buffer,
+                    router,
+                    orchestrator,
                 );
-                buffer.sanitize_for_role(role);
-                if let Some(intent) = focus_intent {
-                    orchestrator.apply_focus_intent(intent);
-                }
             }
             AppAction::OpenAddLogic2 {
                 profile_name,
                 table_id,
                 table_name,
             } => {
-                let (_, focus_intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::AddLogic {
+                let target_view = Self::navigate_to_view(
+                    AppView::AddLogic {
                         profile_name: profile_name.clone(),
                         table_id,
                         table_name: table_name.clone(),
-                    }),
-                    router,
+                    },
+                    role,
                     buffer,
+                    router,
+                    orchestrator,
                 );
-                state.pending_table_structure_fetch = Some((profile_name, table_name));
-                buffer.sanitize_for_role(role);
-                if let Some(intent) = focus_intent {
-                    orchestrator.apply_focus_intent(intent);
+
+                if matches!(target_view, AppView::AddLogic { .. }) {
+                    state.pending_table_structure_fetch = Some((profile_name, table_name));
                 }
             }
             AppAction::CloseCurrentBuffer => {
-                buffer.sanitize_for_role(role);
-                let (_, focus_intent) =
-                    NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, router, buffer);
-                buffer.sanitize_for_role(role);
-                if let Some(intent) = focus_intent {
-                    orchestrator.apply_focus_intent(intent);
-                }
+                Self::navigate_buffer(
+                    NavigationEvent::CloseBuffer,
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
             }
             AppAction::NextBuffer => {
-                buffer.sanitize_for_role(role);
-                let (_, focus_intent) =
-                    NavigationCoordinator::navigate(NavigationEvent::NextBuffer, router, buffer);
-                buffer.sanitize_for_role(role);
-                if let Some(intent) = focus_intent {
-                    orchestrator.apply_focus_intent(intent);
-                }
+                Self::navigate_buffer(
+                    NavigationEvent::NextBuffer,
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
             }
             AppAction::PreviousBuffer => {
-                buffer.sanitize_for_role(role);
-                let (_, focus_intent) = NavigationCoordinator::navigate(
+                Self::navigate_buffer(
                     NavigationEvent::PreviousBuffer,
-                    router,
+                    role,
                     buffer,
+                    router,
+                    orchestrator,
                 );
-                buffer.sanitize_for_role(role);
-                if let Some(intent) = focus_intent {
-                    orchestrator.apply_focus_intent(intent);
-                }
             }
             _ => {}
+        }
+    }
+
+    fn navigate_to_view(
+        view: AppView,
+        role: Option<&crate::state::pages::auth::UserRole>,
+        buffer: &mut BufferState,
+        router: &mut Router,
+        orchestrator: &mut InputOrchestrator,
+    ) -> AppView {
+        let target_view = normalize_view_for_role(&view, role);
+        let (_, focus_intent) = NavigationCoordinator::navigate(
+            NavigationEvent::NavigateTo(target_view.clone()),
+            router,
+            buffer,
+        );
+        buffer.sanitize_for_role(role);
+        if let Some(intent) = focus_intent {
+            orchestrator.apply_focus_intent(intent);
+        }
+        target_view
+    }
+
+    fn navigate_buffer(
+        event: NavigationEvent,
+        role: Option<&crate::state::pages::auth::UserRole>,
+        buffer: &mut BufferState,
+        router: &mut Router,
+        orchestrator: &mut InputOrchestrator,
+    ) {
+        buffer.sanitize_for_role(role);
+        let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer);
+        if let Some(intent) = focus_intent {
+            orchestrator.apply_focus_intent(intent);
         }
     }
 
@@ -392,37 +413,9 @@ impl ActionExecutor {
 
                 result
             }
-            Page::Form(path) => {
-                // Forms still use old Vec<AppAction> API - convert it
-                if let Some(form_state) = state.form_state_for_path(path) {
-                    let intents =
-                        crate::pages::forms::logic::handle_form_action(&action, form_state, path);
-                    for intent in intents {
-                        match intent {
-                            AppAction::Navigate(_)
-                            | AppAction::OpenAddTable2 { .. }
-                            | AppAction::OpenAddLogic2 { .. }
-                            | AppAction::NextBuffer
-                            | AppAction::PreviousBuffer
-                            | AppAction::CloseCurrentBuffer => {
-                                return Some(intent);
-                            }
-                            _ => {
-                                if let Some(event) = Self::handle_app_action(
-                                    intent,
-                                    state,
-                                    orchestrator,
-                                    grpc,
-                                    config,
-                                ) {
-                                    return Some(event);
-                                }
-                            }
-                        }
-                    }
-                }
-                Ok(PageActionResult::none())
-            }
+            Page::Form(path) => Ok(crate::pages::forms::logic::handle_form_action(
+                &action, path,
+            )),
             _ => Ok(PageActionResult::none()),
         };
 

@@ -1,6 +1,7 @@
 // src/pages/forms/logic.rs
 use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::executor::action::AppAction;
+use crate::executor::handler::PageActionResult;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -219,41 +220,30 @@ pub async fn handle_action(
     Ok(String::new())
 }
 
-pub fn handle_form_action(
-    action: &ResolvedAction,
-    state: &mut FormState,
-    path: &str,
-) -> Vec<AppAction> {
-    match action {
-        ResolvedAction::Keybind(KeybindAction::Save) => {
-            vec![AppAction::FormSave {
-                path: path.to_string(),
-            }]
-        }
-        ResolvedAction::Keybind(KeybindAction::Revert) => {
-            vec![AppAction::FormRevert {
-                path: path.to_string(),
-            }]
-        }
+pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResult {
+    let app_action = match action {
+        ResolvedAction::Keybind(KeybindAction::Save) => Some(AppAction::FormSave {
+            path: path.to_string(),
+        }),
+        ResolvedAction::Keybind(KeybindAction::Revert) => Some(AppAction::FormRevert {
+            path: path.to_string(),
+        }),
         ResolvedAction::Canvas(CanvasAction::NextField)
         | ResolvedAction::Canvas(CanvasAction::MoveDown)
-        | ResolvedAction::Canvas(CanvasAction::MoveRight) => {
-            vec![AppAction::FormChangePosition {
-                path: path.to_string(),
-                delta: 1,
-            }]
-        }
-
+        | ResolvedAction::Canvas(CanvasAction::MoveRight) => Some(AppAction::FormChangePosition {
+            path: path.to_string(),
+            delta: 1,
+        }),
         ResolvedAction::Canvas(CanvasAction::PrevField)
         | ResolvedAction::Canvas(CanvasAction::MoveUp)
-        | ResolvedAction::Canvas(CanvasAction::MoveLeft) => {
-            vec![AppAction::FormChangePosition {
-                path: path.to_string(),
-                delta: -1,
-            }]
-        }
-        _ => vec![],
-    }
+        | ResolvedAction::Canvas(CanvasAction::MoveLeft) => Some(AppAction::FormChangePosition {
+            path: path.to_string(),
+            delta: -1,
+        }),
+        _ => None,
+    };
+
+    PageActionResult::from(app_action)
 }
 
 /// This is the entry point for side effects.
