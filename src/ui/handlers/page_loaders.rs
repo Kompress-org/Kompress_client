@@ -1,0 +1,273 @@
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::buffer::state::{AppView, BufferState};
+use crate::config::binds::config::Config;
+use crate::focus_manager::FocusIntent;
+use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
+use crate::pages::admin::admin::loader;
+use crate::pages::forms;
+use crate::services::grpc_client::GrpcClient;
+use crate::services::ui_service::UiService;
+use crate::state::app::state::AppState;
+use crate::ui::handlers::context::DialogPurpose;
+use anyhow::Result;
+use tracing::error;
+
+pub struct PageLoaderOutcome {
+    pub needs_redraw: bool,
+    pub table_just_switched: bool,
+    pub position_changed: bool,
+}
+
+pub async fn process_page_loaders(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    config: &Config,
+    orchestrator: &mut InputOrchestrator,
+    router: &mut Router,
+    buffer_state: &mut BufferState,
+    prev_view_profile_name: &mut Option<String>,
+    prev_view_table_name: &mut Option<String>,
+    position_before_event: u64,
+) -> Result<PageLoaderOutcome> {
+    let mut needs_redraw = false;
+    let mut table_just_switched = false;
+
+    if let Page::Form(_) = &router.current {
+        let (switched, redraw) = handle_table_switch(
+            grpc_client,
+            app_state,
+            config,
+            orchestrator,
+            prev_view_profile_name,
+            prev_view_table_name,
+        )
+        .await;
+        table_just_switched = switched;
+        needs_redraw |= redraw;
+    }
+
+    if let Some(AppView::Admin) = buffer_state.get_active_view() {
+        needs_redraw |=
+            refresh_admin_page(grpc_client, app_state, orchestrator, router, buffer_state).await;
+    }
+
+    if let Some(AppView::NonAdmin) = buffer_state.get_active_view() {
+        needs_redraw |=
+            refresh_non_admin_page(grpc_client, app_state, orchestrator, router, buffer_state)
+                .await;
+    }
+
+    {
+        let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
+        needs_redraw |=
+            crate::pages::admin_panel::add_logic2::loader::process_pending_table_structure_fetch(
+                app_state,
+                router,
+                grpc_client,
+                &mut command_message,
+            )
+            .await
+            .unwrap_or(false);
+        app_state.interaction.command_message = command_message;
+    }
+
+    if let Page::AddLogic(state) = &mut router.current {
+        needs_redraw |=
+            crate::pages::admin_panel::add_logic2::loader::maybe_fetch_columns_for_awaiting_table(
+                grpc_client,
+                state,
+                &mut app_state.interaction.command_message,
+            )
+            .await
+            .unwrap_or(false);
+    }
+
+    let current_position = get_current_position(router, app_state);
+    let position_changed = current_position != position_before_event;
+
+    if let Page::Form(path) = &router.current {
+        if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
+            let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
+            needs_redraw |=
+                handle_position_change(grpc_client, app_state, path, &mut command_message).await;
+            app_state.interaction.command_message = command_message;
+        }
+    }
+
+    Ok(PageLoaderOutcome {
+        needs_redraw,
+        table_just_switched,
+        position_changed,
+    })
+}
+
+fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
+    if let Page::Form(path) = &router.current {
+        app_state
+            .form_state_for_path(path)
+            .map(|fs| fs.current_position)
+            .unwrap_or(1)
+    } else {
+        1
+    }
+}
+
+async fn refresh_admin_page(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
+    router: &mut Router,
+    buffer_state: &mut BufferState,
+) -> bool {
+    if let Page::Admin(admin_state) = &mut router.current {
+        if let Err(e) = loader::refresh_admin_state(grpc_client, app_state, admin_state).await {
+            error!("Failed to refresh admin state: {}", e);
+            app_state.interaction.command_message = format!("Error refreshing admin data: {}", e);
+        }
+        false
+    } else {
+        navigate_to_view(AppView::Admin, orchestrator, router, buffer_state)
+    }
+}
+
+async fn refresh_non_admin_page(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
+    router: &mut Router,
+    buffer_state: &mut BufferState,
+) -> bool {
+    if let Page::NonAdmin(non_admin_state) = &mut router.current {
+        if let Err(e) = crate::pages::admin::main::loader::refresh_non_admin_state(
+            grpc_client,
+            app_state,
+            non_admin_state,
+        )
+        .await
+        {
+            error!("Failed to refresh non-admin state: {}", e);
+            app_state.interaction.command_message =
+                format!("Error refreshing non-admin data: {}", e);
+        } else if !non_admin_state.profiles.is_empty() && !orchestrator.focus().is_inside_section()
+        {
+            orchestrator.apply_focus_intent(FocusIntent::EnterSection {
+                item_count: non_admin_state.profiles.len(),
+            });
+        }
+        false
+    } else {
+        navigate_to_view(AppView::NonAdmin, orchestrator, router, buffer_state)
+    }
+}
+
+fn navigate_to_view(
+    view: AppView,
+    orchestrator: &mut InputOrchestrator,
+    router: &mut Router,
+    buffer_state: &mut BufferState,
+) -> bool {
+    let (_, focus_intent) =
+        NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state);
+    if let Some(intent) = focus_intent {
+        orchestrator.apply_focus_intent(intent);
+    }
+    true
+}
+
+async fn handle_table_switch(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    config: &Config,
+    orchestrator: &mut InputOrchestrator,
+    prev_profile: &mut Option<String>,
+    prev_table: &mut Option<String>,
+) -> (bool, bool) {
+    let current_profile = app_state.current_view_profile_name.clone();
+    let current_table = app_state.current_view_table_name.clone();
+
+    if *prev_profile == current_profile && *prev_table == current_table {
+        return (false, false);
+    }
+
+    let (Some(prof_name), Some(tbl_name)) = (current_profile.as_ref(), current_table.as_ref())
+    else {
+        return (false, false);
+    };
+
+    app_state.ui.dialog.show_loading(
+        "Loading Table",
+        &format!("Fetching data for {}.{}...", prof_name, tbl_name),
+    );
+
+    match forms::loader::ensure_form_loaded_and_count(
+        grpc_client,
+        app_state,
+        config,
+        orchestrator,
+        prof_name,
+        tbl_name,
+    )
+    .await
+    {
+        Ok(()) => {
+            app_state.ui.dialog.hide();
+            *prev_profile = current_profile;
+            *prev_table = current_table;
+
+            #[cfg(feature = "validation")]
+            if let (Some(prof), Some(tbl)) = (
+                app_state.current_view_profile_name.as_ref(),
+                app_state.current_view_table_name.as_ref(),
+            ) {
+                let p = format!("{}/{}", prof, tbl);
+                UiService::apply_validation1_for_form(grpc_client, app_state, &p)
+                    .await
+                    .ok();
+            }
+
+            (true, true)
+        }
+        Err(e) => {
+            app_state.ui.dialog.update_content(
+                &format!("Error loading table: {}", e),
+                vec!["OK".to_string()],
+                DialogPurpose::LoginFailed,
+            );
+            app_state.current_view_profile_name = prev_profile.clone();
+            app_state.current_view_table_name = prev_table.clone();
+            (false, true)
+        }
+    }
+}
+
+async fn handle_position_change(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    path: &str,
+    command_message: &mut String,
+) -> bool {
+    let Some(form_state) = app_state.form_state_for_path(path) else {
+        return false;
+    };
+
+    if form_state.current_position > form_state.total_count {
+        form_state.reset_to_empty();
+        *command_message = format!(
+            "New entry for {}.{}",
+            form_state.profile_name, form_state.table_name
+        );
+    } else {
+        match UiService::load_table_data_by_position(grpc_client, form_state).await {
+            Ok(load_message) => {
+                if command_message.is_empty() || !load_message.starts_with("Error") {
+                    *command_message = load_message;
+                }
+            }
+            Err(e) => {
+                *command_message = format!("Error loading data: {}", e);
+            }
+        }
+    }
+
+    true
+}

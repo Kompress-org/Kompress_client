@@ -110,14 +110,20 @@ impl ActionHandler for NonAdminState {
                     }
                     FocusTarget::SectionItem { section: 0, .. } => {
                         let item_to_select = self.profile_list_state.selected();
-                        if let Some(idx) = item_to_select {
+                        let profile_name = if let Some(idx) = item_to_select {
                             if self.selected_profile_index == Some(idx) {
                                 self.selected_profile_index = None;
+                                None
                             } else {
                                 self.selected_profile_index = Some(idx);
+                                self.profiles.get(idx).cloned()
                             }
-                        }
-                        Ok(PageActionResult::none())
+                        } else {
+                            None
+                        };
+                        Ok(PageActionResult::app(AppAction::SetSelectedProfile {
+                            profile_name,
+                        }))
                     }
                     _ => Ok(PageActionResult::none()),
                 },

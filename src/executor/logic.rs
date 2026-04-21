@@ -397,22 +397,11 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
-            Page::NonAdmin(page) => {
-                let previous_selection = page.selected_profile_index;
-                let result = page.handle_action(
-                    state,
-                    focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
-                    &action,
-                );
-
-                if page.selected_profile_index != previous_selection {
-                    state.selected_profile = page
-                        .selected_profile_index
-                        .and_then(|index| page.profiles.get(index).cloned());
-                }
-
-                result
-            }
+            Page::NonAdmin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::Form(path) => Ok(crate::pages::forms::logic::handle_form_action(
                 &action, path,
             )),
@@ -778,20 +767,6 @@ impl ActionExecutor {
                         KeybindDefaults::Select => {
                             let current_focus = orchestrator.focus().current();
 
-                            if let Some(FocusTarget::Button(_)) = current_focus {
-                                return Self::route_page(
-                                    ResolvedAction::Keybind(KeybindAction::Navigation(
-                                        KeybindDefaults::Select,
-                                    )),
-                                    state,
-                                    orchestrator,
-                                    router,
-                                    grpc,
-                                    buffer,
-                                    config,
-                                );
-                            }
-
                             if let Some(FocusTarget::DialogButton(index)) = current_focus {
                                 if let Some(dialog_data) = orchestrator.focus().get_dialog_data() {
                                     if !dialog_data.buttons.is_empty() {
@@ -811,10 +786,7 @@ impl ActionExecutor {
                             None
                         }
                         KeybindDefaults::Escape => {
-                            if let Page::NonAdmin(non_admin_state) = &router.current {
-                                state.selected_profile = non_admin_state
-                                    .selected_profile_index
-                                    .and_then(|index| non_admin_state.profiles.get(index).cloned());
+                            if matches!(router.current, Page::NonAdmin(_)) {
                                 return Some(AppAction::CloseCurrentBuffer);
                             }
 
@@ -934,6 +906,10 @@ impl ActionExecutor {
                     config,
                     orchestrator,
                 ))
+            }
+            AppAction::SetSelectedProfile { profile_name } => {
+                state.selected_profile = profile_name;
+                None
             }
             AppAction::OpenAddTable2 { .. } | AppAction::OpenAddLogic2 { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {

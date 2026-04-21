@@ -50,6 +50,9 @@ pub enum AppAction {
     FormFetchData {
         path: String,
     },
+    SetSelectedProfile {
+        profile_name: Option<String>,
+    },
     ContinueSelectedProfile,
     OpenAddTable2 {
         profile_name: String,
