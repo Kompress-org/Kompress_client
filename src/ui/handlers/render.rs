@@ -7,7 +7,7 @@ use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
 use crate::focus_manager::FocusManager;
-use crate::modes::general::command_navigation::NavigationState;
+use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
 use crate::pages::admin_panel::add_logic2::ui::render_add_logic2;
 use crate::pages::admin_panel::add_table2::ui::render_add_table2;
@@ -24,6 +24,33 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
     Frame,
 };
+
+fn form_title_path(app_state: &AppState, path: &str) -> String {
+    let Some((profile_name, table_name)) = path.split_once('/') else {
+        return path.to_string();
+    };
+
+    let Some(profile) = app_state
+        .profile_tree
+        .profiles
+        .iter()
+        .find(|profile| profile.name == profile_name)
+    else {
+        return table_name.to_string();
+    };
+
+    let mut scoped_tree = app_state.profile_tree.clone();
+    scoped_tree.profiles = vec![profile.clone()];
+
+    let graph = TableDependencyGraph::from_profile_tree(&scoped_tree);
+    let suffix = format!("/{}", table_name);
+
+    graph
+        .get_reachable_paths("")
+        .into_iter()
+        .find(|candidate| candidate == table_name || candidate.ends_with(&suffix))
+        .unwrap_or_else(|| table_name.to_string())
+}
 
 pub fn render_ui(
     f: &mut Frame,
@@ -165,13 +192,13 @@ pub fn render_ui(
                     } else {
                         (0, 1)
                     };
-                let table_name = path.split('/').nth(1).unwrap_or("");
+                let table_name = form_title_path(app_state, path);
 
                 render_form_page(
                     f,
                     form_render_area,
                     editor,
-                    table_name,
+                    &table_name,
                     theme,
                     total_count,
                     current_position,
