@@ -3,11 +3,13 @@
 pub mod event;
 pub mod loader;
 pub mod logic;
+pub mod scripts;
 pub mod state;
 pub mod ui;
 
 pub use event::*;
 pub use loader::*;
 pub use logic::*;
+pub use scripts::*;
 pub use state::*;
 pub use ui::*;

@@ -9,7 +9,8 @@ use common::proto::komp_ac::table_definition::{
     ProfileTreeResponse, TableDefinitionResponse,
 };
 use common::proto::komp_ac::table_script::{
-    table_script_client::TableScriptClient, PostTableScriptRequest, TableScriptResponse,
+    table_script_client::TableScriptClient, GetTableScriptsRequest, GetTableScriptsResponse,
+    PostTableScriptRequest, TableScriptResponse,
 };
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
 use common::proto::komp_ac::table_structure::{GetTableStructureRequest, TableStructureResponse};
@@ -146,6 +147,23 @@ impl GrpcClient {
             .post_table_script(tonic_request)
             .await
             .context("gRPC PostTableScript call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn get_table_scripts(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+    ) -> Result<GetTableScriptsResponse> {
+        let request = tonic::Request::new(GetTableScriptsRequest {
+            profile_name,
+            table_name,
+        });
+        let response = self
+            .table_script_client
+            .get_table_scripts(request)
+            .await
+            .context("gRPC GetTableScripts call failed")?;
         Ok(response.into_inner())
     }
 

@@ -246,10 +246,11 @@ async fn handle_position_change(
     path: &str,
     command_message: &mut String,
 ) -> bool {
-    let Some(form_state) = app_state.form_state_for_path(path) else {
+    let Some(editor) = app_state.editor_for_path(path) else {
         return false;
     };
 
+    let form_state = editor.data_provider_mut();
     if form_state.current_position > form_state.total_count {
         form_state.reset_to_empty();
         *command_message = format!(
@@ -268,6 +269,8 @@ async fn handle_position_change(
             }
         }
     }
+
+    let _ = UiService::refresh_computed_form(grpc_client, editor, false).await;
 
     true
 }

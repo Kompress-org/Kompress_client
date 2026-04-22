@@ -27,7 +27,6 @@ use crate::tui::terminal::{EventReader, TerminalCore};
 use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::page_loaders::process_page_loaders;
 use crate::ui::handlers::render::render_ui;
-use crate::utils::columns::filter_user_columns;
 use anyhow::{Context, Result};
 use canvas::CursorManager;
 use crossterm::cursor::SetCursorStyle;
@@ -109,29 +108,14 @@ pub async fn run_ui() -> Result<()> {
     // INITIAL FORM SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    let (initial_profile, initial_table, initial_columns_from_service) =
+    let (initial_profile, initial_table, initial_form_state) =
         UiService::initialize_app_state_and_form(&mut grpc_client, &mut app_state)
             .await
             .context("Failed to initialize app state and form")?;
 
-    let initial_field_defs: Vec<FieldDefinition> =
-        filter_user_columns(initial_columns_from_service)
-            .into_iter()
-            .map(|col_name| FieldDefinition {
-                display_name: col_name.clone(),
-                data_key: col_name,
-                is_link: false,
-                link_target_table: None,
-            })
-            .collect();
-
     let path = format!("{}/{}", initial_profile, initial_table);
     app_state.ensure_form_editor(&path, &config, || {
-        FormState::new(
-            initial_profile.clone(),
-            initial_table.clone(),
-            initial_field_defs,
-        )
+        initial_form_state.clone()
     });
 
     #[cfg(feature = "validation")]
@@ -140,24 +124,32 @@ pub async fn run_ui() -> Result<()> {
         .ok();
 
     // Fetch initial count and register focus targets
-    if let Some(form_state) = app_state.form_state_for_path(&path) {
-        UiService::fetch_and_set_table_count(&mut grpc_client, form_state)
+    let mut initial_load_error = None;
+    if let Some(editor) = app_state.editor_for_path(&path) {
+        UiService::fetch_and_set_table_count(&mut grpc_client, editor.data_provider_mut())
             .await
             .context(format!(
                 "Failed to fetch initial count for table {}.{}",
                 initial_profile, initial_table
             ))?;
 
-        if form_state.total_count > 0 {
-            if let Err(e) =
-                UiService::load_table_data_by_position(&mut grpc_client, form_state).await
+        if editor.data_provider().total_count > 0 {
+            if let Err(e) = UiService::load_table_data_by_position(
+                &mut grpc_client,
+                editor.data_provider_mut(),
+            )
+            .await
             {
-                app_state.interaction.command_message =
-                    format!("Error loading initial data: {}", e);
+                initial_load_error = Some(format!("Error loading initial data: {}", e));
             }
         } else {
-            form_state.reset_to_empty();
+            editor.data_provider_mut().reset_to_empty();
         }
+
+        let _ = UiService::refresh_computed_form(&mut grpc_client, editor, false).await;
+    }
+    if let Some(message) = initial_load_error {
+        app_state.interaction.command_message = message;
     }
 
     let initial_view = AppView::Intro;

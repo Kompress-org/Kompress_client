@@ -8,7 +8,7 @@ license.workspace = true
 anyhow = { workspace = true }
 async-trait = "0.1.88"
 common = { path = "../common" }
-canvas = { path = "../canvas", features = ["gui", "suggestions", "cursor-style", "keymap", "validation"] }
+canvas = { path = "../canvas", features = ["gui", "suggestions", "cursor-style", "keymap", "validation", "computed"] }
 
 ratatui = { workspace = true }
 crossterm = { workspace = true }
@@ -30,6 +30,9 @@ unicode-segmentation = "1.12.0"
 unicode-width.workspace = true
 strum = "0.27.2"
 strum_macros = "0.27.2"
+regex = { workspace = true }
+steel-core = { version = "0.7.0", features = ["anyhow", "dylibs", "sync"] }
+steel-decimal = "1.0.0"
 
 [features]
 default = ["validation"]

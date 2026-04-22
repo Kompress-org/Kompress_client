@@ -4,6 +4,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
+use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
 use anyhow::{anyhow, Context, Result};
@@ -132,6 +133,9 @@ pub async fn revert(
             } else {
                 fs.current_position = 1;
             }
+            if let Some(editor) = app_state.editor_for_path(path) {
+                let _ = UiService::refresh_computed_form(grpc_client, editor, false).await;
+            }
             return Ok("New entry cleared".to_string());
         }
 
@@ -157,6 +161,9 @@ pub async fn revert(
             ))?;
 
         fs.update_from_response(&response.data, fs.current_position);
+        if let Some(editor) = app_state.editor_for_path(path) {
+            let _ = UiService::refresh_computed_form(grpc_client, editor, false).await;
+        }
         Ok("Changes discarded, reloaded last saved version".to_string())
     } else {
         Ok("Nothing to revert".to_string())

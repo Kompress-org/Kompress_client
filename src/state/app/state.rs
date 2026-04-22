@@ -161,10 +161,9 @@ impl AppState {
     where
         F: FnOnce() -> FormState,
     {
-        if !self.form_editor.contains_key(path) {
-            let mut editor = FormEditor::new(loader());
-            self.form_editor.insert(path.to_string(), editor);
-        }
+        let _ = config;
+        let editor = FormEditor::new(loader());
+        self.form_editor.insert(path.to_string(), editor);
     }
 }
 

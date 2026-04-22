@@ -8,21 +8,30 @@ use canvas::canvas::CanvasState;
 fn test_form_state() -> FormState {
     let fields = vec![
         FieldDefinition {
+            original_display_name: "Company".to_string(),
             display_name: "Company".to_string(),
             data_key: "firma".to_string(),
+            data_type: "TEXT".to_string(),
             is_link: false,
+            is_computed: false,
             link_target_table: None,
         },
         FieldDefinition {
+            original_display_name: "Phone".to_string(),
             display_name: "Phone".to_string(),
             data_key: "telefon".to_string(),
+            data_type: "TEXT".to_string(),
             is_link: false,
+            is_computed: false,
             link_target_table: None,
         },
         FieldDefinition {
+            original_display_name: "Email".to_string(),
             display_name: "Email".to_string(),
             data_key: "email".to_string(),
+            data_type: "TEXT".to_string(),
             is_link: false,
+            is_computed: false,
             link_target_table: None,
         },
     ];

@@ -1,6 +1,10 @@
 // src/services/ui_service.rs
 
 use crate::pages::admin_panel::add_logic2::data::AddLogicState;
+use crate::pages::forms::scripts::{
+    apply_computed_field_registration, recompute_script_fields, refresh_script_context,
+    form_scripts_from_response, FormTableScript,
+};
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::{FieldDefinition, FormState};
 use crate::services::grpc_client::GrpcClient;
@@ -34,6 +38,12 @@ impl UiService {
             .insert(cache_key, Arc::new(table_structure.clone()));
         tracing::info!("Schema for '{}.{}' cached.", profile_name, table_name);
 
+        let table_scripts: Vec<FormTableScript> = grpc_client
+            .get_table_scripts(profile_name.to_string(), table_name.to_string())
+            .await
+            .map(form_scripts_from_response)
+            .unwrap_or_default();
+
         // Create definitions for REGULAR fields first.
         let mut fields: Vec<FieldDefinition> = table_structure
             .columns
@@ -45,9 +55,12 @@ impl UiService {
                     && !col.name.ends_with("_id") // Filter out ALL potential links
             })
             .map(|col| FieldDefinition {
+                original_display_name: col.name.clone(),
                 display_name: col.name.clone(),
                 data_key: col.name.clone(),
+                data_type: col.data_type.clone(),
                 is_link: false,
+                is_computed: false,
                 link_target_table: None,
             })
             .collect();
@@ -77,9 +90,12 @@ impl UiService {
                     .map_or(target_table_base.to_string(), |t| t.name.clone());
 
                 FieldDefinition {
+                    original_display_name: full_target_table_name.clone(),
                     display_name: full_target_table_name.clone(),
                     data_key: col.name.clone(), // The actual FK column name
+                    data_type: col.data_type.clone(),
                     is_link: true,
+                    is_computed: false,
                     link_target_table: Some(full_target_table_name),
                 }
             })
@@ -103,11 +119,13 @@ impl UiService {
                 );
             }
         }
-        Ok(FormState::new(
+        let mut form_state = FormState::new(
             profile_name.to_string(),
             table_name.to_string(),
             fields,
-        ))
+        );
+        form_state.set_table_scripts(table_scripts);
+        Ok(form_state)
     }
 
     pub async fn initialize_add_logic_table_data(
@@ -211,7 +229,7 @@ impl UiService {
     pub async fn initialize_app_state_and_form(
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
-    ) -> Result<(String, String, Vec<String>)> {
+    ) -> Result<(String, String, FormState)> {
         let profile_tree = grpc_client
             .get_profile_tree()
             .await
@@ -243,13 +261,7 @@ impl UiService {
         )
         .await?;
 
-        let field_names = form_state
-            .fields
-            .iter()
-            .map(|f| f.display_name.clone())
-            .collect();
-
-        Ok((initial_profile_name, initial_table_name, field_names))
+        Ok((initial_profile_name, initial_table_name, form_state))
     }
 
     pub async fn fetch_and_set_table_count(
@@ -346,6 +358,21 @@ impl UiService {
                 // No action needed
             }
         }
+        Ok(())
+    }
+
+    pub async fn refresh_computed_form(
+        grpc_client: &mut GrpcClient,
+        editor: &mut canvas::FormEditor<FormState>,
+        mark_unsaved: bool,
+    ) -> Result<()> {
+        if editor.data_provider().table_scripts.is_empty() {
+            return Ok(());
+        }
+
+        refresh_script_context(grpc_client, editor.data_provider_mut()).await?;
+        recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
+        apply_computed_field_registration(editor);
         Ok(())
     }
 

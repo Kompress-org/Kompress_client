@@ -1,5 +1,7 @@
 // src/pages/forms/state.rs
 
+use crate::pages::forms::scripts::FormTableScript;
+use crate::services::grpc_client::GrpcClient;
 use crate::focus_manager::{FocusTarget, Focusable};
 #[cfg(feature = "validation")]
 use canvas::validation::limits::CountMode;
@@ -20,9 +22,12 @@ fn json_value_to_string(value: &serde_json::Value) -> String {
 
 #[derive(Debug, Clone)]
 pub struct FieldDefinition {
+    pub original_display_name: String,
     pub display_name: String,
     pub data_key: String,
+    pub data_type: String,
     pub is_link: bool,
+    pub is_computed: bool,
     pub link_target_table: Option<String>,
 }
 
@@ -42,6 +47,9 @@ pub struct FormState {
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
     pub app_mode: AppMode,
+    pub table_scripts: Vec<FormTableScript>,
+    pub related_row_cache: HashMap<String, HashMap<String, String>>,
+    pub table_column_types: HashMap<String, HashMap<String, String>>,
     // Validation 1 (character limits) per field. None = no validation for that field.
     // Leave room for future rules (patterns, masks, etc.).
     pub char_limits: Vec<Option<CharLimitsRule>>,
@@ -66,6 +74,7 @@ impl FormState {
     }
 
     pub fn new(profile_name: String, table_name: String, fields: Vec<FieldDefinition>) -> Self {
+        let table_column_types = Self::build_current_table_column_types(&table_name, &fields);
         let values = vec![String::new(); fields.len()];
         let len = values.len();
         FormState {
@@ -83,8 +92,87 @@ impl FormState {
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
             app_mode: canvas::AppMode::Edit,
+            table_scripts: Vec::new(),
+            related_row_cache: HashMap::new(),
+            table_column_types,
             char_limits: vec![None; len],
         }
+    }
+
+    fn build_current_table_column_types(
+        table_name: &str,
+        fields: &[FieldDefinition],
+    ) -> HashMap<String, HashMap<String, String>> {
+        let current_table_types = fields
+            .iter()
+            .map(|field| (field.data_key.clone(), field.data_type.clone()))
+            .collect::<HashMap<_, _>>();
+
+        let mut table_column_types = HashMap::new();
+        table_column_types.insert(table_name.to_string(), current_table_types);
+        table_column_types
+    }
+
+    pub fn set_table_scripts(&mut self, scripts: Vec<FormTableScript>) {
+        self.table_scripts = scripts;
+
+        let computed_targets = self
+            .table_scripts
+            .iter()
+            .filter(|script| script.client_evaluable)
+            .map(|script| script.target_column.as_str())
+            .collect::<std::collections::HashSet<_>>();
+
+        for field in &mut self.fields {
+            field.is_computed = computed_targets.contains(field.data_key.as_str());
+            field.display_name = if field.is_computed {
+                format!("{} [auto]", field.original_display_name)
+            } else {
+                field.original_display_name.clone()
+            };
+        }
+    }
+
+    pub fn field_value_by_key(&self, key: &str) -> Option<&str> {
+        self.fields
+            .iter()
+            .position(|field| field.data_key == key)
+            .and_then(|idx| self.values.get(idx))
+            .map(|value| value.as_str())
+    }
+
+    pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
+        if let Some(current) = self.values.get_mut(index) {
+            if *current != value {
+                *current = value;
+                if mark_unsaved {
+                    self.has_unsaved_changes = true;
+                }
+            }
+        }
+    }
+
+    pub async fn ensure_table_type_cache(
+        &mut self,
+        grpc_client: &mut GrpcClient,
+        table_name: &str,
+    ) -> anyhow::Result<()> {
+        if self.table_column_types.contains_key(table_name) {
+            return Ok(());
+        }
+
+        let structure = grpc_client
+            .get_table_structure(self.profile_name.clone(), table_name.to_string())
+            .await?;
+
+        let columns = structure
+            .columns
+            .into_iter()
+            .map(|column| (column.name, column.data_type))
+            .collect::<HashMap<_, _>>();
+
+        self.table_column_types.insert(table_name.to_string(), columns);
+        Ok(())
     }
 
     pub fn get_display_name_for_hit(&self, hit: &Hit) -> String {
@@ -133,6 +221,7 @@ impl FormState {
         }
         self.deactivate_autocomplete();
         self.link_display_map.clear();
+        self.related_row_cache.clear();
     }
 
     pub fn update_from_response(
@@ -273,6 +362,9 @@ impl DataProvider for FormState {
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
+        if self.fields.get(index).map(|field| field.is_computed).unwrap_or(false) {
+            return;
+        }
         if let Some(v) = self.values.get_mut(index) {
             *v = value;
             self.has_unsaved_changes = true;
@@ -306,6 +398,20 @@ impl DataProvider for FormState {
                 .with_character_limits(limits)
                 .build(),
         )
+    }
+
+    fn is_computed_field(&self, field_index: usize) -> bool {
+        self.fields
+            .get(field_index)
+            .map(|field| field.is_computed)
+            .unwrap_or(false)
+    }
+
+    fn computed_field_value(&self, field_index: usize) -> Option<String> {
+        self.fields
+            .get(field_index)
+            .filter(|field| field.is_computed)
+            .and_then(|_| self.values.get(field_index).cloned())
     }
 }
 

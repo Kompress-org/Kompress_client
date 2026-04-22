@@ -85,7 +85,9 @@ impl ActionExecutor {
         let event = match resolution {
             // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
-                if let Some(intent) = Self::route_canvas(action, state, router, orchestrator) {
+                if let Some(intent) =
+                    Self::route_canvas(action, state, router, orchestrator, grpc)
+                {
                     tracing::info!("Applying focus intent from canvas: {:?}", intent);
                     orchestrator.apply_focus_intent(intent);
                 }
@@ -104,6 +106,7 @@ impl ActionExecutor {
                     state,
                     &orchestrator,
                     router,
+                    grpc,
                     command_resolver,
                     navigation_state,
                 );
@@ -250,6 +253,7 @@ impl ActionExecutor {
         state: &mut AppState,
         router: &mut Router,
         orchestrator: &InputOrchestrator,
+        grpc: &mut GrpcClient,
     ) -> Option<FocusIntent> {
         let ResolvedAction::Canvas(canvas_act) = action else {
             debug!("Unexpected action in CanvasLogic: {:?}", action);
@@ -289,7 +293,15 @@ impl ActionExecutor {
             }
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
-                    handle_editor(editor, &canvas_act)
+                    let outcome = handle_editor(editor, &canvas_act);
+                    let _ = tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(
+                            crate::services::ui_service::UiService::refresh_computed_form(
+                                grpc, editor, true,
+                            ),
+                        )
+                    });
+                    outcome
                 } else {
                     None
                 }
@@ -469,6 +481,7 @@ impl ActionExecutor {
         state: &mut AppState,
         orchestrator: &InputOrchestrator,
         router: &mut Router,
+        grpc: &mut GrpcClient,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
     ) -> Option<FocusIntent> {
@@ -570,7 +583,15 @@ impl ActionExecutor {
             }
             Page::Form(path) => {
                 if let Some(editor) = state.editor_for_path(path) {
-                    handle_key_event_for_host(editor, ev)
+                    let outcome = handle_key_event_for_host(editor, ev);
+                    let _ = tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(
+                            crate::services::ui_service::UiService::refresh_computed_form(
+                                grpc, editor, true,
+                            ),
+                        )
+                    });
+                    outcome
                 } else {
                     return None;
                 }

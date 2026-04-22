@@ -47,19 +47,23 @@ pub async fn ensure_form_loaded_and_count(
     info!("Inserting FormState into editor: {}/{}", profile, table);
     app_state.ensure_form_editor(&path, config, || form_state.clone());
 
-    if let Some(form_state) = app_state.form_state_for_path(&path) {
-        UiService::fetch_and_set_table_count(grpc_client, form_state)
+    if let Some(editor) = app_state.editor_for_path(&path) {
+        UiService::fetch_and_set_table_count(grpc_client, editor.data_provider_mut())
             .await
             .context("Failed to fetch table count")?;
 
-        if form_state.total_count > 0 {
-            UiService::load_table_data_by_position(grpc_client, form_state)
+        if editor.data_provider().total_count > 0 {
+            UiService::load_table_data_by_position(grpc_client, editor.data_provider_mut())
                 .await
                 .context("Failed to load table data")?;
         } else {
-            form_state.reset_to_empty();
+            editor.data_provider_mut().reset_to_empty();
         }
-        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(form_state.focus_targets()));
+        UiService::refresh_computed_form(grpc_client, editor, false)
+            .await
+            .context("Failed to refresh computed fields")?;
+        let focus_targets = editor.data_provider().focus_targets();
+        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(focus_targets));
     }
 
     Ok(())
