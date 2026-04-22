@@ -292,15 +292,29 @@ impl ActionExecutor {
                 }
             }
             Page::Form(path) => {
-                if let Some(editor) = state.editor_for_path(path) {
+                let path = path.clone();
+                if let Some(editor) = state.editor_for_path(&path) {
+                    let should_full_refresh =
+                        Self::should_full_refresh_for_form_canvas_action(editor, &canvas_act);
+                    let should_local_recompute = !should_full_refresh
+                        && Self::should_local_recompute_for_form_canvas_action(&canvas_act);
                     let outcome = handle_editor(editor, &canvas_act);
-                    let _ = tokio::task::block_in_place(|| {
-                        tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::refresh_computed_form(
-                                grpc, editor, true,
-                            ),
-                        )
-                    });
+                    if should_full_refresh {
+                        let _ = tokio::task::block_in_place(|| {
+                            tokio::runtime::Handle::current().block_on(
+                                crate::services::ui_service::UiService::refresh_computed_form(
+                                    grpc, editor, true,
+                                ),
+                            )
+                        });
+                    } else if should_local_recompute {
+                        let (version, snapshot) = {
+                            let form_state = editor.data_provider_mut();
+                            let version = form_state.next_computed_recompute_version();
+                            (version, form_state.clone())
+                        };
+                        Self::schedule_local_form_recompute(state, path, snapshot, version);
+                    }
                     outcome
                 } else {
                     None
@@ -476,6 +490,71 @@ impl ActionExecutor {
             _ => None,
         }
     }
+
+    fn should_full_refresh_for_form_canvas_action(
+        editor: &canvas::FormEditor<crate::pages::forms::FormState>,
+        action: &CanvasAction,
+    ) -> bool {
+        let current_field = editor.current_field();
+        let current_field_is_link = editor.data_provider().is_link_field(current_field);
+
+        matches!(action, CanvasAction::SelectSuggestion)
+            || (current_field_is_link
+                && matches!(
+                    action,
+                    CanvasAction::NextField
+                        | CanvasAction::PrevField
+                        | CanvasAction::MoveUp
+                        | CanvasAction::MoveDown
+                        | CanvasAction::MoveFirstLine
+                        | CanvasAction::MoveLastLine
+                        | CanvasAction::ExitEditMode
+                ))
+    }
+
+    fn should_local_recompute_for_form_canvas_action(action: &CanvasAction) -> bool {
+        action.is_editing_action()
+    }
+
+    fn should_full_refresh_for_form_key_event(
+        editor: &canvas::FormEditor<crate::pages::forms::FormState>,
+        event: &KeyEvent,
+    ) -> bool {
+        let current_field = editor.current_field();
+        if !editor.data_provider().is_link_field(current_field) {
+            return false;
+        }
+
+        matches!(
+            event.code,
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Esc | KeyCode::Up | KeyCode::Down
+        )
+    }
+
+    fn should_local_recompute_for_form_key_event(event: &KeyEvent) -> bool {
+        matches!(event.code, KeyCode::Backspace | KeyCode::Delete)
+            || matches!(event.code, KeyCode::Char(_))
+                && !event.modifiers.contains(KeyModifiers::CONTROL)
+    }
+
+    fn schedule_local_form_recompute(
+        state: &AppState,
+        path: String,
+        form_state: crate::pages::forms::FormState,
+        version: u64,
+    ) {
+        let sender = state.interaction.computed_result_sender.clone();
+
+        tokio::task::spawn_blocking(move || {
+            let values = crate::pages::forms::compute_script_field_updates(form_state);
+            let _ = sender.send(crate::pages::forms::AsyncComputedFieldUpdate {
+                path,
+                version,
+                values,
+            });
+        });
+    }
+
     fn route_type(
         chord: crate::input_pipeline::key_chord::KeyChord,
         state: &mut AppState,
@@ -582,15 +661,29 @@ impl ActionExecutor {
                 }
             }
             Page::Form(path) => {
-                if let Some(editor) = state.editor_for_path(path) {
+                let path = path.clone();
+                if let Some(editor) = state.editor_for_path(&path) {
+                    let should_full_refresh =
+                        Self::should_full_refresh_for_form_key_event(editor, &ev);
+                    let should_local_recompute = !should_full_refresh
+                        && Self::should_local_recompute_for_form_key_event(&ev);
                     let outcome = handle_key_event_for_host(editor, ev);
-                    let _ = tokio::task::block_in_place(|| {
-                        tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::refresh_computed_form(
-                                grpc, editor, true,
-                            ),
-                        )
-                    });
+                    if should_full_refresh {
+                        let _ = tokio::task::block_in_place(|| {
+                            tokio::runtime::Handle::current().block_on(
+                                crate::services::ui_service::UiService::refresh_computed_form(
+                                    grpc, editor, true,
+                                ),
+                            )
+                        });
+                    } else if should_local_recompute {
+                        let (version, snapshot) = {
+                            let form_state = editor.data_provider_mut();
+                            let version = form_state.next_computed_recompute_version();
+                            (version, form_state.clone())
+                        };
+                        Self::schedule_local_form_recompute(state, path, snapshot, version);
+                    }
                     outcome
                 } else {
                     return None;

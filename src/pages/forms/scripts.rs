@@ -39,6 +39,13 @@ pub enum FormScriptDependencyKind {
     SqlQuery { query_fragment: String },
 }
 
+#[derive(Debug, Clone)]
+pub struct AsyncComputedFieldUpdate {
+    pub path: String,
+    pub version: u64,
+    pub values: Vec<(usize, String)>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct FormComputedProvider {
     current_table: String,
@@ -439,6 +446,22 @@ pub fn recompute_script_fields(form_state: &mut FormState, mark_unsaved: bool) {
             break;
         }
     }
+}
+
+pub fn compute_script_field_updates(mut form_state: FormState) -> Vec<(usize, String)> {
+    if form_state.table_scripts.is_empty() {
+        return Vec::new();
+    }
+
+    recompute_script_fields(&mut form_state, false);
+
+    form_state
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, field)| field.is_computed)
+        .filter_map(|(index, _)| form_state.values.get(index).cloned().map(|value| (index, value)))
+        .collect()
 }
 
 pub fn apply_computed_field_registration(

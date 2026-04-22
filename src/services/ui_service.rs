@@ -370,10 +370,22 @@ impl UiService {
             return Ok(());
         }
 
+        editor.data_provider_mut().invalidate_pending_computed_recompute();
         refresh_script_context(grpc_client, editor.data_provider_mut()).await?;
         recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
         apply_computed_field_registration(editor);
         Ok(())
+    }
+
+    pub fn recompute_computed_form_locally(
+        editor: &mut canvas::FormEditor<FormState>,
+        mark_unsaved: bool,
+    ) {
+        if editor.data_provider().table_scripts.is_empty() {
+            return;
+        }
+
+        recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
     }
 
     /// Fetch and apply "Validation 1" (character limits) rules for this form.

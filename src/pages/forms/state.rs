@@ -50,6 +50,7 @@ pub struct FormState {
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub computed_recompute_version: u64,
     // Validation 1 (character limits) per field. None = no validation for that field.
     // Leave room for future rules (patterns, masks, etc.).
     pub char_limits: Vec<Option<CharLimitsRule>>,
@@ -95,6 +96,7 @@ impl FormState {
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             table_column_types,
+            computed_recompute_version: 0,
             char_limits: vec![None; len],
         }
     }
@@ -139,6 +141,22 @@ impl FormState {
             .position(|field| field.data_key == key)
             .and_then(|idx| self.values.get(idx))
             .map(|value| value.as_str())
+    }
+
+    pub fn is_link_field(&self, index: usize) -> bool {
+        self.fields
+            .get(index)
+            .map(|field| field.is_link)
+            .unwrap_or(false)
+    }
+
+    pub fn invalidate_pending_computed_recompute(&mut self) {
+        self.computed_recompute_version = self.computed_recompute_version.wrapping_add(1);
+    }
+
+    pub fn next_computed_recompute_version(&mut self) -> u64 {
+        self.invalidate_pending_computed_recompute();
+        self.computed_recompute_version
     }
 
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {

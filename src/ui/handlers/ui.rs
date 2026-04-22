@@ -76,6 +76,7 @@ pub async fn run_ui() -> Result<()> {
         register_result_sender.clone(),
         save_table_result_sender.clone(),
         save_logic_result_sender.clone(),
+        event_handler.computed_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
@@ -191,6 +192,7 @@ pub async fn run_ui() -> Result<()> {
 
         needs_redraw |= process_search_results(&mut event_handler, &mut app_state);
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
+        needs_redraw |= process_computed_results(&mut event_handler, &mut app_state);
 
         if app_state.ui.show_search_palette {
             needs_redraw = true;
@@ -481,6 +483,29 @@ fn process_autocomplete_results(
             false
         }
     }
+}
+
+fn process_computed_results(event_handler: &mut EventHandler, app_state: &mut AppState) -> bool {
+    let mut needs_redraw = false;
+
+    while let Ok(update) = event_handler.computed_result_receiver.try_recv() {
+        let Some(editor) = app_state.editor_for_path(&update.path) else {
+            continue;
+        };
+
+        let form_state = editor.data_provider_mut();
+        if update.version != form_state.computed_recompute_version {
+            continue;
+        }
+
+        for (index, value) in update.values {
+            form_state.set_field_value_with_mode(index, value, false);
+        }
+
+        needs_redraw = true;
+    }
+
+    needs_redraw
 }
 
 fn process_login_result(
