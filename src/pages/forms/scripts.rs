@@ -44,6 +44,9 @@ pub struct AsyncComputedFieldUpdate {
     pub path: String,
     pub version: u64,
     pub values: Vec<(usize, String)>,
+    pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
+    pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
+    pub register_computed_fields: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -464,11 +467,30 @@ pub fn compute_script_field_updates(mut form_state: FormState) -> Vec<(usize, St
         .collect()
 }
 
+pub async fn compute_full_script_update(
+    path: String,
+    version: u64,
+    mut grpc_client: GrpcClient,
+    mut form_state: FormState,
+) -> AsyncComputedFieldUpdate {
+    let _ = refresh_script_context(&mut grpc_client, &mut form_state).await;
+    let values = compute_script_field_updates(form_state.clone());
+
+    AsyncComputedFieldUpdate {
+        path,
+        version,
+        values,
+        related_row_cache: Some(form_state.related_row_cache),
+        table_column_types: Some(form_state.table_column_types),
+        register_computed_fields: true,
+    }
+}
+
 pub fn apply_computed_field_registration(
     editor: &mut canvas::FormEditor<FormState>,
 ) {
     let provider = FormComputedProvider::from_form_state(editor.data_provider());
-    editor.set_computed_provider(provider);
+    editor.register_computed_provider(&provider);
 }
 
 fn execute_client_script(

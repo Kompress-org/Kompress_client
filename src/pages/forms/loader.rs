@@ -48,6 +48,7 @@ pub async fn ensure_form_loaded_and_count(
     app_state.ensure_form_editor(&path, config, || form_state.clone());
 
     if let Some(editor) = app_state.editor_for_path(&path) {
+        crate::pages::forms::apply_computed_field_registration(editor);
         UiService::fetch_and_set_table_count(grpc_client, editor.data_provider_mut())
             .await
             .context("Failed to fetch table count")?;
@@ -59,12 +60,11 @@ pub async fn ensure_form_loaded_and_count(
         } else {
             editor.data_provider_mut().reset_to_empty();
         }
-        UiService::refresh_computed_form(grpc_client, editor, false)
-            .await
-            .context("Failed to refresh computed fields")?;
         let focus_targets = editor.data_provider().focus_targets();
         orchestrator.apply_focus_intent(FocusIntent::RegisterPage(focus_targets));
     }
+
+    let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, &path);
 
     Ok(())
 }

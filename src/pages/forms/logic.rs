@@ -31,6 +31,10 @@ pub async fn save(
     path: &str,
     grpc_client: &mut GrpcClient,
 ) -> Result<SaveOutcome> {
+    if let Some(editor) = app_state.editor_for_path(path) {
+        UiService::refresh_computed_form(grpc_client, editor, true).await?;
+    }
+
     if let Some(fs) = app_state.form_state_for_path(path) {
         if !fs.has_unsaved_changes {
             return Ok(SaveOutcome::NoChange);
@@ -133,9 +137,7 @@ pub async fn revert(
             } else {
                 fs.current_position = 1;
             }
-            if let Some(editor) = app_state.editor_for_path(path) {
-                let _ = UiService::refresh_computed_form(grpc_client, editor, false).await;
-            }
+            let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, path);
             return Ok("New entry cleared".to_string());
         }
 
@@ -161,9 +163,7 @@ pub async fn revert(
             ))?;
 
         fs.update_from_response(&response.data, fs.current_position);
-        if let Some(editor) = app_state.editor_for_path(path) {
-            let _ = UiService::refresh_computed_form(grpc_client, editor, false).await;
-        }
+        let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, path);
         Ok("Changes discarded, reloaded last saved version".to_string())
     } else {
         Ok("Nothing to revert".to_string())

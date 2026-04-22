@@ -246,31 +246,33 @@ async fn handle_position_change(
     path: &str,
     command_message: &mut String,
 ) -> bool {
-    let Some(editor) = app_state.editor_for_path(path) else {
-        return false;
-    };
+    {
+        let Some(editor) = app_state.editor_for_path(path) else {
+            return false;
+        };
 
-    let form_state = editor.data_provider_mut();
-    if form_state.current_position > form_state.total_count {
-        form_state.reset_to_empty();
-        *command_message = format!(
-            "New entry for {}.{}",
-            form_state.profile_name, form_state.table_name
-        );
-    } else {
-        match UiService::load_table_data_by_position(grpc_client, form_state).await {
-            Ok(load_message) => {
-                if command_message.is_empty() || !load_message.starts_with("Error") {
-                    *command_message = load_message;
+        let form_state = editor.data_provider_mut();
+        if form_state.current_position > form_state.total_count {
+            form_state.reset_to_empty();
+            *command_message = format!(
+                "New entry for {}.{}",
+                form_state.profile_name, form_state.table_name
+            );
+        } else {
+            match UiService::load_table_data_by_position(grpc_client, form_state).await {
+                Ok(load_message) => {
+                    if command_message.is_empty() || !load_message.starts_with("Error") {
+                        *command_message = load_message;
+                    }
                 }
-            }
-            Err(e) => {
-                *command_message = format!("Error loading data: {}", e);
+                Err(e) => {
+                    *command_message = format!("Error loading data: {}", e);
+                }
             }
         }
     }
 
-    let _ = UiService::refresh_computed_form(grpc_client, editor, false).await;
+    let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, path);
 
     true
 }

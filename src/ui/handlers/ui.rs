@@ -127,6 +127,7 @@ pub async fn run_ui() -> Result<()> {
     // Fetch initial count and register focus targets
     let mut initial_load_error = None;
     if let Some(editor) = app_state.editor_for_path(&path) {
+        crate::pages::forms::apply_computed_field_registration(editor);
         UiService::fetch_and_set_table_count(&mut grpc_client, editor.data_provider_mut())
             .await
             .context(format!(
@@ -147,8 +148,8 @@ pub async fn run_ui() -> Result<()> {
             editor.data_provider_mut().reset_to_empty();
         }
 
-        let _ = UiService::refresh_computed_form(&mut grpc_client, editor, false).await;
     }
+    let _ = UiService::schedule_full_computed_refresh(&grpc_client, &mut app_state, &path);
     if let Some(message) = initial_load_error {
         app_state.interaction.command_message = message;
     }
@@ -498,8 +499,20 @@ fn process_computed_results(event_handler: &mut EventHandler, app_state: &mut Ap
             continue;
         }
 
+        if let Some(related_row_cache) = update.related_row_cache {
+            form_state.related_row_cache = related_row_cache;
+        }
+
+        if let Some(table_column_types) = update.table_column_types {
+            form_state.table_column_types = table_column_types;
+        }
+
         for (index, value) in update.values {
             form_state.set_field_value_with_mode(index, value, false);
+        }
+
+        if update.register_computed_fields {
+            crate::pages::forms::apply_computed_field_registration(editor);
         }
 
         needs_redraw = true;

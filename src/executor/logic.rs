@@ -293,32 +293,34 @@ impl ActionExecutor {
             }
             Page::Form(path) => {
                 let path = path.clone();
-                if let Some(editor) = state.editor_for_path(&path) {
-                    let should_full_refresh =
-                        Self::should_full_refresh_for_form_canvas_action(editor, &canvas_act);
-                    let should_local_recompute = !should_full_refresh
-                        && Self::should_local_recompute_for_form_canvas_action(&canvas_act);
-                    let outcome = handle_editor(editor, &canvas_act);
-                    if should_full_refresh {
-                        let _ = tokio::task::block_in_place(|| {
-                            tokio::runtime::Handle::current().block_on(
-                                crate::services::ui_service::UiService::refresh_computed_form(
-                                    grpc, editor, true,
-                                ),
-                            )
-                        });
-                    } else if should_local_recompute {
-                        let (version, snapshot) = {
+                let (outcome, should_full_refresh, local_recompute) =
+                    if let Some(editor) = state.editor_for_path(&path) {
+                        let should_full_refresh =
+                            Self::should_full_refresh_for_form_canvas_action(editor, &canvas_act);
+                        let should_local_recompute = !should_full_refresh
+                            && Self::should_local_recompute_for_form_canvas_action(&canvas_act);
+                        let outcome = handle_editor(editor, &canvas_act);
+                        let local_recompute = if should_local_recompute {
                             let form_state = editor.data_provider_mut();
                             let version = form_state.next_computed_recompute_version();
-                            (version, form_state.clone())
+                            Some((version, form_state.clone()))
+                        } else {
+                            None
                         };
-                        Self::schedule_local_form_recompute(state, path, snapshot, version);
-                    }
-                    outcome
-                } else {
-                    None
+                        (outcome, should_full_refresh, local_recompute)
+                    } else {
+                        return None;
+                    };
+
+                if should_full_refresh {
+                    let _ = crate::services::ui_service::UiService::schedule_full_computed_refresh(
+                        grpc, state, &path,
+                    );
+                } else if let Some((version, snapshot)) = local_recompute {
+                    Self::schedule_local_form_recompute(state, path, snapshot, version);
                 }
+
+                outcome
             }
             _ => None,
         }
@@ -551,6 +553,9 @@ impl ActionExecutor {
                 path,
                 version,
                 values,
+                related_row_cache: None,
+                table_column_types: None,
+                register_computed_fields: false,
             });
         });
     }
@@ -662,32 +667,34 @@ impl ActionExecutor {
             }
             Page::Form(path) => {
                 let path = path.clone();
-                if let Some(editor) = state.editor_for_path(&path) {
-                    let should_full_refresh =
-                        Self::should_full_refresh_for_form_key_event(editor, &ev);
-                    let should_local_recompute = !should_full_refresh
-                        && Self::should_local_recompute_for_form_key_event(&ev);
-                    let outcome = handle_key_event_for_host(editor, ev);
-                    if should_full_refresh {
-                        let _ = tokio::task::block_in_place(|| {
-                            tokio::runtime::Handle::current().block_on(
-                                crate::services::ui_service::UiService::refresh_computed_form(
-                                    grpc, editor, true,
-                                ),
-                            )
-                        });
-                    } else if should_local_recompute {
-                        let (version, snapshot) = {
+                let (outcome, should_full_refresh, local_recompute) =
+                    if let Some(editor) = state.editor_for_path(&path) {
+                        let should_full_refresh =
+                            Self::should_full_refresh_for_form_key_event(editor, &ev);
+                        let should_local_recompute = !should_full_refresh
+                            && Self::should_local_recompute_for_form_key_event(&ev);
+                        let outcome = handle_key_event_for_host(editor, ev);
+                        let local_recompute = if should_local_recompute {
                             let form_state = editor.data_provider_mut();
                             let version = form_state.next_computed_recompute_version();
-                            (version, form_state.clone())
+                            Some((version, form_state.clone()))
+                        } else {
+                            None
                         };
-                        Self::schedule_local_form_recompute(state, path, snapshot, version);
-                    }
-                    outcome
-                } else {
-                    return None;
+                        (outcome, should_full_refresh, local_recompute)
+                    } else {
+                        return None;
+                    };
+
+                if should_full_refresh {
+                    let _ = crate::services::ui_service::UiService::schedule_full_computed_refresh(
+                        grpc, state, &path,
+                    );
+                } else if let Some((version, snapshot)) = local_recompute {
+                    Self::schedule_local_form_recompute(state, path, snapshot, version);
                 }
+
+                outcome
             }
             _ => return None,
         };

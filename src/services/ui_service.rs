@@ -3,7 +3,7 @@
 use crate::pages::admin_panel::add_logic2::data::AddLogicState;
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, recompute_script_fields, refresh_script_context,
-    form_scripts_from_response, FormTableScript,
+    compute_full_script_update, form_scripts_from_response, FormTableScript,
 };
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::{FieldDefinition, FormState};
@@ -375,6 +375,37 @@ impl UiService {
         recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
         apply_computed_field_registration(editor);
         Ok(())
+    }
+
+    pub fn schedule_full_computed_refresh(
+        grpc_client: &GrpcClient,
+        app_state: &mut AppState,
+        path: &str,
+    ) -> bool {
+        let Some(editor) = app_state.editor_for_path(path) else {
+            return false;
+        };
+
+        if editor.data_provider().table_scripts.is_empty() {
+            return false;
+        }
+
+        let (version, snapshot) = {
+            let form_state = editor.data_provider_mut();
+            let version = form_state.next_computed_recompute_version();
+            (version, form_state.clone())
+        };
+
+        let sender = app_state.interaction.computed_result_sender.clone();
+        let path = path.to_string();
+        let grpc_client = grpc_client.clone();
+
+        tokio::spawn(async move {
+            let update = compute_full_script_update(path, version, grpc_client, snapshot).await;
+            let _ = sender.send(update);
+        });
+
+        true
     }
 
     pub fn recompute_computed_form_locally(
