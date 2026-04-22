@@ -115,9 +115,7 @@ pub async fn run_ui() -> Result<()> {
             .context("Failed to initialize app state and form")?;
 
     let path = format!("{}/{}", initial_profile, initial_table);
-    app_state.ensure_form_editor(&path, &config, || {
-        initial_form_state.clone()
-    });
+    app_state.ensure_form_editor(&path, &config, || initial_form_state.clone());
 
     #[cfg(feature = "validation")]
     UiService::apply_validation1_for_form(&mut grpc_client, &mut app_state, &path)
@@ -136,18 +134,15 @@ pub async fn run_ui() -> Result<()> {
             ))?;
 
         if editor.data_provider().total_count > 0 {
-            if let Err(e) = UiService::load_table_data_by_position(
-                &mut grpc_client,
-                editor.data_provider_mut(),
-            )
-            .await
+            if let Err(e) =
+                UiService::load_table_data_by_position(&mut grpc_client, editor.data_provider_mut())
+                    .await
             {
                 initial_load_error = Some(format!("Error loading initial data: {}", e));
             }
         } else {
             editor.data_provider_mut().reset_to_empty();
         }
-
     }
     let _ = UiService::schedule_full_computed_refresh(&grpc_client, &mut app_state, &path);
     if let Some(message) = initial_load_error {

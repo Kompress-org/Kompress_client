@@ -1,11 +1,11 @@
 // src/services/ui_service.rs
 
 use crate::pages::admin_panel::add_logic2::data::AddLogicState;
-use crate::pages::forms::scripts::{
-    apply_computed_field_registration, recompute_script_fields, refresh_script_context,
-    compute_full_script_update, form_scripts_from_response, FormTableScript,
-};
 use crate::pages::forms::logic::SaveOutcome;
+use crate::pages::forms::scripts::{
+    apply_computed_field_registration, compute_full_script_update, form_scripts_from_response,
+    recompute_script_fields, refresh_script_context, FormTableScript,
+};
 use crate::pages::forms::{FieldDefinition, FormState};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -119,11 +119,8 @@ impl UiService {
                 );
             }
         }
-        let mut form_state = FormState::new(
-            profile_name.to_string(),
-            table_name.to_string(),
-            fields,
-        );
+        let mut form_state =
+            FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.set_table_scripts(table_scripts);
         Ok(form_state)
     }
@@ -370,7 +367,9 @@ impl UiService {
             return Ok(());
         }
 
-        editor.data_provider_mut().invalidate_pending_computed_recompute();
+        editor
+            .data_provider_mut()
+            .invalidate_pending_computed_recompute();
         refresh_script_context(grpc_client, editor.data_provider_mut()).await?;
         recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
         apply_computed_field_registration(editor);

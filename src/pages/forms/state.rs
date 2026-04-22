@@ -1,8 +1,8 @@
 // src/pages/forms/state.rs
 
+use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::scripts::FormTableScript;
 use crate::services::grpc_client::GrpcClient;
-use crate::focus_manager::{FocusTarget, Focusable};
 #[cfg(feature = "validation")]
 use canvas::validation::limits::CountMode;
 use canvas::{AppMode, DataProvider};
@@ -189,7 +189,8 @@ impl FormState {
             .map(|column| (column.name, column.data_type))
             .collect::<HashMap<_, _>>();
 
-        self.table_column_types.insert(table_name.to_string(), columns);
+        self.table_column_types
+            .insert(table_name.to_string(), columns);
         Ok(())
     }
 
@@ -380,7 +381,12 @@ impl DataProvider for FormState {
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
-        if self.fields.get(index).map(|field| field.is_computed).unwrap_or(false) {
+        if self
+            .fields
+            .get(index)
+            .map(|field| field.is_computed)
+            .unwrap_or(false)
+        {
             return;
         }
         if let Some(v) = self.values.get_mut(index) {

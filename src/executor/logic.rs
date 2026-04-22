@@ -85,8 +85,7 @@ impl ActionExecutor {
         let event = match resolution {
             // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
-                if let Some(intent) =
-                    Self::route_canvas(action, state, router, orchestrator, grpc)
+                if let Some(intent) = Self::route_canvas(action, state, router, orchestrator, grpc)
                 {
                     tracing::info!("Applying focus intent from canvas: {:?}", intent);
                     orchestrator.apply_focus_intent(intent);

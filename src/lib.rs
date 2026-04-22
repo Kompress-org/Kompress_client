@@ -19,6 +19,7 @@ pub mod search;
 pub mod services;
 pub mod sidebar;
 pub mod state;
+pub mod steel;
 pub mod tui;
 pub mod ui;
 pub mod utils;
