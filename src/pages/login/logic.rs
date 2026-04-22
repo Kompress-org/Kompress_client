@@ -41,6 +41,7 @@ pub fn handle_login_result(
                 user_id: response.user_id.clone(),
                 role: response.role.clone(),
                 username: response.username.clone(),
+                selected_profile: None,
             };
             if let Err(e) = save_auth_data(&data_to_store) {
                 error!("Failed to save auth data to file: {}", e);

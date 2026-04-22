@@ -1,4 +1,5 @@
 // src/config/storage/storage.rs
+use crate::state::pages::auth::AuthState;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -18,6 +19,8 @@ pub struct StoredAuthData {
     pub user_id: String,
     pub role: String,
     pub username: String,
+    #[serde(default)]
+    pub selected_profile: Option<String>,
 }
 
 pub fn get_token_storage_path() -> Result<PathBuf> {
@@ -56,6 +59,30 @@ pub fn save_auth_data(data: &StoredAuthData) -> Result<()> {
 
     info!("Auth data saved to {:?}", path);
     Ok(())
+}
+
+pub fn save_selected_profile(selected_profile: Option<String>) -> Result<()> {
+    let Some(mut stored_auth) = load_auth_data()? else {
+        info!("Skipping selected profile save because no auth data is stored yet.");
+        return Ok(());
+    };
+
+    stored_auth.selected_profile = selected_profile;
+    save_auth_data(&stored_auth)
+}
+
+pub fn persist_selected_profile_for_auth(
+    auth_state: &AuthState,
+    selected_profile: Option<String>,
+) -> Result<()> {
+    let should_persist_selection = auth_state.auth_token.is_some()
+        && matches!(auth_state.role.as_ref(), Some(role) if !role.is_admin());
+
+    if !should_persist_selection {
+        return Ok(());
+    }
+
+    save_selected_profile(selected_profile)
 }
 
 pub fn load_auth_data() -> Result<Option<StoredAuthData>> {
