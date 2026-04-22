@@ -60,6 +60,8 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<Result<String>>(1);
     let (save_logic_result_sender, mut save_logic_result_receiver) =
         mpsc::channel::<Result<String>>(1);
+    let (save_form_result_sender, mut save_form_result_receiver) =
+        mpsc::channel::<Result<crate::pages::forms::AsyncFormSaveResult>>(1);
     let (dialog_focus_sender, mut dialog_focus_receiver) =
         tokio::sync::mpsc::unbounded_channel::<DialogFocusIntent>();
 
@@ -75,6 +77,7 @@ pub async fn run_ui() -> Result<()> {
         register_result_sender.clone(),
         save_table_result_sender.clone(),
         save_logic_result_sender.clone(),
+        save_form_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
@@ -232,6 +235,8 @@ pub async fn run_ui() -> Result<()> {
         needs_redraw |=
             process_save_logic_result(&mut save_logic_result_receiver, &mut router, &mut app_state);
 
+        needs_redraw |= process_form_save_result(&mut save_form_result_receiver, &mut app_state);
+
         process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator, &app_state);
 
         needs_redraw |= sync_navigation_access(
@@ -256,7 +261,7 @@ pub async fn run_ui() -> Result<()> {
         let position_changed = page_loader_outcome.position_changed;
         needs_redraw |= page_loader_outcome.needs_redraw;
 
-        if app_state.ui.dialog.is_loading {
+        if app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work() {
             needs_redraw = true;
         }
 
@@ -556,6 +561,37 @@ fn process_save_logic_result(
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Save logic result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+fn process_form_save_result(
+    receiver: &mut mpsc::Receiver<Result<crate::pages::forms::AsyncFormSaveResult>>,
+    app_state: &mut AppState,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            app_state.forms_runtime.finish_job();
+            match result {
+                Ok(save_result) => {
+                    crate::pages::forms::apply_async_save_result(app_state, save_result)
+                }
+                Err(e) => {
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    app_state.ui.dialog.show(
+                        "Save failed",
+                        &e.to_string(),
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveFormFailed,
+                    );
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save form result channel disconnected unexpectedly.");
             false
         }
     }

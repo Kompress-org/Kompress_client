@@ -51,6 +51,7 @@ pub struct FormState {
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
+    pub edit_version: u64,
     // Validation 1 (character limits) per field. None = no validation for that field.
     // Leave room for future rules (patterns, masks, etc.).
     pub char_limits: Vec<Option<CharLimitsRule>>,
@@ -97,6 +98,7 @@ impl FormState {
             related_row_cache: HashMap::new(),
             table_column_types,
             computed_recompute_version: 0,
+            edit_version: 0,
             char_limits: vec![None; len],
         }
     }
@@ -159,11 +161,16 @@ impl FormState {
         self.computed_recompute_version
     }
 
+    pub fn bump_edit_version(&mut self) {
+        self.edit_version = self.edit_version.wrapping_add(1);
+    }
+
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
         if let Some(current) = self.values.get_mut(index) {
             if *current != value {
                 *current = value;
                 if mark_unsaved {
+                    self.bump_edit_version();
                     self.has_unsaved_changes = true;
                 }
             }
@@ -232,6 +239,7 @@ impl FormState {
     pub fn reset_to_empty(&mut self) {
         self.id = 0;
         self.values.iter_mut().for_each(|v| v.clear());
+        self.bump_edit_version();
         self.has_unsaved_changes = false;
         if self.total_count > 0 {
             self.current_position = self.total_count + 1;
@@ -258,6 +266,7 @@ impl FormState {
                     .unwrap_or_default()
             })
             .collect();
+        self.bump_edit_version();
 
         let id_str_opt = response_data
             .iter()
@@ -390,8 +399,11 @@ impl DataProvider for FormState {
             return;
         }
         if let Some(v) = self.values.get_mut(index) {
-            *v = value;
-            self.has_unsaved_changes = true;
+            if *v != value {
+                *v = value;
+                self.bump_edit_version();
+                self.has_unsaved_changes = true;
+            }
         }
     }
 

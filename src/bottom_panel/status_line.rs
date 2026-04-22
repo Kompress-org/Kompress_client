@@ -10,7 +10,18 @@ use ratatui::{
     Frame,
 };
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 use unicode_width::UnicodeWidthStr;
+
+const SPINNER_FRAMES: [&str; 8] = ["⢿", "⣻", "⣽", "⣾", "⣷", "⣯", "⣟", "⡿"];
+
+fn current_spinner_frame() -> &'static str {
+    let frame_index = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| ((duration.as_millis() / 100) as usize) % SPINNER_FRAMES.len())
+        .unwrap_or(0);
+    SPINNER_FRAMES[frame_index]
+}
 
 pub fn render_status_line(
     f: &mut Frame,
@@ -48,6 +59,12 @@ pub fn render_status_line(
     }
 
     // --- The normal status line rendering logic (unchanged) ---
+    let show_spinner = app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work();
+    let spinner_text = if show_spinner {
+        Some(current_spinner_frame())
+    } else {
+        None
+    };
     let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
     let mode_text = if let Page::Form(path) = &router.current {
         if let Some(editor) = app_state.editor_for_path_ref(path) {
@@ -74,6 +91,8 @@ pub fn render_status_line(
     };
 
     let available_width = area.width as usize;
+    let spinner_width = spinner_text.map(UnicodeWidthStr::width).unwrap_or(0);
+    let spinner_gap_width = if spinner_text.is_some() { 1 } else { 0 };
     let mode_width = UnicodeWidthStr::width(mode_text);
     let program_info_width = UnicodeWidthStr::width(program_info.as_str());
     let fps_text = format!("{:.0} FPS", current_fps);
@@ -82,6 +101,8 @@ pub fn render_status_line(
     let separator_width = UnicodeWidthStr::width(separator);
 
     let fixed_width_with_fps = mode_width
+        + spinner_width
+        + spinner_gap_width
         + separator_width
         + separator_width
         + program_info_width
@@ -92,6 +113,8 @@ pub fn render_status_line(
 
     let remaining_width_for_dir = available_width.saturating_sub(
         mode_width
+            + spinner_width
+            + spinner_gap_width
             + separator_width
             + separator_width
             + program_info_width
@@ -120,7 +143,9 @@ pub fn render_status_line(
             }
         };
 
-    let mut current_content_width = mode_width
+    let mut current_content_width = spinner_width
+        + spinner_gap_width
+        + mode_width
         + separator_width
         + UnicodeWidthStr::width(dir_display_text_str.as_str())
         + separator_width
@@ -129,13 +154,19 @@ pub fn render_status_line(
         current_content_width += separator_width + fps_width;
     }
 
-    let mut line_spans = vec![
+    let mut line_spans = Vec::new();
+    if let Some(spinner) = spinner_text {
+        line_spans.push(Span::styled(spinner, Style::default().fg(theme.highlight)));
+        line_spans.push(Span::styled(" ", Style::default().fg(theme.border)));
+    }
+
+    line_spans.extend([
         Span::styled(mode_text, Style::default().fg(theme.accent)),
         Span::styled(separator, Style::default().fg(theme.border)),
         Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
         Span::styled(separator, Style::default().fg(theme.border)),
         Span::styled(program_info.as_str(), Style::default().fg(theme.secondary)),
-    ];
+    ]);
 
     if show_fps {
         line_spans.push(Span::styled(separator, Style::default().fg(theme.border)));

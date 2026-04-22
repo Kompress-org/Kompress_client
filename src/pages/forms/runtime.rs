@@ -21,6 +21,7 @@ pub struct AsyncComputedFieldUpdate {
 pub struct FormRuntime {
     pub computed_result_sender: mpsc::UnboundedSender<AsyncComputedFieldUpdate>,
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
+    pub pending_jobs: usize,
 }
 
 impl FormRuntime {
@@ -29,7 +30,20 @@ impl FormRuntime {
         Self {
             computed_result_sender,
             computed_result_receiver,
+            pending_jobs: 0,
         }
+    }
+
+    pub fn begin_job(&mut self) {
+        self.pending_jobs += 1;
+    }
+
+    pub fn finish_job(&mut self) {
+        self.pending_jobs = self.pending_jobs.saturating_sub(1);
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        self.pending_jobs > 0
     }
 }
 
@@ -74,6 +88,7 @@ pub fn schedule_full_computed_refresh(
     let sender = app_state.forms_runtime.computed_result_sender.clone();
     let path = path.to_string();
     let grpc_client = grpc_client.clone();
+    app_state.forms_runtime.begin_job();
 
     tokio::spawn(async move {
         let update = compute_full_script_update(path, version, grpc_client, snapshot).await;
@@ -84,12 +99,13 @@ pub fn schedule_full_computed_refresh(
 }
 
 pub fn schedule_local_recompute(
-    app_state: &AppState,
+    app_state: &mut AppState,
     path: String,
     form_state: FormState,
     version: u64,
 ) {
     let sender = app_state.forms_runtime.computed_result_sender.clone();
+    app_state.forms_runtime.begin_job();
 
     tokio::task::spawn_blocking(move || {
         let values = compute_script_field_updates(form_state);
@@ -108,6 +124,8 @@ pub fn process_pending_updates(app_state: &mut AppState) -> bool {
     let mut needs_redraw = false;
 
     while let Ok(update) = app_state.forms_runtime.computed_result_receiver.try_recv() {
+        app_state.forms_runtime.finish_job();
+
         let Some(editor) = app_state.editor_for_path(&update.path) else {
             continue;
         };

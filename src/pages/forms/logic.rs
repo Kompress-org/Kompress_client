@@ -3,14 +3,17 @@ use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::pages::forms::runtime;
+use crate::pages::forms::scripts;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
 use anyhow::{anyhow, Context, Result};
 use canvas::CanvasAction;
+use common::proto::komp_ac::table_structure::TableStructureResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormOutcome {
@@ -27,94 +30,182 @@ pub enum SaveOutcome {
     CreatedNew(i64),
 }
 
+#[derive(Debug, Clone)]
+pub struct FormSaveRequest {
+    pub path: String,
+    pub form_state: FormState,
+    pub schema: Arc<TableStructureResponse>,
+    pub edit_version: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct AsyncFormSaveResult {
+    pub path: String,
+    pub outcome: SaveOutcome,
+    pub edit_version: u64,
+    pub id: i64,
+    pub total_count: u64,
+    pub current_position: u64,
+    pub values: Vec<String>,
+    pub related_row_cache: HashMap<String, HashMap<String, String>>,
+    pub table_column_types: HashMap<String, HashMap<String, String>>,
+}
+
+async fn persist_form_state(
+    grpc_client: &mut GrpcClient,
+    form_state: &mut FormState,
+    schema: &TableStructureResponse,
+) -> Result<SaveOutcome> {
+    if !form_state.has_unsaved_changes {
+        return Ok(SaveOutcome::NoChange);
+    }
+
+    let profile_name = form_state.profile_name.clone();
+    let table_name = form_state.table_name.clone();
+    let data_map: HashMap<String, String> = form_state
+        .fields
+        .iter()
+        .zip(form_state.values.iter())
+        .map(|(field_def, value)| (field_def.data_key.clone(), value.clone()))
+        .collect();
+
+    let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
+        .map_err(|user_error| anyhow!(user_error))?;
+
+    let is_new_entry = form_state.id == 0
+        || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
+        || (form_state.total_count == 0 && form_state.current_position == 1);
+
+    let outcome = if is_new_entry {
+        let response = grpc_client
+            .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
+            .await
+            .context("Failed to post new table data")?;
+
+        if response.success {
+            form_state.id = response.inserted_id;
+            form_state.total_count += 1;
+            form_state.current_position = form_state.total_count;
+            form_state.has_unsaved_changes = false;
+            SaveOutcome::CreatedNew(response.inserted_id)
+        } else {
+            return Err(anyhow!(
+                "Server failed to insert data: {}",
+                response.message
+            ));
+        }
+    } else {
+        if form_state.id == 0 {
+            return Err(anyhow!(
+                "Cannot update record: ID is 0, but not classified as new entry."
+            ));
+        }
+        let response = grpc_client
+            .put_table_data(
+                profile_name.clone(),
+                table_name.clone(),
+                form_state.id,
+                converted_data,
+            )
+            .await
+            .context("Failed to put (update) table data")?;
+
+        if response.success {
+            form_state.has_unsaved_changes = false;
+            SaveOutcome::UpdatedExisting
+        } else {
+            return Err(anyhow!(
+                "Server failed to update data: {}",
+                response.message
+            ));
+        }
+    };
+
+    Ok(outcome)
+}
+
+pub fn build_save_request(app_state: &AppState, path: &str) -> Result<Option<FormSaveRequest>> {
+    let Some(form_state) = app_state.form_state_for_path_ref(path) else {
+        return Ok(None);
+    };
+
+    if !form_state.has_unsaved_changes {
+        return Ok(None);
+    }
+
+    let cache_key = format!("{}.{}", form_state.profile_name, form_state.table_name);
+    let schema = app_state
+        .schema_cache
+        .get(&cache_key)
+        .cloned()
+        .ok_or_else(|| {
+            anyhow!(
+                "Schema for table '{}' not found in cache. Cannot save.",
+                form_state.table_name
+            )
+        })?;
+
+    Ok(Some(FormSaveRequest {
+        path: path.to_string(),
+        form_state: form_state.clone(),
+        schema,
+        edit_version: form_state.edit_version,
+    }))
+}
+
+pub async fn execute_save_request(
+    request: FormSaveRequest,
+    grpc_client: &mut GrpcClient,
+) -> Result<AsyncFormSaveResult> {
+    let mut form_state = request.form_state;
+
+    if !form_state.table_scripts.is_empty() {
+        scripts::refresh_script_context(grpc_client, &mut form_state).await?;
+        scripts::recompute_script_fields(&mut form_state, true);
+    }
+
+    let outcome = persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
+
+    Ok(AsyncFormSaveResult {
+        path: request.path,
+        outcome,
+        edit_version: request.edit_version,
+        id: form_state.id,
+        total_count: form_state.total_count,
+        current_position: form_state.current_position,
+        values: form_state.values,
+        related_row_cache: form_state.related_row_cache,
+        table_column_types: form_state.table_column_types,
+    })
+}
+
 pub async fn save(
     app_state: &mut AppState,
     path: &str,
     grpc_client: &mut GrpcClient,
 ) -> Result<SaveOutcome> {
+    let schema = if let Some(fs) = app_state.form_state_for_path_ref(path) {
+        let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
+        app_state
+            .schema_cache
+            .get(&cache_key)
+            .cloned()
+            .ok_or_else(|| {
+                anyhow!(
+                    "Schema for table '{}' not found in cache. Cannot save.",
+                    fs.table_name
+                )
+            })?
+    } else {
+        return Ok(SaveOutcome::NoChange);
+    };
+
     if let Some(editor) = app_state.editor_for_path(path) {
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
     if let Some(fs) = app_state.form_state_for_path(path) {
-        if !fs.has_unsaved_changes {
-            return Ok(SaveOutcome::NoChange);
-        }
-
-        let profile_name = fs.profile_name.clone();
-        let table_name = fs.table_name.clone();
-        let fields = fs.fields.clone();
-        let values = fs.values.clone();
-        let id = fs.id;
-        let total_count = fs.total_count;
-        let current_position = fs.current_position;
-
-        let cache_key = format!("{}.{}", profile_name, table_name);
-        let schema = app_state.schema_cache.get(&cache_key).ok_or_else(|| {
-            anyhow!(
-                "Schema for table '{}' not found in cache. Cannot save.",
-                table_name
-            )
-        })?;
-
-        let data_map: HashMap<String, String> = fields
-            .iter()
-            .zip(values.iter())
-            .map(|(field_def, value)| (field_def.data_key.clone(), value.clone()))
-            .collect();
-
-        let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
-            .map_err(|user_error| anyhow!(user_error))?;
-
-        let is_new_entry = id == 0
-            || (total_count > 0 && current_position > total_count)
-            || (total_count == 0 && current_position == 1);
-
-        let outcome = if is_new_entry {
-            let response = grpc_client
-                .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
-                .await
-                .context("Failed to post new table data")?;
-
-            if response.success {
-                if let Some(fs) = app_state.form_state_for_path(path) {
-                    fs.id = response.inserted_id;
-                    fs.total_count += 1;
-                    fs.current_position = fs.total_count;
-                    fs.has_unsaved_changes = false;
-                }
-                SaveOutcome::CreatedNew(response.inserted_id)
-            } else {
-                return Err(anyhow!(
-                    "Server failed to insert data: {}",
-                    response.message
-                ));
-            }
-        } else {
-            if id == 0 {
-                return Err(anyhow!(
-                    "Cannot update record: ID is 0, but not classified as new entry."
-                ));
-            }
-            let response = grpc_client
-                .put_table_data(profile_name.clone(), table_name.clone(), id, converted_data)
-                .await
-                .context("Failed to put (update) table data")?;
-
-            if response.success {
-                if let Some(fs) = app_state.form_state_for_path(path) {
-                    fs.has_unsaved_changes = false;
-                }
-                SaveOutcome::UpdatedExisting
-            } else {
-                return Err(anyhow!(
-                    "Server failed to update data: {}",
-                    response.message
-                ));
-            }
-        };
-
-        Ok(outcome)
+        persist_form_state(grpc_client, fs, schema.as_ref()).await
     } else {
         Ok(SaveOutcome::NoChange)
     }
@@ -367,10 +458,7 @@ pub fn handle_side_effect(
 ) {
     match intent {
         AppAction::FormSave { path } => {
-            let _ = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current()
-                    .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
-            });
+            crate::pages::forms::event::schedule_save_form(state, grpc, &path);
         }
         AppAction::FormRevert { path } => {
             let _ = tokio::task::block_in_place(|| {

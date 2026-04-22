@@ -3,6 +3,7 @@
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
+use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
 use crate::pages::login::LoginResult;
@@ -43,6 +44,7 @@ pub struct InteractionState {
     pub register_result_sender: mpsc::Sender<RegisterResult>,
     pub save_table_result_sender: mpsc::Sender<Result<String>>,
     pub save_logic_result_sender: mpsc::Sender<Result<String>>,
+    pub save_form_result_sender: mpsc::Sender<Result<AsyncFormSaveResult>>,
     pub should_exit: bool,
 }
 
@@ -80,6 +82,7 @@ impl AppState {
         register_tx: mpsc::Sender<RegisterResult>,
         save_table_tx: mpsc::Sender<Result<String>>,
         save_logic_tx: mpsc::Sender<Result<String>>,
+        save_form_tx: mpsc::Sender<Result<AsyncFormSaveResult>>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         Ok(AppState {
@@ -100,6 +103,7 @@ impl AppState {
                 register_result_sender: register_tx,
                 save_table_result_sender: save_table_tx,
                 save_logic_result_sender: save_logic_tx,
+                save_form_result_sender: save_form_tx,
                 should_exit: false,
             },
             auth_state: AuthState::new(),

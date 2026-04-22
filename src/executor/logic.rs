@@ -642,7 +642,12 @@ impl ActionExecutor {
                     None
                 }
                 KeybindAction::SaveAndQuit => {
-                    form::FormHandler::save(state, grpc, router);
+                    if let Page::Form(path) = &router.current {
+                        let _ = tokio::task::block_in_place(|| {
+                            tokio::runtime::Handle::current()
+                                .block_on(crate::pages::forms::event::save_form(state, path, grpc))
+                        });
+                    }
                     app::AppHandler::force_quit(state, terminal);
                     None
                 }
