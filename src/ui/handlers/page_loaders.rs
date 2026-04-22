@@ -32,6 +32,8 @@ pub async fn process_page_loaders(
     let mut needs_redraw = false;
     let mut table_just_switched = false;
 
+    needs_redraw |= forms::loader::process_pending_form_updates(app_state);
+
     if let Page::Form(_) = &router.current {
         let (switched, redraw) = handle_table_switch(
             grpc_client,
@@ -272,7 +274,7 @@ async fn handle_position_change(
         }
     }
 
-    let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, path);
+    let _ = forms::runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
 
     true
 }

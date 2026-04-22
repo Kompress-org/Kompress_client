@@ -32,7 +32,7 @@ use canvas::integration::focus_handoff::{
     HostKeyEventOutcome,
 };
 use canvas::CanvasAction;
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 
 /// Only routes to handlers, contains no business logic
@@ -292,32 +292,17 @@ impl ActionExecutor {
             }
             Page::Form(path) => {
                 let path = path.clone();
-                let (outcome, should_full_refresh, local_recompute) =
-                    if let Some(editor) = state.editor_for_path(&path) {
-                        let should_full_refresh =
-                            Self::should_full_refresh_for_form_canvas_action(editor, &canvas_act);
-                        let should_local_recompute = !should_full_refresh
-                            && Self::should_local_recompute_for_form_canvas_action(&canvas_act);
-                        let outcome = handle_editor(editor, &canvas_act);
-                        let local_recompute = if should_local_recompute {
-                            let form_state = editor.data_provider_mut();
-                            let version = form_state.next_computed_recompute_version();
-                            Some((version, form_state.clone()))
-                        } else {
-                            None
-                        };
-                        (outcome, should_full_refresh, local_recompute)
-                    } else {
-                        return None;
-                    };
-
-                if should_full_refresh {
-                    let _ = crate::services::ui_service::UiService::schedule_full_computed_refresh(
-                        grpc, state, &path,
-                    );
-                } else if let Some((version, snapshot)) = local_recompute {
-                    Self::schedule_local_form_recompute(state, path, snapshot, version);
-                }
+                let outcome = if let Some(editor) = state.editor_for_path(&path) {
+                    handle_editor(editor, &canvas_act)
+                } else {
+                    return None;
+                };
+                crate::pages::forms::logic::handle_canvas_side_effects(
+                    state,
+                    grpc,
+                    &path,
+                    &canvas_act,
+                );
 
                 outcome
             }
@@ -492,73 +477,6 @@ impl ActionExecutor {
         }
     }
 
-    fn should_full_refresh_for_form_canvas_action(
-        editor: &canvas::FormEditor<crate::pages::forms::FormState>,
-        action: &CanvasAction,
-    ) -> bool {
-        let current_field = editor.current_field();
-        let current_field_is_link = editor.data_provider().is_link_field(current_field);
-
-        matches!(action, CanvasAction::SelectSuggestion)
-            || (current_field_is_link
-                && matches!(
-                    action,
-                    CanvasAction::NextField
-                        | CanvasAction::PrevField
-                        | CanvasAction::MoveUp
-                        | CanvasAction::MoveDown
-                        | CanvasAction::MoveFirstLine
-                        | CanvasAction::MoveLastLine
-                        | CanvasAction::ExitEditMode
-                ))
-    }
-
-    fn should_local_recompute_for_form_canvas_action(action: &CanvasAction) -> bool {
-        action.is_editing_action()
-    }
-
-    fn should_full_refresh_for_form_key_event(
-        editor: &canvas::FormEditor<crate::pages::forms::FormState>,
-        event: &KeyEvent,
-    ) -> bool {
-        let current_field = editor.current_field();
-        if !editor.data_provider().is_link_field(current_field) {
-            return false;
-        }
-
-        matches!(
-            event.code,
-            KeyCode::Tab | KeyCode::BackTab | KeyCode::Esc | KeyCode::Up | KeyCode::Down
-        )
-    }
-
-    fn should_local_recompute_for_form_key_event(event: &KeyEvent) -> bool {
-        matches!(event.code, KeyCode::Backspace | KeyCode::Delete)
-            || matches!(event.code, KeyCode::Char(_))
-                && !event.modifiers.contains(KeyModifiers::CONTROL)
-    }
-
-    fn schedule_local_form_recompute(
-        state: &AppState,
-        path: String,
-        form_state: crate::pages::forms::FormState,
-        version: u64,
-    ) {
-        let sender = state.interaction.computed_result_sender.clone();
-
-        tokio::task::spawn_blocking(move || {
-            let values = crate::pages::forms::compute_script_field_updates(form_state);
-            let _ = sender.send(crate::pages::forms::AsyncComputedFieldUpdate {
-                path,
-                version,
-                values,
-                related_row_cache: None,
-                table_column_types: None,
-                register_computed_fields: false,
-            });
-        });
-    }
-
     fn route_type(
         chord: crate::input_pipeline::key_chord::KeyChord,
         state: &mut AppState,
@@ -666,32 +584,12 @@ impl ActionExecutor {
             }
             Page::Form(path) => {
                 let path = path.clone();
-                let (outcome, should_full_refresh, local_recompute) =
-                    if let Some(editor) = state.editor_for_path(&path) {
-                        let should_full_refresh =
-                            Self::should_full_refresh_for_form_key_event(editor, &ev);
-                        let should_local_recompute = !should_full_refresh
-                            && Self::should_local_recompute_for_form_key_event(&ev);
-                        let outcome = handle_key_event_for_host(editor, ev);
-                        let local_recompute = if should_local_recompute {
-                            let form_state = editor.data_provider_mut();
-                            let version = form_state.next_computed_recompute_version();
-                            Some((version, form_state.clone()))
-                        } else {
-                            None
-                        };
-                        (outcome, should_full_refresh, local_recompute)
-                    } else {
-                        return None;
-                    };
-
-                if should_full_refresh {
-                    let _ = crate::services::ui_service::UiService::schedule_full_computed_refresh(
-                        grpc, state, &path,
-                    );
-                } else if let Some((version, snapshot)) = local_recompute {
-                    Self::schedule_local_form_recompute(state, path, snapshot, version);
-                }
+                let outcome = if let Some(editor) = state.editor_for_path(&path) {
+                    handle_key_event_for_host(editor, ev)
+                } else {
+                    return None;
+                };
+                crate::pages::forms::logic::handle_key_side_effects(state, grpc, &path, &ev);
 
                 outcome
             }

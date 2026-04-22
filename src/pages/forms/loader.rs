@@ -3,7 +3,7 @@ use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::Focusable;
 use crate::{
-    config::binds::Config, pages::forms::FormState, services::grpc_client::GrpcClient,
+    config::binds::Config, pages::forms::runtime, services::grpc_client::GrpcClient,
     services::ui_service::UiService, state::app::state::AppState,
 };
 use anyhow::{Context, Result};
@@ -45,7 +45,8 @@ pub async fn ensure_form_loaded_and_count(
     }
 
     info!("Inserting FormState into editor: {}/{}", profile, table);
-    app_state.ensure_form_editor(&path, config, || form_state.clone());
+    let _ = config;
+    app_state.replace_form_editor(&path, form_state);
 
     if let Some(editor) = app_state.editor_for_path(&path) {
         crate::pages::forms::apply_computed_field_registration(editor);
@@ -64,7 +65,11 @@ pub async fn ensure_form_loaded_and_count(
         orchestrator.apply_focus_intent(FocusIntent::RegisterPage(focus_targets));
     }
 
-    let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, &path);
+    let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, &path);
 
     Ok(())
+}
+
+pub fn process_pending_form_updates(app_state: &mut AppState) -> bool {
+    runtime::process_pending_updates(app_state)
 }

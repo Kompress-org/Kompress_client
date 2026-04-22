@@ -1,3 +1,4 @@
+use crate::pages::forms::runtime::AsyncComputedFieldUpdate;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use anyhow::Result;
@@ -29,16 +30,6 @@ pub enum FormScriptDependencyKind {
     ColumnAccess { column: String },
     IndexedAccess { column: String, index: i64 },
     SqlQuery { query_fragment: String },
-}
-
-#[derive(Debug, Clone)]
-pub struct AsyncComputedFieldUpdate {
-    pub path: String,
-    pub version: u64,
-    pub values: Vec<(usize, String)>,
-    pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
-    pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
-    pub register_computed_fields: bool,
 }
 
 #[derive(Debug, Clone, Default)]

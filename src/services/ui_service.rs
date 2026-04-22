@@ -2,15 +2,12 @@
 
 use crate::pages::admin_panel::add_logic2::data::AddLogicState;
 use crate::pages::forms::logic::SaveOutcome;
-use crate::pages::forms::scripts::{
-    apply_computed_field_registration, compute_full_script_update, form_scripts_from_response,
-    recompute_script_fields, refresh_script_context, FormTableScript,
-};
+use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
 use crate::pages::forms::{FieldDefinition, FormState};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::filter_user_columns;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result};
 use canvas::validation::limits::CountMode;
 use common::proto::komp_ac::table_validation::CountMode as PbCountMode;
 use std::sync::Arc;
@@ -223,42 +220,17 @@ impl UiService {
     }
 
     // TODO REFACTOR (maybe)
-    pub async fn initialize_app_state_and_form(
+    pub async fn initialize_app_state(
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
-    ) -> Result<(String, String, FormState)> {
+    ) -> Result<()> {
         let profile_tree = grpc_client
             .get_profile_tree()
             .await
             .context("Failed to get profile tree")?;
 
         app_state.profile_tree = profile_tree;
-
-        // Find first profile that contains tables
-        let (initial_profile_name, initial_table_name) = app_state
-            .profile_tree
-            .profiles
-            .iter()
-            .find(|profile| !profile.tables.is_empty())
-            .and_then(|profile| {
-                profile
-                    .tables
-                    .first()
-                    .map(|table| (profile.name.clone(), table.name.clone()))
-            })
-            .ok_or_else(|| anyhow!("No profiles with tables found. Create a table first."))?;
-
-        app_state.set_current_view_table(initial_profile_name.clone(), initial_table_name.clone());
-
-        let form_state = Self::load_table_view(
-            grpc_client,
-            app_state,
-            &initial_profile_name,
-            &initial_table_name,
-        )
-        .await?;
-
-        Ok((initial_profile_name, initial_table_name, form_state))
+        Ok(())
     }
 
     pub async fn fetch_and_set_table_count(
@@ -356,66 +328,6 @@ impl UiService {
             }
         }
         Ok(())
-    }
-
-    pub async fn refresh_computed_form(
-        grpc_client: &mut GrpcClient,
-        editor: &mut canvas::FormEditor<FormState>,
-        mark_unsaved: bool,
-    ) -> Result<()> {
-        if editor.data_provider().table_scripts.is_empty() {
-            return Ok(());
-        }
-
-        editor
-            .data_provider_mut()
-            .invalidate_pending_computed_recompute();
-        refresh_script_context(grpc_client, editor.data_provider_mut()).await?;
-        recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
-        apply_computed_field_registration(editor);
-        Ok(())
-    }
-
-    pub fn schedule_full_computed_refresh(
-        grpc_client: &GrpcClient,
-        app_state: &mut AppState,
-        path: &str,
-    ) -> bool {
-        let Some(editor) = app_state.editor_for_path(path) else {
-            return false;
-        };
-
-        if editor.data_provider().table_scripts.is_empty() {
-            return false;
-        }
-
-        let (version, snapshot) = {
-            let form_state = editor.data_provider_mut();
-            let version = form_state.next_computed_recompute_version();
-            (version, form_state.clone())
-        };
-
-        let sender = app_state.interaction.computed_result_sender.clone();
-        let path = path.to_string();
-        let grpc_client = grpc_client.clone();
-
-        tokio::spawn(async move {
-            let update = compute_full_script_update(path, version, grpc_client, snapshot).await;
-            let _ = sender.send(update);
-        });
-
-        true
-    }
-
-    pub fn recompute_computed_form_locally(
-        editor: &mut canvas::FormEditor<FormState>,
-        mark_unsaved: bool,
-    ) {
-        if editor.data_provider().table_scripts.is_empty() {
-            return;
-        }
-
-        recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
     }
 
     /// Fetch and apply "Validation 1" (character limits) rules for this form.

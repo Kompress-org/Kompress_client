@@ -13,7 +13,6 @@ use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::handlers::event::EventHandler;
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
-use crate::pages::forms::{FieldDefinition, FormState};
 use crate::pages::login;
 use crate::pages::login::LoginResult;
 use crate::pages::register;
@@ -76,7 +75,6 @@ pub async fn run_ui() -> Result<()> {
         register_result_sender.clone(),
         save_table_result_sender.clone(),
         save_logic_result_sender.clone(),
-        event_handler.computed_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
     let mut orchestrator = InputOrchestrator::new();
@@ -106,48 +104,12 @@ pub async fn run_ui() -> Result<()> {
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // INITIAL FORM SETUP
+    // INITIAL APP SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    let (initial_profile, initial_table, initial_form_state) =
-        UiService::initialize_app_state_and_form(&mut grpc_client, &mut app_state)
-            .await
-            .context("Failed to initialize app state and form")?;
-
-    let path = format!("{}/{}", initial_profile, initial_table);
-    app_state.ensure_form_editor(&path, &config, || initial_form_state.clone());
-
-    #[cfg(feature = "validation")]
-    UiService::apply_validation1_for_form(&mut grpc_client, &mut app_state, &path)
+    UiService::initialize_app_state(&mut grpc_client, &mut app_state)
         .await
-        .ok();
-
-    // Fetch initial count and register focus targets
-    let mut initial_load_error = None;
-    if let Some(editor) = app_state.editor_for_path(&path) {
-        crate::pages::forms::apply_computed_field_registration(editor);
-        UiService::fetch_and_set_table_count(&mut grpc_client, editor.data_provider_mut())
-            .await
-            .context(format!(
-                "Failed to fetch initial count for table {}.{}",
-                initial_profile, initial_table
-            ))?;
-
-        if editor.data_provider().total_count > 0 {
-            if let Err(e) =
-                UiService::load_table_data_by_position(&mut grpc_client, editor.data_provider_mut())
-                    .await
-            {
-                initial_load_error = Some(format!("Error loading initial data: {}", e));
-            }
-        } else {
-            editor.data_provider_mut().reset_to_empty();
-        }
-    }
-    let _ = UiService::schedule_full_computed_refresh(&grpc_client, &mut app_state, &path);
-    if let Some(message) = initial_load_error {
-        app_state.interaction.command_message = message;
-    }
+        .context("Failed to initialize app state")?;
 
     let initial_view = AppView::Intro;
     let (_, focus_intent) = NavigationCoordinator::navigate(
@@ -188,7 +150,6 @@ pub async fn run_ui() -> Result<()> {
 
         needs_redraw |= process_search_results(&mut event_handler, &mut app_state);
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
-        needs_redraw |= process_computed_results(&mut event_handler, &mut app_state);
 
         if app_state.ui.show_search_palette {
             needs_redraw = true;
@@ -479,41 +440,6 @@ fn process_autocomplete_results(
             false
         }
     }
-}
-
-fn process_computed_results(event_handler: &mut EventHandler, app_state: &mut AppState) -> bool {
-    let mut needs_redraw = false;
-
-    while let Ok(update) = event_handler.computed_result_receiver.try_recv() {
-        let Some(editor) = app_state.editor_for_path(&update.path) else {
-            continue;
-        };
-
-        let form_state = editor.data_provider_mut();
-        if update.version != form_state.computed_recompute_version {
-            continue;
-        }
-
-        if let Some(related_row_cache) = update.related_row_cache {
-            form_state.related_row_cache = related_row_cache;
-        }
-
-        if let Some(table_column_types) = update.table_column_types {
-            form_state.table_column_types = table_column_types;
-        }
-
-        for (index, value) in update.values {
-            form_state.set_field_value_with_mode(index, value, false);
-        }
-
-        if update.register_computed_fields {
-            crate::pages::forms::apply_computed_field_registration(editor);
-        }
-
-        needs_redraw = true;
-    }
-
-    needs_redraw
 }
 
 fn process_login_result(

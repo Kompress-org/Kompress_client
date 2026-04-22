@@ -2,13 +2,14 @@
 use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
+use crate::pages::forms::runtime;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
-use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
 use anyhow::{anyhow, Context, Result};
 use canvas::CanvasAction;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +33,7 @@ pub async fn save(
     grpc_client: &mut GrpcClient,
 ) -> Result<SaveOutcome> {
     if let Some(editor) = app_state.editor_for_path(path) {
-        UiService::refresh_computed_form(grpc_client, editor, true).await?;
+        runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
     if let Some(fs) = app_state.form_state_for_path(path) {
@@ -137,7 +138,7 @@ pub async fn revert(
             } else {
                 fs.current_position = 1;
             }
-            let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, path);
+            let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
             return Ok("New entry cleared".to_string());
         }
 
@@ -163,7 +164,7 @@ pub async fn revert(
             ))?;
 
         fs.update_from_response(&response.data, fs.current_position);
-        let _ = UiService::schedule_full_computed_refresh(grpc_client, app_state, path);
+        let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
         Ok("Changes discarded, reloaded last saved version".to_string())
     } else {
         Ok("Nothing to revert".to_string())
@@ -251,6 +252,110 @@ pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResu
     };
 
     PageActionResult::from(app_action)
+}
+
+fn should_full_refresh_for_canvas_action(
+    editor: &canvas::FormEditor<FormState>,
+    action: &CanvasAction,
+) -> bool {
+    let current_field = editor.current_field();
+    let current_field_is_link = editor.data_provider().is_link_field(current_field);
+
+    matches!(action, CanvasAction::SelectSuggestion)
+        || (current_field_is_link
+            && matches!(
+                action,
+                CanvasAction::NextField
+                    | CanvasAction::PrevField
+                    | CanvasAction::MoveUp
+                    | CanvasAction::MoveDown
+                    | CanvasAction::MoveFirstLine
+                    | CanvasAction::MoveLastLine
+                    | CanvasAction::ExitEditMode
+            ))
+}
+
+fn should_local_recompute_for_canvas_action(action: &CanvasAction) -> bool {
+    action.is_editing_action()
+}
+
+fn should_full_refresh_for_key_event(
+    editor: &canvas::FormEditor<FormState>,
+    event: &KeyEvent,
+) -> bool {
+    let current_field = editor.current_field();
+    if !editor.data_provider().is_link_field(current_field) {
+        return false;
+    }
+
+    matches!(
+        event.code,
+        KeyCode::Tab | KeyCode::BackTab | KeyCode::Esc | KeyCode::Up | KeyCode::Down
+    )
+}
+
+fn should_local_recompute_for_key_event(event: &KeyEvent) -> bool {
+    matches!(event.code, KeyCode::Backspace | KeyCode::Delete)
+        || matches!(event.code, KeyCode::Char(_))
+            && !event.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+pub fn handle_canvas_side_effects(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    path: &str,
+    action: &CanvasAction,
+) {
+    let (should_full_refresh, local_recompute) = if let Some(editor) = state.editor_for_path(path) {
+        let should_full_refresh = should_full_refresh_for_canvas_action(editor, action);
+        let should_local_recompute =
+            !should_full_refresh && should_local_recompute_for_canvas_action(action);
+        let local_recompute = if should_local_recompute {
+            let form_state = editor.data_provider_mut();
+            let version = form_state.next_computed_recompute_version();
+            Some((version, form_state.clone()))
+        } else {
+            None
+        };
+        (should_full_refresh, local_recompute)
+    } else {
+        return;
+    };
+
+    if should_full_refresh {
+        let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
+    } else if let Some((version, snapshot)) = local_recompute {
+        runtime::schedule_local_recompute(state, path.to_string(), snapshot, version);
+    }
+}
+
+pub fn handle_key_side_effects(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    path: &str,
+    event: &KeyEvent,
+) {
+    let (should_full_refresh, local_recompute) = if let Some(editor) = state.editor_for_path(path) {
+        let should_full_refresh = should_full_refresh_for_key_event(editor, event);
+        let should_local_recompute =
+            !should_full_refresh && should_local_recompute_for_key_event(event);
+        let local_recompute = if should_local_recompute {
+            let form_state = editor.data_provider_mut();
+            let version = form_state.next_computed_recompute_version();
+            Some((version, form_state.clone()))
+        } else {
+            None
+        };
+        (should_full_refresh, local_recompute)
+    } else {
+        return;
+    };
+
+    if should_full_refresh {
+        let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
+    } else if let Some((version, snapshot)) = local_recompute {
+        runtime::schedule_local_recompute(state, path.to_string(), snapshot, version);
+    }
 }
 
 /// This is the entry point for side effects.
