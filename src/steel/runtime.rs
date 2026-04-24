@@ -1,12 +1,14 @@
 use regex::Regex;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use steel::rvals::SteelVal;
-use steel::steel_vm::engine::Engine;
+use steel::steel_vm::engine::{Engine, GlobalCheckpoint};
 use steel::steel_vm::register_fn::RegisterFn;
 use steel_decimal::registry::FunctionRegistry;
 use steel_decimal::SteelDecimal;
 
 const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
+type SharedClientSteelContext = Arc<RwLock<ClientSteelContext>>;
 
 #[derive(Debug, Clone, Default)]
 struct ClientSteelContext {
@@ -16,8 +18,27 @@ struct ClientSteelContext {
     table_column_types: HashMap<String, HashMap<String, String>>,
 }
 
+struct ClientSteelRuntime {
+    vm: Engine,
+    context: SharedClientSteelContext,
+    baseline: GlobalCheckpoint,
+}
+
 pub fn related_row_cache_key(table: &str, id: i64) -> String {
     format!("{table}:{id}")
+}
+
+pub fn warm_client_runtime() {
+    static WARM_CLIENT_RUNTIME: Once = Once::new();
+
+    WARM_CLIENT_RUNTIME.call_once(|| {
+        let builder = std::thread::Builder::new().name("client-steel-warmup".to_string());
+        if builder.spawn(|| {
+            let _ = shared_runtime();
+        }).is_err() {
+            let _ = shared_runtime();
+        }
+    });
 }
 
 pub fn execute_client_script(
@@ -27,34 +48,18 @@ pub fn execute_client_script(
     related_row_cache: HashMap<String, HashMap<String, String>>,
     table_column_types: HashMap<String, HashMap<String, String>>,
 ) -> Option<String> {
-    let mut vm = Engine::new();
-    let script = prepare_runtime_script(script, current_table, &row_data);
-
-    let context = ClientSteelContext {
-        current_table: current_table.to_string(),
+    let runtime = shared_runtime();
+    let mut runtime = match runtime.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    runtime.execute(
+        script,
+        current_table,
         row_data,
         related_row_cache,
         table_column_types,
-    };
-
-    register_steel_functions(&mut vm, context.clone());
-    register_decimal_math_functions(&mut vm);
-
-    let mut define_script = String::new();
-    for (key, value) in &context.row_data {
-        define_script.push_str(&format!("(define {} \"{}\")\n", key, value));
-    }
-
-    if !define_script.is_empty() && vm.compile_and_run_raw_program(define_script).is_err() {
-        return None;
-    }
-
-    FunctionRegistry::register_variables(&mut vm, context.row_data.clone());
-
-    let results = vm.compile_and_run_raw_program(script).ok()?;
-    process_string_results(results)
-        .and_then(|mut strings| strings.pop())
-        .map(|value| value.trim().to_string())
+    )
 }
 
 impl ClientSteelContext {
@@ -154,6 +159,94 @@ impl ClientSteelContext {
                 .into(),
         ))
     }
+
+    fn get_var(&self, var_name: &str) -> Result<String, String> {
+        self.row_data
+            .get(var_name)
+            .cloned()
+            .ok_or_else(|| format!("Variable '{var_name}' not found"))
+    }
+
+    fn has_var(&self, var_name: &str) -> bool {
+        self.row_data.contains_key(var_name)
+    }
+}
+
+impl ClientSteelRuntime {
+    fn new() -> Self {
+        let context = Arc::new(RwLock::new(ClientSteelContext::default()));
+        let mut vm = Engine::new();
+        register_steel_functions(&mut vm, Arc::clone(&context));
+        register_decimal_math_functions(&mut vm);
+        let baseline = vm.environment_offset();
+
+        Self {
+            vm,
+            context,
+            baseline,
+        }
+    }
+
+    fn execute(
+        &mut self,
+        script: &str,
+        current_table: &str,
+        row_data: HashMap<String, String>,
+        related_row_cache: HashMap<String, HashMap<String, String>>,
+        table_column_types: HashMap<String, HashMap<String, String>>,
+    ) -> Option<String> {
+        let script = prepare_runtime_script(script, current_table, &row_data);
+        let script = wrap_script_with_bindings(&script, &row_data);
+
+        self.reset_runtime_state();
+        {
+            let mut context = write_context(&self.context);
+            *context = ClientSteelContext {
+                current_table: current_table.to_string(),
+                row_data,
+                related_row_cache,
+                table_column_types,
+            };
+        }
+
+        let results = self.vm.compile_and_run_raw_program(script).ok();
+
+        self.reset_runtime_state();
+        *write_context(&self.context) = ClientSteelContext::default();
+
+        let results = results?;
+        process_string_results(results)
+            .and_then(|mut strings| strings.pop())
+            .map(|value| value.trim().to_string())
+    }
+
+    fn reset_runtime_state(&mut self) {
+        let _ = self.vm.rollback_to_checkpoint(self.baseline);
+    }
+}
+
+fn shared_runtime() -> &'static Mutex<ClientSteelRuntime> {
+    static CLIENT_STEEL_RUNTIME: OnceLock<Mutex<ClientSteelRuntime>> = OnceLock::new();
+
+    CLIENT_STEEL_RUNTIME.get_or_init(|| Mutex::new(ClientSteelRuntime::new()))
+}
+
+fn read_context(
+    context: &SharedClientSteelContext,
+) -> std::sync::RwLockReadGuard<'_, ClientSteelContext> {
+    match context.read() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn write_context(
+    context: &SharedClientSteelContext,
+) -> std::sync::RwLockWriteGuard<'_, ClientSteelContext> {
+    match context.write() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
 }
 
 fn prepare_runtime_script(
@@ -169,21 +262,33 @@ fn prepare_runtime_script(
     auto_promote_with_index(script, current_table, row_data)
 }
 
-fn register_steel_functions(vm: &mut Engine, context: ClientSteelContext) {
+fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) {
     vm.register_fn("steel_get_column", {
-        let ctx = context.clone();
+        let ctx = Arc::clone(&context);
         move |table: String, column: String| {
-            ctx.steel_get_column(&table, &column)
+            read_context(&ctx)
+                .steel_get_column(&table, &column)
                 .map_err(|e| e.to_string())
         }
     });
 
     vm.register_fn("steel_get_column_with_index", {
-        let ctx = context.clone();
+        let ctx = Arc::clone(&context);
         move |table: String, index: i64, column: String| {
-            ctx.steel_get_column_with_index(&table, index, &column)
+            read_context(&ctx)
+                .steel_get_column_with_index(&table, index, &column)
                 .map_err(|e| e.to_string())
         }
+    });
+
+    vm.register_fn("get-var", {
+        let ctx = Arc::clone(&context);
+        move |var_name: String| read_context(&ctx).get_var(&var_name)
+    });
+
+    vm.register_fn("has-var?", {
+        let ctx = Arc::clone(&context);
+        move |var_name: String| read_context(&ctx).has_var(&var_name)
     });
 
     vm.register_fn("steel_query_sql", |_query: String| {
@@ -208,6 +313,29 @@ fn process_string_results(results: Vec<SteelVal>) -> Option<Vec<String>> {
         strings.push(value);
     }
     Some(strings)
+}
+
+fn wrap_script_with_bindings(script: &str, row_data: &HashMap<String, String>) -> String {
+    if row_data.is_empty() {
+        return script.to_string();
+    }
+
+    let bindings = row_data
+        .iter()
+        .map(|(key, value)| format!(r#"({key} "{}")"#, escape_steel_string(value)))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    format!("(let ({bindings}) {script})")
+}
+
+fn escape_steel_string(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t")
 }
 
 fn auto_promote_with_index(
@@ -271,4 +399,51 @@ fn is_prohibited_type(data_type: &str) -> bool {
     PROHIBITED_TYPES
         .iter()
         .any(|prohibited| normalized_type.starts_with(prohibited))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_bindings_do_not_leak_between_runs() {
+        let first = execute_client_script(
+            "foo",
+            "invoice",
+            HashMap::from([("foo".to_string(), "bar".to_string())]),
+            HashMap::new(),
+            HashMap::new(),
+        );
+        let second = execute_client_script(
+            "foo",
+            "invoice",
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+        );
+
+        assert_eq!(first.as_deref(), Some("bar"));
+        assert_eq!(second, None);
+    }
+
+    #[test]
+    fn script_globals_do_not_leak_between_runs() {
+        let first = execute_client_script(
+            r#"(begin (define leaked "x") leaked)"#,
+            "invoice",
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+        );
+        let second = execute_client_script(
+            "leaked",
+            "invoice",
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+        );
+
+        assert_eq!(first.as_deref(), Some("x"));
+        assert_eq!(second, None);
+    }
 }

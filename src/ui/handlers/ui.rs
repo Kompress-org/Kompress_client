@@ -47,6 +47,7 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     let config = Config::load().context("Failed to load configuration")?;
+    crate::steel::warm_client_runtime();
     let theme = Theme::from_str(&config.colors.theme);
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new()
