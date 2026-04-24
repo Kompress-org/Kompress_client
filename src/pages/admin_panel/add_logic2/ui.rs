@@ -1,5 +1,4 @@
 use crate::components::common::autocomplete;
-use crate::components::common::text_editor::TextEditor;
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -7,7 +6,7 @@ use crate::pages::admin_panel::add_logic2::data::AddLogicState;
 use crate::pages::admin_panel::add_logic2::state::{AddLogic2Button, AddLogic2State};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
-use canvas::render_canvas;
+use canvas::{render_canvas, TextArea};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -42,53 +41,39 @@ pub fn render_add_logic2(
     );
 
     if state.script_editor_fullscreen {
-        let mut editor_ref = state.state.script_content_editor.borrow_mut();
-
-        let border_style_color = if TextEditor::is_vim_insert_mode(&state.state.vim_state) {
+        let border_style_color = if state.script_editor.mode() == canvas::AppMode::Edit {
             theme.highlight
         } else {
             theme.secondary
         };
 
-        editor_ref.set_cursor_line_style(Style::default());
-        editor_ref.set_cursor_style(Style::default().add_modifier(Modifier::REVERSED));
-
         let script_title_hint = match state.state.editor_keybinding_mode {
-            EditorKeybindingMode::Vim => {
-                let vim_mode_status = TextEditor::get_vim_mode_status(&state.state.vim_state);
-                format!("Script {}", vim_mode_status)
-            }
+            EditorKeybindingMode::Vim => match state.script_editor.mode() {
+                canvas::AppMode::Edit => "Script INSERT".to_string(),
+                _ => "Script NORMAL".to_string(),
+            },
             EditorKeybindingMode::Emacs | EditorKeybindingMode::Default => {
-                if TextEditor::is_vim_insert_mode(&state.state.vim_state) {
-                    "Script (Editing)".to_string()
-                } else {
-                    "Script".to_string()
-                }
+                "Script (Editing)".to_string()
             }
         };
 
-        editor_ref.set_block(
-            Block::default()
-                .title(Span::styled(
-                    script_title_hint,
-                    Style::default().fg(theme.fg),
-                ))
-                .title_alignment(Alignment::Center)
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(border_style_color)),
-        );
-        f.render_widget(&*editor_ref, inner_area);
-        drop(editor_ref);
+        let block = Block::default()
+            .title(Span::styled(
+                script_title_hint,
+                Style::default().fg(theme.fg),
+            ))
+            .title_alignment(Alignment::Center)
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(border_style_color));
+        let widget = TextArea::default().block(block.clone());
+        f.render_stateful_widget(widget, inner_area, &mut state.script_editor);
 
         if state.state.script_editor_autocomplete_active
             && !state.state.script_editor_suggestions.is_empty()
         {
-            let current_cursor = {
-                let editor_borrow = state.state.script_content_editor.borrow();
-                editor_borrow.cursor()
-            };
-            let (cursor_line, cursor_col) = current_cursor;
+            let cursor_line = state.script_editor.current_field();
+            let cursor_col = state.script_editor.display_cursor_position();
             let input_rect = Rect {
                 x: (inner_area.x + 1 + cursor_col as u16)
                     .min(inner_area.right().saturating_sub(20)),
@@ -161,42 +146,25 @@ pub fn render_add_logic2(
         None
     };
 
-    {
-        let mut editor_ref = state.state.script_content_editor.borrow_mut();
-        editor_ref.set_cursor_line_style(Style::default());
-
-        if script_preview_focused {
-            editor_ref.set_cursor_style(Style::default().add_modifier(Modifier::REVERSED));
-        } else {
-            editor_ref.set_cursor_style(
-                Style::default()
-                    .add_modifier(Modifier::UNDERLINED)
-                    .fg(theme.secondary),
-            );
-        }
-
-        let border_style_color = if script_preview_focused {
-            theme.highlight
-        } else {
-            theme.secondary
-        };
-        let title_style = if script_preview_focused {
-            Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme.fg)
-        };
-
-        editor_ref.set_block(
-            Block::default()
-                .title(Span::styled("Script Preview", title_style))
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(border_style_color)),
-        );
-        f.render_widget(&*editor_ref, script_content_area);
-    }
+    let border_style_color = if script_preview_focused {
+        theme.highlight
+    } else {
+        theme.secondary
+    };
+    let title_style = if script_preview_focused {
+        Style::default()
+            .fg(theme.highlight)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(theme.fg)
+    };
+    let block = Block::default()
+        .title(Span::styled("Script Preview", title_style))
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(border_style_color));
+    let widget = TextArea::default().block(block.clone());
+    f.render_stateful_widget(widget, script_content_area, &mut state.script_editor);
 
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)

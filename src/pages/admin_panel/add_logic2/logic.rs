@@ -23,16 +23,11 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
             .selected_table_id
             .ok_or_else(|| anyhow!("No target table selected."))?;
 
-        let script = {
-            let editor = value.script_content_editor.borrow();
-            editor.lines().join("\n")
-        };
-
         Ok(Self {
             table_definition_id,
             logic_name: value.logic_name_input.trim().to_string(),
             target_column: value.target_column_input.trim().to_string(),
-            script,
+            script: value.script_content.clone(),
             description: value.description_input.trim().to_string(),
         })
     }

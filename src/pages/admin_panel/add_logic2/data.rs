@@ -1,9 +1,5 @@
-use crate::components::common::text_editor::{TextEditor, VimState};
-use crate::config::binds::config::{EditorConfig, EditorKeybindingMode};
+use crate::config::binds::config::EditorKeybindingMode;
 use canvas::{DataProvider, SuggestionItem};
-use std::cell::RefCell;
-use std::rc::Rc;
-use tui_textarea::TextArea;
 
 #[derive(Clone, Debug)]
 pub struct AddLogicState {
@@ -12,11 +8,10 @@ pub struct AddLogicState {
     pub selected_table_name: Option<String>,
     pub logic_name_input: String,
     pub target_column_input: String,
-    pub script_content_editor: Rc<RefCell<TextArea<'static>>>,
+    pub script_content: String,
     pub description_input: String,
     pub has_unsaved_changes: bool,
     pub editor_keybinding_mode: EditorKeybindingMode,
-    pub vim_state: VimState,
     pub table_columns_for_suggestions: Vec<String>,
     pub script_editor_autocomplete_active: bool,
     pub script_editor_suggestions: Vec<String>,
@@ -31,18 +26,17 @@ pub struct AddLogicState {
 impl AddLogicState {
     pub const INPUT_FIELD_COUNT: usize = 3;
 
-    pub fn new(editor_config: &EditorConfig) -> Self {
+    pub fn new() -> Self {
         Self {
             profile_name: "default".to_string(),
             selected_table_id: None,
             selected_table_name: None,
             logic_name_input: String::new(),
             target_column_input: String::new(),
-            script_content_editor: Rc::new(RefCell::new(TextEditor::new_textarea(editor_config))),
+            script_content: String::new(),
             description_input: String::new(),
             has_unsaved_changes: false,
-            editor_keybinding_mode: editor_config.keybinding_mode.clone(),
-            vim_state: VimState::default(),
+            editor_keybinding_mode: EditorKeybindingMode::default(),
             table_columns_for_suggestions: Vec::new(),
             script_editor_autocomplete_active: false,
             script_editor_suggestions: Vec::new(),
@@ -102,7 +96,7 @@ impl AddLogicState {
 
 impl Default for AddLogicState {
     fn default() -> Self {
-        Self::new(&EditorConfig::default())
+        Self::new()
     }
 }
 

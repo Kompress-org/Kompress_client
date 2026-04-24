@@ -1,23 +1,23 @@
 use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
-use crate::components::common::text_editor::TextEditor;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::pages::admin_panel::add_logic2::data::AddLogicState;
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, FormEditor};
+use canvas::{AppMode, CanvasAction, FormEditor, TextAreaState};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use std::fmt;
 
 define_buttons!(AddLogic2Button { Save, Cancel });
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
-#[derive(Debug)]
 pub struct AddLogic2State {
     pub state: AddLogicState,
     pub editor: FormEditor<AddLogicState>,
+    pub script_editor: TextAreaState,
     pub script_editor_fullscreen: bool,
 }
 
@@ -25,9 +25,11 @@ impl Default for AddLogic2State {
     fn default() -> Self {
         let state = AddLogicState::default();
         let editor = FormEditor::new(state.clone());
+        let script_editor = Self::build_script_editor(&state.script_content);
         Self {
             state,
             editor,
+            script_editor,
             script_editor_fullscreen: false,
         }
     }
@@ -42,19 +44,50 @@ impl AddLogic2State {
             ..AddLogicState::default()
         };
         let editor = FormEditor::new(state.clone());
+        let script_editor = Self::build_script_editor(&state.script_content);
         Self {
             state,
             editor,
+            script_editor,
             script_editor_fullscreen: false,
+        }
+    }
+
+    fn build_script_editor(script_content: &str) -> TextAreaState {
+        let mut editor = TextAreaState::from_text(script_content.to_string());
+        editor.set_placeholder("Write Steel script...");
+        editor.use_wrap();
+        editor.set_wrap_indent_cols(4);
+        editor
+    }
+
+    fn script_key_event(code: KeyCode) -> KeyEvent {
+        KeyEvent {
+            code,
+            modifiers: KeyModifiers::empty(),
+            kind: KeyEventKind::Press,
+            state: KeyEventState::empty(),
         }
     }
 
     pub fn sync_from_editor(&mut self) {
         self.state = self.editor.data_provider().clone();
+        self.sync_script_content();
     }
 
     pub fn sync_editor_from_state(&mut self) {
         *self.editor.data_provider_mut() = self.state.clone();
+        self.script_editor
+            .set_text(self.state.script_content.clone());
+    }
+
+    fn sync_script_content(&mut self) {
+        self.state.script_content = self.script_editor.text();
+    }
+
+    fn mark_script_changed(&mut self) {
+        self.sync_script_content();
+        self.state.has_unsaved_changes = true;
     }
 
     pub fn input_mode(&self, focus: Option<&FocusTarget>) -> AppMode {
@@ -75,6 +108,44 @@ impl AddLogic2State {
         matches!(focus, Some(FocusTarget::CanvasField(field)) if *field == SCRIPT_PREVIEW_FIELD_INDEX)
     }
 
+    pub fn preview_focus_target(&self) -> FocusTarget {
+        FocusTarget::CanvasField(SCRIPT_PREVIEW_FIELD_INDEX)
+    }
+
+    pub fn previous_canvas_focus_before_preview(&self) -> FocusTarget {
+        FocusTarget::CanvasField(SCRIPT_PREVIEW_FIELD_INDEX.saturating_sub(1))
+    }
+
+    pub fn handle_editor_boundary(
+        &self,
+        boundary: canvas::integration::focus_handoff::BoundaryExit,
+    ) -> FocusIntent {
+        match boundary {
+            canvas::integration::focus_handoff::BoundaryExit::Top => {
+                FocusIntent::ExitCanvasBackward
+            }
+            canvas::integration::focus_handoff::BoundaryExit::Bottom => {
+                FocusIntent::Set(self.preview_focus_target())
+            }
+        }
+    }
+
+    pub fn handle_preview_navigation(&self, action: &CanvasAction) -> Option<FocusIntent> {
+        if self.script_editor_fullscreen {
+            return None;
+        }
+
+        match action {
+            CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => Some(
+                FocusIntent::Set(self.previous_canvas_focus_before_preview()),
+            ),
+            CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
+                Some(FocusIntent::ExitCanvasForward)
+            }
+            _ => None,
+        }
+    }
+
     pub fn profile_name(&self) -> &str {
         &self.state.profile_name
     }
@@ -88,10 +159,18 @@ impl AddLogic2State {
     }
 
     pub fn enter_script_editor(&mut self) {
+        self.script_editor.enter_edit_mode();
         self.script_editor_fullscreen = true;
     }
 
+    pub fn enter_script_editor_and_handle_key(&mut self, key_event: KeyEvent) -> bool {
+        self.enter_script_editor();
+        self.handle_script_key_event(key_event)
+    }
+
     pub fn exit_script_editor(&mut self) {
+        let _ = self.script_editor.exit_edit_mode();
+        self.sync_script_content();
         self.script_editor_fullscreen = false;
     }
 
@@ -173,78 +252,94 @@ impl AddLogic2State {
             return true;
         }
 
-        let changed = {
-            let mut editor_borrow = self.state.script_content_editor.borrow_mut();
-            TextEditor::handle_input(
-                &mut editor_borrow,
-                key_event,
-                &self.state.editor_keybinding_mode,
-                &mut self.state.vim_state,
-            )
-        };
-
-        if changed {
-            self.state.has_unsaved_changes = true;
+        let before = self.script_editor.text();
+        self.script_editor.input(key_event);
+        if self.script_editor.text() != before {
+            self.mark_script_changed();
         }
 
         true
     }
 
-    pub fn handle_script_canvas_action(
-        &mut self,
-        action: &CanvasAction,
-    ) -> Option<crate::focus_manager::FocusIntent> {
-        use crate::focus_manager::FocusIntent;
-
+    pub fn handle_script_canvas_action(&mut self, action: &CanvasAction) -> Option<FocusIntent> {
         if !self.script_editor_fullscreen {
-            return match action {
-                CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => {
-                    Some(FocusIntent::Prev)
-                }
-                CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
-                    Some(FocusIntent::Next)
-                }
-                _ => None,
-            };
+            if matches!(
+                action,
+                CanvasAction::EnterEditMode
+                    | CanvasAction::EnterEditModeAfter
+                    | CanvasAction::SelectSuggestion
+            ) {
+                self.enter_script_editor();
+                return None;
+            }
+            return self.handle_preview_navigation(action);
         }
 
-        if let Some(key_event) = Self::canvas_action_to_key_event(action) {
-            self.handle_script_key_event(key_event);
+        let before = self.script_editor.text();
+        match action {
+            CanvasAction::InsertChar(c) => {
+                self.script_editor
+                    .input(Self::script_key_event(KeyCode::Char(*c)));
+            }
+            CanvasAction::DeleteBackward => self.script_editor.backspace(),
+            CanvasAction::DeleteForward => self.script_editor.delete_forward_or_join(),
+            CanvasAction::MoveLeft => {
+                let _ = self.script_editor.move_left();
+            }
+            CanvasAction::MoveRight => {
+                let _ = self.script_editor.move_right();
+            }
+            CanvasAction::MoveUp => {
+                let _ = self.script_editor.move_up();
+            }
+            CanvasAction::MoveDown => {
+                let _ = self.script_editor.move_down();
+            }
+            CanvasAction::MoveLineStart => self.script_editor.move_line_start(),
+            CanvasAction::MoveLineEnd => self.script_editor.move_line_end(),
+            CanvasAction::MoveFirstLine => {
+                let _ = self.script_editor.move_first_line();
+            }
+            CanvasAction::MoveLastLine => {
+                let _ = self.script_editor.move_last_line();
+            }
+            CanvasAction::MoveWordNext => self.script_editor.move_word_next(),
+            CanvasAction::MoveWordPrev => self.script_editor.move_word_prev(),
+            CanvasAction::MoveWordEnd => self.script_editor.move_word_end(),
+            CanvasAction::MoveWordEndPrev => self.script_editor.move_word_end_prev(),
+            CanvasAction::MoveBigWordNext => self.script_editor.move_big_word_next(),
+            CanvasAction::MoveBigWordPrev => self.script_editor.move_big_word_prev(),
+            CanvasAction::MoveBigWordEnd => self.script_editor.move_big_word_end(),
+            CanvasAction::MoveBigWordEndPrev => self.script_editor.move_big_word_end_prev(),
+            CanvasAction::OpenLineBelow => {
+                self.script_editor.move_line_end();
+                self.script_editor.insert_newline();
+            }
+            CanvasAction::OpenLineAbove => {
+                self.script_editor.move_line_start();
+                self.script_editor.insert_newline();
+                let _ = self.script_editor.move_up();
+            }
+            CanvasAction::NextField => {
+                self.script_editor
+                    .input(Self::script_key_event(KeyCode::Tab));
+            }
+            CanvasAction::SelectSuggestion => {
+                self.script_editor
+                    .input(Self::script_key_event(KeyCode::Enter));
+            }
+            CanvasAction::ExitEditMode | CanvasAction::ExitSuggestions => {
+                self.exit_script_editor();
+                return None;
+            }
+            _ => return None,
+        }
+
+        if self.script_editor.text() != before {
+            self.mark_script_changed();
         }
 
         None
-    }
-
-    fn canvas_action_to_key_event(action: &CanvasAction) -> Option<KeyEvent> {
-        let code = match action {
-            CanvasAction::InsertChar(c) => KeyCode::Char(*c),
-            CanvasAction::DeleteBackward => KeyCode::Backspace,
-            CanvasAction::DeleteForward => KeyCode::Delete,
-            CanvasAction::MoveLeft => KeyCode::Left,
-            CanvasAction::MoveRight => KeyCode::Right,
-            CanvasAction::MoveUp => KeyCode::Up,
-            CanvasAction::MoveDown => KeyCode::Down,
-            CanvasAction::MoveLineStart => KeyCode::Home,
-            CanvasAction::MoveLineEnd => KeyCode::End,
-            CanvasAction::OpenLineBelow => KeyCode::Char('o'),
-            CanvasAction::OpenLineAbove => KeyCode::Char('O'),
-            CanvasAction::NextField => KeyCode::Tab,
-            CanvasAction::PrevField => KeyCode::BackTab,
-            CanvasAction::ExitEditMode | CanvasAction::ExitSuggestions => KeyCode::Esc,
-            CanvasAction::SelectSuggestion => KeyCode::Enter,
-            _ => return None,
-        };
-
-        Some(KeyEvent {
-            code,
-            modifiers: if matches!(action, CanvasAction::OpenLineAbove) {
-                KeyModifiers::SHIFT
-            } else {
-                KeyModifiers::empty()
-            },
-            kind: KeyEventKind::Press,
-            state: KeyEventState::empty(),
-        })
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
@@ -281,10 +376,8 @@ impl AddLogic2State {
             }));
         }
 
-        let script_content = {
-            let editor = self.state.script_content_editor.borrow();
-            editor.lines().join("\n")
-        };
+        self.sync_script_content();
+        let script_content = self.state.script_content.clone();
         if script_content.trim().is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
@@ -297,6 +390,17 @@ impl AddLogic2State {
         Ok(Some(AppAction::TriggerSaveLogic {
             draft: self.state.clone(),
         }))
+    }
+}
+
+impl fmt::Debug for AddLogic2State {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AddLogic2State")
+            .field("state", &self.state)
+            .field("editor", &self.editor)
+            .field("script_editor_fullscreen", &self.script_editor_fullscreen)
+            .field("script_editor_mode", &self.script_editor.mode())
+            .finish()
     }
 }
 

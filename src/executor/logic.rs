@@ -288,7 +288,12 @@ impl ActionExecutor {
                 if p.is_script_preview_focus(current_focus.as_ref()) {
                     p.handle_script_canvas_action(&canvas_act)
                 } else {
-                    handle_editor(&mut p.editor, &canvas_act)
+                    match execute_action_for_host(&mut p.editor, canvas_act.clone()) {
+                        HostActionOutcome::ExitCanvas(boundary) => {
+                            Some(p.handle_editor_boundary(boundary))
+                        }
+                        HostActionOutcome::Applied(_) => None,
+                    }
                 }
             }
             Page::Form(path) => {
@@ -538,6 +543,9 @@ impl ActionExecutor {
                 if s.is_script_preview_focus(current_focus.as_ref()) {
                     if s.is_script_editor_active() {
                         s.handle_script_key_event(ev);
+                        HostKeyEventOutcome::Consumed(None)
+                    } else if matches!(ev.code, KeyCode::Char(_)) {
+                        s.enter_script_editor_and_handle_key(ev);
                         HostKeyEventOutcome::Consumed(None)
                     } else {
                         HostKeyEventOutcome::NotHandled
