@@ -9,7 +9,6 @@ use crate::command_pipeline::resolver::CommandResolver;
 use crate::command_pipeline::response::CommandResponse;
 use crate::config::binds::config::Config;
 use crate::focus_manager::FocusIntent;
-use crate::focus_manager::Focusable;
 use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::input_pipeline::pipeline::InputPipeline;
@@ -17,7 +16,6 @@ use crate::input_pipeline::response::PipelineResponse;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::AppMode;
 use crossterm::event::KeyEvent;
 use tracing::debug;
 

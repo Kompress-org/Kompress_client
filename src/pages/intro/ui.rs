@@ -15,7 +15,7 @@ use ratatui::{
 
 pub fn render_intro(
     f: &mut Frame,
-    intro_state: &IntroState,
+    _intro_state: &IntroState,
     area: Rect,
     theme: &Theme,
     focus_query: &FocusQuery,

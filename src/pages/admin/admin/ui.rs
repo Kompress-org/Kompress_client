@@ -34,16 +34,6 @@ pub fn render_admin_panel_admin(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
-    let is_in_profiles_section = matches!(
-        focus_query.current,
-        Some(FocusTarget::SectionItem { section: 0, .. })
-    );
-
-    let is_in_tables_section = matches!(
-        focus_query.current,
-        Some(FocusTarget::SectionItem { section: 1, .. })
-    );
-
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
@@ -87,8 +77,6 @@ pub fn render_admin_panel_admin(
         Some(FocusTarget::SectionItem { section: 0, item }) => Some(*item),
         _ => None,
     };
-    let profiles_is_nav_highlighted = profiles_section_item.is_some();
-
     let profile_list_items: Vec<ListItem> = app_state
         .profile_tree
         .profiles
@@ -151,8 +139,6 @@ pub fn render_admin_panel_admin(
         Some(FocusTarget::SectionItem { section: 1, item }) => Some(*item),
         _ => None,
     };
-    let tables_is_nav_highlighted = tables_section_item.is_some();
-
     // Only use selected_profile_index, not the cursor position when navigating
     let selected_profile_idx = admin_state.selected_profile_index;
     let tables_pane_title_profile_name = selected_profile_idx
@@ -265,8 +251,6 @@ pub fn render_admin_panel_admin(
 
     // --- Dependencies Pane (Right) ---
     let mut deps_pane_title_table_name = "N/A".to_string();
-    let dependencies_to_display: Vec<String>;
-
     let mut calc_deps = || -> Vec<String> {
         if admin_state.current_focus == AdminFocus::InsideTablesList {
             // If navigating tables, show dependencies for the '>' highlighted table.
@@ -364,7 +348,7 @@ pub fn render_admin_panel_admin(
         admin_state.current_focus,
         AdminFocus::Button1 | AdminFocus::Button2 | AdminFocus::Button3 | AdminFocus::Button4
     );
-    let get_btn_style = |btn_focus: AdminFocus, btn_index: usize| {
+    let get_btn_style = |_btn_focus: AdminFocus, btn_index: usize| {
         if is_on_button && focus_query.is_focused(&FocusTarget::Button(btn_index)) {
             btn_base_style.add_modifier(ratatui::style::Modifier::REVERSED)
         } else {

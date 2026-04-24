@@ -7,7 +7,7 @@ use crate::action_engine::canvas_action::{
 };
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::action_handlers::overlay_input;
-use crate::action_handlers::{app, command_bar, form, palette};
+use crate::action_handlers::{app, form};
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
@@ -18,7 +18,6 @@ use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
-use crate::focus_manager::FocusManager;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
@@ -317,7 +316,7 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
-        buffer: &mut BufferState,
+        _buffer: &mut BufferState,
         config: &Config,
     ) -> Option<AppAction> {
         let focus = orchestrator.focus().current();
@@ -338,7 +337,6 @@ impl ActionExecutor {
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(PageActionResult::none()),
-                _ => Ok(PageActionResult::none()),
             };
 
             return match result {
@@ -465,17 +463,6 @@ impl ActionExecutor {
             action,
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
         ) && matches!(focus, Some(FocusTarget::Button(_)))
-    }
-
-    // Convert AppAction to AppEvent for navigation
-    fn app_action_to_event(action: &AppAction) -> Option<AppAction> {
-        match action {
-            AppAction::Navigate(view) => Some(AppAction::Navigate(view.clone())),
-            AppAction::CloseCurrentBuffer => Some(AppAction::CloseCurrentBuffer),
-            AppAction::NextBuffer => Some(AppAction::NextBuffer),
-            AppAction::PreviousBuffer => Some(AppAction::PreviousBuffer),
-            _ => None,
-        }
     }
 
     fn route_type(
@@ -820,10 +807,6 @@ impl ActionExecutor {
                             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                             None
                         }
-                        _ => {
-                            debug!("Unhandled navigation: {:?}", nav);
-                            None
-                        }
                     }
                 }
                 _ => {
@@ -854,8 +837,6 @@ impl ActionExecutor {
                 }
                 None
             }
-
-            _ => None,
         }
     }
 
@@ -886,11 +867,11 @@ impl ActionExecutor {
         config: &Config,
     ) -> Option<AppAction> {
         match action {
-            AppAction::FormSave { ref path } => {
+            AppAction::FormSave { path: _ } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
                 None
             }
-            AppAction::FormRevert { ref path } => {
+            AppAction::FormRevert { path: _ } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
                 None
             }

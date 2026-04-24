@@ -5,7 +5,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::movement::{move_focus, MovementAction};
+use crate::movement::MovementAction;
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
@@ -101,7 +101,7 @@ impl AdminState {
 
     pub fn handle_movement(
         &mut self,
-        app: &AppState,
+        _app: &AppState,
         action: MovementAction,
         current_focus: &Option<crate::focus_manager::FocusTarget>,
     ) -> Option<AppAction> {
@@ -247,20 +247,6 @@ impl AdminState {
                 // Not inside a section - list selection stays as is
             }
         }
-    }
-
-    fn table_count_internal(&self) -> usize {
-        let p_idx = self
-            .selected_profile_index
-            .or_else(|| self.profile_list_state.selected());
-        p_idx
-            .and_then(|pi| self.profiles.get(pi))
-            .and_then(|name| {
-                // Find the profile in app_state by name
-                // Note: profiles stored by name, need to look up in profile_tree
-                None::<usize> // Placeholder - actual lookup happens via app_state in handle_movement
-            })
-            .unwrap_or(0)
     }
 
     /// Get table count using app_state profile_tree (called from handle_movement)

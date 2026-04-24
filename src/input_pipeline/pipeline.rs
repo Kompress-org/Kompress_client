@@ -6,7 +6,7 @@ use crate::input_pipeline::response::PipelineResponse;
 use crate::input_pipeline::sequence::ChordSequenceTracker;
 use canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tracing::{debug, info};
+use tracing::debug;
 
 pub struct InputPipeline {
     pub registry: Option<InputRegistry>,

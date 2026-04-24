@@ -5,7 +5,6 @@ use crate::buffer::BufferState;
 use crate::navigation::Router;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::state::app::state::{InteractionState, UiState};
 use crate::tui::terminal::core::TerminalCore;
 
 pub struct CurrentContext {

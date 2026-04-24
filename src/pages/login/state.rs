@@ -11,7 +11,6 @@ use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
 use canvas::FormEditor;
 use canvas::{AppMode, DataProvider};
-use std::fmt;
 
 define_buttons!(LoginButton { Login, Return });
 

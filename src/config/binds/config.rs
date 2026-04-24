@@ -464,7 +464,6 @@ impl Config {
         let mut expected_key = None;
 
         for part in parts {
-            let part_lc = part.to_lowercase();
             match part.to_lowercase().as_str() {
                 // Modifiers
                 "ctrl" | "control" => expected_modifiers |= KeyModifiers::CONTROL,

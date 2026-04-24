@@ -9,10 +9,8 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::register::suggestions::role_suggestions_sync;
 use crate::state::app::state::AppState;
-use canvas::keymap::KeyEventOutcome;
-use canvas::{AppMode, DataProvider, FormEditor, SuggestionItem};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::fmt;
+use canvas::{AppMode, DataProvider, FormEditor};
+use crossterm::event::KeyCode;
 
 define_buttons!(RegisterButton { Register, Return });
 

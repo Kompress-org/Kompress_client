@@ -1,9 +1,7 @@
 // src/bottom_panel/handler.rs
 
-use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_handlers::overlay_input;
 use crate::buffer::AppView;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;

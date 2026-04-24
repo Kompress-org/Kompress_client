@@ -11,14 +11,14 @@ use ratatui::{layout::Constraint, layout::Rect, Frame};
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).
 pub fn bottom_panel_constraints(
-    app_state: &AppState,
+    _app_state: &AppState,
     navigation_state: &NavigationState,
     focus_manager: &FocusManager,
 ) -> Vec<Constraint> {
     let mut status_line_height = 1;
     #[cfg(feature = "ui-debug")]
     {
-        if let Some(debug_state) = &app_state.debug_state {
+        if let Some(debug_state) = &_app_state.debug_state {
             if debug_state.is_error {
                 status_line_height = 4;
             }

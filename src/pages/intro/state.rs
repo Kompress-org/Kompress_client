@@ -5,9 +5,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::FocusTarget;
 use crate::focus_manager::Focusable;
-use crate::movement::MovementAction;
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::UserRole;
 
 define_buttons!(IntroButton {
     Continue,

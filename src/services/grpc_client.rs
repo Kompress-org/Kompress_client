@@ -15,9 +15,7 @@ use common::proto::komp_ac::table_script::{
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
 use common::proto::komp_ac::table_structure::{GetTableStructureRequest, TableStructureResponse};
 use common::proto::komp_ac::table_validation::{
-    table_validation_service_client::TableValidationServiceClient,
-    CharacterLimits as PbCharacterLimits, CountMode as PbCountMode,
-    FieldValidation as PbFieldValidation, GetTableValidationRequest, TableValidationResponse,
+    table_validation_service_client::TableValidationServiceClient, GetTableValidationRequest, TableValidationResponse,
 };
 use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,

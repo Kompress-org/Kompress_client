@@ -17,7 +17,7 @@ pub fn render_login(
     area: Rect,
     theme: &Theme,
     login_page: &LoginFormState,
-    app_state: &AppState,
+    _app_state: &AppState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let login_state = &login_page.state;

@@ -1,20 +1,23 @@
 // client/src/components/common/status_line.rs
 use crate::config::colors::themes::Theme;
-use crate::navigation::{Page, Router};
+#[cfg(not(feature = "ui-debug"))]
+use crate::navigation::Page;
+use crate::navigation::Router;
 use crate::state::app::state::AppState;
-use ratatui::{
-    layout::Rect,
-    style::Style,
-    text::{Line, Span, Text},
-    widgets::{Paragraph, Wrap},
-    Frame,
-};
-use std::path::Path;
+use ratatui::{layout::Rect, style::Style, text::Text, widgets::{Paragraph, Wrap}, Frame};
+#[cfg(not(feature = "ui-debug"))]
+use ratatui::text::{Line, Span};
+#[cfg(not(feature = "ui-debug"))]
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(not(feature = "ui-debug"))]
+use std::path::Path;
+#[cfg(not(feature = "ui-debug"))]
 use unicode_width::UnicodeWidthStr;
 
+#[cfg(not(feature = "ui-debug"))]
 const SPINNER_FRAMES: [&str; 8] = ["⢿", "⣻", "⣽", "⣾", "⣷", "⣯", "⣟", "⡿"];
 
+#[cfg(not(feature = "ui-debug"))]
 fn current_spinner_frame() -> &'static str {
     let frame_index = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -34,6 +37,7 @@ pub fn render_status_line(
 ) {
     #[cfg(feature = "ui-debug")]
     {
+        let _ = (current_dir, current_fps, router);
         if let Some(debug_state) = &app_state.debug_state {
             let paragraph = if debug_state.is_error {
                 // --- THIS IS THE CRITICAL LOGIC FOR ERRORS ---
@@ -58,6 +62,8 @@ pub fn render_status_line(
         return; // Stop here and don't render the normal status line.
     }
 
+    #[cfg(not(feature = "ui-debug"))]
+    {
     // --- The normal status line rendering logic (unchanged) ---
     let show_spinner = app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work();
     let spinner_text = if show_spinner {
@@ -187,4 +193,5 @@ pub fn render_status_line(
     let paragraph = Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
 
     f.render_widget(paragraph, area);
+    }
 }

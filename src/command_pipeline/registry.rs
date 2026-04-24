@@ -5,7 +5,7 @@ use crate::action_engine::canvas_action::{
 };
 use crate::command_pipeline::response::CommandHint;
 use std::collections::HashMap;
-use tracing::{debug, info};
+use tracing::info;
 
 /// Maps command strings to actions.
 /// Parallel to InputRegistry but for text commands instead of keychords.

@@ -7,7 +7,6 @@ use crate::command_pipeline::resolver::CommandResolver;
 use crate::focus_manager::FocusTarget;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
-use crossterm::event::KeyCode;
 
 /// Result of handling input - tells executor what to do next
 #[derive(Debug, Clone)]

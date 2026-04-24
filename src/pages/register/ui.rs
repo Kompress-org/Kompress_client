@@ -12,14 +12,13 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
-use tokio::runtime::Handle;
 
 pub fn render_register(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     register_page: &RegisterFormState,
-    app_state: &AppState,
+    _app_state: &AppState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let state = &register_page.state;

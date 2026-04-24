@@ -22,7 +22,7 @@ pub enum RegisterResult {
 /// Returns true if a redraw is needed.
 pub fn handle_registration_result(
     result: RegisterResult,
-    app_state: &mut AppState,
+    _app_state: &mut AppState,
     register_state: &mut RegisterFormState,
     orchestrator: &mut crate::action_engine::orchestrator::logic::InputOrchestrator,
 ) -> bool {
