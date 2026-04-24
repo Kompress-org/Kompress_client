@@ -42,6 +42,7 @@ pub enum DialogResult {
     },
 }
 
+#[derive(Default)]
 pub struct DialogState {
     pub dialog_show: bool,
     pub dialog_title: String,
@@ -50,20 +51,6 @@ pub struct DialogState {
     pub purpose: Option<DialogPurpose>,
     pub is_loading: bool,
     pub(crate) focus_sender: Option<tokio::sync::mpsc::UnboundedSender<DialogFocusIntent>>,
-}
-
-impl Default for DialogState {
-    fn default() -> Self {
-        Self {
-            dialog_show: false,
-            dialog_title: String::new(),
-            dialog_message: String::new(),
-            dialog_buttons: Vec::new(),
-            purpose: None,
-            is_loading: false,
-            focus_sender: None,
-        }
-    }
 }
 
 impl DialogState {
@@ -80,7 +67,7 @@ impl DialogState {
     /// The FocusManager tells us which index was clicked.
     /// We just process the result and hide.
     pub fn handle_selection(&mut self, index: usize) -> DialogResult {
-        let result = if let Some(purpose) = self.purpose.clone() {
+        let result = if let Some(purpose) = self.purpose {
             DialogResult::Selected {
                 purpose: Some(purpose),
                 index,

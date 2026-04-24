@@ -52,6 +52,7 @@ fn form_title_path(app_state: &AppState, path: &str) -> String {
         .unwrap_or_else(|| table_name.to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_ui(
     f: &mut Frame,
     router: &mut Router,

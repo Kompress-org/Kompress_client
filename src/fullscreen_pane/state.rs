@@ -2,7 +2,7 @@
 
 use ratatui::widgets::ListState;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct FullscreenPaneState {
     pub title: String,
     pub list_state: ListState,
@@ -52,14 +52,5 @@ impl FullscreenPaneState {
         let current = self.list_state.selected().unwrap_or(0);
         let new = (current + 1) % item_count;
         self.list_state.select(Some(new));
-    }
-}
-
-impl Default for FullscreenPaneState {
-    fn default() -> Self {
-        Self {
-            title: String::new(),
-            list_state: ListState::default(),
-        }
     }
 }

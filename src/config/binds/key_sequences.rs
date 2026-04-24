@@ -58,7 +58,7 @@ impl KeySequenceTracker {
     pub fn sequence_to_string(&self) -> String {
         self.current_sequence
             .iter()
-            .map(|k| key_to_string(k))
+            .map(key_to_string)
             .collect()
     }
 
@@ -71,7 +71,7 @@ impl KeySequenceTracker {
         let parts: Vec<String> = self
             .current_sequence
             .iter()
-            .map(|k| key_to_string(k))
+            .map(key_to_string)
             .collect();
 
         parts.join("+")

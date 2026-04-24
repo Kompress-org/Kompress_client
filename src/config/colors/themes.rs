@@ -16,6 +16,8 @@ pub struct Theme {
 }
 
 impl Theme {
+    // TODO check
+    // #[allow(clippy::should_implement_trait)]
     pub fn from_str(theme_name: &str) -> Self {
         match theme_name.to_lowercase().as_str() {
             "dark" => Self::dark(),

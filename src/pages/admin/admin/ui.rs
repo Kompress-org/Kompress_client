@@ -257,7 +257,7 @@ pub fn render_admin_panel_admin(
             let table_nav_idx = admin_state.table_list_state.selected();
 
             if table_nav_idx.is_none() {
-                return Vec::new();
+                Vec::new()
             } else if let Some(p_idx) = selected_profile_idx {
                 // Profile is selected - use table_idx directly
                 if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
@@ -266,7 +266,7 @@ pub fn render_admin_panel_admin(
                         return table.depends_on.clone();
                     }
                 }
-                return Vec::new();
+                Vec::new()
             } else {
                 // No profile selected - find table in flattened list
                 let mut flat_idx = table_nav_idx.unwrap();
@@ -280,7 +280,7 @@ pub fn render_admin_panel_admin(
                     }
                     flat_idx -= profile.tables.len();
                 }
-                return Vec::new();
+                Vec::new()
             }
         } else {
             // Show dependencies for the '[*]' persistently selected table & profile.
@@ -294,7 +294,7 @@ pub fn render_admin_panel_admin(
                     }
                 }
             }
-            return Vec::new();
+            Vec::new()
         }
     };
     let dependencies_to_display = calc_deps();

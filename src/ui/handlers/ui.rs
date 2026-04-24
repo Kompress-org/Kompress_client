@@ -94,7 +94,7 @@ pub async fn run_ui() -> Result<()> {
         Ok(Some(stored_data)) => {
             app_state.auth_state.auth_token = Some(stored_data.access_token);
             app_state.auth_state.user_id = Some(stored_data.user_id);
-            app_state.auth_state.role = Some(UserRole::from_str(&stored_data.role));
+            app_state.auth_state.role = Some(UserRole::map_from_string(&stored_data.role));
             app_state.auth_state.decoded_username = Some(stored_data.username);
             app_state.selected_profile = stored_data.selected_profile;
             auto_logged_in = true;

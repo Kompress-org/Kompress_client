@@ -121,3 +121,9 @@ impl Router {
         self.current_as_view() == *view
     }
 }
+
+impl Default for Router {
+    fn default() -> Self {
+        Self::new()
+    }
+}

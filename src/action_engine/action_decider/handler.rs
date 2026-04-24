@@ -100,13 +100,12 @@ impl ActionDecider {
                 if matches!(
                     ca,
                     CanvasAction::SuggestionDown | CanvasAction::SuggestionUp
-                ) {
-                    if matches!(focus, FocusTarget::CanvasField(_)) {
-                        return ActionResolution::PageLogic {
-                            page_id: page_id.clone(),
-                            action: ResolvedAction::Canvas(ca.clone()),
-                        };
-                    }
+                ) && matches!(focus, FocusTarget::CanvasField(_))
+                {
+                    return ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: ResolvedAction::Canvas(ca.clone()),
+                    };
                 }
                 match focus {
                     FocusTarget::CanvasField(_) => ActionResolution::CanvasLogic {

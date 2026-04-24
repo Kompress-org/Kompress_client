@@ -214,7 +214,7 @@ impl UiService {
                     table_name,
                     e
                 );
-                Err(e.into())
+                Err(e)
             }
         }
     }

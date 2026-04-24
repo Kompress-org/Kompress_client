@@ -14,3 +14,9 @@ impl EventReader {
         Ok(event::read()?)
     }
 }
+
+impl Default for EventReader {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -18,6 +18,7 @@ pub struct PageLoaderOutcome {
     pub position_changed: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn process_page_loaders(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,

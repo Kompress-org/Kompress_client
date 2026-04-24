@@ -1,4 +1,6 @@
 // client/src/lib.rs
+
+#![allow(clippy::uninlined_format_args)]
 pub mod action_engine;
 pub mod action_handlers;
 pub mod bottom_panel;

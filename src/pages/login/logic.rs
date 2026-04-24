@@ -32,7 +32,7 @@ pub fn handle_login_result(
         LoginResult::Success(response) => {
             app_state.auth_state.auth_token = Some(response.access_token.clone());
             app_state.auth_state.user_id = Some(response.user_id.clone());
-            app_state.auth_state.role = Some(UserRole::from_str(&response.role));
+            app_state.auth_state.role = Some(UserRole::map_from_string(&response.role));
             app_state.auth_state.decoded_username = Some(response.username.clone());
 
             let data_to_store = StoredAuthData {

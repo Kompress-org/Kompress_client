@@ -28,3 +28,9 @@ impl ActionDispatcher {
         }
     }
 }
+
+impl Default for ActionDispatcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}

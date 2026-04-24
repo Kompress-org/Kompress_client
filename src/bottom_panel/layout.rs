@@ -15,7 +15,10 @@ pub fn bottom_panel_constraints(
     navigation_state: &NavigationState,
     focus_manager: &FocusManager,
 ) -> Vec<Constraint> {
+    #[cfg(feature = "ui-debug")]
     let mut status_line_height = 1;
+    #[cfg(not(feature = "ui-debug"))]
+    let status_line_height = 1;
     #[cfg(feature = "ui-debug")]
     {
         if let Some(debug_state) = &_app_state.debug_state {
@@ -42,6 +45,7 @@ pub fn bottom_panel_constraints(
 }
 
 /// Render the bottom panel (status line + command line/palette).
+#[allow(clippy::too_many_arguments)]
 pub fn render_bottom_panel(
     f: &mut Frame,
     root_chunks: &[Rect],

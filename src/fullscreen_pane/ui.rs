@@ -9,12 +9,12 @@ use ratatui::{
     Frame,
 };
 
-pub fn render_fullscreen_pane<'a, T>(
+pub fn render_fullscreen_pane<T>(
     f: &mut Frame,
     area: ratatui::layout::Rect,
     theme: &Theme,
     title: &str,
-    items: &'a [T],
+    items: &[T],
     list_state: &mut ratatui::widgets::ListState,
 ) where
     T: std::fmt::Display,

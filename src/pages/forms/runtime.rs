@@ -47,6 +47,12 @@ impl FormRuntime {
     }
 }
 
+impl Default for FormRuntime {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub async fn refresh_computed_form(
     grpc_client: &mut GrpcClient,
     editor: &mut canvas::FormEditor<FormState>,

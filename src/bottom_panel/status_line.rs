@@ -4,7 +4,9 @@ use crate::config::colors::themes::Theme;
 use crate::navigation::Page;
 use crate::navigation::Router;
 use crate::state::app::state::AppState;
-use ratatui::{layout::Rect, style::Style, text::Text, widgets::{Paragraph, Wrap}, Frame};
+use ratatui::{layout::Rect, style::Style, widgets::Paragraph, Frame};
+#[cfg(feature = "ui-debug")]
+use ratatui::{text::Text, widgets::Wrap};
 #[cfg(not(feature = "ui-debug"))]
 use ratatui::text::{Line, Span};
 #[cfg(not(feature = "ui-debug"))]
@@ -59,7 +61,7 @@ pub fn render_status_line(
             let paragraph = Paragraph::new("").style(Style::default().bg(theme.bg));
             f.render_widget(paragraph, area);
         }
-        return; // Stop here and don't render the normal status line.
+        // Stop here and don't render the normal status line.
     }
 
     #[cfg(not(feature = "ui-debug"))]

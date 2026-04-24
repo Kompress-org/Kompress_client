@@ -140,9 +140,9 @@ pub fn render_dialog(
             let button_area = chunks[1];
             let button_count = dialog_buttons.len();
 
-            let button_constraints = std::iter::repeat(Constraint::Ratio(1, button_count as u32))
-                .take(button_count)
-                .collect::<Vec<_>>();
+            let button_constraints =
+                std::iter::repeat_n(Constraint::Ratio(1, button_count as u32), button_count)
+                    .collect::<Vec<_>>();
 
             let button_chunks = Layout::default()
                 .direction(Direction::Horizontal)

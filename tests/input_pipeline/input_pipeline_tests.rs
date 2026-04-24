@@ -1,7 +1,9 @@
 // tests/input_pipeline/input_pipeline_tests.rs
 
 use canvas::CanvasAction;
-use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use client::action_engine::canvas_action::{
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
+};
 use client::config::binds::config::Config;
 use client::input_pipeline::pipeline::InputPipeline;
 use client::input_pipeline::response::PipelineResponse;
@@ -585,7 +587,9 @@ fn test_command_mode_execute(test_config: Config, mut test_pipeline: InputPipeli
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandExecute))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::CommandExecute
+        )))
     ));
 }
 
@@ -601,7 +605,9 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::ExitCommandMode))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::ExitCommandMode
+        )))
     ));
 
     let response = test_pipeline.process(
@@ -611,7 +617,9 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::ExitCommandMode))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::ExitCommandMode
+        )))
     ));
 }
 
@@ -627,7 +635,9 @@ fn test_command_mode_backspace(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandBackspace))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::CommandBackspace
+        )))
     ));
 }
 
@@ -661,7 +671,9 @@ fn test_sequence_next_buffer(test_config: Config, mut test_pipeline: InputPipeli
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::NextBuffer))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Buffer(
+            KeybindActionBuffer::NextBuffer
+        )))
     ));
 }
 
@@ -691,7 +703,9 @@ fn test_sequence_previous_buffer(test_config: Config, mut test_pipeline: InputPi
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::PreviousBuffer))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Buffer(
+            KeybindActionBuffer::PreviousBuffer
+        )))
     ));
 }
 
@@ -721,7 +735,9 @@ fn test_sequence_close_buffer(test_config: Config, mut test_pipeline: InputPipel
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CloseBuffer))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Buffer(
+            KeybindActionBuffer::CloseBuffer
+        )))
     ));
 }
 
@@ -882,7 +898,9 @@ fn test_colon_command_mode_entry(test_config: Config, mut test_pipeline: InputPi
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::EnterCommandMode))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::EnterCommandMode
+        )))
     ));
 
     // Test ctrl+; as alternative
@@ -893,6 +911,8 @@ fn test_colon_command_mode_entry(test_config: Config, mut test_pipeline: InputPi
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::EnterCommandMode))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::EnterCommandMode
+        )))
     ));
 }

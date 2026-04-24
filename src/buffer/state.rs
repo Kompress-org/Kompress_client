@@ -148,7 +148,7 @@ impl BufferState {
             .unwrap_or_else(|| "Unknown".to_string());
 
         if self.close_active_buffer() {
-            if self.history.len() == 1 && matches!(self.history.get(0), Some(AppView::Intro)) {
+            if self.history.len() == 1 && matches!(self.history.first(), Some(AppView::Intro)) {
                 format!("Closed '{}' - returned to Intro", closed_name)
             } else {
                 format!("Closed '{}'", closed_name)

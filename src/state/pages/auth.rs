@@ -13,7 +13,7 @@ pub enum UserRole {
 }
 
 impl UserRole {
-    pub fn from_str(s: &str) -> Self {
+    pub fn map_from_string(s: &str) -> Self {
         match s.trim().to_lowercase().as_str() {
             "admin" => UserRole::Admin,
             "moderator" => UserRole::Moderator,

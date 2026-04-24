@@ -35,10 +35,12 @@ impl Default for AddLogic2State {
 
 impl AddLogic2State {
     pub fn new(profile_name: String, table_id: i64, table_name: String) -> Self {
-        let mut state = AddLogicState::default();
-        state.profile_name = profile_name;
-        state.selected_table_id = Some(table_id);
-        state.selected_table_name = Some(table_name);
+        let state = AddLogicState {
+            profile_name,
+            selected_table_id: Some(table_id),
+            selected_table_name: Some(table_name),
+            ..AddLogicState::default()
+        };
         let editor = FormEditor::new(state.clone());
         Self {
             state,
@@ -106,7 +108,7 @@ impl AddLogic2State {
                     if !self.editor.is_suggestions_active() {
                         if self.editor.trigger_suggestions().is_some() {
                             let query = self.editor.current_text();
-                            let items = self.state.column_suggestions_sync(&query);
+                            let items = self.state.column_suggestions_sync(query);
                             self.editor.apply_suggestions(items);
                         }
                     } else {
@@ -134,23 +136,23 @@ impl AddLogic2State {
                 }
                 KeyCode::Char(_) => {
                     let outcome = self.editor.handle_key_event(key_event);
-                    if self.editor.is_suggestions_active() {
-                        if self.editor.trigger_suggestions().is_some() {
-                            let query = self.editor.current_text();
-                            let items = self.state.column_suggestions_sync(&query);
-                            self.editor.apply_suggestions(items);
-                        }
+                    if self.editor.is_suggestions_active()
+                        && self.editor.trigger_suggestions().is_some()
+                    {
+                        let query = self.editor.current_text();
+                        let items = self.state.column_suggestions_sync(query);
+                        self.editor.apply_suggestions(items);
                     }
                     return outcome;
                 }
                 KeyCode::Backspace | KeyCode::Delete => {
                     let outcome = self.editor.handle_key_event(key_event);
-                    if self.editor.is_suggestions_active() {
-                        if self.editor.trigger_suggestions().is_some() {
-                            let query = self.editor.current_text();
-                            let items = self.state.column_suggestions_sync(&query);
-                            self.editor.apply_suggestions(items);
-                        }
+                    if self.editor.is_suggestions_active()
+                        && self.editor.trigger_suggestions().is_some()
+                    {
+                        let query = self.editor.current_text();
+                        let items = self.state.column_suggestions_sync(query);
+                        self.editor.apply_suggestions(items);
                     }
                     return outcome;
                 }
@@ -328,7 +330,7 @@ impl ActionHandler for AddLogic2State {
                 if !self.editor.is_suggestions_active() {
                     if self.editor.trigger_suggestions().is_some() {
                         let query = self.editor.current_text();
-                        let items = self.state.column_suggestions_sync(&query);
+                        let items = self.state.column_suggestions_sync(query);
                         self.editor.apply_suggestions(items);
                     }
                 } else {

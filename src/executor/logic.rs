@@ -39,6 +39,7 @@ use tracing::debug;
 pub struct ActionExecutor;
 
 impl ActionExecutor {
+    #[allow(clippy::too_many_arguments)]
     pub fn execute(
         resolution: ActionResolution,
         state: &mut AppState,
@@ -103,7 +104,7 @@ impl ActionExecutor {
                 let intent = Self::route_type(
                     chord,
                     state,
-                    &orchestrator,
+                    orchestrator,
                     router,
                     grpc,
                     command_resolver,
@@ -433,15 +434,13 @@ impl ActionExecutor {
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
-                        _ => {
-                            return Self::handle_app_action(
-                                app_action,
-                                state,
-                                orchestrator,
-                                grpc,
-                                config,
-                            );
-                        }
+                        _ => Self::handle_app_action(
+                            app_action,
+                            state,
+                            orchestrator,
+                            grpc,
+                            config,
+                        ),
                     },
                     None => {
                         if !orchestrator.focus().has_overlay() {
@@ -595,6 +594,7 @@ impl ActionExecutor {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn route_global(
         action: ResolvedAction,
         state: &mut AppState,

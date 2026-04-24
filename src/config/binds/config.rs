@@ -9,20 +9,15 @@ use std::collections::HashMap;
 use std::path::Path;
 
 // NEW: Editor Keybinding Mode Enum
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum EditorKeybindingMode {
     #[serde(rename = "default")]
+    #[default]
     Default,
     #[serde(rename = "vim")]
     Vim,
     #[serde(rename = "emacs")]
     Emacs,
-}
-
-impl Default for EditorKeybindingMode {
-    fn default() -> Self {
-        EditorKeybindingMode::Default
-    }
 }
 
 // NEW: Editor Configuration Struct
@@ -729,14 +724,14 @@ impl Config {
         // Get string representations of the sequence
         let sequence_str = sequence
             .iter()
-            .map(|k| crate::config::binds::key_sequences::key_to_string(k))
+            .map(crate::config::binds::key_sequences::key_to_string)
             .collect::<Vec<String>>()
             .join("");
 
         // Add the missing sequence_plus definition
         let sequence_plus = sequence
             .iter()
-            .map(|k| crate::config::binds::key_sequences::key_to_string(k))
+            .map(crate::config::binds::key_sequences::key_to_string)
             .collect::<Vec<String>>()
             .join("+");
 
@@ -815,7 +810,7 @@ impl Config {
                 if binding.contains('+') {
                     let normalized_sequence = sequence
                         .iter()
-                        .map(|k| crate::config::binds::key_sequences::key_to_string(k))
+                        .map(crate::config::binds::key_sequences::key_to_string)
                         .collect::<Vec<String>>();
 
                     let binding_parts: Vec<&str> = binding.split('+').collect();
@@ -844,7 +839,7 @@ impl Config {
         // Get string representation of the sequence
         let sequence_str = sequence
             .iter()
-            .map(|k| crate::config::binds::key_sequences::key_to_string(k))
+            .map(crate::config::binds::key_sequences::key_to_string)
             .collect::<Vec<String>>()
             .join("");
 
@@ -879,7 +874,7 @@ impl Config {
         sequence_str: &str,
         sequence: &[KeyCode],
     ) -> bool {
-        for (_, bindings) in mode_bindings {
+        for bindings in mode_bindings.values() {
             for binding in bindings {
                 let normalized_binding = binding.to_lowercase();
 
@@ -895,14 +890,14 @@ impl Config {
                     let binding_parts: Vec<&str> = binding.split('+').collect();
                     let sequence_parts = sequence
                         .iter()
-                        .map(|k| crate::config::binds::key_sequences::key_to_string(k))
+                        .map(crate::config::binds::key_sequences::key_to_string)
                         .collect::<Vec<String>>();
 
                     if binding_parts.len() > sequence_parts.len() {
                         let prefix_matches = sequence_parts.iter().enumerate().all(|(i, part)| {
                             binding_parts
                                 .get(i)
-                                .map_or(false, |b| b.to_lowercase() == part.to_lowercase())
+                                .is_some_and(|b| b.to_lowercase() == part.to_lowercase())
                         });
 
                         if prefix_matches {

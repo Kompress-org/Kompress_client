@@ -1,3 +1,5 @@
+#![allow(clippy::uninlined_format_args)]
+
 // client/src/main.rs
 use anyhow::Result;
 use client::run_ui;

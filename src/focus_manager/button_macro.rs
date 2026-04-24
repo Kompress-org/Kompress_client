@@ -21,7 +21,7 @@ macro_rules! define_buttons {
             pub fn from_index(i: usize) -> Option<Self> {
                 if i < Self::COUNT {
                     // Safe because repr(usize) and contiguous from 0
-                    Some(unsafe { std::mem::transmute(i) })
+                    Some(unsafe { std::mem::transmute::<usize, Self>(i) })
                 } else {
                     None
                 }

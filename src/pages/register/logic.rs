@@ -59,6 +59,7 @@ pub fn handle_registration_result(
 
 /// THE BRAIN'S INSTRUCTIONS:
 /// The Executor calls this and gives it all the global tools it needs.
+#[allow(clippy::too_many_arguments)]
 pub fn handle_register_side_effect(
     u: String,
     e: String,

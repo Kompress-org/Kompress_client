@@ -38,9 +38,9 @@ impl TableDependencyGraph {
         let root_tables: Vec<String> = all_tables_set
             .iter()
             .filter(|name| {
-                table_dependencies.get(*name).map_or(true, |deps| {
-                    deps.iter().all(|dep| !all_tables_set.contains(dep))
-                })
+                table_dependencies
+                    .get(*name)
+                    .is_none_or(|deps| deps.iter().all(|dep| !all_tables_set.contains(dep)))
             })
             .cloned()
             .collect();
@@ -506,5 +506,11 @@ impl NavigationState {
             Some(idx) => idx - 1,
             None => self.filtered_options.len() - 1,
         });
+    }
+}
+
+impl Default for NavigationState {
+    fn default() -> Self {
+        Self::new()
     }
 }

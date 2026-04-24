@@ -31,12 +31,10 @@ pub fn render_command_line(
         let prompt = ":";
         if message.is_empty() || message == ":" {
             format!("{}{}", prompt, input)
+        } else if input.is_empty() {
+            message.to_string()
         } else {
-            if input.is_empty() {
-                message.to_string()
-            } else {
-                format!("{}{} | {}", prompt, input, message)
-            }
+            format!("{}{} | {}", prompt, input, message)
         }
     };
 

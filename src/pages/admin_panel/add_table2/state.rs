@@ -40,8 +40,10 @@ impl Default for AddTable2State {
 
 impl AddTable2State {
     pub fn new(profile_name: String) -> Self {
-        let mut state = AddTableState::default();
-        state.profile_name = profile_name;
+        let state = AddTableState {
+            profile_name,
+            ..AddTableState::default()
+        };
         let editor = FormEditor::new(state.clone());
         Self { state, editor }
     }

@@ -96,6 +96,7 @@ impl ActionHandler for NonAdminState {
         focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
+        #[allow(clippy::collapsible_match)]
         match action {
             ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
                 KeybindDefaults::Select => match focus {

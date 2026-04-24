@@ -100,6 +100,7 @@ impl InputOrchestrator {
     }
 
     /// Main entry point - determines intent from keyboard input
+    #[allow(clippy::too_many_arguments)]
     pub fn determine_intent(
         &mut self,
         event: KeyEvent,
@@ -246,5 +247,11 @@ impl InputOrchestrator {
 
     pub fn focus(&self) -> &FocusManager {
         &self.focus_manager
+    }
+}
+
+impl Default for InputOrchestrator {
+    fn default() -> Self {
+        Self::new()
     }
 }
