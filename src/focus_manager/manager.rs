@@ -210,7 +210,10 @@ impl FocusManager {
     /// Move to previous focusable target
     pub fn prev(&mut self) {
         // Handle dialog navigation
-        if let Some(OverlayFocus::Dialog { buttons: _, index, .. }) = &mut self.overlay {
+        if let Some(OverlayFocus::Dialog {
+            buttons: _, index, ..
+        }) = &mut self.overlay
+        {
             if *index > 0 {
                 *index -= 1; // No wrap
             }

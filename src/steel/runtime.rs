@@ -33,9 +33,12 @@ pub fn warm_client_runtime() {
 
     WARM_CLIENT_RUNTIME.call_once(|| {
         let builder = std::thread::Builder::new().name("client-steel-warmup".to_string());
-        if builder.spawn(|| {
-            let _ = shared_runtime();
-        }).is_err() {
+        if builder
+            .spawn(|| {
+                let _ = shared_runtime();
+            })
+            .is_err()
+        {
             let _ = shared_runtime();
         }
     });

@@ -6,6 +6,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::Result;
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 #[derive(Debug, Clone)]
@@ -18,10 +19,21 @@ pub struct AsyncComputedFieldUpdate {
     pub register_computed_fields: bool,
 }
 
+const LOCAL_RECOMPUTE_DEBOUNCE: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Clone)]
+struct PendingLocalRecompute {
+    path: String,
+    version: u64,
+    form_state: FormState,
+    ready_at: Instant,
+}
+
 pub struct FormRuntime {
     pub computed_result_sender: mpsc::UnboundedSender<AsyncComputedFieldUpdate>,
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
     pub pending_jobs: usize,
+    pending_local_recompute: Option<PendingLocalRecompute>,
 }
 
 impl FormRuntime {
@@ -31,6 +43,7 @@ impl FormRuntime {
             computed_result_sender,
             computed_result_receiver,
             pending_jobs: 0,
+            pending_local_recompute: None,
         }
     }
 
@@ -43,7 +56,59 @@ impl FormRuntime {
     }
 
     pub fn has_pending_work(&self) -> bool {
-        self.pending_jobs > 0
+        self.pending_jobs > 0 || self.pending_local_recompute.is_some()
+    }
+
+    fn queue_local_recompute(
+        &mut self,
+        path: String,
+        form_state: FormState,
+        version: u64,
+        delay: Duration,
+    ) {
+        self.pending_local_recompute = Some(PendingLocalRecompute {
+            path,
+            version,
+            form_state,
+            ready_at: Instant::now() + delay,
+        });
+    }
+
+    fn clear_pending_local_recompute(&mut self, path: &str) -> bool {
+        if self
+            .pending_local_recompute
+            .as_ref()
+            .is_some_and(|pending| pending.path == path)
+        {
+            self.pending_local_recompute = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn take_pending_local_recompute(&mut self, path: &str) -> Option<PendingLocalRecompute> {
+        if self
+            .pending_local_recompute
+            .as_ref()
+            .is_some_and(|pending| pending.path == path)
+        {
+            self.pending_local_recompute.take()
+        } else {
+            None
+        }
+    }
+
+    fn take_due_local_recompute(&mut self, now: Instant) -> Option<PendingLocalRecompute> {
+        if self
+            .pending_local_recompute
+            .as_ref()
+            .is_some_and(|pending| pending.ready_at <= now)
+        {
+            self.pending_local_recompute.take()
+        } else {
+            None
+        }
     }
 }
 
@@ -77,13 +142,20 @@ pub fn schedule_full_computed_refresh(
     app_state: &mut AppState,
     path: &str,
 ) -> bool {
+    let has_scripts = app_state
+        .editor_for_path_ref(path)
+        .map(|editor| !editor.data_provider().table_scripts.is_empty())
+        .unwrap_or(false);
+
+    if !has_scripts {
+        return false;
+    }
+
+    app_state.forms_runtime.clear_pending_local_recompute(path);
+
     let Some(editor) = app_state.editor_for_path(path) else {
         return false;
     };
-
-    if editor.data_provider().table_scripts.is_empty() {
-        return false;
-    }
 
     let (version, snapshot) = {
         let form_state = editor.data_provider_mut();
@@ -102,6 +174,20 @@ pub fn schedule_full_computed_refresh(
     });
 
     true
+}
+
+pub fn schedule_debounced_local_recompute(
+    app_state: &mut AppState,
+    path: String,
+    form_state: FormState,
+    version: u64,
+) {
+    app_state.forms_runtime.queue_local_recompute(
+        path,
+        form_state,
+        version,
+        LOCAL_RECOMPUTE_DEBOUNCE,
+    );
 }
 
 pub fn schedule_local_recompute(
@@ -126,7 +212,33 @@ pub fn schedule_local_recompute(
     });
 }
 
+pub fn flush_debounced_local_recompute(app_state: &mut AppState, path: &str) -> bool {
+    let Some(pending) = app_state.forms_runtime.take_pending_local_recompute(path) else {
+        return false;
+    };
+
+    schedule_local_recompute(app_state, pending.path, pending.form_state, pending.version);
+    true
+}
+
+pub fn clear_debounced_local_recompute(app_state: &mut AppState, path: &str) -> bool {
+    app_state.forms_runtime.clear_pending_local_recompute(path)
+}
+
+fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
+    let Some(pending) = app_state
+        .forms_runtime
+        .take_due_local_recompute(Instant::now())
+    else {
+        return false;
+    };
+
+    schedule_local_recompute(app_state, pending.path, pending.form_state, pending.version);
+    true
+}
+
 pub fn process_pending_updates(app_state: &mut AppState) -> bool {
+    let _ = flush_due_debounced_local_recompute(app_state);
     let mut needs_redraw = false;
 
     while let Ok(update) = app_state.forms_runtime.computed_result_receiver.try_recv() {
@@ -161,4 +273,60 @@ pub fn process_pending_updates(app_state: &mut AppState) -> bool {
     }
 
     needs_redraw
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn empty_form_state() -> FormState {
+        FormState::new("profile".into(), "table".into(), Vec::new())
+    }
+
+    #[test]
+    fn pending_local_recompute_counts_as_pending_work() {
+        let mut runtime = FormRuntime::new();
+        assert!(!runtime.has_pending_work());
+
+        runtime.queue_local_recompute(
+            "profile/table".into(),
+            empty_form_state(),
+            1,
+            Duration::ZERO,
+        );
+
+        assert!(runtime.has_pending_work());
+    }
+
+    #[test]
+    fn due_local_recompute_can_be_taken() {
+        let mut runtime = FormRuntime::new();
+        runtime.queue_local_recompute(
+            "profile/table".into(),
+            empty_form_state(),
+            7,
+            Duration::ZERO,
+        );
+
+        let pending = runtime.take_due_local_recompute(Instant::now());
+
+        assert!(pending.is_some());
+        assert!(!runtime.has_pending_work());
+    }
+
+    #[test]
+    fn clear_pending_local_recompute_is_path_specific() {
+        let mut runtime = FormRuntime::new();
+        runtime.queue_local_recompute(
+            "profile/table".into(),
+            empty_form_state(),
+            3,
+            Duration::ZERO,
+        );
+
+        assert!(!runtime.clear_pending_local_recompute("other/table"));
+        assert!(runtime.has_pending_work());
+        assert!(runtime.clear_pending_local_recompute("profile/table"));
+        assert!(!runtime.has_pending_work());
+    }
 }

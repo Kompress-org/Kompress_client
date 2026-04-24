@@ -56,10 +56,7 @@ impl KeySequenceTracker {
 
     // Convert a sequence of keys to a string representation
     pub fn sequence_to_string(&self) -> String {
-        self.current_sequence
-            .iter()
-            .map(key_to_string)
-            .collect()
+        self.current_sequence.iter().map(key_to_string).collect()
     }
 
     // Convert a sequence to a format with + between keys
@@ -68,11 +65,7 @@ impl KeySequenceTracker {
             return String::new();
         }
 
-        let parts: Vec<String> = self
-            .current_sequence
-            .iter()
-            .map(key_to_string)
-            .collect();
+        let parts: Vec<String> = self.current_sequence.iter().map(key_to_string).collect();
 
         parts.join("+")
     }

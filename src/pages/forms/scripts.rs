@@ -6,7 +6,7 @@ use canvas::computed::{ComputedContext, ComputedProvider};
 use common::proto::komp_ac::table_script::{
     GetTableScriptsResponse, ScriptDependency as PbScriptDependency, StoredTableScript,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Debug, Clone)]
 pub struct FormTableScript {
@@ -333,6 +333,97 @@ pub fn recompute_script_fields(form_state: &mut FormState, mark_unsaved: bool) {
     }
 }
 
+fn client_script_target_index_map(form_state: &FormState) -> HashMap<String, usize> {
+    let field_index_by_key = form_state
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(idx, field)| (field.data_key.as_str(), idx))
+        .collect::<HashMap<_, _>>();
+
+    form_state
+        .table_scripts
+        .iter()
+        .filter(|script| script.client_evaluable)
+        .filter_map(|script| {
+            field_index_by_key
+                .get(script.target_column.as_str())
+                .copied()
+                .map(|idx| (script.target_column.clone(), idx))
+        })
+        .collect()
+}
+
+fn script_depends_on_field(
+    script: &FormTableScript,
+    current_table: &str,
+    changed_field_key: &str,
+) -> bool {
+    script.dependencies.iter().any(|dep| match &dep.kind {
+        FormScriptDependencyKind::ColumnAccess { column }
+        | FormScriptDependencyKind::IndexedAccess { column, .. }
+            if dep.target_table == current_table =>
+        {
+            column == changed_field_key
+        }
+        FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
+            format!("{}_id", dep.target_table) == changed_field_key
+        }
+        FormScriptDependencyKind::IndexedAccess { .. }
+        | FormScriptDependencyKind::SqlQuery { .. }
+        | FormScriptDependencyKind::ColumnAccess { .. } => false,
+    })
+}
+
+pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_index: usize) {
+    if form_state.table_scripts.is_empty() {
+        return;
+    }
+
+    let Some(changed_field) = form_state.fields.get(changed_field_index) else {
+        return;
+    };
+
+    let target_index_by_key = client_script_target_index_map(form_state);
+    if target_index_by_key.is_empty() {
+        return;
+    }
+
+    let current_table = form_state.table_name.clone();
+    let client_scripts = form_state
+        .table_scripts
+        .iter()
+        .filter(|script| script.client_evaluable)
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut pending_keys = VecDeque::from([changed_field.data_key.clone()]);
+    let mut visited_keys = HashSet::new();
+    let mut cleared_targets = HashSet::new();
+
+    while let Some(changed_key) = pending_keys.pop_front() {
+        if !visited_keys.insert(changed_key.clone()) {
+            continue;
+        }
+
+        for script in &client_scripts {
+            if !script_depends_on_field(script, &current_table, &changed_key) {
+                continue;
+            }
+
+            let Some(&target_index) = target_index_by_key.get(&script.target_column) else {
+                continue;
+            };
+
+            if !cleared_targets.insert(target_index) {
+                continue;
+            }
+
+            form_state.set_field_value_with_mode(target_index, String::new(), false);
+            pending_keys.push_back(script.target_column.clone());
+        }
+    }
+}
+
 pub fn compute_script_field_updates(mut form_state: FormState) -> Vec<(usize, String)> {
     if form_state.table_scripts.is_empty() {
         return Vec::new();
@@ -486,5 +577,86 @@ mod tests {
         recompute_script_fields(&mut form, true);
 
         assert_eq!(form.values[2], "7");
+    }
+
+    #[test]
+    fn clears_dependent_script_fields_recursively() {
+        let mut form = FormState::new(
+            "finance".to_string(),
+            "invoice".to_string(),
+            vec![
+                make_field("left", "NUMERIC(10,2)", false),
+                make_field("subtotal", "NUMERIC(10,2)", false),
+                make_field("grand_total", "NUMERIC(10,2)", false),
+            ],
+        );
+        form.values = vec!["1".to_string(), "5".to_string(), "9".to_string()];
+        form.set_table_scripts(vec![
+            FormTableScript {
+                id: 1,
+                target_column: "subtotal".to_string(),
+                target_column_type: "NUMERIC(10,2)".to_string(),
+                script: "(+ 1 1)".to_string(),
+                description: String::new(),
+                dependencies: vec![FormScriptDependency {
+                    target_table: "invoice".to_string(),
+                    kind: FormScriptDependencyKind::ColumnAccess {
+                        column: "left".to_string(),
+                    },
+                }],
+                client_evaluable: true,
+            },
+            FormTableScript {
+                id: 2,
+                target_column: "grand_total".to_string(),
+                target_column_type: "NUMERIC(10,2)".to_string(),
+                script: "(+ 1 1)".to_string(),
+                description: String::new(),
+                dependencies: vec![FormScriptDependency {
+                    target_table: "invoice".to_string(),
+                    kind: FormScriptDependencyKind::ColumnAccess {
+                        column: "subtotal".to_string(),
+                    },
+                }],
+                client_evaluable: true,
+            },
+        ]);
+
+        clear_dependent_script_fields(&mut form, 0);
+
+        assert_eq!(form.values[1], "");
+        assert_eq!(form.values[2], "");
+        assert!(!form.has_unsaved_changes());
+    }
+
+    #[test]
+    fn clears_cross_table_dependency_when_foreign_key_changes() {
+        let mut form = FormState::new(
+            "finance".to_string(),
+            "invoice".to_string(),
+            vec![
+                make_field("department_id", "BIGINT", true),
+                make_field("total", "NUMERIC(10,2)", false),
+            ],
+        );
+        form.values = vec!["7".to_string(), "42".to_string()];
+        form.set_table_scripts(vec![FormTableScript {
+            id: 1,
+            target_column: "total".to_string(),
+            target_column_type: "NUMERIC(10,2)".to_string(),
+            script: "(+ 1 1)".to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "department".to_string(),
+                kind: FormScriptDependencyKind::ColumnAccess {
+                    column: "bonus".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        }]);
+
+        clear_dependent_script_fields(&mut form, 0);
+
+        assert_eq!(form.values[1], "");
     }
 }

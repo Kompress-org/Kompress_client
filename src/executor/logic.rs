@@ -434,13 +434,7 @@ impl ActionExecutor {
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
-                        _ => Self::handle_app_action(
-                            app_action,
-                            state,
-                            orchestrator,
-                            grpc,
-                            config,
-                        ),
+                        _ => Self::handle_app_action(app_action, state, orchestrator, grpc, config),
                     },
                     None => {
                         if !orchestrator.focus().has_overlay() {

@@ -4,15 +4,15 @@ use crate::config::colors::themes::Theme;
 use crate::navigation::Page;
 use crate::navigation::Router;
 use crate::state::app::state::AppState;
+#[cfg(not(feature = "ui-debug"))]
+use ratatui::text::{Line, Span};
 use ratatui::{layout::Rect, style::Style, widgets::Paragraph, Frame};
 #[cfg(feature = "ui-debug")]
 use ratatui::{text::Text, widgets::Wrap};
 #[cfg(not(feature = "ui-debug"))]
-use ratatui::text::{Line, Span};
+use std::path::Path;
 #[cfg(not(feature = "ui-debug"))]
 use std::time::{SystemTime, UNIX_EPOCH};
-#[cfg(not(feature = "ui-debug"))]
-use std::path::Path;
 #[cfg(not(feature = "ui-debug"))]
 use unicode_width::UnicodeWidthStr;
 
@@ -90,113 +90,113 @@ pub fn render_status_line(
 
     #[cfg(not(feature = "ui-debug"))]
     {
-    // --- The normal status line rendering logic (unchanged) ---
-    let show_spinner = app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work();
-    let spinner_text = if show_spinner {
-        current_spinner_frame()
-    } else {
-        HIDDEN_SPINNER
-    };
-    let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
-    let mode_text = current_mode_label(app_state, router);
-
-    let home_dir = dirs::home_dir()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let display_dir = if current_dir.starts_with(&home_dir) {
-        current_dir.replacen(&home_dir, "~", 1)
-    } else {
-        current_dir.to_string()
-    };
-
-    let available_width = area.width as usize;
-    let spinner_width = UnicodeWidthStr::width(spinner_text);
-    let spinner_gap_width = UnicodeWidthStr::width(SPINNER_GAP);
-    let mode_width = UnicodeWidthStr::width(mode_text);
-    let program_info_width = UnicodeWidthStr::width(program_info.as_str());
-    let fps_text = format!("{:.0} FPS", current_fps);
-    let fps_width = UnicodeWidthStr::width(fps_text.as_str());
-    let separator = " | ";
-    let separator_width = UnicodeWidthStr::width(separator);
-
-    let left_section_width = spinner_width + spinner_gap_width + mode_width + separator_width;
-    let right_padding_width = UnicodeWidthStr::width(RIGHT_PADDING);
-    let right_section_width_with_fps = program_info_width + separator_width + fps_width + right_padding_width;
-    let right_section_width_without_fps = program_info_width + right_padding_width;
-
-    let fixed_width_with_fps = left_section_width
-        + right_section_width_with_fps;
-
-    let show_fps = fixed_width_with_fps <= available_width;
-    let right_section_width = if show_fps {
-        right_section_width_with_fps
-    } else {
-        right_section_width_without_fps
-    };
-
-    let remaining_width_for_dir = available_width.saturating_sub(
-        left_section_width + right_section_width,
-    );
-
-    let dir_display_text_str =
-        if UnicodeWidthStr::width(display_dir.as_str()) <= remaining_width_for_dir {
-            display_dir
+        // --- The normal status line rendering logic (unchanged) ---
+        let show_spinner =
+            app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work();
+        let spinner_text = if show_spinner {
+            current_spinner_frame()
         } else {
-            let dir_name = Path::new(current_dir)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(current_dir);
-            if UnicodeWidthStr::width(dir_name) <= remaining_width_for_dir {
-                dir_name.to_string()
-            } else {
-                dir_name
-                    .chars()
-                    .take(remaining_width_for_dir)
-                    .collect::<String>()
-            }
+            HIDDEN_SPINNER
+        };
+        let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
+        let mode_text = current_mode_label(app_state, router);
+
+        let home_dir = dirs::home_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let display_dir = if current_dir.starts_with(&home_dir) {
+            current_dir.replacen(&home_dir, "~", 1)
+        } else {
+            current_dir.to_string()
         };
 
-    let dir_width = UnicodeWidthStr::width(dir_display_text_str.as_str());
-    let current_content_width = left_section_width + dir_width + right_section_width;
+        let available_width = area.width as usize;
+        let spinner_width = UnicodeWidthStr::width(spinner_text);
+        let spinner_gap_width = UnicodeWidthStr::width(SPINNER_GAP);
+        let mode_width = UnicodeWidthStr::width(mode_text);
+        let program_info_width = UnicodeWidthStr::width(program_info.as_str());
+        let fps_text = format!("{:.0} FPS", current_fps);
+        let fps_width = UnicodeWidthStr::width(fps_text.as_str());
+        let separator = " | ";
+        let separator_width = UnicodeWidthStr::width(separator);
 
-    let mut line_spans = Vec::new();
-    line_spans.push(Span::styled(spinner_text, Style::default().fg(theme.highlight)));
-    line_spans.push(Span::styled(SPINNER_GAP, Style::default().fg(theme.border)));
+        let left_section_width = spinner_width + spinner_gap_width + mode_width + separator_width;
+        let right_padding_width = UnicodeWidthStr::width(RIGHT_PADDING);
+        let right_section_width_with_fps =
+            program_info_width + separator_width + fps_width + right_padding_width;
+        let right_section_width_without_fps = program_info_width + right_padding_width;
 
-    line_spans.extend([
-        Span::styled(mode_text, Style::default().fg(theme.accent)),
-        Span::styled(separator, Style::default().fg(theme.border)),
-        Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
-    ]);
+        let fixed_width_with_fps = left_section_width + right_section_width_with_fps;
 
-    let padding_needed = available_width.saturating_sub(current_content_width);
-    if padding_needed > 0 {
+        let show_fps = fixed_width_with_fps <= available_width;
+        let right_section_width = if show_fps {
+            right_section_width_with_fps
+        } else {
+            right_section_width_without_fps
+        };
+
+        let remaining_width_for_dir =
+            available_width.saturating_sub(left_section_width + right_section_width);
+
+        let dir_display_text_str =
+            if UnicodeWidthStr::width(display_dir.as_str()) <= remaining_width_for_dir {
+                display_dir
+            } else {
+                let dir_name = Path::new(current_dir)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(current_dir);
+                if UnicodeWidthStr::width(dir_name) <= remaining_width_for_dir {
+                    dir_name.to_string()
+                } else {
+                    dir_name
+                        .chars()
+                        .take(remaining_width_for_dir)
+                        .collect::<String>()
+                }
+            };
+
+        let dir_width = UnicodeWidthStr::width(dir_display_text_str.as_str());
+        let current_content_width = left_section_width + dir_width + right_section_width;
+
+        let mut line_spans = Vec::new();
         line_spans.push(Span::styled(
-            " ".repeat(padding_needed),
-            Style::default().bg(theme.bg),
+            spinner_text,
+            Style::default().fg(theme.highlight),
         ));
-    }
+        line_spans.push(Span::styled(SPINNER_GAP, Style::default().fg(theme.border)));
 
-    line_spans.push(Span::styled(
-        program_info.as_str(),
-        Style::default().fg(theme.secondary),
-    ));
+        line_spans.extend([
+            Span::styled(mode_text, Style::default().fg(theme.accent)),
+            Span::styled(separator, Style::default().fg(theme.border)),
+            Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
+        ]);
 
-    if show_fps {
-        line_spans.push(Span::styled(separator, Style::default().fg(theme.border)));
+        let padding_needed = available_width.saturating_sub(current_content_width);
+        if padding_needed > 0 {
+            line_spans.push(Span::styled(
+                " ".repeat(padding_needed),
+                Style::default().bg(theme.bg),
+            ));
+        }
+
         line_spans.push(Span::styled(
-            fps_text.as_str(),
+            program_info.as_str(),
             Style::default().fg(theme.secondary),
         ));
-    }
 
-    line_spans.push(Span::styled(
-        RIGHT_PADDING,
-        Style::default().bg(theme.bg),
-    ));
+        if show_fps {
+            line_spans.push(Span::styled(separator, Style::default().fg(theme.border)));
+            line_spans.push(Span::styled(
+                fps_text.as_str(),
+                Style::default().fg(theme.secondary),
+            ));
+        }
 
-    let paragraph = Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
+        line_spans.push(Span::styled(RIGHT_PADDING, Style::default().bg(theme.bg)));
 
-    f.render_widget(paragraph, area);
+        let paragraph = Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
+
+        f.render_widget(paragraph, area);
     }
 }

@@ -370,6 +370,21 @@ fn should_local_recompute_for_canvas_action(action: &CanvasAction) -> bool {
     action.is_editing_action()
 }
 
+fn should_flush_debounced_recompute_for_canvas_action(action: &CanvasAction) -> bool {
+    matches!(
+        action,
+        CanvasAction::NextField
+            | CanvasAction::PrevField
+            | CanvasAction::MoveUp
+            | CanvasAction::MoveDown
+            | CanvasAction::MoveLeft
+            | CanvasAction::MoveRight
+            | CanvasAction::MoveFirstLine
+            | CanvasAction::MoveLastLine
+            | CanvasAction::ExitEditMode
+    )
+}
+
 fn should_full_refresh_for_key_event(
     editor: &canvas::FormEditor<FormState>,
     event: &KeyEvent,
@@ -391,32 +406,51 @@ fn should_local_recompute_for_key_event(event: &KeyEvent) -> bool {
             && !event.modifiers.contains(KeyModifiers::CONTROL)
 }
 
+fn should_flush_debounced_recompute_for_key_event(event: &KeyEvent) -> bool {
+    matches!(
+        event.code,
+        KeyCode::Tab | KeyCode::BackTab | KeyCode::Esc | KeyCode::Up | KeyCode::Down
+    )
+}
+
 pub fn handle_canvas_side_effects(
     state: &mut AppState,
     grpc: &mut GrpcClient,
     path: &str,
     action: &CanvasAction,
 ) {
-    let (should_full_refresh, local_recompute) = if let Some(editor) = state.editor_for_path(path) {
-        let should_full_refresh = should_full_refresh_for_canvas_action(editor, action);
-        let should_local_recompute =
-            !should_full_refresh && should_local_recompute_for_canvas_action(action);
-        let local_recompute = if should_local_recompute {
-            let form_state = editor.data_provider_mut();
-            let version = form_state.next_computed_recompute_version();
-            Some((version, form_state.clone()))
+    let (should_full_refresh, should_flush_debounce, local_recompute) =
+        if let Some(editor) = state.editor_for_path(path) {
+            let current_field = editor.current_field();
+            let should_full_refresh = should_full_refresh_for_canvas_action(editor, action);
+            let should_flush_debounce =
+                !should_full_refresh && should_flush_debounced_recompute_for_canvas_action(action);
+            let should_local_recompute =
+                !should_full_refresh && should_local_recompute_for_canvas_action(action);
+            let should_clear_dependents =
+                should_local_recompute || matches!(action, CanvasAction::SelectSuggestion);
+            if should_clear_dependents {
+                let form_state = editor.data_provider_mut();
+                scripts::clear_dependent_script_fields(form_state, current_field);
+            }
+            let local_recompute = if should_local_recompute {
+                let form_state = editor.data_provider_mut();
+                let version = form_state.next_computed_recompute_version();
+                Some((version, form_state.clone()))
+            } else {
+                None
+            };
+            (should_full_refresh, should_flush_debounce, local_recompute)
         } else {
-            None
+            return;
         };
-        (should_full_refresh, local_recompute)
-    } else {
-        return;
-    };
 
     if should_full_refresh {
         let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
+    } else if should_flush_debounce {
+        let _ = runtime::flush_debounced_local_recompute(state, path);
     } else if let Some((version, snapshot)) = local_recompute {
-        runtime::schedule_local_recompute(state, path.to_string(), snapshot, version);
+        runtime::schedule_debounced_local_recompute(state, path.to_string(), snapshot, version);
     }
 }
 
@@ -426,26 +460,33 @@ pub fn handle_key_side_effects(
     path: &str,
     event: &KeyEvent,
 ) {
-    let (should_full_refresh, local_recompute) = if let Some(editor) = state.editor_for_path(path) {
-        let should_full_refresh = should_full_refresh_for_key_event(editor, event);
-        let should_local_recompute =
-            !should_full_refresh && should_local_recompute_for_key_event(event);
-        let local_recompute = if should_local_recompute {
-            let form_state = editor.data_provider_mut();
-            let version = form_state.next_computed_recompute_version();
-            Some((version, form_state.clone()))
+    let (should_full_refresh, should_flush_debounce, local_recompute) =
+        if let Some(editor) = state.editor_for_path(path) {
+            let current_field = editor.current_field();
+            let should_full_refresh = should_full_refresh_for_key_event(editor, event);
+            let should_flush_debounce =
+                !should_full_refresh && should_flush_debounced_recompute_for_key_event(event);
+            let should_local_recompute =
+                !should_full_refresh && should_local_recompute_for_key_event(event);
+            let local_recompute = if should_local_recompute {
+                let form_state = editor.data_provider_mut();
+                scripts::clear_dependent_script_fields(form_state, current_field);
+                let version = form_state.next_computed_recompute_version();
+                Some((version, form_state.clone()))
+            } else {
+                None
+            };
+            (should_full_refresh, should_flush_debounce, local_recompute)
         } else {
-            None
+            return;
         };
-        (should_full_refresh, local_recompute)
-    } else {
-        return;
-    };
 
     if should_full_refresh {
         let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
+    } else if should_flush_debounce {
+        let _ = runtime::flush_debounced_local_recompute(state, path);
     } else if let Some((version, snapshot)) = local_recompute {
-        runtime::schedule_local_recompute(state, path.to_string(), snapshot, version);
+        runtime::schedule_debounced_local_recompute(state, path.to_string(), snapshot, version);
     }
 }
 
