@@ -18,6 +18,14 @@ use unicode_width::UnicodeWidthStr;
 
 #[cfg(not(feature = "ui-debug"))]
 const SPINNER_FRAMES: [&str; 8] = ["⢿", "⣻", "⣽", "⣾", "⣷", "⣯", "⣟", "⡿"];
+#[cfg(not(feature = "ui-debug"))]
+const SPINNER_GAP: &str = " ";
+#[cfg(not(feature = "ui-debug"))]
+const HIDDEN_SPINNER: &str = " ";
+#[cfg(not(feature = "ui-debug"))]
+const EMPTY_MODE_LABEL: &str = "   ";
+#[cfg(not(feature = "ui-debug"))]
+const RIGHT_PADDING: &str = "  ";
 
 #[cfg(not(feature = "ui-debug"))]
 fn current_spinner_frame() -> &'static str {
@@ -26,6 +34,22 @@ fn current_spinner_frame() -> &'static str {
         .map(|duration| ((duration.as_millis() / 100) as usize) % SPINNER_FRAMES.len())
         .unwrap_or(0);
     SPINNER_FRAMES[frame_index]
+}
+
+#[cfg(not(feature = "ui-debug"))]
+fn current_mode_label(app_state: &AppState, router: &Router) -> &'static str {
+    if let Page::Form(path) = &router.current {
+        if let Some(editor) = app_state.editor_for_path_ref(path) {
+            return match editor.mode() {
+                canvas::AppMode::Edit => "INS",
+                canvas::AppMode::ReadOnly => "NOR",
+                canvas::AppMode::Highlight => "SEL",
+                _ => EMPTY_MODE_LABEL,
+            };
+        }
+    }
+
+    EMPTY_MODE_LABEL
 }
 
 pub fn render_status_line(
@@ -69,25 +93,12 @@ pub fn render_status_line(
     // --- The normal status line rendering logic (unchanged) ---
     let show_spinner = app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work();
     let spinner_text = if show_spinner {
-        Some(current_spinner_frame())
+        current_spinner_frame()
     } else {
-        None
+        HIDDEN_SPINNER
     };
     let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
-    let mode_text = if let Page::Form(path) = &router.current {
-        if let Some(editor) = app_state.editor_for_path_ref(path) {
-            match editor.mode() {
-                canvas::AppMode::Edit => "[EDIT]",
-                canvas::AppMode::ReadOnly => "[READ-ONLY]",
-                canvas::AppMode::Highlight => "[VISUAL]",
-                _ => "",
-            }
-        } else {
-            ""
-        }
-    } else {
-        "" // No canvas active
-    };
+    let mode_text = current_mode_label(app_state, router);
 
     let home_dir = dirs::home_dir()
         .map(|p| p.to_string_lossy().into_owned())
@@ -99,8 +110,8 @@ pub fn render_status_line(
     };
 
     let available_width = area.width as usize;
-    let spinner_width = spinner_text.map(UnicodeWidthStr::width).unwrap_or(0);
-    let spinner_gap_width = if spinner_text.is_some() { 1 } else { 0 };
+    let spinner_width = UnicodeWidthStr::width(spinner_text);
+    let spinner_gap_width = UnicodeWidthStr::width(SPINNER_GAP);
     let mode_width = UnicodeWidthStr::width(mode_text);
     let program_info_width = UnicodeWidthStr::width(program_info.as_str());
     let fps_text = format!("{:.0} FPS", current_fps);
@@ -108,29 +119,23 @@ pub fn render_status_line(
     let separator = " | ";
     let separator_width = UnicodeWidthStr::width(separator);
 
-    let fixed_width_with_fps = mode_width
-        + spinner_width
-        + spinner_gap_width
-        + separator_width
-        + separator_width
-        + program_info_width
-        + separator_width
-        + fps_width;
+    let left_section_width = spinner_width + spinner_gap_width + mode_width + separator_width;
+    let right_padding_width = UnicodeWidthStr::width(RIGHT_PADDING);
+    let right_section_width_with_fps = program_info_width + separator_width + fps_width + right_padding_width;
+    let right_section_width_without_fps = program_info_width + right_padding_width;
+
+    let fixed_width_with_fps = left_section_width
+        + right_section_width_with_fps;
 
     let show_fps = fixed_width_with_fps <= available_width;
+    let right_section_width = if show_fps {
+        right_section_width_with_fps
+    } else {
+        right_section_width_without_fps
+    };
 
     let remaining_width_for_dir = available_width.saturating_sub(
-        mode_width
-            + spinner_width
-            + spinner_gap_width
-            + separator_width
-            + separator_width
-            + program_info_width
-            + (if show_fps {
-                separator_width + fps_width
-            } else {
-                0
-            }),
+        left_section_width + right_section_width,
     );
 
     let dir_display_text_str =
@@ -151,30 +156,31 @@ pub fn render_status_line(
             }
         };
 
-    let mut current_content_width = spinner_width
-        + spinner_gap_width
-        + mode_width
-        + separator_width
-        + UnicodeWidthStr::width(dir_display_text_str.as_str())
-        + separator_width
-        + program_info_width;
-    if show_fps {
-        current_content_width += separator_width + fps_width;
-    }
+    let dir_width = UnicodeWidthStr::width(dir_display_text_str.as_str());
+    let current_content_width = left_section_width + dir_width + right_section_width;
 
     let mut line_spans = Vec::new();
-    if let Some(spinner) = spinner_text {
-        line_spans.push(Span::styled(spinner, Style::default().fg(theme.highlight)));
-        line_spans.push(Span::styled(" ", Style::default().fg(theme.border)));
-    }
+    line_spans.push(Span::styled(spinner_text, Style::default().fg(theme.highlight)));
+    line_spans.push(Span::styled(SPINNER_GAP, Style::default().fg(theme.border)));
 
     line_spans.extend([
         Span::styled(mode_text, Style::default().fg(theme.accent)),
         Span::styled(separator, Style::default().fg(theme.border)),
         Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
-        Span::styled(separator, Style::default().fg(theme.border)),
-        Span::styled(program_info.as_str(), Style::default().fg(theme.secondary)),
     ]);
+
+    let padding_needed = available_width.saturating_sub(current_content_width);
+    if padding_needed > 0 {
+        line_spans.push(Span::styled(
+            " ".repeat(padding_needed),
+            Style::default().bg(theme.bg),
+        ));
+    }
+
+    line_spans.push(Span::styled(
+        program_info.as_str(),
+        Style::default().fg(theme.secondary),
+    ));
 
     if show_fps {
         line_spans.push(Span::styled(separator, Style::default().fg(theme.border)));
@@ -184,13 +190,10 @@ pub fn render_status_line(
         ));
     }
 
-    let padding_needed = available_width.saturating_sub(current_content_width);
-    if padding_needed > 0 {
-        line_spans.push(Span::styled(
-            " ".repeat(padding_needed),
-            Style::default().bg(theme.bg),
-        ));
-    }
+    line_spans.push(Span::styled(
+        RIGHT_PADDING,
+        Style::default().bg(theme.bg),
+    ));
 
     let paragraph = Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
 
