@@ -130,22 +130,25 @@ impl UiService {
         let profile_name_clone_opt = Some(add_logic_state.profile_name.clone());
         let table_name_opt_clone = add_logic_state.selected_table_name.clone();
 
-        // Collect table names from SAME profile only
-        let same_profile_table_names: Vec<String> = profile_tree
+        let linked_table_names: Vec<String> = profile_tree
             .profiles
             .iter()
             .find(|profile| profile.name == add_logic_state.profile_name)
-            .map(|profile| {
-                profile
-                    .tables
-                    .iter()
-                    .map(|table| table.name.clone())
-                    .collect()
+            .and_then(|profile| {
+                add_logic_state
+                    .selected_table_name
+                    .as_ref()
+                    .and_then(|selected_table| {
+                        profile
+                            .tables
+                            .iter()
+                            .find(|table| &table.name == selected_table)
+                            .map(|table| table.depends_on.clone())
+                    })
             })
             .unwrap_or_default();
 
-        // Set same profile table names for autocomplete
-        add_logic_state.set_same_profile_table_names(same_profile_table_names.clone());
+        add_logic_state.set_linked_table_names(linked_table_names.clone());
 
         if let (Some(profile_name_clone), Some(table_name_clone)) =
             (profile_name_clone_opt, table_name_opt_clone)
@@ -155,17 +158,17 @@ impl UiService {
                 .await
             {
                 Ok(response) => {
-                    let column_names: Vec<String> =
-                        response.columns.into_iter().map(|col| col.name).collect();
+                    let column_names = filter_user_columns(
+                        response.columns.into_iter().map(|col| col.name).collect(),
+                    );
 
-                    add_logic_state.set_table_columns(column_names.clone());
+                    add_logic_state.set_table_columns(&table_name_clone, column_names.clone());
 
                     Ok(format!(
-                        "Loaded {} columns for table '{}' and {} tables from profile '{}'",
+                        "Loaded {} columns for table '{}' and {} linked tables.",
                         column_names.len(),
                         table_name_clone,
-                        same_profile_table_names.len(),
-                        add_logic_state.profile_name
+                        linked_table_names.len(),
                     ))
                 }
                 Err(e) => {
@@ -176,18 +179,16 @@ impl UiService {
                         e
                     );
                     Ok(format!(
-                        "Warning: Could not load table structure for '{}'. Autocomplete will use {} tables from profile '{}'.",
+                        "Warning: Could not load table structure for '{}'. Loaded {} linked tables for autocomplete.",
                         table_name_clone,
-                        same_profile_table_names.len(),
-                        add_logic_state.profile_name
+                        linked_table_names.len(),
                     ))
                 }
             }
         } else {
             Ok(format!(
-                "No table selected for Add Logic. Loaded {} tables from profile '{}' for autocomplete.",
-                same_profile_table_names.len(),
-                add_logic_state.profile_name
+                "No table selected for Add Logic. Loaded {} linked tables for autocomplete.",
+                linked_table_names.len(),
             ))
         }
     }

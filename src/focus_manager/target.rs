@@ -7,6 +7,9 @@ pub enum FocusTarget {
     // Canvas / Form Fields
     /// A field in a form canvas (index into field list)
     CanvasField(usize),
+    /// A canvas-capable target that is only reachable via direct focus changes.
+    /// It participates in canvas keymaps but is skipped by normal top-level traversal.
+    InternalCanvasField(usize),
     // Page UI Elements (buttons, tabs, etc.)
     /// A button or interactive element identified by name
     Button(usize),
@@ -48,7 +51,9 @@ impl FocusTarget {
         use KeyMode::*;
 
         match self {
-            FocusTarget::CanvasField(_) => ModeHint::Canvas(&[Common, Global]),
+            FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_) => {
+                ModeHint::Canvas(&[Common, Global])
+            }
 
             FocusTarget::CommandBar => ModeHint::Stack(&[Command, General]),
             FocusTarget::FindFilePalette => ModeHint::Stack(&[Palette, Command, General]),
@@ -64,7 +69,14 @@ impl FocusTarget {
 
     /// Returns true if this target is a canvas field
     pub fn is_canvas(&self) -> bool {
-        matches!(self, FocusTarget::CanvasField(_))
+        matches!(
+            self,
+            FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
+        )
+    }
+
+    pub fn is_top_level_navigable(&self) -> bool {
+        !matches!(self, FocusTarget::InternalCanvasField(_))
     }
 
     /// Returns true if this target is a UI button

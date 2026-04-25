@@ -65,6 +65,155 @@ pub fn execute_client_script(
     )
 }
 
+pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> String {
+    let chars = script.chars().collect::<Vec<_>>();
+    let mut output = String::with_capacity(script.len());
+    let mut idx = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+
+    while idx < chars.len() {
+        let ch = chars[idx];
+
+        if in_string {
+            output.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            idx += 1;
+            continue;
+        }
+
+        if ch == '"' {
+            in_string = true;
+            output.push(ch);
+            idx += 1;
+            continue;
+        }
+
+        if ch != '@' {
+            output.push(ch);
+            idx += 1;
+            continue;
+        }
+
+        if chars
+            .get(idx + 1)
+            .is_some_and(|next| !next.is_alphanumeric() && *next != '_')
+        {
+            output.push(ch);
+            idx += 1;
+            continue;
+        }
+
+        let prev = idx.checked_sub(1).and_then(|pos| chars.get(pos)).copied();
+        if prev.is_some_and(|prev| prev.is_alphanumeric() || prev == '_' || prev == '.') {
+            output.push(ch);
+            idx += 1;
+            continue;
+        }
+
+        let start = idx + 1;
+        let mut end = start;
+        while end < chars.len() && (chars[end].is_alphanumeric() || chars[end] == '_') {
+            end += 1;
+        }
+
+        if end == start {
+            output.push(ch);
+            idx += 1;
+            continue;
+        }
+
+        let first = chars[start..end].iter().collect::<String>();
+        if first == "sql" {
+            output.push('@');
+            idx += 1;
+            continue;
+        }
+        let mut first_index = None;
+        let mut cursor = end;
+
+        if cursor < chars.len() && chars[cursor] == '[' {
+            let index_start = cursor + 1;
+            let mut index_end = index_start;
+            while index_end < chars.len() && chars[index_end].is_ascii_digit() {
+                index_end += 1;
+            }
+            if index_end > index_start && chars.get(index_end) == Some(&']') {
+                if let Ok(index) = chars[index_start..index_end]
+                    .iter()
+                    .collect::<String>()
+                    .parse::<i64>()
+                {
+                    first_index = Some(index);
+                    cursor = index_end + 1;
+                }
+            }
+        }
+
+        if cursor < chars.len() && chars[cursor] == '.' {
+            let second_start = cursor + 1;
+            let mut second_end = second_start;
+            while second_end < chars.len()
+                && (chars[second_end].is_alphanumeric() || chars[second_end] == '_')
+            {
+                second_end += 1;
+            }
+
+            if second_end > second_start {
+                let column = chars[second_start..second_end].iter().collect::<String>();
+                let mut second_index = None;
+                let mut final_cursor = second_end;
+
+                if final_cursor < chars.len() && chars[final_cursor] == '[' {
+                    let index_start = final_cursor + 1;
+                    let mut index_end = index_start;
+                    while index_end < chars.len() && chars[index_end].is_ascii_digit() {
+                        index_end += 1;
+                    }
+                    if index_end > index_start && chars.get(index_end) == Some(&']') {
+                        if let Ok(index) = chars[index_start..index_end]
+                            .iter()
+                            .collect::<String>()
+                            .parse::<i64>()
+                        {
+                            second_index = Some(index);
+                            final_cursor = index_end + 1;
+                        }
+                    }
+                }
+
+                if let Some(index) = first_index.or(second_index) {
+                    output.push_str(&format!(
+                        r#"(steel_get_column_with_index "{}" {} "{}")"#,
+                        first, index, column
+                    ));
+                } else {
+                    output.push_str(&format!(
+                        r#"(steel_get_column "{}" "{}")"#,
+                        first, column
+                    ));
+                }
+                idx = final_cursor;
+                continue;
+            }
+        }
+
+        output.push_str(&format!(
+            r#"(steel_get_column "{}" "{}")"#,
+            current_table, first
+        ));
+        idx = cursor;
+    }
+
+    output
+}
+
 impl ClientSteelContext {
     fn get_column_type(&self, table_name: &str, column_name: &str) -> Option<&str> {
         self.table_column_types
@@ -257,12 +406,14 @@ fn prepare_runtime_script(
     current_table: &str,
     row_data: &HashMap<String, String>,
 ) -> String {
-    if script_needs_decimal_transform(script) {
-        let transformed_script = SteelDecimal::new().transform(script);
+    let script = expand_script_reference_shorthand(script, current_table);
+
+    if script_needs_decimal_transform(&script) {
+        let transformed_script = SteelDecimal::new().transform(&script);
         return auto_promote_with_index(&transformed_script, current_table, row_data);
     }
 
-    auto_promote_with_index(script, current_table, row_data)
+    auto_promote_with_index(&script, current_table, row_data)
 }
 
 fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) {
@@ -407,6 +558,34 @@ fn is_prohibited_type(data_type: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expands_same_table_reference_shorthand() {
+        assert_eq!(
+            expand_script_reference_shorthand("(+ @amount @tax)", "invoice"),
+            r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "invoice" "tax"))"#
+        );
+    }
+
+    #[test]
+    fn expands_cross_table_reference_shorthand() {
+        assert_eq!(
+            expand_script_reference_shorthand("(+ @invoice.amount @department.bonus)", "invoice"),
+            r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
+        );
+    }
+
+    #[test]
+    fn expands_indexed_cross_table_reference_shorthand() {
+        assert_eq!(
+            expand_script_reference_shorthand("@products[2].sku", "invoice"),
+            r#"(steel_get_column_with_index "products" 2 "sku")"#
+        );
+        assert_eq!(
+            expand_script_reference_shorthand("@products.sku[2]", "invoice"),
+            r#"(steel_get_column_with_index "products" 2 "sku")"#
+        );
+    }
 
     #[test]
     fn row_bindings_do_not_leak_between_runs() {

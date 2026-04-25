@@ -61,6 +61,7 @@ impl ActionDecider {
                         focus,
                         FocusTarget::Button(_)
                             | FocusTarget::CanvasField(_)
+                            | FocusTarget::InternalCanvasField(_)
                             | FocusTarget::Section(_)
                             | FocusTarget::SectionItem { .. }
                     ) {
@@ -108,9 +109,11 @@ impl ActionDecider {
                     };
                 }
                 match focus {
-                    FocusTarget::CanvasField(_) => ActionResolution::CanvasLogic {
+                    FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_) => {
+                        ActionResolution::CanvasLogic {
                         action: ResolvedAction::Canvas(ca.clone()),
-                    },
+                    }
+                    }
                     _ => ActionResolution::GlobalLogic(ResolvedAction::Canvas(ca.clone())),
                 }
             }

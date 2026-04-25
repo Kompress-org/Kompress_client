@@ -355,7 +355,7 @@ fn update_cursor(
             terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
             terminal.show_cursor()?;
         }
-        Some(FocusTarget::CanvasField(_)) => {
+        Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)) => {
             // Delegate to canvas cursor manager
             match &router.current {
                 Page::Form(path) => {
@@ -363,25 +363,30 @@ fn update_cursor(
                         let mode = editor.mode();
                         // tracing::debug!("editor.mode() = {:?}", mode);
                         let _ = CursorManager::update_for_mode(mode);
+                        terminal.show_cursor()?;
                     } else {
                         tracing::debug!("No editor for path: {}", path);
                     }
                 }
                 Page::Login(p) => {
                     let _ = CursorManager::update_for_mode(p.editor.mode());
+                    terminal.show_cursor()?;
                 }
                 Page::Register(p) => {
                     let _ = CursorManager::update_for_mode(p.editor.mode());
+                    terminal.show_cursor()?;
                 }
                 Page::AddTable(page) => {
                     let _ = CursorManager::update_for_mode(page.editor.mode());
+                    terminal.show_cursor()?;
                 }
                 Page::AddLogic(p) => {
-                    if p.is_script_editor_active() {
-                        terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
+                    if p.is_script_editor_focus(focus.as_ref()) {
+                        let _ = CursorManager::update_for_mode(p.script_editor.mode());
                         terminal.show_cursor()?;
                     } else {
-                        let _ = CursorManager::update_for_mode(p.input_mode(focus.as_ref()));
+                        let _ = CursorManager::update_for_mode(p.editor.mode());
+                        terminal.show_cursor()?;
                     }
                 }
                 _ => {}
@@ -389,8 +394,12 @@ fn update_cursor(
         }
         _ => {
             // Buttons, sidebar, etc.
-            terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
-            terminal.show_cursor()?;
+            if matches!(router.current, Page::AddLogic(_)) {
+                terminal.hide_cursor()?;
+            } else {
+                terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
+                terminal.show_cursor()?;
+            }
         }
     }
     Ok(())

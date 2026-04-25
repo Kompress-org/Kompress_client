@@ -4,15 +4,36 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_logic::data::AddLogicState;
+use crate::pages::admin_panel::add_logic::data::{AddLogicState, ScriptEditorSuggestion};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, FormEditor, TextAreaState};
+use canvas::{AppMode, CanvasAction, DataProvider, FormEditor, TextAreaState};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use std::fmt;
 
 define_buttons!(AddLogicButton { Save, Cancel });
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddLogicSection {
+    ScriptPreview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ScriptSuggestionKind {
+    RootReference,
+    ColumnName {
+        table_name: String,
+        reference_prefix: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ScriptSuggestionContext {
+    kind: ScriptSuggestionKind,
+    replace_range: (usize, usize),
+    filter_text: String,
+}
 
 pub struct AddLogicPageState {
     pub state: AddLogicState,
@@ -55,7 +76,7 @@ impl AddLogicPageState {
 
     fn build_script_editor(script_content: &str) -> TextAreaState {
         let mut editor = TextAreaState::from_text(script_content.to_string());
-        editor.set_placeholder("Write Steel script...");
+        editor.set_placeholder("Write Steel script with @column or @table.column");
         editor.use_wrap();
         editor.set_wrap_indent_cols(4);
         editor
@@ -92,12 +113,10 @@ impl AddLogicPageState {
 
     pub fn input_mode(&self, focus: Option<&FocusTarget>) -> AppMode {
         match focus {
-            Some(FocusTarget::CanvasField(field)) if *field == SCRIPT_PREVIEW_FIELD_INDEX => {
-                if self.script_editor_fullscreen {
-                    AppMode::Edit
-                } else {
-                    AppMode::ReadOnly
-                }
+            Some(FocusTarget::InternalCanvasField(field))
+                if *field == SCRIPT_PREVIEW_FIELD_INDEX && self.script_editor_fullscreen =>
+            {
+                self.script_editor.mode()
             }
             Some(FocusTarget::CanvasField(_)) => self.editor.mode(),
             _ => AppMode::ReadOnly,
@@ -105,11 +124,31 @@ impl AddLogicPageState {
     }
 
     pub fn is_script_preview_focus(&self, focus: Option<&FocusTarget>) -> bool {
-        matches!(focus, Some(FocusTarget::CanvasField(field)) if *field == SCRIPT_PREVIEW_FIELD_INDEX)
+        self.is_script_preview_section_focus(focus) || self.is_script_editor_focus(focus)
+    }
+
+    pub fn is_script_preview_section_focus(&self, focus: Option<&FocusTarget>) -> bool {
+        matches!(
+            focus,
+            Some(FocusTarget::Section(section))
+                if *section == AddLogicSection::ScriptPreview as usize
+        )
+    }
+
+    pub fn is_script_editor_focus(&self, focus: Option<&FocusTarget>) -> bool {
+        matches!(
+            focus,
+            Some(FocusTarget::InternalCanvasField(field))
+                if *field == SCRIPT_PREVIEW_FIELD_INDEX
+        )
     }
 
     pub fn preview_focus_target(&self) -> FocusTarget {
-        FocusTarget::CanvasField(SCRIPT_PREVIEW_FIELD_INDEX)
+        FocusTarget::Section(AddLogicSection::ScriptPreview as usize)
+    }
+
+    pub fn script_editor_focus_target(&self) -> FocusTarget {
+        FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX)
     }
 
     pub fn previous_canvas_focus_before_preview(&self) -> FocusTarget {
@@ -130,22 +169,6 @@ impl AddLogicPageState {
         }
     }
 
-    pub fn handle_preview_navigation(&self, action: &CanvasAction) -> Option<FocusIntent> {
-        if self.script_editor_fullscreen {
-            return None;
-        }
-
-        match action {
-            CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => Some(
-                FocusIntent::Set(self.previous_canvas_focus_before_preview()),
-            ),
-            CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
-                Some(FocusIntent::ExitCanvasForward)
-            }
-            _ => None,
-        }
-    }
-
     pub fn profile_name(&self) -> &str {
         &self.state.profile_name
     }
@@ -159,19 +182,301 @@ impl AddLogicPageState {
     }
 
     pub fn enter_script_editor(&mut self) {
-        self.script_editor.enter_edit_mode();
+        let _ = self.script_editor.exit_edit_mode();
         self.script_editor_fullscreen = true;
+        self.state.deactivate_script_editor_autocomplete();
     }
 
-    pub fn enter_script_editor_and_handle_key(&mut self, key_event: KeyEvent) -> bool {
-        self.enter_script_editor();
-        self.handle_script_key_event(key_event)
+    pub fn enter_script_insert_mode(&mut self) {
+        self.script_editor.enter_edit_mode();
+        self.refresh_script_editor_suggestions();
+    }
+
+    pub fn enter_script_append_mode(&mut self) {
+        self.script_editor.enter_append_mode();
+        self.refresh_script_editor_suggestions();
     }
 
     pub fn exit_script_editor(&mut self) {
         let _ = self.script_editor.exit_edit_mode();
         self.sync_script_content();
+        self.state.deactivate_script_editor_autocomplete();
         self.script_editor_fullscreen = false;
+    }
+
+    fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {
+        text.char_indices()
+            .nth(char_idx)
+            .map(|(idx, _)| idx)
+            .unwrap_or(text.len())
+    }
+
+    fn token_replace_range(text: &str, cursor: usize) -> (usize, usize) {
+        let chars = text.chars().collect::<Vec<_>>();
+        let mut start = cursor.min(chars.len());
+        let mut end = cursor.min(chars.len());
+
+        while start > 0 && Self::is_reference_char(chars[start - 1]) {
+            start -= 1;
+        }
+
+        while end < chars.len() && Self::is_reference_char(chars[end]) {
+            end += 1;
+        }
+
+        (start, end)
+    }
+
+    fn is_reference_char(ch: char) -> bool {
+        ch.is_alphanumeric() || ch == '_' || ch == '@' || ch == '.' || ch == '[' || ch == ']'
+    }
+
+    fn build_table_prefix_suggestion(table_name: &str) -> ScriptEditorSuggestion {
+        let value = format!("@{}.", table_name);
+        let cursor_offset = Some(value.chars().count());
+
+        ScriptEditorSuggestion {
+            display_text: format!("Linked table: {}", value),
+            value_to_store: value,
+            cursor_offset,
+        }
+    }
+
+    fn build_indexed_table_prefix_suggestion(table_name: &str) -> ScriptEditorSuggestion {
+        let value = format!("@{}[0].", table_name);
+        let cursor_offset = Some(value.chars().count());
+
+        ScriptEditorSuggestion {
+            display_text: format!("Linked table indexed: {}", value),
+            value_to_store: value,
+            cursor_offset,
+        }
+    }
+
+    fn suggestion_matches(
+        suggestion: &ScriptEditorSuggestion,
+        filter_text: &str,
+    ) -> bool {
+        if filter_text.is_empty() {
+            return true;
+        }
+
+        let needle = filter_text.to_lowercase();
+        suggestion.display_text.to_lowercase().contains(&needle)
+            || suggestion.value_to_store.to_lowercase().contains(&needle)
+    }
+
+    fn detect_script_suggestion_context(&self) -> Option<ScriptSuggestionContext> {
+        let line = self.script_editor.current_text();
+        let cursor_char = self.script_editor.cursor_position();
+        let replace_range = Self::token_replace_range(line, cursor_char);
+        let start_byte = Self::char_to_byte_idx(line, replace_range.0);
+        let end_byte = Self::char_to_byte_idx(line, replace_range.1);
+        let filter_text = line[start_byte..end_byte].to_string();
+
+        if !filter_text.starts_with('@') {
+            return None;
+        }
+
+        if let Some(reference) = filter_text.strip_prefix('@') {
+            if let Some((raw_table_name, _column_prefix)) = reference.split_once('.') {
+                let table_name = raw_table_name
+                    .split_once('[')
+                    .map(|(name, _)| name)
+                    .unwrap_or(raw_table_name);
+                if !table_name.is_empty() {
+                    return Some(ScriptSuggestionContext {
+                        kind: ScriptSuggestionKind::ColumnName {
+                            table_name: table_name.to_string(),
+                            reference_prefix: format!("@{}.", raw_table_name),
+                        },
+                        replace_range,
+                        filter_text,
+                    });
+                }
+            }
+        }
+
+        Some(ScriptSuggestionContext {
+            kind: ScriptSuggestionKind::RootReference,
+            replace_range,
+            filter_text,
+        })
+    }
+
+    fn build_column_name_suggestions(
+        &mut self,
+        table_name: &str,
+        reference_prefix: &str,
+        filter_text: &str,
+    ) -> Vec<ScriptEditorSuggestion> {
+        let Some(columns) = self.state.columns_for_table(table_name) else {
+            self.state.script_editor_awaiting_column_autocomplete =
+                Some(table_name.to_string());
+            return Vec::new();
+        };
+
+        columns
+            .iter()
+            .flat_map(|column| {
+                let base = format!("{}{}", reference_prefix, column);
+                [
+                    ScriptEditorSuggestion {
+                        display_text: format!("Reference: {}", base),
+                        value_to_store: base.clone(),
+                        cursor_offset: None,
+                    },
+                    ScriptEditorSuggestion {
+                        display_text: format!("Indexed value: {}[0]", base),
+                        value_to_store: format!("{}[0]", base),
+                        cursor_offset: None,
+                    },
+                ]
+            })
+            .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
+            .collect()
+    }
+
+    fn build_root_reference_suggestions(
+        &self,
+        filter_text: &str,
+    ) -> Vec<ScriptEditorSuggestion> {
+        let mut suggestions = Vec::new();
+
+        if let Some(current_table) = self.state.selected_table_name.as_deref() {
+            if let Some(columns) = self.state.columns_for_table(current_table) {
+                suggestions.extend(columns.iter().map(|column| {
+                    let value = format!("@{}", column);
+                    ScriptEditorSuggestion {
+                        display_text: format!("Same table column: {}", value),
+                        value_to_store: value,
+                        cursor_offset: None,
+                    }
+                }));
+            }
+        }
+
+        for linked_table in &self.state.linked_table_names {
+            suggestions.push(Self::build_table_prefix_suggestion(linked_table));
+            suggestions.push(Self::build_indexed_table_prefix_suggestion(linked_table));
+        }
+
+        suggestions
+            .into_iter()
+            .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
+            .collect()
+    }
+
+    pub fn refresh_script_editor_suggestions(&mut self) {
+        let Some(context) = self.detect_script_suggestion_context() else {
+            self.state.deactivate_script_editor_autocomplete();
+            return;
+        };
+
+        let suggestions = match &context.kind {
+            ScriptSuggestionKind::RootReference => {
+                self.build_root_reference_suggestions(&context.filter_text)
+            }
+            ScriptSuggestionKind::ColumnName {
+                table_name,
+                reference_prefix,
+            } => {
+                self.build_column_name_suggestions(
+                    table_name,
+                    reference_prefix,
+                    &context.filter_text,
+                )
+            }
+        };
+
+        if suggestions.is_empty() {
+            self.state.deactivate_script_editor_autocomplete();
+            return;
+        }
+
+        self.state.set_script_editor_suggestions(
+            suggestions,
+            Some(context.replace_range),
+            context.filter_text,
+        );
+    }
+
+    fn open_or_cycle_script_suggestions(&mut self) {
+        if !self.state.script_editor_autocomplete_active {
+            self.refresh_script_editor_suggestions();
+            return;
+        }
+
+        if self.state.script_editor_suggestions.is_empty() {
+            self.refresh_script_editor_suggestions();
+            return;
+        }
+
+        let current = self
+            .state
+            .script_editor_selected_suggestion_index
+            .unwrap_or(0);
+        let next = (current + 1) % self.state.script_editor_suggestions.len();
+        self.state.script_editor_selected_suggestion_index = Some(next);
+    }
+
+    fn previous_script_suggestion(&mut self) {
+        if !self.state.script_editor_autocomplete_active
+            || self.state.script_editor_suggestions.is_empty()
+        {
+            return;
+        }
+
+        let current = self
+            .state
+            .script_editor_selected_suggestion_index
+            .unwrap_or(0);
+        let prev = if current == 0 {
+            self.state.script_editor_suggestions.len() - 1
+        } else {
+            current - 1
+        };
+        self.state.script_editor_selected_suggestion_index = Some(prev);
+    }
+
+    fn sync_script_suggestions_after_change(&mut self) {
+        self.refresh_script_editor_suggestions();
+    }
+
+    fn apply_script_suggestion(&mut self) -> bool {
+        let Some(selected_index) = self.state.script_editor_selected_suggestion_index else {
+            return false;
+        };
+        let Some(suggestion) = self.state.script_editor_suggestions.get(selected_index).cloned()
+        else {
+            return false;
+        };
+        let Some((replace_start, replace_end)) = self.state.script_editor_replace_range else {
+            return false;
+        };
+
+        let line_index = self.script_editor.current_field();
+        let line = self.script_editor.current_text().to_string();
+        let start_byte = Self::char_to_byte_idx(&line, replace_start);
+        let end_byte = Self::char_to_byte_idx(&line, replace_end);
+
+        let mut updated_line = String::new();
+        updated_line.push_str(&line[..start_byte]);
+        updated_line.push_str(&suggestion.value_to_store);
+        updated_line.push_str(&line[end_byte..]);
+
+        self.script_editor
+            .data_provider_mut()
+            .set_field_value(line_index, updated_line);
+
+        let cursor_offset = suggestion
+            .cursor_offset
+            .unwrap_or_else(|| suggestion.value_to_store.chars().count());
+        self.script_editor
+            .set_cursor_position(replace_start + cursor_offset);
+        self.state.deactivate_script_editor_autocomplete();
+        self.mark_script_changed();
+        true
     }
 
     pub fn handle_key_event(
@@ -242,14 +547,40 @@ impl AddLogicPageState {
         self.editor.handle_key_event(key_event)
     }
 
-    pub fn handle_script_key_event(&mut self, key_event: KeyEvent) -> bool {
+    pub fn handle_script_key_event(&mut self, key_event: KeyEvent) -> Option<FocusIntent> {
         if !self.script_editor_fullscreen {
-            return false;
+            return None;
         }
 
-        if key_event.code == KeyCode::Esc {
-            self.exit_script_editor();
-            return true;
+        match key_event.code {
+            KeyCode::Tab if self.script_editor.mode() == AppMode::Edit => {
+                self.open_or_cycle_script_suggestions();
+                return None;
+            }
+            KeyCode::BackTab if self.script_editor.mode() == AppMode::Edit => {
+                self.previous_script_suggestion();
+                return None;
+            }
+            KeyCode::Enter if self.state.script_editor_autocomplete_active => {
+                let _ = self.apply_script_suggestion();
+                return None;
+            }
+            KeyCode::Esc => {
+                if self.state.script_editor_autocomplete_active {
+                    self.state.deactivate_script_editor_autocomplete();
+                } else if self.script_editor.mode() == AppMode::Edit {
+                    let _ = self.script_editor.exit_edit_mode();
+                } else {
+                    self.exit_script_editor();
+                    return Some(FocusIntent::Set(self.preview_focus_target()));
+                }
+                return None;
+            }
+            _ => {}
+        }
+
+        if self.script_editor.mode() != AppMode::Edit {
+            return None;
         }
 
         let before = self.script_editor.text();
@@ -257,32 +588,57 @@ impl AddLogicPageState {
         if self.script_editor.text() != before {
             self.mark_script_changed();
         }
+        self.sync_script_suggestions_after_change();
 
-        true
+        None
     }
 
     pub fn handle_script_canvas_action(&mut self, action: &CanvasAction) -> Option<FocusIntent> {
         if !self.script_editor_fullscreen {
-            if matches!(
-                action,
-                CanvasAction::EnterEditMode
-                    | CanvasAction::EnterEditModeAfter
-                    | CanvasAction::SelectSuggestion
-            ) {
-                self.enter_script_editor();
-                return None;
-            }
-            return self.handle_preview_navigation(action);
+            return None;
         }
 
         let before = self.script_editor.text();
         match action {
+            CanvasAction::EnterEditMode => {
+                self.enter_script_insert_mode();
+                return None;
+            }
+            CanvasAction::EnterEditModeAfter => {
+                self.enter_script_append_mode();
+                return None;
+            }
+            CanvasAction::TriggerSuggestions | CanvasAction::SuggestionDown => {
+                self.open_or_cycle_script_suggestions();
+                return None;
+            }
+            CanvasAction::SuggestionUp => {
+                self.previous_script_suggestion();
+                return None;
+            }
+            CanvasAction::SelectSuggestion if self.state.script_editor_autocomplete_active => {
+                let _ = self.apply_script_suggestion();
+                return None;
+            }
             CanvasAction::InsertChar(c) => {
+                if self.script_editor.mode() != AppMode::Edit {
+                    return None;
+                }
                 self.script_editor
                     .input(Self::script_key_event(KeyCode::Char(*c)));
             }
-            CanvasAction::DeleteBackward => self.script_editor.backspace(),
-            CanvasAction::DeleteForward => self.script_editor.delete_forward_or_join(),
+            CanvasAction::DeleteBackward => {
+                if self.script_editor.mode() != AppMode::Edit {
+                    return None;
+                }
+                self.script_editor.backspace();
+            }
+            CanvasAction::DeleteForward => {
+                if self.script_editor.mode() != AppMode::Edit {
+                    return None;
+                }
+                self.script_editor.delete_forward_or_join();
+            }
             CanvasAction::MoveLeft => {
                 let _ = self.script_editor.move_left();
             }
@@ -312,24 +668,29 @@ impl AddLogicPageState {
             CanvasAction::MoveBigWordEnd => self.script_editor.move_big_word_end(),
             CanvasAction::MoveBigWordEndPrev => self.script_editor.move_big_word_end_prev(),
             CanvasAction::OpenLineBelow => {
+                if self.script_editor.mode() != AppMode::Edit {
+                    return None;
+                }
                 self.script_editor.move_line_end();
                 self.script_editor.insert_newline();
             }
             CanvasAction::OpenLineAbove => {
+                if self.script_editor.mode() != AppMode::Edit {
+                    return None;
+                }
                 self.script_editor.move_line_start();
                 self.script_editor.insert_newline();
                 let _ = self.script_editor.move_up();
             }
-            CanvasAction::NextField => {
-                self.script_editor
-                    .input(Self::script_key_event(KeyCode::Tab));
-            }
-            CanvasAction::SelectSuggestion => {
-                self.script_editor
-                    .input(Self::script_key_event(KeyCode::Enter));
-            }
             CanvasAction::ExitEditMode | CanvasAction::ExitSuggestions => {
-                self.exit_script_editor();
+                if self.state.script_editor_autocomplete_active {
+                    self.state.deactivate_script_editor_autocomplete();
+                } else if self.script_editor.mode() == AppMode::Edit {
+                    let _ = self.script_editor.exit_edit_mode();
+                } else {
+                    self.exit_script_editor();
+                    return Some(FocusIntent::Set(self.preview_focus_target()));
+                }
                 return None;
             }
             _ => return None,
@@ -338,6 +699,7 @@ impl AddLogicPageState {
         if self.script_editor.text() != before {
             self.mark_script_changed();
         }
+        self.sync_script_suggestions_after_change();
 
         None
     }
@@ -425,8 +787,18 @@ impl ActionHandler for AddLogicPageState {
                     return Ok(PageActionResult::none());
                 }
 
-                if self.is_script_preview_focus(Some(focus)) {
+                if self.is_script_editor_focus(Some(focus))
+                    && self.state.script_editor_autocomplete_active
+                {
+                    let _ = self.apply_script_suggestion();
+                    return Ok(PageActionResult::none());
+                }
+
+                if self.is_script_preview_section_focus(Some(focus)) {
                     self.enter_script_editor();
+                    return Ok(PageActionResult::focus(FocusIntent::Set(
+                        self.script_editor_focus_target(),
+                    )));
                 }
                 Ok(PageActionResult::none())
             }
@@ -469,9 +841,231 @@ impl ActionHandler for AddLogicPageState {
 impl Focusable for AddLogicPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .canvas_fields(AddLogicState::INPUT_FIELD_COUNT + 1)
+            .canvas_fields(AddLogicState::INPUT_FIELD_COUNT)
+            .section(AddLogicSection::ScriptPreview as usize)
             .button(AddLogicButton::Save.index())
             .button(AddLogicButton::Cancel.index())
+            .internal_canvas_field(SCRIPT_PREVIEW_FIELD_INDEX)
             .build()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_page() -> AddLogicPageState {
+        let mut page = AddLogicPageState::new(
+            "finance".to_string(),
+            1,
+            "invoice".to_string(),
+        );
+        page.state
+            .set_table_columns("invoice", vec!["amount".to_string(), "tax".to_string()]);
+        page.state
+            .set_linked_table_names(vec!["department".to_string()]);
+        page.enter_script_editor();
+        page.enter_script_insert_mode();
+        page
+    }
+
+    #[test]
+    fn preview_focus_is_readonly_until_editor_is_entered() {
+        let page = AddLogicPageState::new(
+            "finance".to_string(),
+            1,
+            "invoice".to_string(),
+        );
+
+        assert_eq!(
+            page.input_mode(Some(&page.preview_focus_target())),
+            AppMode::ReadOnly
+        );
+    }
+
+    #[test]
+    fn focus_targets_keep_script_preview_as_pane_and_editor_internal() {
+        let page = AddLogicPageState::new(
+            "finance".to_string(),
+            1,
+            "invoice".to_string(),
+        );
+
+        assert_eq!(
+            page.focus_targets(),
+            vec![
+                FocusTarget::CanvasField(0),
+                FocusTarget::CanvasField(1),
+                FocusTarget::CanvasField(2),
+                FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
+                FocusTarget::Button(AddLogicButton::Save.index()),
+                FocusTarget::Button(AddLogicButton::Cancel.index()),
+                FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX),
+            ]
+        );
+    }
+
+    #[test]
+    fn script_editor_enters_normal_mode_first_and_escape_returns_to_preview() {
+        let mut page = AddLogicPageState::new(
+            "finance".to_string(),
+            1,
+            "invoice".to_string(),
+        );
+
+        page.enter_script_editor();
+        assert!(page.script_editor_fullscreen);
+        assert_eq!(
+            page.input_mode(Some(&page.script_editor_focus_target())),
+            AppMode::ReadOnly
+        );
+
+        page.enter_script_insert_mode();
+        assert_eq!(
+            page.input_mode(Some(&page.script_editor_focus_target())),
+            AppMode::Edit
+        );
+
+        assert_eq!(
+            page.handle_script_key_event(AddLogicPageState::script_key_event(KeyCode::Esc)),
+            None
+        );
+        assert_eq!(
+            page.input_mode(Some(&page.script_editor_focus_target())),
+            AppMode::ReadOnly
+        );
+
+        assert_eq!(
+            page.handle_script_key_event(AddLogicPageState::script_key_event(KeyCode::Esc)),
+            Some(FocusIntent::Set(page.preview_focus_target()))
+        );
+        assert!(!page.script_editor_fullscreen);
+    }
+
+    #[test]
+    fn blank_script_does_not_offer_suggestions() {
+        let mut page = make_page();
+
+        page.refresh_script_editor_suggestions();
+
+        assert!(!page.state.script_editor_autocomplete_active);
+        assert!(page.state.script_editor_suggestions.is_empty());
+    }
+
+    #[test]
+    fn at_symbol_triggers_reference_suggestions() {
+        let mut page = make_page();
+        page.script_editor.set_text("@");
+        page.script_editor.set_cursor_position(1);
+
+        page.refresh_script_editor_suggestions();
+
+        assert!(page.state.script_editor_autocomplete_active);
+        assert!(page
+            .state
+            .script_editor_suggestions
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "@amount"));
+        assert!(page
+            .state
+            .script_editor_suggestions
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "@department."));
+    }
+
+    #[test]
+    fn table_prefix_suggests_linked_columns_and_suffixes() {
+        let mut page = make_page();
+        page.state
+            .set_table_columns("department", vec!["bonus".to_string()]);
+        let script = "@department.bo";
+        page.script_editor.set_text(script);
+        page.script_editor.set_cursor_position(
+            script.chars().count(),
+        );
+
+        page.refresh_script_editor_suggestions();
+
+        assert!(page
+            .state
+            .script_editor_suggestions
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "@department.bonus"));
+        assert!(page
+            .state
+            .script_editor_suggestions
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "@department.bonus[0]"));
+    }
+
+    #[test]
+    fn linked_table_template_places_cursor_after_dot() {
+        let mut page = make_page();
+        let template_index = page
+            .build_root_reference_suggestions("@")
+            .iter()
+            .position(|suggestion| suggestion.value_to_store
+                == "@department.")
+            .expect("linked table template should exist");
+
+        page.script_editor.set_text("@");
+        page.script_editor.set_cursor_position(1);
+        page.refresh_script_editor_suggestions();
+        page.state.script_editor_selected_suggestion_index = Some(template_index);
+
+        assert!(page.apply_script_suggestion());
+        assert_eq!(page.script_editor.current_text(), "@department.");
+        assert_eq!(
+            page.script_editor.cursor_position(),
+            "@department.".chars().count()
+        );
+    }
+
+    #[test]
+    fn select_accepts_script_suggestion_on_internal_editor_focus() {
+        let (login_tx, _) = tokio::sync::mpsc::channel(1);
+        let (register_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_form_tx, _) = tokio::sync::mpsc::channel(1);
+        let app_state = crate::state::app::state::AppState::new(
+            login_tx,
+            register_tx,
+            save_table_tx,
+            save_logic_tx,
+            save_form_tx,
+        )
+        .expect("test app state should build");
+
+        let mut page = make_page();
+        page.script_editor.set_text("@");
+        page.script_editor.set_cursor_position(1);
+        page.refresh_script_editor_suggestions();
+
+        let result = page
+            .handle_action(
+                &app_state,
+                &page.script_editor_focus_target(),
+                &ResolvedAction::Keybind(KeybindAction::Navigation(
+                    KeybindDefaults::Select,
+                )),
+            )
+            .expect("select should succeed");
+
+        assert!(result.focus_intent.is_none());
+        assert_eq!(page.script_editor.current_text(), "@amount");
+    }
+
+    #[test]
+    fn applying_script_suggestion_closes_dropdown_until_next_trigger() {
+        let mut page = make_page();
+        page.script_editor.set_text("@");
+        page.script_editor.set_cursor_position(1);
+        page.refresh_script_editor_suggestions();
+
+        assert!(page.state.script_editor_autocomplete_active);
+        assert!(page.apply_script_suggestion());
+        assert!(!page.state.script_editor_autocomplete_active);
+        assert!(page.state.script_editor_suggestions.is_empty());
     }
 }

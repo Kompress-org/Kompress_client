@@ -151,7 +151,7 @@ impl FocusManager {
     pub fn is_on_canvas(&self) -> bool {
         self.targets
             .get(self.index)
-            .map(|t| matches!(t, FocusTarget::CanvasField(_)))
+            .map(|t| t.is_canvas())
             .unwrap_or(false)
     }
 
@@ -202,8 +202,13 @@ impl FocusManager {
         }
 
         // Normal navigation for buttons without wrap
-        if !self.targets.is_empty() && self.index < self.targets.len() - 1 {
-            self.index += 1;
+        if !self.targets.is_empty() {
+            for i in (self.index + 1)..self.targets.len() {
+                if self.targets[i].is_top_level_navigable() {
+                    self.index = i;
+                    break;
+                }
+            }
         }
     }
 
@@ -240,7 +245,12 @@ impl FocusManager {
 
         // Normal navigation for buttons - NO WRAP
         if !self.targets.is_empty() && self.index > 0 {
-            self.index -= 1;
+            for i in (0..self.index).rev() {
+                if self.targets[i].is_top_level_navigable() {
+                    self.index = i;
+                    break;
+                }
+            }
         }
     }
 
@@ -317,7 +327,7 @@ impl FocusManager {
     /// Focus first canvas field (if any)
     pub fn focus_canvas(&mut self) {
         for (i, target) in self.targets.iter().enumerate() {
-            if target.is_canvas() {
+            if target.is_canvas() && target.is_top_level_navigable() {
                 self.index = i;
                 self.overlay = None;
                 return;
@@ -476,9 +486,11 @@ impl FocusManager {
     /// Called when canvas hits bottom boundary - move focus to first button
     pub fn exit_canvas_forward(&mut self) {
         for i in (self.index + 1)..self.targets.len() {
-            if !matches!(self.targets.get(i), Some(FocusTarget::CanvasField(_))) {
-                self.index = i;
-                return;
+            if let Some(target) = self.targets.get(i) {
+                if target.is_top_level_navigable() && !target.is_canvas() {
+                    self.index = i;
+                    return;
+                }
             }
         }
     }
@@ -488,9 +500,11 @@ impl FocusManager {
         // TODO nonwrapping, there can be a bug. This is for exiting canvas and moving focus on the
         // buttons to prevent wrapping. Works on login, not tested on other pages, therefore marked
         for i in (0..self.index).rev() {
-            if !matches!(self.targets.get(i), Some(FocusTarget::CanvasField(_))) {
-                self.index = i;
-                return;
+            if let Some(target) = self.targets.get(i) {
+                if target.is_top_level_navigable() && !target.is_canvas() {
+                    self.index = i;
+                    return;
+                }
             }
         }
     }
@@ -498,7 +512,7 @@ impl FocusManager {
     /// Called when button navigation needs to enter canvas
     pub fn enter_canvas(&mut self) {
         for (i, target) in self.targets.iter().enumerate() {
-            if matches!(target, FocusTarget::CanvasField(_)) {
+            if target.is_canvas() && target.is_top_level_navigable() {
                 self.index = i;
                 return;
             }

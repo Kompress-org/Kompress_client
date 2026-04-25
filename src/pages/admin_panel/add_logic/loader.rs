@@ -86,8 +86,8 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
         );
         match UiService::fetch_columns_for_table(grpc_client, &profile_name, &table_name).await {
             Ok(columns) => {
-                page.state
-                    .set_columns_for_table_autocomplete(columns.clone());
+                page.state.set_table_columns(&table_name, columns.clone());
+                page.refresh_script_editor_suggestions();
                 info!(
                     "Loaded {} columns for table '{}'",
                     columns.len(),

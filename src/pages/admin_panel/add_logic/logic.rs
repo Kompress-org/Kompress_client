@@ -3,6 +3,7 @@ use crate::focus_manager::FocusIntent;
 use crate::pages::admin_panel::add_logic::data::AddLogicState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::steel::expand_script_reference_shorthand;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_script::PostTableScriptRequest;
 
@@ -22,12 +23,16 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
         let table_definition_id = value
             .selected_table_id
             .ok_or_else(|| anyhow!("No target table selected."))?;
+        let current_table = value
+            .selected_table_name
+            .as_deref()
+            .ok_or_else(|| anyhow!("No target table name selected."))?;
 
         Ok(Self {
             table_definition_id,
             logic_name: value.logic_name_input.trim().to_string(),
             target_column: value.target_column_input.trim().to_string(),
-            script: value.script_content.clone(),
+            script: expand_script_reference_shorthand(&value.script_content, current_table),
             description: value.description_input.trim().to_string(),
         })
     }

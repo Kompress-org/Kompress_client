@@ -285,7 +285,7 @@ impl ActionExecutor {
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
-                if p.is_script_preview_focus(current_focus.as_ref()) {
+                if p.is_script_editor_focus(current_focus.as_ref()) {
                     p.handle_script_canvas_action(&canvas_act)
                 } else {
                     match execute_action_for_host(&mut p.editor, canvas_act.clone()) {
@@ -540,16 +540,8 @@ impl ActionExecutor {
             }
             Page::AddLogic(s) => {
                 let current_focus = orchestrator.focus().current();
-                if s.is_script_preview_focus(current_focus.as_ref()) {
-                    if s.is_script_editor_active() {
-                        s.handle_script_key_event(ev);
-                        HostKeyEventOutcome::Consumed(None)
-                    } else if matches!(ev.code, KeyCode::Char(_)) {
-                        s.enter_script_editor_and_handle_key(ev);
-                        HostKeyEventOutcome::Consumed(None)
-                    } else {
-                        HostKeyEventOutcome::NotHandled
-                    }
+                if s.is_script_editor_focus(current_focus.as_ref()) {
+                    return s.handle_script_key_event(ev);
                 } else {
                     let ke_outcome = s.handle_key_event(ev);
                     match ke_outcome {

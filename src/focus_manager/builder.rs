@@ -35,6 +35,11 @@ impl PageFocusBuilder {
         self
     }
 
+    pub fn internal_canvas_field(mut self, index: usize) -> Self {
+        self.targets.push(FocusTarget::InternalCanvasField(index));
+        self
+    }
+
     /// Add a button by index
     pub fn button(mut self, index: usize) -> Self {
         self.targets.push(FocusTarget::Button(index));
