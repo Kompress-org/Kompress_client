@@ -4,7 +4,9 @@ use crate::pages::admin_panel::add_table::state::{
     AddTableButton, AddTablePageState, AddTableSection,
 };
 use crate::state::app::state::AppState;
-use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use crate::ui::overlay::{
+    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
+};
 use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -371,6 +373,7 @@ pub fn render_add_table(
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,
+            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
         })
     } else {
         None

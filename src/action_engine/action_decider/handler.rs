@@ -3,8 +3,6 @@ use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
-use canvas::CanvasAction;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
     Intro,
@@ -97,17 +95,6 @@ impl ActionDecider {
 
             // Canvas / editor actions
             ResolvedAction::Canvas(ca) => {
-                // Route suggestion navigation to PageLogic so page can handle via handle_key_event
-                if matches!(
-                    ca,
-                    CanvasAction::SuggestionDown | CanvasAction::SuggestionUp
-                ) && matches!(focus, FocusTarget::CanvasField(_))
-                {
-                    return ActionResolution::PageLogic {
-                        page_id: page_id.clone(),
-                        action: ResolvedAction::Canvas(ca.clone()),
-                    };
-                }
                 match focus {
                     FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_) => {
                         ActionResolution::CanvasLogic {

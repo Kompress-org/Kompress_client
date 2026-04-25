@@ -19,6 +19,7 @@ use crate::search::render_search_palette;
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
 use canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
     layout::{Constraint, Direction, Layout},
@@ -279,13 +280,26 @@ fn render_canvas_suggestions_overlay(
             );
         }
         Page::AddLogic(page) => {
-            render_suggestions_dropdown(
-                f,
-                anchor.frame_area,
-                anchor.input_rect,
-                &DefaultCanvasTheme,
-                &page.editor,
-            );
+            match anchor.target {
+                CanvasSuggestionsOverlayTarget::PrimaryEditor => {
+                    render_suggestions_dropdown(
+                        f,
+                        anchor.frame_area,
+                        anchor.input_rect,
+                        &DefaultCanvasTheme,
+                        &page.editor,
+                    );
+                }
+                CanvasSuggestionsOverlayTarget::AddLogicScriptEditor => {
+                    render_suggestions_dropdown(
+                        f,
+                        anchor.frame_area,
+                        anchor.input_rect,
+                        &DefaultCanvasTheme,
+                        &page.script_editor,
+                    );
+                }
+            }
         }
         Page::Form(path) => {
             if let Some(editor) = app_state.editor_for_path_ref(path) {

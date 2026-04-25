@@ -3,7 +3,9 @@
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::register::RegisterButton;
 use crate::pages::register::RegisterFormState;
-use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use crate::ui::overlay::{
+    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
+};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
 use canvas::render_canvas;
 use ratatui::{
@@ -129,6 +131,7 @@ pub fn render_register(
         input_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,
+            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
         })
     } else {
         None

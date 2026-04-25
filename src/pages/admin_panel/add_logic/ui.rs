@@ -1,4 +1,3 @@
-use crate::components::common::autocomplete;
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -7,7 +6,9 @@ use crate::pages::admin_panel::add_logic::state::{
     AddLogicButton, AddLogicPageState, AddLogicSection,
 };
 use crate::state::app::state::AppState;
-use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use crate::ui::overlay::{
+    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
+};
 use canvas::{render_canvas, TextArea};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -79,37 +80,22 @@ pub fn render_add_logic(
         f.render_stateful_widget(widget, inner_area, &mut state.script_editor);
         f.set_cursor_position(state.script_editor.cursor(inner_area, Some(&block)));
 
-        if state.state.script_editor_autocomplete_active
-            && !state.state.script_editor_suggestions.is_empty()
-        {
-            let suggestion_labels = state
-                .state
-                .script_editor_suggestions
-                .iter()
-                .map(|suggestion| suggestion.display_text.clone())
-                .collect::<Vec<_>>();
-            let cursor_line = state.script_editor.current_field();
-            let cursor_col = state.script_editor.display_cursor_position();
-            let input_rect = Rect {
-                x: (inner_area.x + 1 + cursor_col as u16)
-                    .min(inner_area.right().saturating_sub(20)),
-                y: (inner_area.y + 1 + cursor_line as u16)
-                    .min(inner_area.bottom().saturating_sub(5)),
-                width: 1,
-                height: 1,
-            };
+        let cursor_line = state.script_editor.current_field();
+        let cursor_col = state.script_editor.display_cursor_position();
+        let input_rect = Rect {
+            x: (inner_area.x + 1 + cursor_col as u16)
+                .min(inner_area.right().saturating_sub(20)),
+            y: (inner_area.y + 1 + cursor_line as u16)
+                .min(inner_area.bottom().saturating_sub(5)),
+            width: 1,
+            height: 1,
+        };
 
-            autocomplete::render_autocomplete_dropdown(
-                f,
-                input_rect,
-                f.area(),
-                theme,
-                &suggestion_labels,
-                state.state.script_editor_selected_suggestion_index,
-            );
-        }
-
-        return None;
+        return Some(CanvasSuggestionsOverlayAnchor {
+            frame_area: f.area(),
+            input_rect,
+            target: CanvasSuggestionsOverlayTarget::AddLogicScriptEditor,
+        });
     }
 
     let main_chunks = Layout::default()
@@ -157,6 +143,7 @@ pub fn render_add_logic(
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,
+            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
         })
     } else {
         None

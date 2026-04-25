@@ -10,7 +10,6 @@ use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::register::suggestions::role_suggestions_sync;
 use crate::state::app::state::AppState;
 use canvas::{AppMode, DataProvider, FormEditor};
-use crossterm::event::KeyCode;
 
 define_buttons!(RegisterButton { Register, Return });
 
@@ -268,54 +267,6 @@ impl RegisterFormState {
         &mut self,
         key_event: crossterm::event::KeyEvent,
     ) -> canvas::keymap::KeyEventOutcome {
-        let current_field = self.editor.current_field();
-        let in_role_field = current_field == 4;
-        let in_edit_mode = self.editor.mode() == canvas::AppMode::Edit;
-
-        if in_role_field && in_edit_mode {
-            match key_event.code {
-                // Tab: trigger suggestions if inactive; otherwise cycle next
-                KeyCode::Tab => {
-                    if !self.editor.is_suggestions_active() {
-                        if self.editor.trigger_suggestions().is_some() {
-                            let items = role_suggestions_sync("");
-                            self.editor.apply_suggestions(items);
-                        }
-                    } else {
-                        self.editor.suggestions_next();
-                    }
-                    return canvas::keymap::KeyEventOutcome::Consumed(None);
-                }
-
-                // Shift+Tab (BackTab): cycle suggestions prev
-                KeyCode::BackTab => {
-                    if self.editor.is_suggestions_active() {
-                        self.editor.suggestions_prev();
-                        return canvas::keymap::KeyEventOutcome::Consumed(None);
-                    }
-                }
-
-                // Enter: if suggestions active — apply selected suggestion
-                KeyCode::Enter => {
-                    if self.editor.is_suggestions_active() {
-                        let _ = self.editor.apply_suggestion();
-                        return canvas::keymap::KeyEventOutcome::Consumed(None);
-                    }
-                }
-
-                // Esc: close suggestions if active
-                KeyCode::Esc => {
-                    if self.editor.is_suggestions_active() {
-                        self.editor.dismiss_suggestions();
-                        return canvas::keymap::KeyEventOutcome::Consumed(None);
-                    }
-                }
-
-                _ => { /* fall through to default */ }
-            }
-        }
-
-        // Default: let canvas handle it
         self.editor.handle_key_event(key_event)
     }
 
@@ -357,24 +308,6 @@ impl ActionHandler for RegisterFormState {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageActionResult::none());
-                }
-                Ok(PageActionResult::none())
-            }
-            ResolvedAction::Canvas(canvas::CanvasAction::SuggestionDown) => {
-                // Tab: trigger suggestions if inactive; otherwise cycle next
-                if !self.editor.is_suggestions_active() {
-                    if self.editor.trigger_suggestions().is_some() {
-                        let items = role_suggestions_sync("");
-                        self.editor.apply_suggestions(items);
-                    }
-                } else {
-                    self.editor.suggestions_next();
-                }
-                Ok(PageActionResult::none())
-            }
-            ResolvedAction::Canvas(canvas::CanvasAction::SuggestionUp) => {
-                if self.editor.is_suggestions_active() {
-                    self.editor.suggestions_prev();
                 }
                 Ok(PageActionResult::none())
             }

@@ -74,9 +74,9 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
     command_message: &mut String,
 ) -> Result<bool> {
     if let Some(table_name) = page
-        .state
-        .script_editor_awaiting_column_autocomplete
-        .clone()
+        .script_editor
+        .data_provider()
+        .awaiting_column_autocomplete()
     {
         let profile_name = page.state.profile_name.clone();
 
@@ -87,7 +87,8 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
         match UiService::fetch_columns_for_table(grpc_client, &profile_name, &table_name).await {
             Ok(columns) => {
                 page.state.set_table_columns(&table_name, columns.clone());
-                page.refresh_script_editor_suggestions();
+                page.sync_script_editor_context_from_state();
+                page.script_editor.check_suggestion_trigger();
                 info!(
                     "Loaded {} columns for table '{}'",
                     columns.len(),
@@ -100,8 +101,10 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
                     "Failed to fetch columns for {}.{}: {}",
                     profile_name, table_name, e
                 );
-                page.state.script_editor_awaiting_column_autocomplete = None;
-                page.state.deactivate_script_editor_autocomplete();
+                page.script_editor
+                    .data_provider()
+                    .clear_awaiting_column_autocomplete();
+                page.script_editor.dismiss_suggestions();
                 *command_message = format!("Error loading columns for '{}': {}", table_name, e);
             }
         }

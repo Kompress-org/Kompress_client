@@ -6,8 +6,7 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
 use crate::pages::admin_panel::add_table::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, DataProvider, FormEditor};
-use crossterm::event::KeyCode;
+use canvas::{AppMode, FormEditor};
 
 define_buttons!(AddTableButton {
     Canvas,
@@ -60,44 +59,6 @@ impl AddTablePageState {
         &mut self,
         key_event: crossterm::event::KeyEvent,
     ) -> canvas::keymap::KeyEventOutcome {
-        let in_type_field = self.editor.current_field() == 2;
-        let in_edit_mode = self.editor.mode() == canvas::AppMode::Edit;
-
-        if in_type_field && in_edit_mode {
-            match key_event.code {
-                KeyCode::Tab => {
-                    if !self.editor.is_suggestions_active() {
-                        if self.editor.trigger_suggestions().is_some() {
-                            let items = self.state.fetch_suggestions_sync(2, "");
-                            self.editor.apply_suggestions(items);
-                        }
-                    } else {
-                        self.editor.suggestions_next();
-                    }
-                    return canvas::keymap::KeyEventOutcome::Consumed(None);
-                }
-                KeyCode::BackTab => {
-                    if self.editor.is_suggestions_active() {
-                        self.editor.suggestions_prev();
-                        return canvas::keymap::KeyEventOutcome::Consumed(None);
-                    }
-                }
-                KeyCode::Enter => {
-                    if self.editor.is_suggestions_active() {
-                        let _ = self.editor.apply_suggestion();
-                        return canvas::keymap::KeyEventOutcome::Consumed(None);
-                    }
-                }
-                KeyCode::Esc => {
-                    if self.editor.is_suggestions_active() {
-                        self.editor.dismiss_suggestions();
-                        return canvas::keymap::KeyEventOutcome::Consumed(None);
-                    }
-                }
-                _ => {}
-            }
-        }
-
         self.editor.handle_key_event(key_event)
     }
 
@@ -248,23 +209,6 @@ impl ActionHandler for AddTablePageState {
                 }
                 if let FocusTarget::SectionItem { section, item } = focus {
                     self.toggle_section_item(*section, *item);
-                }
-                Ok(PageActionResult::none())
-            }
-            ResolvedAction::Canvas(canvas::CanvasAction::SuggestionDown) => {
-                if !self.editor.is_suggestions_active() {
-                    if self.editor.trigger_suggestions().is_some() {
-                        let items = self.state.fetch_suggestions_sync(2, "");
-                        self.editor.apply_suggestions(items);
-                    }
-                } else {
-                    self.editor.suggestions_next();
-                }
-                Ok(PageActionResult::none())
-            }
-            ResolvedAction::Canvas(canvas::CanvasAction::SuggestionUp) => {
-                if self.editor.is_suggestions_active() {
-                    self.editor.suggestions_prev();
                 }
                 Ok(PageActionResult::none())
             }
