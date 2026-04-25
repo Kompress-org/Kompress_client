@@ -153,16 +153,16 @@ impl ActionExecutor {
             AppAction::Navigate(view) => {
                 Self::navigate_to_view(view, role, buffer, router, orchestrator);
             }
-            AppAction::OpenAddTable2 { profile_name } => {
+            AppAction::OpenAddTable { profile_name } => {
                 Self::navigate_to_view(
-                    AppView::AddTable2 { profile_name },
+                    AppView::AddTable { profile_name },
                     role,
                     buffer,
                     router,
                     orchestrator,
                 );
             }
-            AppAction::OpenAddLogic2 {
+            AppAction::OpenAddLogic {
                 profile_name,
                 table_id,
                 table_name,
@@ -282,7 +282,7 @@ impl ActionExecutor {
         match &mut router.current {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddTable2(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
                 if p.is_script_preview_focus(current_focus.as_ref()) {
@@ -339,7 +339,7 @@ impl ActionExecutor {
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
-                Page::AddTable2(page) => page.handle_button(button_name),
+                Page::AddTable(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(PageActionResult::none()),
@@ -355,8 +355,8 @@ impl ActionExecutor {
                         Some(app_action) => match app_action {
                             // Navigate-related actions
                             AppAction::Navigate(_)
-                            | AppAction::OpenAddTable2 { .. }
-                            | AppAction::OpenAddLogic2 { .. }
+                            | AppAction::OpenAddTable { .. }
+                            | AppAction::OpenAddLogic { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
                             | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -404,7 +404,7 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
-            Page::AddTable2(page) => page.handle_action(
+            Page::AddTable(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
@@ -434,8 +434,8 @@ impl ActionExecutor {
                 match page_result.app_action {
                     Some(app_action) => match app_action {
                         AppAction::Navigate(_)
-                        | AppAction::OpenAddTable2 { .. }
-                        | AppAction::OpenAddLogic2 { .. }
+                        | AppAction::OpenAddTable { .. }
+                        | AppAction::OpenAddLogic { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -520,7 +520,7 @@ impl ActionExecutor {
                     }
                 }
             }
-            Page::AddTable2(s) => {
+            Page::AddTable(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
                     canvas::keymap::KeyEventOutcome::Consumed(msg) => {
@@ -921,9 +921,9 @@ impl ActionExecutor {
                 }
                 None
             }
-            AppAction::OpenAddTable2 { .. } | AppAction::OpenAddLogic2 { .. } => Some(action),
+            AppAction::OpenAddTable { .. } | AppAction::OpenAddLogic { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
-                crate::pages::admin_panel::add_table2::logic::handle_save_side_effect(
+                crate::pages::admin_panel::add_table::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,
@@ -932,7 +932,7 @@ impl ActionExecutor {
                 None
             }
             AppAction::TriggerSaveLogic { draft } => {
-                crate::pages::admin_panel::add_logic2::logic::handle_save_side_effect(
+                crate::pages::admin_panel::add_logic::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,

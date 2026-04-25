@@ -71,7 +71,7 @@ impl InputOrchestrator {
         let mode = match &router.current {
             Page::Login(p) => p.editor.mode(),
             Page::Register(p) => p.editor.mode(),
-            Page::AddTable2(p) => p.editor.mode(),
+            Page::AddTable(p) => p.editor.mode(),
             Page::AddLogic(p) => p.input_mode(self.focus_manager.current().as_ref()),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
@@ -95,7 +95,7 @@ impl InputOrchestrator {
             Page::Admin(_) => PageIdentifier::Admin,
             Page::NonAdmin(_) => PageIdentifier::NonAdmin,
             Page::AddLogic(_) => PageIdentifier::AddLogic,
-            Page::AddTable2(_) => PageIdentifier::AddTable2,
+            Page::AddTable(_) => PageIdentifier::AddTable,
             Page::Form(path) => PageIdentifier::Form(path.clone()),
         }
     }

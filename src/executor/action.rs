@@ -1,7 +1,7 @@
 // src/executor/action.rs
 use crate::buffer::AppView;
-use crate::pages::admin_panel::add_logic2::data::AddLogicState;
-use crate::pages::admin_panel::add_table2::data::AddTableState;
+use crate::pages::admin_panel::add_logic::data::AddLogicState;
+use crate::pages::admin_panel::add_table::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]
@@ -54,10 +54,10 @@ pub enum AppAction {
         profile_name: Option<String>,
     },
     ContinueSelectedProfile,
-    OpenAddTable2 {
+    OpenAddTable {
         profile_name: String,
     },
-    OpenAddLogic2 {
+    OpenAddLogic {
         profile_name: String,
         table_id: i64,
         table_name: String,

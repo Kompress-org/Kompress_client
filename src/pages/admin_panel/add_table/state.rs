@@ -4,12 +4,12 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_table2::data::AddTableState;
+use crate::pages::admin_panel::add_table::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, DataProvider, FormEditor};
 use crossterm::event::KeyCode;
 
-define_buttons!(AddTable2Button {
+define_buttons!(AddTableButton {
     Canvas,
     AddColumn,
     Save,
@@ -18,19 +18,19 @@ define_buttons!(AddTable2Button {
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AddTable2Section {
+pub enum AddTableSection {
     Columns,
     Indexes,
     Links,
 }
 
 #[derive(Debug)]
-pub struct AddTable2State {
+pub struct AddTablePageState {
     pub state: AddTableState,
     pub editor: FormEditor<AddTableState>,
 }
 
-impl Default for AddTable2State {
+impl Default for AddTablePageState {
     fn default() -> Self {
         let state = AddTableState::default();
         let editor = FormEditor::new(state.clone());
@@ -38,7 +38,7 @@ impl Default for AddTable2State {
     }
 }
 
-impl AddTable2State {
+impl AddTablePageState {
     pub fn new(profile_name: String) -> Self {
         let state = AddTableState {
             profile_name,
@@ -212,7 +212,7 @@ impl AddTable2State {
     }
 }
 
-impl ActionHandler for AddTable2State {
+impl ActionHandler for AddTablePageState {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
@@ -273,39 +273,39 @@ impl ActionHandler for AddTable2State {
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddTable2Button::from_index(index) else {
+        let Some(button) = AddTableButton::from_index(index) else {
             return Ok(PageActionResult::none());
         };
 
         match button {
-            AddTable2Button::Save => self.try_save().map(Into::into),
-            AddTable2Button::DeleteSelected => {
+            AddTableButton::Save => self.try_save().map(Into::into),
+            AddTableButton::DeleteSelected => {
                 self.delete_selected();
                 Ok(PageActionResult::none())
             }
-            AddTable2Button::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
+            AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Admin,
             ))),
-            AddTable2Button::AddColumn => {
+            AddTableButton::AddColumn => {
                 self.add_column();
                 Ok(PageActionResult::none())
             }
-            AddTable2Button::Canvas => Ok(PageActionResult::none()),
+            AddTableButton::Canvas => Ok(PageActionResult::none()),
         }
     }
 }
 
-impl Focusable for AddTable2State {
+impl Focusable for AddTablePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(AddTableState::INPUT_FIELD_COUNT)
-            .button(AddTable2Button::AddColumn.index())
-            .section(AddTable2Section::Columns as usize)
-            .section(AddTable2Section::Indexes as usize)
-            .section(AddTable2Section::Links as usize)
-            .button(AddTable2Button::Save.index())
-            .button(AddTable2Button::DeleteSelected.index())
-            .button(AddTable2Button::Cancel.index())
+            .button(AddTableButton::AddColumn.index())
+            .section(AddTableSection::Columns as usize)
+            .section(AddTableSection::Indexes as usize)
+            .section(AddTableSection::Links as usize)
+            .button(AddTableButton::Save.index())
+            .button(AddTableButton::DeleteSelected.index())
+            .button(AddTableButton::Cancel.index())
             .build()
     }
 }

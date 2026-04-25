@@ -48,7 +48,7 @@ impl ActionExecutor {
 
             Some(DialogPurpose::ConfirmDeleteColumns) => {
                 if index == 0 {
-                    if let Page::AddTable2(ref mut page) = router.current {
+                    if let Page::AddTable(ref mut page) = router.current {
                         let msg = page
                             .state
                             .delete_selected_items()

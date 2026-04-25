@@ -4,24 +4,24 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_logic2::data::AddLogicState;
+use crate::pages::admin_panel::add_logic::data::AddLogicState;
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, FormEditor, TextAreaState};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use std::fmt;
 
-define_buttons!(AddLogic2Button { Save, Cancel });
+define_buttons!(AddLogicButton { Save, Cancel });
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
-pub struct AddLogic2State {
+pub struct AddLogicPageState {
     pub state: AddLogicState,
     pub editor: FormEditor<AddLogicState>,
     pub script_editor: TextAreaState,
     pub script_editor_fullscreen: bool,
 }
 
-impl Default for AddLogic2State {
+impl Default for AddLogicPageState {
     fn default() -> Self {
         let state = AddLogicState::default();
         let editor = FormEditor::new(state.clone());
@@ -35,7 +35,7 @@ impl Default for AddLogic2State {
     }
 }
 
-impl AddLogic2State {
+impl AddLogicPageState {
     pub fn new(profile_name: String, table_id: i64, table_name: String) -> Self {
         let state = AddLogicState {
             profile_name,
@@ -393,9 +393,9 @@ impl AddLogic2State {
     }
 }
 
-impl fmt::Debug for AddLogic2State {
+impl fmt::Debug for AddLogicPageState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AddLogic2State")
+        f.debug_struct("AddLogicPageState")
             .field("state", &self.state)
             .field("editor", &self.editor)
             .field("script_editor_fullscreen", &self.script_editor_fullscreen)
@@ -404,7 +404,7 @@ impl fmt::Debug for AddLogic2State {
     }
 }
 
-impl ActionHandler for AddLogic2State {
+impl ActionHandler for AddLogicPageState {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
@@ -453,25 +453,25 @@ impl ActionHandler for AddLogic2State {
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddLogic2Button::from_index(index) else {
+        let Some(button) = AddLogicButton::from_index(index) else {
             return Ok(PageActionResult::none());
         };
 
         match button {
-            AddLogic2Button::Save => self.validate_for_save().map(Into::into),
-            AddLogic2Button::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
+            AddLogicButton::Save => self.validate_for_save().map(Into::into),
+            AddLogicButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Admin,
             ))),
         }
     }
 }
 
-impl Focusable for AddLogic2State {
+impl Focusable for AddLogicPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(AddLogicState::INPUT_FIELD_COUNT + 1)
-            .button(AddLogic2Button::Save.index())
-            .button(AddLogic2Button::Cancel.index())
+            .button(AddLogicButton::Save.index())
+            .button(AddLogicButton::Cancel.index())
             .build()
     }
 }

@@ -393,7 +393,7 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
-                Ok(PageActionResult::app(AppAction::OpenAddLogic2 {
+                Ok(PageActionResult::app(AppAction::OpenAddLogic {
                     profile_name,
                     table_id: table.id,
                     table_name: table.name,
@@ -405,7 +405,7 @@ impl ActionHandler for AdminState {
                     .and_then(|index| self.profiles.get(index))
                     .cloned()
                 {
-                    Ok(PageActionResult::app(AppAction::OpenAddTable2 {
+                    Ok(PageActionResult::app(AppAction::OpenAddTable {
                         profile_name,
                     }))
                 } else {

@@ -134,11 +134,7 @@ impl Config {
     }
 
     /// Gets an action for a key in NOR mode, also checking common keybindings.
-    pub fn get_nor_action_for_key(
-        &self,
-        key: KeyCode,
-        modifiers: KeyModifiers,
-    ) -> Option<&str> {
+    pub fn get_nor_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
         self.get_action_for_key_in_mode(&self.keybindings.nor, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
@@ -152,11 +148,7 @@ impl Config {
     }
 
     /// Gets an action for a key in SEL mode, also checking common/global keybindings.
-    pub fn get_sel_action_for_key(
-        &self,
-        key: KeyCode,
-        modifiers: KeyModifiers,
-    ) -> Option<&str> {
+    pub fn get_sel_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
         self.get_action_for_key_in_mode(&self.keybindings.sel, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.nor, key, modifiers))

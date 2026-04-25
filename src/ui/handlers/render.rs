@@ -9,8 +9,8 @@ use crate::dialog::render_dialog;
 use crate::focus_manager::FocusManager;
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
-use crate::pages::admin_panel::add_logic2::ui::render_add_logic2;
-use crate::pages::admin_panel::add_table2::ui::render_add_table2;
+use crate::pages::admin_panel::add_logic::ui::render_add_logic;
+use crate::pages::admin_panel::add_table::ui::render_add_table;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
@@ -137,7 +137,7 @@ pub fn render_ui(
             );
             None
         }
-        Page::AddLogic(state) => render_add_logic2(
+        Page::AddLogic(state) => render_add_logic(
             f,
             main_content_area,
             theme,
@@ -145,7 +145,7 @@ pub fn render_ui(
             state,
             &focus_manager.query(),
         ),
-        Page::AddTable2(state) => render_add_table2(
+        Page::AddTable(state) => render_add_table(
             f,
             main_content_area,
             theme,
@@ -269,7 +269,7 @@ fn render_canvas_suggestions_overlay(
                 &page.editor,
             );
         }
-        Page::AddTable2(page) => {
+        Page::AddTable(page) => {
             render_suggestions_dropdown(
                 f,
                 anchor.frame_area,

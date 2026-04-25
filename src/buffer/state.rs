@@ -9,7 +9,7 @@ pub enum AppView {
     Register,
     Admin,
     NonAdmin,
-    AddTable2 {
+    AddTable {
         profile_name: String,
     },
     AddLogic {
@@ -31,7 +31,7 @@ impl AppView {
             AppView::Register => "Register",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
-            AppView::AddTable2 { .. } => "Add_Table_2",
+            AppView::AddTable { .. } => "Add_Table",
             AppView::AddLogic { .. } => "Add_Logic",
             AppView::Form(_) => "Form",
             AppView::Scratch => "*scratch*",

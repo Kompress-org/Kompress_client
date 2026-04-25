@@ -2,8 +2,8 @@ use crate::components::common::autocomplete;
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::admin_panel::add_logic2::data::AddLogicState;
-use crate::pages::admin_panel::add_logic2::state::{AddLogic2Button, AddLogic2State};
+use crate::pages::admin_panel::add_logic::data::AddLogicState;
+use crate::pages::admin_panel::add_logic::state::{AddLogicButton, AddLogicPageState};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use canvas::{render_canvas, TextArea};
@@ -17,12 +17,12 @@ use ratatui::{
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
-pub fn render_add_logic2(
+pub fn render_add_logic(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     _app_state: &AppState,
-    state: &mut AddLogic2State,
+    state: &mut AddLogicPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let main_block = Block::default()
@@ -207,14 +207,14 @@ pub fn render_add_logic2(
         f,
         button_chunks[0],
         "Save",
-        matches!(focus_query.current, Some(FocusTarget::Button(idx)) if idx == AddLogic2Button::Save.index()),
+        matches!(focus_query.current, Some(FocusTarget::Button(idx)) if idx == AddLogicButton::Save.index()),
         theme,
     );
     render_button(
         f,
         button_chunks[1],
         "Cancel",
-        matches!(focus_query.current, Some(FocusTarget::Button(idx)) if idx == AddLogic2Button::Cancel.index()),
+        matches!(focus_query.current, Some(FocusTarget::Button(idx)) if idx == AddLogicButton::Cancel.index()),
         theme,
     );
 

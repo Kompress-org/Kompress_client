@@ -13,7 +13,7 @@ pub enum PageIdentifier {
     Admin,
     NonAdmin,
     AddLogic,
-    AddTable2,
+    AddTable,
     Form(String),
 }
 

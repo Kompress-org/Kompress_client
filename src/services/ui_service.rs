@@ -1,6 +1,6 @@
 // src/services/ui_service.rs
 
-use crate::pages::admin_panel::add_logic2::data::AddLogicState;
+use crate::pages::admin_panel::add_logic::data::AddLogicState;
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
 use crate::pages::forms::{FieldDefinition, FormState};

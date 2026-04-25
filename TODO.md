@@ -1,7 +1,7 @@
   What remains worth reviewing in src/executor/logic.rs:
 
   - src/executor/logic.rs:149: apply_action() still knows
-    too much about OpenAddTable2 and OpenAddLogic2 page-
+    too much about OpenAddTable and OpenAddLogic page-
     specific open flows.
   - src/executor/logic.rs:358: route_page() still manually
     syncs state.selected_profile for NonAdmin.

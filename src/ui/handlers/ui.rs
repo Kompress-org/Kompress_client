@@ -373,7 +373,7 @@ fn update_cursor(
                 Page::Register(p) => {
                     let _ = CursorManager::update_for_mode(p.editor.mode());
                 }
-                Page::AddTable2(page) => {
+                Page::AddTable(page) => {
                     let _ = CursorManager::update_for_mode(page.editor.mode());
                 }
                 Page::AddLogic(p) => {
@@ -513,7 +513,7 @@ fn process_save_table_result(
                         vec!["OK".to_string()],
                         DialogPurpose::SaveTableSuccess,
                     );
-                    if let Page::AddTable2(page) = &mut router.current {
+                    if let Page::AddTable(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
                         page.sync_editor_from_state();
                     }

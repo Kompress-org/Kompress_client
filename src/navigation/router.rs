@@ -2,8 +2,8 @@
 use crate::buffer::AppView;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
-use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
-use crate::pages::admin_panel::add_table2::state::AddTable2State;
+use crate::pages::admin_panel::add_logic::state::AddLogicPageState;
+use crate::pages::admin_panel::add_table::state::AddTablePageState;
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
@@ -15,8 +15,8 @@ pub enum Page {
     Register(RegisterFormState),
     Admin(AdminState),
     NonAdmin(NonAdminState),
-    AddLogic(AddLogic2State),
-    AddTable2(AddTable2State),
+    AddLogic(AddLogicPageState),
+    AddTable(AddTablePageState),
     Form(String),
 }
 
@@ -71,14 +71,14 @@ impl Router {
         }
     }
 
-    /// Navigate to AddTable2 page
-    pub fn go_to_add_table2(&mut self, profile_name: String) {
-        self.current = Page::AddTable2(AddTable2State::new(profile_name));
+    /// Navigate to AddTable page
+    pub fn go_to_add_table(&mut self, profile_name: String) {
+        self.current = Page::AddTable(AddTablePageState::new(profile_name));
     }
 
     /// Navigate to AddLogic page
-    pub fn go_to_add_logic2(&mut self, profile_name: String, table_id: i64, table_name: String) {
-        self.current = Page::AddLogic(AddLogic2State::new(profile_name, table_id, table_name));
+    pub fn go_to_add_logic(&mut self, profile_name: String, table_id: i64, table_name: String) {
+        self.current = Page::AddLogic(AddLogicPageState::new(profile_name, table_id, table_name));
     }
 
     /// Navigate to a Form page by path
@@ -104,7 +104,7 @@ impl Router {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::AddTable2(page) => AppView::AddTable2 {
+            Page::AddTable(page) => AppView::AddTable {
                 profile_name: page.state.profile_name.clone(),
             },
             Page::AddLogic(page) => AppView::AddLogic {

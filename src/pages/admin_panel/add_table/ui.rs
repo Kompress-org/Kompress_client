@@ -1,7 +1,7 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::admin_panel::add_table2::state::{
-    AddTable2Button, AddTable2Section, AddTable2State,
+use crate::pages::admin_panel::add_table::state::{
+    AddTableButton, AddTablePageState, AddTableSection,
 };
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
@@ -14,12 +14,12 @@ use ratatui::{
     Frame,
 };
 
-pub fn render_add_table2(
+pub fn render_add_table(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     _app_state: &AppState,
-    state: &mut AddTable2State,
+    state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     const NARROW_LAYOUT_THRESHOLD: u16 = 120;
@@ -310,7 +310,7 @@ pub fn render_add_table2(
 
     let columns_focused = matches!(
         focus_query.current,
-        Some(FocusTarget::Section(section)) if section == AddTable2Section::Columns as usize
+        Some(FocusTarget::Section(section)) if section == AddTableSection::Columns as usize
     ) || is_inside_columns;
     let column_rows: Vec<Row<'_>> = state
         .state
@@ -395,7 +395,7 @@ pub fn render_add_table2(
     };
 
     let add_column_focused =
-        focus_query.is_focused(&FocusTarget::Button(AddTable2Button::AddColumn.index()));
+        focus_query.is_focused(&FocusTarget::Button(AddTableButton::AddColumn.index()));
     let add_button = Paragraph::new(" Add ")
         .style(button_style(add_column_focused))
         .alignment(Alignment::Center)
@@ -409,7 +409,7 @@ pub fn render_add_table2(
 
     let indexes_focused = matches!(
         focus_query.current,
-        Some(FocusTarget::Section(section)) if section == AddTable2Section::Indexes as usize
+        Some(FocusTarget::Section(section)) if section == AddTableSection::Indexes as usize
     ) || is_inside_indexes;
     let index_rows: Vec<Row<'_>> = state
         .state
@@ -461,7 +461,7 @@ pub fn render_add_table2(
 
     let links_focused = matches!(
         focus_query.current,
-        Some(FocusTarget::Section(section)) if section == AddTable2Section::Links as usize
+        Some(FocusTarget::Section(section)) if section == AddTableSection::Links as usize
     ) || is_inside_links;
     let link_rows: Vec<Row<'_>> = state
         .state
@@ -516,7 +516,7 @@ pub fn render_add_table2(
         ])
         .split(bottom_buttons_area);
 
-    let save_focused = focus_query.is_focused(&FocusTarget::Button(AddTable2Button::Save.index()));
+    let save_focused = focus_query.is_focused(&FocusTarget::Button(AddTableButton::Save.index()));
     let save_button = Paragraph::new(" Save table ")
         .style(button_style(save_focused))
         .alignment(Alignment::Center)
@@ -528,9 +528,8 @@ pub fn render_add_table2(
         );
     f.render_widget(save_button, bottom_button_chunks[0]);
 
-    let delete_focused = focus_query.is_focused(&FocusTarget::Button(
-        AddTable2Button::DeleteSelected.index(),
-    ));
+    let delete_focused =
+        focus_query.is_focused(&FocusTarget::Button(AddTableButton::DeleteSelected.index()));
     let delete_button = Paragraph::new(" Delete Selected ")
         .style(button_style(delete_focused))
         .alignment(Alignment::Center)
@@ -543,7 +542,7 @@ pub fn render_add_table2(
     f.render_widget(delete_button, bottom_button_chunks[1]);
 
     let cancel_focused =
-        focus_query.is_focused(&FocusTarget::Button(AddTable2Button::Cancel.index()));
+        focus_query.is_focused(&FocusTarget::Button(AddTableButton::Cancel.index()));
     let cancel_button = Paragraph::new(" Cancel ")
         .style(button_style(cancel_focused))
         .alignment(Alignment::Center)

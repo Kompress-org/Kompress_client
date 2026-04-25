@@ -207,12 +207,12 @@ impl NavigationCoordinator {
             AppView::Register => router.go_to_register(),
             AppView::Admin => router.go_to_admin(),
             AppView::NonAdmin => router.go_to_non_admin(),
-            AppView::AddTable2 { profile_name } => router.go_to_add_table2(profile_name.clone()),
+            AppView::AddTable { profile_name } => router.go_to_add_table(profile_name.clone()),
             AppView::AddLogic {
                 profile_name,
                 table_id,
                 table_name,
-            } => router.go_to_add_logic2(profile_name.clone(), *table_id, table_name.clone()),
+            } => router.go_to_add_logic(profile_name.clone(), *table_id, table_name.clone()),
             AppView::Form(path) => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -226,7 +226,7 @@ impl NavigationCoordinator {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::AddTable2(page) => AppView::AddTable2 {
+            Page::AddTable(page) => AppView::AddTable {
                 profile_name: page.state.profile_name.clone(),
             },
             Page::AddLogic(page) => AppView::AddLogic {
@@ -248,7 +248,7 @@ impl NavigationCoordinator {
             Page::Admin(state) => state.focus_targets(),
             Page::NonAdmin(state) => state.focus_targets(),
             Page::AddLogic(state) => state.focus_targets(),
-            Page::AddTable2(state) => state.focus_targets(),
+            Page::AddTable(state) => state.focus_targets(),
             Page::Form(_) => vec![], // Form focus handled separately via loader.rs
         }
     }
@@ -268,7 +268,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::Register => PageIdentifier::Register,
             AppView::Admin => PageIdentifier::Admin,
             AppView::NonAdmin => PageIdentifier::NonAdmin,
-            AppView::AddTable2 { .. } => PageIdentifier::AddTable2,
+            AppView::AddTable { .. } => PageIdentifier::AddTable,
             AppView::AddLogic { .. } => PageIdentifier::AddLogic,
             AppView::Form(path) => PageIdentifier::Form(path.clone()),
             AppView::Scratch => PageIdentifier::Admin, // fallback

@@ -2,7 +2,7 @@ use anyhow::Result;
 use tracing::{error, info, warn};
 
 use crate::navigation::{Page, Router};
-use crate::pages::admin_panel::add_logic2::state::AddLogic2State;
+use crate::pages::admin_panel::add_logic::state::AddLogicPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
@@ -33,7 +33,7 @@ pub async fn process_pending_table_structure_fetch(
                 .await
                 .unwrap_or_else(|e| {
                     error!(
-                        "Error initializing add_logic2_table_data for {}.{}: {}",
+                        "Error initializing add_logic_table_data for {}.{}: {}",
                         profile_name, table_name, e
                     );
                     format!("Error fetching table structure: {}", e)
@@ -70,7 +70,7 @@ pub async fn process_pending_table_structure_fetch(
 
 pub async fn maybe_fetch_columns_for_awaiting_table(
     grpc_client: &mut GrpcClient,
-    page: &mut AddLogic2State,
+    page: &mut AddLogicPageState,
     command_message: &mut String,
 ) -> Result<bool> {
     if let Some(table_name) = page
