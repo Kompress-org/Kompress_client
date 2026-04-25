@@ -30,8 +30,8 @@ toggle_sidebar = ["ctrl+t"]
 toggle_buffer_list = ["ctrl+b"]
 
 # MODE SPECIFIC
-# READ ONLY MODE
-[keybindings.read_only]
+# NOR MODE
+[keybindings.nor]
 enter_edit_mode_before = ["i"]
 enter_edit_mode_after = ["a"]
 previous_entry = ["left","q"]
@@ -57,7 +57,7 @@ move_line_start = ["0"]
 move_first_line = ["g+g"]
 prev_field = ["Shift+Tab"]
 
-[keybindings.highlight]
+[keybindings.sel]
 exit_highlight_mode = ["esc"]
 enter_highlight_mode_linewise = ["shift+v"]
 
@@ -77,7 +77,7 @@ move_word_prev = ["b"]
 move_word_end = ["e"]
 
 
-[keybindings.edit]
+[keybindings.ins]
 # BIG CHANGES NOW EXIT HANDLES EITHER IF THOSE
 # exit_edit_mode = ["esc","ctrl+e"]
 # exit_suggestion_mode = ["esc"]

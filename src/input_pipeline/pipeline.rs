@@ -38,10 +38,10 @@ impl InputPipeline {
         let chord = KeyChord::from_event(&event);
         let modes_refs: Vec<&str> = modes.iter().map(|s| s.as_str()).collect();
 
-        // Helper to detect typing modes (edit OR command)
-        let is_edit = modes_refs.contains(&"edit");
+        // Helper to detect typing modes (INS or command)
+        let is_insert = modes_refs.contains(&"ins");
         let is_command = modes_refs.contains(&"command");
-        let is_typing_mode = is_edit || is_command;
+        let is_typing_mode = is_insert || is_command;
 
         // Helper to detect if this is a plain character (no Ctrl/Alt)
         let is_plain_char = matches!(chord.code, KeyCode::Char(_))
@@ -88,8 +88,8 @@ impl InputPipeline {
                 self.tracker.add(chord);
                 PipelineResponse::Wait(reg.get_hints(&[chord], &effective_modes))
             } else if is_typing_mode && is_plain_char {
-                // CHANGED: Handle both edit and command mode
-                if is_edit {
+                // Handle both INS and command mode
+                if is_insert {
                     if let KeyCode::Char(c) = chord.code {
                         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(
                             c,

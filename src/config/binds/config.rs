@@ -98,11 +98,11 @@ pub struct ModeKeybindings {
     #[serde(default)]
     pub general: HashMap<String, Vec<String>>,
     #[serde(default)]
-    pub read_only: HashMap<String, Vec<String>>,
+    pub nor: HashMap<String, Vec<String>>,
     #[serde(default)]
-    pub edit: HashMap<String, Vec<String>>,
+    pub ins: HashMap<String, Vec<String>>,
     #[serde(default)]
-    pub highlight: HashMap<String, Vec<String>>,
+    pub sel: HashMap<String, Vec<String>>,
     #[serde(default)]
     pub command: HashMap<String, Vec<String>>,
     #[serde(default)]
@@ -128,40 +128,38 @@ impl Config {
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
     }
 
-    /// Common actions for Edit/Read-only modes
+    /// Common actions for INS/NOR modes
     pub fn get_common_action(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
         self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers)
     }
 
-    /// Gets an action for a key in Read-Only mode, also checking common keybindings.
-    pub fn get_read_only_action_for_key(
+    /// Gets an action for a key in NOR mode, also checking common keybindings.
+    pub fn get_nor_action_for_key(
         &self,
         key: KeyCode,
         modifiers: KeyModifiers,
     ) -> Option<&str> {
-        self.get_action_for_key_in_mode(&self.keybindings.read_only, key, modifiers)
+        self.get_action_for_key_in_mode(&self.keybindings.nor, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
     }
 
-    /// Gets an action for a key in Edit mode, also checking common keybindings.
-    pub fn get_edit_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
-        self.get_action_for_key_in_mode(&self.keybindings.edit, key, modifiers)
+    /// Gets an action for a key in INS mode, also checking common keybindings.
+    pub fn get_ins_action_for_key(&self, key: KeyCode, modifiers: KeyModifiers) -> Option<&str> {
+        self.get_action_for_key_in_mode(&self.keybindings.ins, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
     }
 
-    /// Gets an action for a key in Highlight mode, also checking common/global keybindings.
-    pub fn get_highlight_action_for_key(
+    /// Gets an action for a key in SEL mode, also checking common/global keybindings.
+    pub fn get_sel_action_for_key(
         &self,
         key: KeyCode,
         modifiers: KeyModifiers,
     ) -> Option<&str> {
-        self.get_action_for_key_in_mode(&self.keybindings.highlight, key, modifiers)
+        self.get_action_for_key_in_mode(&self.keybindings.sel, key, modifiers)
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.common, key, modifiers))
-            .or_else(|| {
-                self.get_action_for_key_in_mode(&self.keybindings.read_only, key, modifiers)
-            })
+            .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.nor, key, modifiers))
             .or_else(|| self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers))
     }
 
@@ -186,8 +184,8 @@ impl Config {
         if command_mode {
             self.get_command_action_for_key(key, modifiers)
         } else {
-            // fallback: read-only + common + global
-            self.get_read_only_action_for_key(key, modifiers)
+            // fallback: NOR + common + global
+            self.get_nor_action_for_key(key, modifiers)
                 .or_else(|| self.get_common_action(key, modifiers))
                 .or_else(|| {
                     self.get_action_for_key_in_mode(&self.keybindings.global, key, modifiers)
@@ -235,7 +233,7 @@ impl Config {
         }
 
         // Check if this sequence matches any binding in the mode-specific sections.
-        for (action, bindings) in &self.keybindings.read_only {
+        for (action, bindings) in &self.keybindings.nor {
             for binding in bindings {
                 if binding == &sequence_str {
                     return Some(action);
@@ -243,7 +241,7 @@ impl Config {
             }
         }
 
-        for (action, bindings) in &self.keybindings.edit {
+        for (action, bindings) in &self.keybindings.ins {
             for binding in bindings {
                 if binding == &sequence_str {
                     return Some(action);
@@ -580,7 +578,7 @@ impl Config {
 
     /// Checks if a key is bound to entering Edit mode (before cursor).
     pub fn is_enter_edit_mode_before(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
-        if let Some(bindings) = self.keybindings.read_only.get("enter_edit_mode_before") {
+        if let Some(bindings) = self.keybindings.nor.get("enter_edit_mode_before") {
             bindings
                 .iter()
                 .any(|b| Self::matches_keybinding(b, key, modifiers))
@@ -591,7 +589,7 @@ impl Config {
 
     /// Checks if a key is bound to entering Edit mode (after cursor).
     pub fn is_enter_edit_mode_after(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
-        if let Some(bindings) = self.keybindings.read_only.get("enter_edit_mode_after") {
+        if let Some(bindings) = self.keybindings.nor.get("enter_edit_mode_after") {
             bindings
                 .iter()
                 .any(|b| Self::matches_keybinding(b, key, modifiers))
@@ -608,7 +606,7 @@ impl Config {
 
     /// Checks if a key is bound to exiting Edit mode.
     pub fn is_exit_edit_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
-        if let Some(bindings) = self.keybindings.edit.get("exit_edit_mode") {
+        if let Some(bindings) = self.keybindings.ins.get("exit_edit_mode") {
             bindings
                 .iter()
                 .any(|b| Self::matches_keybinding(b, key, modifiers))
@@ -618,7 +616,7 @@ impl Config {
     }
 
     /// Checks if a key is bound to entering Command mode.
-    /// This method is no longer used in event.rs since we now handle command mode entry only in read-only mode directly.
+    /// This method is no longer used in event.rs since we now handle command mode entry only in NOR mode directly.
     pub fn is_enter_command_mode(&self, key: KeyCode, modifiers: KeyModifiers) -> bool {
         if let Some(bindings) = self.keybindings.command.get("enter_command_mode") {
             bindings
@@ -667,7 +665,7 @@ impl Config {
     /// Checks if a key is bound to a specific action.
     pub fn has_key_for_action(&self, action: &str, key_char: char) -> bool {
         // Check all mode-specific keybindings for the action
-        if let Some(bindings) = self.keybindings.read_only.get(action) {
+        if let Some(bindings) = self.keybindings.nor.get(action) {
             if bindings
                 .iter()
                 .any(|binding| binding == &key_char.to_string())
@@ -676,7 +674,7 @@ impl Config {
             }
         }
 
-        if let Some(bindings) = self.keybindings.edit.get(action) {
+        if let Some(bindings) = self.keybindings.ins.get(action) {
             if bindings
                 .iter()
                 .any(|binding| binding == &key_char.to_string())
@@ -736,9 +734,9 @@ impl Config {
             .join("+");
 
         // Check for matches in all binding formats across all modes
-        // First check read_only mode
+        // First check NOR mode
         if let Some(action) = self.check_bindings_for_sequence(
-            &self.keybindings.read_only,
+            &self.keybindings.nor,
             &sequence_str,
             &sequence_plus,
             sequence,
@@ -746,9 +744,9 @@ impl Config {
             return Some(action);
         }
 
-        // Then check edit mode
+        // Then check INS mode
         if let Some(action) = self.check_bindings_for_sequence(
-            &self.keybindings.edit,
+            &self.keybindings.ins,
             &sequence_str,
             &sequence_plus,
             sequence,
@@ -844,11 +842,11 @@ impl Config {
             .join("");
 
         // Check in each mode if our sequence is a prefix
-        if self.is_prefix_in_mode(&self.keybindings.read_only, &sequence_str, sequence) {
+        if self.is_prefix_in_mode(&self.keybindings.nor, &sequence_str, sequence) {
             return true;
         }
 
-        if self.is_prefix_in_mode(&self.keybindings.edit, &sequence_str, sequence) {
+        if self.is_prefix_in_mode(&self.keybindings.ins, &sequence_str, sequence) {
             return true;
         }
 
@@ -921,18 +919,18 @@ impl Config {
             return Some(action);
         }
 
-        // Then check read-only mode actions
-        if let Some(action) = self.get_read_only_action_for_key(key_code, modifiers) {
+        // Then check NOR mode actions
+        if let Some(action) = self.get_nor_action_for_key(key_code, modifiers) {
             return Some(action);
         }
 
-        // Then check highlight mode actions
-        if let Some(action) = self.get_highlight_action_for_key(key_code, modifiers) {
+        // Then check SEL mode actions
+        if let Some(action) = self.get_sel_action_for_key(key_code, modifiers) {
             return Some(action);
         }
 
-        // Then check edit mode actions
-        if let Some(action) = self.get_edit_action_for_key(key_code, modifiers) {
+        // Then check INS mode actions
+        if let Some(action) = self.get_ins_action_for_key(key_code, modifiers) {
             return Some(action);
         }
 
@@ -970,10 +968,10 @@ impl Config {
     }
 
     pub fn build_canvas_keymap(&self) -> CanvasKeyMap {
-        let ro = Self::normalize_for_canvas(&self.keybindings.read_only);
-        let ed = Self::normalize_for_canvas(&self.keybindings.edit);
-        let hl = Self::normalize_for_canvas(&self.keybindings.highlight);
-        CanvasKeyMap::from_mode_maps(&ro, &ed, &hl)
+        let nor = Self::normalize_for_canvas(&self.keybindings.nor);
+        let ins = Self::normalize_for_canvas(&self.keybindings.ins);
+        let sel = Self::normalize_for_canvas(&self.keybindings.sel);
+        CanvasKeyMap::from_mode_maps(&nor, &ins, &sel)
     }
 
     /// Builds a runtime InputRegistry from this Config.

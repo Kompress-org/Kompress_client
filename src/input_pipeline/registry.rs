@@ -86,9 +86,9 @@ impl InputRegistry {
 
         merge_mode!("general", &config.keybindings.general);
         merge_mode!("common", &config.keybindings.common);
-        merge_mode!("read_only", &config.keybindings.read_only);
-        merge_mode!("edit", &config.keybindings.edit);
-        merge_mode!("highlight", &config.keybindings.highlight);
+        merge_mode!("nor", &config.keybindings.nor);
+        merge_mode!("ins", &config.keybindings.ins);
+        merge_mode!("sel", &config.keybindings.sel);
         merge_mode!("command", &config.keybindings.command);
         merge_mode!("global", &config.keybindings.global);
 

@@ -57,4 +57,4 @@ The input_pipeline returns "nav_next".
 
 - It looks at its Target List and simply moves the pointer to the next item.
 
-- If the next item is a CanvasField, the Orchestrator automatically tells the input_pipeline: "Hey, the mode stack is now canvas_readonly."
+- If the next item is a CanvasField, the Orchestrator automatically tells the input_pipeline: "Hey, the mode stack is now canvas_nor."

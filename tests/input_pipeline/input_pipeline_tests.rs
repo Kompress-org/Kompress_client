@@ -218,12 +218,12 @@ fn test_common_toggle_actions(test_config: Config, mut test_pipeline: InputPipel
 }
 
 // =============================================================================
-// READ-ONLY MODE TESTS
+// NOR MODE TESTS
 // =============================================================================
 
 #[rstest]
-fn test_readonly_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["nor".to_string()];
 
     // Test enter_edit_mode_before (i)
     let response = test_pipeline.process(
@@ -249,8 +249,8 @@ fn test_readonly_edit_mode_entry(test_config: Config, mut test_pipeline: InputPi
 }
 
 #[rstest]
-fn test_readonly_navigation_entries(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["nor".to_string()];
 
     // Test previous_entry (left or q)
     let response = test_pipeline.process(
@@ -276,8 +276,8 @@ fn test_readonly_navigation_entries(test_config: Config, mut test_pipeline: Inpu
 }
 
 #[rstest]
-fn test_readonly_highlight_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+fn test_nor_sel_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["nor".to_string()];
 
     // Test enter_highlight_mode (v)
     let response = test_pipeline.process(
@@ -305,8 +305,8 @@ fn test_readonly_highlight_mode_entry(test_config: Config, mut test_pipeline: In
 }
 
 #[rstest]
-fn test_readonly_vim_movements(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["nor".to_string()];
 
     // Test move_line_end ($)
     let response = test_pipeline.process(
@@ -365,12 +365,12 @@ fn test_readonly_vim_movements(test_config: Config, mut test_pipeline: InputPipe
 }
 
 // =============================================================================
-// EDIT MODE TESTS
+// INS MODE TESTS
 // =============================================================================
 
 #[rstest]
-fn test_edit_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["edit".to_string()];
+fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["ins".to_string()];
 
     // Test exit (esc or ctrl+e)
     let response = test_pipeline.process(
@@ -395,8 +395,8 @@ fn test_edit_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
 }
 
 #[rstest]
-fn test_edit_mode_suggestions(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["edit".to_string()];
+fn test_ins_mode_suggestions(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["ins".to_string()];
 
     // Test suggestion_down (ctrl+n or tab)
     let response = test_pipeline.process(
@@ -422,8 +422,8 @@ fn test_edit_mode_suggestions(test_config: Config, mut test_pipeline: InputPipel
 }
 
 #[rstest]
-fn test_edit_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["edit".to_string()];
+fn test_ins_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["ins".to_string()];
 
     // Test delete_char_backward (Backspace)
     let response = test_pipeline.process(
@@ -449,8 +449,8 @@ fn test_edit_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline
 }
 
 #[rstest]
-fn test_edit_mode_character_insertion(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["edit".to_string()];
+fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["ins".to_string()];
 
     // Test plain character input - should be converted to InsertChar
     let response = test_pipeline.process(
@@ -476,8 +476,8 @@ fn test_edit_mode_character_insertion(test_config: Config, mut test_pipeline: In
 }
 
 #[rstest]
-fn test_edit_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["edit".to_string()];
+fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["ins".to_string()];
 
     // Test move_word_prev (Ctrl+Left)
     let response = test_pipeline.process(
@@ -525,12 +525,12 @@ fn test_edit_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPi
 }
 
 // =============================================================================
-// HIGHLIGHT MODE TESTS
+// SEL MODE TESTS
 // =============================================================================
 
 #[rstest]
-fn test_highlight_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["highlight".to_string()];
+fn test_sel_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["sel".to_string()];
 
     // Test exit_highlight_mode (esc)
     let response = test_pipeline.process(
@@ -545,8 +545,8 @@ fn test_highlight_mode_exit(test_config: Config, mut test_pipeline: InputPipelin
 }
 
 #[rstest]
-fn test_highlight_mode_navigation(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["highlight".to_string()];
+fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["sel".to_string()];
 
     // Test move_right (Right)
     let response = test_pipeline.process(
@@ -773,7 +773,7 @@ fn test_sequence_revert(test_config: Config, mut test_pipeline: InputPipeline) {
 
 #[rstest]
 fn test_sequence_gg(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+    let modes = vec!["nor".to_string()];
 
     // Test g+g sequence (move_first_line)
     let response = test_pipeline.process(
@@ -800,9 +800,9 @@ fn test_sequence_gg(test_config: Config, mut test_pipeline: InputPipeline) {
 
 #[rstest]
 fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string(), "common".to_string()];
+    let modes = vec!["nor".to_string(), "common".to_string()];
 
-    // Ctrl+S should work in read_only mode via common fallback
+    // Ctrl+S should work in NOR mode via common fallback
     let response = test_pipeline.process(
         key_event(KeyCode::Char('s'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -816,9 +816,9 @@ fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPip
 
 #[rstest]
 fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["edit".to_string(), "common".to_string()];
+    let modes = vec!["ins".to_string(), "common".to_string()];
 
-    // Tab in edit mode should trigger suggestion_down, not common nav_next
+    // Tab in INS mode should trigger suggestion_down, not common nav_next
     let response = test_pipeline.process(
         key_event(KeyCode::Tab, KeyModifiers::empty()),
         modes.clone(),
@@ -856,8 +856,8 @@ fn test_invalid_sequence_cancellation(test_config: Config, mut test_pipeline: In
 }
 
 #[rstest]
-fn test_unmapped_key_in_readonly(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+fn test_unmapped_key_in_nor(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["nor".to_string()];
 
     // Press an unmapped key (like 'z' which isn't bound to anything)
     let response = test_pipeline.process(
@@ -870,7 +870,7 @@ fn test_unmapped_key_in_readonly(test_config: Config, mut test_pipeline: InputPi
 
 #[rstest]
 fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["read_only".to_string()];
+    let modes = vec!["nor".to_string()];
 
     // Send lowercase 'v' WITH Shift modifier (this is what config expects)
     let response = test_pipeline.process(

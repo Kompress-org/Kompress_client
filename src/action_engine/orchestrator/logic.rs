@@ -81,8 +81,9 @@ impl InputOrchestrator {
         };
 
         match mode {
-            AppMode::Edit => KeyMode::Edit,
-            _ => KeyMode::ReadOnly,
+            AppMode::Edit => KeyMode::Ins,
+            AppMode::Highlight => KeyMode::Sel,
+            _ => KeyMode::Nor,
         }
     }
 

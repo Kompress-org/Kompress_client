@@ -32,9 +32,9 @@ pub enum FocusTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyMode {
     General,
-    ReadOnly,
-    Edit,
-    Highlight,
+    Nor,
+    Ins,
+    Sel,
     Palette,
     Command,
     Common,
@@ -116,9 +116,9 @@ impl KeyMode {
     pub fn as_str(&self) -> &'static str {
         match self {
             KeyMode::General => "general",
-            KeyMode::ReadOnly => "read_only",
-            KeyMode::Edit => "edit",
-            KeyMode::Highlight => "highlight",
+            KeyMode::Nor => "nor",
+            KeyMode::Ins => "ins",
+            KeyMode::Sel => "sel",
             KeyMode::Palette => "palette",
             KeyMode::Command => "command",
             KeyMode::Common => "common",
@@ -129,7 +129,7 @@ impl KeyMode {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModeHint {
-    /// Canvas - resolves edit/read_only from app_state, then suffix
+    /// Canvas - resolves INS/NOR from app_state, then suffix
     Canvas(&'static [KeyMode]),
     /// Explicit full stack
     Stack(&'static [KeyMode]),
