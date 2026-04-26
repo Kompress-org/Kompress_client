@@ -227,6 +227,16 @@ impl InputRegistry {
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Tab, KeyModifiers::empty())], e);
         }
+        if let Some(e) = Self::resolve_action("nav_up") {
+            palette
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Up, KeyModifiers::empty())], e);
+        }
+        if let Some(e) = Self::resolve_action("nav_down") {
+            palette
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Down, KeyModifiers::empty())], e);
+        }
         reg.maps.insert("palette".to_string(), palette);
 
         reg

@@ -61,7 +61,7 @@ pub fn render_ui(
     buffer_state: &BufferState,
     theme: &Theme,
     focus_manager: &FocusManager,
-    navigation_state: &NavigationState,
+    navigation_state: &mut NavigationState,
     current_dir: &str,
     current_fps: f64,
     app_state: &mut AppState,

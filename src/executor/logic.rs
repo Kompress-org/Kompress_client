@@ -498,6 +498,14 @@ impl ActionExecutor {
             return None;
         }
 
+        if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
+            let outcome = navigation_state.handle_input_key(ev);
+            if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
+                state.interaction.command_message.clear();
+            }
+            return None;
+        }
+
         // Check if overlay input should handle the character
         if let Some(ref target) = current_focus {
             if overlay_input::is_input_overlay(target) {

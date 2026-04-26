@@ -1,5 +1,7 @@
 // src/modes/general/command_navigation.rs
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use canvas::{TextInputEventOutcome, TextInputState};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -133,7 +135,7 @@ impl TableDependencyGraph {
 
 pub struct NavigationState {
     pub active: bool,
-    pub input: String,
+    pub input: TextInputState,
     pub selected_index: Option<usize>,
     pub filtered_options: Vec<(usize, String)>,
     pub navigation_type: NavigationType,
@@ -146,7 +148,7 @@ impl NavigationState {
     pub fn new() -> Self {
         Self {
             active: false,
-            input: String::new(),
+            input: TextInputState::default(),
             selected_index: None,
             filtered_options: Vec::new(),
             navigation_type: NavigationType::FindFile,
@@ -160,7 +162,7 @@ impl NavigationState {
         self.active = true;
         self.navigation_type = NavigationType::FindFile;
         self.all_options = options;
-        self.input.clear();
+        self.set_input_text("");
         self.current_path.clear();
         self.graph = None;
         self.update_filtered_options();
@@ -170,14 +172,14 @@ impl NavigationState {
         self.active = true;
         self.navigation_type = NavigationType::TableTree;
         self.graph = Some(graph);
-        self.input.clear();
+        self.set_input_text("");
         self.current_path.clear();
         self.update_options_for_path();
     }
 
     pub fn deactivate(&mut self) {
         self.active = false;
-        self.input.clear();
+        self.set_input_text("");
         self.all_options.clear();
         self.filtered_options.clear();
         self.selected_index = None;
@@ -188,23 +190,28 @@ impl NavigationState {
     pub fn add_char(&mut self, c: char) {
         match self.navigation_type {
             NavigationType::FindFile => {
-                self.input.push(c);
+                let mut text = self.input_text().to_string();
+                text.push(c);
+                self.set_input_text(text);
                 self.update_filtered_options();
             }
             NavigationType::TableTree => {
                 if c == '/' {
-                    if !self.input.is_empty() {
+                    if !self.input_text().is_empty() {
+                        let segment = self.input_text().to_string();
                         if self.current_path.is_empty() {
-                            self.current_path = self.input.clone();
+                            self.current_path = segment;
                         } else {
                             self.current_path.push('/');
-                            self.current_path.push_str(&self.input);
+                            self.current_path.push_str(&segment);
                         }
-                        self.input.clear();
+                        self.set_input_text("");
                         self.update_options_for_path();
                     }
                 } else {
-                    self.input.push(c);
+                    let mut text = self.input_text().to_string();
+                    text.push(c);
+                    self.set_input_text(text);
                     self.update_filtered_options();
                 }
             }
@@ -214,7 +221,9 @@ impl NavigationState {
     pub fn remove_char(&mut self) {
         match self.navigation_type {
             NavigationType::FindFile => {
-                self.input.pop();
+                let mut text = self.input_text().to_string();
+                text.pop();
+                self.set_input_text(text);
                 self.update_filtered_options();
             }
             NavigationType::TableTree => {
@@ -261,7 +270,7 @@ impl NavigationState {
         match self.navigation_type {
             NavigationType::FindFile => {
                 if let Some(selected_option_str) = self.get_selected_option_str() {
-                    self.input = selected_option_str.to_string();
+                    self.set_input_text(selected_option_str.to_string());
                     self.update_filtered_options();
                 }
             }
@@ -282,8 +291,8 @@ impl NavigationState {
 
                 let next_segment = relative.split('/').next().unwrap_or(relative);
 
-                if !self.input.eq_ignore_ascii_case(next_segment) {
-                    self.input = next_segment.to_string();
+                if !self.input_text().eq_ignore_ascii_case(next_segment) {
+                    self.set_input_text(next_segment.to_string());
                     self.update_filtered_options();
                     return;
                 }
@@ -302,7 +311,7 @@ impl NavigationState {
 
                 if has_children {
                     self.current_path = next_path;
-                    self.input.clear();
+                    self.set_input_text("");
                     self.update_options_for_path();
                 }
             }
@@ -313,17 +322,18 @@ impl NavigationState {
         let selected = self.get_selected_option_str()?;
         match self.navigation_type {
             NavigationType::FindFile => {
-                if self.input.is_empty() {
+                if self.input_text().is_empty() {
                     return Some(selected.to_string());
                 }
 
                 let selected_lower = selected.to_lowercase();
-                let input_lower = self.input.to_lowercase();
-                if !selected_lower.starts_with(&input_lower) || selected.len() <= self.input.len() {
+                let input = self.input_text();
+                let input_lower = input.to_lowercase();
+                if !selected_lower.starts_with(&input_lower) || selected.len() <= input.len() {
                     return None;
                 }
 
-                Some(selected[self.input.len()..].to_string())
+                Some(selected[input.len()..].to_string())
             }
             NavigationType::TableTree => {
                 let display_input = self.get_display_input();
@@ -356,14 +366,14 @@ impl NavigationState {
 
     pub fn get_display_input(&self) -> String {
         match self.navigation_type {
-            NavigationType::FindFile => self.input.clone(),
+            NavigationType::FindFile => self.input_text().to_string(),
             NavigationType::TableTree => {
                 if self.current_path.is_empty() {
-                    self.input.clone()
-                } else if self.input.is_empty() {
+                    self.input_text().to_string()
+                } else if self.input_text().is_empty() {
                     format!("{}/", self.current_path)
                 } else {
-                    format!("{}/{}", self.current_path, self.input)
+                    format!("{}/{}", self.current_path, self.input_text())
                 }
             }
         }
@@ -396,7 +406,7 @@ impl NavigationState {
 
     fn update_filtered_options(&mut self) {
         let filter_text = match self.navigation_type {
-            NavigationType::FindFile => &self.input,
+            NavigationType::FindFile => self.input_text(),
             NavigationType::TableTree => "",
         }
         .to_lowercase();
@@ -446,20 +456,20 @@ impl NavigationState {
     fn set_table_tree_from_display(&mut self, display: &str) {
         if display.is_empty() {
             self.current_path.clear();
-            self.input.clear();
+            self.set_input_text("");
             self.update_options_for_path();
             return;
         }
 
         if let Some(path) = display.strip_suffix('/') {
             self.current_path = path.to_string();
-            self.input.clear();
+            self.set_input_text("");
         } else if let Some((path, input)) = display.rsplit_once('/') {
             self.current_path = path.to_string();
-            self.input = input.to_string();
+            self.set_input_text(input.to_string());
         } else {
             self.current_path.clear();
-            self.input = display.to_string();
+            self.set_input_text(display.to_string());
         }
 
         self.update_options_for_path();
@@ -506,6 +516,83 @@ impl NavigationState {
             Some(idx) => idx - 1,
             None => self.filtered_options.len() - 1,
         });
+    }
+
+    pub fn input(&self) -> &TextInputState {
+        &self.input
+    }
+
+    pub fn input_mut(&mut self) -> &mut TextInputState {
+        &mut self.input
+    }
+
+    pub fn handle_input_key(&mut self, key: KeyEvent) -> TextInputEventOutcome {
+        if matches!(self.navigation_type, NavigationType::TableTree)
+            && matches!(key.code, KeyCode::Char('/'))
+            && key.modifiers == KeyModifiers::empty()
+        {
+            if !self.input_text().is_empty() {
+                let segment = self.input_text().to_string();
+                if self.current_path.is_empty() {
+                    self.current_path = segment;
+                } else {
+                    self.current_path.push('/');
+                    self.current_path.push_str(&segment);
+                }
+                self.set_input_text("");
+                self.update_options_for_path();
+            }
+            return TextInputEventOutcome::Handled;
+        }
+
+        let before = self.input_text().to_string();
+        let outcome = self.input.input(key);
+        if before != self.input_text() {
+            self.update_filtered_options();
+        }
+        outcome
+    }
+
+    pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
+        if matches!(self.navigation_type, NavigationType::TableTree) {
+            let filtered: String = text
+                .chars()
+                .filter(|&ch| ch != '\n' && ch != '\r')
+                .collect();
+
+            if filtered.is_empty() {
+                return TextInputEventOutcome::Ignored;
+            }
+
+            let combined = format!("{}{}", self.get_display_input(), filtered);
+            self.set_table_tree_from_display(&combined);
+            return TextInputEventOutcome::Handled;
+        }
+
+        let before = self.input_text().to_string();
+        let outcome = self.input.paste(text);
+        if before != self.input_text() {
+            self.update_filtered_options();
+        }
+        outcome
+    }
+
+    pub fn path_prefix(&self) -> String {
+        if matches!(self.navigation_type, NavigationType::TableTree) && !self.current_path.is_empty()
+        {
+            format!("{}/", self.current_path)
+        } else {
+            String::new()
+        }
+    }
+
+    fn input_text(&self) -> &str {
+        self.input.current_text()
+    }
+
+    fn set_input_text<S: Into<String>>(&mut self, text: S) {
+        self.input.set_text(text.into());
+        self.input.enter_edit_mode();
     }
 }
 

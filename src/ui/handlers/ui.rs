@@ -10,6 +10,7 @@ use crate::dialog::state::DialogData;
 use crate::dialog::DialogFocusIntent;
 use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::modes::general::command_navigation::NavigationState;
 use crate::modes::handlers::event::EventHandler;
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
@@ -170,7 +171,7 @@ pub async fn run_ui() -> Result<()> {
                 .context("Failed to read terminal event")?;
             event_processed = true;
 
-            if handle_command_bar_paste(event.clone(), &mut app_state, &mut orchestrator, &mut event_handler)
+            if handle_overlay_paste(event.clone(), &mut app_state, &mut orchestrator, &mut event_handler)
             {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
@@ -296,7 +297,13 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
 
         if event_processed || needs_redraw || position_changed {
-            update_cursor(&orchestrator, &router, &mut app_state, &mut terminal)?;
+            update_cursor(
+                &orchestrator,
+                &router,
+                &mut app_state,
+                &event_handler.navigation_state,
+                &mut terminal,
+            )?;
 
             let current_dir = app_state.current_dir.clone();
             terminal
@@ -307,7 +314,7 @@ pub async fn run_ui() -> Result<()> {
                         &buffer_state,
                         &theme,
                         &orchestrator.focus_manager,
-                        &event_handler.navigation_state,
+                        &mut event_handler.navigation_state,
                         &current_dir,
                         current_fps,
                         &mut app_state,
@@ -332,32 +339,39 @@ pub async fn run_ui() -> Result<()> {
 // HELPER FUNCTIONS
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn handle_command_bar_paste(
+fn handle_overlay_paste(
     event: crossterm_event::Event,
     app_state: &mut AppState,
     orchestrator: &mut InputOrchestrator,
     event_handler: &mut EventHandler,
 ) -> bool {
-    if !matches!(
-        orchestrator.focus().current(),
-        Some(FocusTarget::CommandBar)
-    ) {
-        return false;
-    }
-
     match event {
         // Deliberate exception to the normal InputPipeline/InputOrchestrator key path:
         // bracketed paste arrives from crossterm as Event::Paste(String), not KeyEvent.
         // The documented architecture is KeyEvent-based, so paste is handled here at the
         // terminal boundary and then applied to the Canvas-backed command input directly.
         crossterm_event::Event::Paste(text) => {
-            if matches!(
-                app_state.interaction.command_input.input_mut().paste(&text),
-                TextInputEventOutcome::Handled
-            ) {
-                event_handler.command_pipeline.touch();
+            match orchestrator.focus().current() {
+                Some(FocusTarget::CommandBar) => {
+                    if matches!(
+                        app_state.interaction.command_input.input_mut().paste(&text),
+                        TextInputEventOutcome::Handled
+                    ) {
+                        event_handler.command_pipeline.touch();
+                    }
+                    true
+                }
+                Some(FocusTarget::FindFilePalette) => {
+                    if matches!(
+                        event_handler.navigation_state.paste(&text),
+                        TextInputEventOutcome::Handled
+                    ) {
+                        app_state.interaction.command_message.clear();
+                    }
+                    true
+                }
+                _ => false,
             }
-            true
         }
         _ => false,
     }
@@ -379,6 +393,7 @@ fn update_cursor(
     orchestrator: &InputOrchestrator,
     router: &Router,
     app_state: &mut AppState,
+    navigation_state: &NavigationState,
     terminal: &mut TerminalCore,
 ) -> Result<()> {
     let focus = orchestrator.focus_manager.current();
@@ -391,7 +406,7 @@ fn update_cursor(
                     app_state.interaction.command_input.input().update_cursor_style()?;
                 }
                 Some(FocusTarget::FindFilePalette) => {
-                    terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
+                    navigation_state.input().update_cursor_style()?;
                 }
                 _ => {}
             }

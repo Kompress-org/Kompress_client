@@ -55,7 +55,7 @@ pub fn render_bottom_panel(
     current_fps: f64,
     app_state: &mut AppState,
     router: &Router,
-    navigation_state: &NavigationState,
+    navigation_state: &mut NavigationState,
     focus_manager: &FocusManager,
 ) {
     // Status line area
