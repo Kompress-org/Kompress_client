@@ -108,6 +108,11 @@ exit_command_mode = ["ctrl+g", "esc"]
 command_execute = ["enter"]
 command_backspace = ["backspace"]
 
+[keybindings.picker]
+nav_up = ["Up"]
+nav_down = ["Down"]
+nav_esc = ["esc"]
+
 [command]
 save = ["w"]
 quit = ["q"]

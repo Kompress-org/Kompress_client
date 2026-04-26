@@ -1,3 +1,5 @@
+use canvas::{TextInputEventOutcome, TextInputState};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
     pub key: String,
@@ -57,10 +59,10 @@ impl PickerEntry {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PickerData {
     pub title: Option<String>,
     pub query: String,
+    pub query_input: TextInputState,
     pub query_placeholder: String,
     pub source_entries: Vec<PickerEntry>,
     pub filtered_indices: Vec<usize>,
@@ -107,17 +109,44 @@ impl PickerData {
 
     pub fn push_char(&mut self, ch: char) {
         self.query.push(ch);
+        self.query_input.set_text(self.query.clone());
+        self.query_input.enter_edit_mode();
         self.refresh_filter();
     }
 
     pub fn pop_char(&mut self) {
         self.query.pop();
+        self.query_input.set_text(self.query.clone());
+        self.query_input.enter_edit_mode();
         self.refresh_filter();
     }
 
     pub fn clear_query(&mut self) {
         self.query.clear();
+        self.query_input.set_text("");
+        self.query_input.enter_edit_mode();
         self.refresh_filter();
+    }
+
+    pub fn input(&self) -> &TextInputState {
+        &self.query_input
+    }
+
+    pub fn input_mut(&mut self) -> &mut TextInputState {
+        &mut self.query_input
+    }
+
+    pub fn sync_query_from_input(&mut self) {
+        self.query = self.query_input.text();
+        self.refresh_filter();
+    }
+
+    pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
+        let outcome = self.query_input.paste(text);
+        if matches!(outcome, TextInputEventOutcome::Handled) {
+            self.sync_query_from_input();
+        }
+        outcome
     }
 
     pub fn move_up(&mut self) {
@@ -202,6 +231,73 @@ impl PickerData {
             _ if self.filtered_indices.is_empty() => None,
             _ => Some(0),
         };
+    }
+}
+
+impl Default for PickerData {
+    fn default() -> Self {
+        let mut query_input = TextInputState::default();
+        query_input.enter_edit_mode();
+        Self {
+            title: None,
+            query: String::new(),
+            query_input,
+            query_placeholder: String::new(),
+            source_entries: Vec::new(),
+            filtered_indices: Vec::new(),
+            selected_filtered_index: None,
+            empty_preview: String::new(),
+            scopes: Vec::new(),
+        }
+    }
+}
+
+impl Clone for PickerData {
+    fn clone(&self) -> Self {
+        let mut query_input = TextInputState::default();
+        query_input.set_text(self.query.clone());
+        query_input.enter_edit_mode();
+        Self {
+            title: self.title.clone(),
+            query: self.query.clone(),
+            query_input,
+            query_placeholder: self.query_placeholder.clone(),
+            source_entries: self.source_entries.clone(),
+            filtered_indices: self.filtered_indices.clone(),
+            selected_filtered_index: self.selected_filtered_index,
+            empty_preview: self.empty_preview.clone(),
+            scopes: self.scopes.clone(),
+        }
+    }
+}
+
+impl PartialEq for PickerData {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
+            && self.query == other.query
+            && self.query_placeholder == other.query_placeholder
+            && self.source_entries == other.source_entries
+            && self.filtered_indices == other.filtered_indices
+            && self.selected_filtered_index == other.selected_filtered_index
+            && self.empty_preview == other.empty_preview
+            && self.scopes == other.scopes
+    }
+}
+
+impl Eq for PickerData {}
+
+impl std::fmt::Debug for PickerData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PickerData")
+            .field("title", &self.title)
+            .field("query", &self.query)
+            .field("query_placeholder", &self.query_placeholder)
+            .field("source_entries", &self.source_entries)
+            .field("filtered_indices", &self.filtered_indices)
+            .field("selected_filtered_index", &self.selected_filtered_index)
+            .field("empty_preview", &self.empty_preview)
+            .field("scopes", &self.scopes)
+            .finish()
     }
 }
 

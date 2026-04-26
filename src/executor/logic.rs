@@ -483,8 +483,11 @@ impl ActionExecutor {
         };
 
         if matches!(current_focus, Some(FocusTarget::Picker)) {
-            if let KeyCode::Char(c) = chord.code {
-                orchestrator.focus_manager.picker_push_char(c);
+            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                let outcome = picker.input_mut().input(ev);
+                if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
+                    picker.sync_query_from_input();
+                }
             }
             return None;
         }
@@ -684,7 +687,18 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandBackspace => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                orchestrator.focus_manager.picker_pop_char();
+                                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut()
+                                {
+                                    let outcome = picker.input_mut().input(KeyEvent {
+                                        code: KeyCode::Backspace,
+                                        modifiers: crossterm::event::KeyModifiers::empty(),
+                                        kind: KeyEventKind::Press,
+                                        state: crossterm::event::KeyEventState::empty(),
+                                    });
+                                    if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
+                                        picker.sync_query_from_input();
+                                    }
+                                }
                                 return None;
                             }
 

@@ -106,6 +106,8 @@ pub struct ModeKeybindings {
     #[serde(default)]
     pub command: HashMap<String, Vec<String>>,
     #[serde(default)]
+    pub picker: HashMap<String, Vec<String>>,
+    #[serde(default)]
     pub common: HashMap<String, Vec<String>>,
     #[serde(flatten)]
     pub global: HashMap<String, Vec<String>>,

@@ -10,6 +10,7 @@ use crate::tui::terminal::core::TerminalCore;
 pub struct CurrentContext {
     pub focus: PageIdentifier,
     pub mode_stack: Vec<String>,
+    pub accepts_text_input: bool,
 }
 
 pub struct ActionContext<'a> {

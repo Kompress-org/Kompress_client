@@ -90,6 +90,7 @@ impl InputRegistry {
         merge_mode!("ins", &config.keybindings.ins);
         merge_mode!("sel", &config.keybindings.sel);
         merge_mode!("command", &config.keybindings.command);
+        merge_mode!("picker", &config.keybindings.picker);
         merge_mode!("global", &config.keybindings.global);
 
         reg

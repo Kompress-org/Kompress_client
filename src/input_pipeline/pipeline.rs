@@ -31,6 +31,7 @@ impl InputPipeline {
         &mut self,
         event: KeyEvent,
         modes: Vec<String>,
+        accepts_text_input: bool,
         config: &crate::config::binds::config::Config,
     ) -> PipelineResponse {
         self.ensure_registry(config);
@@ -38,16 +39,15 @@ impl InputPipeline {
         let chord = KeyChord::from_event(&event);
         let modes_refs: Vec<&str> = modes.iter().map(|s| s.as_str()).collect();
 
-        // Helper to detect typing modes (INS or command)
+        // Insert mode is special because plain chars become direct canvas insert
+        // actions instead of generic passthrough typing.
         let is_insert = modes_refs.contains(&"ins");
-        let is_command = modes_refs.contains(&"command");
-        let is_typing_mode = is_insert || is_command;
 
         // Helper to detect if this is a plain character (no Ctrl/Alt)
         let is_plain_char = matches!(chord.code, KeyCode::Char(_))
             && (chord.modifiers == KeyModifiers::empty() || chord.modifiers == KeyModifiers::SHIFT);
 
-        let effective_modes: Vec<&str> = if is_typing_mode && is_plain_char {
+        let effective_modes: Vec<&str> = if accepts_text_input && is_plain_char {
             modes_refs
                 .iter()
                 .filter(|m| **m != "general")
@@ -83,12 +83,12 @@ impl InputPipeline {
             if let Some(action) = reg.match_action(&single_seq, &effective_modes) {
                 PipelineResponse::Execute(action)
             } else if reg.starts_sequence(&chord, &effective_modes)
-                && (!is_typing_mode || !is_plain_char)
+                && (!accepts_text_input || !is_plain_char)
             {
                 self.tracker.add(chord);
                 PipelineResponse::Wait(reg.get_hints(&[chord], &effective_modes))
-            } else if is_typing_mode && is_plain_char {
-                // Handle both INS and command mode
+            } else if accepts_text_input && is_plain_char {
+                // Handle text entry in INS, command, and picker modes.
                 if is_insert {
                     if let KeyCode::Char(c) = chord.code {
                         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(
@@ -98,7 +98,7 @@ impl InputPipeline {
                         PipelineResponse::Type(chord)
                     }
                 } else {
-                    // Command mode - pass through as Type for executor to handle
+                    // Command/picker modes - pass through as Type for executor to handle
                     PipelineResponse::Type(chord)
                 }
             } else {

@@ -313,7 +313,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut router,
                         &buffer_state,
                         &theme,
-                        &orchestrator.focus_manager,
+                        &mut orchestrator.focus_manager,
                         &mut event_handler.navigation_state,
                         &current_dir,
                         current_fps,
@@ -370,6 +370,12 @@ fn handle_overlay_paste(
                     }
                     true
                 }
+                Some(FocusTarget::Picker) => {
+                    if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                        let _ = picker.paste(&text);
+                    }
+                    true
+                }
                 _ => false,
             }
         }
@@ -400,13 +406,20 @@ fn update_cursor(
     // tracing::debug!("update_cursor: focus = {:?}, page = {:?}", focus, std::mem::discriminant(&router.current));
 
     match focus {
-        Some(FocusTarget::CommandBar) | Some(FocusTarget::FindFilePalette) => {
+        Some(FocusTarget::CommandBar)
+        | Some(FocusTarget::FindFilePalette)
+        | Some(FocusTarget::Picker) => {
             match focus {
                 Some(FocusTarget::CommandBar) => {
                     app_state.interaction.command_input.input().update_cursor_style()?;
                 }
                 Some(FocusTarget::FindFilePalette) => {
                     navigation_state.input().update_cursor_style()?;
+                }
+                Some(FocusTarget::Picker) => {
+                    if let Some(picker) = orchestrator.focus_manager.get_picker_data_ref() {
+                        picker.input().update_cursor_style()?;
+                    }
                 }
                 _ => {}
             }

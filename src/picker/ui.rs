@@ -1,5 +1,8 @@
+// src/picker/ui.rs
+
 use crate::config::colors::themes::Theme;
 use crate::picker::state::PickerData;
+use canvas::TextInput;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Modifier, Style},
@@ -20,7 +23,13 @@ pub fn centered_picker_area(area: Rect) -> Rect {
     Rect::new(x, y, width, height)
 }
 
-pub fn render_picker(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData, focused: bool) {
+pub fn render_picker(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    picker: &mut PickerData,
+    focused: bool,
+) {
     if area.width < 20 || area.height < 6 {
         return;
     }
@@ -72,7 +81,7 @@ fn render_results_pane(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    picker: &PickerData,
+    picker: &mut PickerData,
     border_style: Style,
 ) {
     let mut block = Block::default()
@@ -103,32 +112,24 @@ fn render_results_pane(
     render_results_list(f, layout[1], theme, picker);
 }
 
-fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData) {
+fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut PickerData) {
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(1), Constraint::Length(8)])
         .split(area);
 
-    let query_text = if picker.query.is_empty() {
-        Line::from(vec![Span::raw(" "), cursor_span(theme)])
-    } else {
-        Line::from(vec![
-            Span::raw(" "),
-            Span::styled(
-                picker.query.as_str(),
-                Style::default().fg(theme.fg).bg(theme.bg),
-            ),
-            cursor_span(theme),
-        ])
-    };
-
-    let query = Paragraph::new(query_text).block(
-        Block::default()
-            .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.border).bg(theme.bg))
-            .style(Style::default().bg(theme.bg)),
-    );
-    f.render_widget(query, chunks[0]);
+    let query_block = Block::default()
+        .borders(Borders::BOTTOM)
+        .border_style(Style::default().fg(theme.border).bg(theme.bg))
+        .style(Style::default().bg(theme.bg));
+    let placeholder = picker.query_placeholder.clone();
+    picker.input_mut().set_placeholder(placeholder);
+    let input_widget = TextInput::default()
+        .block(query_block.clone())
+        .style(Style::default().fg(theme.fg).bg(theme.bg));
+    f.render_stateful_widget(input_widget, chunks[0], picker.input_mut());
+    let (cx, cy) = picker.input().cursor(chunks[0], Some(&query_block));
+    f.set_cursor_position((cx, cy));
 
     let counter = Paragraph::new(picker.count_label())
         .alignment(Alignment::Right)
@@ -228,8 +229,4 @@ fn render_preview_pane(
         .style(Style::default().bg(theme.bg))
         .wrap(Wrap { trim: false });
     f.render_widget(preview, preview_inner);
-}
-
-fn cursor_span(theme: &Theme) -> Span<'static> {
-    Span::styled(" ", Style::default().fg(theme.bg).bg(theme.fg))
 }

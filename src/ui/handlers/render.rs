@@ -60,7 +60,7 @@ pub fn render_ui(
     router: &mut Router,
     buffer_state: &BufferState,
     theme: &Theme,
-    focus_manager: &FocusManager,
+    focus_manager: &mut FocusManager,
     navigation_state: &mut NavigationState,
     current_dir: &str,
     current_fps: f64,
@@ -223,8 +223,8 @@ pub fn render_ui(
         if let Some(search_state) = &app_state.search_state {
             render_search_palette(f, f.area(), theme, search_state);
         }
-    } else if let Some(picker_data) = focus_manager.get_picker_data() {
-        render_picker(f, centered_picker_area(f.area()), theme, &picker_data, true);
+    } else if let Some(picker_data) = focus_manager.get_picker_data_mut() {
+        render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
     } else if let Some(dialog_data) = focus_manager.get_dialog_data() {
         let focus_query = focus_manager.query();
         render_dialog(f, f.area(), theme, &dialog_data, &focus_query);

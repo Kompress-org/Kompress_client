@@ -495,6 +495,20 @@ impl FocusManager {
         }
     }
 
+    pub fn get_picker_data_ref(&self) -> Option<&PickerData> {
+        match &self.overlay {
+            Some(OverlayFocus::Picker { data }) => Some(data),
+            _ => None,
+        }
+    }
+
+    pub fn get_picker_data_mut(&mut self) -> Option<&mut PickerData> {
+        match &mut self.overlay {
+            Some(OverlayFocus::Picker { data }) => Some(data),
+            _ => None,
+        }
+    }
+
     pub fn picker_push_char(&mut self, ch: char) -> bool {
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
             data.push_char(ch);

@@ -39,7 +39,12 @@ impl InputOrchestrator {
         };
 
         let mode_stack = self.resolve_mode_stack(app_state, router);
-        CurrentContext { focus, mode_stack }
+        let accepts_text_input = self.accepts_text_input(app_state, router);
+        CurrentContext {
+            focus,
+            mode_stack,
+            accepts_text_input,
+        }
     }
 
     fn resolve_mode_stack(&self, app_state: &AppState, router: &Router) -> Vec<String> {
@@ -87,6 +92,19 @@ impl InputOrchestrator {
         }
     }
 
+    fn accepts_text_input(&self, app_state: &AppState, router: &Router) -> bool {
+        match self.focus_manager.current() {
+            Some(FocusTarget::CommandBar)
+            | Some(FocusTarget::FindFilePalette)
+            | Some(FocusTarget::Picker)
+            | Some(FocusTarget::SearchPalette) => true,
+            Some(FocusTarget::CanvasField(_)) | Some(FocusTarget::InternalCanvasField(_)) => {
+                matches!(self.get_editor_mode(app_state, router), KeyMode::Ins)
+            }
+            _ => false,
+        }
+    }
+
     fn page_identifier_from_router(&self, router: &Router) -> PageIdentifier {
         match &router.current {
             Page::Intro(_) => PageIdentifier::Intro,
@@ -124,7 +142,12 @@ impl InputOrchestrator {
         }
 
         // Run through InputPipeline (keybind resolution)
-        let pipeline_response = input_pipeline.process(event, context.mode_stack.clone(), config);
+        let pipeline_response = input_pipeline.process(
+            event,
+            context.mode_stack.clone(),
+            context.accepts_text_input,
+            config,
+        );
 
         // Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
         let resolved_action =
