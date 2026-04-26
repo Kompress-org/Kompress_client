@@ -32,12 +32,12 @@ impl CommandBarHandler {
     }
 
     pub fn backspace(state: &mut AppState, command_resolver: &mut CommandResolver) {
-        state.interaction.command_input.pop();
+        state.interaction.command_input.backspace();
         command_resolver.touch();
     }
 
     pub fn type_char(state: &mut AppState, c: char, command_resolver: &mut CommandResolver) {
-        state.interaction.command_input.push(c);
+        state.interaction.command_input.push_char(c);
         command_resolver.touch();
     }
 
@@ -47,7 +47,7 @@ impl CommandBarHandler {
     }
 
     pub fn show_unknown(state: &mut AppState) {
-        let cmd = state.interaction.command_input.clone();
+        let cmd = state.interaction.command_input.text().to_string();
         state.interaction.command_message = format!("[Unknown command: {}]", cmd);
     }
 }

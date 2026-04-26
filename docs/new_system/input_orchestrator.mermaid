@@ -2,6 +2,10 @@ flowchart TB
     KE[KeyEvent] --> IP[InputPipeline]
     IP -->|PipelineResponse| IO[InputOrchestrator]
 
+    %% Exception: bracketed paste is Event::Paste(String), not KeyEvent.
+    %% It bypasses this flow and is handled at the UI boundary.
+    PASTE[Event::Paste] -.-> UIEX[UI paste exception]
+
     subgraph IO[InputOrchestrator]
         PR[PipelineResponse]
         CHECK{Is CommandExecute?}

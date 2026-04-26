@@ -242,8 +242,7 @@ impl AdminState {
                         self.selected_column_index = None;
                         return Some(AppAction::ShowDialog {
                             title: "No Table Selected".to_string(),
-                            message: "Please select a table first to select a column."
-                                .to_string(),
+                            message: "Please select a table first to select a column.".to_string(),
                             buttons: vec!["OK".to_string()],
                             purpose: DialogPurpose::LoginFailed,
                         });
@@ -420,8 +419,8 @@ impl ActionHandler for AdminState {
                         {
                             return Ok(PageActionResult::app(AppAction::ShowDialog {
                                 title: "No Table Selected".to_string(),
-                                message:
-                                    "Please select a table first to select a column.".to_string(),
+                                message: "Please select a table first to select a column."
+                                    .to_string(),
                                 buttons: vec!["OK".to_string()],
                                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                             }));
@@ -469,8 +468,8 @@ impl ActionHandler for AdminState {
                             self.selected_column_index = None;
                             return Ok(PageActionResult::app(AppAction::ShowDialog {
                                 title: "No Table Selected".to_string(),
-                                message:
-                                    "Please select a table first to select a column.".to_string(),
+                                message: "Please select a table first to select a column."
+                                    .to_string(),
                                 buttons: vec!["OK".to_string()],
                                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                             }));

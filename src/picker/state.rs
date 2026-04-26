@@ -259,7 +259,11 @@ impl<'a> ParsedQuery<'a> {
                 scoped
             }
         } else {
-            entry.fields.iter().map(|field| field.value.as_str()).collect()
+            entry
+                .fields
+                .iter()
+                .map(|field| field.value.as_str())
+                .collect()
         };
 
         self.terms.iter().all(|term| {
@@ -276,16 +280,14 @@ mod tests {
 
     fn build_picker() -> PickerData {
         let entries = vec![
-            PickerEntry::new("invoice", vec![])
-                .with_fields(vec![
-                    PickerField::new("profile", "finance"),
-                    PickerField::new("dependency", "customer department"),
-                ]),
-            PickerEntry::new("customer", vec![])
-                .with_fields(vec![
-                    PickerField::new("profile", "finance"),
-                    PickerField::new("dependency", ""),
-                ]),
+            PickerEntry::new("invoice", vec![]).with_fields(vec![
+                PickerField::new("profile", "finance"),
+                PickerField::new("dependency", "customer department"),
+            ]),
+            PickerEntry::new("customer", vec![]).with_fields(vec![
+                PickerField::new("profile", "finance"),
+                PickerField::new("dependency", ""),
+            ]),
         ];
 
         let mut picker = PickerData::with_entries(entries);

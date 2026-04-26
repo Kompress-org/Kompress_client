@@ -2,6 +2,12 @@ flowchart TB
     KE[KeyEvent] --> IP[InputPipeline]
     IP -->|PipelineResponse| IO[InputOrchestrator]
 
+    %% Exception: bracketed paste is delivered by crossterm as Event::Paste(String),
+    %% not KeyEvent, so it is handled at the UI boundary and applied directly to
+    %% the active Canvas-backed overlay input.
+    PASTE[Event::Paste] -.-> UIEX[UI paste exception path]
+    UIEX -.-> GLOBAL
+
     IO --> AD[ActionDecider]
     IO --> FM[FocusManager]
 

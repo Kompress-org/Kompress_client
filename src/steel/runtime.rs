@@ -194,10 +194,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
                         first, index, column
                     ));
                 } else {
-                    output.push_str(&format!(
-                        r#"(steel_get_column "{}" "{}")"#,
-                        first, column
-                    ));
+                    output.push_str(&format!(r#"(steel_get_column "{}" "{}")"#, first, column));
                 }
                 idx = final_cursor;
                 continue;

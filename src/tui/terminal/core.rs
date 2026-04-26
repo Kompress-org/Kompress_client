@@ -1,32 +1,33 @@
 // src/tui/terminal/core.rs
 
 use anyhow::Result;
+use canvas::integration::crossterm_input::{CrosstermInputOptions, CrosstermInputSession};
 use crossterm::ExecutableCommand;
 use crossterm::{
     cursor::{EnableBlinking, Hide, MoveTo, SetCursorStyle, Show},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io::{self, stdout, Write};
 
 pub struct TerminalCore {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
+    input_session: CrosstermInputSession,
 }
 
 impl TerminalCore {
     pub fn new() -> Result<Self> {
-        enable_raw_mode()?;
-        let mut stdout = stdout();
-        execute!(
-            stdout,
-            EnterAlternateScreen,
-            SetCursorStyle::SteadyBlock,
-            EnableBlinking
+        let input_session = CrosstermInputSession::install_with_options(
+            CrosstermInputOptions::default().with_alternate_screen(true),
         )?;
+        let mut stdout = stdout();
+        execute!(stdout, SetCursorStyle::SteadyBlock, EnableBlinking)?;
         let backend = CrosstermBackend::new(stdout);
         let terminal = Terminal::new(backend)?;
-        Ok(Self { terminal })
+        Ok(Self {
+            terminal,
+            input_session,
+        })
     }
 
     pub fn draw<F>(&mut self, f: F) -> Result<()>
@@ -39,16 +40,11 @@ impl TerminalCore {
 
     pub fn cleanup(&mut self) -> Result<()> {
         let backend = self.terminal.backend_mut();
-        execute!(
-            backend,
-            Show,
-            SetCursorStyle::DefaultUserShape,
-            LeaveAlternateScreen
-        )?;
-        disable_raw_mode()?;
+        execute!(backend, Show, SetCursorStyle::DefaultUserShape)?;
         backend.flush()?;
+        self.input_session.uninstall()?;
         execute!(
-            backend,
+            stdout(),
             crossterm::terminal::Clear(crossterm::terminal::ClearType::All),
             MoveTo(0, 0)
         )?;

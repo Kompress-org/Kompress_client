@@ -1,9 +1,10 @@
-// src/components/common/command_line.rs
-
 use crate::config::colors::themes::Theme;
+use crate::state::app::state::CommandBarState;
+use canvas::TextInput;
 use ratatui::{
-    layout::Rect,
+    layout::{Constraint, Direction, Layout, Rect},
     style::Style,
+    text::Line,
     widgets::{Block, Paragraph},
     Frame,
 };
@@ -12,57 +13,71 @@ use unicode_width::UnicodeWidthStr;
 pub fn render_command_line(
     f: &mut Frame,
     area: Rect,
-    input: &str,
-    // `active` means the command bar currently owns focus.
+    input: &mut CommandBarState,
     active: bool,
     theme: &Theme,
     message: &str,
 ) {
-    // Original logic for determining display_text
-    let display_text = if !active {
-        // If not in normal command mode, but there's a message (e.g. from Find File palette closing)
-        // Or if command mode is off and message is empty (render minimally)
-        if message.is_empty() {
-            "".to_string()
-        } else {
-            message.to_string()
-        }
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+
+    if !active {
+        let paragraph = Paragraph::new(message.to_string())
+            .block(Block::default().style(Style::default().bg(theme.bg)))
+            .style(Style::default().fg(theme.fg));
+        f.render_widget(paragraph, area);
+        return;
+    }
+
+    let message_text = if message.is_empty() {
+        None
     } else {
-        let prompt = ":";
-        if message.is_empty() || message == ":" {
-            format!("{}{}", prompt, input)
-        } else if input.is_empty() {
-            message.to_string()
-        } else {
-            format!("{}{} | {}", prompt, input, message)
-        }
+        Some(format!("| {message}"))
+    };
+    let message_width = message_text
+        .as_deref()
+        .map(UnicodeWidthStr::width)
+        .unwrap_or(0)
+        .min((area.width as usize) / 2);
+
+    let sections = if message_width > 0 {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(1), Constraint::Length(message_width as u16)])
+            .split(area)
+    } else {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(1)])
+            .split(area)
     };
 
-    let content_width = UnicodeWidthStr::width(display_text.as_str());
-    let available_width = area.width as usize;
-    let padding_needed = available_width.saturating_sub(content_width);
+    let input_section = sections[0];
+    let prompt_and_input = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Length(1), Constraint::Min(0)])
+        .split(input_section);
 
-    let display_text_padded = if padding_needed > 0 {
-        format!("{}{}", display_text, " ".repeat(padding_needed))
-    } else {
-        // If text is too long, ratatui's Paragraph will handle truncation.
-        // We could also truncate here if specific behavior is needed:
-        // display_text.chars().take(available_width).collect::<String>()
-        display_text
-    };
+    f.render_widget(
+        Paragraph::new(Line::from(":")).style(Style::default().fg(theme.accent)),
+        prompt_and_input[0],
+    );
 
-    // Determine style based on active state, but apply to the whole paragraph
-    let text_style = if active {
-        Style::default().fg(theme.accent)
-    } else {
-        // If not active, but there's a message, use default foreground.
-        // If message is also empty, this style won't matter much for empty text.
-        Style::default().fg(theme.fg)
-    };
+    if prompt_and_input[1].width > 0 {
+        let widget = TextInput::default()
+            .block(Block::default())
+            .style(Style::default().fg(theme.accent).bg(theme.bg));
+        f.render_stateful_widget(widget, prompt_and_input[1], input.input_mut());
 
-    let paragraph = Paragraph::new(display_text_padded)
-        .block(Block::default().style(Style::default().bg(theme.bg)))
-        .style(text_style);
+        let (cx, cy) = input.input().cursor(prompt_and_input[1], None);
+        f.set_cursor_position((cx, cy));
+    }
 
-    f.render_widget(paragraph, area);
+    if let Some(message_text) = message_text {
+        let paragraph = Paragraph::new(message_text)
+            .block(Block::default().style(Style::default().bg(theme.bg)))
+            .style(Style::default().fg(theme.fg));
+        f.render_widget(paragraph, sections[1]);
+    }
 }

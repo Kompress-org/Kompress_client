@@ -64,7 +64,7 @@ pub fn render_ui(
     navigation_state: &NavigationState,
     current_dir: &str,
     current_fps: f64,
-    app_state: &AppState,
+    app_state: &mut AppState,
 ) {
     render_background(f, f.area(), theme);
 
@@ -224,13 +224,7 @@ pub fn render_ui(
             render_search_palette(f, f.area(), theme, search_state);
         }
     } else if let Some(picker_data) = focus_manager.get_picker_data() {
-        render_picker(
-            f,
-            centered_picker_area(f.area()),
-            theme,
-            &picker_data,
-            true,
-        );
+        render_picker(f, centered_picker_area(f.area()), theme, &picker_data, true);
     } else if let Some(dialog_data) = focus_manager.get_dialog_data() {
         let focus_query = focus_manager.query();
         render_dialog(f, f.area(), theme, &dialog_data, &focus_query);
@@ -288,28 +282,26 @@ fn render_canvas_suggestions_overlay(
                 &page.editor,
             );
         }
-        Page::AddLogic(page) => {
-            match anchor.target {
-                CanvasSuggestionsOverlayTarget::PrimaryEditor => {
-                    render_suggestions_dropdown(
-                        f,
-                        anchor.frame_area,
-                        anchor.input_rect,
-                        &DefaultCanvasTheme,
-                        &page.editor,
-                    );
-                }
-                CanvasSuggestionsOverlayTarget::AddLogicScriptEditor => {
-                    render_suggestions_dropdown(
-                        f,
-                        anchor.frame_area,
-                        anchor.input_rect,
-                        &DefaultCanvasTheme,
-                        &page.script_editor,
-                    );
-                }
+        Page::AddLogic(page) => match anchor.target {
+            CanvasSuggestionsOverlayTarget::PrimaryEditor => {
+                render_suggestions_dropdown(
+                    f,
+                    anchor.frame_area,
+                    anchor.input_rect,
+                    &DefaultCanvasTheme,
+                    &page.editor,
+                );
             }
-        }
+            CanvasSuggestionsOverlayTarget::AddLogicScriptEditor => {
+                render_suggestions_dropdown(
+                    f,
+                    anchor.frame_area,
+                    anchor.input_rect,
+                    &DefaultCanvasTheme,
+                    &page.script_editor,
+                );
+            }
+        },
         Page::Form(path) => {
             if let Some(editor) = app_state.editor_for_path_ref(path) {
                 render_suggestions_dropdown(

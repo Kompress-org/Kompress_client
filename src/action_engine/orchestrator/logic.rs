@@ -171,7 +171,7 @@ impl InputOrchestrator {
             return None;
         }
 
-        let cmd = state.interaction.command_input.trim();
+        let cmd = state.interaction.command_input.text().trim();
         debug!("Intercepted CommandExecute, resolving '{}'", cmd);
 
         match command_pipeline.process(cmd, config) {

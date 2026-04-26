@@ -11,7 +11,7 @@ use crate::pages::register::RegisterResult;
 use crate::search::state::SearchState;
 use crate::state::pages::auth::AuthState;
 use anyhow::Result;
-use canvas::FormEditor;
+use canvas::{FormEditor, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::HashMap;
@@ -28,6 +28,46 @@ pub struct UiState {
     pub dialog: DialogState,
 }
 
+pub struct CommandBarState {
+    input: TextInputState,
+}
+
+impl CommandBarState {
+    pub fn text(&self) -> &str {
+        self.input.current_text()
+    }
+
+    pub fn clear(&mut self) {
+        self.input.set_text("");
+        self.input.enter_edit_mode();
+    }
+
+    pub fn push_char(&mut self, c: char) {
+        self.input.enter_edit_mode();
+        let _ = self.input.insert_char(c);
+    }
+
+    pub fn backspace(&mut self) {
+        let _ = self.input.delete_backward();
+    }
+
+    pub fn input(&self) -> &TextInputState {
+        &self.input
+    }
+
+    pub fn input_mut(&mut self) -> &mut TextInputState {
+        &mut self.input
+    }
+}
+
+impl Default for CommandBarState {
+    fn default() -> Self {
+        let mut input = TextInputState::default();
+        input.enter_edit_mode();
+        Self { input }
+    }
+}
+
 #[cfg(feature = "ui-debug")]
 #[derive(Debug, Clone)]
 pub struct DebugState {
@@ -37,7 +77,7 @@ pub struct DebugState {
 }
 
 pub struct InteractionState {
-    pub command_input: String,
+    pub command_input: CommandBarState,
     pub command_message: String,
     pub input_hints: Vec<InputHint>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
@@ -96,7 +136,7 @@ impl AppState {
             search_state: None,
             ui: UiState::default(),
             interaction: InteractionState {
-                command_input: String::new(),
+                command_input: CommandBarState::default(),
                 command_message: String::new(),
                 input_hints: Vec::new(),
                 login_result_sender: login_tx,

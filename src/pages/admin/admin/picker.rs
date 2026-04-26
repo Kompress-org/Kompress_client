@@ -30,11 +30,14 @@ pub fn build_dependencies_picker(app_state: &AppState, admin_state: &AdminState)
 
     let mut picker = PickerData::with_entries(entries);
     picker.title = Some("dependencies".to_string());
-    picker.query_placeholder =
-        "search tables or use %table, %profile, %dep".to_string();
+    picker.query_placeholder = "search tables or use %table, %profile, %dep".to_string();
     picker.empty_preview = "No dependencies to preview.".to_string();
     picker.set_scopes(vec![
-        PickerScope::new("table", "Table", vec!["label".to_string(), "table".to_string()]),
+        PickerScope::new(
+            "table",
+            "Table",
+            vec!["label".to_string(), "table".to_string()],
+        ),
         PickerScope::new("profile", "Profile", vec!["profile".to_string()]),
         PickerScope::new("dep", "Dependency", vec!["dependency".to_string()]),
     ]);
@@ -79,7 +82,11 @@ fn build_dependency_preview_lines(
     if dependencies.is_empty() {
         lines.push("  none".to_string());
     } else {
-        lines.extend(dependencies.iter().map(|dependency| format!("  {}", dependency)));
+        lines.extend(
+            dependencies
+                .iter()
+                .map(|dependency| format!("  {}", dependency)),
+        );
     }
 
     lines

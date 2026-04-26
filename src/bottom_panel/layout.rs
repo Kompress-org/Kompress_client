@@ -53,7 +53,7 @@ pub fn render_bottom_panel(
     current_dir: &str,
     theme: &Theme,
     current_fps: f64,
-    app_state: &AppState,
+    app_state: &mut AppState,
     router: &Router,
     navigation_state: &NavigationState,
     focus_manager: &FocusManager,
@@ -96,7 +96,7 @@ pub fn render_bottom_panel(
             render_command_line(
                 f,
                 area,
-                &app_state.interaction.command_input,
+                &mut app_state.interaction.command_input,
                 true,
                 theme,
                 &app_state.interaction.command_message,

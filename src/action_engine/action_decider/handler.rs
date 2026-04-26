@@ -1,7 +1,5 @@
 // src/action_engine/action_decider/handler.rs
-use crate::action_engine::canvas_action::{
-    KeybindAction, KeybindActionCommand, ResolvedAction,
-};
+use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
@@ -106,16 +104,14 @@ impl ActionDecider {
             }
 
             // Canvas / editor actions
-            ResolvedAction::Canvas(ca) => {
-                match focus {
-                    FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_) => {
-                        ActionResolution::CanvasLogic {
+            ResolvedAction::Canvas(ca) => match focus {
+                FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_) => {
+                    ActionResolution::CanvasLogic {
                         action: ResolvedAction::Canvas(ca.clone()),
                     }
-                    }
-                    _ => ActionResolution::GlobalLogic(ResolvedAction::Canvas(ca.clone())),
                 }
-            }
+                _ => ActionResolution::GlobalLogic(ResolvedAction::Canvas(ca.clone())),
+            },
         }
     }
 }

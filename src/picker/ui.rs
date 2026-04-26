@@ -9,7 +9,9 @@ use ratatui::{
 };
 
 pub fn centered_picker_area(area: Rect) -> Rect {
-    let width = (area.width.saturating_mul(88) / 100).clamp(56, 156).min(area.width);
+    let width = (area.width.saturating_mul(88) / 100)
+        .clamp(56, 156)
+        .min(area.width);
     let height = (area.height.saturating_mul(78) / 100)
         .clamp(12, 32)
         .min(area.height);
@@ -18,13 +20,7 @@ pub fn centered_picker_area(area: Rect) -> Rect {
     Rect::new(x, y, width, height)
 }
 
-pub fn render_picker(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    picker: &PickerData,
-    focused: bool,
-) {
+pub fn render_picker(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData, focused: bool) {
     if area.width < 20 || area.height < 6 {
         return;
     }
@@ -87,9 +83,7 @@ fn render_results_pane(
     if let Some(title) = &picker.title {
         block = block.title(Line::from(Span::styled(
             format!("[{}]", title),
-            Style::default()
-                .fg(theme.secondary)
-                .bg(theme.bg),
+            Style::default().fg(theme.secondary).bg(theme.bg),
         )));
     }
 

@@ -6,9 +6,7 @@ use crate::pages::admin_panel::add_logic::state::{
     AddLogicButton, AddLogicPageState, AddLogicSection,
 };
 use crate::state::app::state::AppState;
-use crate::ui::overlay::{
-    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
-};
+use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::{render_canvas, TextArea};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -83,10 +81,8 @@ pub fn render_add_logic(
         let cursor_line = state.script_editor.current_field();
         let cursor_col = state.script_editor.display_cursor_position();
         let input_rect = Rect {
-            x: (inner_area.x + 1 + cursor_col as u16)
-                .min(inner_area.right().saturating_sub(20)),
-            y: (inner_area.y + 1 + cursor_line as u16)
-                .min(inner_area.bottom().saturating_sub(5)),
+            x: (inner_area.x + 1 + cursor_col as u16).min(inner_area.right().saturating_sub(20)),
+            y: (inner_area.y + 1 + cursor_line as u16).min(inner_area.bottom().saturating_sub(5)),
             width: 1,
             height: 1,
         };

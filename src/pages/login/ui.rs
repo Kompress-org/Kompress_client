@@ -2,9 +2,7 @@
 
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
-use crate::ui::overlay::{
-    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
-};
+use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
 use canvas::{render_canvas, DefaultCanvasTheme};
 use ratatui::{

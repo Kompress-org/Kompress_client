@@ -475,10 +475,25 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
     ) -> Option<FocusIntent> {
         let current_focus = orchestrator.focus().current();
+        let ev = KeyEvent {
+            code: chord.code,
+            modifiers: chord.modifiers,
+            kind: KeyEventKind::Press,
+            state: crossterm::event::KeyEventState::empty(),
+        };
 
         if matches!(current_focus, Some(FocusTarget::Picker)) {
             if let KeyCode::Char(c) = chord.code {
                 orchestrator.focus_manager.picker_push_char(c);
+            }
+            return None;
+        }
+
+        if matches!(current_focus, Some(FocusTarget::CommandBar)) {
+            let before = state.interaction.command_input.text().to_string();
+            let _ = state.interaction.command_input.input_mut().input(ev);
+            if before != state.interaction.command_input.text() {
+                command_resolver.touch();
             }
             return None;
         }
@@ -502,13 +517,6 @@ impl ActionExecutor {
         }
 
         // Otherwise, route to editor
-        let ev = KeyEvent {
-            code: chord.code,
-            modifiers: chord.modifiers,
-            kind: KeyEventKind::Press,
-            state: crossterm::event::KeyEventState::empty(),
-        };
-
         let outcome = match &mut router.current {
             Page::Login(s) => handle_key_event_for_host(&mut s.editor, ev),
             Page::Register(s) => {
@@ -722,9 +730,7 @@ impl ActionExecutor {
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             None
                         }
-                        KeybindActionCommand::PickerToggle => {
-                            None
-                        }
+                        KeybindActionCommand::PickerToggle => None,
                         _ => None,
                     }
                 }

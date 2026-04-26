@@ -42,7 +42,7 @@ pub fn route_char(
 ) -> OverlayInputResult {
     match target {
         FocusTarget::CommandBar => {
-            state.interaction.command_input.push(c);
+            state.interaction.command_input.push_char(c);
             command_resolver.touch();
             OverlayInputResult::Consumed
         }
@@ -68,7 +68,7 @@ pub fn route_backspace(
 ) -> OverlayInputResult {
     match target {
         FocusTarget::CommandBar => {
-            state.interaction.command_input.pop();
+            state.interaction.command_input.backspace();
             command_resolver.touch();
             OverlayInputResult::Consumed
         }
@@ -92,7 +92,7 @@ pub fn route_submit(
 ) -> OverlayInputResult {
     match target {
         FocusTarget::CommandBar => {
-            let cmd = state.interaction.command_input.trim().to_string();
+            let cmd = state.interaction.command_input.text().trim().to_string();
             OverlayInputResult::Submit(OverlaySubmission::Command(cmd))
         }
         FocusTarget::FindFilePalette => {

@@ -1,7 +1,7 @@
 use crate::config::binds::config::EditorKeybindingMode;
 use canvas::{
-    DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger,
-    TextAreaDataProvider, TextAreaProvider,
+    DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger, TextAreaDataProvider,
+    TextAreaProvider,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -66,7 +66,6 @@ impl AddLogicState {
     pub fn set_linked_table_names(&mut self, table_names: Vec<String>) {
         self.linked_table_names = table_names;
     }
-
 }
 
 impl Default for AddLogicState {
@@ -116,11 +115,7 @@ impl DataProvider for AddLogicState {
         SuggestionTrigger::None
     }
 
-    fn fetch_suggestions_sync(
-        &self,
-        field_index: usize,
-        query: &str,
-    ) -> Vec<SuggestionItem> {
+    fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         let _ = (field_index, query);
         Vec::new()
     }
@@ -180,12 +175,7 @@ impl AddLogicScriptProvider {
     }
 
     fn is_reference_char(ch: char) -> bool {
-        ch.is_alphanumeric()
-            || ch == '_'
-            || ch == '@'
-            || ch == '.'
-            || ch == '['
-            || ch == ']'
+        ch.is_alphanumeric() || ch == '_' || ch == '@' || ch == '.' || ch == '[' || ch == ']'
     }
 
     fn suggestion_matches(suggestion: &SuggestionItem, filter_text: &str) -> bool {
@@ -221,20 +211,14 @@ impl AddLogicScriptProvider {
         Some(ScriptSuggestionKind::RootReference)
     }
 
-    fn build_root_reference_suggestions(
-        &self,
-        filter_text: &str,
-    ) -> Vec<SuggestionItem> {
+    fn build_root_reference_suggestions(&self, filter_text: &str) -> Vec<SuggestionItem> {
         let mut suggestions = Vec::new();
 
         if let Some(current_table) = self.current_table_name.as_deref() {
             if let Some(columns) = self.table_columns_by_table.get(current_table) {
                 suggestions.extend(columns.iter().map(|column| {
                     let value = format!("@{}", column);
-                    SuggestionItem::new(
-                        format!("Same table column: {}", value),
-                        value,
-                    )
+                    SuggestionItem::new(format!("Same table column: {}", value), value)
                 }));
             }
         }
@@ -266,8 +250,7 @@ impl AddLogicScriptProvider {
         filter_text: &str,
     ) -> Vec<SuggestionItem> {
         let Some(columns) = self.table_columns_by_table.get(table_name) else {
-            *self.awaiting_column_autocomplete.borrow_mut() =
-                Some(table_name.to_string());
+            *self.awaiting_column_autocomplete.borrow_mut() = Some(table_name.to_string());
             return Vec::new();
         };
 
@@ -278,10 +261,7 @@ impl AddLogicScriptProvider {
             .flat_map(|column| {
                 let base = format!("{}{}", reference_prefix, column);
                 [
-                    SuggestionItem::new(
-                        format!("Reference: {}", base),
-                        base.clone(),
-                    ),
+                    SuggestionItem::new(format!("Reference: {}", base), base.clone()),
                     SuggestionItem::new(
                         format!("Indexed value: {}[0]", base),
                         format!("{}[0]", base),
@@ -318,11 +298,7 @@ impl DataProvider for AddLogicScriptProvider {
         SuggestionTrigger::SpecialChar('@')
     }
 
-    fn suggestion_query(
-        &self,
-        field_index: usize,
-        cursor_char: usize,
-    ) -> Option<SuggestionQuery> {
+    fn suggestion_query(&self, field_index: usize, cursor_char: usize) -> Option<SuggestionQuery> {
         let line = self.field_value(field_index);
         let replace_range = Self::token_replace_range(line, cursor_char);
         let start_byte = Self::char_to_byte_idx(line, replace_range.0);
@@ -336,11 +312,7 @@ impl DataProvider for AddLogicScriptProvider {
         }
     }
 
-    fn fetch_suggestions_sync(
-        &self,
-        _field_index: usize,
-        query: &str,
-    ) -> Vec<SuggestionItem> {
+    fn fetch_suggestions_sync(&self, _field_index: usize, query: &str) -> Vec<SuggestionItem> {
         self.clear_awaiting_column_autocomplete();
 
         match Self::detect_script_suggestion_kind(query) {
@@ -350,11 +322,7 @@ impl DataProvider for AddLogicScriptProvider {
             Some(ScriptSuggestionKind::ColumnName {
                 table_name,
                 reference_prefix,
-            }) => self.build_column_name_suggestions(
-                &table_name,
-                &reference_prefix,
-                query,
-            ),
+            }) => self.build_column_name_suggestions(&table_name, &reference_prefix, query),
             None => Vec::new(),
         }
     }

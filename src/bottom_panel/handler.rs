@@ -99,7 +99,7 @@ impl CommandHandler {
 
         match t {
             FocusTarget::CommandBar => {
-                state.interaction.command_input.pop();
+                state.interaction.command_input.backspace();
                 command_resolver.touch();
             }
             FocusTarget::FindFilePalette => {
@@ -127,7 +127,7 @@ impl CommandHandler {
     }
 
     pub fn show_unknown(state: &mut AppState) {
-        let cmd = state.interaction.command_input.clone();
+        let cmd = state.interaction.command_input.text().to_string();
         state.interaction.command_message = format!("[Unknown: {}]", cmd);
     }
 }

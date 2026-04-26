@@ -4,9 +4,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_logic::data::{
-    AddLogicScriptProvider, AddLogicState,
-};
+use crate::pages::admin_panel::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, FormEditor, TextAreaState};
 use crossterm::event::{KeyCode, KeyEvent};
@@ -66,9 +64,7 @@ impl AddLogicPageState {
         }
     }
 
-    fn build_script_editor(
-        state: &AddLogicState,
-    ) -> TextAreaState<AddLogicScriptProvider> {
+    fn build_script_editor(state: &AddLogicState) -> TextAreaState<AddLogicScriptProvider> {
         let mut provider = AddLogicScriptProvider::from_text(state.script_content.clone());
         provider.sync_context(
             state.selected_table_name.clone(),
@@ -99,7 +95,8 @@ impl AddLogicPageState {
 
     pub fn sync_editor_from_state(&mut self) {
         *self.editor.data_provider_mut() = self.state.clone();
-        self.script_editor.set_text(self.state.script_content.clone());
+        self.script_editor
+            .set_text(self.state.script_content.clone());
         self.sync_script_editor_context_from_state();
     }
 
@@ -128,10 +125,7 @@ impl AddLogicPageState {
         self.is_script_preview_section_focus(focus) || self.is_script_editor_focus(focus)
     }
 
-    pub fn is_script_preview_section_focus(
-        &self,
-        focus: Option<&FocusTarget>,
-    ) -> bool {
+    pub fn is_script_preview_section_focus(&self, focus: Option<&FocusTarget>) -> bool {
         matches!(
             focus,
             Some(FocusTarget::Section(section))
@@ -243,10 +237,7 @@ impl AddLogicPageState {
         None
     }
 
-    pub fn handle_script_canvas_action(
-        &mut self,
-        action: &CanvasAction,
-    ) -> Option<FocusIntent> {
+    pub fn handle_script_canvas_action(&mut self, action: &CanvasAction) -> Option<FocusIntent> {
         if !self.script_editor_fullscreen {
             return None;
         }
@@ -437,10 +428,8 @@ mod tests {
             "invoice".to_string(),
             "total".to_string(),
         );
-        page.state.set_table_columns(
-            "invoice",
-            vec!["amount".to_string(), "tax".to_string()],
-        );
+        page.state
+            .set_table_columns("invoice", vec!["amount".to_string(), "tax".to_string()]);
         page.state
             .set_linked_table_names(vec!["department".to_string()]);
         page.sync_script_editor_context_from_state();
@@ -564,7 +553,8 @@ mod tests {
 
         let script = "@department.bo";
         page.script_editor.set_text(script);
-        page.script_editor.set_cursor_position(script.chars().count());
+        page.script_editor
+            .set_cursor_position(script.chars().count());
 
         page.script_editor.check_suggestion_trigger();
 
@@ -630,9 +620,7 @@ mod tests {
             .handle_action(
                 &app_state,
                 &page.script_editor_focus_target(),
-                &ResolvedAction::Keybind(KeybindAction::Navigation(
-                    KeybindDefaults::Select,
-                )),
+                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
             )
             .expect("select should succeed");
 

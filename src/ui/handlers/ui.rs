@@ -27,7 +27,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::page_loaders::process_page_loaders;
 use crate::ui::handlers::render::render_ui;
 use anyhow::{Context, Result};
-use canvas::CursorManager;
+use canvas::{CursorManager, TextInputEventOutcome};
 use crossterm::cursor::SetCursorStyle;
 use crossterm::event as crossterm_event;
 use std::time::Instant;
@@ -170,7 +170,10 @@ pub async fn run_ui() -> Result<()> {
                 .context("Failed to read terminal event")?;
             event_processed = true;
 
-            if let crossterm_event::Event::Key(key_event) = event {
+            if handle_command_bar_paste(event.clone(), &mut app_state, &mut orchestrator, &mut event_handler)
+            {
+                needs_redraw = true;
+            } else if let crossterm_event::Event::Key(key_event) = event {
                 // 1. Determine Intent (Pipeline + Decider)
                 let resolution = orchestrator.determine_intent(
                     key_event,
@@ -307,7 +310,7 @@ pub async fn run_ui() -> Result<()> {
                         &event_handler.navigation_state,
                         &current_dir,
                         current_fps,
-                        &app_state,
+                        &mut app_state,
                     );
                 })
                 .context("Terminal draw call failed")?;
@@ -328,6 +331,37 @@ pub async fn run_ui() -> Result<()> {
 // ═══════════════════════════════════════════════════════════════════════════
 // HELPER FUNCTIONS
 // ═══════════════════════════════════════════════════════════════════════════
+
+fn handle_command_bar_paste(
+    event: crossterm_event::Event,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
+    event_handler: &mut EventHandler,
+) -> bool {
+    if !matches!(
+        orchestrator.focus().current(),
+        Some(FocusTarget::CommandBar)
+    ) {
+        return false;
+    }
+
+    match event {
+        // Deliberate exception to the normal InputPipeline/InputOrchestrator key path:
+        // bracketed paste arrives from crossterm as Event::Paste(String), not KeyEvent.
+        // The documented architecture is KeyEvent-based, so paste is handled here at the
+        // terminal boundary and then applied to the Canvas-backed command input directly.
+        crossterm_event::Event::Paste(text) => {
+            if matches!(
+                app_state.interaction.command_input.input_mut().paste(&text),
+                TextInputEventOutcome::Handled
+            ) {
+                event_handler.command_pipeline.touch();
+            }
+            true
+        }
+        _ => false,
+    }
+}
 
 fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
     if let Page::Form(path) = &router.current {
@@ -352,7 +386,15 @@ fn update_cursor(
 
     match focus {
         Some(FocusTarget::CommandBar) | Some(FocusTarget::FindFilePalette) => {
-            terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
+            match focus {
+                Some(FocusTarget::CommandBar) => {
+                    app_state.interaction.command_input.input().update_cursor_style()?;
+                }
+                Some(FocusTarget::FindFilePalette) => {
+                    terminal.set_cursor_style(SetCursorStyle::SteadyBlock)?;
+                }
+                _ => {}
+            }
             terminal.show_cursor()?;
         }
         Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)) => {

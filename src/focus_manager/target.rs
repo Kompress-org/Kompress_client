@@ -57,7 +57,7 @@ impl FocusTarget {
                 ModeHint::Canvas(&[Common, Global])
             }
 
-            FocusTarget::CommandBar => ModeHint::Stack(&[Command, General]),
+            FocusTarget::CommandBar => ModeHint::Stack(&[Command]),
             FocusTarget::FindFilePalette => ModeHint::Stack(&[Palette, Command, General]),
 
             FocusTarget::Button(_) => ModeHint::Stack(&[General, Global]),

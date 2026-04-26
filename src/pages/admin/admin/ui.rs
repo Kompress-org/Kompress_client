@@ -294,28 +294,27 @@ pub fn render_admin_panel_admin(
                 let is_persistently_selected = admin_state.selected_column_index == Some(idx);
                 let is_nav_highlighted = columns_section_item == Some(idx);
 
-                let (prefix, item_style) =
-                    if is_nav_highlighted && is_persistently_selected {
-                        (
-                            "[*] ".to_string(),
-                            Style::default()
-                                .bg(theme.highlight)
-                                .fg(theme.accent)
-                                .add_modifier(ratatui::style::Modifier::REVERSED),
-                        )
-                    } else if is_nav_highlighted {
-                        (
-                            "> ".to_string(),
-                            Style::default()
-                                .bg(theme.highlight)
-                                .fg(theme.bg)
-                                .add_modifier(ratatui::style::Modifier::REVERSED),
-                        )
-                    } else if is_persistently_selected {
-                        ("[*] ".to_string(), Style::default().fg(theme.accent))
-                    } else {
-                        ("[ ] ".to_string(), Style::default().fg(theme.fg))
-                    };
+                let (prefix, item_style) = if is_nav_highlighted && is_persistently_selected {
+                    (
+                        "[*] ".to_string(),
+                        Style::default()
+                            .bg(theme.highlight)
+                            .fg(theme.accent)
+                            .add_modifier(ratatui::style::Modifier::REVERSED),
+                    )
+                } else if is_nav_highlighted {
+                    (
+                        "> ".to_string(),
+                        Style::default()
+                            .bg(theme.highlight)
+                            .fg(theme.bg)
+                            .add_modifier(ratatui::style::Modifier::REVERSED),
+                    )
+                } else if is_persistently_selected {
+                    ("[*] ".to_string(), Style::default().fg(theme.accent))
+                } else {
+                    ("[ ] ".to_string(), Style::default().fg(theme.fg))
+                };
 
                 ListItem::new(Line::from(vec![
                     Span::styled(prefix, item_style),

@@ -1,9 +1,7 @@
 // src/pages/forms/ui.rs
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
-use crate::ui::overlay::{
-    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
-};
+use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::{render_canvas, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},

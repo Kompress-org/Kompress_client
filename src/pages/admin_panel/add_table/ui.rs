@@ -4,9 +4,7 @@ use crate::pages::admin_panel::add_table::state::{
     AddTableButton, AddTablePageState, AddTableSection,
 };
 use crate::state::app::state::AppState;
-use crate::ui::overlay::{
-    CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget,
-};
+use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
