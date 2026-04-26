@@ -43,11 +43,17 @@ impl Default for AddLogicPageState {
 }
 
 impl AddLogicPageState {
-    pub fn new(profile_name: String, table_id: i64, table_name: String) -> Self {
+    pub fn new(
+        profile_name: String,
+        table_id: i64,
+        table_name: String,
+        target_column: String,
+    ) -> Self {
         let state = AddLogicState {
             profile_name,
             selected_table_id: Some(table_id),
             selected_table_name: Some(table_name),
+            target_column,
             ..AddLogicState::default()
         };
         let editor = FormEditor::new(state.clone());
@@ -306,10 +312,10 @@ impl AddLogicPageState {
             }));
         }
 
-        if self.state.target_column_input.trim().is_empty() {
+        if self.state.target_column.trim().is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
-                message: "Cannot save: Target column is empty".to_string(),
+                message: "Cannot save: Target column is not selected".to_string(),
                 buttons: vec!["OK".to_string()],
                 purpose: DialogPurpose::LoginFailed,
             }));
@@ -428,6 +434,7 @@ mod tests {
             "finance".to_string(),
             1,
             "invoice".to_string(),
+            "total".to_string(),
         );
         page.state.set_table_columns(
             "invoice",
@@ -447,6 +454,7 @@ mod tests {
             "finance".to_string(),
             1,
             "invoice".to_string(),
+            "total".to_string(),
         );
 
         assert_eq!(
@@ -461,6 +469,7 @@ mod tests {
             "finance".to_string(),
             1,
             "invoice".to_string(),
+            "total".to_string(),
         );
 
         assert_eq!(
@@ -468,7 +477,6 @@ mod tests {
             vec![
                 FocusTarget::CanvasField(0),
                 FocusTarget::CanvasField(1),
-                FocusTarget::CanvasField(2),
                 FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
                 FocusTarget::Button(AddLogicButton::Save.index()),
                 FocusTarget::Button(AddLogicButton::Cancel.index()),
@@ -483,6 +491,7 @@ mod tests {
             "finance".to_string(),
             1,
             "invoice".to_string(),
+            "total".to_string(),
         );
 
         page.enter_script_editor();

@@ -9,7 +9,7 @@ use crate::state::app::state::AppState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
-    text::{Line, Span, Text},
+    text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
     Frame,
 };
@@ -47,7 +47,7 @@ pub fn render_admin_panel_admin(
             [
                 Constraint::Percentage(25), // Profiles
                 Constraint::Percentage(40), // Tables
-                Constraint::Percentage(35), // Dependencies
+                Constraint::Percentage(35), // Columns
             ]
             .as_ref(),
         )
@@ -55,7 +55,7 @@ pub fn render_admin_panel_admin(
 
     let profiles_pane = pane_chunks[0];
     let tables_pane = pane_chunks[1];
-    let deps_pane = pane_chunks[2];
+    let columns_pane = pane_chunks[2];
 
     // --- Profiles Pane (Left) ---
     let profile_pane_has_focus =
@@ -249,86 +249,89 @@ pub fn render_admin_panel_admin(
         &mut admin_state.table_list_state,
     );
 
-    // --- Dependencies Pane (Right) ---
-    let mut deps_pane_title_table_name = "N/A".to_string();
-    let mut calc_deps = || -> Vec<String> {
-        if admin_state.current_focus == AdminFocus::InsideTablesList {
-            // If navigating tables, show dependencies for the '>' highlighted table.
-            let table_nav_idx = admin_state.table_list_state.selected();
-
-            if table_nav_idx.is_none() {
-                Vec::new()
-            } else if let Some(p_idx) = selected_profile_idx {
-                // Profile is selected - use table_idx directly
-                if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
-                    if let Some(table) = profile.tables.get(table_nav_idx.unwrap()) {
-                        deps_pane_title_table_name = table.name.clone();
-                        return table.depends_on.clone();
-                    }
-                }
-                Vec::new()
-            } else {
-                // No profile selected - find table in flattened list
-                let mut flat_idx = table_nav_idx.unwrap();
-                for profile in app_state.profile_tree.profiles.iter() {
-                    if flat_idx < profile.tables.len() {
-                        if let Some(table) = profile.tables.get(flat_idx) {
-                            deps_pane_title_table_name = table.name.clone();
-                            return table.depends_on.clone();
-                        }
-                        return Vec::new();
-                    }
-                    flat_idx -= profile.tables.len();
-                }
-                Vec::new()
-            }
-        } else {
-            // Show dependencies for the '[*]' persistently selected table & profile.
-            if let Some(p_idx) = admin_state.selected_profile_index {
-                if let Some(t_idx) = admin_state.selected_table_index {
-                    if let Some(profile) = app_state.profile_tree.profiles.get(p_idx) {
-                        if let Some(table) = profile.tables.get(t_idx) {
-                            deps_pane_title_table_name = table.name.clone();
-                            return table.depends_on.clone();
-                        }
-                    }
-                }
-            }
-            Vec::new()
-        }
+    // --- Columns Pane (Right) ---
+    let columns_pane_has_focus =
+        focus_query.is_focused(&FocusTarget::Section(AdminSection::Columns as usize));
+    let columns_border_style = if columns_pane_has_focus {
+        Style::default().fg(theme.highlight)
+    } else {
+        Style::default().fg(theme.border)
     };
-    let dependencies_to_display = calc_deps();
+    let columns_section_item = match &focus_query.current {
+        Some(FocusTarget::SectionItem { section: 2, item }) => Some(*item),
+        _ => None,
+    };
+    let columns_table_name = admin_state
+        .selected_table_index
+        .and_then(|idx| admin_state.current_tables.get(idx))
+        .map(|table| table.name.clone())
+        .unwrap_or_else(|| "N/A".to_string());
 
-    let deps_block = Block::default()
-        .title(format!(
-            " Dependencies (Table: {}) ",
-            deps_pane_title_table_name
-        ))
+    let columns_block = Block::default()
+        .title(format!(" Columns (Table: {}) ", columns_table_name))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border));
-    let deps_inner_area = deps_block.inner(deps_pane);
-    f.render_widget(deps_block, deps_pane);
+        .border_style(columns_border_style);
+    let columns_inner_area = columns_block.inner(columns_pane);
+    f.render_widget(columns_block, columns_pane);
 
-    let mut deps_content = Text::default();
-    deps_content.lines.push(Line::from(Span::styled(
-        "Depends On:",
-        Style::default().fg(theme.accent),
-    )));
-
-    if !dependencies_to_display.is_empty() {
-        for dep in dependencies_to_display {
-            deps_content
-                .lines
-                .push(Line::from(Span::styled(format!("- {}", dep), theme.fg)));
-        }
+    let columns_list_items: Vec<ListItem> = if admin_state.selected_table_index.is_none() {
+        vec![ListItem::new(Line::from(Span::styled(
+            "Select a table first.",
+            Style::default().fg(theme.secondary),
+        )))]
+    } else if admin_state.current_columns.is_empty() {
+        vec![ListItem::new(Line::from(Span::styled(
+            "No available user columns.",
+            Style::default().fg(theme.secondary),
+        )))]
     } else {
-        deps_content
-            .lines
-            .push(Line::from(Span::styled("  None", theme.secondary)));
-    }
-    let deps_paragraph = Paragraph::new(deps_content);
-    f.render_widget(deps_paragraph, deps_inner_area);
+        admin_state
+            .current_columns
+            .iter()
+            .enumerate()
+            .map(|(idx, column_name)| {
+                let is_persistently_selected = admin_state.selected_column_index == Some(idx);
+                let is_nav_highlighted = columns_section_item == Some(idx);
+
+                let (prefix, item_style) =
+                    if is_nav_highlighted && is_persistently_selected {
+                        (
+                            "[*] ".to_string(),
+                            Style::default()
+                                .bg(theme.highlight)
+                                .fg(theme.accent)
+                                .add_modifier(ratatui::style::Modifier::REVERSED),
+                        )
+                    } else if is_nav_highlighted {
+                        (
+                            "> ".to_string(),
+                            Style::default()
+                                .bg(theme.highlight)
+                                .fg(theme.bg)
+                                .add_modifier(ratatui::style::Modifier::REVERSED),
+                        )
+                    } else if is_persistently_selected {
+                        ("[*] ".to_string(), Style::default().fg(theme.accent))
+                    } else {
+                        ("[ ] ".to_string(), Style::default().fg(theme.fg))
+                    };
+
+                ListItem::new(Line::from(vec![
+                    Span::styled(prefix, item_style),
+                    Span::styled(column_name, item_style),
+                ]))
+            })
+            .collect()
+    };
+    let columns_list = List::new(columns_list_items)
+        .highlight_style(Style::default())
+        .highlight_symbol("");
+    f.render_stateful_widget(
+        columns_list,
+        columns_inner_area,
+        &mut admin_state.column_list_state,
+    );
 
     // --- Buttons Row ---
     let button_chunks = Layout::default()

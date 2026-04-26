@@ -21,6 +21,7 @@ define_buttons!(AdminButton {
 pub enum AdminSection {
     Profiles,
     Tables,
+    Columns,
 }
 
 /// Focus states for the admin panel
@@ -31,6 +32,8 @@ pub enum AdminFocus {
     InsideProfilesList,
     Tables,
     InsideTablesList,
+    ColumnsPane,
+    InsideColumnsList,
     Button1,
     Button2,
     Button3,
@@ -42,10 +45,14 @@ pub enum AdminFocus {
 pub struct AdminState {
     pub profiles: Vec<String>,
     pub current_tables: Vec<AdminTableEntry>,
+    pub current_columns: Vec<String>,
+    pub current_columns_table_id: Option<i64>,
     pub profile_list_state: ListState,
     pub table_list_state: ListState,
+    pub column_list_state: ListState,
     pub selected_profile_index: Option<usize>,
     pub selected_table_index: Option<usize>,
+    pub selected_column_index: Option<usize>,
     pub current_focus: AdminFocus,
     pub focused_button_index: usize,
 }
@@ -96,7 +103,49 @@ impl AdminState {
         }
         if self.current_tables.is_empty() {
             self.table_list_state.select(None);
+            self.selected_table_index = None;
+            self.clear_current_columns();
+        } else if self
+            .selected_table_index
+            .is_some_and(|index| index >= self.current_tables.len())
+        {
+            self.selected_table_index = None;
+            self.clear_current_columns();
         }
+    }
+
+    pub fn set_current_columns(&mut self, table_id: i64, new_columns: Vec<String>) {
+        let table_changed = self.current_columns_table_id != Some(table_id);
+        let columns_changed = self.current_columns != new_columns;
+
+        self.current_columns_table_id = Some(table_id);
+        self.current_columns = new_columns;
+
+        if table_changed || columns_changed {
+            self.selected_column_index = None;
+        }
+
+        match self.column_list_state.selected() {
+            Some(index) if index >= self.current_columns.len() => {
+                self.column_list_state
+                    .select(self.current_columns.len().checked_sub(1));
+            }
+            None if !self.current_columns.is_empty() => {
+                self.column_list_state.select(Some(0));
+            }
+            _ => {}
+        }
+
+        if self.current_columns.is_empty() {
+            self.column_list_state.select(None);
+        }
+    }
+
+    pub fn clear_current_columns(&mut self) {
+        self.current_columns.clear();
+        self.current_columns_table_id = None;
+        self.column_list_state.select(None);
+        self.selected_column_index = None;
     }
 
     pub fn handle_movement(
@@ -184,6 +233,37 @@ impl AdminState {
                     _ => None, // Let FocusManager handle Up/Down/Next/Previous
                 }
             }
+            InsideColumnsList => match action {
+                MovementAction::Esc => None,
+                MovementAction::Select => {
+                    if self.selected_table_index.is_none() {
+                        self.selected_column_index = None;
+                        return Some(AppAction::ShowDialog {
+                            title: "No Table Selected".to_string(),
+                            message: "Please select a table first to select a column."
+                                .to_string(),
+                            buttons: vec!["OK".to_string()],
+                            purpose: DialogPurpose::LoginFailed,
+                        });
+                    }
+                    let item_to_select = current_focus
+                        .as_ref()
+                        .and_then(|f| match f {
+                            FocusTarget::SectionItem { section: 2, item } => Some(*item),
+                            _ => None,
+                        })
+                        .or(self.column_list_state.selected());
+                    if let Some(idx) = item_to_select {
+                        if self.selected_column_index == Some(idx) {
+                            self.selected_column_index = None;
+                        } else {
+                            self.selected_column_index = Some(idx);
+                        }
+                    }
+                    None
+                }
+                _ => None,
+            },
             // Pane/button states - let FocusManager handle everything
             _ => None,
         }
@@ -221,6 +301,14 @@ impl AdminState {
                     self.table_list_state.select(None);
                 }
             }
+            Some(FocusTarget::SectionItem { section: 2, item }) => {
+                self.current_focus = AdminFocus::InsideColumnsList;
+                if *item < self.current_columns.len() {
+                    self.column_list_state.select(Some(*item));
+                } else {
+                    self.column_list_state.select(None);
+                }
+            }
             Some(FocusTarget::Section(0)) => {
                 // FocusManager is on Profiles section (pane focused, not inside list)
                 self.current_focus = AdminFocus::ProfilesPane;
@@ -230,6 +318,9 @@ impl AdminState {
                 // FocusManager is on Tables section (pane focused, not inside list)
                 self.current_focus = AdminFocus::Tables;
                 // Don't change list selection - pane focus doesn't select an item
+            }
+            Some(FocusTarget::Section(2)) => {
+                self.current_focus = AdminFocus::ColumnsPane;
             }
             Some(FocusTarget::Button(0)) => {
                 self.current_focus = AdminFocus::Button1;
@@ -269,6 +360,10 @@ impl AdminState {
                 .sum()
         }
     }
+
+    pub fn get_column_count(&self) -> usize {
+        self.current_columns.len()
+    }
 }
 
 impl Focusable for AdminState {
@@ -276,6 +371,7 @@ impl Focusable for AdminState {
         PageFocusBuilder::new()
             .section(AdminSection::Profiles as usize)
             .section(AdminSection::Tables as usize)
+            .section(AdminSection::Columns as usize)
             .button(AdminButton::AddProfile.index())
             .button(AdminButton::AddLogic.index())
             .button(AdminButton::AddTable.index())
@@ -299,8 +395,20 @@ impl ActionHandler for AdminState {
                         let item_count = match section {
                             0 => self.profiles.len(),
                             1 => self.get_table_count(app_state),
+                            2 => self.get_column_count(),
                             _ => 0,
                         };
+                        if *section == AdminSection::Columns as usize
+                            && self.selected_table_index.is_none()
+                        {
+                            return Ok(PageActionResult::app(AppAction::ShowDialog {
+                                title: "No Table Selected".to_string(),
+                                message:
+                                    "Please select a table first to select a column.".to_string(),
+                                buttons: vec!["OK".to_string()],
+                                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                            }));
+                        }
                         if item_count == 0 {
                             return Ok(PageActionResult::none());
                         }
@@ -335,6 +443,27 @@ impl ActionHandler for AdminState {
                                 self.selected_table_index = None;
                             } else {
                                 self.selected_table_index = Some(idx);
+                            }
+                        }
+                        Ok(PageActionResult::none())
+                    }
+                    FocusTarget::SectionItem { section: 2, .. } => {
+                        if self.selected_table_index.is_none() {
+                            self.selected_column_index = None;
+                            return Ok(PageActionResult::app(AppAction::ShowDialog {
+                                title: "No Table Selected".to_string(),
+                                message:
+                                    "Please select a table first to select a column.".to_string(),
+                                buttons: vec!["OK".to_string()],
+                                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                            }));
+                        }
+                        let item_to_select = self.column_list_state.selected();
+                        if let Some(idx) = item_to_select {
+                            if self.selected_column_index == Some(idx) {
+                                self.selected_column_index = None;
+                            } else {
+                                self.selected_column_index = Some(idx);
                             }
                         }
                         Ok(PageActionResult::none())
@@ -393,10 +522,29 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
+                let Some(column_index) = self.selected_column_index else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Column Selected".to_string(),
+                        message: "Please select a column first to add logic.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                let Some(target_column) = self.current_columns.get(column_index).cloned() else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Column Selected".to_string(),
+                        message: "The selected column is no longer available.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
                 Ok(PageActionResult::app(AppAction::OpenAddLogic {
                     profile_name,
                     table_id: table.id,
                     table_name: table.name,
+                    target_column,
                 }))
             }
             AdminButton::AddTable => {
@@ -421,6 +569,63 @@ impl ActionHandler for AdminState {
             AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,
             ))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_state() -> AdminState {
+        AdminState {
+            profiles: vec!["finance".to_string()],
+            current_tables: vec![AdminTableEntry {
+                id: 7,
+                name: "invoice".to_string(),
+            }],
+            current_columns: vec!["total".to_string(), "tax".to_string()],
+            selected_profile_index: Some(0),
+            selected_table_index: Some(0),
+            ..AdminState::default()
+        }
+    }
+
+    #[test]
+    fn add_logic_requires_selected_column() {
+        let mut state = make_state();
+
+        let result = state.handle_button(AdminButton::AddLogic.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::ShowDialog { title, message, .. }) => {
+                assert_eq!(title, "No Column Selected");
+                assert_eq!(message, "Please select a column first to add logic.");
+            }
+            other => panic!("expected missing-column dialog, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn add_logic_uses_selected_column_from_admin_panel() {
+        let mut state = make_state();
+        state.selected_column_index = Some(1);
+
+        let result = state.handle_button(AdminButton::AddLogic.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenAddLogic {
+                profile_name,
+                table_id,
+                table_name,
+                target_column,
+            }) => {
+                assert_eq!(profile_name, "finance");
+                assert_eq!(table_id, 7);
+                assert_eq!(table_name, "invoice");
+                assert_eq!(target_column, "tax");
+            }
+            other => panic!("expected open-add-logic action, got {:?}", other),
         }
     }
 }

@@ -31,7 +31,7 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
         Ok(Self {
             table_definition_id,
             logic_name: value.logic_name_input.trim().to_string(),
-            target_column: value.target_column_input.trim().to_string(),
+            target_column: value.target_column.trim().to_string(),
             script: expand_script_reference_shorthand(&value.script_content, current_table),
             description: value.description_input.trim().to_string(),
         })

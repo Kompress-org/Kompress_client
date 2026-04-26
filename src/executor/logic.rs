@@ -166,12 +166,14 @@ impl ActionExecutor {
                 profile_name,
                 table_id,
                 table_name,
+                target_column,
             } => {
                 let target_view = Self::navigate_to_view(
                     AppView::AddLogic {
                         profile_name: profile_name.clone(),
                         table_id,
                         table_name: table_name.clone(),
+                        target_column,
                     },
                     role,
                     buffer,

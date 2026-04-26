@@ -77,8 +77,19 @@ impl Router {
     }
 
     /// Navigate to AddLogic page
-    pub fn go_to_add_logic(&mut self, profile_name: String, table_id: i64, table_name: String) {
-        self.current = Page::AddLogic(AddLogicPageState::new(profile_name, table_id, table_name));
+    pub fn go_to_add_logic(
+        &mut self,
+        profile_name: String,
+        table_id: i64,
+        table_name: String,
+        target_column: String,
+    ) {
+        self.current = Page::AddLogic(AddLogicPageState::new(
+            profile_name,
+            table_id,
+            table_name,
+            target_column,
+        ));
     }
 
     /// Navigate to a Form page by path
@@ -111,6 +122,7 @@ impl Router {
                 profile_name: page.state.profile_name.clone(),
                 table_id: page.state.selected_table_id.unwrap_or_default(),
                 table_name: page.state.selected_table_name.clone().unwrap_or_default(),
+                target_column: page.state.target_column.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }

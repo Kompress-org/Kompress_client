@@ -101,8 +101,8 @@ pub fn render_add_logic(
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),
-            Constraint::Length(9),
+            Constraint::Length(4),
+            Constraint::Length(7),
             Constraint::Min(5),
             Constraint::Length(3),
         ])
@@ -128,6 +128,10 @@ pub fn render_add_logic(
         )),
         Line::from(Span::styled(
             format!("Table: {}", table_label),
+            Style::default().fg(theme.fg),
+        )),
+        Line::from(Span::styled(
+            format!("Target Column: {}", state.state.target_column),
             Style::default().fg(theme.fg),
         )),
     ])

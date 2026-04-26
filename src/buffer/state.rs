@@ -16,6 +16,7 @@ pub enum AppView {
         profile_name: String,
         table_id: i64,
         table_name: String,
+        target_column: String,
     },
     Form(String),
     Scratch,

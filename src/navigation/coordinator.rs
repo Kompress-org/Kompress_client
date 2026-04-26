@@ -212,7 +212,13 @@ impl NavigationCoordinator {
                 profile_name,
                 table_id,
                 table_name,
-            } => router.go_to_add_logic(profile_name.clone(), *table_id, table_name.clone()),
+                target_column,
+            } => router.go_to_add_logic(
+                profile_name.clone(),
+                *table_id,
+                table_name.clone(),
+                target_column.clone(),
+            ),
             AppView::Form(path) => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -233,6 +239,7 @@ impl NavigationCoordinator {
                 profile_name: page.state.profile_name.clone(),
                 table_id: page.state.selected_table_id.unwrap_or_default(),
                 table_name: page.state.selected_table_name.clone().unwrap_or_default(),
+                target_column: page.state.target_column.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }
