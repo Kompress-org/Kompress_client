@@ -18,8 +18,10 @@ impl PickerField {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerScope {
     pub token: String,
+    pub aliases: Vec<String>,
     pub label: String,
     pub field_keys: Vec<String>,
+    pub completion_key: Option<String>,
 }
 
 impl PickerScope {
@@ -30,9 +32,68 @@ impl PickerScope {
     ) -> Self {
         Self {
             token: token.into(),
+            aliases: Vec::new(),
             label: label.into(),
             field_keys,
+            completion_key: None,
         }
+    }
+
+    pub fn with_aliases<I, S>(mut self, aliases: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.aliases = aliases.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub fn with_completion_key<S: Into<String>>(mut self, key: S) -> Self {
+        self.completion_key = Some(key.into());
+        self
+    }
+
+    fn matches_token(&self, token: &str) -> bool {
+        self.token == token || self.aliases.iter().any(|alias| alias == token)
+    }
+
+    fn searchable_values<'a>(&'a self, entry: &'a PickerEntry) -> Vec<&'a str> {
+        let scoped: Vec<&str> = entry
+            .fields
+            .iter()
+            .filter(|field| self.field_keys.iter().any(|key| key == &field.key))
+            .map(|field| field.value.as_str())
+            .collect();
+
+        if scoped.is_empty() {
+            vec![entry.label.as_str()]
+        } else {
+            scoped
+        }
+    }
+
+    fn completion_value<'a>(&'a self, entry: &'a PickerEntry) -> Option<&'a str> {
+        if let Some(key) = &self.completion_key {
+            if key == "label" {
+                return Some(entry.label.as_str());
+            }
+
+            if let Some(field) = entry.fields.iter().find(|field| &field.key == key) {
+                return Some(field.value.as_str());
+            }
+        }
+
+        for key in &self.field_keys {
+            if key == "label" {
+                return Some(entry.label.as_str());
+            }
+
+            if let Some(field) = entry.fields.iter().find(|field| &field.key == key) {
+                return Some(field.value.as_str());
+            }
+        }
+
+        Some(entry.label.as_str())
     }
 }
 
@@ -201,8 +262,8 @@ impl PickerData {
 
     pub fn active_scope_label(&self) -> Option<String> {
         ParsedQuery::parse(&self.input.text(), &self.scopes)
-            .scope
-            .map(|scope| scope.label.clone())
+            .active_scope_label(self.input.cursor_position())
+            .map(str::to_string)
     }
 
     pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
@@ -251,28 +312,15 @@ impl PickerData {
         };
     }
 
-    fn autocomplete_suffix(&self) -> Option<String> {
-        if ParsedQuery::parse(&self.input.text(), &self.scopes).scope.is_some() {
-            return None;
-        }
-
-        let selected = self.selected_entry()?.label.as_str();
-        let query = self.input.current_text();
-        if query.is_empty() {
-            return Some(selected.to_string());
-        }
-
-        let selected_lower = selected.to_lowercase();
-        let query_lower = query.to_lowercase();
-        if !selected_lower.starts_with(&query_lower) || selected.len() <= query.len() {
-            return None;
-        }
-
-        Some(selected[query.len()..].to_string())
-    }
-
     fn recompute_inline_suggestion(&mut self) {
-        if let Some(suffix) = self.autocomplete_suffix() {
+        let query = self.input.text();
+        let cursor = self.input.cursor_position();
+        let parsed = ParsedQuery::parse(&query, &self.scopes);
+        let suffix = self
+            .selected_entry()
+            .and_then(|entry| parsed.trailing_completion_suffix(&query, cursor, entry));
+
+        if let Some(suffix) = suffix {
             self.input.set_suggestion_suffix(suffix);
         } else {
             self.input.clear_suggestion_suffix();
@@ -347,73 +395,266 @@ impl std::fmt::Debug for PickerData {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct QueryToken<'a> {
+    text: &'a str,
+    byte_start: usize,
+    byte_end: usize,
+    char_end: usize,
+}
+
+#[derive(Debug, Clone)]
+enum QuerySegmentKind<'a> {
+    Default,
+    Scoped {
+        scope: &'a PickerScope,
+        scope_token_char_end: usize,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct QuerySegment<'a> {
+    kind: QuerySegmentKind<'a>,
+    text: String,
+    terms: Vec<String>,
+}
+
 #[derive(Debug, Clone)]
 struct ParsedQuery<'a> {
-    scope: Option<&'a PickerScope>,
-    terms: Vec<String>,
+    query_char_len: usize,
+    ends_with_whitespace: bool,
+    segments: Vec<QuerySegment<'a>>,
 }
 
 impl<'a> ParsedQuery<'a> {
     fn parse(query: &'a str, scopes: &'a [PickerScope]) -> Self {
-        let trimmed = query.trim();
-        if let Some(scope_query) = trimmed.strip_prefix('%') {
-            let (token, remainder) = scope_query
-                .split_once(char::is_whitespace)
-                .map(|(left, right)| (left, right.trim()))
-                .unwrap_or((scope_query, ""));
+        let tokens = tokenize_query(query);
+        let mut segments = Vec::new();
+        let mut default_tokens: Vec<QueryToken<'a>> = Vec::new();
+        let mut pending_scope: Option<PendingScope<'a>> = None;
+        let query_char_len = query.chars().count();
 
-            if let Some(scope) = scopes.iter().find(|scope| scope.token == token) {
-                return Self {
-                    scope: Some(scope),
-                    terms: remainder
-                        .split_whitespace()
-                        .map(|term| term.to_lowercase())
-                        .collect(),
-                };
+        for token in tokens {
+            if let Some(scope_name) = token.text.strip_prefix('%') {
+                if let Some(scope) = scopes.iter().find(|scope| scope.matches_token(scope_name)) {
+                    if let Some(pending) = pending_scope.take() {
+                        segments.push(pending.finish(query));
+                    }
+                    if !default_tokens.is_empty() {
+                        segments.push(QuerySegment::from_default(query, &default_tokens));
+                        default_tokens.clear();
+                    }
+
+                    pending_scope = Some(PendingScope::new(scope, token.char_end));
+                    continue;
+                }
             }
+
+            if let Some(pending) = pending_scope.as_mut() {
+                pending.push_value_token(token);
+            } else {
+                default_tokens.push(token);
+            }
+        }
+
+        if let Some(pending) = pending_scope {
+            segments.push(pending.finish(query));
+        }
+
+        if !default_tokens.is_empty() {
+            segments.push(QuerySegment::from_default(query, &default_tokens));
         }
 
         Self {
-            scope: None,
-            terms: trimmed
-                .split_whitespace()
-                .map(|term| term.to_lowercase())
-                .collect(),
+            query_char_len,
+            ends_with_whitespace: query.chars().last().is_some_and(char::is_whitespace),
+            segments,
         }
+    }
+
+    fn active_scope_label(&self, cursor_chars: usize) -> Option<&'a str> {
+        let QuerySegmentKind::Scoped { scope, .. } =
+            self.trailing_active_segment(cursor_chars)?.kind
+        else {
+            return None;
+        };
+
+        Some(scope.label.as_str())
+    }
+
+    fn trailing_completion_suffix(
+        &self,
+        _query: &str,
+        cursor_chars: usize,
+        entry: &PickerEntry,
+    ) -> Option<String> {
+        let segment = self.trailing_active_segment(cursor_chars)?;
+        let candidate = match &segment.kind {
+            QuerySegmentKind::Default => entry.label.as_str(),
+            QuerySegmentKind::Scoped { scope, .. } => scope.completion_value(entry)?,
+        };
+
+        let typed = segment.text.as_str();
+        let candidate_lower = candidate.to_lowercase();
+        let typed_lower = typed.to_lowercase();
+        if !candidate_lower.starts_with(&typed_lower) || candidate.len() <= typed.len() {
+            if typed.is_empty() {
+                return match &segment.kind {
+                    QuerySegmentKind::Scoped {
+                        scope_token_char_end,
+                        ..
+                    } if *scope_token_char_end == self.query_char_len => {
+                        Some(format!(" {}", candidate))
+                    }
+                    _ if candidate.is_empty() => None,
+                    _ => Some(candidate.to_string()),
+                };
+            }
+
+            return None;
+        }
+
+        let suffix = candidate[typed.len()..].to_string();
+        if suffix.is_empty() {
+            return None;
+        }
+
+        if typed.is_empty() {
+            match &segment.kind {
+                QuerySegmentKind::Scoped {
+                    scope_token_char_end,
+                    ..
+                } if *scope_token_char_end == self.query_char_len => {
+                    Some(format!(" {}", suffix))
+                }
+                _ => Some(suffix),
+            }
+        } else {
+            Some(suffix)
+        }
+    }
+
+    fn trailing_active_segment(&self, cursor_chars: usize) -> Option<&QuerySegment<'a>> {
+        if cursor_chars != self.query_char_len || self.ends_with_whitespace {
+            return None;
+        }
+
+        self.segments.last()
     }
 
     fn matches(&self, entry: &PickerEntry) -> bool {
-        if self.terms.is_empty() {
-            return true;
-        }
-
-        let searchable_values = if let Some(scope) = self.scope {
-            let scoped: Vec<&str> = entry
-                .fields
-                .iter()
-                .filter(|field| scope.field_keys.iter().any(|key| key == &field.key))
-                .map(|field| field.value.as_str())
-                .collect();
-
-            if scoped.is_empty() {
-                vec![entry.label.as_str()]
-            } else {
-                scoped
+        self.segments.iter().all(|segment| match &segment.kind {
+            QuerySegmentKind::Default => {
+                segment.terms.iter().all(|term| {
+                    entry.fields.iter().any(|field| {
+                        field.value.to_lowercase().contains(term)
+                    })
+                })
             }
-        } else {
-            entry
-                .fields
-                .iter()
-                .map(|field| field.value.as_str())
-                .collect()
-        };
-
-        self.terms.iter().all(|term| {
-            searchable_values
-                .iter()
-                .any(|value| value.to_lowercase().contains(term))
+            QuerySegmentKind::Scoped { scope, .. } => {
+                let searchable_values = scope.searchable_values(entry);
+                segment.terms.iter().all(|term| {
+                    searchable_values
+                        .iter()
+                        .any(|value| value.to_lowercase().contains(term))
+                })
+            }
         })
     }
+}
+
+#[derive(Debug, Clone)]
+struct PendingScope<'a> {
+    scope: &'a PickerScope,
+    scope_token_char_end: usize,
+    value_tokens: Vec<QueryToken<'a>>,
+}
+
+impl<'a> PendingScope<'a> {
+    fn new(scope: &'a PickerScope, scope_token_char_end: usize) -> Self {
+        Self {
+            scope,
+            scope_token_char_end,
+            value_tokens: Vec::new(),
+        }
+    }
+
+    fn push_value_token(&mut self, token: QueryToken<'a>) {
+        self.value_tokens.push(token);
+    }
+
+    fn finish(self, query: &str) -> QuerySegment<'a> {
+        let text = if let (Some(first), Some(last)) =
+            (self.value_tokens.first(), self.value_tokens.last())
+        {
+            query[first.byte_start..last.byte_end].trim().to_string()
+        } else {
+            String::new()
+        };
+
+        QuerySegment {
+            kind: QuerySegmentKind::Scoped {
+                scope: self.scope,
+                scope_token_char_end: self.scope_token_char_end,
+            },
+            terms: split_terms(&text),
+            text,
+        }
+    }
+}
+
+impl<'a> QuerySegment<'a> {
+    fn from_default(query: &str, tokens: &[QueryToken<'a>]) -> Self {
+        let first = tokens.first().expect("default segment needs tokens");
+        let last = tokens.last().expect("default segment needs tokens");
+        let text = query[first.byte_start..last.byte_end].trim().to_string();
+
+        Self {
+            kind: QuerySegmentKind::Default,
+            terms: split_terms(&text),
+            text,
+        }
+    }
+}
+
+fn split_terms(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|term| term.to_lowercase())
+        .collect()
+}
+
+fn tokenize_query(query: &str) -> Vec<QueryToken<'_>> {
+    let mut tokens = Vec::new();
+    let mut token_byte_start = None;
+    let mut char_pos = 0usize;
+
+    for (byte_idx, ch) in query.char_indices() {
+        if ch.is_whitespace() {
+            if let Some(start) = token_byte_start.take() {
+                tokens.push(QueryToken {
+                    text: &query[start..byte_idx],
+                    byte_start: start,
+                    byte_end: byte_idx,
+                    char_end: char_pos,
+                });
+            }
+        } else if token_byte_start.is_none() {
+            token_byte_start = Some(byte_idx);
+        }
+
+        char_pos += 1;
+    }
+
+    if let Some(start) = token_byte_start {
+        tokens.push(QueryToken {
+            text: &query[start..],
+            byte_start: start,
+            byte_end: query.len(),
+            char_end: char_pos,
+        });
+    }
+
+    tokens
 }
 
 #[cfg(test)]
@@ -434,9 +675,13 @@ mod tests {
 
         let mut picker = PickerData::with_entries(entries);
         picker.set_scopes(vec![
-            PickerScope::new("table", "Table", vec!["label".to_string()]),
-            PickerScope::new("profile", "Profile", vec!["profile".to_string()]),
-            PickerScope::new("dep", "Dependency", vec!["dependency".to_string()]),
+            PickerScope::new("table", "Table", vec!["label".to_string()])
+                .with_completion_key("label"),
+            PickerScope::new("profile", "Profile", vec!["profile".to_string()])
+                .with_completion_key("profile"),
+            PickerScope::new("dependency", "Dependency", vec!["dependency".to_string()])
+                .with_aliases(["dep"])
+                .with_completion_key("dependency"),
         ]);
         picker
     }
@@ -457,7 +702,35 @@ mod tests {
     #[test]
     fn scoped_query_filters_matching_field() {
         let mut picker = build_picker();
-        picker.input.set_text("%dep department");
+        picker.input.set_text("%dependency department");
+        picker.refresh_filter();
+
+        assert_eq!(picker.filtered_len(), 1);
+        assert_eq!(
+            picker.selected_entry().map(|entry| entry.label.as_str()),
+            Some("invoice")
+        );
+    }
+
+    #[test]
+    fn repeated_scoped_clauses_filter_with_and_logic() {
+        let mut picker = build_picker();
+        picker
+            .input
+            .set_text("invoice %profile finance %dependency customer");
+        picker.refresh_filter();
+
+        assert_eq!(picker.filtered_len(), 1);
+        assert_eq!(
+            picker.selected_entry().map(|entry| entry.label.as_str()),
+            Some("invoice")
+        );
+    }
+
+    #[test]
+    fn scope_aliases_are_supported() {
+        let mut picker = build_picker();
+        picker.input.set_text("%dep customer");
         picker.refresh_filter();
 
         assert_eq!(picker.filtered_len(), 1);
@@ -498,5 +771,14 @@ mod tests {
         assert_eq!(outcome, TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "invoice");
         assert_eq!(picker.input.suggestion_suffix(), None);
+    }
+
+    #[test]
+    fn scoped_clause_exposes_trailing_suffix_for_active_scope() {
+        let mut picker = build_picker();
+        picker.input.set_text("%profile fin");
+        picker.refresh_filter();
+
+        assert_eq!(picker.input.suggestion_suffix(), Some("ance"));
     }
 }

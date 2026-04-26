@@ -399,7 +399,7 @@ impl ActionHandler for AdminState {
             }
 
             return Ok(PageActionResult::focus(FocusIntent::ShowPicker(
-                crate::pages::admin::admin::picker::build_dependencies_picker(app_state, self),
+                crate::pages::admin::admin::picker::build_admin_picker(app_state, self),
             )));
         }
 
