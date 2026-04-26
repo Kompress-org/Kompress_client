@@ -1,5 +1,7 @@
 // src/action_engine/action_decider/handler.rs
-use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use crate::action_engine::canvas_action::{
+    KeybindAction, KeybindActionCommand, ResolvedAction,
+};
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
@@ -49,6 +51,16 @@ impl ActionDecider {
             }
             // UI / Global keybind scope
             ResolvedAction::Keybind(kb) => {
+                if matches!(
+                    kb,
+                    KeybindAction::CommandLine(KeybindActionCommand::PickerToggle)
+                ) {
+                    return ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: ResolvedAction::Keybind(kb.clone()),
+                    };
+                }
+
                 if matches!(
                     kb,
                     KeybindAction::Navigation(

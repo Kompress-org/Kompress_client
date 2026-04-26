@@ -64,7 +64,7 @@ impl FocusTarget {
             FocusTarget::Section(_) => ModeHint::Stack(&[General, Global]),
             FocusTarget::SectionItem { .. } => ModeHint::Stack(&[General, Global]),
             FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Global]),
-            FocusTarget::Picker => ModeHint::Stack(&[General, Global]),
+            FocusTarget::Picker => ModeHint::Stack(&[Command, General, Global]),
             FocusTarget::SearchPalette => ModeHint::Stack(&[General, Global]),
             FocusTarget::Sidebar => ModeHint::Stack(&[General, Global]),
         }

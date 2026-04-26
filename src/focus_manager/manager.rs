@@ -196,13 +196,7 @@ impl FocusManager {
         }
 
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
-            if let Some(index) = data.selected_index {
-                if index + 1 < data.entries.len() {
-                    data.selected_index = Some(index + 1);
-                }
-            } else if !data.entries.is_empty() {
-                data.selected_index = Some(0);
-            }
+            data.move_down();
             return;
         }
 
@@ -249,13 +243,7 @@ impl FocusManager {
         }
 
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
-            if let Some(index) = data.selected_index {
-                if index > 0 {
-                    data.selected_index = Some(index - 1);
-                }
-            } else if !data.entries.is_empty() {
-                data.selected_index = Some(0);
-            }
+            data.move_up();
             return;
         }
 
@@ -505,6 +493,24 @@ impl FocusManager {
             Some(OverlayFocus::Picker { data }) => Some(data.clone()),
             _ => None,
         }
+    }
+
+    pub fn picker_push_char(&mut self, ch: char) -> bool {
+        if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
+            data.push_char(ch);
+            return true;
+        }
+
+        false
+    }
+
+    pub fn picker_pop_char(&mut self) -> bool {
+        if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
+            data.pop_char();
+            return true;
+        }
+
+        false
     }
 
     /// Get dialog purpose for handling selection

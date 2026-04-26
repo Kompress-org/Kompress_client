@@ -4,13 +4,15 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
     Frame,
 };
 
 pub fn centered_picker_area(area: Rect) -> Rect {
-    let width = (area.width.saturating_mul(88) / 100).max(24).min(area.width);
-    let height = (area.height.saturating_mul(84) / 100).max(8).min(area.height);
+    let width = (area.width.saturating_mul(88) / 100).clamp(56, 156).min(area.width);
+    let height = (area.height.saturating_mul(78) / 100)
+        .clamp(12, 32)
+        .min(area.height);
     let x = area.x + area.width.saturating_sub(width) / 2;
     let y = area.y + area.height.saturating_sub(height) / 2;
     Rect::new(x, y, width, height)
@@ -23,115 +25,130 @@ pub fn render_picker(
     picker: &PickerData,
     focused: bool,
 ) {
+    if area.width < 20 || area.height < 6 {
+        return;
+    }
+
+    f.render_widget(Clear, area);
+    f.render_widget(
+        Paragraph::new("").style(Style::default().bg(theme.bg)),
+        area,
+    );
+
     let border_style = if focused {
-        Style::default().fg(theme.highlight)
+        Style::default().fg(theme.fg).bg(theme.bg)
     } else {
-        Style::default().fg(theme.border)
+        Style::default().fg(theme.border).bg(theme.bg)
     };
 
+    if should_render_single_pane(area) {
+        render_results_pane(f, area, theme, picker, border_style);
+        return;
+    }
+
+    let pane_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(49),
+            Constraint::Length(0),
+            Constraint::Percentage(51),
+        ])
+        .split(area);
+
+    let left_area = pane_chunks[0];
+    let gap_area = pane_chunks[1];
+    let right_area = pane_chunks[2];
+
+    f.render_widget(
+        Paragraph::new("").style(Style::default().bg(theme.bg)),
+        gap_area,
+    );
+
+    render_results_pane(f, left_area, theme, picker, border_style);
+    render_preview_pane(f, right_area, theme, picker, border_style);
+}
+
+fn should_render_single_pane(area: Rect) -> bool {
+    area.width < 84
+}
+
+fn render_results_pane(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    picker: &PickerData,
+    border_style: Style,
+) {
     let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(border_style)
         .style(Style::default().bg(theme.bg));
 
     if let Some(title) = &picker.title {
-        block = block.title(format!(" {} ", title));
+        block = block.title(Line::from(Span::styled(
+            format!("[{}]", title),
+            Style::default()
+                .fg(theme.secondary)
+                .bg(theme.bg),
+        )));
     }
 
     let inner_area = block.inner(area);
     f.render_widget(block, area);
 
-    if inner_area.height < 3 || inner_area.width < 8 {
+    if inner_area.width < 8 || inner_area.height < 4 {
         return;
     }
 
     let layout = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(1)])
+        .constraints([Constraint::Length(2), Constraint::Min(1)])
         .split(inner_area);
 
-    render_picker_header(f, layout[0], theme, picker);
-    render_picker_body(f, layout[1], theme, picker);
+    render_query_line(f, layout[0], theme, picker);
+    render_results_list(f, layout[1], theme, picker);
 }
 
-fn render_picker_header(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    picker: &PickerData,
-) {
-    let query_text = if picker.query.is_empty() {
-        Span::styled(
-            picker.query_placeholder.as_str(),
-            Style::default().fg(theme.secondary),
-        )
-    } else {
-        Span::styled(picker.query.as_str(), Style::default().fg(theme.fg))
-    };
-
-    let header_chunks = Layout::default()
+fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData) {
+    let chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Min(1), Constraint::Length(10)])
+        .constraints([Constraint::Min(1), Constraint::Length(8)])
         .split(area);
 
-    let query_paragraph = Paragraph::new(Line::from(vec![Span::raw(" "), query_text])).block(
+    let query_text = if picker.query.is_empty() {
+        Line::from(vec![Span::raw(" "), cursor_span(theme)])
+    } else {
+        Line::from(vec![
+            Span::raw(" "),
+            Span::styled(
+                picker.query.as_str(),
+                Style::default().fg(theme.fg).bg(theme.bg),
+            ),
+            cursor_span(theme),
+        ])
+    };
+
+    let query = Paragraph::new(query_text).block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.border)),
+            .border_style(Style::default().fg(theme.border).bg(theme.bg))
+            .style(Style::default().bg(theme.bg)),
     );
-    f.render_widget(query_paragraph, header_chunks[0]);
+    f.render_widget(query, chunks[0]);
 
-    let counter_paragraph = Paragraph::new(picker.count_label())
+    let counter = Paragraph::new(picker.count_label())
         .alignment(Alignment::Right)
-        .style(Style::default().fg(theme.secondary))
+        .style(Style::default().fg(theme.secondary).bg(theme.bg))
         .block(
             Block::default()
                 .borders(Borders::BOTTOM)
-                .border_style(Style::default().fg(theme.border)),
+                .border_style(Style::default().fg(theme.border).bg(theme.bg))
+                .style(Style::default().bg(theme.bg)),
         );
-    f.render_widget(counter_paragraph, header_chunks[1]);
+    f.render_widget(counter, chunks[1]);
 }
 
-fn render_picker_body(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    picker: &PickerData,
-) {
-    if area.width < 6 || area.height < 2 {
-        return;
-    }
-
-    let body_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(48),
-            Constraint::Length(1),
-            Constraint::Percentage(52),
-        ])
-        .split(area);
-
-    let list_area = body_chunks[0];
-    let divider_area = body_chunks[1];
-    let preview_area = body_chunks[2];
-
-    f.render_widget(
-        Block::default()
-            .borders(Borders::LEFT)
-            .border_style(Style::default().fg(theme.border)),
-        divider_area,
-    );
-
-    render_picker_list(f, list_area, theme, picker);
-    render_picker_preview(f, preview_area, theme, picker);
-}
-
-fn render_picker_list(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    picker: &PickerData,
-) {
+fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData) {
     let list_inner = area.inner(Margin {
         horizontal: 1,
         vertical: 1,
@@ -140,48 +157,53 @@ fn render_picker_list(
         return;
     }
 
-    if picker.entries.is_empty() {
-        let empty = Paragraph::new("No entries")
-            .style(Style::default().fg(theme.secondary))
-            .wrap(Wrap { trim: false });
-        f.render_widget(empty, list_inner);
-        return;
-    }
-
     let items: Vec<ListItem<'_>> = picker
-        .entries
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let is_selected = picker.selected_index == Some(index);
-            let text_style = if is_selected {
+        .visible_entries()
+        .map(|(filtered_index, entry)| {
+            let is_selected = picker.selected_filtered_index == Some(filtered_index);
+            let style = if is_selected {
                 Style::default()
                     .fg(theme.secondary)
-                    .add_modifier(Modifier::UNDERLINED | Modifier::BOLD)
+                    .bg(theme.bg)
+                    .add_modifier(Modifier::UNDERLINED)
             } else {
-                Style::default().fg(theme.fg)
+                Style::default().fg(theme.fg).bg(theme.bg)
             };
 
             ListItem::new(Line::from(vec![
-                Span::raw("  "),
-                Span::styled(entry.label.as_str(), text_style),
+                Span::raw(" "),
+                Span::styled(entry.label.as_str(), style),
             ]))
         })
         .collect();
 
     let mut list_state = ListState::default();
-    list_state.select(picker.selected_index);
-    let list = List::new(items).highlight_style(Style::default());
+    list_state.select(picker.selected_filtered_index);
+    let list = List::new(items)
+        .highlight_style(Style::default().bg(theme.bg))
+        .style(Style::default().bg(theme.bg));
     f.render_stateful_widget(list, list_inner, &mut list_state);
 }
 
-fn render_picker_preview(
+fn render_preview_pane(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     picker: &PickerData,
+    border_style: Style,
 ) {
-    let preview_inner = area.inner(Margin {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(border_style)
+        .style(Style::default().bg(theme.bg));
+    let inner_area = block.inner(area);
+    f.render_widget(block, area);
+
+    if inner_area.width == 0 || inner_area.height == 0 {
+        return;
+    }
+
+    let preview_inner = inner_area.inner(Margin {
         horizontal: 1,
         vertical: 1,
     });
@@ -199,20 +221,21 @@ fn render_picker_preview(
                     .iter()
                     .map(|line| {
                         Line::from(Span::styled(
-                            line.clone(),
-                            Style::default().fg(theme.fg),
+                            line.as_str(),
+                            Style::default().fg(theme.fg).bg(theme.bg),
                         ))
                     })
                     .collect::<Vec<_>>(),
             )
         })
-        .unwrap_or_else(|| {
-            Text::from(Line::from(Span::styled(
-                picker.empty_preview.as_str(),
-                Style::default().fg(theme.secondary),
-            )))
-        });
+        .unwrap_or_else(|| Text::from(""));
 
-    let preview = Paragraph::new(preview_text).wrap(Wrap { trim: false });
+    let preview = Paragraph::new(preview_text)
+        .style(Style::default().bg(theme.bg))
+        .wrap(Wrap { trim: false });
     f.render_widget(preview, preview_inner);
+}
+
+fn cursor_span(theme: &Theme) -> Span<'static> {
+    Span::styled(" ", Style::default().fg(theme.bg).bg(theme.fg))
 }

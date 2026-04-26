@@ -468,13 +468,20 @@ impl ActionExecutor {
     fn route_type(
         chord: crate::input_pipeline::key_chord::KeyChord,
         state: &mut AppState,
-        orchestrator: &InputOrchestrator,
+        orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
         command_resolver: &mut CommandResolver,
         navigation_state: &mut NavigationState,
     ) -> Option<FocusIntent> {
         let current_focus = orchestrator.focus().current();
+
+        if matches!(current_focus, Some(FocusTarget::Picker)) {
+            if let KeyCode::Char(c) = chord.code {
+                orchestrator.focus_manager.picker_push_char(c);
+            }
+            return None;
+        }
 
         // Check if overlay input should handle the character
         if let Some(ref target) = current_focus {
@@ -660,6 +667,11 @@ impl ActionExecutor {
                             None
                         }
                         KeybindActionCommand::CommandBackspace => {
+                            if matches!(target, Some(FocusTarget::Picker)) {
+                                orchestrator.focus_manager.picker_pop_char();
+                                return None;
+                            }
+
                             CommandHandler::backspace(
                                 target,
                                 state,
@@ -711,21 +723,6 @@ impl ActionExecutor {
                             None
                         }
                         KeybindActionCommand::PickerToggle => {
-                            if matches!(orchestrator.focus().current(), Some(FocusTarget::Picker))
-                            {
-                                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                                return None;
-                            }
-
-                            if let Page::Admin(admin_state) = &router.current {
-                                let picker_data =
-                                    crate::pages::admin::admin::picker::build_dependencies_picker(
-                                        state,
-                                        admin_state,
-                                    );
-                                orchestrator
-                                    .apply_focus_intent(FocusIntent::ShowPicker(picker_data));
-                            }
                             None
                         }
                         _ => None,

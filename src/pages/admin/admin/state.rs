@@ -1,5 +1,7 @@
 // src/pages/admin/admin/state.rs
-use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::action_engine::canvas_action::{
+    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -387,6 +389,21 @@ impl ActionHandler for AdminState {
         focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
+        if matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggle
+            ))
+        ) {
+            if matches!(focus, FocusTarget::Picker) {
+                return Ok(PageActionResult::focus(FocusIntent::ClearOverlay));
+            }
+
+            return Ok(PageActionResult::focus(FocusIntent::ShowPicker(
+                crate::pages::admin::admin::picker::build_dependencies_picker(app_state, self),
+            )));
+        }
+
         #[allow(clippy::collapsible_match)]
         match action {
             ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
