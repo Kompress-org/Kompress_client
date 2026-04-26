@@ -711,6 +711,14 @@ impl ActionExecutor {
                             None
                         }
                         KeybindActionCommand::CommandAutocomplete => {
+                            if matches!(target, Some(FocusTarget::Picker)) {
+                                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut()
+                                {
+                                    let _ = picker.autocomplete_selected();
+                                }
+                                return None;
+                            }
+
                             if matches!(target, Some(FocusTarget::FindFilePalette)) {
                                 navigation_state.autocomplete_selected();
                                 state.interaction.command_message.clear();

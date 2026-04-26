@@ -101,9 +101,7 @@ impl PickerData {
                 .position(|candidate| *candidate == source_index)
         });
 
-        if self.selected_filtered_index.is_none() && !self.filtered_indices.is_empty() {
-            self.selected_filtered_index = Some(0);
-        }
+        self.apply_selection_change();
     }
 
     pub fn push_char(&mut self, ch: char) {
@@ -132,20 +130,7 @@ impl PickerData {
     }
 
     pub fn refresh_filter(&mut self) {
-        let query = self.input.text();
-        let parsed_query = ParsedQuery::parse(&query, &self.scopes);
-        self.filtered_indices = self
-            .source_entries
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entry)| parsed_query.matches(entry).then_some(index))
-            .collect();
-
-        self.selected_filtered_index = match self.selected_filtered_index {
-            Some(index) if index < self.filtered_indices.len() => Some(index),
-            _ if self.filtered_indices.is_empty() => None,
-            _ => Some(0),
-        };
+        self.apply_query_change();
     }
 
     pub fn move_up(&mut self) {
@@ -156,6 +141,8 @@ impl PickerData {
         } else if !self.filtered_indices.is_empty() {
             self.selected_filtered_index = Some(0);
         }
+
+        self.apply_selection_change();
     }
 
     pub fn move_down(&mut self) {
@@ -166,6 +153,8 @@ impl PickerData {
         } else if !self.filtered_indices.is_empty() {
             self.selected_filtered_index = Some(0);
         }
+
+        self.apply_selection_change();
     }
 
     pub fn filtered_len(&self) -> usize {
@@ -217,7 +206,77 @@ impl PickerData {
     }
 
     pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
-        self.input.paste(text)
+        let outcome = self.input.paste(text);
+        if matches!(outcome, TextInputEventOutcome::Handled) {
+            self.refresh_filter();
+        }
+        outcome
+    }
+
+    pub fn autocomplete_selected(&mut self) -> TextInputEventOutcome {
+        let outcome = self.input.accept_suggestion_suffix();
+        if matches!(outcome, TextInputEventOutcome::Handled) {
+            self.refresh_filter();
+        }
+        outcome
+    }
+
+    fn apply_query_change(&mut self) {
+        self.rebuild_filtered_indices();
+        self.normalize_selection();
+        self.recompute_inline_suggestion();
+    }
+
+    fn apply_selection_change(&mut self) {
+        self.normalize_selection();
+        self.recompute_inline_suggestion();
+    }
+
+    fn rebuild_filtered_indices(&mut self) {
+        let query = self.input.text();
+        let parsed_query = ParsedQuery::parse(&query, &self.scopes);
+        self.filtered_indices = self
+            .source_entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| parsed_query.matches(entry).then_some(index))
+            .collect();
+    }
+
+    fn normalize_selection(&mut self) {
+        self.selected_filtered_index = match self.selected_filtered_index {
+            Some(index) if index < self.filtered_indices.len() => Some(index),
+            _ if self.filtered_indices.is_empty() => None,
+            _ => Some(0),
+        };
+    }
+
+    fn autocomplete_suffix(&self) -> Option<String> {
+        if ParsedQuery::parse(&self.input.text(), &self.scopes).scope.is_some() {
+            return None;
+        }
+
+        let selected = self.selected_entry()?.label.as_str();
+        let query = self.input.current_text();
+        if query.is_empty() {
+            return Some(selected.to_string());
+        }
+
+        let selected_lower = selected.to_lowercase();
+        let query_lower = query.to_lowercase();
+        if !selected_lower.starts_with(&query_lower) || selected.len() <= query.len() {
+            return None;
+        }
+
+        Some(selected[query.len()..].to_string())
+    }
+
+    fn recompute_inline_suggestion(&mut self) {
+        if let Some(suffix) = self.autocomplete_suffix() {
+            self.input.set_suggestion_suffix(suffix);
+        } else {
+            self.input.clear_suggestion_suffix();
+        }
     }
 }
 
@@ -243,7 +302,7 @@ impl Clone for PickerData {
         let mut input = TextInputState::default();
         input.set_text(self.input.text());
         input.enter_edit_mode();
-        Self {
+        let mut picker = Self {
             title: self.title.clone(),
             input,
             query_placeholder: self.query_placeholder.clone(),
@@ -252,7 +311,9 @@ impl Clone for PickerData {
             selected_filtered_index: self.selected_filtered_index,
             empty_preview: self.empty_preview.clone(),
             scopes: self.scopes.clone(),
-        }
+        };
+        picker.recompute_inline_suggestion();
+        picker
     }
 }
 
@@ -415,5 +476,27 @@ mod tests {
             picker.selected_entry().map(|entry| entry.label.as_str()),
             Some("customer")
         );
+    }
+
+    #[test]
+    fn selected_entry_exposes_inline_suffix_for_prefix_query() {
+        let mut picker = build_picker();
+        picker.input.set_text("inv");
+        picker.refresh_filter();
+
+        assert_eq!(picker.input.suggestion_suffix(), Some("oice"));
+    }
+
+    #[test]
+    fn autocomplete_selected_accepts_highlighted_suffix() {
+        let mut picker = build_picker();
+        picker.input.set_text("inv");
+        picker.refresh_filter();
+
+        let outcome = picker.autocomplete_selected();
+
+        assert_eq!(outcome, TextInputEventOutcome::Handled);
+        assert_eq!(picker.input.text(), "invoice");
+        assert_eq!(picker.input.suggestion_suffix(), None);
     }
 }

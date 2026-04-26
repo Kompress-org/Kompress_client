@@ -112,6 +112,7 @@ command_backspace = ["backspace"]
 nav_up = ["Up"]
 nav_down = ["Down"]
 nav_esc = ["esc"]
+command_autocomplete = ["tab"]
 
 [command]
 save = ["w"]

@@ -126,6 +126,7 @@ fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut Pick
     picker.input_mut().set_placeholder(placeholder);
     let input_widget = TextInput::default()
         .block(query_block.clone())
+        .suggestion_style(Style::default().fg(theme.secondary).bg(theme.bg))
         .style(Style::default().fg(theme.fg).bg(theme.bg));
     f.render_stateful_widget(input_widget, chunks[0], picker.input_mut());
     let (cx, cy) = picker.input_ref().cursor(chunks[0], Some(&query_block));
