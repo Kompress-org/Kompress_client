@@ -128,7 +128,7 @@ fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut Pick
         .block(query_block.clone())
         .style(Style::default().fg(theme.fg).bg(theme.bg));
     f.render_stateful_widget(input_widget, chunks[0], picker.input_mut());
-    let (cx, cy) = picker.input().cursor(chunks[0], Some(&query_block));
+    let (cx, cy) = picker.input_ref().cursor(chunks[0], Some(&query_block));
     f.set_cursor_position((cx, cy));
 
     let counter = Paragraph::new(picker.count_label())

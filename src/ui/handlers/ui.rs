@@ -418,7 +418,7 @@ fn update_cursor(
                 }
                 Some(FocusTarget::Picker) => {
                     if let Some(picker) = orchestrator.focus_manager.get_picker_data_ref() {
-                        picker.input().update_cursor_style()?;
+                        picker.input_ref().update_cursor_style()?;
                     }
                 }
                 _ => {}

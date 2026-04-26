@@ -61,8 +61,7 @@ impl PickerEntry {
 
 pub struct PickerData {
     pub title: Option<String>,
-    pub query: String,
-    pub query_input: TextInputState,
+    pub input: TextInputState,
     pub query_placeholder: String,
     pub source_entries: Vec<PickerEntry>,
     pub filtered_indices: Vec<usize>,
@@ -108,45 +107,45 @@ impl PickerData {
     }
 
     pub fn push_char(&mut self, ch: char) {
-        self.query.push(ch);
-        self.query_input.set_text(self.query.clone());
-        self.query_input.enter_edit_mode();
+        self.input.enter_edit_mode();
+        let _ = self.input.insert_char(ch);
         self.refresh_filter();
     }
 
     pub fn pop_char(&mut self) {
-        self.query.pop();
-        self.query_input.set_text(self.query.clone());
-        self.query_input.enter_edit_mode();
+        let _ = self.input.delete_backward();
         self.refresh_filter();
     }
 
-    pub fn clear_query(&mut self) {
-        self.query.clear();
-        self.query_input.set_text("");
-        self.query_input.enter_edit_mode();
+    pub fn clear_input(&mut self) {
+        self.input.set_text("");
+        self.input.enter_edit_mode();
         self.refresh_filter();
     }
 
-    pub fn input(&self) -> &TextInputState {
-        &self.query_input
+    pub fn input_ref(&self) -> &TextInputState {
+        &self.input
     }
 
     pub fn input_mut(&mut self) -> &mut TextInputState {
-        &mut self.query_input
+        &mut self.input
     }
 
-    pub fn sync_query_from_input(&mut self) {
-        self.query = self.query_input.text();
-        self.refresh_filter();
-    }
+    pub fn refresh_filter(&mut self) {
+        let query = self.input.text();
+        let parsed_query = ParsedQuery::parse(&query, &self.scopes);
+        self.filtered_indices = self
+            .source_entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| parsed_query.matches(entry).then_some(index))
+            .collect();
 
-    pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
-        let outcome = self.query_input.paste(text);
-        if matches!(outcome, TextInputEventOutcome::Handled) {
-            self.sync_query_from_input();
-        }
-        outcome
+        self.selected_filtered_index = match self.selected_filtered_index {
+            Some(index) if index < self.filtered_indices.len() => Some(index),
+            _ if self.filtered_indices.is_empty() => None,
+            _ => Some(0),
+        };
     }
 
     pub fn move_up(&mut self) {
@@ -212,36 +211,23 @@ impl PickerData {
     }
 
     pub fn active_scope_label(&self) -> Option<String> {
-        ParsedQuery::parse(&self.query, &self.scopes)
+        ParsedQuery::parse(&self.input.text(), &self.scopes)
             .scope
             .map(|scope| scope.label.clone())
     }
 
-    fn refresh_filter(&mut self) {
-        let parsed_query = ParsedQuery::parse(&self.query, &self.scopes);
-        self.filtered_indices = self
-            .source_entries
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entry)| parsed_query.matches(entry).then_some(index))
-            .collect();
-
-        self.selected_filtered_index = match self.selected_filtered_index {
-            Some(index) if index < self.filtered_indices.len() => Some(index),
-            _ if self.filtered_indices.is_empty() => None,
-            _ => Some(0),
-        };
+    pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
+        self.input.paste(text)
     }
 }
 
 impl Default for PickerData {
     fn default() -> Self {
-        let mut query_input = TextInputState::default();
-        query_input.enter_edit_mode();
+        let mut input = TextInputState::default();
+        input.enter_edit_mode();
         Self {
             title: None,
-            query: String::new(),
-            query_input,
+            input,
             query_placeholder: String::new(),
             source_entries: Vec::new(),
             filtered_indices: Vec::new(),
@@ -254,13 +240,12 @@ impl Default for PickerData {
 
 impl Clone for PickerData {
     fn clone(&self) -> Self {
-        let mut query_input = TextInputState::default();
-        query_input.set_text(self.query.clone());
-        query_input.enter_edit_mode();
+        let mut input = TextInputState::default();
+        input.set_text(self.input.text());
+        input.enter_edit_mode();
         Self {
             title: self.title.clone(),
-            query: self.query.clone(),
-            query_input,
+            input,
             query_placeholder: self.query_placeholder.clone(),
             source_entries: self.source_entries.clone(),
             filtered_indices: self.filtered_indices.clone(),
@@ -274,7 +259,7 @@ impl Clone for PickerData {
 impl PartialEq for PickerData {
     fn eq(&self, other: &Self) -> bool {
         self.title == other.title
-            && self.query == other.query
+            && self.input.text() == other.input.text()
             && self.query_placeholder == other.query_placeholder
             && self.source_entries == other.source_entries
             && self.filtered_indices == other.filtered_indices
@@ -290,7 +275,7 @@ impl std::fmt::Debug for PickerData {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PickerData")
             .field("title", &self.title)
-            .field("query", &self.query)
+            .field("input_text", &self.input.text())
             .field("query_placeholder", &self.query_placeholder)
             .field("source_entries", &self.source_entries)
             .field("filtered_indices", &self.filtered_indices)
@@ -398,7 +383,7 @@ mod tests {
     #[test]
     fn plain_query_filters_entries() {
         let mut picker = build_picker();
-        picker.query = "invoice".to_string();
+        picker.input.set_text("invoice");
         picker.refresh_filter();
 
         assert_eq!(picker.filtered_len(), 1);
@@ -411,7 +396,7 @@ mod tests {
     #[test]
     fn scoped_query_filters_matching_field() {
         let mut picker = build_picker();
-        picker.query = "%dep department".to_string();
+        picker.input.set_text("%dep department");
         picker.refresh_filter();
 
         assert_eq!(picker.filtered_len(), 1);

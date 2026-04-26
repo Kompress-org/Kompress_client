@@ -486,7 +486,7 @@ impl ActionExecutor {
             if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
-                    picker.sync_query_from_input();
+                    picker.refresh_filter();
                 }
             }
             return None;
@@ -696,7 +696,7 @@ impl ActionExecutor {
                                         state: crossterm::event::KeyEventState::empty(),
                                     });
                                     if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
-                                        picker.sync_query_from_input();
+                                        picker.refresh_filter();
                                     }
                                 }
                                 return None;
