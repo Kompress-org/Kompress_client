@@ -239,6 +239,7 @@ impl NavigationState {
     pub fn move_up(&mut self) {
         if self.filtered_options.is_empty() {
             self.selected_index = None;
+            self.sync_autocomplete_suffix();
             return;
         }
         self.selected_index = match self.selected_index {
@@ -246,11 +247,13 @@ impl NavigationState {
             Some(current) => Some(current - 1),
             None => Some(self.filtered_options.len() - 1),
         };
+        self.sync_autocomplete_suffix();
     }
 
     pub fn move_down(&mut self) {
         if self.filtered_options.is_empty() {
             self.selected_index = None;
+            self.sync_autocomplete_suffix();
             return;
         }
         self.selected_index = match self.selected_index {
@@ -258,6 +261,7 @@ impl NavigationState {
             Some(current) => Some(current + 1),
             None => Some(0),
         };
+        self.sync_autocomplete_suffix();
     }
 
     pub fn get_selected_option_str(&self) -> Option<&str> {
@@ -269,8 +273,8 @@ impl NavigationState {
     pub fn autocomplete_selected(&mut self) {
         match self.navigation_type {
             NavigationType::FindFile => {
-                if let Some(selected_option_str) = self.get_selected_option_str() {
-                    self.set_input_text(selected_option_str.to_string());
+                let outcome = self.input.accept_suggestion_suffix();
+                if matches!(outcome, TextInputEventOutcome::Handled) {
                     self.update_filtered_options();
                 }
             }
@@ -451,6 +455,7 @@ impl NavigationState {
         } else {
             self.selected_index = Some(0);
         }
+        self.sync_autocomplete_suffix();
     }
 
     fn set_table_tree_from_display(&mut self, display: &str) {
@@ -495,6 +500,7 @@ impl NavigationState {
     pub fn select_next(&mut self) {
         if self.filtered_options.is_empty() {
             self.selected_index = None;
+            self.sync_autocomplete_suffix();
             return;
         }
 
@@ -502,12 +508,14 @@ impl NavigationState {
             Some(idx) => (idx + 1) % self.filtered_options.len(),
             None => 0,
         });
+        self.sync_autocomplete_suffix();
     }
 
     /// Select previous item
     pub fn select_previous(&mut self) {
         if self.filtered_options.is_empty() {
             self.selected_index = None;
+            self.sync_autocomplete_suffix();
             return;
         }
 
@@ -516,6 +524,7 @@ impl NavigationState {
             Some(idx) => idx - 1,
             None => self.filtered_options.len() - 1,
         });
+        self.sync_autocomplete_suffix();
     }
 
     pub fn input(&self) -> &TextInputState {
@@ -593,6 +602,14 @@ impl NavigationState {
     fn set_input_text<S: Into<String>>(&mut self, text: S) {
         self.input.set_text(text.into());
         self.input.enter_edit_mode();
+    }
+
+    fn sync_autocomplete_suffix(&mut self) {
+        if let Some(suffix) = self.get_autocomplete_suffix() {
+            self.input.set_suggestion_suffix(suffix);
+        } else {
+            self.input.clear_suggestion_suffix();
+        }
     }
 }
 

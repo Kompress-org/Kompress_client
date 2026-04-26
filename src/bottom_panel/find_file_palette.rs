@@ -21,8 +21,6 @@ pub fn render_find_file_palette(
     navigation_state: &mut NavigationState,
     message: &str,
 ) {
-    let autocomplete_suffix = navigation_state.get_autocomplete_suffix();
-
     let num_total_filtered = navigation_state.filtered_options.len();
     let current_selected_list_idx = navigation_state.selected_index;
 
@@ -65,7 +63,6 @@ pub fn render_find_file_palette(
         crate::modes::general::command_navigation::NavigationType::TableTree => "Table Path: ",
     };
     let path_prefix = navigation_state.path_prefix();
-    let suffix_text = autocomplete_suffix.unwrap_or_default();
     let message_text = if message.is_empty() {
         String::new()
     } else {
@@ -74,9 +71,8 @@ pub fn render_find_file_palette(
 
     let prompt_width = UnicodeWidthStr::width(prompt_prefix) as u16;
     let path_width = UnicodeWidthStr::width(path_prefix.as_str()) as u16;
-    let suffix_width = UnicodeWidthStr::width(suffix_text.as_str()) as u16;
     let message_width = UnicodeWidthStr::width(message_text.as_str()) as u16;
-    let reserved_tail = suffix_width.saturating_add(message_width);
+    let reserved_tail = message_width;
     let consumed_head = prompt_width.saturating_add(path_width);
     let input_width = input_area
         .width
@@ -89,7 +85,6 @@ pub fn render_find_file_palette(
             Constraint::Length(prompt_width),
             Constraint::Length(path_width),
             Constraint::Length(input_width),
-            Constraint::Length(suffix_width),
             Constraint::Length(message_width),
         ])
         .split(input_area);
@@ -109,22 +104,16 @@ pub fn render_find_file_palette(
 
     let input_widget = TextInput::default()
         .block(Block::default())
+        .suggestion_style(Style::default().fg(theme.secondary).bg(theme.bg))
         .style(Style::default().fg(theme.accent).bg(theme.bg));
     f.render_stateful_widget(input_widget, input_chunks[2], navigation_state.input_mut());
     let (cx, cy) = navigation_state.input().cursor(input_chunks[2], None);
     f.set_cursor_position((cx, cy));
 
-    if suffix_width > 0 {
-        f.render_widget(
-            Paragraph::new(suffix_text).style(Style::default().fg(theme.secondary).bg(theme.bg)),
-            input_chunks[3],
-        );
-    }
-
     if message_width > 0 {
         f.render_widget(
             Paragraph::new(message_text).style(Style::default().fg(theme.secondary).bg(theme.bg)),
-            input_chunks[4],
+            input_chunks[3],
         );
     }
 
