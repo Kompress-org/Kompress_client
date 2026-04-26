@@ -710,6 +710,24 @@ impl ActionExecutor {
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             None
                         }
+                        KeybindActionCommand::PickerToggle => {
+                            if matches!(orchestrator.focus().current(), Some(FocusTarget::Picker))
+                            {
+                                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                                return None;
+                            }
+
+                            if let Page::Admin(admin_state) = &router.current {
+                                let picker_data =
+                                    crate::pages::admin::admin::picker::build_dependencies_picker(
+                                        state,
+                                        admin_state,
+                                    );
+                                orchestrator
+                                    .apply_focus_intent(FocusIntent::ShowPicker(picker_data));
+                            }
+                            None
+                        }
                         _ => None,
                     }
                 }

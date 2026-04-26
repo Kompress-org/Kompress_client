@@ -17,6 +17,7 @@ pub enum KeybindActionCommand {
     ToggleBufferList,
     OpenSearch,
     FindFilePaletteToggle,
+    PickerToggle,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

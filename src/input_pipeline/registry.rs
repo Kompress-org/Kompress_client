@@ -332,6 +332,9 @@ impl InputRegistry {
             "find_file_palette_toggle" => Some(KeybindAction::CommandLine(
                 KeybindActionCommand::FindFilePaletteToggle,
             )),
+            "picker_toggle" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggle,
+            )),
 
             "next_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
             "previous_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),

@@ -383,6 +383,7 @@ impl ActionHandler for AddLogicPageState {
                         self.script_editor_focus_target(),
                     )));
                 }
+
                 Ok(PageActionResult::none())
             }
             _ => Ok(PageActionResult::none()),

@@ -4,6 +4,7 @@ use super::target::{FocusTarget, OverlayKind};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::ModeHint;
+use crate::picker::PickerData;
 use crate::ui::handlers::context::DialogPurpose;
 
 /// The single source of truth for what has focus.
@@ -41,6 +42,9 @@ pub enum OverlayFocus {
         is_loading: bool,
         index: usize,
     },
+    Picker {
+        data: PickerData,
+    },
 }
 
 impl OverlayFocus {
@@ -60,6 +64,13 @@ impl OverlayFocus {
                 purpose: *purpose,
                 is_loading: *is_loading,
             }),
+            _ => None,
+        }
+    }
+
+    pub fn picker(&self) -> Option<PickerData> {
+        match self {
+            OverlayFocus::Picker { data } => Some(data.clone()),
             _ => None,
         }
     }
@@ -117,6 +128,7 @@ impl FocusManager {
             return Some(match overlay {
                 OverlayFocus::Simple(kind) => Self::kind_to_target(kind),
                 OverlayFocus::Dialog { index, .. } => FocusTarget::DialogButton(*index),
+                OverlayFocus::Picker { .. } => FocusTarget::Picker,
             });
         }
 
@@ -183,6 +195,17 @@ impl FocusManager {
             return;
         }
 
+        if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
+            if let Some(index) = data.selected_index {
+                if index + 1 < data.entries.len() {
+                    data.selected_index = Some(index + 1);
+                }
+            } else if !data.entries.is_empty() {
+                data.selected_index = Some(0);
+            }
+            return;
+        }
+
         // Other overlays don't have internal navigation
         if self.overlay.is_some() {
             return;
@@ -221,6 +244,17 @@ impl FocusManager {
         {
             if *index > 0 {
                 *index -= 1; // No wrap
+            }
+            return;
+        }
+
+        if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
+            if let Some(index) = data.selected_index {
+                if index > 0 {
+                    data.selected_index = Some(index - 1);
+                }
+            } else if !data.entries.is_empty() {
+                data.selected_index = Some(0);
             }
             return;
         }
@@ -396,6 +430,10 @@ impl FocusManager {
         });
     }
 
+    pub fn show_picker(&mut self, data: PickerData) {
+        self.overlay = Some(OverlayFocus::Picker { data });
+    }
+
     /// Show a loading dialog
     pub fn show_loading(&mut self, title: &str, message: &str) {
         self.overlay = Some(OverlayFocus::Dialog {
@@ -458,6 +496,13 @@ impl FocusManager {
     pub fn get_dialog_index(&self) -> Option<usize> {
         match &self.overlay {
             Some(OverlayFocus::Dialog { index, .. }) => Some(*index),
+            _ => None,
+        }
+    }
+
+    pub fn get_picker_data(&self) -> Option<PickerData> {
+        match &self.overlay {
+            Some(OverlayFocus::Picker { data }) => Some(data.clone()),
             _ => None,
         }
     }
@@ -579,6 +624,7 @@ impl FocusManager {
             return Some(match overlay {
                 OverlayFocus::Simple(kind) => Self::kind_to_target(kind),
                 OverlayFocus::Dialog { index, .. } => FocusTarget::DialogButton(*index),
+                OverlayFocus::Picker { .. } => FocusTarget::Picker,
             });
         }
 

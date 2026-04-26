@@ -66,6 +66,7 @@ impl AddLogicState {
     pub fn set_linked_table_names(&mut self, table_names: Vec<String>) {
         self.linked_table_names = table_names;
     }
+
 }
 
 impl Default for AddLogicState {

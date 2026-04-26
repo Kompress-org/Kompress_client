@@ -25,6 +25,8 @@ pub enum FocusTarget {
     CommandBar,
     /// A button in an active dialog
     DialogButton(usize),
+    /// Picker overlay
+    Picker,
     /// Search palette input
     SearchPalette,
     /// Find File palette input
@@ -62,6 +64,7 @@ impl FocusTarget {
             FocusTarget::Section(_) => ModeHint::Stack(&[General, Global]),
             FocusTarget::SectionItem { .. } => ModeHint::Stack(&[General, Global]),
             FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Global]),
+            FocusTarget::Picker => ModeHint::Stack(&[General, Global]),
             FocusTarget::SearchPalette => ModeHint::Stack(&[General, Global]),
             FocusTarget::Sidebar => ModeHint::Stack(&[General, Global]),
         }
@@ -91,6 +94,7 @@ impl FocusTarget {
             FocusTarget::Sidebar
                 | FocusTarget::CommandBar
                 | FocusTarget::DialogButton(_)
+                | FocusTarget::Picker
                 | FocusTarget::SearchPalette
                 | FocusTarget::FindFilePalette
         )

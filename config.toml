@@ -17,6 +17,7 @@ nav_prev = ["Shift+Tab", "ctrl+p"]
 nav_select = ["Enter"]
 nav_esc = ["esc"]
 open_search = ["ctrl+f"]
+picker_toggle = ["space+p"]
 
 [keybindings.common]
 save = ["ctrl+s"]

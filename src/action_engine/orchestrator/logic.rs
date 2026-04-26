@@ -220,6 +220,7 @@ impl InputOrchestrator {
 
             // Dialog (special case - needs buttons)
             FocusIntent::ShowDialog(data) => self.focus_manager.show_dialog(data),
+            FocusIntent::ShowPicker(data) => self.focus_manager.show_picker(data),
 
             FocusIntent::ShowLoading { title, message } => {
                 self.focus_manager.show_loading(&title, &message)

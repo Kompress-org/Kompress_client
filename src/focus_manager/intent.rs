@@ -2,6 +2,7 @@
 
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusTarget;
+use crate::picker::PickerData;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusIntent {
@@ -22,6 +23,8 @@ pub enum FocusIntent {
 
     /// Dialog with full content
     ShowDialog(DialogData),
+    /// Picker overlay with list and preview
+    ShowPicker(PickerData),
 
     /// Dialog with loading state
     ShowLoading {
