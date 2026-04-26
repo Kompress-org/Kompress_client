@@ -1,4 +1,8 @@
 use canvas::{TextInputEventOutcome, TextInputState};
+use nucleo::{
+    pattern::{CaseMatching, Normalization, Pattern},
+    Config as NucleoConfig, Matcher, Utf32String,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickerField {
@@ -55,21 +59,6 @@ impl PickerScope {
 
     fn matches_token(&self, token: &str) -> bool {
         self.token == token || self.aliases.iter().any(|alias| alias == token)
-    }
-
-    fn searchable_values<'a>(&'a self, entry: &'a PickerEntry) -> Vec<&'a str> {
-        let scoped: Vec<&str> = entry
-            .fields
-            .iter()
-            .filter(|field| self.field_keys.iter().any(|key| key == &field.key))
-            .map(|field| field.value.as_str())
-            .collect();
-
-        if scoped.is_empty() {
-            vec![entry.label.as_str()]
-        } else {
-            scoped
-        }
     }
 
     fn completion_value<'a>(&'a self, entry: &'a PickerEntry) -> Option<&'a str> {
@@ -129,6 +118,8 @@ pub struct PickerData {
     pub selected_filtered_index: Option<usize>,
     pub empty_preview: String,
     pub scopes: Vec<PickerScope>,
+    search_cache: Vec<PickerEntrySearchCache>,
+    matcher: Matcher,
 }
 
 impl PickerData {
@@ -141,12 +132,14 @@ impl PickerData {
             source_entries: entries,
             ..Self::default()
         };
+        picker.rebuild_search_cache();
         picker.refresh_filter();
         picker
     }
 
     pub fn set_entries(&mut self, entries: Vec<PickerEntry>) {
         self.source_entries = entries;
+        self.rebuild_search_cache();
         self.refresh_filter();
     }
 
@@ -296,11 +289,28 @@ impl PickerData {
     fn rebuild_filtered_indices(&mut self) {
         let query = self.input.text();
         let parsed_query = ParsedQuery::parse(&query, &self.scopes);
-        self.filtered_indices = self
+        let mut matches = self
             .source_entries
             .iter()
             .enumerate()
-            .filter_map(|(index, entry)| parsed_query.matches(entry).then_some(index))
+            .filter_map(|(index, _)| {
+                let cache = self.search_cache.get(index)?;
+                let score = parsed_query.score_entry(cache, &mut self.matcher)?;
+                Some(PickerRankedEntry {
+                    source_index: index,
+                    score,
+                })
+            })
+            .collect::<Vec<_>>();
+        matches.sort_by(|left, right| {
+            right
+                .score
+                .cmp(&left.score)
+                .then_with(|| left.source_index.cmp(&right.source_index))
+        });
+        self.filtered_indices = matches
+            .into_iter()
+            .map(|entry| entry.source_index)
             .collect();
     }
 
@@ -326,6 +336,14 @@ impl PickerData {
             self.input.clear_suggestion_suffix();
         }
     }
+
+    fn rebuild_search_cache(&mut self) {
+        self.search_cache = self
+            .source_entries
+            .iter()
+            .map(PickerEntrySearchCache::from_entry)
+            .collect();
+    }
 }
 
 impl Default for PickerData {
@@ -341,6 +359,8 @@ impl Default for PickerData {
             selected_filtered_index: None,
             empty_preview: String::new(),
             scopes: Vec::new(),
+            search_cache: Vec::new(),
+            matcher: build_picker_matcher(),
         }
     }
 }
@@ -359,7 +379,10 @@ impl Clone for PickerData {
             selected_filtered_index: self.selected_filtered_index,
             empty_preview: self.empty_preview.clone(),
             scopes: self.scopes.clone(),
+            search_cache: Vec::new(),
+            matcher: build_picker_matcher(),
         };
+        picker.rebuild_search_cache();
         picker.recompute_inline_suggestion();
         picker
     }
@@ -404,6 +427,12 @@ struct QueryToken<'a> {
 }
 
 #[derive(Debug, Clone)]
+struct QueryTerm {
+    text: String,
+    pattern: Pattern,
+}
+
+#[derive(Debug, Clone)]
 enum QuerySegmentKind<'a> {
     Default,
     Scoped {
@@ -416,7 +445,25 @@ enum QuerySegmentKind<'a> {
 struct QuerySegment<'a> {
     kind: QuerySegmentKind<'a>,
     text: String,
-    terms: Vec<String>,
+    terms: Vec<QueryTerm>,
+}
+
+#[derive(Debug, Clone)]
+struct PickerCachedField {
+    key: String,
+    value: String,
+    haystack: Utf32String,
+}
+
+#[derive(Debug, Clone, Default)]
+struct PickerEntrySearchCache {
+    fields: Vec<PickerCachedField>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PickerRankedEntry {
+    source_index: usize,
+    score: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -542,24 +589,21 @@ impl<'a> ParsedQuery<'a> {
         self.segments.last()
     }
 
-    fn matches(&self, entry: &PickerEntry) -> bool {
-        self.segments.iter().all(|segment| match &segment.kind {
-            QuerySegmentKind::Default => {
-                segment.terms.iter().all(|term| {
-                    entry.fields.iter().any(|field| {
-                        field.value.to_lowercase().contains(term)
-                    })
-                })
-            }
-            QuerySegmentKind::Scoped { scope, .. } => {
-                let searchable_values = scope.searchable_values(entry);
-                segment.terms.iter().all(|term| {
-                    searchable_values
-                        .iter()
-                        .any(|value| value.to_lowercase().contains(term))
-                })
-            }
-        })
+    fn score_entry(
+        &self,
+        entry_cache: &PickerEntrySearchCache,
+        matcher: &mut Matcher,
+    ) -> Option<u32> {
+        if self.segments.is_empty() {
+            return Some(0);
+        }
+
+        let mut total_score = 0;
+        for segment in &self.segments {
+            total_score += segment.score(entry_cache, matcher)?;
+        }
+
+        Some(total_score)
     }
 }
 
@@ -617,10 +661,141 @@ impl<'a> QuerySegment<'a> {
     }
 }
 
-fn split_terms(text: &str) -> Vec<String> {
+impl QuerySegment<'_> {
+    fn score(&self, entry_cache: &PickerEntrySearchCache, matcher: &mut Matcher) -> Option<u32> {
+        if self.terms.is_empty() {
+            return Some(0);
+        }
+
+        let mut segment_score = 0;
+        for term in &self.terms {
+            let best = match &self.kind {
+                QuerySegmentKind::Default => term.best_score(entry_cache.fields.iter(), matcher),
+                QuerySegmentKind::Scoped { scope, .. } => {
+                    let scoped_fields = entry_cache
+                        .fields
+                        .iter()
+                        .filter(|field| scope.field_keys.iter().any(|key| key == &field.key))
+                        .collect::<Vec<_>>();
+
+                    if scoped_fields.is_empty() {
+                        term.best_score(
+                            entry_cache
+                                .fields
+                                .iter()
+                                .filter(|field| field.key == "label"),
+                            matcher,
+                        )
+                    } else {
+                        term.best_score(
+                            scoped_fields.into_iter(),
+                            matcher,
+                        )
+                    }
+                }
+            }?;
+
+            segment_score += best;
+        }
+
+        Some(segment_score)
+    }
+}
+
+impl QueryTerm {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.to_string(),
+            pattern: Pattern::parse(text, CaseMatching::Smart, Normalization::Smart),
+        }
+    }
+
+    fn best_score<'a, I>(&self, candidates: I, matcher: &mut Matcher) -> Option<u32>
+    where
+        I: IntoIterator<Item = &'a PickerCachedField>,
+    {
+        let mut best = None;
+
+        for candidate in candidates {
+            let Some(base_score) = self.pattern.score(candidate.haystack.slice(..), matcher) else {
+                continue;
+            };
+
+            let score = base_score.saturating_mul(field_weight(&candidate.key))
+                + field_match_bonus(&self.text, &candidate.value);
+            best = Some(best.map_or(score, |current: u32| current.max(score)));
+        }
+
+        best
+    }
+}
+
+impl PickerEntrySearchCache {
+    fn from_entry(entry: &PickerEntry) -> Self {
+        Self {
+            fields: entry
+                .fields
+                .iter()
+                .map(|field| PickerCachedField {
+                    key: field.key.clone(),
+                    value: field.value.clone(),
+                    haystack: Utf32String::from(field.value.as_str()),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn split_terms(text: &str) -> Vec<QueryTerm> {
     text.split_whitespace()
-        .map(|term| term.to_lowercase())
+        .map(QueryTerm::new)
         .collect()
+}
+
+fn build_picker_matcher() -> Matcher {
+    let mut config = NucleoConfig::DEFAULT;
+    config.prefer_prefix = true;
+    Matcher::new(config)
+}
+
+fn field_weight(key: &str) -> u32 {
+    match key {
+        "label" => 16,
+        "table" => 15,
+        "profile" => 14,
+        "column" => 13,
+        "dependency" => 13,
+        "script" => 12,
+        "description" => 11,
+        "kind" => 10,
+        "code" => 8,
+        _ => 10,
+    }
+}
+
+fn field_match_bonus(query: &str, value: &str) -> u32 {
+    let needle = query.trim();
+    if needle.is_empty() {
+        return 0;
+    }
+
+    let needle_lower = needle.to_lowercase();
+    let value_lower = value.to_lowercase();
+
+    if value_lower == needle_lower {
+        2_000
+    } else if value_lower.starts_with(&needle_lower) {
+        900
+    } else if value_lower
+        .split(|ch: char| !ch.is_alphanumeric())
+        .any(|part| !part.is_empty() && part.starts_with(&needle_lower))
+    {
+        450
+    } else if value_lower.contains(&needle_lower) {
+        150
+    } else {
+        0
+    }
 }
 
 fn tokenize_query(query: &str) -> Vec<QueryToken<'_>> {
@@ -780,5 +955,38 @@ mod tests {
         picker.refresh_filter();
 
         assert_eq!(picker.input.suggestion_suffix(), Some("ance"));
+    }
+
+    #[test]
+    fn fuzzy_query_prefers_exact_label_over_secondary_field_match() {
+        let entries = vec![
+            PickerEntry::new("finance", vec![])
+                .with_fields(vec![PickerField::new("profile", "ops")]),
+            PickerEntry::new("invoice", vec![])
+                .with_fields(vec![PickerField::new("profile", "finance")]),
+        ];
+
+        let mut picker = PickerData::with_entries(entries);
+        picker.input.set_text("finance");
+        picker.refresh_filter();
+
+        let labels = picker
+            .visible_entries()
+            .map(|(_, entry)| entry.label.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(labels, vec!["finance", "invoice"]);
+    }
+
+    #[test]
+    fn fuzzy_query_matches_abbreviated_label() {
+        let mut picker = build_picker();
+        picker.input.set_text("invc");
+        picker.refresh_filter();
+
+        assert_eq!(
+            picker.selected_entry().map(|entry| entry.label.as_str()),
+            Some("invoice")
+        );
     }
 }
