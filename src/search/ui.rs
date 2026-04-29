@@ -24,8 +24,13 @@ pub fn render_search_palette(f: &mut Frame, area: Rect, theme: &Theme, state: &S
 
     f.render_widget(Clear, dialog_area); // Clear background
 
+    let scope_label = if let Some(table_name) = &state.table_name {
+        format!("{} / {}", state.profile_name, table_name)
+    } else {
+        format!("{} / *", state.profile_name)
+    };
     let block = Block::default()
-        .title(format!(" Search in '{}' ", state.table_name))
+        .title(format!(" Search in '{}' ", scope_label))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.accent));
     f.render_widget(block.clone(), dialog_area);
@@ -88,6 +93,10 @@ pub fn render_search_palette(f: &mut Frame, area: Rect, theme: &Theme, state: &S
                     Span::styled(
                         format!("{:<4.2} ", hit.score),
                         Style::default().fg(theme.accent),
+                    ),
+                    Span::styled(
+                        format!("[{}] ", hit.table_name),
+                        Style::default().fg(theme.border),
                     ),
                     Span::raw(content_summary),
                 ]);

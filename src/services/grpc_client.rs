@@ -3,7 +3,7 @@
 use crate::search::SearchGrpc;
 use anyhow::{Context, Result};
 use common::proto::komp_ac::common::Empty;
-use common::proto::komp_ac::search::SearchResponse;
+use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
 use common::proto::komp_ac::table_definition::{
     table_definition_client::TableDefinitionClient, PostTableDefinitionRequest,
     ProfileTreeResponse, TableDefinitionResponse,
@@ -289,11 +289,16 @@ impl GrpcClient {
         Ok(response.into_inner())
     }
 
-    pub async fn search_table(
+    pub async fn search(
         &mut self,
-        table_name: String,
-        query: String,
+        profile_name: String,
+        table_name: Option<String>,
+        free_query: String,
+        must: Vec<ColumnConstraint>,
+        limit: Option<u32>,
     ) -> Result<SearchResponse> {
-        self.search_client.search_table(table_name, query).await
+        self.search_client
+            .search(profile_name, table_name, free_query, must, limit)
+            .await
     }
 }

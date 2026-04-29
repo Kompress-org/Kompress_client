@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use common::proto::komp_ac::search::{
-    searcher_client::SearcherClient, SearchRequest, SearchResponse,
+    searcher_client::SearcherClient, ColumnConstraint, SearchRequest, SearchResponse,
 };
 use tonic::transport::Channel;
 
@@ -19,13 +19,22 @@ impl SearchGrpc {
         }
     }
 
-    pub async fn search_table(
+    pub async fn search(
         &mut self,
-        table_name: String,
-        query: String,
+        profile_name: String,
+        table_name: Option<String>,
+        free_query: String,
+        must: Vec<ColumnConstraint>,
+        limit: Option<u32>,
     ) -> Result<SearchResponse> {
-        let request = tonic::Request::new(SearchRequest { table_name, query });
-        let response = self.client.search_table(request).await?;
+        let request = tonic::Request::new(SearchRequest {
+            profile_name,
+            table_name,
+            free_query,
+            must,
+            limit,
+        });
+        let response = self.client.search(request).await?;
         Ok(response.into_inner())
     }
 }

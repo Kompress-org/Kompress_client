@@ -4,8 +4,10 @@ use common::proto::komp_ac::search::search_response::Hit;
 
 /// Holds the complete state for the search palette.
 pub struct SearchState {
-    /// The name of the table being searched.
-    pub table_name: String,
+    /// The profile being searched.
+    pub profile_name: String,
+    /// The optional table scope for the search.
+    pub table_name: Option<String>,
     /// The current text entered by the user.
     pub input: String,
     /// The position of the cursor within the input text.
@@ -19,9 +21,10 @@ pub struct SearchState {
 }
 
 impl SearchState {
-    /// Creates a new SearchState for a given table.
-    pub fn new(table_name: String) -> Self {
+    /// Creates a new SearchState for a given profile and optional table scope.
+    pub fn new(profile_name: String, table_name: Option<String>) -> Self {
         Self {
+            profile_name,
             table_name,
             input: String::new(),
             cursor_position: 0,

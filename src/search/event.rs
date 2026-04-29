@@ -33,6 +33,11 @@ pub async fn handle_search_palette_event(
 
                 // Step 2: Process outside the borrow
                 if let Some((id, content_json)) = maybe_data {
+                    let result_table = search_state
+                        .results
+                        .get(search_state.selected_index)
+                        .map(|hit| hit.table_name.clone())
+                        .unwrap_or_default();
                     if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content_json)
                     {
                         // Use current view path to access the active form
@@ -40,6 +45,15 @@ pub async fn handle_search_palette_event(
                             app_state.current_view_profile_name.clone(),
                             app_state.current_view_table_name.clone(),
                         ) {
+                            if !result_table.is_empty() && result_table != table {
+                                outcome_message = Some(format!(
+                                    "Result belongs to table '{}'. Loading cross-table search results is not supported here yet.",
+                                    result_table
+                                ));
+                                app_state.search_state = None;
+                                app_state.ui.show_search_palette = false;
+                                return Ok(outcome_message);
+                            }
                             let path = format!("{}/{}", profile, table);
                             if let Some(fs) = app_state.form_state_for_path(&path) {
                                 let detached_pos = fs.total_count + 2;
@@ -84,13 +98,17 @@ pub async fn handle_search_palette_event(
             search_state.selected_index = 0;
 
             let query = search_state.input.clone();
+            let profile_name = search_state.profile_name.clone();
             let table_name = search_state.table_name.clone();
             let sender = search_result_sender.clone();
             let mut grpc_client = grpc_client.clone();
 
             info!("Spawning search task for query: '{}'", query);
             tokio::spawn(async move {
-                match grpc_client.search_table(table_name, query).await {
+                match grpc_client
+                    .search(profile_name, table_name, query, vec![], None)
+                    .await
+                {
                     Ok(response) => {
                         let _ = sender.send(response.hits);
                     }
