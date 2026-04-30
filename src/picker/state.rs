@@ -118,6 +118,7 @@ pub struct PickerData {
     pub selected_filtered_index: Option<usize>,
     pub empty_preview: String,
     pub scopes: Vec<PickerScope>,
+    implicit_scopes: Vec<PickerImplicitScope>,
     search_cache: Vec<PickerEntrySearchCache>,
     matcher: Matcher,
 }
@@ -145,6 +146,15 @@ impl PickerData {
 
     pub fn set_scopes(&mut self, scopes: Vec<PickerScope>) {
         self.scopes = scopes;
+        self.refresh_filter();
+    }
+
+    pub fn set_implicit_scope(&mut self, token: &str, value: &str) {
+        self.implicit_scopes
+            .retain(|scope| scope.token != token);
+        if !value.trim().is_empty() {
+            self.implicit_scopes.push(PickerImplicitScope::new(token, value));
+        }
         self.refresh_filter();
     }
 
@@ -288,7 +298,8 @@ impl PickerData {
 
     fn rebuild_filtered_indices(&mut self) {
         let query = self.input.text();
-        let parsed_query = ParsedQuery::parse(&query, &self.scopes);
+        let parsed_query = ParsedQuery::parse(&query, &self.scopes)
+            .with_implicit_scopes(&self.implicit_scopes, &self.scopes);
         let mut matches = self
             .source_entries
             .iter()
@@ -359,6 +370,7 @@ impl Default for PickerData {
             selected_filtered_index: None,
             empty_preview: String::new(),
             scopes: Vec::new(),
+            implicit_scopes: Vec::new(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
         }
@@ -379,6 +391,7 @@ impl Clone for PickerData {
             selected_filtered_index: self.selected_filtered_index,
             empty_preview: self.empty_preview.clone(),
             scopes: self.scopes.clone(),
+            implicit_scopes: self.implicit_scopes.clone(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
         };
@@ -398,6 +411,7 @@ impl PartialEq for PickerData {
             && self.selected_filtered_index == other.selected_filtered_index
             && self.empty_preview == other.empty_preview
             && self.scopes == other.scopes
+            && self.implicit_scopes == other.implicit_scopes
     }
 }
 
@@ -414,6 +428,7 @@ impl std::fmt::Debug for PickerData {
             .field("selected_filtered_index", &self.selected_filtered_index)
             .field("empty_preview", &self.empty_preview)
             .field("scopes", &self.scopes)
+            .field("implicit_scopes", &self.implicit_scopes)
             .finish()
     }
 }
@@ -464,6 +479,21 @@ struct PickerEntrySearchCache {
 struct PickerRankedEntry {
     source_index: usize,
     score: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PickerImplicitScope {
+    token: String,
+    value: String,
+}
+
+impl PickerImplicitScope {
+    fn new(token: &str, value: &str) -> Self {
+        Self {
+            token: token.to_string(),
+            value: value.trim().to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -517,6 +547,39 @@ impl<'a> ParsedQuery<'a> {
             ends_with_whitespace: query.chars().last().is_some_and(char::is_whitespace),
             segments,
         }
+    }
+
+    fn with_implicit_scopes(
+        mut self,
+        implicit_scopes: &[PickerImplicitScope],
+        scopes: &'a [PickerScope],
+    ) -> Self {
+        for implicit_scope in implicit_scopes {
+            if self.has_scope(&implicit_scope.token) {
+                continue;
+            }
+
+            let Some(scope) = scopes
+                .iter()
+                .find(|scope| scope.matches_token(&implicit_scope.token))
+            else {
+                continue;
+            };
+
+            self.segments.push(QuerySegment::from_scoped_value(
+                scope,
+                implicit_scope.value.clone(),
+            ));
+        }
+
+        self
+    }
+
+    fn has_scope(&self, token: &str) -> bool {
+        self.segments.iter().any(|segment| match &segment.kind {
+            QuerySegmentKind::Scoped { scope, .. } => scope.matches_token(token),
+            QuerySegmentKind::Default => false,
+        })
     }
 
     fn active_scope_label(&self, cursor_chars: usize) -> Option<&'a str> {
@@ -655,6 +718,17 @@ impl<'a> QuerySegment<'a> {
 
         Self {
             kind: QuerySegmentKind::Default,
+            terms: split_terms(&text),
+            text,
+        }
+    }
+
+    fn from_scoped_value(scope: &'a PickerScope, text: String) -> Self {
+        Self {
+            kind: QuerySegmentKind::Scoped {
+                scope,
+                scope_token_char_end: 0,
+            },
             terms: split_terms(&text),
             text,
         }
@@ -846,6 +920,10 @@ mod tests {
                 PickerField::new("profile", "finance"),
                 PickerField::new("dependency", ""),
             ]),
+            PickerEntry::new("shipment", vec![]).with_fields(vec![
+                PickerField::new("profile", "ops"),
+                PickerField::new("dependency", "warehouse"),
+            ]),
         ];
 
         let mut picker = PickerData::with_entries(entries);
@@ -988,5 +1066,33 @@ mod tests {
             picker.selected_entry().map(|entry| entry.label.as_str()),
             Some("invoice")
         );
+    }
+
+    #[test]
+    fn implicit_scope_filters_when_query_has_no_explicit_scope() {
+        let mut picker = build_picker();
+        picker.set_implicit_scope("profile", "finance");
+
+        let labels = picker
+            .visible_entries()
+            .map(|(_, entry)| entry.label.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(labels, vec!["customer", "invoice"]);
+    }
+
+    #[test]
+    fn explicit_scope_overrides_implicit_scope_of_same_token() {
+        let mut picker = build_picker();
+        picker.set_implicit_scope("profile", "finance");
+        picker.input.set_text("%profile ops");
+        picker.refresh_filter();
+
+        let labels = picker
+            .visible_entries()
+            .map(|(_, entry)| entry.label.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(labels, vec!["shipment"]);
     }
 }

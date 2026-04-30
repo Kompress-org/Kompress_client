@@ -12,13 +12,6 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
     let mut entries = Vec::new();
 
     for profile in &app_state.profile_tree.profiles {
-        let profile_tables = profile
-            .tables
-            .iter()
-            .map(|table| table.name.clone())
-            .collect::<Vec<_>>();
-        entries.push(build_profile_entry(&profile.name, &profile_tables));
-
         for table in &profile.tables {
             let key = table_key(&profile.name, &table.name);
             let columns = cached_columns.get(&key).cloned().unwrap_or_default();
@@ -31,42 +24,16 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
                 &columns,
                 &scripts,
             ));
-
-            for dependency in &table.depends_on {
-                entries.push(build_dependency_entry(
-                    &profile.name,
-                    &table.name,
-                    dependency,
-                ));
-            }
-
-            for (column_name, column_type) in &columns {
-                entries.push(build_column_entry(
-                    &profile.name,
-                    &table.name,
-                    column_name,
-                    column_type,
-                ));
-            }
-
-            for script in &scripts {
-                entries.push(build_script_entry(
-                    &profile.name,
-                    &table.name,
-                    script,
-                ));
-            }
         }
     }
 
     let mut picker = PickerData::with_entries(entries);
     picker.title = Some("admin objects".to_string());
     picker.query_placeholder =
-        "search admin objects or use %kind, %profile, %table, %dependency, %column, %script"
+        "search tables or use %profile, %table, %dependency, %column, %script"
             .to_string();
     picker.empty_preview = "No admin objects match this query.".to_string();
     picker.set_scopes(vec![
-        PickerScope::new("kind", "Kind", vec!["kind".to_string()]).with_completion_key("kind"),
         PickerScope::new("profile", "Profile", vec!["profile".to_string()])
             .with_completion_key("profile"),
         PickerScope::new("table", "Table", vec!["table".to_string()])
@@ -89,6 +56,12 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
         )
         .with_completion_key("script"),
     ]);
+    if let Some(profile_name) = admin_state
+        .selected_profile_index
+        .and_then(|index| admin_state.profiles.get(index))
+    {
+        picker.set_implicit_scope("profile", profile_name);
+    }
     picker.set_selected_source_index(find_selected_table_entry_source_index(
         &picker,
         admin_state,
@@ -158,28 +131,6 @@ fn collect_cached_scripts(app_state: &AppState) -> HashMap<String, Vec<FormTable
     scripts_by_table
 }
 
-fn build_profile_entry(profile_name: &str, tables: &[String]) -> PickerEntry {
-    let mut preview_lines = vec![
-        "kind    profile".to_string(),
-        format!("profile {}", profile_name),
-        format!("tables  {}", tables.len()),
-        String::new(),
-        "table_names".to_string(),
-    ];
-
-    if tables.is_empty() {
-        preview_lines.push("  none".to_string());
-    } else {
-        preview_lines.extend(tables.iter().map(|table| format!("  {}", table)));
-    }
-
-    PickerEntry::new(profile_name, preview_lines).with_fields(vec![
-        PickerField::new("kind", "profile"),
-        PickerField::new("profile", profile_name),
-        PickerField::new("table", tables.join(" ")),
-    ])
-}
-
 fn build_table_entry(
     profile_name: &str,
     table_name: &str,
@@ -192,9 +143,36 @@ fn build_table_entry(
     } else {
         dependencies.join(" ")
     };
+    let column_names = columns
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect::<Vec<_>>();
+    let column_types = columns
+        .iter()
+        .map(|(_, data_type)| data_type.clone())
+        .collect::<Vec<_>>();
+    let script_targets = scripts
+        .iter()
+        .map(|script| script.target_column.clone())
+        .collect::<Vec<_>>();
+    let script_descriptions = scripts
+        .iter()
+        .filter_map(|script| {
+            let description = script.description.trim();
+            (!description.is_empty()).then(|| description.to_string())
+        })
+        .collect::<Vec<_>>();
+    let script_code = scripts
+        .iter()
+        .map(|script| script.script.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let script_dependencies = scripts
+        .iter()
+        .flat_map(|script| script.dependencies.iter().map(script_dependency_summary))
+        .collect::<Vec<_>>();
 
     let mut preview_lines = vec![
-        "kind    table".to_string(),
         format!("profile {}", profile_name),
         format!("table   {}", table_name),
         format!("deps    {}", dependencies.len()),
@@ -214,125 +192,41 @@ fn build_table_entry(
         );
     }
 
-    PickerEntry::new(table_name, preview_lines).with_fields(vec![
-        PickerField::new("kind", "table"),
-        PickerField::new("profile", profile_name),
-        PickerField::new("table", table_name),
-        PickerField::new("dependency", dependency_summary),
-        PickerField::new(
-            "column",
-            columns
-                .iter()
-                .map(|(name, _)| name.clone())
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-        PickerField::new(
-            "script",
-            scripts
-                .iter()
-                .map(|script| script.target_column.clone())
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-    ])
-}
-
-fn build_dependency_entry(profile_name: &str, table_name: &str, dependency: &str) -> PickerEntry {
-    let preview_lines = vec![
-        "kind       dependency".to_string(),
-        format!("profile    {}", profile_name),
-        format!("table      {}", table_name),
-        format!("depends_on {}", dependency),
-    ];
-
-    PickerEntry::new(format!("{table_name} -> {dependency}"), preview_lines).with_fields(vec![
-        PickerField::new("kind", "dependency"),
-        PickerField::new("profile", profile_name),
-        PickerField::new("table", table_name),
-        PickerField::new("dependency", dependency),
-    ])
-}
-
-fn build_column_entry(
-    profile_name: &str,
-    table_name: &str,
-    column_name: &str,
-    column_type: &str,
-) -> PickerEntry {
-    let preview_lines = vec![
-        "kind    column".to_string(),
-        format!("profile {}", profile_name),
-        format!("table   {}", table_name),
-        format!("column  {}", column_name),
-        format!("type    {}", column_type),
-    ];
-
-    PickerEntry::new(format!("{table_name}.{column_name}"), preview_lines).with_fields(vec![
-        PickerField::new("kind", "column"),
-        PickerField::new("profile", profile_name),
-        PickerField::new("table", table_name),
-        PickerField::new("column", column_name),
-        PickerField::new("datatype", column_type),
-    ])
-}
-
-fn build_script_entry(profile_name: &str, table_name: &str, script: &FormTableScript) -> PickerEntry {
-    let dependency_summary = script
-        .dependencies
-        .iter()
-        .map(script_dependency_summary)
-        .collect::<Vec<_>>();
-
-    let mut preview_lines = vec![
-        "kind    script".to_string(),
-        format!("profile {}", profile_name),
-        format!("table   {}", table_name),
-        format!("target  {}", script.target_column),
-        format!("type    {}", script.target_column_type),
-    ];
-
-    if !script.description.is_empty() {
-        preview_lines.push(format!("desc    {}", script.description));
-    }
-
     preview_lines.push(String::new());
-    preview_lines.push("dependencies".to_string());
-    if dependency_summary.is_empty() {
+    preview_lines.push("columns".to_string());
+    if columns.is_empty() {
         preview_lines.push("  none".to_string());
     } else {
         preview_lines.extend(
-            dependency_summary
+            columns
                 .iter()
-                .map(|dependency| format!("  {}", dependency)),
+                .map(|(column_name, column_type)| format!("  {} : {}", column_name, column_type)),
         );
     }
 
-    let script_snippet = script
-        .script
-        .lines()
-        .take(3)
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>();
-    if !script_snippet.is_empty() {
-        preview_lines.push(String::new());
-        preview_lines.push("script".to_string());
-        preview_lines.extend(script_snippet.iter().map(|line| format!("  {}", line)));
+    preview_lines.push(String::new());
+    preview_lines.push("scripts".to_string());
+    if scripts.is_empty() {
+        preview_lines.push("  none".to_string());
+    } else {
+        preview_lines.extend(
+            scripts
+                .iter()
+                .map(|script| format!("  {} : {}", script.target_column, script.target_column_type)),
+        );
     }
 
-    PickerEntry::new(format!("{table_name}.{}", script.target_column), preview_lines).with_fields(
-        vec![
-            PickerField::new("kind", "script"),
-            PickerField::new("profile", profile_name),
-            PickerField::new("table", table_name),
-            PickerField::new("column", &script.target_column),
-            PickerField::new("script", &script.target_column),
-            PickerField::new("description", &script.description),
-            PickerField::new("code", &script.script),
-            PickerField::new("dependency", dependency_summary.join(" ")),
-        ],
-    )
+    PickerEntry::new(table_name, preview_lines).with_fields(vec![
+        PickerField::new("profile", profile_name),
+        PickerField::new("table", table_name),
+        PickerField::new("dependency", dependency_summary),
+        PickerField::new("column", column_names.join(" ")),
+        PickerField::new("datatype", column_types.join(" ")),
+        PickerField::new("script", script_targets.join(" ")),
+        PickerField::new("description", script_descriptions.join(" ")),
+        PickerField::new("code", script_code),
+        PickerField::new("script_dependency", script_dependencies.join(" ")),
+    ])
 }
 
 fn script_dependency_summary(dependency: &crate::pages::forms::scripts::FormScriptDependency) -> String {
