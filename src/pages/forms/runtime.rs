@@ -1,6 +1,7 @@
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
 };
+use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -32,6 +33,8 @@ struct PendingLocalRecompute {
 pub struct FormRuntime {
     pub computed_result_sender: mpsc::UnboundedSender<AsyncComputedFieldUpdate>,
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
+    pub picker_result_sender: mpsc::UnboundedSender<AsyncFormPickerResult>,
+    pub picker_result_receiver: mpsc::UnboundedReceiver<AsyncFormPickerResult>,
     pub pending_jobs: usize,
     pending_local_recompute: Option<PendingLocalRecompute>,
 }
@@ -39,9 +42,12 @@ pub struct FormRuntime {
 impl FormRuntime {
     pub fn new() -> Self {
         let (computed_result_sender, computed_result_receiver) = mpsc::unbounded_channel();
+        let (picker_result_sender, picker_result_receiver) = mpsc::unbounded_channel();
         Self {
             computed_result_sender,
             computed_result_receiver,
+            picker_result_sender,
+            picker_result_receiver,
             pending_jobs: 0,
             pending_local_recompute: None,
         }

@@ -166,7 +166,13 @@ pub async fn run_ui() -> Result<()> {
                 .context("Failed to read terminal event")?;
             event_processed = true;
 
-            if handle_overlay_paste(event.clone(), &mut app_state, &mut orchestrator, &mut event_handler)
+            if handle_overlay_paste(
+                event.clone(),
+                &mut app_state,
+                &mut orchestrator,
+                &mut event_handler,
+                &grpc_client,
+            )
             {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
@@ -339,6 +345,7 @@ fn handle_overlay_paste(
     app_state: &mut AppState,
     orchestrator: &mut InputOrchestrator,
     event_handler: &mut EventHandler,
+    grpc_client: &GrpcClient,
 ) -> bool {
     match event {
         // Deliberate exception to the normal InputPipeline/InputOrchestrator key path:
@@ -368,6 +375,11 @@ fn handle_overlay_paste(
                 Some(FocusTarget::Picker) => {
                     if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
                         let _ = picker.paste(&text);
+                        crate::pages::forms::picker::schedule_active_form_picker_search(
+                            app_state,
+                            grpc_client,
+                            picker,
+                        );
                     }
                     true
                 }

@@ -109,6 +109,43 @@ impl PickerEntry {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum PickerMode {
+    #[default]
+    Generic,
+    FormRows(FormPickerState),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormPickerState {
+    pub path: String,
+    pub profile_name: String,
+    pub table_name: String,
+    pub available_columns: Vec<String>,
+    pub last_dispatched_query: String,
+    pub request_id: u64,
+    pub loading: bool,
+}
+
+impl FormPickerState {
+    pub fn new(
+        path: String,
+        profile_name: String,
+        table_name: String,
+        available_columns: Vec<String>,
+    ) -> Self {
+        Self {
+            path,
+            profile_name,
+            table_name,
+            available_columns,
+            last_dispatched_query: String::new(),
+            request_id: 0,
+            loading: false,
+        }
+    }
+}
+
 pub struct PickerData {
     pub title: Option<String>,
     pub input: TextInputState,
@@ -118,6 +155,7 @@ pub struct PickerData {
     pub selected_filtered_index: Option<usize>,
     pub empty_preview: String,
     pub scopes: Vec<PickerScope>,
+    pub mode: PickerMode,
     implicit_scopes: Vec<PickerImplicitScope>,
     search_cache: Vec<PickerEntrySearchCache>,
     matcher: Matcher,
@@ -269,6 +307,24 @@ impl PickerData {
             .map(str::to_string)
     }
 
+    pub fn set_form_mode(&mut self, state: FormPickerState) {
+        self.mode = PickerMode::FormRows(state);
+    }
+
+    pub fn form_mode_ref(&self) -> Option<&FormPickerState> {
+        match &self.mode {
+            PickerMode::FormRows(state) => Some(state),
+            PickerMode::Generic => None,
+        }
+    }
+
+    pub fn form_mode_mut(&mut self) -> Option<&mut FormPickerState> {
+        match &mut self.mode {
+            PickerMode::FormRows(state) => Some(state),
+            PickerMode::Generic => None,
+        }
+    }
+
     pub fn paste(&mut self, text: &str) -> TextInputEventOutcome {
         let outcome = self.input.paste(text);
         if matches!(outcome, TextInputEventOutcome::Handled) {
@@ -370,6 +426,7 @@ impl Default for PickerData {
             selected_filtered_index: None,
             empty_preview: String::new(),
             scopes: Vec::new(),
+            mode: PickerMode::Generic,
             implicit_scopes: Vec::new(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
@@ -391,6 +448,7 @@ impl Clone for PickerData {
             selected_filtered_index: self.selected_filtered_index,
             empty_preview: self.empty_preview.clone(),
             scopes: self.scopes.clone(),
+            mode: self.mode.clone(),
             implicit_scopes: self.implicit_scopes.clone(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
@@ -411,6 +469,7 @@ impl PartialEq for PickerData {
             && self.selected_filtered_index == other.selected_filtered_index
             && self.empty_preview == other.empty_preview
             && self.scopes == other.scopes
+            && self.mode == other.mode
             && self.implicit_scopes == other.implicit_scopes
     }
 }
@@ -428,6 +487,7 @@ impl std::fmt::Debug for PickerData {
             .field("selected_filtered_index", &self.selected_filtered_index)
             .field("empty_preview", &self.empty_preview)
             .field("scopes", &self.scopes)
+            .field("mode", &self.mode)
             .field("implicit_scopes", &self.implicit_scopes)
             .finish()
     }

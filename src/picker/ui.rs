@@ -224,7 +224,7 @@ fn render_preview_pane(
                     .collect::<Vec<_>>(),
             )
         })
-        .unwrap_or_else(|| Text::from(""));
+        .unwrap_or_else(|| Text::from(picker.empty_preview.clone()));
 
     let preview = Paragraph::new(preview_text)
         .style(Style::default().bg(theme.bg))

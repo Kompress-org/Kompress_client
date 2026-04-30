@@ -33,7 +33,7 @@ pub async fn process_page_loaders(
     let mut needs_redraw = false;
     let mut table_just_switched = false;
 
-    needs_redraw |= forms::loader::process_pending_form_updates(app_state);
+    needs_redraw |= forms::loader::process_pending_form_updates(app_state, router, orchestrator);
 
     if let Page::Form(_) = &router.current {
         let (switched, redraw) = handle_table_switch(

@@ -1,5 +1,6 @@
 // src/pages/forms/loader.rs
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::navigation::Router;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::Focusable;
 use crate::{
@@ -70,6 +71,16 @@ pub async fn ensure_form_loaded_and_count(
     Ok(())
 }
 
-pub fn process_pending_form_updates(app_state: &mut AppState) -> bool {
-    runtime::process_pending_updates(app_state)
+pub fn process_pending_form_updates(
+    app_state: &mut AppState,
+    router: &Router,
+    orchestrator: &mut InputOrchestrator,
+) -> bool {
+    let mut needs_redraw = runtime::process_pending_updates(app_state);
+    needs_redraw |= crate::pages::forms::picker::apply_pending_picker_results(
+        app_state,
+        router,
+        orchestrator,
+    );
+    needs_redraw
 }

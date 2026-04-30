@@ -240,6 +240,34 @@ impl InputRegistry {
         }
         reg.maps.insert("palette".to_string(), palette);
 
+        let mut picker = KeyMap::new("picker");
+        if let Some(e) = Self::resolve_action("nav_up") {
+            picker
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Up, KeyModifiers::empty())], e);
+        }
+        if let Some(e) = Self::resolve_action("nav_down") {
+            picker
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Down, KeyModifiers::empty())], e);
+        }
+        if let Some(e) = Self::resolve_action("nav_select") {
+            picker
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())], e);
+        }
+        if let Some(e) = Self::resolve_action("nav_esc") {
+            picker
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())], e);
+        }
+        if let Some(e) = Self::resolve_action("command_autocomplete") {
+            picker
+                .bindings
+                .insert(vec![KeyChord::new(KeyCode::Tab, KeyModifiers::empty())], e);
+        }
+        reg.maps.insert("picker".to_string(), picker);
+
         reg
     }
 

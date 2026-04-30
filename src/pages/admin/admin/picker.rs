@@ -1,3 +1,15 @@
+//! Admin object picker with filtering scopes.
+//!
+//! Query syntax:
+//! - Plain text: fuzzy search across all entry fields
+//! - `%profile <name>`: filter by profile name
+//! - `%table <name>`: filter by table name
+//! - `%dependency <name>` or `%dep <name>`: filter by table dependencies
+//! - `%column <name>` or `%col <name>`: filter by column names
+//! - `%script <term>`: filter by script name, description, or code
+//!
+//! Multiple scopes can be combined: `inv %profile finance %dep customer`
+
 use crate::pages::admin::admin::state::AdminState;
 use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
 use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};

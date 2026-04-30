@@ -390,6 +390,18 @@ impl ActionExecutor {
             };
         }
 
+        if matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggle
+            ))
+        ) {
+            if let Page::Form(path) = &router.current {
+                Self::toggle_form_picker(state, orchestrator, grpc, path);
+                return None;
+            }
+        }
+
         // Normal keybind handling
         let result = match &mut router.current {
             Page::Login(page) => page.handle_action(
@@ -495,6 +507,9 @@ impl ActionExecutor {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
+                    crate::pages::forms::picker::schedule_active_form_picker_search(
+                        state, grpc, picker,
+                    );
                 }
             }
             return None;
@@ -705,6 +720,9 @@ impl ActionExecutor {
                                     });
                                     if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
                                         picker.refresh_filter();
+                                        crate::pages::forms::picker::schedule_active_form_picker_search(
+                                            state, grpc, picker,
+                                        );
                                     }
                                 }
                                 return None;
@@ -723,6 +741,9 @@ impl ActionExecutor {
                                 if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut()
                                 {
                                     let _ = picker.autocomplete_selected();
+                                    crate::pages::forms::picker::schedule_active_form_picker_search(
+                                        state, grpc, picker,
+                                    );
                                 }
                                 return None;
                             }
@@ -833,6 +854,17 @@ impl ActionExecutor {
                         KeybindDefaults::Select => {
                             let current_focus = orchestrator.focus().current();
 
+                            if matches!(current_focus, Some(FocusTarget::Picker)) {
+                                if let Some(message) = Self::select_picker_entry(
+                                    state,
+                                    orchestrator,
+                                    grpc,
+                                ) {
+                                    state.interaction.command_message = message;
+                                }
+                                return None;
+                            }
+
                             if let Some(FocusTarget::DialogButton(index)) = current_focus {
                                 if let Some(dialog_data) = orchestrator.focus().get_dialog_data() {
                                     if !dialog_data.buttons.is_empty() {
@@ -914,6 +946,53 @@ impl ActionExecutor {
         }
     }
 
+    fn select_picker_entry(
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        grpc: &mut GrpcClient,
+    ) -> Option<String> {
+        let picker = orchestrator.focus_manager.get_picker_data_ref()?;
+        let form_picker = picker.form_mode_ref()?;
+        let path = form_picker.path.clone();
+        let record_id = crate::pages::forms::picker::selected_record_id(picker)?;
+
+        let result = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(
+                crate::pages::forms::picker::load_selected_record(state, grpc, &path, record_id),
+            )
+        });
+
+        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        match result {
+            Ok(message) => Some(message),
+            Err(error) => Some(format!("Failed to load picker selection: {}", error)),
+        }
+    }
+
+    fn toggle_form_picker(
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        grpc: &GrpcClient,
+        path: &str,
+    ) {
+        if matches!(orchestrator.focus().current(), Some(FocusTarget::Picker)) {
+            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            return;
+        }
+
+        let Some(form_state) = state.form_state_for_path_ref(path).cloned() else {
+            state.interaction.command_message =
+                format!("Failed to open picker: form '{}' is not loaded.", path);
+            return;
+        };
+
+        let picker = crate::pages::forms::picker::build_form_picker(path, &form_state);
+        orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+        if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+            crate::pages::forms::picker::schedule_active_form_picker_search(state, grpc, picker);
+        }
+    }
+
     fn handle_app_action(
         action: AppAction,
         state: &mut AppState,
@@ -925,7 +1004,8 @@ impl ActionExecutor {
         match action {
             AppAction::FormSave { path: _ }
             | AppAction::FormRevert { path: _ }
-            | AppAction::FormChangePosition { path: _, delta: _ } => {
+            | AppAction::FormChangePosition { path: _, delta: _ }
+            | AppAction::FormFetchData { path: _ } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
                 None
             }
