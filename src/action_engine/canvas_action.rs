@@ -15,7 +15,6 @@ pub enum KeybindActionCommand {
     CommandUnknown,
 
     ToggleBufferList,
-    OpenSearch,
     FindFilePaletteToggle,
     PickerToggle,
 }
@@ -45,8 +44,6 @@ pub enum KeybindAction {
     ToggleSidebar,
     #[strum(serialize = "toggle_buffer_list")]
     ToggleBufferList,
-    #[strum(serialize = "open_search")]
-    OpenSearch,
     #[strum(serialize = "force_quit")]
     ForceQuit,
     #[strum(serialize = "save")]

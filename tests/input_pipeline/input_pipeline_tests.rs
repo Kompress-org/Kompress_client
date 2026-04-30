@@ -133,22 +133,6 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     ));
 }
 
-#[rstest]
-fn test_general_open_search(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["general".to_string()];
-
-    // Test open_search (ctrl+f)
-    let response = LegacyTestProcess::process(&mut test_pipeline, 
-        key_event(KeyCode::Char('f'), KeyModifiers::CONTROL),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::OpenSearch))
-    ));
-}
-
 // =============================================================================
 // COMMON MODE TESTS
 // =============================================================================

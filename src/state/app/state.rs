@@ -8,7 +8,6 @@ use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
-use crate::search::state::SearchState;
 use crate::state::pages::auth::AuthState;
 use anyhow::Result;
 use canvas::{FormEditor, TextInputState};
@@ -24,7 +23,6 @@ use tokio::sync::mpsc;
 pub struct UiState {
     pub show_sidebar: bool,
     pub show_buffer_list: bool,
-    pub show_search_palette: bool,
     pub dialog: DialogState,
 }
 
@@ -101,8 +99,6 @@ pub struct AppState {
 
     pub pending_table_structure_fetch: Option<(String, String)>,
 
-    pub search_state: Option<SearchState>,
-
     // UI preferences
     pub ui: UiState,
     pub interaction: InteractionState,
@@ -133,7 +129,6 @@ impl AppState {
             current_view_table_name: None,
             schema_cache: HashMap::new(), // NEW: Initialize the cache
             pending_table_structure_fetch: None,
-            search_state: None,
             ui: UiState::default(),
             interaction: InteractionState {
                 command_input: CommandBarState::default(),
@@ -226,7 +221,6 @@ impl Default for UiState {
         Self {
             show_sidebar: false,
             show_buffer_list: true,
-            show_search_palette: false,
             dialog: DialogState::default(),
         }
     }

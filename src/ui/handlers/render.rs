@@ -16,7 +16,6 @@ use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
 use crate::pages::register::render_register;
 use crate::picker::{centered_picker_area, render_picker};
-use crate::search::render_search_palette;
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
@@ -219,11 +218,7 @@ pub fn render_ui(
         render_buffer_list(f, area, theme, buffer_state, app_state);
     }
 
-    if app_state.ui.show_search_palette {
-        if let Some(search_state) = &app_state.search_state {
-            render_search_palette(f, f.area(), theme, search_state);
-        }
-    } else if let Some(picker_data) = focus_manager.get_picker_data_mut() {
+    if let Some(picker_data) = focus_manager.get_picker_data_mut() {
         render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
     } else if let Some(dialog_data) = focus_manager.get_dialog_data() {
         let focus_query = focus_manager.query();

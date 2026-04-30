@@ -154,12 +154,7 @@ pub async fn run_ui() -> Result<()> {
         // ASYNC CHANNEL RECEIVERS
         // ───────────────────────────────────────────────────────────────────
 
-        needs_redraw |= process_search_results(&mut event_handler, &mut app_state);
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
-
-        if app_state.ui.show_search_palette {
-            needs_redraw = true;
-        }
 
         // ───────────────────────────────────────────────────────────────────
         // INPUT EVENT HANDLING (NEW SYSTEM)
@@ -478,24 +473,6 @@ fn update_cursor(
 // ═══════════════════════════════════════════════════════════════════════════
 // CHANNEL PROCESSORS
 // ═══════════════════════════════════════════════════════════════════════════
-
-fn process_search_results(event_handler: &mut EventHandler, app_state: &mut AppState) -> bool {
-    match event_handler.search_result_receiver.try_recv() {
-        Ok(hits) => {
-            info!("Search results received");
-            if let Some(search_state) = app_state.search_state.as_mut() {
-                search_state.results = hits;
-                search_state.is_loading = false;
-            }
-            true
-        }
-        Err(mpsc::error::TryRecvError::Empty) => false,
-        Err(mpsc::error::TryRecvError::Disconnected) => {
-            error!("Search result channel disconnected!");
-            false
-        }
-    }
-}
 
 fn process_autocomplete_results(
     router: &Router,

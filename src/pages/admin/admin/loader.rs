@@ -3,9 +3,11 @@ use anyhow::{Context, Result};
 
 use crate::pages::admin::admin::state::AdminTableEntry;
 use crate::pages::admin::{AdminFocus, AdminState};
+use crate::picker::PickerData;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
+use std::sync::Arc;
 use tracing::warn;
 
 /// Refresh admin data and ensure focus and selections are valid.
@@ -101,4 +103,49 @@ pub async fn refresh_admin_state(
     }
 
     Ok(())
+}
+
+pub async fn build_admin_picker_with_server_data(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    admin_state: &mut AdminState,
+) -> Result<PickerData> {
+    refresh_admin_state(grpc_client, app_state, admin_state).await?;
+    hydrate_picker_schema_cache(grpc_client, app_state).await;
+    Ok(crate::pages::admin::admin::picker::build_admin_picker(
+        app_state,
+        admin_state,
+    ))
+}
+
+async fn hydrate_picker_schema_cache(grpc_client: &mut GrpcClient, app_state: &mut AppState) {
+    for profile in &app_state.profile_tree.profiles {
+        let table_names = profile
+            .tables
+            .iter()
+            .map(|table| table.name.clone())
+            .collect::<Vec<_>>();
+
+        if table_names.is_empty() {
+            continue;
+        }
+
+        match grpc_client
+            .get_table_structures(profile.name.clone(), table_names)
+            .await
+        {
+            Ok(response) => {
+                for (table_name, structure) in response.table_structures {
+                    let cache_key = format!("{}.{}", profile.name, table_name);
+                    app_state.schema_cache.insert(cache_key, Arc::new(structure));
+                }
+            }
+            Err(error) => {
+                warn!(
+                    "Failed to hydrate picker schema cache for profile '{}': {}",
+                    profile.name, error
+                );
+            }
+        }
+    }
 }

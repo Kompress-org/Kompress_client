@@ -332,7 +332,6 @@ impl InputRegistry {
         let kb = match name {
             "toggle_sidebar" => Some(KeybindAction::ToggleSidebar),
             "toggle_buffer_list" => Some(KeybindAction::ToggleBufferList),
-            "open_search" => Some(KeybindAction::OpenSearch),
             "save" => Some(KeybindAction::Save),
             "force_quit" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
             "save_and_quit" => Some(KeybindAction::SaveAndQuit),

@@ -1,7 +1,7 @@
 // src/services/grpc_client.rs
 
 use crate::search::SearchGrpc;
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
 use common::proto::komp_ac::table_definition::{
@@ -13,7 +13,9 @@ use common::proto::komp_ac::table_script::{
     PostTableScriptRequest, TableScriptResponse,
 };
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
-use common::proto::komp_ac::table_structure::{GetTableStructureRequest, TableStructureResponse};
+use common::proto::komp_ac::table_structure::{
+    GetTableStructureRequest, GetTableStructureResponse, TableStructureResponse,
+};
 use common::proto::komp_ac::table_validation::{
     table_validation_service_client::TableValidationServiceClient, GetTableValidationRequest,
     TableValidationResponse,
@@ -95,14 +97,14 @@ impl GrpcClient {
         Ok(resp.into_inner())
     }
 
-    pub async fn get_table_structure(
+    pub async fn get_table_structures(
         &mut self,
         profile_name: String,
-        table_name: String,
-    ) -> Result<TableStructureResponse> {
+        table_names: Vec<String>,
+    ) -> Result<GetTableStructureResponse> {
         let grpc_request = GetTableStructureRequest {
             profile_name,
-            table_name,
+            table_names,
         };
         let request = tonic::Request::new(grpc_request);
         let response = self
@@ -111,6 +113,30 @@ impl GrpcClient {
             .await
             .context("gRPC GetTableStructure call failed")?;
         Ok(response.into_inner())
+    }
+
+    pub async fn get_table_structure(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+    ) -> Result<TableStructureResponse> {
+        let response = self
+            .get_table_structures(profile_name.clone(), vec![table_name.clone()])
+            .await?;
+
+        response
+            .table_structures
+            .into_iter()
+            .find_map(|(response_table_name, structure)| {
+                (response_table_name == table_name).then_some(structure)
+            })
+            .ok_or_else(|| {
+                anyhow!(
+                    "GetTableStructure response for profile '{}' did not contain table '{}'",
+                    profile_name,
+                    table_name
+                )
+            })
     }
 
     pub async fn get_profile_tree(&mut self) -> Result<ProfileTreeResponse> {

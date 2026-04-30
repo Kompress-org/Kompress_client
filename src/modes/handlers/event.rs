@@ -13,20 +13,15 @@ pub struct EventHandler {
     pub command_pipeline: CommandResolver,
     pub dispatcher: ActionDispatcher,
     pub navigation_state: NavigationState,
-    pub search_result_sender: mpsc::UnboundedSender<Vec<Hit>>,
-    pub search_result_receiver: mpsc::UnboundedReceiver<Vec<Hit>>,
     pub autocomplete_result_sender: mpsc::UnboundedSender<Vec<Hit>>,
     pub autocomplete_result_receiver: mpsc::UnboundedReceiver<Vec<Hit>>,
 }
 
 impl EventHandler {
     pub fn new() -> Result<Self> {
-        let (search_tx, search_rx) = unbounded_channel();
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
         Ok(EventHandler {
             navigation_state: NavigationState::new(),
-            search_result_sender: search_tx,
-            search_result_receiver: search_rx,
             pipeline: InputPipeline::new(400),
             command_pipeline: CommandResolver::default(),
             dispatcher: ActionDispatcher::new(),

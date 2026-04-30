@@ -88,7 +88,6 @@ impl ActionDecider {
                 match kb {
                     KeybindAction::ToggleSidebar
                     | KeybindAction::ToggleBufferList
-                    | KeybindAction::OpenSearch
                     | KeybindAction::ForceQuit => {
                         ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
                     }
