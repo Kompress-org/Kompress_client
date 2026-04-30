@@ -298,21 +298,9 @@ pub async fn handle_action(
         );
     }
 
-    let total_count = form_state.total_count;
-
     match action {
-        "previous_entry" => {
-            if form_state.current_position > 1 {
-                form_state.current_position -= 1;
-                *ideal_cursor_column = 0;
-            }
-        }
-        "next_entry" => {
-            if form_state.current_position <= total_count {
-                form_state.current_position += 1;
-                *ideal_cursor_column = 0;
-            }
-        }
+        "previous_entry" => step_entry(form_state, -1, ideal_cursor_column),
+        "next_entry" => step_entry(form_state, 1, ideal_cursor_column),
         _ => return Err(anyhow!("Unknown form action: {}", action)),
     }
 
@@ -327,22 +315,41 @@ pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResu
         ResolvedAction::Keybind(KeybindAction::Revert) => Some(AppAction::FormRevert {
             path: path.to_string(),
         }),
-        ResolvedAction::Canvas(CanvasAction::NextField)
-        | ResolvedAction::Canvas(CanvasAction::MoveDown)
-        | ResolvedAction::Canvas(CanvasAction::MoveRight) => Some(AppAction::FormChangePosition {
+        ResolvedAction::Keybind(KeybindAction::NextEntry) => Some(AppAction::FormChangePosition {
             path: path.to_string(),
             delta: 1,
         }),
-        ResolvedAction::Canvas(CanvasAction::PrevField)
-        | ResolvedAction::Canvas(CanvasAction::MoveUp)
-        | ResolvedAction::Canvas(CanvasAction::MoveLeft) => Some(AppAction::FormChangePosition {
-            path: path.to_string(),
-            delta: -1,
-        }),
+        ResolvedAction::Keybind(KeybindAction::PreviousEntry) => {
+            Some(AppAction::FormChangePosition {
+                path: path.to_string(),
+                delta: -1,
+            })
+        }
         _ => None,
     };
 
+    if let Some(AppAction::FormChangePosition { delta, .. }) = &app_action {
+        tracing::info!(
+            target: "form_entry_navigation",
+            "form navigation requested: path={} delta={}",
+            path,
+            delta
+        );
+    }
+
     PageActionResult::from(app_action)
+}
+
+fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut usize) {
+    if delta > 0 {
+        if form_state.current_position <= form_state.total_count {
+            form_state.current_position += 1;
+            *ideal_cursor_column = 0;
+        }
+    } else if delta < 0 && form_state.current_position > 1 {
+        form_state.current_position -= 1;
+        *ideal_cursor_column = 0;
+    }
 }
 
 fn should_full_refresh_for_canvas_action(
@@ -509,11 +516,21 @@ pub fn handle_side_effect(
         }
         AppAction::FormChangePosition { path, delta } => {
             if let Some(fs) = state.form_state_for_path(&path) {
+                let before = fs.current_position;
                 if delta > 0 && fs.current_position <= fs.total_count {
                     fs.current_position += 1;
                 } else if delta < 0 && fs.current_position > 1 {
                     fs.current_position -= 1;
                 }
+                tracing::info!(
+                    target: "form_entry_navigation",
+                    "form position updated: path={} delta={} before={} after={} total_count={}",
+                    path,
+                    delta,
+                    before,
+                    fs.current_position,
+                    fs.total_count
+                );
             }
         }
         AppAction::FormFetchData { path } => {
@@ -528,5 +545,58 @@ pub fn handle_side_effect(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{handle_form_action, step_entry};
+    use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+    use crate::executor::action::AppAction;
+    use crate::pages::forms::FieldDefinition;
+    use crate::pages::forms::FormState;
+
+    fn form_state(total_count: u64, current_position: u64) -> FormState {
+        FormState {
+            current_position,
+            total_count,
+            ..FormState::new(
+                "profile".to_string(),
+                "table".to_string(),
+                vec![FieldDefinition {
+                    original_display_name: "Name".to_string(),
+                    display_name: "Name".to_string(),
+                    data_key: "name".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                }],
+            )
+        }
+    }
+
+    #[test]
+    fn previous_entry_keybind_changes_form_position() {
+        let result = handle_form_action(
+            &ResolvedAction::Keybind(KeybindAction::PreviousEntry),
+            "profile/table",
+        );
+
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::FormChangePosition { delta: -1, .. })
+        ));
+    }
+
+    #[test]
+    fn next_entry_advances_to_new_entry_slot() {
+        let mut form_state = form_state(3, 3);
+        let mut ideal_cursor_column = 4;
+
+        step_entry(&mut form_state, 1, &mut ideal_cursor_column);
+
+        assert_eq!(form_state.current_position, 4);
+        assert_eq!(ideal_cursor_column, 0);
     }
 }

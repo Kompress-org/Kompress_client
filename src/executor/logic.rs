@@ -914,11 +914,9 @@ impl ActionExecutor {
         config: &Config,
     ) -> Option<AppAction> {
         match action {
-            AppAction::FormSave { path: _ } => {
-                crate::pages::forms::logic::handle_side_effect(state, grpc, action);
-                None
-            }
-            AppAction::FormRevert { path: _ } => {
+            AppAction::FormSave { path: _ }
+            | AppAction::FormRevert { path: _ }
+            | AppAction::FormChangePosition { path: _, delta: _ } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
                 None
             }

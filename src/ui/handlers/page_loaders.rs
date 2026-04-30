@@ -90,6 +90,13 @@ pub async fn process_page_loaders(
 
     if let Page::Form(path) = &router.current {
         if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
+            tracing::info!(
+                target: "form_entry_navigation",
+                "position change detected: path={} before={} after={}",
+                path,
+                position_before_event,
+                current_position
+            );
             let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
             needs_redraw |=
                 handle_position_change(grpc_client, app_state, path, &mut command_message).await;
@@ -256,12 +263,26 @@ async fn handle_position_change(
 
         let form_state = editor.data_provider_mut();
         if form_state.current_position > form_state.total_count {
+            tracing::info!(
+                target: "form_entry_navigation",
+                "switching to new-entry view: path={} current_position={} total_count={}",
+                path,
+                form_state.current_position,
+                form_state.total_count
+            );
             form_state.reset_to_empty();
             *command_message = format!(
                 "New entry for {}.{}",
                 form_state.profile_name, form_state.table_name
             );
         } else {
+            tracing::info!(
+                target: "form_entry_navigation",
+                "loading existing entry: path={} current_position={} total_count={}",
+                path,
+                form_state.current_position,
+                form_state.total_count
+            );
             match UiService::load_table_data_by_position(grpc_client, form_state).await {
                 Ok(load_message) => {
                     if command_message.is_empty() || !load_message.starts_with("Error") {

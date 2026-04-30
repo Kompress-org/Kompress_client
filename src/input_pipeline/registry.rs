@@ -294,9 +294,6 @@ impl InputRegistry {
             "move_down" | "next_line" => Some(CanvasAction::MoveDown),
             "move_left" => Some(CanvasAction::MoveLeft),
             "move_right" => Some(CanvasAction::MoveRight),
-            // TODO
-            // "previous_entry" => Some(CanvasAction::PreviousEntry),
-            // "next_entry" => Some(CanvasAction::NextEntry),
             "move_line_start" => Some(CanvasAction::MoveLineStart),
             "move_line_end" => Some(CanvasAction::MoveLineEnd),
             "move_word_next" => Some(CanvasAction::MoveWordNext),
@@ -340,6 +337,8 @@ impl InputRegistry {
             "force_quit" | "quit" | "exit" => Some(KeybindAction::ForceQuit),
             "save_and_quit" => Some(KeybindAction::SaveAndQuit),
             "revert" => Some(KeybindAction::Revert),
+            "previous_entry" => Some(KeybindAction::PreviousEntry),
+            "next_entry" => Some(KeybindAction::NextEntry),
             "find_file_palette_toggle" => Some(KeybindAction::CommandLine(
                 KeybindActionCommand::FindFilePaletteToggle,
             )),

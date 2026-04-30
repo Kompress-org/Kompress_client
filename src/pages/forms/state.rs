@@ -93,7 +93,7 @@ impl FormState {
             selected_suggestion_index: None,
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
-            app_mode: canvas::AppMode::Edit,
+            app_mode: canvas::AppMode::ReadOnly,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             table_column_types,
@@ -455,5 +455,30 @@ impl Focusable for FormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         // Buttons would be added by the page if needed
         vec![FocusTarget::CanvasField(0)] // Placeholder index
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FieldDefinition, FormState};
+    use canvas::AppMode;
+
+    #[test]
+    fn forms_start_in_normal_mode() {
+        let state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Name".to_string(),
+                display_name: "Name".to_string(),
+                data_key: "name".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        assert_eq!(state.current_mode(), AppMode::ReadOnly);
     }
 }

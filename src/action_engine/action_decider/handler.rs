@@ -99,6 +99,14 @@ impl ActionDecider {
                             action: ResolvedAction::Keybind(kb.clone()),
                         }
                     }
+                    KeybindAction::PreviousEntry | KeybindAction::NextEntry
+                        if matches!(page_id, PageIdentifier::Form(_)) =>
+                    {
+                        ActionResolution::PageLogic {
+                            page_id: page_id.clone(),
+                            action: ResolvedAction::Keybind(kb.clone()),
+                        }
+                    }
                     _ => ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone())),
                 }
             }
@@ -113,5 +121,45 @@ impl ActionDecider {
                 _ => ActionResolution::GlobalLogic(ResolvedAction::Canvas(ca.clone())),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ActionDecider, ActionResolution, PageIdentifier};
+    use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+    use crate::focus_manager::FocusTarget;
+
+    #[test]
+    fn previous_entry_routes_to_form_page_logic() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::PreviousEntry),
+            &FocusTarget::CanvasField(0),
+            &PageIdentifier::Form("profile/table".to_string()),
+        );
+
+        assert!(matches!(
+            resolution,
+            ActionResolution::PageLogic {
+                action: ResolvedAction::Keybind(KeybindAction::PreviousEntry),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn previous_entry_stays_global_outside_forms() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::PreviousEntry),
+            &FocusTarget::Sidebar,
+            &PageIdentifier::Admin,
+        );
+
+        assert!(matches!(
+            resolution,
+            ActionResolution::GlobalLogic(ResolvedAction::Keybind(
+                KeybindAction::PreviousEntry
+            ))
+        ));
     }
 }

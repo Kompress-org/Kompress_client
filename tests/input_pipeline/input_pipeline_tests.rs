@@ -275,7 +275,7 @@ fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipelin
 fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    // Test previous_entry (left or q)
+    // Test previous_entry (q)
     let response = LegacyTestProcess::process(&mut test_pipeline, 
         key_event(KeyCode::Char('q'), KeyModifiers::empty()),
         modes.clone(),
@@ -283,10 +283,10 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLeft))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::PreviousEntry))
     ));
 
-    // Test next_entry (right or 1)
+    // Test next_entry (1)
     let response = LegacyTestProcess::process(&mut test_pipeline, 
         key_event(KeyCode::Char('1'), KeyModifiers::empty()),
         modes.clone(),
@@ -294,7 +294,7 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveRight))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::NextEntry))
     ));
 }
 

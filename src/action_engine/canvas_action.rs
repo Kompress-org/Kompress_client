@@ -55,6 +55,10 @@ pub enum KeybindAction {
     SaveAndQuit,
     #[strum(serialize = "revert")]
     Revert,
+    #[strum(serialize = "previous_entry")]
+    PreviousEntry,
+    #[strum(serialize = "next_entry")]
+    NextEntry,
 
     // Buffer
     Buffer(KeybindActionBuffer),
