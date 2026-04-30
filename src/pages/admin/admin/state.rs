@@ -398,9 +398,7 @@ impl ActionHandler for AdminState {
                 return Ok(PageActionResult::focus(FocusIntent::ClearOverlay));
             }
 
-            return Ok(PageActionResult::focus(FocusIntent::ShowPicker(
-                crate::pages::admin::admin::picker::build_admin_picker(app_state, self),
-            )));
+            return Ok(PageActionResult::app(AppAction::OpenAdminPicker));
         }
 
         #[allow(clippy::collapsible_match)]
@@ -592,6 +590,7 @@ impl ActionHandler for AdminState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::Result;
 
     fn make_state() -> AdminState {
         AdminState {
@@ -605,6 +604,22 @@ mod tests {
             selected_table_index: Some(0),
             ..AdminState::default()
         }
+    }
+
+    fn make_app_state() -> Result<AppState> {
+        let (login_tx, _) = tokio::sync::mpsc::channel(1);
+        let (register_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_form_tx, _) = tokio::sync::mpsc::channel(1);
+
+        AppState::new(
+            login_tx,
+            register_tx,
+            save_table_tx,
+            save_logic_tx,
+            save_form_tx,
+        )
     }
 
     #[test]
@@ -643,5 +658,24 @@ mod tests {
             }
             other => panic!("expected open-add-logic action, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn picker_toggle_requests_admin_picker_side_effect() {
+        let mut state = make_state();
+        let app_state = make_app_state().expect("app state should build");
+
+        let result = state
+            .handle_action(
+                &app_state,
+                &FocusTarget::Section(AdminSection::Profiles as usize),
+                &ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::PickerToggle,
+                )),
+            )
+            .unwrap();
+
+        assert!(matches!(result.app_action, Some(AppAction::OpenAdminPicker)));
+        assert!(result.focus_intent.is_none());
     }
 }

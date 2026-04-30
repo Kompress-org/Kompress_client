@@ -54,6 +54,7 @@ pub enum AppAction {
         profile_name: Option<String>,
     },
     ContinueSelectedProfile,
+    OpenAdminPicker,
     OpenAddTable {
         profile_name: String,
     },

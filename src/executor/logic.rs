@@ -329,39 +329,6 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         let focus = orchestrator.focus().current();
 
-        if matches!(
-            action,
-            ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::PickerToggle
-            ))
-        ) {
-            if matches!(focus, Some(FocusTarget::Picker)) {
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                return None;
-            }
-
-            if let Page::Admin(admin_state) = &mut router.current {
-                let picker_result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::admin::admin::loader::build_admin_picker_with_server_data(
-                            grpc, state, admin_state,
-                        ),
-                    )
-                });
-
-                match picker_result {
-                    Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
-                    Err(error) => {
-                        tracing::error!("Failed to prepare admin picker data: {}", error);
-                        state.interaction.command_message =
-                            format!("Failed to prepare picker data: {}", error);
-                    }
-                }
-
-                return None;
-            }
-        }
-
         // Check if this is a button activation (Select on a focused button)
         if Self::is_button_select(&action, &focus) {
             let button_name = match focus {
@@ -403,6 +370,7 @@ impl ActionExecutor {
                                     state,
                                     orchestrator,
                                     grpc,
+                                    router,
                                     config,
                                 );
                             }
@@ -474,7 +442,14 @@ impl ActionExecutor {
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
-                        _ => Self::handle_app_action(app_action, state, orchestrator, grpc, config),
+                        _ => Self::handle_app_action(
+                            app_action,
+                            state,
+                            orchestrator,
+                            grpc,
+                            router,
+                            config,
+                        ),
                     },
                     None => {
                         if !orchestrator.focus().has_overlay() {
@@ -944,6 +919,7 @@ impl ActionExecutor {
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
         grpc: &mut GrpcClient,
+        router: &mut Router,
         config: &Config,
     ) -> Option<AppAction> {
         match action {
@@ -995,6 +971,30 @@ impl ActionExecutor {
                 if let Err(e) = persist_selected_profile_for_auth(&state.auth_state, profile_name) {
                     tracing::error!("Failed to persist selected profile: {}", e);
                 }
+                None
+            }
+            AppAction::OpenAdminPicker => {
+                let Page::Admin(admin_state) = &mut router.current else {
+                    return None;
+                };
+
+                let picker_result = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::pages::admin::admin::loader::build_admin_picker_with_server_data(
+                            grpc, state, admin_state,
+                        ),
+                    )
+                });
+
+                match picker_result {
+                    Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
+                    Err(error) => {
+                        tracing::error!("Failed to prepare admin picker data: {}", error);
+                        state.interaction.command_message =
+                            format!("Failed to prepare picker data: {}", error);
+                    }
+                }
+
                 None
             }
             AppAction::OpenAddTable { .. } | AppAction::OpenAddLogic { .. } => Some(action),
