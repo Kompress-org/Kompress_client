@@ -89,6 +89,13 @@ pub async fn process_page_loaders(
     let position_changed = current_position != position_before_event;
 
     if let Page::Form(path) = &router.current {
+        needs_redraw |= forms::loader::apply_pending_picker_selection(
+            grpc_client,
+            app_state,
+            path,
+        )
+        .await;
+
         if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
             tracing::info!(
                 target: "form_entry_navigation",

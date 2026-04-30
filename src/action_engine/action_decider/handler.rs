@@ -52,6 +52,7 @@ impl ActionDecider {
                 if matches!(
                     kb,
                     KeybindAction::CommandLine(KeybindActionCommand::PickerToggle)
+                        | KeybindAction::CommandLine(KeybindActionCommand::PickerToggleCurrent)
                 ) {
                     return ActionResolution::PageLogic {
                         page_id: page_id.clone(),

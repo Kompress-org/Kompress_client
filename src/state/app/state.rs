@@ -86,6 +86,12 @@ pub struct InteractionState {
     pub should_exit: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct PendingFormPickerSelection {
+    pub path: String,
+    pub record_id: i64,
+}
+
 pub struct AppState {
     // Core editor state
     pub current_dir: String,
@@ -108,6 +114,7 @@ pub struct AppState {
 
     pub form_editor: HashMap<String, FormEditor<FormState>>, // key = "profile/table"
     pub forms_runtime: FormRuntime,
+    pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
 }
@@ -144,6 +151,7 @@ impl AppState {
             auth_state: AuthState::new(),
             form_editor: HashMap::new(),
             forms_runtime: FormRuntime::new(),
+            pending_form_picker_selection: None,
 
             #[cfg(feature = "ui-debug")]
             debug_state: None,

@@ -372,6 +372,9 @@ impl InputRegistry {
             "picker_toggle" => Some(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
+            "picker_toggle_current" => Some(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggleCurrent,
+            )),
 
             "next_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
             "previous_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),

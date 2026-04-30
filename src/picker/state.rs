@@ -116,11 +116,19 @@ pub enum PickerMode {
     FormRows(FormPickerState),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FormPickerSearchScope {
+    #[default]
+    CurrentTable,
+    ProfileWide,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormPickerState {
     pub path: String,
     pub profile_name: String,
     pub table_name: String,
+    pub search_scope: FormPickerSearchScope,
     pub available_columns: Vec<String>,
     pub last_dispatched_query: String,
     pub request_id: u64,
@@ -132,12 +140,14 @@ impl FormPickerState {
         path: String,
         profile_name: String,
         table_name: String,
+        search_scope: FormPickerSearchScope,
         available_columns: Vec<String>,
     ) -> Self {
         Self {
             path,
             profile_name,
             table_name,
+            search_scope,
             available_columns,
             last_dispatched_query: String::new(),
             request_id: 0,

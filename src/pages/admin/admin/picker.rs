@@ -10,7 +10,7 @@
 //!
 //! Multiple scopes can be combined: `inv %profile finance %dep customer`
 
-use crate::pages::admin::admin::state::AdminState;
+use crate::pages::admin::admin::state::{AdminState, AdminTableEntry};
 use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
 use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
 use crate::state::app::state::AppState;
@@ -79,6 +79,62 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
         admin_state,
     ));
     picker
+}
+
+pub fn build_admin_picker_for_profile(
+    app_state: &AppState,
+    profile_name: &str,
+    selected_table_name: Option<&str>,
+    current_columns: &[String],
+) -> PickerData {
+    let mut admin_state = AdminState::default();
+    admin_state.set_profiles(
+        app_state
+            .profile_tree
+            .profiles
+            .iter()
+            .map(|profile| profile.name.clone())
+            .collect(),
+    );
+
+    if let Some(profile_index) = app_state
+        .profile_tree
+        .profiles
+        .iter()
+        .position(|profile| profile.name == profile_name)
+    {
+        admin_state.selected_profile_index = Some(profile_index);
+        admin_state.profile_list_state.select(Some(profile_index));
+
+        if let Some(profile) = app_state.profile_tree.profiles.get(profile_index) {
+            let current_tables = profile
+                .tables
+                .iter()
+                .map(|table| AdminTableEntry {
+                    id: table.id,
+                    name: table.name.clone(),
+                })
+                .collect::<Vec<_>>();
+            admin_state.set_current_tables(current_tables);
+
+            if let Some(selected_table_name) = selected_table_name {
+                if let Some(table_index) = admin_state
+                    .current_tables
+                    .iter()
+                    .position(|table| table.name == selected_table_name)
+                {
+                    admin_state.selected_table_index = Some(table_index);
+                    admin_state.table_list_state.select(Some(table_index));
+                    if let Some(table) = admin_state.current_tables.get(table_index) {
+                        admin_state.current_columns_table_id = Some(table.id);
+                        admin_state.current_columns = current_columns.to_vec();
+                    }
+                }
+            }
+        }
+    }
+
+    build_admin_picker(app_state, &admin_state)
 }
 
 fn table_key(profile_name: &str, table_name: &str) -> String {

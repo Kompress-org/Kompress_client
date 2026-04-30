@@ -84,3 +84,23 @@ pub fn process_pending_form_updates(
     );
     needs_redraw
 }
+
+pub async fn apply_pending_picker_selection(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    path: &str,
+) -> bool {
+    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await
+    {
+        Ok(Some(message)) => {
+            app_state.interaction.command_message = message;
+            true
+        }
+        Ok(None) => false,
+        Err(error) => {
+            app_state.interaction.command_message =
+                format!("Failed to apply picker selection: {}", error);
+            true
+        }
+    }
+}
