@@ -6,8 +6,6 @@ use crate::action_engine::canvas_action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::action_handlers::overlay_input;
-use crate::action_handlers::{app, form};
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
@@ -17,7 +15,9 @@ use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
 use crate::executor::action::AppAction;
+use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::overlay_input;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
@@ -680,21 +680,21 @@ impl ActionExecutor {
             ResolvedAction::Keybind(kb) => match kb {
                 // App-level
                 KeybindAction::ForceQuit => {
-                    app::AppHandler::force_quit(state, terminal);
+                    global_handlers::force_quit(state, terminal);
                     None
                 }
                 KeybindAction::ToggleSidebar => {
-                    app::AppHandler::toggle_sidebar(state);
+                    global_handlers::toggle_sidebar(state);
                     None
                 }
 
                 // Form-level
                 KeybindAction::Save => {
-                    form::FormHandler::save(state, grpc, router);
+                    global_handlers::save_form(state, grpc, router);
                     None
                 }
                 KeybindAction::Revert => {
-                    form::FormHandler::revert(state, grpc, router);
+                    global_handlers::revert_form(state, grpc, router);
                     None
                 }
                 KeybindAction::SaveAndQuit => {
@@ -704,7 +704,7 @@ impl ActionExecutor {
                                 .block_on(crate::pages::forms::event::save_form(state, path, grpc))
                         });
                     }
-                    app::AppHandler::force_quit(state, terminal);
+                    global_handlers::force_quit(state, terminal);
                     None
                 }
 

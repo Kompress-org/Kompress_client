@@ -1,38 +1,23 @@
-// src/action_handlers/overlay_input.rs
-//
-// Centralized router for overlay input handling.
-// Each overlay can have its own handler module, but routing happens here.
-
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::focus_manager::FocusTarget;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
 
-/// Result of handling input - tells executor what to do next
 #[derive(Debug, Clone)]
 pub enum OverlayInputResult {
-    /// Input consumed, continue
     Consumed,
-    /// Overlay wants to close
     Close,
-    /// Overlay wants to submit/execute something
     Submit(OverlaySubmission),
-    /// Input not handled by overlay
     NotHandled,
 }
 
-/// What the overlay wants to submit
 #[derive(Debug, Clone)]
 pub enum OverlaySubmission {
-    /// Command bar: execute this command string
     Command(String),
-    /// Find file: navigate to this path
     NavigateToPath(String),
-    /// Search: search for this query
     Search(String),
 }
 
-/// Routes character input to the appropriate overlay handler
 pub fn route_char(
     target: &FocusTarget,
     c: char,
@@ -51,15 +36,11 @@ pub fn route_char(
             state.interaction.command_message.clear();
             OverlayInputResult::Consumed
         }
-        FocusTarget::SearchPalette => {
-            // TODO: implement search typing
-            OverlayInputResult::Consumed
-        }
+        FocusTarget::SearchPalette => OverlayInputResult::Consumed,
         _ => OverlayInputResult::NotHandled,
     }
 }
 
-/// Routes backspace to the appropriate overlay handler
 pub fn route_backspace(
     target: &FocusTarget,
     state: &mut AppState,
@@ -76,15 +57,11 @@ pub fn route_backspace(
             navigation_state.backspace();
             OverlayInputResult::Consumed
         }
-        FocusTarget::SearchPalette => {
-            // TODO: implement search backspace
-            OverlayInputResult::Consumed
-        }
+        FocusTarget::SearchPalette => OverlayInputResult::Consumed,
         _ => OverlayInputResult::NotHandled,
     }
 }
 
-/// Routes Enter/Submit to the appropriate overlay handler
 pub fn route_submit(
     target: &FocusTarget,
     state: &mut AppState,
@@ -102,15 +79,11 @@ pub fn route_submit(
                 OverlayInputResult::Close
             }
         }
-        FocusTarget::SearchPalette => {
-            // TODO: implement search submit
-            OverlayInputResult::Close
-        }
+        FocusTarget::SearchPalette => OverlayInputResult::Close,
         _ => OverlayInputResult::NotHandled,
     }
 }
 
-/// Routes navigation (up/down) within overlay
 pub fn route_navigation(
     target: &FocusTarget,
     direction: NavigationDirection,
@@ -124,11 +97,7 @@ pub fn route_navigation(
             }
             OverlayInputResult::Consumed
         }
-        FocusTarget::SearchPalette => {
-            // TODO: implement search navigation
-            OverlayInputResult::Consumed
-        }
-        // CommandBar doesn't have navigation (it's single-line)
+        FocusTarget::SearchPalette => OverlayInputResult::Consumed,
         _ => OverlayInputResult::NotHandled,
     }
 }
@@ -139,7 +108,6 @@ pub enum NavigationDirection {
     Down,
 }
 
-/// Check if a FocusTarget is a text-input overlay
 pub fn is_input_overlay(target: &FocusTarget) -> bool {
     matches!(
         target,

@@ -2,7 +2,6 @@
 
 #![allow(clippy::uninlined_format_args)]
 pub mod action_engine;
-pub mod action_handlers;
 pub mod bottom_panel;
 pub mod buffer;
 pub mod command_pipeline;

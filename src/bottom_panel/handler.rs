@@ -116,10 +116,7 @@ impl CommandHandler {
         navigation_state: &mut NavigationState,
     ) {
         orchestrator.apply_focus_intent(FocusIntent::Open(FocusTarget::FindFilePalette));
-        crate::action_handlers::palette::PaletteHandler::activate_find_file(
-            state,
-            navigation_state,
-        );
+        crate::bottom_panel::find_file_palette::activate_find_file(state, navigation_state);
     }
 
     pub fn show_incomplete(state: &mut AppState) {

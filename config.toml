@@ -109,8 +109,8 @@ command_execute = ["enter"]
 command_backspace = ["backspace"]
 
 [keybindings.picker]
-nav_up = ["Up"]
-nav_down = ["Down"]
+nav_up = ["Up", "ctrl+p"]
+nav_down = ["Down", "ctrl+n"]
 nav_esc = ["esc"]
 command_autocomplete = ["tab"]
 
