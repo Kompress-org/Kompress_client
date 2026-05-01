@@ -13,6 +13,11 @@ pub enum FocusIdentity {
     DialogAction(usize),
 }
 
+Note: in the current FocusManager implementation, OverlayKind is only the simple-overlay subset
+(CommandBar, SearchPalette, FindFilePalette, Sidebar). Dialog and Picker are also overlays, but
+they are represented as separate stateful overlay variants, so the absence of Picker/DialogButton
+from OverlayKind is intentional and not a bug.
+
 2. The Focus Authority (The Logic)
 
 

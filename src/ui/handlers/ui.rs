@@ -141,6 +141,8 @@ pub async fn run_ui() -> Result<()> {
     let mut needs_redraw = true;
     let mut prev_view_profile_name = app_state.current_view_profile_name.clone();
     let mut prev_view_table_name = app_state.current_view_table_name.clone();
+    let mut previous_terminal_size =
+        crossterm::terminal::size().context("Failed to read terminal size")?;
 
     // ═══════════════════════════════════════════════════════════════════════
     // MAIN EVENT LOOP
@@ -149,6 +151,11 @@ pub async fn run_ui() -> Result<()> {
     loop {
         let position_before_event = get_current_position(&router, &mut app_state);
         let mut event_processed = false;
+        let terminal_size = crossterm::terminal::size().context("Failed to read terminal size")?;
+        if terminal_size != previous_terminal_size {
+            previous_terminal_size = terminal_size;
+            needs_redraw = true;
+        }
 
         // ───────────────────────────────────────────────────────────────────
         // ASYNC CHANNEL RECEIVERS
@@ -202,6 +209,8 @@ pub async fn run_ui() -> Result<()> {
                 );
 
                 // 3. Sync UI feedback
+                needs_redraw = true;
+            } else if let crossterm_event::Event::Resize(_, _) = event {
                 needs_redraw = true;
             }
 
