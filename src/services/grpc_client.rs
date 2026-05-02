@@ -6,7 +6,8 @@ use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
 use common::proto::komp_ac::table_definition::{
     table_definition_client::TableDefinitionClient, PostTableDefinitionRequest,
-    ProfileTreeResponse, TableDefinitionResponse,
+    ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
+    TableDefinitionResponse,
 };
 use common::proto::komp_ac::table_script::{
     table_script_client::TableScriptClient, GetTableScriptsRequest, GetTableScriptsResponse,
@@ -159,6 +160,19 @@ impl GrpcClient {
             .post_table_definition(tonic_request)
             .await
             .context("gRPC PostTableDefinition call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn rename_column_alias(
+        &mut self,
+        request: RenameColumnAliasRequest,
+    ) -> Result<RenameColumnAliasResponse> {
+        let tonic_request = tonic::Request::new(request);
+        let response = self
+            .table_definition_client
+            .rename_column_alias(tonic_request)
+            .await
+            .context("gRPC RenameColumnAlias call failed")?;
         Ok(response.into_inner())
     }
 
