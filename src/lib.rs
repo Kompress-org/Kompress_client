@@ -25,5 +25,6 @@ pub mod steel;
 pub mod tui;
 pub mod ui;
 pub mod utils;
+pub mod workspace;
 
 pub use ui::run_ui;

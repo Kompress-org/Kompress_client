@@ -1,6 +1,5 @@
 // src/state/app/state.rs
 
-use crate::buffer::EditorInstanceId;
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
@@ -20,6 +19,7 @@ use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
 use tokio::sync::mpsc;
+use crate::workspace::EditorInstanceId;
 
 pub struct UiState {
     pub show_sidebar: bool,

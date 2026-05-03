@@ -1,7 +1,6 @@
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
 };
-use crate::buffer::EditorInstanceId;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
@@ -10,6 +9,7 @@ use anyhow::Result;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
+use crate::workspace::EditorInstanceId;
 
 #[derive(Debug, Clone)]
 pub struct AsyncComputedFieldUpdate {

@@ -2,7 +2,7 @@
 
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
 use crate::buffer::render_buffer_list;
-use crate::buffer::state::{AppView, BufferState, PaneSplit};
+use crate::buffer::state::{AppView, BufferState};
 use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
@@ -21,6 +21,7 @@ use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
+use crate::workspace::{EditorInstanceId, PaneSplit, WorkspacePane};
 use canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Margin, Rect},
@@ -279,7 +280,7 @@ fn render_split_pane(
     area: Rect,
     app_state: &AppState,
     theme: &Theme,
-    pane: &crate::buffer::state::WorkspacePane,
+    pane: &WorkspacePane,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     match &pane.view {
@@ -344,7 +345,7 @@ fn render_form_buffer(
     area: Rect,
     app_state: &AppState,
     path: &str,
-    editor_instance: Option<&crate::buffer::EditorInstanceId>,
+    editor_instance: Option<&EditorInstanceId>,
     theme: &Theme,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {

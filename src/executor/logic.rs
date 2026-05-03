@@ -8,7 +8,7 @@ use crate::action_engine::canvas_action::{
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::{AppView, BufferState, PaneSplit};
+use crate::buffer::{AppView, BufferState};
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
@@ -27,6 +27,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
+use crate::workspace::{EditorInstanceId, PaneSplit};
 use canvas::integration::focus_handoff::{
     execute_action_for_host, handle_key_event_for_host, BoundaryExit, HostActionOutcome,
     HostKeyEventOutcome,
@@ -322,7 +323,7 @@ impl ActionExecutor {
                     .active_editor_instance
                     .clone()
                     .unwrap_or_else(|| match &router.current {
-                        Page::Form(path) => crate::buffer::EditorInstanceId::canonical(path.clone()),
+                        Page::Form(path) => EditorInstanceId::canonical(path.clone()),
                         _ => active_instance.clone(),
                     });
                 if !state.clone_form_editor_instance(&source_instance, &active_instance) {

@@ -1,6 +1,5 @@
 // src/pages/forms/logic.rs
 use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
-use crate::buffer::EditorInstanceId;
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::pages::forms::runtime;
@@ -11,6 +10,7 @@ use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
+use crate::workspace::EditorInstanceId;
 use anyhow::{anyhow, Context, Result};
 use canvas::CanvasAction;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
