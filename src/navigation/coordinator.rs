@@ -93,15 +93,31 @@ impl NavigationCoordinator {
         let old_index = buffer.active_index;
         let old_view = buffer.history.get(old_index).cloned();
 
-        // Calculate new index
-        let len = buffer.history.len();
-        let new_index = if forward {
-            (buffer.active_index + 1) % len
-        } else {
-            (buffer.active_index + len - 1) % len
-        };
+        // Determine if current view is a workspace view (Form)
+        let is_workspace = matches!(old_view, Some(AppView::Form(_)));
 
-        if new_index == old_index {
+        // Find next/prev buffer in the same group
+        let len = buffer.history.len();
+        let mut new_index = old_index;
+        let mut found = false;
+
+        for _ in 0..len {
+            new_index = if forward {
+                (new_index + 1) % len
+            } else {
+                (new_index + len - 1) % len
+            };
+
+            let candidate = buffer.history.get(new_index).cloned();
+            let candidate_is_workspace = matches!(candidate, Some(AppView::Form(_)));
+
+            if candidate_is_workspace == is_workspace {
+                found = true;
+                break;
+            }
+        }
+
+        if !found || new_index == old_index {
             return (NavigationResult::NoChange, None);
         }
 
