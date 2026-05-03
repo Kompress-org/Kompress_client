@@ -18,12 +18,18 @@ pub fn render_form_page(
     theme: &Theme,
     total_count: u64,
     current_position: u64,
+    focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let card_title = format!(" {} ", table_name);
+    let border_color = if focused {
+        theme.highlight
+    } else {
+        theme.border
+    };
 
     let adresar_card = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(theme.border))
+        .border_style(Style::default().fg(border_color))
         .title(card_title)
         .style(Style::default().bg(theme.bg).fg(theme.fg));
 

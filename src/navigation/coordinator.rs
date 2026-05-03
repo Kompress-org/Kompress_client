@@ -107,6 +107,7 @@ impl NavigationCoordinator {
 
         // 1. Update buffer
         buffer.active_index = new_index;
+        buffer.sync_active_pane_to_active_buffer();
 
         // 2. Get the new active view
         let new_view = match buffer.history.get(new_index) {
@@ -168,6 +169,10 @@ impl NavigationCoordinator {
             .unwrap_or(AppView::Intro);
 
         debug!("CloseBuffer: {:?} -> {:?}", closed_view, new_view);
+        if let Some(closed_view) = closed_view.as_ref() {
+            buffer.replace_workspace_view(closed_view, new_view.clone());
+        }
+        buffer.sync_active_pane_to_active_buffer();
 
         // 3. Sync router
         Self::sync_router_to_view(router, &new_view);

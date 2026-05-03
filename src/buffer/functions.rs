@@ -33,6 +33,7 @@ pub fn switch_buffer(buffer_state: &mut BufferState, next: bool) -> bool {
 
     if new_index != current_index {
         buffer_state.active_index = new_index;
+        buffer_state.sync_active_pane_to_active_buffer();
         true
     } else {
         false

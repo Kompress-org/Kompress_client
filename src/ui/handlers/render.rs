@@ -2,7 +2,7 @@
 
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
 use crate::buffer::render_buffer_list;
-use crate::buffer::state::BufferState;
+use crate::buffer::state::{AppView, BufferState, PaneSplit};
 use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
@@ -23,7 +23,9 @@ use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
 use canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
+    layout::{Constraint, Direction, Layout, Margin, Rect},
+    style::Style,
+    widgets::{Block, Borders, Paragraph},
     Frame,
 };
 
@@ -175,47 +177,48 @@ pub fn render_ui(
                     &app_state.selected_profile,
                 );
             }
-            let available_width = form_actual_area.width;
-            let form_render_area = if available_width >= 80 {
-                Layout::default()
-                    .direction(Direction::Horizontal)
-                    .constraints([
-                        Constraint::Min(0),
-                        Constraint::Length(80),
-                        Constraint::Min(0),
-                    ])
-                    .split(form_actual_area)[1]
-            } else {
-                Layout::default()
-                    .direction(Direction::Horizontal)
-                    .constraints([
-                        Constraint::Min(0),
-                        Constraint::Length(available_width),
-                        Constraint::Min(0),
-                    ])
-                    .split(form_actual_area)[1]
-            };
 
-            if let Some(editor) = app_state.editor_for_path_ref(path) {
-                let (total_count, current_position) =
-                    if let Some(fs) = app_state.form_state_for_path_ref(path) {
-                        (fs.total_count, fs.current_position)
-                    } else {
-                        (0, 1)
-                    };
-                let table_name = form_title_path(app_state, path);
+            if buffer_state.is_split() {
+                let direction = match buffer_state.split_direction().unwrap_or(PaneSplit::Vertical) {
+                    PaneSplit::Vertical => Direction::Horizontal,
+                    PaneSplit::Horizontal => Direction::Vertical,
+                };
+                let constraints = vec![Constraint::Ratio(1, buffer_state.panes().len() as u32); buffer_state.panes().len()];
+                let pane_areas = Layout::default()
+                    .direction(direction)
+                    .constraints(constraints)
+                    .split(form_actual_area);
+                let mut active_anchor = None;
 
-                render_form_page(
-                    f,
-                    form_render_area,
-                    editor,
-                    &table_name,
-                    theme,
-                    total_count,
-                    current_position,
-                )
+                for (index, pane) in buffer_state.panes().iter().enumerate() {
+                    let focused = index == buffer_state.active_pane_index();
+                    match &pane.view {
+                        AppView::Form(path) => {
+                            let anchor = render_form_buffer(
+                                f,
+                                pane_areas[index],
+                                app_state,
+                                path,
+                                theme,
+                                focused,
+                            );
+                            if focused {
+                                active_anchor = anchor;
+                            }
+                        }
+                        view => render_unsupported_split_pane(
+                            f,
+                            pane_areas[index],
+                            theme,
+                            &view.display_name_with_context(app_state.current_view_table_name.as_deref()),
+                            focused,
+                        ),
+                    }
+                }
+
+                active_anchor
             } else {
-                None
+                render_form_buffer(f, form_actual_area, app_state, path, theme, true)
             }
         }
     };
@@ -246,6 +249,86 @@ pub fn render_ui(
         navigation_state,
         focus_manager,
     );
+}
+
+fn centered_form_area(area: Rect) -> Rect {
+    let available_width = area.width;
+    if available_width >= 80 {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Min(0),
+                Constraint::Length(80),
+                Constraint::Min(0),
+            ])
+            .split(area)[1]
+    } else {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Min(0),
+                Constraint::Length(available_width),
+                Constraint::Min(0),
+            ])
+            .split(area)[1]
+    }
+}
+
+fn render_form_buffer(
+    f: &mut Frame,
+    area: Rect,
+    app_state: &AppState,
+    path: &str,
+    theme: &Theme,
+    focused: bool,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let form_render_area = centered_form_area(area);
+    let Some(editor) = app_state.editor_for_path_ref(path) else {
+        return None;
+    };
+    let (total_count, current_position) =
+        if let Some(fs) = app_state.form_state_for_path_ref(path) {
+            (fs.total_count, fs.current_position)
+        } else {
+            (0, 1)
+        };
+    let table_name = form_title_path(app_state, path);
+
+    render_form_page(
+        f,
+        form_render_area,
+        editor,
+        &table_name,
+        theme,
+        total_count,
+        current_position,
+        focused,
+    )
+}
+
+fn render_unsupported_split_pane(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    name: &str,
+    focused: bool,
+) {
+    let border_color = if focused {
+        theme.highlight
+    } else {
+        theme.border
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(border_color))
+        .title(format!(" {} ", name))
+        .style(Style::default().bg(theme.bg).fg(theme.fg));
+    let inner = area.inner(Margin {
+        horizontal: 1,
+        vertical: 1,
+    });
+    f.render_widget(block, area);
+    f.render_widget(Paragraph::new("This split pane can render form buffers only."), inner);
 }
 
 fn render_canvas_suggestions_overlay(

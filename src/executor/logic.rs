@@ -3,12 +3,12 @@
 use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::canvas_action::{
-    KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
 };
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::{AppView, BufferState};
+use crate::buffer::{AppView, BufferState, PaneSplit};
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
@@ -236,6 +236,29 @@ impl ActionExecutor {
                     orchestrator,
                 );
             }
+            AppAction::SplitVertical => {
+                Self::split_pane(PaneSplit::Vertical, state, buffer, router, orchestrator);
+            }
+            AppAction::SplitHorizontal => {
+                Self::split_pane(PaneSplit::Horizontal, state, buffer, router, orchestrator);
+            }
+            AppAction::ClosePane => {
+                if buffer.close_active_pane() {
+                    Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+                } else {
+                    state.interaction.command_message = "Cannot close the only pane".to_string();
+                }
+            }
+            AppAction::FocusNextPane => {
+                if buffer.focus_next_pane() {
+                    Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+                }
+            }
+            AppAction::FocusPrevPane => {
+                if buffer.focus_previous_pane() {
+                    Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+                }
+            }
             _ => {}
         }
     }
@@ -269,6 +292,36 @@ impl ActionExecutor {
     ) {
         buffer.sanitize_for_role(role);
         let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer);
+        if let Some(intent) = focus_intent {
+            orchestrator.apply_focus_intent(intent);
+        }
+    }
+
+    fn split_pane(
+        split: PaneSplit,
+        state: &mut AppState,
+        buffer: &mut BufferState,
+        router: &mut Router,
+        orchestrator: &mut InputOrchestrator,
+    ) {
+        if !matches!(router.current, Page::Form(_)) {
+            state.interaction.command_message = "Splits are currently available for form buffers only".to_string();
+            return;
+        }
+
+        if buffer.split_active_pane(split) {
+            Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+        }
+    }
+
+    fn sync_router_to_active_buffer(
+        buffer: &mut BufferState,
+        router: &mut Router,
+        orchestrator: &mut InputOrchestrator,
+    ) {
+        let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
+        let (_, focus_intent) =
+            NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
         if let Some(intent) = focus_intent {
             orchestrator.apply_focus_intent(intent);
         }
@@ -883,6 +936,14 @@ impl ActionExecutor {
                         debug!("Buffer: close");
                         Some(AppAction::CloseCurrentBuffer)
                     }
+                },
+
+                KeybindAction::Pane(pane) => match pane {
+                    KeybindActionPane::SplitVertical => Some(AppAction::SplitVertical),
+                    KeybindActionPane::SplitHorizontal => Some(AppAction::SplitHorizontal),
+                    KeybindActionPane::ClosePane => Some(AppAction::ClosePane),
+                    KeybindActionPane::FocusNextPane => Some(AppAction::FocusNextPane),
+                    KeybindActionPane::FocusPrevPane => Some(AppAction::FocusPrevPane),
                 },
 
                 // Navigation in general mode

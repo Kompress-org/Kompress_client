@@ -63,17 +63,48 @@ impl AppView {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspacePane {
+    pub view: AppView,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneSplit {
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceState {
+    pub panes: Vec<WorkspacePane>,
+    pub active_pane: usize,
+    pub split: Option<PaneSplit>,
+}
+
+impl WorkspaceState {
+    fn new(initial_view: AppView) -> Self {
+        Self {
+            panes: vec![WorkspacePane { view: initial_view }],
+            active_pane: 0,
+            split: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct BufferState {
     pub history: Vec<AppView>,
     pub active_index: usize,
+    pub workspace: WorkspaceState,
 }
 
 impl Default for BufferState {
     fn default() -> Self {
+        let initial_view = AppView::Intro;
         Self {
-            history: vec![AppView::Intro],
+            history: vec![initial_view.clone()],
             active_index: 0,
+            workspace: WorkspaceState::new(initial_view),
         }
     }
 }
@@ -88,13 +119,106 @@ impl BufferState {
                 self.active_index = self.history.len() - 1;
             }
         }
+        self.sync_active_pane_to_active_buffer();
     }
 
     pub fn get_active_view(&self) -> Option<&AppView> {
         self.history.get(self.active_index)
     }
 
+    pub fn is_split(&self) -> bool {
+        self.workspace.panes.len() > 1
+    }
+
+    pub fn split_direction(&self) -> Option<PaneSplit> {
+        self.workspace.split
+    }
+
+    pub fn active_pane_index(&self) -> usize {
+        self.workspace.active_pane
+    }
+
+    pub fn panes(&self) -> &[WorkspacePane] {
+        &self.workspace.panes
+    }
+
+    pub fn split_active_pane(&mut self, split: PaneSplit) -> bool {
+        self.ensure_workspace_pane();
+        let Some(view) = self
+            .workspace
+            .panes
+            .get(self.workspace.active_pane)
+            .map(|pane| pane.view.clone())
+        else {
+            return false;
+        };
+
+        let insert_at = self.workspace.active_pane + 1;
+        self.workspace
+            .panes
+            .insert(insert_at, WorkspacePane { view: view.clone() });
+        self.workspace.active_pane = insert_at;
+        self.workspace.split = Some(split);
+        self.update_history(view);
+        true
+    }
+
+    pub fn close_active_pane(&mut self) -> bool {
+        if self.workspace.panes.len() <= 1 {
+            return false;
+        }
+
+        self.workspace.panes.remove(self.workspace.active_pane);
+        if self.workspace.active_pane >= self.workspace.panes.len() {
+            self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
+        }
+        if self.workspace.panes.len() == 1 {
+            self.workspace.split = None;
+        }
+
+        let Some(view) = self
+            .workspace
+            .panes
+            .get(self.workspace.active_pane)
+            .map(|pane| pane.view.clone())
+        else {
+            return false;
+        };
+        self.update_history(view);
+        true
+    }
+
+    pub fn focus_next_pane(&mut self) -> bool {
+        self.focus_pane(true)
+    }
+
+    pub fn focus_previous_pane(&mut self) -> bool {
+        self.focus_pane(false)
+    }
+
+    pub fn sync_active_pane_to_active_buffer(&mut self) {
+        self.ensure_workspace_pane();
+        let Some(view) = self.get_active_view().cloned() else {
+            return;
+        };
+        if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
+            pane.view = view;
+        }
+    }
+
+    pub fn replace_workspace_view(&mut self, from: &AppView, to: AppView) {
+        self.ensure_workspace_pane();
+        for pane in &mut self.workspace.panes {
+            if &pane.view == from {
+                pane.view = to.clone();
+            }
+        }
+    }
+
     pub fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool {
+        let old_history = self.history.clone();
+        let old_active_index = self.active_index;
+        let old_workspace = self.workspace.clone();
         let active_view = self.get_active_view().cloned().unwrap_or(AppView::Intro);
 
         let mut sanitized_history = Vec::new();
@@ -115,19 +239,26 @@ impl BufferState {
             .position(|view| view == &sanitized_active)
             .unwrap_or(0);
 
-        let changed = self.history != sanitized_history || self.active_index != new_active_index;
         self.history = sanitized_history;
         self.active_index = new_active_index;
-        changed
+        for pane in &mut self.workspace.panes {
+            pane.view = normalize_view_for_role(&pane.view, role);
+        }
+        self.sync_active_history_to_active_pane();
+        self.history != old_history
+            || self.active_index != old_active_index
+            || self.workspace != old_workspace
     }
 
     pub fn close_active_buffer(&mut self) -> bool {
         if self.history.is_empty() {
             self.history.push(AppView::Intro);
             self.active_index = 0;
+            self.sync_active_pane_to_active_buffer();
             return false;
         }
 
+        let closed_view = self.history.get(self.active_index).cloned();
         let current_index = self.active_index;
         self.history.remove(current_index);
 
@@ -137,6 +268,12 @@ impl BufferState {
         } else if self.active_index >= self.history.len() {
             self.active_index = self.history.len() - 1;
         }
+        if let (Some(closed_view), Some(replacement)) =
+            (closed_view.as_ref(), self.get_active_view().cloned())
+        {
+            self.replace_workspace_view(closed_view, replacement);
+        }
+        self.sync_active_pane_to_active_buffer();
         true
     }
 
@@ -163,6 +300,61 @@ impl BufferState {
             }
         } else {
             format!("Buffer '{}' could not be closed", closed_name)
+        }
+    }
+
+    fn ensure_workspace_pane(&mut self) {
+        if self.workspace.panes.is_empty() {
+            let view = self.get_active_view().cloned().unwrap_or(AppView::Intro);
+            self.workspace.panes.push(WorkspacePane { view });
+            self.workspace.active_pane = 0;
+            self.workspace.split = None;
+        } else if self.workspace.active_pane >= self.workspace.panes.len() {
+            self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
+        }
+    }
+
+    fn focus_pane(&mut self, forward: bool) -> bool {
+        self.ensure_workspace_pane();
+        if self.workspace.panes.len() <= 1 {
+            return false;
+        }
+
+        let len = self.workspace.panes.len();
+        self.workspace.active_pane = if forward {
+            (self.workspace.active_pane + 1) % len
+        } else {
+            (self.workspace.active_pane + len - 1) % len
+        };
+
+        let Some(view) = self
+            .workspace
+            .panes
+            .get(self.workspace.active_pane)
+            .map(|pane| pane.view.clone())
+        else {
+            return false;
+        };
+        self.update_history(view);
+        true
+    }
+
+    fn sync_active_history_to_active_pane(&mut self) {
+        self.ensure_workspace_pane();
+        let Some(view) = self
+            .workspace
+            .panes
+            .get(self.workspace.active_pane)
+            .map(|pane| pane.view.clone())
+        else {
+            return;
+        };
+
+        if let Some(pos) = self.history.iter().position(|candidate| candidate == &view) {
+            self.active_index = pos;
+        } else {
+            self.history.push(view);
+            self.active_index = self.history.len() - 1;
         }
     }
 }

@@ -28,6 +28,15 @@ pub enum KeybindActionBuffer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
+pub enum KeybindActionPane {
+    SplitVertical,
+    SplitHorizontal,
+    ClosePane,
+    FocusNextPane,
+    FocusPrevPane,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindDefaults {
     Up,
     Down,
@@ -60,6 +69,9 @@ pub enum KeybindAction {
 
     // Buffer
     Buffer(KeybindActionBuffer),
+
+    // Panes
+    Pane(KeybindActionPane),
 
     // Command line
     CommandLine(KeybindActionCommand),

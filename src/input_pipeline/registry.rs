@@ -2,6 +2,7 @@
 use crate::action_engine::canvas_action::KeybindAction;
 use crate::action_engine::canvas_action::KeybindActionBuffer;
 use crate::action_engine::canvas_action::KeybindActionCommand;
+use crate::action_engine::canvas_action::KeybindActionPane;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::canvas_action::ResolvedAction;
 use crate::config::binds::key_sequences::{parse_binding, ParsedKey};
@@ -379,6 +380,11 @@ impl InputRegistry {
             "next_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
             "previous_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),
             "close_buffer" => Some(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
+            "split_vertical" => Some(KeybindAction::Pane(KeybindActionPane::SplitVertical)),
+            "split_horizontal" => Some(KeybindAction::Pane(KeybindActionPane::SplitHorizontal)),
+            "close_pane" => Some(KeybindAction::Pane(KeybindActionPane::ClosePane)),
+            "focus_next_pane" => Some(KeybindAction::Pane(KeybindActionPane::FocusNextPane)),
+            "focus_prev_pane" => Some(KeybindAction::Pane(KeybindActionPane::FocusPrevPane)),
 
             "enter_command_mode" => Some(KeybindAction::CommandLine(
                 KeybindActionCommand::EnterCommandMode,

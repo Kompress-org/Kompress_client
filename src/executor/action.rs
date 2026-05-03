@@ -85,4 +85,9 @@ pub enum AppAction {
     CloseCurrentBuffer,
     NextBuffer,
     PreviousBuffer,
+    SplitVertical,
+    SplitHorizontal,
+    ClosePane,
+    FocusNextPane,
+    FocusPrevPane,
 }
