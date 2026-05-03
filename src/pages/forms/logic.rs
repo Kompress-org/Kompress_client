@@ -1,5 +1,6 @@
 // src/pages/forms/logic.rs
 use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use crate::buffer::EditorInstanceId;
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::pages::forms::runtime;
@@ -35,6 +36,7 @@ pub enum SaveOutcome {
 #[derive(Debug, Clone)]
 pub struct FormSaveRequest {
     pub path: String,
+    pub editor_instance: EditorInstanceId,
     pub form_state: FormState,
     pub schema: Arc<TableStructureResponse>,
     pub edit_version: u64,
@@ -43,6 +45,7 @@ pub struct FormSaveRequest {
 #[derive(Debug, Clone)]
 pub struct AsyncFormSaveResult {
     pub path: String,
+    pub editor_instance: EditorInstanceId,
     pub outcome: SaveOutcome,
     pub edit_version: u64,
     pub id: i64,
@@ -130,7 +133,8 @@ async fn persist_form_state(
 }
 
 pub fn build_save_request(app_state: &AppState, path: &str) -> Result<Option<FormSaveRequest>> {
-    let Some(form_state) = app_state.form_state_for_path_ref(path) else {
+    let editor_instance = app_state.editor_instance_for_path(path);
+    let Some(form_state) = app_state.form_state_for_instance_ref(&editor_instance) else {
         return Ok(None);
     };
 
@@ -152,6 +156,7 @@ pub fn build_save_request(app_state: &AppState, path: &str) -> Result<Option<For
 
     Ok(Some(FormSaveRequest {
         path: path.to_string(),
+        editor_instance,
         form_state: form_state.clone(),
         schema,
         edit_version: form_state.edit_version,
@@ -173,6 +178,7 @@ pub async fn execute_save_request(
 
     Ok(AsyncFormSaveResult {
         path: request.path,
+        editor_instance: request.editor_instance,
         outcome,
         edit_version: request.edit_version,
         id: form_state.id,
@@ -462,7 +468,14 @@ pub fn handle_canvas_side_effects(
     } else if should_flush_debounce {
         let _ = runtime::flush_debounced_local_recompute(state, path);
     } else if let Some((version, snapshot)) = local_recompute {
-        runtime::schedule_debounced_local_recompute(state, path.to_string(), snapshot, version);
+        let editor_instance = state.editor_instance_for_path(path);
+        runtime::schedule_debounced_local_recompute(
+            state,
+            path.to_string(),
+            editor_instance,
+            snapshot,
+            version,
+        );
     }
 }
 
@@ -498,7 +511,14 @@ pub fn handle_key_side_effects(
     } else if should_flush_debounce {
         let _ = runtime::flush_debounced_local_recompute(state, path);
     } else if let Some((version, snapshot)) = local_recompute {
-        runtime::schedule_debounced_local_recompute(state, path.to_string(), snapshot, version);
+        let editor_instance = state.editor_instance_for_path(path);
+        runtime::schedule_debounced_local_recompute(
+            state,
+            path.to_string(),
+            editor_instance,
+            snapshot,
+            version,
+        );
     }
 }
 

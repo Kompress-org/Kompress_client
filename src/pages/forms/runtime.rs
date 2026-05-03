@@ -1,6 +1,7 @@
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
 };
+use crate::buffer::EditorInstanceId;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
@@ -13,6 +14,7 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone)]
 pub struct AsyncComputedFieldUpdate {
     pub path: String,
+    pub editor_instance: EditorInstanceId,
     pub version: u64,
     pub values: Vec<(usize, String)>,
     pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
@@ -25,6 +27,7 @@ const LOCAL_RECOMPUTE_DEBOUNCE: Duration = Duration::from_millis(500);
 #[derive(Debug, Clone)]
 struct PendingLocalRecompute {
     path: String,
+    editor_instance: EditorInstanceId,
     version: u64,
     form_state: FormState,
     ready_at: Instant,
@@ -68,23 +71,25 @@ impl FormRuntime {
     fn queue_local_recompute(
         &mut self,
         path: String,
+        editor_instance: EditorInstanceId,
         form_state: FormState,
         version: u64,
         delay: Duration,
     ) {
         self.pending_local_recompute = Some(PendingLocalRecompute {
             path,
+            editor_instance,
             version,
             form_state,
             ready_at: Instant::now() + delay,
         });
     }
 
-    fn clear_pending_local_recompute(&mut self, path: &str) -> bool {
+    fn clear_pending_local_recompute(&mut self, editor_instance: &EditorInstanceId) -> bool {
         if self
             .pending_local_recompute
             .as_ref()
-            .is_some_and(|pending| pending.path == path)
+            .is_some_and(|pending| &pending.editor_instance == editor_instance)
         {
             self.pending_local_recompute = None;
             true
@@ -93,11 +98,14 @@ impl FormRuntime {
         }
     }
 
-    fn take_pending_local_recompute(&mut self, path: &str) -> Option<PendingLocalRecompute> {
+    fn take_pending_local_recompute(
+        &mut self,
+        editor_instance: &EditorInstanceId,
+    ) -> Option<PendingLocalRecompute> {
         if self
             .pending_local_recompute
             .as_ref()
-            .is_some_and(|pending| pending.path == path)
+            .is_some_and(|pending| &pending.editor_instance == editor_instance)
         {
             self.pending_local_recompute.take()
         } else {
@@ -148,8 +156,9 @@ pub fn schedule_full_computed_refresh(
     app_state: &mut AppState,
     path: &str,
 ) -> bool {
+    let editor_instance = app_state.editor_instance_for_path(path);
     let has_scripts = app_state
-        .editor_for_path_ref(path)
+        .editor_for_instance_ref(&editor_instance)
         .map(|editor| !editor.data_provider().table_scripts.is_empty())
         .unwrap_or(false);
 
@@ -157,9 +166,11 @@ pub fn schedule_full_computed_refresh(
         return false;
     }
 
-    app_state.forms_runtime.clear_pending_local_recompute(path);
+    app_state
+        .forms_runtime
+        .clear_pending_local_recompute(&editor_instance);
 
-    let Some(editor) = app_state.editor_for_path(path) else {
+    let Some(editor) = app_state.editor_for_instance(&editor_instance) else {
         return false;
     };
 
@@ -171,11 +182,13 @@ pub fn schedule_full_computed_refresh(
 
     let sender = app_state.forms_runtime.computed_result_sender.clone();
     let path = path.to_string();
+    let editor_instance = editor_instance.clone();
     let grpc_client = grpc_client.clone();
     app_state.forms_runtime.begin_job();
 
     tokio::spawn(async move {
-        let update = compute_full_script_update(path, version, grpc_client, snapshot).await;
+        let mut update = compute_full_script_update(path, version, grpc_client, snapshot).await;
+        update.editor_instance = editor_instance;
         let _ = sender.send(update);
     });
 
@@ -185,11 +198,13 @@ pub fn schedule_full_computed_refresh(
 pub fn schedule_debounced_local_recompute(
     app_state: &mut AppState,
     path: String,
+    editor_instance: EditorInstanceId,
     form_state: FormState,
     version: u64,
 ) {
     app_state.forms_runtime.queue_local_recompute(
         path,
+        editor_instance,
         form_state,
         version,
         LOCAL_RECOMPUTE_DEBOUNCE,
@@ -199,6 +214,7 @@ pub fn schedule_debounced_local_recompute(
 pub fn schedule_local_recompute(
     app_state: &mut AppState,
     path: String,
+    editor_instance: EditorInstanceId,
     form_state: FormState,
     version: u64,
 ) {
@@ -209,6 +225,7 @@ pub fn schedule_local_recompute(
         let values = compute_script_field_updates(form_state);
         let _ = sender.send(AsyncComputedFieldUpdate {
             path,
+            editor_instance,
             version,
             values,
             related_row_cache: None,
@@ -219,16 +236,29 @@ pub fn schedule_local_recompute(
 }
 
 pub fn flush_debounced_local_recompute(app_state: &mut AppState, path: &str) -> bool {
-    let Some(pending) = app_state.forms_runtime.take_pending_local_recompute(path) else {
+    let editor_instance = app_state.editor_instance_for_path(path);
+    let Some(pending) = app_state
+        .forms_runtime
+        .take_pending_local_recompute(&editor_instance)
+    else {
         return false;
     };
 
-    schedule_local_recompute(app_state, pending.path, pending.form_state, pending.version);
+    schedule_local_recompute(
+        app_state,
+        pending.path,
+        pending.editor_instance,
+        pending.form_state,
+        pending.version,
+    );
     true
 }
 
 pub fn clear_debounced_local_recompute(app_state: &mut AppState, path: &str) -> bool {
-    app_state.forms_runtime.clear_pending_local_recompute(path)
+    let editor_instance = app_state.editor_instance_for_path(path);
+    app_state
+        .forms_runtime
+        .clear_pending_local_recompute(&editor_instance)
 }
 
 fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
@@ -239,7 +269,13 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
         return false;
     };
 
-    schedule_local_recompute(app_state, pending.path, pending.form_state, pending.version);
+    schedule_local_recompute(
+        app_state,
+        pending.path,
+        pending.editor_instance,
+        pending.form_state,
+        pending.version,
+    );
     true
 }
 
@@ -250,7 +286,7 @@ pub fn process_pending_updates(app_state: &mut AppState) -> bool {
     while let Ok(update) = app_state.forms_runtime.computed_result_receiver.try_recv() {
         app_state.forms_runtime.finish_job();
 
-        let Some(editor) = app_state.editor_for_path(&update.path) else {
+        let Some(editor) = app_state.editor_for_instance(&update.editor_instance) else {
             continue;
         };
 
@@ -296,6 +332,7 @@ mod tests {
 
         runtime.queue_local_recompute(
             "profile/table".into(),
+            EditorInstanceId::canonical("profile/table"),
             empty_form_state(),
             1,
             Duration::ZERO,
@@ -309,6 +346,7 @@ mod tests {
         let mut runtime = FormRuntime::new();
         runtime.queue_local_recompute(
             "profile/table".into(),
+            EditorInstanceId::canonical("profile/table"),
             empty_form_state(),
             7,
             Duration::ZERO,
@@ -325,14 +363,15 @@ mod tests {
         let mut runtime = FormRuntime::new();
         runtime.queue_local_recompute(
             "profile/table".into(),
+            EditorInstanceId::canonical("profile/table"),
             empty_form_state(),
             3,
             Duration::ZERO,
         );
 
-        assert!(!runtime.clear_pending_local_recompute("other/table"));
+        assert!(!runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("other/table")));
         assert!(runtime.has_pending_work());
-        assert!(runtime.clear_pending_local_recompute("profile/table"));
+        assert!(runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("profile/table")));
         assert!(!runtime.has_pending_work());
     }
 }

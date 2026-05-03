@@ -456,6 +456,7 @@ pub async fn compute_full_script_update(
     let values = compute_script_field_updates(form_state.clone());
 
     AsyncComputedFieldUpdate {
+        editor_instance: crate::buffer::EditorInstanceId::canonical(path.clone()),
         path,
         version,
         values,

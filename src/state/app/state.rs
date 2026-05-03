@@ -1,5 +1,6 @@
 // src/state/app/state.rs
 
+use crate::buffer::EditorInstanceId;
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::input_pipeline::response::InputHint;
@@ -114,7 +115,8 @@ pub struct AppState {
     // Authentication state
     pub auth_state: AuthState,
 
-    pub form_editor: HashMap<String, FormEditor<FormState>>, // key = "profile/table"
+    pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
+    pub active_editor_instance: Option<EditorInstanceId>,
     pub forms_runtime: FormRuntime,
     pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
     #[cfg(feature = "ui-debug")]
@@ -155,6 +157,7 @@ impl AppState {
             },
             auth_state: AuthState::new(),
             form_editor: HashMap::new(),
+            active_editor_instance: None,
             forms_runtime: FormRuntime::new(),
             pending_form_picker_selection: None,
 
@@ -176,7 +179,7 @@ impl AppState {
             self.current_view_table_name.as_ref(),
         ) {
             let path = format!("{}/{}", profile, table);
-            if let Some(editor) = self.form_editor.get(&path) {
+            if let Some(editor) = self.editor_for_path_ref(&path) {
                 return matches!(editor.mode(), canvas::AppMode::Edit);
             }
         }
@@ -185,47 +188,121 @@ impl AppState {
 
     pub fn is_canvas_edit_mode_at(&self, path: &str) -> bool {
         self.form_editor
-            .get(path)
+            .get(&self.editor_instance_for_path(path))
             .map(|e| matches!(e.mode(), canvas::AppMode::Edit))
             .unwrap_or(false)
     }
 
     // Mutable editor accessor
     pub fn editor_for_path(&mut self, path: &str) -> Option<&mut FormEditor<FormState>> {
-        self.form_editor.get_mut(path)
+        let instance = self.editor_instance_for_path(path);
+        self.form_editor.get_mut(&instance)
     }
 
     // Mutable FormState accessor
     pub fn form_state_for_path(&mut self, path: &str) -> Option<&mut FormState> {
+        let instance = self.editor_instance_for_path(path);
         self.form_editor
-            .get_mut(path)
+            .get_mut(&instance)
             .map(|e| e.data_provider_mut())
     }
 
     // Immutable editor accessor
     pub fn editor_for_path_ref(&self, path: &str) -> Option<&FormEditor<FormState>> {
-        self.form_editor.get(path)
+        self.form_editor.get(&self.editor_instance_for_path(path))
     }
 
     // Immutable FormState accessor
     pub fn form_state_for_path_ref(&self, path: &str) -> Option<&FormState> {
-        self.form_editor.get(path).map(|e| e.data_provider())
+        self.form_editor
+            .get(&self.editor_instance_for_path(path))
+            .map(|e| e.data_provider())
     }
 
     pub fn ensure_form_editor<F>(&mut self, path: &str, config: &Config, loader: F)
     where
         F: FnOnce() -> FormState,
     {
-        if !self.form_editor.contains_key(path) {
+        let instance = EditorInstanceId::canonical(path.to_string());
+        if !self.form_editor.contains_key(&instance) {
             let _ = config;
             let editor = FormEditor::new(loader());
-            self.form_editor.insert(path.to_string(), editor);
+            self.form_editor.insert(instance, editor);
         }
     }
 
     pub fn replace_form_editor(&mut self, path: &str, form_state: FormState) {
         let editor = FormEditor::new(form_state);
-        self.form_editor.insert(path.to_string(), editor);
+        self.form_editor
+            .insert(EditorInstanceId::canonical(path.to_string()), editor);
+    }
+
+    pub fn set_active_editor_instance(&mut self, instance: Option<EditorInstanceId>) {
+        self.active_editor_instance = instance;
+    }
+
+    pub fn editor_for_instance(
+        &mut self,
+        instance: &EditorInstanceId,
+    ) -> Option<&mut FormEditor<FormState>> {
+        self.form_editor.get_mut(instance)
+    }
+
+    pub fn editor_for_instance_ref(
+        &self,
+        instance: &EditorInstanceId,
+    ) -> Option<&FormEditor<FormState>> {
+        self.form_editor.get(instance)
+    }
+
+    pub fn form_state_for_instance_ref(&self, instance: &EditorInstanceId) -> Option<&FormState> {
+        self.form_editor.get(instance).map(|e| e.data_provider())
+    }
+
+    pub fn clone_form_editor_instance(
+        &mut self,
+        source: &EditorInstanceId,
+        destination: &EditorInstanceId,
+    ) -> bool {
+        if self.form_editor.contains_key(destination) {
+            return true;
+        }
+
+        let Some(form_state) = self
+            .form_editor
+            .get(source)
+            .map(|editor| editor.data_provider().clone())
+        else {
+            return false;
+        };
+
+        let mut editor = FormEditor::new(form_state);
+        crate::pages::forms::apply_computed_field_registration(&mut editor);
+        #[cfg(feature = "validation")]
+        editor.set_validation_enabled(
+            editor
+                .data_provider()
+                .field_validations
+                .iter()
+                .any(Option::is_some),
+        );
+        self.form_editor.insert(destination.clone(), editor);
+        true
+    }
+
+    pub fn editor_instance_for_path(&self, path: &str) -> EditorInstanceId {
+        self.active_editor_instance_for_path(path)
+            .cloned()
+            .unwrap_or_else(|| EditorInstanceId::canonical(path.to_string()))
+    }
+
+    fn active_editor_instance_for_path(&self, path: &str) -> Option<&EditorInstanceId> {
+        let instance = self.active_editor_instance.as_ref()?;
+        if instance.path() == path && self.form_editor.contains_key(instance) {
+            Some(instance)
+        } else {
+            None
+        }
     }
 }
 

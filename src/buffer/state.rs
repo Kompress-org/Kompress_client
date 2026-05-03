@@ -2,6 +2,35 @@
 
 use crate::state::pages::auth::{normalize_view_for_role, UserRole};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PaneId(pub usize);
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EditorInstanceId {
+    path: String,
+    pane_id: Option<PaneId>,
+}
+
+impl EditorInstanceId {
+    pub fn canonical(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            pane_id: None,
+        }
+    }
+
+    pub fn for_pane(path: impl Into<String>, pane_id: PaneId) -> Self {
+        Self {
+            path: path.into(),
+            pane_id: Some(pane_id),
+        }
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
     Intro,
@@ -64,9 +93,13 @@ impl AppView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkspacePane {
+pub struct PaneSession {
+    pub pane_id: PaneId,
     pub view: AppView,
+    pub editor_instance: Option<EditorInstanceId>,
 }
+
+pub type WorkspacePane = PaneSession;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaneSplit {
@@ -76,17 +109,28 @@ pub enum PaneSplit {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceState {
-    pub panes: Vec<WorkspacePane>,
+    pub panes: Vec<PaneSession>,
     pub active_pane: usize,
     pub split: Option<PaneSplit>,
+    next_pane_id: usize,
 }
 
 impl WorkspaceState {
     fn new(initial_view: AppView) -> Self {
+        let pane_id = PaneId(0);
+        let editor_instance = match &initial_view {
+            AppView::Form(path) => Some(EditorInstanceId::canonical(path.clone())),
+            _ => None,
+        };
         Self {
-            panes: vec![WorkspacePane { view: initial_view }],
+            panes: vec![PaneSession {
+                pane_id,
+                view: initial_view,
+                editor_instance,
+            }],
             active_pane: 0,
             split: None,
+            next_pane_id: 1,
         }
     }
 }
@@ -144,19 +188,30 @@ impl BufferState {
 
     pub fn split_active_pane(&mut self, split: PaneSplit) -> bool {
         self.ensure_workspace_pane();
-        let Some(view) = self
+        let Some(active_pane) = self
             .workspace
             .panes
             .get(self.workspace.active_pane)
-            .map(|pane| pane.view.clone())
         else {
             return false;
         };
+        let view = active_pane.view.clone();
+        let pane_id = PaneId(self.workspace.next_pane_id);
+        self.workspace.next_pane_id += 1;
+        let editor_instance = match &view {
+            AppView::Form(path) => Some(EditorInstanceId::for_pane(path.clone(), pane_id)),
+            _ => None,
+        };
 
         let insert_at = self.workspace.active_pane + 1;
-        self.workspace
-            .panes
-            .insert(insert_at, WorkspacePane { view: view.clone() });
+        self.workspace.panes.insert(
+            insert_at,
+            PaneSession {
+                pane_id,
+                view: view.clone(),
+                editor_instance,
+            },
+        );
         self.workspace.active_pane = insert_at;
         self.workspace.split = Some(split);
         self.update_history(view);
@@ -203,6 +258,7 @@ impl BufferState {
         };
         if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
             pane.view = view;
+            Self::sync_pane_editor_instance(pane);
         }
     }
 
@@ -211,8 +267,16 @@ impl BufferState {
         for pane in &mut self.workspace.panes {
             if &pane.view == from {
                 pane.view = to.clone();
+                Self::sync_pane_editor_instance(pane);
             }
         }
+    }
+
+    pub fn active_editor_instance(&self) -> Option<&EditorInstanceId> {
+        self.workspace
+            .panes
+            .get(self.workspace.active_pane)
+            .and_then(|pane| pane.editor_instance.as_ref())
     }
 
     pub fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool {
@@ -306,7 +370,16 @@ impl BufferState {
     fn ensure_workspace_pane(&mut self) {
         if self.workspace.panes.is_empty() {
             let view = self.get_active_view().cloned().unwrap_or(AppView::Intro);
-            self.workspace.panes.push(WorkspacePane { view });
+            let pane_id = PaneId(0);
+            let editor_instance = match &view {
+                AppView::Form(path) => Some(EditorInstanceId::canonical(path.clone())),
+                _ => None,
+            };
+            self.workspace.panes.push(PaneSession {
+                pane_id,
+                view,
+                editor_instance,
+            });
             self.workspace.active_pane = 0;
             self.workspace.split = None;
         } else if self.workspace.active_pane >= self.workspace.panes.len() {
@@ -355,6 +428,24 @@ impl BufferState {
         } else {
             self.history.push(view);
             self.active_index = self.history.len() - 1;
+        }
+    }
+
+    fn sync_pane_editor_instance(pane: &mut PaneSession) {
+        match &pane.view {
+            AppView::Form(path) => {
+                let instance_matches_path = pane
+                    .editor_instance
+                    .as_ref()
+                    .map(|instance| instance.path() == path)
+                    .unwrap_or(false);
+                if !instance_matches_path {
+                    pane.editor_instance = Some(EditorInstanceId::canonical(path.clone()));
+                }
+            }
+            _ => {
+                pane.editor_instance = None;
+            }
         }
     }
 }

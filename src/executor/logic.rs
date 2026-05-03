@@ -152,6 +152,7 @@ impl ActionExecutor {
         match action {
             AppAction::Navigate(view) => {
                 Self::navigate_to_view(view, role, buffer, router, orchestrator);
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::OpenAddTable { profile_name } => {
                 Self::navigate_to_view(
@@ -161,6 +162,7 @@ impl ActionExecutor {
                     router,
                     orchestrator,
                 );
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::OpenAddValidation {
                 profile_name,
@@ -185,6 +187,7 @@ impl ActionExecutor {
                     state.pending_validation_fetch =
                         Some((profile_name, table_name, target_column));
                 }
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::OpenAddLogic {
                 profile_name,
@@ -208,6 +211,7 @@ impl ActionExecutor {
                 if matches!(target_view, AppView::AddLogic { .. }) {
                     state.pending_table_structure_fetch = Some((profile_name, table_name));
                 }
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::CloseCurrentBuffer => {
                 Self::navigate_buffer(
@@ -217,6 +221,7 @@ impl ActionExecutor {
                     router,
                     orchestrator,
                 );
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::NextBuffer => {
                 Self::navigate_buffer(
@@ -226,6 +231,7 @@ impl ActionExecutor {
                     router,
                     orchestrator,
                 );
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::PreviousBuffer => {
                 Self::navigate_buffer(
@@ -235,6 +241,7 @@ impl ActionExecutor {
                     router,
                     orchestrator,
                 );
+                Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::SplitVertical => {
                 Self::split_pane(PaneSplit::Vertical, state, buffer, router, orchestrator);
@@ -244,19 +251,19 @@ impl ActionExecutor {
             }
             AppAction::ClosePane => {
                 if buffer.close_active_pane() {
-                    Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {
                     state.interaction.command_message = "Cannot close the only pane".to_string();
                 }
             }
             AppAction::FocusNextPane => {
                 if buffer.focus_next_pane() {
-                    Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 }
             }
             AppAction::FocusPrevPane => {
                 if buffer.focus_previous_pane() {
-                    Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 }
             }
             _ => {}
@@ -310,21 +317,41 @@ impl ActionExecutor {
         }
 
         if buffer.split_active_pane(split) {
-            Self::sync_router_to_active_buffer(buffer, router, orchestrator);
+            if let Some(active_instance) = buffer.active_editor_instance().cloned() {
+                let source_instance = state
+                    .active_editor_instance
+                    .clone()
+                    .unwrap_or_else(|| match &router.current {
+                        Page::Form(path) => crate::buffer::EditorInstanceId::canonical(path.clone()),
+                        _ => active_instance.clone(),
+                    });
+                if !state.clone_form_editor_instance(&source_instance, &active_instance) {
+                    state.interaction.command_message =
+                        "Failed to create independent editor for split pane".to_string();
+                }
+            }
+            Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
         }
     }
 
     fn sync_router_to_active_buffer(
+        state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
         orchestrator: &mut InputOrchestrator,
     ) {
+        Self::sync_active_editor_instance(state, buffer);
         let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
         let (_, focus_intent) =
             NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
         if let Some(intent) = focus_intent {
             orchestrator.apply_focus_intent(intent);
         }
+        Self::sync_active_editor_instance(state, buffer);
+    }
+
+    fn sync_active_editor_instance(state: &mut AppState, buffer: &BufferState) {
+        state.set_active_editor_instance(buffer.active_editor_instance().cloned());
     }
 
     fn route_canvas(

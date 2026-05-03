@@ -59,7 +59,10 @@ pub fn schedule_save_form(
         }
     };
 
-    if let Some(form_state) = app_state.form_state_for_path(path) {
+    let editor_instance = request.editor_instance.clone();
+    if let Some(form_state) = app_state.editor_for_instance(&editor_instance).map(|editor| {
+        editor.data_provider_mut()
+    }) {
         form_state.invalidate_pending_computed_recompute();
     }
     crate::pages::forms::runtime::clear_debounced_local_recompute(app_state, path);
@@ -75,7 +78,11 @@ pub fn schedule_save_form(
 }
 
 pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveResult) {
-    if let Some(form_state) = app_state.form_state_for_path(&result.path) {
+    let mut saved_values = None;
+    if let Some(form_state) = app_state
+        .editor_for_instance(&result.editor_instance)
+        .map(|editor| editor.data_provider_mut())
+    {
         let unchanged_since_save = form_state.edit_version == result.edit_version;
 
         if unchanged_since_save {
@@ -86,12 +93,48 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.related_row_cache = result.related_row_cache;
             form_state.table_column_types = result.table_column_types;
             form_state.has_unsaved_changes = false;
+            saved_values = Some((
+                form_state.id,
+                form_state.total_count,
+                form_state.current_position,
+                form_state.values.clone(),
+                form_state.related_row_cache.clone(),
+                form_state.table_column_types.clone(),
+            ));
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
             if form_state.id == 0 {
                 form_state.id = id;
                 form_state.total_count = form_state.total_count.max(result.total_count);
                 form_state.current_position = result.current_position;
             }
+        }
+    }
+
+    if let Some((
+        id,
+        total_count,
+        current_position,
+        values,
+        related_row_cache,
+        table_column_types,
+    )) = saved_values
+    {
+        for (instance, editor) in &mut app_state.form_editor {
+            if instance == &result.editor_instance || instance.path() != result.path {
+                continue;
+            }
+
+            let form_state = editor.data_provider_mut();
+            if form_state.has_unsaved_changes {
+                continue;
+            }
+
+            form_state.id = id;
+            form_state.total_count = total_count;
+            form_state.current_position = current_position;
+            form_state.values = values.clone();
+            form_state.related_row_cache = related_row_cache.clone();
+            form_state.table_column_types = table_column_types.clone();
         }
     }
 

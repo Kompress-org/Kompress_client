@@ -213,7 +213,7 @@ pub fn render_ui(
                         pane_areas[area_index],
                         app_state,
                         theme,
-                        &pane.view,
+                        pane,
                         false,
                     );
                 }
@@ -226,14 +226,14 @@ pub fn render_ui(
                         pane_areas[area_index],
                         app_state,
                         theme,
-                        &pane.view,
+                        pane,
                         true,
                     );
                 }
 
                 active_anchor
             } else {
-                render_form_buffer(f, form_actual_area, app_state, path, theme, true)
+                render_form_buffer(f, form_actual_area, app_state, path, None, theme, true)
             }
         }
     };
@@ -279,11 +279,19 @@ fn render_split_pane(
     area: Rect,
     app_state: &AppState,
     theme: &Theme,
-    view: &AppView,
+    pane: &crate::buffer::state::WorkspacePane,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    match view {
-        AppView::Form(path) => render_form_buffer(f, area, app_state, path, theme, focused),
+    match &pane.view {
+        AppView::Form(path) => render_form_buffer(
+            f,
+            area,
+            app_state,
+            path,
+            pane.editor_instance.as_ref(),
+            theme,
+            focused,
+        ),
         view => {
             render_unsupported_split_pane(
                 f,
@@ -336,15 +344,22 @@ fn render_form_buffer(
     area: Rect,
     app_state: &AppState,
     path: &str,
+    editor_instance: Option<&crate::buffer::EditorInstanceId>,
     theme: &Theme,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let form_render_area = centered_form_area(area);
-    let Some(editor) = app_state.editor_for_path_ref(path) else {
+    let editor = editor_instance
+        .and_then(|instance| app_state.editor_for_instance_ref(instance))
+        .or_else(|| app_state.editor_for_path_ref(path));
+    let Some(editor) = editor else {
         return None;
     };
+    let form_state = editor_instance
+        .and_then(|instance| app_state.form_state_for_instance_ref(instance))
+        .or_else(|| app_state.form_state_for_path_ref(path));
     let (total_count, current_position) =
-        if let Some(fs) = app_state.form_state_for_path_ref(path) {
+        if let Some(fs) = form_state {
             (fs.total_count, fs.current_position)
         } else {
             (0, 1)
