@@ -9,6 +9,7 @@ use crate::dialog::render_dialog;
 use crate::focus_manager::FocusManager;
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
+use crate::pages::add_validation::ui::render_add_validation;
 use crate::pages::add_logic::ui::render_add_logic;
 use crate::pages::add_table::ui::render_add_table;
 use crate::pages::forms::render_form_page;
@@ -129,6 +130,17 @@ pub fn render_ui(
         }
         Page::NonAdmin(state) => {
             crate::pages::admin::main::ui::render_non_admin_panel(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                &focus_manager.query(),
+            );
+            None
+        }
+        Page::AddValidation(state) => {
+            render_add_validation(
                 f,
                 main_content_area,
                 theme,

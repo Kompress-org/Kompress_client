@@ -14,6 +14,7 @@ use ratatui::widgets::ListState;
 define_buttons!(AdminButton {
     AddProfile,
     AddLogic,
+    AddValidation,
     AddTable,
     Logout
 });
@@ -40,6 +41,7 @@ pub enum AdminFocus {
     Button2,
     Button3,
     Button4,
+    Button5,
 }
 
 /// Full admin panel state (for logged-in admins)
@@ -335,6 +337,9 @@ impl AdminState {
             Some(FocusTarget::Button(3)) => {
                 self.current_focus = AdminFocus::Button4;
             }
+            Some(FocusTarget::Button(4)) => {
+                self.current_focus = AdminFocus::Button5;
+            }
             _ => {
                 // Not inside a section - list selection stays as is
             }
@@ -375,6 +380,7 @@ impl Focusable for AdminState {
             .section(AdminSection::Columns as usize)
             .button(AdminButton::AddProfile.index())
             .button(AdminButton::AddLogic.index())
+            .button(AdminButton::AddValidation.index())
             .button(AdminButton::AddTable.index())
             .button(AdminButton::Logout.index())
             .build()
@@ -561,6 +567,64 @@ impl ActionHandler for AdminState {
                     target_column,
                 }))
             }
+            AdminButton::AddValidation => {
+                let Some(profile_name) = self
+                    .selected_profile_index
+                    .and_then(|index| self.profiles.get(index))
+                    .cloned()
+                else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Profile Selected".to_string(),
+                        message: "Please select a profile first to add validation.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose:
+                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                    }));
+                };
+
+                let Some(table_index) = self.selected_table_index else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Table Selected".to_string(),
+                        message: "Please select a table first to add validation.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                let Some(table) = self.current_tables.get(table_index).cloned() else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Table Selected".to_string(),
+                        message: "The selected table is no longer available.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                let Some(column_index) = self.selected_column_index else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Column Selected".to_string(),
+                        message: "Please select a column first to add validation.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                let Some(target_column) = self.current_columns.get(column_index).cloned() else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Column Selected".to_string(),
+                        message: "The selected column is no longer available.".to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                    }));
+                };
+
+                Ok(PageActionResult::app(AppAction::OpenAddValidation {
+                    profile_name,
+                    table_id: table.id,
+                    table_name: table.name,
+                    target_column,
+                }))
+            }
             AdminButton::AddTable => {
                 if let Some(profile_name) = self
                     .selected_profile_index
@@ -611,6 +675,7 @@ mod tests {
         let (register_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_validation_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_form_tx, _) = tokio::sync::mpsc::channel(1);
 
         AppState::new(
@@ -618,6 +683,7 @@ mod tests {
             register_tx,
             save_table_tx,
             save_logic_tx,
+            save_validation_tx,
             save_form_tx,
         )
     }
@@ -657,6 +723,29 @@ mod tests {
                 assert_eq!(target_column, "tax");
             }
             other => panic!("expected open-add-logic action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn add_validation_uses_selected_column_from_admin_panel() {
+        let mut state = make_state();
+        state.selected_column_index = Some(0);
+
+        let result = state.handle_button(AdminButton::AddValidation.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenAddValidation {
+                profile_name,
+                table_id,
+                table_name,
+                target_column,
+            }) => {
+                assert_eq!(profile_name, "finance");
+                assert_eq!(table_id, 7);
+                assert_eq!(table_name, "invoice");
+                assert_eq!(target_column, "total");
+            }
+            other => panic!("expected open-add-validation action, got {:?}", other),
         }
     }
 

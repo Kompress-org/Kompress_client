@@ -10,6 +10,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Register
         | AppView::Admin
         | AppView::NonAdmin
+        | AppView::AddValidation { .. }
         | AppView::AddTable { .. }
         | AppView::AddLogic { .. } => 2,
         AppView::Form(_) | AppView::Scratch => 3,

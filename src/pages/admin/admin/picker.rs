@@ -355,12 +355,14 @@ mod tests {
         let (register_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_validation_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_form_tx, _) = tokio::sync::mpsc::channel(1);
         let mut app_state = AppState::new(
             login_tx,
             register_tx,
             save_table_tx,
             save_logic_tx,
+            save_validation_tx,
             save_form_tx,
         )
         .expect("app state should build");

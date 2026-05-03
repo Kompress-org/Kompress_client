@@ -82,6 +82,7 @@ pub struct InteractionState {
     pub register_result_sender: mpsc::Sender<RegisterResult>,
     pub save_table_result_sender: mpsc::Sender<Result<String>>,
     pub save_logic_result_sender: mpsc::Sender<Result<String>>,
+    pub save_validation_result_sender: mpsc::Sender<Result<String>>,
     pub save_form_result_sender: mpsc::Sender<Result<AsyncFormSaveResult>>,
     pub should_exit: bool,
 }
@@ -104,6 +105,7 @@ pub struct AppState {
     pub schema_cache: HashMap<String, Arc<TableStructureResponse>>,
 
     pub pending_table_structure_fetch: Option<(String, String)>,
+    pub pending_validation_fetch: Option<(String, String, String)>,
 
     // UI preferences
     pub ui: UiState,
@@ -125,6 +127,7 @@ impl AppState {
         register_tx: mpsc::Sender<RegisterResult>,
         save_table_tx: mpsc::Sender<Result<String>>,
         save_logic_tx: mpsc::Sender<Result<String>>,
+        save_validation_tx: mpsc::Sender<Result<String>>,
         save_form_tx: mpsc::Sender<Result<AsyncFormSaveResult>>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
@@ -136,6 +139,7 @@ impl AppState {
             current_view_table_name: None,
             schema_cache: HashMap::new(), // NEW: Initialize the cache
             pending_table_structure_fetch: None,
+            pending_validation_fetch: None,
             ui: UiState::default(),
             interaction: InteractionState {
                 command_input: CommandBarState::default(),
@@ -145,6 +149,7 @@ impl AppState {
                 register_result_sender: register_tx,
                 save_table_result_sender: save_table_tx,
                 save_logic_result_sender: save_logic_tx,
+                save_validation_result_sender: save_validation_tx,
                 save_form_result_sender: save_form_tx,
                 should_exit: false,
             },

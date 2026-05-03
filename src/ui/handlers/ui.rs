@@ -62,6 +62,8 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<Result<String>>(1);
     let (save_logic_result_sender, mut save_logic_result_receiver) =
         mpsc::channel::<Result<String>>(1);
+    let (save_validation_result_sender, mut save_validation_result_receiver) =
+        mpsc::channel::<Result<String>>(1);
     let (save_form_result_sender, mut save_form_result_receiver) =
         mpsc::channel::<Result<crate::pages::forms::AsyncFormSaveResult>>(1);
     let (dialog_focus_sender, mut dialog_focus_receiver) =
@@ -79,6 +81,7 @@ pub async fn run_ui() -> Result<()> {
         register_result_sender.clone(),
         save_table_result_sender.clone(),
         save_logic_result_sender.clone(),
+        save_validation_result_sender.clone(),
         save_form_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
@@ -251,6 +254,12 @@ pub async fn run_ui() -> Result<()> {
 
         needs_redraw |=
             process_save_logic_result(&mut save_logic_result_receiver, &mut router, &mut app_state);
+
+        needs_redraw |= process_save_validation_result(
+            &mut save_validation_result_receiver,
+            &mut router,
+            &mut app_state,
+        );
 
         needs_redraw |= process_form_save_result(&mut save_form_result_receiver, &mut app_state);
 
@@ -468,6 +477,10 @@ fn update_cursor(
                     let _ = CursorManager::update_for_mode(page.editor.mode());
                     terminal.show_cursor()?;
                 }
+                Page::AddValidation(page) => {
+                    let _ = CursorManager::update_for_mode(page.validation_editor.mode());
+                    terminal.show_cursor()?;
+                }
                 Page::AddLogic(p) => {
                     if p.is_script_editor_focus(focus.as_ref()) {
                         let _ = CursorManager::update_for_mode(p.script_editor.mode());
@@ -482,7 +495,7 @@ fn update_cursor(
         }
         _ => {
             // Buttons, sidebar, etc.
-            if matches!(router.current, Page::AddLogic(_)) {
+            if matches!(router.current, Page::AddLogic(_) | Page::AddValidation(_)) {
                 terminal.hide_cursor()?;
             } else {
                 terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
@@ -646,6 +659,41 @@ fn process_save_logic_result(
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Save logic result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+fn process_save_validation_result(
+    receiver: &mut mpsc::Receiver<Result<String>>,
+    router: &mut Router,
+    app_state: &mut AppState,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            app_state.ui.dialog.hide();
+            match result {
+                Ok(ref success_message) => {
+                    app_state.ui.dialog.show(
+                        "Save Successful",
+                        success_message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveValidationSuccess,
+                    );
+                    if let Page::AddValidation(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    }
+                }
+                Err(e) => {
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save validation result channel disconnected unexpectedly.");
             false
         }
     }

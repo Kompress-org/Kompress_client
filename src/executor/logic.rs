@@ -162,6 +162,30 @@ impl ActionExecutor {
                     orchestrator,
                 );
             }
+            AppAction::OpenAddValidation {
+                profile_name,
+                table_id,
+                table_name,
+                target_column,
+            } => {
+                let target_view = Self::navigate_to_view(
+                    AppView::AddValidation {
+                        profile_name: profile_name.clone(),
+                        table_id,
+                        table_name: table_name.clone(),
+                        target_column: target_column.clone(),
+                    },
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+
+                if matches!(target_view, AppView::AddValidation { .. }) {
+                    state.pending_validation_fetch =
+                        Some((profile_name, table_name, target_column));
+                }
+            }
             AppAction::OpenAddLogic {
                 profile_name,
                 table_id,
@@ -285,6 +309,14 @@ impl ActionExecutor {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddValidation(p) => {
+                let current_focus = orchestrator.focus().current();
+                if p.is_validation_editor_focus(current_focus.as_ref()) {
+                    p.handle_validation_canvas_action(&canvas_act)
+                } else {
+                    None
+                }
+            }
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
                 if p.is_script_editor_focus(current_focus.as_ref()) {
@@ -340,6 +372,7 @@ impl ActionExecutor {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
+                Page::AddValidation(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
@@ -357,6 +390,7 @@ impl ActionExecutor {
                         Some(app_action) => match app_action {
                             // Navigate-related actions
                             AppAction::Navigate(_)
+                            | AppAction::OpenAddValidation { .. }
                             | AppAction::OpenAddTable { .. }
                             | AppAction::OpenAddLogic { .. }
                             | AppAction::NextBuffer
@@ -438,6 +472,11 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
+            Page::AddValidation(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::AddLogic(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
@@ -473,6 +512,7 @@ impl ActionExecutor {
                 match page_result.app_action {
                     Some(app_action) => match app_action {
                         AppAction::Navigate(_)
+                        | AppAction::OpenAddValidation { .. }
                         | AppAction::OpenAddTable { .. }
                         | AppAction::OpenAddLogic { .. }
                         | AppAction::NextBuffer
@@ -612,6 +652,13 @@ impl ActionExecutor {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
+            }
+            Page::AddValidation(s) => {
+                let current_focus = orchestrator.focus().current();
+                if s.is_validation_editor_focus(current_focus.as_ref()) {
+                    return s.handle_validation_key_event(ev);
+                }
+                return None;
             }
             Page::AddLogic(s) => {
                 let current_focus = orchestrator.focus().current();
@@ -1151,7 +1198,9 @@ impl ActionExecutor {
 
                 None
             }
-            AppAction::OpenAddTable { .. } | AppAction::OpenAddLogic { .. } => Some(action),
+            AppAction::OpenAddValidation { .. }
+            | AppAction::OpenAddTable { .. }
+            | AppAction::OpenAddLogic { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
                 crate::pages::add_table::logic::handle_save_side_effect(
                     draft,
@@ -1163,6 +1212,15 @@ impl ActionExecutor {
             }
             AppAction::TriggerSaveLogic { draft } => {
                 crate::pages::add_logic::logic::handle_save_side_effect(
+                    draft,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
+            AppAction::TriggerSaveValidation { draft } => {
+                crate::pages::add_validation::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,

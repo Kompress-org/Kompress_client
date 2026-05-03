@@ -89,6 +89,8 @@ pub async fn refresh_admin_state(
                 | AdminFocus::Button1
                 | AdminFocus::Button2
                 | AdminFocus::Button3
+                | AdminFocus::Button4
+                | AdminFocus::Button5
                 | AdminFocus::ProfilesPane
         )
     {

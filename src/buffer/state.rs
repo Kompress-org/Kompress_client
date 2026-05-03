@@ -9,6 +9,12 @@ pub enum AppView {
     Register,
     Admin,
     NonAdmin,
+    AddValidation {
+        profile_name: String,
+        table_id: i64,
+        table_name: String,
+        target_column: String,
+    },
     AddTable {
         profile_name: String,
     },
@@ -32,6 +38,7 @@ impl AppView {
             AppView::Register => "Register",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
+            AppView::AddValidation { .. } => "Add_Validation",
             AppView::AddTable { .. } => "Add_Table",
             AppView::AddLogic { .. } => "Add_Logic",
             AppView::Form(_) => "Form",

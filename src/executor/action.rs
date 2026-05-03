@@ -1,5 +1,6 @@
 // src/executor/action.rs
 use crate::buffer::AppView;
+use crate::pages::add_validation::data::AddValidationState;
 use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_table::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
@@ -58,6 +59,12 @@ pub enum AppAction {
     OpenAddTable {
         profile_name: String,
     },
+    OpenAddValidation {
+        profile_name: String,
+        table_id: i64,
+        table_name: String,
+        target_column: String,
+    },
     OpenAddLogic {
         profile_name: String,
         table_id: i64,
@@ -69,6 +76,9 @@ pub enum AppAction {
     },
     TriggerSaveLogic {
         draft: AddLogicState,
+    },
+    TriggerSaveValidation {
+        draft: AddValidationState,
     },
 
     Navigate(AppView),

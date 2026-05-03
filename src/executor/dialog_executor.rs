@@ -60,7 +60,9 @@ impl ActionExecutor {
                 }
             }
 
-            Some(DialogPurpose::SaveTableSuccess) | Some(DialogPurpose::SaveLogicSuccess) => {
+            Some(DialogPurpose::SaveTableSuccess)
+            | Some(DialogPurpose::SaveLogicSuccess)
+            | Some(DialogPurpose::SaveValidationSuccess) => {
                 if index == 0 {
                     state.interaction.command_message = format!("{:?} dismissed.", purpose);
                     return Some(AppAction::Navigate(default_view_for_role(

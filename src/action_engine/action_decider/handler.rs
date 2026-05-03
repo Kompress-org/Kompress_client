@@ -10,6 +10,7 @@ pub enum PageIdentifier {
     Register,
     Admin,
     NonAdmin,
+    AddValidation,
     AddLogic,
     AddTable,
     Form(String),

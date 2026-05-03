@@ -2,6 +2,7 @@
 use crate::buffer::AppView;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
+use crate::pages::add_validation::state::AddValidationPageState;
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::intro::IntroState;
@@ -15,6 +16,7 @@ pub enum Page {
     Register(RegisterFormState),
     Admin(AdminState),
     NonAdmin(NonAdminState),
+    AddValidation(AddValidationPageState),
     AddLogic(AddLogicPageState),
     AddTable(AddTablePageState),
     Form(String),
@@ -76,6 +78,22 @@ impl Router {
         self.current = Page::AddTable(AddTablePageState::new(profile_name));
     }
 
+    /// Navigate to AddValidation page
+    pub fn go_to_add_validation(
+        &mut self,
+        profile_name: String,
+        table_id: i64,
+        table_name: String,
+        target_column: String,
+    ) {
+        self.current = Page::AddValidation(AddValidationPageState::new(
+            profile_name,
+            table_id,
+            table_name,
+            target_column,
+        ));
+    }
+
     /// Navigate to AddLogic page
     pub fn go_to_add_logic(
         &mut self,
@@ -115,6 +133,12 @@ impl Router {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
+            Page::AddValidation(page) => AppView::AddValidation {
+                profile_name: page.state.profile_name.clone(),
+                table_id: page.state.selected_table_id.unwrap_or_default(),
+                table_name: page.state.selected_table_name.clone().unwrap_or_default(),
+                target_column: page.state.target_column.clone(),
+            },
             Page::AddTable(page) => AppView::AddTable {
                 profile_name: page.state.profile_name.clone(),
             },
