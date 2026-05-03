@@ -309,14 +309,7 @@ impl ActionExecutor {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddValidation(p) => {
-                let current_focus = orchestrator.focus().current();
-                if p.is_validation_editor_focus(current_focus.as_ref()) {
-                    p.handle_validation_canvas_action(&canvas_act)
-                } else {
-                    None
-                }
-            }
+            Page::AddValidation(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
                 if p.is_script_editor_focus(current_focus.as_ref()) {
@@ -654,11 +647,22 @@ impl ActionExecutor {
                 }
             }
             Page::AddValidation(s) => {
-                let current_focus = orchestrator.focus().current();
-                if s.is_validation_editor_focus(current_focus.as_ref()) {
-                    return s.handle_validation_key_event(ev);
+                let ke_outcome = s.handle_key_event(ev);
+                match ke_outcome {
+                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                        HostKeyEventOutcome::Consumed(msg)
+                    }
+                    canvas::keymap::KeyEventOutcome::Pending => {
+                        HostKeyEventOutcome::PendingSequence
+                    }
+                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
+                    }
+                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
+                    }
                 }
-                return None;
             }
             Page::AddLogic(s) => {
                 let current_focus = orchestrator.focus().current();

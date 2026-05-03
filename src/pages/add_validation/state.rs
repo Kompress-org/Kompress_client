@@ -3,38 +3,27 @@ use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::add_validation::data::AddValidationState;
-use crate::pages::add_validation::logic::empty_validation_template;
+use crate::pages::add_validation::logic::{
+    build_field_validation, format_preview_text, load_state_from_field_validation,
+};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, TextAreaProvider, TextAreaState};
-use crossterm::event::{KeyCode, KeyEvent};
-use std::fmt;
+use canvas::{AppMode, FormEditor};
 
 define_buttons!(AddValidationButton { Save, Cancel });
 
-const VALIDATION_EDITOR_FIELD_INDEX: usize = 0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AddValidationSection {
-    ValidationPreview,
-}
-
+#[derive(Debug)]
 pub struct AddValidationPageState {
     pub state: AddValidationState,
-    pub validation_editor: TextAreaState<TextAreaProvider>,
-    pub validation_editor_fullscreen: bool,
+    pub editor: FormEditor<AddValidationState>,
 }
 
 impl Default for AddValidationPageState {
     fn default() -> Self {
         let state = AddValidationState::default();
-        let validation_editor = Self::build_validation_editor(&state);
-        Self {
-            state,
-            validation_editor,
-            validation_editor_fullscreen: false,
-        }
+        let editor = FormEditor::new(state.clone());
+        Self { state, editor }
     }
 }
 
@@ -52,167 +41,55 @@ impl AddValidationPageState {
             target_column,
             ..AddValidationState::default()
         };
-        let validation_editor = Self::build_validation_editor(&state);
-        Self {
-            state,
-            validation_editor,
-            validation_editor_fullscreen: false,
-        }
-    }
-
-    fn build_validation_editor(state: &AddValidationState) -> TextAreaState<TextAreaProvider> {
-        let mut editor = TextAreaState::from_text(state.validation_content.clone());
-        editor.set_placeholder(empty_validation_template(&state.target_column));
-        editor.use_wrap();
-        editor.set_wrap_indent_cols(2);
-        editor
+        let editor = FormEditor::new(state.clone());
+        Self { state, editor }
     }
 
     pub fn sync_from_editor(&mut self) {
-        self.state.validation_content = self.validation_editor.text();
+        self.state = self.editor.data_provider().clone();
     }
 
     pub fn sync_editor_from_state(&mut self) {
-        self.validation_editor
-            .set_text(self.state.validation_content.clone());
-        self.validation_editor
-            .set_placeholder(empty_validation_template(&self.state.target_column));
+        *self.editor.data_provider_mut() = self.state.clone();
     }
 
-    fn mark_validation_changed(&mut self) {
-        self.sync_from_editor();
-        self.state.has_unsaved_changes = true;
+    pub fn handle_key_event(
+        &mut self,
+        key_event: crossterm::event::KeyEvent,
+    ) -> canvas::keymap::KeyEventOutcome {
+        self.editor.handle_key_event(key_event)
     }
 
-    pub fn set_loaded_validation_content(&mut self, validation_content: String) {
-        self.state.validation_content = validation_content;
-        self.state.has_unsaved_changes = false;
-        self.sync_editor_from_state();
-    }
-
-    pub fn input_mode(&self, focus: Option<&FocusTarget>) -> AppMode {
-        match focus {
-            Some(FocusTarget::InternalCanvasField(field))
-                if *field == VALIDATION_EDITOR_FIELD_INDEX && self.validation_editor_fullscreen =>
-            {
-                self.validation_editor.mode()
-            }
-            _ => AppMode::ReadOnly,
-        }
-    }
-
-    pub fn is_validation_preview_section_focus(&self, focus: Option<&FocusTarget>) -> bool {
-        matches!(
-            focus,
-            Some(FocusTarget::Section(section))
-                if *section == AddValidationSection::ValidationPreview as usize
-        )
-    }
-
-    pub fn is_validation_editor_focus(&self, focus: Option<&FocusTarget>) -> bool {
-        matches!(
-            focus,
-            Some(FocusTarget::InternalCanvasField(field))
-                if *field == VALIDATION_EDITOR_FIELD_INDEX
-        )
-    }
-
-    pub fn preview_focus_target(&self) -> FocusTarget {
-        FocusTarget::Section(AddValidationSection::ValidationPreview as usize)
-    }
-
-    pub fn validation_editor_focus_target(&self) -> FocusTarget {
-        FocusTarget::InternalCanvasField(VALIDATION_EDITOR_FIELD_INDEX)
-    }
-
-    pub fn enter_validation_editor(&mut self) {
-        let _ = self.validation_editor.exit_edit_mode();
-        self.validation_editor_fullscreen = true;
-    }
-
-    pub fn enter_validation_insert_mode(&mut self) {
-        self.validation_editor.enter_edit_mode();
-    }
-
-    pub fn enter_validation_append_mode(&mut self) {
-        self.validation_editor.enter_append_mode();
-    }
-
-    pub fn exit_validation_editor(&mut self) {
-        let _ = self.validation_editor.exit_edit_mode();
-        self.sync_from_editor();
-        self.validation_editor_fullscreen = false;
-    }
-
-    pub fn handle_validation_key_event(&mut self, key_event: KeyEvent) -> Option<FocusIntent> {
-        if !self.validation_editor_fullscreen {
-            return None;
-        }
-
-        if key_event.code == KeyCode::Esc {
-            if self.validation_editor.mode() == AppMode::Edit {
-                let _ = self.validation_editor.exit_edit_mode();
-            } else {
-                self.exit_validation_editor();
-                return Some(FocusIntent::Set(self.preview_focus_target()));
-            }
-            return None;
-        }
-
-        if self.validation_editor.mode() != AppMode::Edit {
-            return None;
-        }
-
-        let before = self.validation_editor.text();
-        self.validation_editor.input(key_event);
-        if self.validation_editor.text() != before {
-            self.mark_validation_changed();
-        }
-
-        None
-    }
-
-    pub fn handle_validation_canvas_action(&mut self, action: &CanvasAction) -> Option<FocusIntent> {
-        if !self.validation_editor_fullscreen {
-            return None;
-        }
-
-        match action {
-            CanvasAction::EnterEditMode => {
-                self.enter_validation_insert_mode();
-                return None;
-            }
-            CanvasAction::EnterEditModeAfter => {
-                self.enter_validation_append_mode();
-                return None;
-            }
-            CanvasAction::ExitEditMode | CanvasAction::ExitSuggestions => {
-                if self.validation_editor.mode() == AppMode::Edit {
-                    let _ = self.validation_editor.exit_edit_mode();
-                } else {
-                    self.exit_validation_editor();
-                    return Some(FocusIntent::Set(self.preview_focus_target()));
-                }
-                return None;
-            }
-            _ => {}
-        }
-
-        let before = self.validation_editor.text();
-        let _ = canvas::integration::focus_handoff::execute_action_for_host_with_options(
-            &mut self.validation_editor,
-            action.clone(),
-            false,
-        );
-        if self.validation_editor.text() != before {
-            self.mark_validation_changed();
-        }
-
-        None
+    pub fn mode(&self) -> AppMode {
+        self.editor.mode()
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
         self.state.has_unsaved_changes = changed;
+    }
+
+    pub fn preview_text(&self) -> String {
+        format_preview_text(self.editor.data_provider())
+    }
+
+    pub fn set_loaded_validation(
+        &mut self,
+        validation: Option<common::proto::komp_ac::table_validation::FieldValidation>,
+    ) -> Option<String> {
+        self.sync_from_editor();
+        self.state.load_warning = None;
+
+        if let Some(validation) = validation {
+            let warning = load_state_from_field_validation(&mut self.state, &validation);
+            self.sync_editor_from_state();
+            warning
+        } else {
+            self.state.reset_builder_fields();
+            self.state.load_warning = None;
+            self.state.has_unsaved_changes = false;
+            self.sync_editor_from_state();
+            None
+        }
     }
 
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -236,10 +113,10 @@ impl AddValidationPageState {
             }));
         }
 
-        if self.state.validation_content.trim().is_empty() {
+        if let Err(error) = build_field_validation(&self.state) {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
-                message: "Cannot save: Validation JSON is empty".to_string(),
+                message: error.to_string(),
                 buttons: vec!["OK".to_string()],
                 purpose: DialogPurpose::LoginFailed,
             }));
@@ -251,21 +128,11 @@ impl AddValidationPageState {
     }
 }
 
-impl fmt::Debug for AddValidationPageState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AddValidationPageState")
-            .field("state", &self.state)
-            .field("validation_editor_fullscreen", &self.validation_editor_fullscreen)
-            .field("validation_editor_mode", &self.validation_editor.mode())
-            .finish()
-    }
-}
-
 impl ActionHandler for AddValidationPageState {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
-        focus: &FocusTarget,
+        _focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
@@ -277,13 +144,9 @@ impl ActionHandler for AddValidationPageState {
                 AppAction::Navigate(crate::buffer::AppView::Admin),
             )),
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
-                if self.is_validation_preview_section_focus(Some(focus)) {
-                    self.enter_validation_editor();
-                    return Ok(PageActionResult::focus(FocusIntent::Set(
-                        self.validation_editor_focus_target(),
-                    )));
+                if self.editor.is_suggestions_active() {
+                    let _ = self.editor.apply_suggestion();
                 }
-
                 Ok(PageActionResult::none())
             }
             _ => Ok(PageActionResult::none()),
@@ -307,10 +170,9 @@ impl ActionHandler for AddValidationPageState {
 impl Focusable for AddValidationPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .section(AddValidationSection::ValidationPreview as usize)
+            .canvas_fields(AddValidationState::INPUT_FIELD_COUNT)
             .button(AddValidationButton::Save.index())
             .button(AddValidationButton::Cancel.index())
-            .internal_canvas_field(VALIDATION_EDITOR_FIELD_INDEX)
             .build()
     }
 }

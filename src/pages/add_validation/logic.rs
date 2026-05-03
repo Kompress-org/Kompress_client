@@ -3,15 +3,19 @@ use crate::focus_manager::FocusIntent;
 use crate::pages::add_validation::data::AddValidationState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use anyhow::{anyhow, Context, Result};
-use common::proto::komp_ac::table_validation::FieldValidation;
+use anyhow::{anyhow, Result};
+use common::proto::komp_ac::table_validation::{
+    CharacterConstraint, CharacterConstraintKind, CharacterLimits, CountMode, CustomFormatter,
+    DisplayMask, FieldValidation, FormatterOption, PatternPosition, PatternPositionKind,
+    PatternRule, PatternRules,
+};
 
 #[derive(Debug, Clone)]
 pub struct SaveValidationDraft {
     pub profile_name: String,
     pub table_name: String,
     pub target_column: String,
-    pub validation_json: String,
+    pub validation: FieldValidation,
 }
 
 impl TryFrom<&AddValidationState> for SaveValidationDraft {
@@ -27,47 +31,518 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
             profile_name: value.profile_name.clone(),
             table_name,
             target_column: value.target_column.trim().to_string(),
-            validation_json: value.validation_content.clone(),
+            validation: build_field_validation(value)?,
         })
     }
 }
 
-pub fn empty_validation_template(target_column: &str) -> String {
-    format!(
-        "{{\n  \"data_key\": \"{}\",\n  \"required\": true,\n  \"limits\": {{\n    \"min\": 1,\n    \"max\": 64,\n    \"count_mode\": \"CHARS\"\n  }}\n}}",
-        target_column
-    )
+fn parse_bool(value: &str, default: bool) -> Result<bool> {
+    match value.trim().to_lowercase().as_str() {
+        "" => Ok(default),
+        "yes" | "true" | "1" | "on" => Ok(true),
+        "no" | "false" | "0" | "off" => Ok(false),
+        other => Err(anyhow!("Invalid boolean value '{}'. Use yes or no.", other)),
+    }
 }
 
-pub fn format_field_validation_json(validation: &FieldValidation) -> Result<String> {
-    serde_json::to_string_pretty(validation)
-        .context("Failed to serialize field validation to JSON")
-}
-
-pub fn parse_field_validation_json(content: &str, target_column: &str) -> Result<FieldValidation> {
-    let trimmed = content.trim();
+fn parse_optional_u32(value: &str, label: &str) -> Result<Option<u32>> {
+    let trimmed = value.trim();
     if trimmed.is_empty() {
-        return Err(anyhow!("Validation JSON is empty."));
+        return Ok(None);
     }
 
-    let mut validation: FieldValidation =
-        serde_json::from_str(trimmed).context("Validation JSON is not valid FieldValidation JSON")?;
-    validation.data_key = target_column.to_string();
+    trimmed
+        .parse::<u32>()
+        .map(Some)
+        .map_err(|_| anyhow!("{} must be a positive integer.", label))
+}
 
-    Ok(validation)
+fn parse_csv_values(value: &str) -> Vec<String> {
+    value.split([',', '\n'])
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn parse_count_mode(value: &str) -> Result<CountMode> {
+    match value.trim().to_lowercase().as_str() {
+        "" | "chars" => Ok(CountMode::Chars),
+        "bytes" => Ok(CountMode::Bytes),
+        "display_width" | "display width" => Ok(CountMode::DisplayWidth),
+        other => Err(anyhow!(
+            "Invalid count mode '{}'. Use chars, bytes, or display_width.",
+            other
+        )),
+    }
+}
+
+fn parse_character_rule(value: &str) -> Result<Option<CharacterConstraint>> {
+    let normalized = value.trim().to_lowercase();
+    if normalized.is_empty() || normalized == "none" {
+        return Ok(None);
+    }
+
+    let mut constraint = CharacterConstraint {
+        kind: CharacterConstraintKind::Unspecified as i32,
+        exact: None,
+        one_of: Vec::new(),
+        regex: None,
+    };
+
+    match normalized.as_str() {
+        "alphabetic" => {
+            constraint.kind = CharacterConstraintKind::CharacterConstraintAlphabetic as i32;
+        }
+        "numeric" => {
+            constraint.kind = CharacterConstraintKind::CharacterConstraintNumeric as i32;
+        }
+        "alphanumeric" => {
+            constraint.kind = CharacterConstraintKind::CharacterConstraintAlphanumeric as i32;
+        }
+        "exact" => {
+            constraint.kind = CharacterConstraintKind::CharacterConstraintExact as i32;
+        }
+        "one_of" => {
+            constraint.kind = CharacterConstraintKind::CharacterConstraintOneOf as i32;
+        }
+        "regex" => {
+            constraint.kind = CharacterConstraintKind::CharacterConstraintRegex as i32;
+        }
+        other => {
+            return Err(anyhow!(
+                "Invalid character rule '{}'. Use the suggestions list.",
+                other
+            ));
+        }
+    }
+
+    Ok(Some(constraint))
+}
+
+fn parse_formatter_options(value: &str) -> Result<Vec<FormatterOption>> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    trimmed
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let Some((key, value)) = part.split_once('=') else {
+                return Err(anyhow!(
+                    "Formatter option '{}' must look like key=value.",
+                    part
+                ));
+            };
+
+            let key = key.trim();
+            let value = value.trim();
+            if key.is_empty() || value.is_empty() {
+                return Err(anyhow!(
+                    "Formatter option '{}' must look like key=value.",
+                    part
+                ));
+            }
+
+            Ok(FormatterOption {
+                key: key.to_string(),
+                value: value.to_string(),
+            })
+        })
+        .collect()
+}
+
+fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>> {
+    let Some(mut constraint) = parse_character_rule(&state.character_rule_input)? else {
+        return Ok(None);
+    };
+
+    match CharacterConstraintKind::try_from(constraint.kind)
+        .map_err(|_| anyhow!("Unsupported character rule kind."))?
+    {
+        CharacterConstraintKind::CharacterConstraintExact => {
+            let value = state.rule_value_input.trim();
+            if value.chars().count() != 1 {
+                return Err(anyhow!(
+                    "Rule Value must be exactly one character for Exact character."
+                ));
+            }
+            constraint.exact = Some(value.to_string());
+        }
+        CharacterConstraintKind::CharacterConstraintOneOf => {
+            let values = parse_csv_values(&state.rule_value_input);
+            if values.is_empty() {
+                return Err(anyhow!(
+                    "Rule Value must contain comma-separated characters for One of characters."
+                ));
+            }
+            if values.iter().any(|value| value.chars().count() != 1) {
+                return Err(anyhow!(
+                    "Each One of characters entry must be exactly one character."
+                ));
+            }
+            constraint.one_of = values;
+        }
+        CharacterConstraintKind::CharacterConstraintRegex => {
+            let value = state.rule_value_input.trim();
+            if value.is_empty() {
+                return Err(anyhow!("Rule Value must contain a regex pattern."));
+            }
+            constraint.regex = Some(value.to_string());
+        }
+        _ => {}
+    }
+
+    let position = match state.rule_scope_input.trim().to_lowercase().as_str() {
+        "" | "all_chars" => PatternPosition {
+            kind: PatternPositionKind::PatternPositionFrom as i32,
+            single: 0,
+            start: 0,
+            end: 0,
+            positions: Vec::new(),
+        },
+        "first_char" => PatternPosition {
+            kind: PatternPositionKind::PatternPositionSingle as i32,
+            single: 0,
+            start: 0,
+            end: 0,
+            positions: Vec::new(),
+        },
+        "custom_range" => {
+            let start = parse_optional_u32(&state.rule_start_input, "Rule Start")?
+                .ok_or_else(|| anyhow!("Rule Start is required for Custom range."))?;
+            let end = parse_optional_u32(&state.rule_end_input, "Rule End")?
+                .ok_or_else(|| anyhow!("Rule End is required for Custom range."))?;
+            if start > end {
+                return Err(anyhow!("Rule Start cannot be greater than Rule End."));
+            }
+            PatternPosition {
+                kind: PatternPositionKind::PatternPositionRange as i32,
+                single: 0,
+                start,
+                end,
+                positions: Vec::new(),
+            }
+        }
+        other => {
+            return Err(anyhow!(
+                "Invalid Rule Scope '{}'. Use all_chars, first_char, or custom_range.",
+                other
+            ));
+        }
+    };
+
+    Ok(Some(PatternRule {
+        position: Some(position),
+        constraint: Some(constraint),
+    }))
+}
+
+pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidation> {
+    let required = parse_bool(&state.required_input, false)?;
+    let allow_empty = parse_bool(&state.allow_empty_input, false)?;
+    let case_insensitive = parse_bool(&state.case_insensitive_input, false)?;
+    let external_validation_enabled = parse_bool(&state.external_validation_input, false)?;
+
+    let min = parse_optional_u32(&state.min_length_input, "Min Length")?;
+    let max = parse_optional_u32(&state.max_length_input, "Max Length")?;
+    if let (Some(min), Some(max)) = (min, max) {
+        if min > max {
+            return Err(anyhow!("Min Length cannot be greater than Max Length."));
+        }
+    }
+
+    let limits = if min.is_some() || max.is_some() {
+        Some(CharacterLimits {
+            min: min.unwrap_or(0),
+            max: max.unwrap_or(0),
+            warn_at: None,
+            count_mode: parse_count_mode(&state.count_mode_input)? as i32,
+        })
+    } else {
+        None
+    };
+
+    let pattern = build_pattern_rule(state)?.map(|rule| PatternRules {
+        rules: vec![rule],
+        description: None,
+    });
+
+    let allowed_values = {
+        let values = parse_csv_values(&state.allowed_values_input);
+        if values.is_empty() {
+            None
+        } else {
+            Some(common::proto::komp_ac::table_validation::AllowedValues {
+                values,
+                allow_empty,
+                case_insensitive,
+            })
+        }
+    };
+
+    let mask = if state.mask_pattern_input.trim().is_empty() {
+        None
+    } else {
+        let input_char = state.mask_input_char_input.trim();
+        if input_char.chars().count() != 1 {
+            return Err(anyhow!("Mask Input Char must be exactly one character."));
+        }
+        Some(DisplayMask {
+            pattern: state.mask_pattern_input.trim().to_string(),
+            input_char: input_char.to_string(),
+            template_char: None,
+        })
+    };
+
+    let formatter = if state.formatter_type_input.trim().is_empty() {
+        None
+    } else {
+        Some(CustomFormatter {
+            r#type: state.formatter_type_input.trim().to_string(),
+            options: parse_formatter_options(&state.formatter_options_input)?,
+            description: None,
+        })
+    };
+
+    if !required
+        && limits.is_none()
+        && pattern.is_none()
+        && allowed_values.is_none()
+        && !external_validation_enabled
+        && mask.is_none()
+        && formatter.is_none()
+    {
+        return Err(anyhow!(
+            "Define at least one validation or input formatting rule before saving."
+        ));
+    }
+
+    Ok(FieldValidation {
+        data_key: state.target_column.clone(),
+        limits,
+        pattern,
+        allowed_values,
+        external_validation_enabled,
+        formatter,
+        mask,
+        required,
+    })
+}
+
+pub fn format_preview_text(state: &AddValidationState) -> String {
+    let mut lines = vec![
+        format!("Preset: {}", state.preset_input.trim()),
+        format!("Target Column: {}", state.target_column),
+    ];
+
+    if let Some(warning) = &state.load_warning {
+        lines.push(format!("Warning: {}", warning));
+    }
+
+    match build_field_validation(state) {
+        Ok(validation) => {
+            lines.push(String::new());
+            lines.push(format!("Required: {}", validation.required));
+            if let Some(limits) = &validation.limits {
+                lines.push(format!(
+                    "Length: min={} max={} mode={}",
+                    limits.min,
+                    limits.max,
+                    CountMode::try_from(limits.count_mode)
+                        .map(|mode| mode.as_str_name())
+                        .unwrap_or("UNKNOWN")
+                ));
+            } else {
+                lines.push("Length: none".to_string());
+            }
+
+            if let Some(pattern) = &validation.pattern {
+                lines.push(format!("Pattern rules: {}", pattern.rules.len()));
+            } else {
+                lines.push("Pattern rules: none".to_string());
+            }
+
+            if let Some(allowed_values) = &validation.allowed_values {
+                lines.push(format!(
+                    "Allowed values: {}",
+                    allowed_values.values.join(", ")
+                ));
+            } else {
+                lines.push("Allowed values: none".to_string());
+            }
+
+            if let Some(mask) = &validation.mask {
+                lines.push(format!("Mask: {} ({})", mask.pattern, mask.input_char));
+            } else {
+                lines.push("Mask: none".to_string());
+            }
+
+            if let Some(formatter) = &validation.formatter {
+                lines.push(format!("Formatter: {}", formatter.r#type));
+            } else {
+                lines.push("Formatter: none".to_string());
+            }
+
+            lines.push(String::new());
+            lines.push("Generated JSON".to_string());
+            match serde_json::to_string_pretty(&validation) {
+                Ok(json) => lines.push(json),
+                Err(error) => lines.push(format!("Failed to render JSON preview: {}", error)),
+            }
+        }
+        Err(error) => {
+            lines.push(String::new());
+            lines.push(format!("Preview unavailable: {}", error));
+        }
+    }
+
+    lines.join("\n")
+}
+
+pub fn load_state_from_field_validation(
+    state: &mut AddValidationState,
+    validation: &FieldValidation,
+) -> Option<String> {
+    state.reset_builder_fields();
+    state.preset_input = "custom".to_string();
+    state.required_input = if validation.required { "yes" } else { "no" }.to_string();
+    state.external_validation_input = if validation.external_validation_enabled {
+        "yes".to_string()
+    } else {
+        "no".to_string()
+    };
+
+    if let Some(limits) = &validation.limits {
+        if limits.min > 0 {
+            state.min_length_input = limits.min.to_string();
+        }
+        if limits.max > 0 {
+            state.max_length_input = limits.max.to_string();
+        }
+        state.count_mode_input = CountMode::try_from(limits.count_mode)
+            .map(|mode| match mode {
+                CountMode::Chars | CountMode::Unspecified => "chars".to_string(),
+                CountMode::Bytes => "bytes".to_string(),
+                CountMode::DisplayWidth => "display_width".to_string(),
+            })
+            .unwrap_or_else(|_| "chars".to_string());
+    }
+
+    if let Some(allowed_values) = &validation.allowed_values {
+        state.allowed_values_input = allowed_values.values.join(", ");
+        state.allow_empty_input = if allowed_values.allow_empty {
+            "yes".to_string()
+        } else {
+            "no".to_string()
+        };
+        state.case_insensitive_input = if allowed_values.case_insensitive {
+            "yes".to_string()
+        } else {
+            "no".to_string()
+        };
+    }
+
+    if let Some(mask) = &validation.mask {
+        state.mask_pattern_input = mask.pattern.clone();
+        state.mask_input_char_input = mask.input_char.clone();
+    }
+
+    if let Some(formatter) = &validation.formatter {
+        state.formatter_type_input = formatter.r#type.clone();
+        state.formatter_options_input = formatter
+            .options
+            .iter()
+            .map(|option| format!("{}={}", option.key, option.value))
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
+
+    let mut warning = None;
+
+    if let Some(pattern) = &validation.pattern {
+        if pattern.rules.len() > 1 {
+            warning = Some(
+                "Loaded validation has multiple pattern rules; the editor shows only the first one."
+                    .to_string(),
+            );
+        }
+
+        if let Some(rule) = pattern.rules.first() {
+            if let Some(position) = &rule.position {
+                match PatternPositionKind::try_from(position.kind).ok() {
+                    Some(PatternPositionKind::PatternPositionFrom) if position.start == 0 => {
+                        state.rule_scope_input = "all_chars".to_string();
+                    }
+                    Some(PatternPositionKind::PatternPositionSingle) if position.single == 0 => {
+                        state.rule_scope_input = "first_char".to_string();
+                    }
+                    Some(PatternPositionKind::PatternPositionRange) => {
+                        state.rule_scope_input = "custom_range".to_string();
+                        state.rule_start_input = position.start.to_string();
+                        state.rule_end_input = position.end.to_string();
+                    }
+                    _ => {
+                        warning = Some(
+                            "Loaded pattern position is not directly editable here; values were simplified."
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+
+            if let Some(constraint) = &rule.constraint {
+                match CharacterConstraintKind::try_from(constraint.kind).ok() {
+                    Some(CharacterConstraintKind::CharacterConstraintAlphabetic) => {
+                        state.character_rule_input = "alphabetic".to_string();
+                    }
+                    Some(CharacterConstraintKind::CharacterConstraintNumeric) => {
+                        state.character_rule_input = "numeric".to_string();
+                    }
+                    Some(CharacterConstraintKind::CharacterConstraintAlphanumeric) => {
+                        state.character_rule_input = "alphanumeric".to_string();
+                    }
+                    Some(CharacterConstraintKind::CharacterConstraintExact) => {
+                        state.character_rule_input = "exact".to_string();
+                        state.rule_value_input = constraint.exact.clone().unwrap_or_default();
+                    }
+                    Some(CharacterConstraintKind::CharacterConstraintOneOf) => {
+                        state.character_rule_input = "one_of".to_string();
+                        state.rule_value_input = constraint.one_of.join(", ");
+                    }
+                    Some(CharacterConstraintKind::CharacterConstraintRegex) => {
+                        state.character_rule_input = "regex".to_string();
+                        state.rule_value_input = constraint.regex.clone().unwrap_or_default();
+                    }
+                    _ => {
+                        warning = Some(
+                            "Loaded character rule is not directly editable here; it was simplified."
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    state.load_warning = warning.clone();
+    state.has_unsaved_changes = false;
+    warning
 }
 
 pub async fn handle_save_validation_action(
     grpc_client: &mut GrpcClient,
     draft: SaveValidationDraft,
 ) -> Result<String> {
-    let validation = parse_field_validation_json(&draft.validation_json, &draft.target_column)?;
     let response = grpc_client
         .update_field_validation(
             draft.profile_name,
             draft.table_name,
             draft.target_column.clone(),
-            validation,
+            draft.validation,
         )
         .await?;
 
@@ -117,23 +592,66 @@ pub fn handle_save_side_effect(
 mod tests {
     use super::*;
 
-    #[test]
-    fn parse_injects_target_column_into_validation() {
-        let validation = parse_field_validation_json(
-            r#"{
-              "required": true,
-              "limits": {
-                "min": 1,
-                "max": 8,
-                "count_mode": "CHARS"
-              }
-            }"#,
-            "psc",
-        )
-        .expect("validation should parse");
+    fn base_state() -> AddValidationState {
+        AddValidationState {
+            target_column: "psc".to_string(),
+            ..AddValidationState::default()
+        }
+    }
 
-        assert_eq!(validation.data_key, "psc");
+    #[test]
+    fn builds_numeric_validation() {
+        let mut state = base_state();
+        state.required_input = "yes".to_string();
+        state.min_length_input = "10".to_string();
+        state.max_length_input = "10".to_string();
+        state.character_rule_input = "numeric".to_string();
+
+        let validation = build_field_validation(&state).expect("validation should build");
+
         assert!(validation.required);
-        assert_eq!(validation.limits.expect("limits should exist").max, 8);
+        assert_eq!(validation.limits.expect("limits should exist").max, 10);
+        assert!(validation.pattern.is_some());
+    }
+
+    #[test]
+    fn loads_supported_pattern_rule_back_into_builder() {
+        let validation = FieldValidation {
+            data_key: "psc".to_string(),
+            limits: None,
+            pattern: Some(PatternRules {
+                rules: vec![PatternRule {
+                    position: Some(PatternPosition {
+                        kind: PatternPositionKind::PatternPositionRange as i32,
+                        single: 0,
+                        start: 1,
+                        end: 3,
+                        positions: Vec::new(),
+                    }),
+                    constraint: Some(CharacterConstraint {
+                        kind: CharacterConstraintKind::CharacterConstraintRegex as i32,
+                        exact: None,
+                        one_of: Vec::new(),
+                        regex: Some("[A-Z]".to_string()),
+                    }),
+                }],
+                description: None,
+            }),
+            allowed_values: None,
+            external_validation_enabled: false,
+            formatter: None,
+            mask: None,
+            required: false,
+        };
+
+        let mut state = base_state();
+        let warning = load_state_from_field_validation(&mut state, &validation);
+
+        assert!(warning.is_none());
+        assert_eq!(state.rule_scope_input, "custom_range");
+        assert_eq!(state.rule_start_input, "1");
+        assert_eq!(state.rule_end_input, "3");
+        assert_eq!(state.character_rule_input, "regex");
+        assert_eq!(state.rule_value_input, "[A-Z]");
     }
 }

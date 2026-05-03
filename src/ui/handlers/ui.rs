@@ -478,7 +478,7 @@ fn update_cursor(
                     terminal.show_cursor()?;
                 }
                 Page::AddValidation(page) => {
-                    let _ = CursorManager::update_for_mode(page.validation_editor.mode());
+                    let _ = CursorManager::update_for_mode(page.editor.mode());
                     terminal.show_cursor()?;
                 }
                 Page::AddLogic(p) => {

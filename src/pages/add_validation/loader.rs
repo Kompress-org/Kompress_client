@@ -2,7 +2,6 @@ use anyhow::Result;
 use tracing::{error, info, warn};
 
 use crate::navigation::{Page, Router};
-use crate::pages::add_validation::logic::format_field_validation_json;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 
@@ -36,30 +35,22 @@ pub async fn process_pending_validation_fetch(
                             .fields
                             .into_iter()
                             .find(|validation| validation.data_key == target_column);
+                        let had_existing = existing.is_some();
 
-                        let validation_content = match existing.as_ref() {
-                            Some(validation) => match format_field_validation_json(validation) {
-                                Ok(content) => content,
-                                Err(e) => {
-                                    error!(
-                                        "Failed to format validation JSON for {}.{}:{}: {}",
-                                        profile_name, table_name, target_column, e
-                                    );
-                                    String::new()
-                                }
-                            },
-                            None => String::new(),
-                        };
+                        let load_warning = page.set_loaded_validation(existing);
 
-                        page.set_loaded_validation_content(validation_content);
-
-                        if existing.is_some() {
-                            format!("Loaded validation for column '{}'.", target_column)
-                        } else {
+                        if !had_existing {
                             format!(
-                                "No stored validation for column '{}'. Start editing a new one.",
+                                "No stored validation for column '{}'. Start with a preset or fill the fields directly.",
                                 target_column
                             )
+                        } else if load_warning.is_some() {
+                            format!(
+                                "Loaded validation for column '{}'. Some advanced rules were simplified.",
+                                target_column
+                            )
+                        } else {
+                            format!("Loaded validation for column '{}'.", target_column)
                         }
                     }
                     Err(e) => {

@@ -139,17 +139,14 @@ pub fn render_ui(
             );
             None
         }
-        Page::AddValidation(state) => {
-            render_add_validation(
-                f,
-                main_content_area,
-                theme,
-                app_state,
-                state,
-                &focus_manager.query(),
-            );
-            None
-        }
+        Page::AddValidation(state) => render_add_validation(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            &focus_manager.query(),
+        ),
         Page::AddLogic(state) => render_add_logic(
             f,
             main_content_area,
@@ -281,6 +278,15 @@ fn render_canvas_suggestions_overlay(
             );
         }
         Page::AddTable(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::AddValidation(page) => {
             render_suggestions_dropdown(
                 f,
                 anchor.frame_area,
