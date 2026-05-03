@@ -1,6 +1,6 @@
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::FocusIntent;
-use crate::pages::admin_panel::add_table::data::AddTableState;
+use crate::pages::add_table::data::AddTableState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};

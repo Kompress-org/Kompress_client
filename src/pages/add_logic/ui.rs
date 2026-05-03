@@ -1,8 +1,8 @@
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::admin_panel::add_logic::data::AddLogicState;
-use crate::pages::admin_panel::add_logic::state::{
+use crate::pages::add_logic::data::AddLogicState;
+use crate::pages::add_logic::state::{
     AddLogicButton, AddLogicPageState, AddLogicSection,
 };
 use crate::state::app::state::AppState;

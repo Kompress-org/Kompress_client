@@ -4,7 +4,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_table::data::AddTableState;
+use crate::pages::add_table::data::AddTableState;
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, FormEditor};
 

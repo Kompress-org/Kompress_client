@@ -63,7 +63,7 @@ pub async fn process_page_loaders(
     {
         let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
         needs_redraw |=
-            crate::pages::admin_panel::add_logic::loader::process_pending_table_structure_fetch(
+            crate::pages::add_logic::loader::process_pending_table_structure_fetch(
                 app_state,
                 router,
                 grpc_client,
@@ -76,7 +76,7 @@ pub async fn process_page_loaders(
 
     if let Page::AddLogic(state) = &mut router.current {
         needs_redraw |=
-            crate::pages::admin_panel::add_logic::loader::maybe_fetch_columns_for_awaiting_table(
+            crate::pages::add_logic::loader::maybe_fetch_columns_for_awaiting_table(
                 grpc_client,
                 state,
                 &mut app_state.interaction.command_message,

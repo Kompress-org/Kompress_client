@@ -1,6 +1,6 @@
 // src/services/ui_service.rs
 
-use crate::pages::admin_panel::add_logic::data::AddLogicState;
+use crate::pages::add_logic::data::AddLogicState;
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::logic::SaveOutcome;

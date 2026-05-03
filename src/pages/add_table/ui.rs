@@ -1,6 +1,6 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::admin_panel::add_table::state::{
+use crate::pages::add_table::state::{
     AddTableButton, AddTablePageState, AddTableSection,
 };
 use crate::state::app::state::AppState;

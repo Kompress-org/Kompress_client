@@ -1153,7 +1153,7 @@ impl ActionExecutor {
             }
             AppAction::OpenAddTable { .. } | AppAction::OpenAddLogic { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
-                crate::pages::admin_panel::add_table::logic::handle_save_side_effect(
+                crate::pages::add_table::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,
@@ -1162,7 +1162,7 @@ impl ActionExecutor {
                 None
             }
             AppAction::TriggerSaveLogic { draft } => {
-                crate::pages::admin_panel::add_logic::logic::handle_save_side_effect(
+                crate::pages::add_logic::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,

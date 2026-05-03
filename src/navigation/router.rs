@@ -2,8 +2,8 @@
 use crate::buffer::AppView;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
-use crate::pages::admin_panel::add_logic::state::AddLogicPageState;
-use crate::pages::admin_panel::add_table::state::AddTablePageState;
+use crate::pages::add_logic::state::AddLogicPageState;
+use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;

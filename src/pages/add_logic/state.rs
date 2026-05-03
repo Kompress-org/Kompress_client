@@ -4,7 +4,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::pages::admin_panel::add_logic::data::{AddLogicScriptProvider, AddLogicState};
+use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, FormEditor, TextAreaState};
 use crossterm::event::{KeyCode, KeyEvent};
