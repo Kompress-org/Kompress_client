@@ -51,6 +51,14 @@ pub async fn ensure_form_loaded_and_count(
 
     if let Some(editor) = app_state.editor_for_path(&path) {
         crate::pages::forms::apply_computed_field_registration(editor);
+        #[cfg(feature = "validation")]
+        editor.set_validation_enabled(
+            editor
+                .data_provider()
+                .field_validations
+                .iter()
+                .any(Option::is_some),
+        );
         UiService::fetch_and_set_table_count(grpc_client, editor.data_provider_mut())
             .await
             .context("Failed to fetch table count")?;

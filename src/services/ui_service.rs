@@ -1,6 +1,8 @@
 // src/services/ui_service.rs
 
 use crate::pages::admin_panel::add_logic::data::AddLogicState;
+#[cfg(feature = "validation")]
+use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
 use crate::pages::forms::{FieldDefinition, FormState};
@@ -8,8 +10,6 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::filter_user_columns;
 use anyhow::{Context, Result};
-use canvas::validation::limits::CountMode;
-use common::proto::komp_ac::table_validation::CountMode as PbCountMode;
 use std::sync::Arc;
 
 pub struct UiService;
@@ -119,6 +119,26 @@ impl UiService {
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.set_table_scripts(table_scripts);
+
+        #[cfg(feature = "validation")]
+        match grpc_client
+            .get_table_validation(profile_name.to_string(), table_name.to_string())
+            .await
+        {
+            Ok(response) => {
+                let validation_set = build_form_validation_set(&form_state.fields, response.fields);
+                form_state.set_validation_rules(validation_set.canvas, validation_set.server);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "Failed to fetch validation rules for {}.{}: {}",
+                    profile_name,
+                    table_name,
+                    error
+                );
+            }
+        }
+
         Ok(form_state)
     }
 
@@ -331,8 +351,8 @@ impl UiService {
         Ok(())
     }
 
-    /// Fetch and apply "Validation 1" (character limits) rules for this form.
-    pub async fn apply_validation1_for_form(
+    /// Reload validation rules for an already-open form editor.
+    pub async fn apply_table_validation_for_form(
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
         path: &str,
@@ -346,51 +366,27 @@ impl UiService {
             .await
             .context("Failed to fetch table validation")?;
 
-        if let Some(fs) = app_state.form_state_for_path(path) {
-            let mut rules: Vec<Option<crate::pages::forms::state::CharLimitsRule>> =
-                vec![None; fs.fields.len()];
+        if let Some(editor) = app_state.editor_for_path(path) {
+            #[cfg(feature = "validation")]
+            {
+                let validation_set =
+                    build_form_validation_set(&editor.data_provider().fields, resp.fields);
+                let has_any_validation = validation_set.canvas.iter().any(Option::is_some);
 
-            for f in resp.fields {
-                if let Some(idx) = fs.fields.iter().position(|fd| fd.data_key == f.data_key) {
-                    if let Some(limits) = f.limits {
-                        let has_any =
-                            limits.min != 0 || limits.max != 0 || limits.warn_at.is_some();
-                        if has_any {
-                            let cm = match PbCountMode::try_from(limits.count_mode) {
-                                Ok(PbCountMode::Chars) => CountMode::Characters,
-                                Ok(PbCountMode::Bytes) => CountMode::Bytes,
-                                Ok(PbCountMode::DisplayWidth) => CountMode::DisplayWidth,
-                                Ok(PbCountMode::Unspecified) => CountMode::Characters,
-                                Err(_) => CountMode::Characters,
-                            };
+                editor
+                    .data_provider_mut()
+                    .set_validation_rules(validation_set.canvas.clone(), validation_set.server);
 
-                            let min = if limits.min == 0 {
-                                None
-                            } else {
-                                Some(limits.min as usize)
-                            };
-                            let max = if limits.max == 0 {
-                                None
-                            } else {
-                                Some(limits.max as usize)
-                            };
-                            let warn_at = limits.warn_at.map(|w| w as usize);
-
-                            rules[idx] = Some(crate::pages::forms::state::CharLimitsRule {
-                                min,
-                                max,
-                                warn_at,
-                                count_mode: cm,
-                            });
-                        }
+                for (field_index, config) in validation_set.canvas.into_iter().enumerate() {
+                    if let Some(config) = config {
+                        editor.set_field_validation(field_index, config);
+                    } else {
+                        editor.remove_field_validation(field_index);
                     }
                 }
-            }
-            fs.set_character_limits_rules(rules);
-        }
 
-        if let Some(editor) = app_state.editor_for_path(path) {
-            editor.set_validation_enabled(true);
+                editor.set_validation_enabled(has_any_validation);
+            }
         }
 
         Ok(())

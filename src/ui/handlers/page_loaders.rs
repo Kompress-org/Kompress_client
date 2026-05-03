@@ -231,17 +231,6 @@ async fn handle_table_switch(
             *prev_profile = current_profile;
             *prev_table = current_table;
 
-            #[cfg(feature = "validation")]
-            if let (Some(prof), Some(tbl)) = (
-                app_state.current_view_profile_name.as_ref(),
-                app_state.current_view_table_name.as_ref(),
-            ) {
-                let p = format!("{}/{}", prof, tbl);
-                UiService::apply_validation1_for_form(grpc_client, app_state, &p)
-                    .await
-                    .ok();
-            }
-
             (true, true)
         }
         Err(e) => {

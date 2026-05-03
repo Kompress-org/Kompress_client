@@ -4,11 +4,11 @@ use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::scripts::FormTableScript;
 use crate::services::grpc_client::GrpcClient;
 #[cfg(feature = "validation")]
-use canvas::validation::limits::CountMode;
+use canvas::ValidationConfig;
 use canvas::{AppMode, DataProvider};
-#[cfg(feature = "validation")]
-use canvas::{CharacterLimits, ValidationConfig, ValidationConfigBuilder};
 use common::proto::komp_ac::search::search_response::Hit;
+#[cfg(feature = "validation")]
+use common::proto::komp_ac::table_validation::FieldValidation;
 use std::collections::HashMap;
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
@@ -52,18 +52,12 @@ pub struct FormState {
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
-    // Validation 1 (character limits) per field. None = no validation for that field.
-    // Leave room for future rules (patterns, masks, etc.).
-    pub char_limits: Vec<Option<CharLimitsRule>>,
-}
-
-#[cfg(feature = "validation")]
-#[derive(Debug, Clone)]
-pub struct CharLimitsRule {
-    pub min: Option<usize>,
-    pub max: Option<usize>,
-    pub warn_at: Option<usize>,
-    pub count_mode: CountMode,
+    // Server-owned validation documents translated into canvas runtime config
+    // plus the original field rules for pre-save validation parity.
+    #[cfg(feature = "validation")]
+    pub field_validations: Vec<Option<ValidationConfig>>,
+    #[cfg(feature = "validation")]
+    pub server_validations: Vec<Option<FieldValidation>>,
 }
 
 impl FormState {
@@ -99,7 +93,10 @@ impl FormState {
             table_column_types,
             computed_recompute_version: 0,
             edit_version: 0,
-            char_limits: vec![None; len],
+            #[cfg(feature = "validation")]
+            field_validations: vec![None; len],
+            #[cfg(feature = "validation")]
+            server_validations: vec![None; len],
         }
     }
 
@@ -348,18 +345,31 @@ impl FormState {
     }
 
     #[cfg(feature = "validation")]
-    pub fn set_character_limits_rules(&mut self, rules: Vec<Option<CharLimitsRule>>) {
-        if rules.len() == self.fields.len() {
-            self.char_limits = rules;
+    pub fn set_validation_rules(
+        &mut self,
+        field_validations: Vec<Option<ValidationConfig>>,
+        server_validations: Vec<Option<FieldValidation>>,
+    ) {
+        if field_validations.len() == self.fields.len()
+            && server_validations.len() == self.fields.len()
+        {
+            self.field_validations = field_validations;
+            self.server_validations = server_validations;
         } else {
             tracing::warn!(
-                "Character limits count {} != field count {} for {}.{}",
-                rules.len(),
+                "Validation config count {}/{} != field count {} for {}.{}",
+                field_validations.len(),
+                server_validations.len(),
                 self.fields.len(),
                 self.profile_name,
                 self.table_name
             );
         }
+    }
+
+    #[cfg(feature = "validation")]
+    pub fn server_validation(&self, index: usize) -> Option<&FieldValidation> {
+        self.server_validations.get(index)?.as_ref()
     }
 
     // This is the MAPPING.
@@ -414,26 +424,11 @@ impl DataProvider for FormState {
             .unwrap_or(false)
     }
 
-    // Validation 1: Provide character-limit-based validation to canvas
-    // Only compiled when the "validation" feature is enabled on canvas.
+    // Provide the per-field canvas validation config derived from the
+    // server-owned table validation document.
     #[cfg(feature = "validation")]
     fn validation_config(&self, index: usize) -> Option<ValidationConfig> {
-        let rule = self.char_limits.get(index)?.as_ref()?;
-        let mut limits = match (rule.min, rule.max) {
-            (Some(min), Some(max)) => CharacterLimits::new_range(min, max),
-            (None, Some(max)) => CharacterLimits::new(max),
-            (Some(min), None) => CharacterLimits::new_range(min, usize::MAX),
-            (None, None) => CharacterLimits::new(usize::MAX),
-        };
-        limits = limits.with_count_mode(rule.count_mode);
-        if let Some(warn) = rule.warn_at {
-            limits = limits.with_warning_threshold(warn);
-        }
-        Some(
-            ValidationConfigBuilder::new()
-                .with_character_limits(limits)
-                .build(),
-        )
+        self.field_validations.get(index)?.clone()
     }
 
     fn is_computed_field(&self, field_index: usize) -> bool {

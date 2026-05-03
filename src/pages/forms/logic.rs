@@ -4,6 +4,8 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::pages::forms::runtime;
 use crate::pages::forms::scripts;
+#[cfg(feature = "validation")]
+use crate::pages::forms::validation::validate_form_before_save;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -59,6 +61,9 @@ async fn persist_form_state(
     if !form_state.has_unsaved_changes {
         return Ok(SaveOutcome::NoChange);
     }
+
+    #[cfg(feature = "validation")]
+    validate_form_before_save(form_state)?;
 
     let profile_name = form_state.profile_name.clone();
     let table_name = form_state.table_name.clone();
