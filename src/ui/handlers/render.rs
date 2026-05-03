@@ -183,37 +183,52 @@ pub fn render_ui(
                     PaneSplit::Vertical => Direction::Horizontal,
                     PaneSplit::Horizontal => Direction::Vertical,
                 };
-                let constraints = vec![Constraint::Ratio(1, buffer_state.panes().len() as u32); buffer_state.panes().len()];
+                let mut constraints = Vec::new();
+                for index in 0..buffer_state.panes().len() {
+                    if index > 0 && matches!(direction, Direction::Horizontal) {
+                        constraints.push(Constraint::Length(1));
+                    }
+                    constraints.push(Constraint::Ratio(1, buffer_state.panes().len() as u32));
+                }
                 let pane_areas = Layout::default()
                     .direction(direction)
                     .constraints(constraints)
                     .split(form_actual_area);
                 let mut active_anchor = None;
 
-                for (index, pane) in buffer_state.panes().iter().enumerate() {
-                    let focused = index == buffer_state.active_pane_index();
-                    match &pane.view {
-                        AppView::Form(path) => {
-                            let anchor = render_form_buffer(
-                                f,
-                                pane_areas[index],
-                                app_state,
-                                path,
-                                theme,
-                                focused,
-                            );
-                            if focused {
-                                active_anchor = anchor;
-                            }
-                        }
-                        view => render_unsupported_split_pane(
-                            f,
-                            pane_areas[index],
-                            theme,
-                            &view.display_name_with_context(app_state.current_view_table_name.as_deref()),
-                            focused,
-                        ),
+                for index in 1..buffer_state.panes().len() {
+                    if matches!(direction, Direction::Horizontal) {
+                        let area_index = split_pane_area_index(direction, index);
+                        render_vertical_split_separator(f, pane_areas[area_index - 1], theme);
                     }
+                }
+
+                for (index, pane) in buffer_state.panes().iter().enumerate() {
+                    if index == buffer_state.active_pane_index() {
+                        continue;
+                    }
+                    let area_index = split_pane_area_index(direction, index);
+                    render_split_pane(
+                        f,
+                        pane_areas[area_index],
+                        app_state,
+                        theme,
+                        &pane.view,
+                        false,
+                    );
+                }
+
+                if let Some(pane) = buffer_state.panes().get(buffer_state.active_pane_index()) {
+                    let area_index =
+                        split_pane_area_index(direction, buffer_state.active_pane_index());
+                    active_anchor = render_split_pane(
+                        f,
+                        pane_areas[area_index],
+                        app_state,
+                        theme,
+                        &pane.view,
+                        true,
+                    );
                 }
 
                 active_anchor
@@ -248,6 +263,48 @@ pub fn render_ui(
         router,
         navigation_state,
         focus_manager,
+    );
+}
+
+fn split_pane_area_index(direction: Direction, pane_index: usize) -> usize {
+    if matches!(direction, Direction::Horizontal) {
+        pane_index * 2
+    } else {
+        pane_index
+    }
+}
+
+fn render_split_pane(
+    f: &mut Frame,
+    area: Rect,
+    app_state: &AppState,
+    theme: &Theme,
+    view: &AppView,
+    focused: bool,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    match view {
+        AppView::Form(path) => render_form_buffer(f, area, app_state, path, theme, focused),
+        view => {
+            render_unsupported_split_pane(
+                f,
+                area,
+                theme,
+                &view.display_name_with_context(app_state.current_view_table_name.as_deref()),
+                focused,
+            );
+            None
+        }
+    }
+}
+
+fn render_vertical_split_separator(f: &mut Frame, area: Rect, theme: &Theme) {
+    let separator = std::iter::repeat("│")
+        .take(area.height as usize)
+        .collect::<Vec<_>>()
+        .join("\n");
+    f.render_widget(
+        Paragraph::new(separator).style(Style::default().fg(theme.border).bg(theme.bg)),
+        area,
     );
 }
 
