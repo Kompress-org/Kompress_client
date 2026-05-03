@@ -30,7 +30,9 @@ use common::proto::komp_ac::tables_data::{
 use prost_types::Value;
 use std::collections::HashMap;
 use std::time::Duration;
+use tonic::metadata::MetadataValue;
 use tonic::transport::{Channel, Endpoint};
+use tonic::Request;
 
 #[derive(Clone)]
 pub struct GrpcClient {
@@ -41,6 +43,7 @@ pub struct GrpcClient {
     tables_data_client: TablesDataClient<Channel>,
     search_client: SearchGrpc,
     table_validation_client: TableValidationServiceClient<Channel>,
+    auth_token: Option<String>,
 }
 
 impl GrpcClient {
@@ -72,12 +75,29 @@ impl GrpcClient {
             tables_data_client,
             search_client,
             table_validation_client,
+            auth_token: None,
         })
     }
 
     // Expose the shared channel so other typed clients can reuse it.
     pub fn channel(&self) -> Channel {
         self.channel.clone()
+    }
+
+    pub fn set_auth_token(&mut self, auth_token: Option<String>) {
+        self.auth_token = auth_token;
+    }
+
+    fn tables_data_request<T>(&self, message: T) -> Result<Request<T>> {
+        let mut request = Request::new(message);
+
+        if let Some(token) = &self.auth_token {
+            let auth_value = MetadataValue::try_from(format!("Bearer {token}"))
+                .context("Failed to encode authorization header")?;
+            request.metadata_mut().insert("authorization", auth_value);
+        }
+
+        Ok(request)
     }
 
     // Fetch validation rules for a table. Absence of a field in response = no validation.
@@ -216,7 +236,7 @@ impl GrpcClient {
             profile_name,
             table_name,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .get_table_data_count(request)
@@ -236,7 +256,7 @@ impl GrpcClient {
             table_name,
             position,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .get_table_data_by_position(request)
@@ -257,7 +277,7 @@ impl GrpcClient {
             table_name,
             id,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .get_table_data(request)
@@ -278,7 +298,7 @@ impl GrpcClient {
             table_name,
             record_id,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .delete_table_data(request)
@@ -298,7 +318,7 @@ impl GrpcClient {
             table_name,
             data,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .post_table_data(request)
@@ -320,7 +340,7 @@ impl GrpcClient {
             id,
             data,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .put_table_data(request)

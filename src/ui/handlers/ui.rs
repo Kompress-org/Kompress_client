@@ -98,6 +98,7 @@ pub async fn run_ui() -> Result<()> {
             app_state.auth_state.role = Some(UserRole::map_from_string(&stored_data.role));
             app_state.auth_state.decoded_username = Some(stored_data.username);
             app_state.selected_profile = stored_data.selected_profile;
+            grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
             auto_logged_in = true;
             info!("Auth data loaded from file. User is auto-logged in.");
         }
@@ -234,6 +235,7 @@ pub async fn run_ui() -> Result<()> {
             &mut login_result_receiver,
             &mut router,
             &mut app_state,
+            &mut grpc_client,
             &mut orchestrator,
         );
 
@@ -530,6 +532,7 @@ fn process_login_result(
     receiver: &mut mpsc::Receiver<LoginResult>,
     router: &mut Router,
     app_state: &mut AppState,
+    grpc_client: &mut GrpcClient,
     orchestrator: &mut InputOrchestrator,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
@@ -539,7 +542,11 @@ fn process_login_result(
     };
 
     match receiver.try_recv() {
-        Ok(result) => login::handle_login_result(result, app_state, page, orchestrator),
+        Ok(result) => {
+            let needs_redraw = login::handle_login_result(result, app_state, page, orchestrator);
+            grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
+            needs_redraw
+        }
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Login result channel disconnected unexpectedly.");
