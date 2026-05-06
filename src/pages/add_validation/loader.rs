@@ -3,7 +3,47 @@ use tracing::{error, info, warn};
 
 use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
+use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
+use common::proto::komp_ac::table_validation::TableValidationResponse;
+
+async fn fetch_table_context(
+    grpc_client: &mut GrpcClient,
+    profile_name: &str,
+    table_name: &str,
+) -> Result<(TableValidationResponse, Vec<String>)> {
+    let validation_response = grpc_client
+        .get_table_validation(profile_name.to_string(), table_name.to_string())
+        .await?;
+    let columns = UiService::fetch_columns_for_table(grpc_client, profile_name, table_name).await?;
+    Ok((validation_response, columns))
+}
+
+fn loaded_context_message(
+    column_count: usize,
+    validation_count: usize,
+    target_column: &str,
+    load_warning: Option<String>,
+) -> String {
+    if column_count == 0 {
+        "No columns found for this table.".to_string()
+    } else if validation_count == 0 {
+        format!(
+            "Loaded {} columns. No stored validations for this table.",
+            column_count
+        )
+    } else if load_warning.is_some() {
+        format!(
+            "Loaded {} columns and {} validations. Some advanced rules were simplified for '{}'.",
+            column_count, validation_count, target_column
+        )
+    } else {
+        format!(
+            "Loaded {} columns and {} validations.",
+            column_count, validation_count
+        )
+    }
+}
 
 pub async fn process_pending_validation_fetch(
     app_state: &mut AppState,
@@ -19,46 +59,35 @@ pub async fn process_pending_validation_fetch(
         if let Page::AddValidation(page) = &mut router.current {
             if page.state.profile_name == profile_name
                 && page.state.selected_table_name.as_deref() == Some(table_name.as_str())
-                && page.state.target_column == target_column
             {
                 info!(
-                    "Fetching add validation rules for {}.{}:{}",
-                    profile_name, table_name, target_column
+                    "Fetching add validation table context for {}.{}",
+                    profile_name, table_name
                 );
 
-                let fetch_message = match grpc_client
-                    .get_table_validation(profile_name.clone(), table_name.clone())
-                    .await
+                let fetch_message = match fetch_table_context(
+                    grpc_client,
+                    &profile_name,
+                    &table_name,
+                )
+                .await
                 {
-                    Ok(response) => {
-                        let existing = response
-                            .fields
-                            .into_iter()
-                            .find(|validation| validation.data_key == target_column);
-                        let had_existing = existing.is_some();
-
-                        let load_warning = page.set_loaded_validation(existing);
-
-                        if !had_existing {
-                            format!(
-                                "No stored validation for column '{}'. Start with a preset or fill the fields directly.",
-                                target_column
-                            )
-                        } else if load_warning.is_some() {
-                            format!(
-                                "Loaded validation for column '{}'. Some advanced rules were simplified.",
-                                target_column
-                            )
-                        } else {
-                            format!("Loaded validation for column '{}'.", target_column)
-                        }
+                    Ok((response, columns)) => {
+                        let validation_count = response.fields.len();
+                        let load_warning = page.set_table_context(columns, response.fields);
+                        loaded_context_message(
+                            page.state.table_columns.len(),
+                            validation_count,
+                            &page.state.target_column,
+                            load_warning,
+                        )
                     }
                     Err(e) => {
                         error!(
-                            "Error fetching validation rules for {}.{}:{}: {}",
-                            profile_name, table_name, target_column, e
+                            "Error fetching validation page context for {}.{}: {}",
+                            profile_name, table_name, e
                         );
-                        format!("Error fetching validation rules: {}", e)
+                        format!("Error fetching validation page context: {}", e)
                     }
                 };
 
@@ -90,4 +119,51 @@ pub async fn process_pending_validation_fetch(
     }
 
     Ok(needs_redraw)
+}
+
+pub async fn refresh_active_validation_page_context(
+    router: &mut Router,
+    grpc_client: &mut GrpcClient,
+    command_message: &mut String,
+) -> Result<bool> {
+    let Page::AddValidation(page) = &mut router.current else {
+        return Ok(false);
+    };
+
+    if !page.needs_table_context_fetch() {
+        return Ok(false);
+    }
+
+    let profile_name = page.state.profile_name.clone();
+    let Some(table_name) = page.state.selected_table_name.clone() else {
+        return Ok(false);
+    };
+
+    info!(
+        "Refreshing add validation table context for {}.{}",
+        profile_name, table_name
+    );
+
+    match fetch_table_context(grpc_client, &profile_name, &table_name).await {
+        Ok((response, columns)) => {
+            let validation_count = response.fields.len();
+            let load_warning = page.set_table_context(columns, response.fields);
+            let message = loaded_context_message(
+                page.state.table_columns.len(),
+                validation_count,
+                &page.state.target_column,
+                load_warning,
+            );
+            info!("{}", message);
+            Ok(true)
+        }
+        Err(error) => {
+            error!(
+                "Error refreshing validation page context for {}.{}: {}",
+                profile_name, table_name, error
+            );
+            *command_message = format!("Error fetching validation page context: {}", error);
+            Ok(true)
+        }
+    }
 }

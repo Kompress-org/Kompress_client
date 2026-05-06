@@ -3,27 +3,36 @@ use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
 use crate::pages::add_validation::data::AddValidationState;
 use crate::pages::add_validation::logic::{
     build_field_validation, format_preview_text, load_state_from_field_validation,
 };
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, FormEditor};
+use common::proto::komp_ac::table_validation::FieldValidation;
+use ratatui::widgets::ListState;
 
 define_buttons!(AddValidationButton { Save, Cancel });
+
+pub const ADD_VALIDATION_COLUMNS_SECTION: usize = 0;
 
 #[derive(Debug)]
 pub struct AddValidationPageState {
     pub state: AddValidationState,
     pub editor: FormEditor<AddValidationState>,
+    pub column_list_state: ListState,
 }
 
 impl Default for AddValidationPageState {
     fn default() -> Self {
         let state = AddValidationState::default();
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            state,
+            editor,
+            column_list_state: ListState::default(),
+        }
     }
 }
 
@@ -42,7 +51,13 @@ impl AddValidationPageState {
             ..AddValidationState::default()
         };
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        let mut page = Self {
+            state,
+            editor,
+            column_list_state: ListState::default(),
+        };
+        page.sync_column_selection_from_target();
+        page
     }
 
     pub fn sync_from_editor(&mut self) {
@@ -70,6 +85,113 @@ impl AddValidationPageState {
 
     pub fn preview_text(&self) -> String {
         format_preview_text(self.editor.data_provider())
+    }
+
+    pub fn selected_column_validation(&self) -> Option<&FieldValidation> {
+        self.state
+            .table_validations
+            .iter()
+            .find(|validation| validation.data_key == self.state.target_column)
+    }
+
+    pub fn set_table_context(
+        &mut self,
+        columns: Vec<String>,
+        validations: Vec<FieldValidation>,
+    ) -> Option<String> {
+        self.state.loaded_table_context_id = self.state.selected_table_id;
+        self.state.table_columns = columns;
+        self.state.table_validations = validations;
+
+        if self.state.target_column.trim().is_empty() {
+            self.state.target_column = self
+                .state
+                .table_columns
+                .first()
+                .cloned()
+                .unwrap_or_default();
+        } else if !self
+            .state
+            .table_columns
+            .iter()
+            .any(|column| column == &self.state.target_column)
+        {
+            self.state.target_column = self
+                .state
+                .table_columns
+                .first()
+                .cloned()
+                .unwrap_or_default();
+        }
+
+        self.sync_column_selection_from_target();
+        self.load_selected_column_validation()
+    }
+
+    pub fn needs_table_context_fetch(&self) -> bool {
+        let Some(table_id) = self.state.selected_table_id else {
+            return false;
+        };
+
+        self.state.loaded_table_context_id != Some(table_id)
+    }
+
+    pub fn select_column(&mut self, index: usize) -> Option<String> {
+        let Some(column) = self.state.table_columns.get(index).cloned() else {
+            return None;
+        };
+
+        if self.state.target_column == column {
+            self.column_list_state.select(Some(index));
+            return None;
+        }
+
+        self.state.target_column = column;
+        self.column_list_state.select(Some(index));
+        self.load_selected_column_validation()
+    }
+
+    pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
+        let Some(FocusTarget::SectionItem { section, item }) = &focus_query.current else {
+            return;
+        };
+
+        if *section != ADD_VALIDATION_COLUMNS_SECTION {
+            return;
+        }
+
+        if *item >= self.state.table_columns.len() {
+            self.column_list_state.select(None);
+            return;
+        }
+
+        let column = self.state.table_columns[*item].clone();
+        if self.state.target_column == column {
+            self.column_list_state.select(Some(*item));
+            return;
+        }
+
+        let _ = self.select_column(*item);
+    }
+
+    fn sync_column_selection_from_target(&mut self) {
+        let selected = self
+            .state
+            .table_columns
+            .iter()
+            .position(|column| column == &self.state.target_column);
+        self.column_list_state.select(selected);
+    }
+
+    fn load_selected_column_validation(&mut self) -> Option<String> {
+        let validation = self
+            .state
+            .table_validations
+            .iter()
+            .find(|validation| validation.data_key == self.state.target_column)
+            .cloned();
+        self.sync_editor_from_state();
+        self.set_loaded_validation(validation)
     }
 
     pub fn set_loaded_validation(
@@ -132,7 +254,7 @@ impl ActionHandler for AddValidationPageState {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
-        _focus: &FocusTarget,
+        focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
@@ -146,6 +268,24 @@ impl ActionHandler for AddValidationPageState {
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
+                } else if let FocusTarget::Section(section) = focus {
+                    if *section == ADD_VALIDATION_COLUMNS_SECTION
+                        && !self.state.table_columns.is_empty()
+                    {
+                        return Ok(PageActionResult::focus(
+                            crate::focus_manager::FocusIntent::EnterSection {
+                                item_count: self.state.table_columns.len(),
+                            },
+                        ));
+                    }
+                } else if let FocusTarget::SectionItem { section, item } = focus {
+                    if *section == ADD_VALIDATION_COLUMNS_SECTION {
+                        let warning = self.select_column(*item);
+                        if let Some(warning) = warning {
+                            self.state.load_warning = Some(warning);
+                            self.sync_editor_from_state();
+                        }
+                    }
                 }
                 Ok(PageActionResult::none())
             }
@@ -170,6 +310,7 @@ impl ActionHandler for AddValidationPageState {
 impl Focusable for AddValidationPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
+            .section(ADD_VALIDATION_COLUMNS_SECTION)
             .canvas_fields(AddValidationState::INPUT_FIELD_COUNT)
             .button(AddValidationButton::Save.index())
             .button(AddValidationButton::Cancel.index())

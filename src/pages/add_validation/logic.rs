@@ -404,6 +404,75 @@ pub fn format_preview_text(state: &AddValidationState) -> String {
     lines.join("\n")
 }
 
+pub fn format_stored_validation_text(
+    column: Option<&str>,
+    validation: Option<&FieldValidation>,
+) -> String {
+    let mut lines = Vec::new();
+    let column = column.unwrap_or("No column");
+    lines.push(format!("Column: {}", column));
+
+    let Some(validation) = validation else {
+        lines.push(String::new());
+        lines.push("No stored validation for this column.".to_string());
+        return lines.join("\n");
+    };
+
+    lines.push(String::new());
+    lines.push(format!("Required: {}", validation.required));
+
+    if let Some(limits) = &validation.limits {
+        lines.push(format!(
+            "Length: min={} max={} mode={}",
+            limits.min,
+            limits.max,
+            CountMode::try_from(limits.count_mode)
+                .map(|mode| mode.as_str_name())
+                .unwrap_or("UNKNOWN")
+        ));
+    } else {
+        lines.push("Length: none".to_string());
+    }
+
+    if let Some(pattern) = &validation.pattern {
+        lines.push(format!("Pattern rules: {}", pattern.rules.len()));
+    } else {
+        lines.push("Pattern rules: none".to_string());
+    }
+
+    if let Some(allowed_values) = &validation.allowed_values {
+        lines.push(format!(
+            "Allowed values: {}",
+            allowed_values.values.join(", ")
+        ));
+        lines.push(format!(
+            "Allowed values options: allow_empty={} case_insensitive={}",
+            allowed_values.allow_empty, allowed_values.case_insensitive
+        ));
+    } else {
+        lines.push("Allowed values: none".to_string());
+    }
+
+    if let Some(mask) = &validation.mask {
+        lines.push(format!("Mask: {} ({})", mask.pattern, mask.input_char));
+    } else {
+        lines.push("Mask: none".to_string());
+    }
+
+    if let Some(formatter) = &validation.formatter {
+        lines.push(format!("Formatter: {}", formatter.r#type));
+    } else {
+        lines.push("Formatter: none".to_string());
+    }
+
+    lines.push(format!(
+        "External validation: {}",
+        validation.external_validation_enabled
+    ));
+
+    lines.join("\n")
+}
+
 pub fn load_state_from_field_validation(
     state: &mut AddValidationState,
     validation: &FieldValidation,

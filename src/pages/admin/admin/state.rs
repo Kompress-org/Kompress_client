@@ -600,29 +600,15 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
-                let Some(column_index) = self.selected_column_index else {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Column Selected".to_string(),
-                        message: "Please select a column first to add validation.".to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                    }));
-                };
-
-                let Some(target_column) = self.current_columns.get(column_index).cloned() else {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Column Selected".to_string(),
-                        message: "The selected column is no longer available.".to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                    }));
-                };
-
                 Ok(PageActionResult::app(AppAction::OpenAddValidation {
                     profile_name,
                     table_id: table.id,
                     table_name: table.name,
-                    target_column,
+                    target_column: self
+                        .selected_column_index
+                        .and_then(|index| self.current_columns.get(index))
+                        .cloned()
+                        .unwrap_or_default(),
                 }))
             }
             AdminButton::AddTable => {

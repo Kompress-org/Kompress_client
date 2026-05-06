@@ -1,4 +1,5 @@
 use canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
+use common::proto::komp_ac::table_validation::FieldValidation;
 
 const BOOLEAN_SUGGESTIONS: &[(&str, &str)] = &[("Yes", "yes"), ("No", "no")];
 const COUNT_MODE_SUGGESTIONS: &[(&str, &str)] = &[
@@ -53,7 +54,10 @@ pub struct AddValidationState {
     pub profile_name: String,
     pub selected_table_id: Option<i64>,
     pub selected_table_name: Option<String>,
+    pub loaded_table_context_id: Option<i64>,
     pub target_column: String,
+    pub table_columns: Vec<String>,
+    pub table_validations: Vec<FieldValidation>,
     pub preset_input: String,
     pub required_input: String,
     pub min_length_input: String,
@@ -103,7 +107,10 @@ impl AddValidationState {
             profile_name: "default".to_string(),
             selected_table_id: None,
             selected_table_name: None,
+            loaded_table_context_id: None,
             target_column: String::new(),
+            table_columns: Vec::new(),
+            table_validations: Vec::new(),
             preset_input: "custom".to_string(),
             required_input: "no".to_string(),
             min_length_input: String::new(),
