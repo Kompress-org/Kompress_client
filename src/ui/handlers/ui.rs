@@ -183,8 +183,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut orchestrator,
                 &mut event_handler,
                 &grpc_client,
-            )
-            {
+            ) {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
                 // 1. Determine Intent (Pipeline + Decider)
@@ -220,7 +219,8 @@ pub async fn run_ui() -> Result<()> {
 
             // SYNC FORM VIEW STATE (Coordinator cannot modify AppState)
             if let Some(AppView::Form(path)) = buffer_state.get_active_view() {
-                app_state.set_active_editor_instance(buffer_state.active_editor_instance().cloned());
+                app_state
+                    .set_active_editor_instance(buffer_state.active_editor_instance().cloned());
                 if let Some((profile, table)) = path.split_once('/') {
                     app_state.set_current_view_table(profile.to_string(), table.to_string());
                 }
@@ -375,40 +375,38 @@ fn handle_overlay_paste(
         // bracketed paste arrives from crossterm as Event::Paste(String), not KeyEvent.
         // The documented architecture is KeyEvent-based, so paste is handled here at the
         // terminal boundary and then applied to the Canvas-backed command input directly.
-        crossterm_event::Event::Paste(text) => {
-            match orchestrator.focus().current() {
-                Some(FocusTarget::CommandBar) => {
-                    if matches!(
-                        app_state.interaction.command_input.input_mut().paste(&text),
-                        TextInputEventOutcome::Handled
-                    ) {
-                        event_handler.command_pipeline.touch();
-                    }
-                    true
+        crossterm_event::Event::Paste(text) => match orchestrator.focus().current() {
+            Some(FocusTarget::CommandBar) => {
+                if matches!(
+                    app_state.interaction.command_input.input_mut().paste(&text),
+                    TextInputEventOutcome::Handled
+                ) {
+                    event_handler.command_pipeline.touch();
                 }
-                Some(FocusTarget::FindFilePalette) => {
-                    if matches!(
-                        event_handler.navigation_state.paste(&text),
-                        TextInputEventOutcome::Handled
-                    ) {
-                        app_state.interaction.command_message.clear();
-                    }
-                    true
-                }
-                Some(FocusTarget::Picker) => {
-                    if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
-                        let _ = picker.paste(&text);
-                        crate::pages::forms::picker::schedule_active_form_picker_search(
-                            app_state,
-                            grpc_client,
-                            picker,
-                        );
-                    }
-                    true
-                }
-                _ => false,
+                true
             }
-        }
+            Some(FocusTarget::FindFilePalette) => {
+                if matches!(
+                    event_handler.navigation_state.paste(&text),
+                    TextInputEventOutcome::Handled
+                ) {
+                    app_state.interaction.command_message.clear();
+                }
+                true
+            }
+            Some(FocusTarget::Picker) => {
+                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                    let _ = picker.paste(&text);
+                    crate::pages::forms::picker::schedule_active_form_picker_search(
+                        app_state,
+                        grpc_client,
+                        picker,
+                    );
+                }
+                true
+            }
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -441,7 +439,11 @@ fn update_cursor(
         | Some(FocusTarget::Picker) => {
             match focus {
                 Some(FocusTarget::CommandBar) => {
-                    app_state.interaction.command_input.input().update_cursor_style()?;
+                    app_state
+                        .interaction
+                        .command_input
+                        .input()
+                        .update_cursor_style()?;
                 }
                 Some(FocusTarget::FindFilePalette) => {
                     navigation_state.input().update_cursor_style()?;

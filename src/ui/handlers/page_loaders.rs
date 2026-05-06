@@ -62,48 +62,41 @@ pub async fn process_page_loaders(
 
     {
         let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
-        needs_redraw |=
-            crate::pages::add_logic::loader::process_pending_table_structure_fetch(
-                app_state,
-                router,
-                grpc_client,
-                &mut command_message,
-            )
-            .await
-            .unwrap_or(false);
-        needs_redraw |=
-            crate::pages::add_validation::loader::process_pending_validation_fetch(
-                app_state,
-                router,
-                grpc_client,
-                &mut command_message,
-            )
-            .await
-            .unwrap_or(false);
+        needs_redraw |= crate::pages::add_logic::loader::process_pending_table_structure_fetch(
+            app_state,
+            router,
+            grpc_client,
+            &mut command_message,
+        )
+        .await
+        .unwrap_or(false);
+        needs_redraw |= crate::pages::add_validation::loader::process_pending_validation_fetch(
+            app_state,
+            router,
+            grpc_client,
+            &mut command_message,
+        )
+        .await
+        .unwrap_or(false);
         app_state.interaction.command_message = command_message;
     }
 
     if let Page::AddLogic(state) = &mut router.current {
-        needs_redraw |=
-            crate::pages::add_logic::loader::maybe_fetch_columns_for_awaiting_table(
-                grpc_client,
-                state,
-                &mut app_state.interaction.command_message,
-            )
-            .await
-            .unwrap_or(false);
+        needs_redraw |= crate::pages::add_logic::loader::maybe_fetch_columns_for_awaiting_table(
+            grpc_client,
+            state,
+            &mut app_state.interaction.command_message,
+        )
+        .await
+        .unwrap_or(false);
     }
 
     let current_position = get_current_position(router, app_state);
     let position_changed = current_position != position_before_event;
 
     if let Page::Form(path) = &router.current {
-        needs_redraw |= forms::loader::apply_pending_picker_selection(
-            grpc_client,
-            app_state,
-            path,
-        )
-        .await;
+        needs_redraw |=
+            forms::loader::apply_pending_picker_selection(grpc_client, app_state, path).await;
 
         if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
             tracing::info!(

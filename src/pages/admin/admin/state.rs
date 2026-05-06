@@ -731,7 +731,9 @@ mod tests {
         let mut state = make_state();
         state.selected_column_index = Some(0);
 
-        let result = state.handle_button(AdminButton::AddValidation.index()).unwrap();
+        let result = state
+            .handle_button(AdminButton::AddValidation.index())
+            .unwrap();
 
         match result.app_action {
             Some(AppAction::OpenAddValidation {
@@ -764,7 +766,10 @@ mod tests {
             )
             .unwrap();
 
-        assert!(matches!(result.app_action, Some(AppAction::OpenAdminPicker)));
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::OpenAdminPicker)
+        ));
         assert!(result.focus_intent.is_none());
     }
 }

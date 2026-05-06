@@ -58,7 +58,8 @@ fn parse_optional_u32(value: &str, label: &str) -> Result<Option<u32>> {
 }
 
 fn parse_csv_values(value: &str) -> Vec<String> {
-    value.split([',', '\n'])
+    value
+        .split([',', '\n'])
         .map(str::trim)
         .filter(|item| !item.is_empty())
         .map(ToOwned::to_owned)

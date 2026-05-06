@@ -75,8 +75,8 @@ pub fn render_find_file_palette(
             } else if sel_idx < display_start_offset {
                 display_start_offset = sel_idx;
             }
-            display_start_offset =
-                display_start_offset.min(num_total_filtered.saturating_sub(PALETTE_MAX_VISIBLE_OPTIONS));
+            display_start_offset = display_start_offset
+                .min(num_total_filtered.saturating_sub(PALETTE_MAX_VISIBLE_OPTIONS));
         }
     }
 

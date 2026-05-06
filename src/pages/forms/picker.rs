@@ -452,7 +452,8 @@ fn parse_form_picker_query(query: &str, available_columns: &[String]) -> ParsedF
 }
 
 fn display_name_for_hit(hit: &Hit) -> String {
-    let Ok(content_map) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
+    let Ok(content_map) =
+        serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
     else {
         return format!("ID: {} (parse error)", hit.id);
     };

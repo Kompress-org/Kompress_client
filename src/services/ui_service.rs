@@ -1,10 +1,10 @@
 // src/services/ui_service.rs
 
 use crate::pages::add_logic::data::AddLogicState;
-#[cfg(feature = "validation")]
-use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
+#[cfg(feature = "validation")]
+use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::{FieldDefinition, FormState};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;

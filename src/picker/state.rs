@@ -198,10 +198,10 @@ impl PickerData {
     }
 
     pub fn set_implicit_scope(&mut self, token: &str, value: &str) {
-        self.implicit_scopes
-            .retain(|scope| scope.token != token);
+        self.implicit_scopes.retain(|scope| scope.token != token);
         if !value.trim().is_empty() {
-            self.implicit_scopes.push(PickerImplicitScope::new(token, value));
+            self.implicit_scopes
+                .push(PickerImplicitScope::new(token, value));
         }
         self.refresh_filter();
     }
@@ -704,9 +704,7 @@ impl<'a> ParsedQuery<'a> {
                 QuerySegmentKind::Scoped {
                     scope_token_char_end,
                     ..
-                } if *scope_token_char_end == self.query_char_len => {
-                    Some(format!(" {}", suffix))
-                }
+                } if *scope_token_char_end == self.query_char_len => Some(format!(" {}", suffix)),
                 _ => Some(suffix),
             }
         } else {
@@ -831,10 +829,7 @@ impl QuerySegment<'_> {
                             matcher,
                         )
                     } else {
-                        term.best_score(
-                            scoped_fields.into_iter(),
-                            matcher,
-                        )
+                        term.best_score(scoped_fields.into_iter(), matcher)
                     }
                 }
             }?;
@@ -891,9 +886,7 @@ impl PickerEntrySearchCache {
 }
 
 fn split_terms(text: &str) -> Vec<QueryTerm> {
-    text.split_whitespace()
-        .map(QueryTerm::new)
-        .collect()
+    text.split_whitespace().map(QueryTerm::new).collect()
 }
 
 fn build_picker_matcher() -> Matcher {

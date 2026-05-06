@@ -158,9 +158,7 @@ mod tests {
 
         assert!(matches!(
             resolution,
-            ActionResolution::GlobalLogic(ResolvedAction::Keybind(
-                KeybindAction::PreviousEntry
-            ))
+            ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::PreviousEntry))
         ));
     }
 }

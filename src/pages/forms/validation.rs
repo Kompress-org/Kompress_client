@@ -1,4 +1,3 @@
-
 use super::{FieldDefinition, FormState};
 
 use anyhow::{anyhow, Result};
@@ -24,13 +23,11 @@ use std::sync::Arc;
 
 use unicode_width::UnicodeWidthStr;
 
-
 #[derive(Clone)]
 pub struct FormValidationSet {
     pub canvas: Vec<Option<ValidationConfig>>,
     pub server: Vec<Option<FieldValidation>>,
 }
-
 
 pub fn build_form_validation_set(
     fields: &[FieldDefinition],
@@ -60,20 +57,22 @@ pub fn build_form_validation_set(
     FormValidationSet { canvas, server }
 }
 
-
 pub fn validate_form_before_save(form_state: &FormState) -> Result<()> {
     for (index, field) in form_state.fields.iter().enumerate() {
         let Some(validation) = form_state.server_validation(index) else {
             continue;
         };
 
-        let raw_value = form_state.values.get(index).map(String::as_str).unwrap_or("");
+        let raw_value = form_state
+            .values
+            .get(index)
+            .map(String::as_str)
+            .unwrap_or("");
         validate_field_value(field, raw_value, validation)?;
     }
 
     Ok(())
 }
-
 
 fn build_canvas_validation_config(validation: &FieldValidation) -> Option<ValidationConfig> {
     let mut builder = ValidationConfigBuilder::new();
@@ -126,7 +125,6 @@ fn build_canvas_validation_config(validation: &FieldValidation) -> Option<Valida
     Some(config)
 }
 
-
 fn build_canvas_character_limits(validation: &FieldValidation) -> Option<CharacterLimits> {
     let limits = validation.limits.as_ref();
     let min = limits
@@ -152,7 +150,6 @@ fn build_canvas_character_limits(validation: &FieldValidation) -> Option<Charact
 
     Some(character_limits)
 }
-
 
 fn build_canvas_pattern_filters(pattern_rules: Option<&PatternRules>) -> Option<PatternFilters> {
     let pattern_rules = pattern_rules?;
@@ -189,21 +186,28 @@ fn build_canvas_pattern_filters(pattern_rules: Option<&PatternRules>) -> Option<
     added_any.then_some(filters)
 }
 
-
 fn build_position_range(position: &PatternPosition) -> Option<PositionRange> {
     match PatternPositionKind::try_from(position.kind).ok()? {
         PatternPositionKind::Unspecified => None,
-        PatternPositionKind::PatternPositionSingle => Some(PositionRange::Single(position.single as usize)),
-        PatternPositionKind::PatternPositionRange => {
-            Some(PositionRange::Range(position.start as usize, position.end as usize))
+        PatternPositionKind::PatternPositionSingle => {
+            Some(PositionRange::Single(position.single as usize))
         }
-        PatternPositionKind::PatternPositionFrom => Some(PositionRange::From(position.start as usize)),
+        PatternPositionKind::PatternPositionRange => Some(PositionRange::Range(
+            position.start as usize,
+            position.end as usize,
+        )),
+        PatternPositionKind::PatternPositionFrom => {
+            Some(PositionRange::From(position.start as usize))
+        }
         PatternPositionKind::PatternPositionMultiple => Some(PositionRange::Multiple(
-            position.positions.iter().map(|position| *position as usize).collect(),
+            position
+                .positions
+                .iter()
+                .map(|position| *position as usize)
+                .collect(),
         )),
     }
 }
-
 
 fn build_character_filter(constraint: &CharacterConstraint) -> Option<CharacterFilter> {
     match CharacterConstraintKind::try_from(constraint.kind).ok()? {
@@ -212,9 +216,11 @@ fn build_character_filter(constraint: &CharacterConstraint) -> Option<CharacterF
         CharacterConstraintKind::CharacterConstraintNumeric => {
             Some(CharacterFilter::Custom(Arc::new(|ch| ch.is_ascii_digit())))
         }
-        CharacterConstraintKind::CharacterConstraintAlphanumeric => Some(CharacterFilter::Custom(
-            Arc::new(|ch| ch.is_alphabetic() || ch.is_ascii_digit()),
-        )),
+        CharacterConstraintKind::CharacterConstraintAlphanumeric => {
+            Some(CharacterFilter::Custom(Arc::new(|ch| {
+                ch.is_alphabetic() || ch.is_ascii_digit()
+            })))
+        }
         CharacterConstraintKind::CharacterConstraintExact => {
             single_character(constraint.exact.as_deref().unwrap_or_default())
                 .map(CharacterFilter::Exact)
@@ -228,11 +234,12 @@ fn build_character_filter(constraint: &CharacterConstraint) -> Option<CharacterF
         }
         CharacterConstraintKind::CharacterConstraintRegex => {
             let regex = Regex::new(constraint.regex.as_deref().unwrap_or_default()).ok()?;
-            Some(CharacterFilter::Custom(Arc::new(move |ch| regex.is_match(&ch.to_string()))))
+            Some(CharacterFilter::Custom(Arc::new(move |ch| {
+                regex.is_match(&ch.to_string())
+            })))
         }
     }
 }
-
 
 fn build_allowed_values(
     mut builder: ValidationConfigBuilder,
@@ -248,7 +255,6 @@ fn build_allowed_values(
     builder.with_allowed_values_allow_empty(allowed_values.allow_empty && !required)
 }
 
-
 fn build_canvas_display_mask(mask: Option<&PbDisplayMask>) -> Option<DisplayMask> {
     let mask = mask?;
     if mask.pattern.is_empty() {
@@ -263,7 +269,6 @@ fn build_canvas_display_mask(mask: Option<&PbDisplayMask>) -> Option<DisplayMask
         None => Some(display_mask),
     }
 }
-
 
 fn build_canvas_formatter(
     formatter: &PbCustomFormatter,
@@ -300,14 +305,16 @@ fn build_canvas_formatter(
             Arc::new(MaskFormatter { display_mask }) as Arc<dyn CustomFormatter + Send + Sync>
         }
         _ => {
-            tracing::warn!("Unknown server formatter '{}'; skipping formatter", formatter.r#type);
+            tracing::warn!(
+                "Unknown server formatter '{}'; skipping formatter",
+                formatter.r#type
+            );
             return None;
         }
     };
 
     Some(formatter)
 }
-
 
 fn mask_formatter_from_options(
     options: &HashMap<String, String>,
@@ -334,19 +341,16 @@ fn mask_formatter_from_options(
     Some(Arc::new(MaskFormatter { display_mask }))
 }
 
-
 #[derive(Clone)]
 struct MaskFormatter {
     display_mask: DisplayMask,
 }
-
 
 impl CustomFormatter for MaskFormatter {
     fn format(&self, raw: &str) -> FormattingResult {
         FormattingResult::success(self.display_mask.apply_to_display(raw))
     }
 }
-
 
 fn validate_field_value(
     field: &FieldDefinition,
@@ -397,7 +401,10 @@ fn validate_field_value(
                 .iter()
                 .any(|allowed| allowed.eq_ignore_ascii_case(raw_value))
         } else {
-            allowed_values.values.iter().any(|allowed| allowed == raw_value)
+            allowed_values
+                .values
+                .iter()
+                .any(|allowed| allowed == raw_value)
         };
 
         if !matches {
@@ -410,7 +417,6 @@ fn validate_field_value(
 
     Ok(())
 }
-
 
 fn validate_empty_value(field: &FieldDefinition, validation: &FieldValidation) -> Result<()> {
     if validation.required {
@@ -432,7 +438,6 @@ fn validate_empty_value(field: &FieldDefinition, validation: &FieldValidation) -
     Ok(())
 }
 
-
 fn count_text(text: &str, count_mode: i32) -> usize {
     match PbCountMode::try_from(count_mode).unwrap_or(PbCountMode::Chars) {
         PbCountMode::Unspecified | PbCountMode::Chars => text.chars().count(),
@@ -441,13 +446,11 @@ fn count_text(text: &str, count_mode: i32) -> usize {
     }
 }
 
-
 #[derive(Debug)]
 struct CompiledMask {
     raw_slot_count: usize,
     literal_chars: HashSet<char>,
 }
-
 
 fn compile_mask(mask: &PbDisplayMask) -> Result<CompiledMask> {
     let input_char = single_character(&mask.input_char)
@@ -469,7 +472,6 @@ fn compile_mask(mask: &PbDisplayMask) -> Result<CompiledMask> {
         literal_chars,
     })
 }
-
 
 fn validate_masked_raw_value(
     field: &FieldDefinition,
@@ -497,7 +499,6 @@ fn validate_masked_raw_value(
 
     Ok(())
 }
-
 
 fn validate_pattern_rules(
     field: &FieldDefinition,
@@ -535,72 +536,76 @@ fn validate_pattern_rules(
     Ok(())
 }
 
-
 fn position_matches(index: usize, position: &PatternPosition) -> Result<bool> {
-    Ok(match PatternPositionKind::try_from(position.kind)
-        .map_err(|_| anyhow!("Stored validation pattern has invalid position kind"))?
-    {
-        PatternPositionKind::Unspecified => {
-            return Err(anyhow!(
-                "Stored validation pattern has unspecified position kind"
-            ))
-        }
-        PatternPositionKind::PatternPositionSingle => index == position.single as usize,
-        PatternPositionKind::PatternPositionRange => {
-            index >= position.start as usize && index <= position.end as usize
-        }
-        PatternPositionKind::PatternPositionFrom => index >= position.start as usize,
-        PatternPositionKind::PatternPositionMultiple => {
-            position.positions.iter().any(|pos| *pos as usize == index)
-        }
-    })
+    Ok(
+        match PatternPositionKind::try_from(position.kind)
+            .map_err(|_| anyhow!("Stored validation pattern has invalid position kind"))?
+        {
+            PatternPositionKind::Unspecified => {
+                return Err(anyhow!(
+                    "Stored validation pattern has unspecified position kind"
+                ))
+            }
+            PatternPositionKind::PatternPositionSingle => index == position.single as usize,
+            PatternPositionKind::PatternPositionRange => {
+                index >= position.start as usize && index <= position.end as usize
+            }
+            PatternPositionKind::PatternPositionFrom => index >= position.start as usize,
+            PatternPositionKind::PatternPositionMultiple => {
+                position.positions.iter().any(|pos| *pos as usize == index)
+            }
+        },
+    )
 }
-
 
 fn constraint_accepts(ch: char, constraint: &CharacterConstraint) -> Result<bool> {
-    Ok(match CharacterConstraintKind::try_from(constraint.kind)
-        .map_err(|_| anyhow!("Stored validation pattern has invalid character constraint"))?
-    {
-        CharacterConstraintKind::Unspecified => {
-            return Err(anyhow!(
-                "Stored validation pattern has unspecified character constraint"
-            ))
-        }
-        CharacterConstraintKind::CharacterConstraintAlphabetic => ch.is_alphabetic(),
-        CharacterConstraintKind::CharacterConstraintNumeric => ch.is_ascii_digit(),
-        CharacterConstraintKind::CharacterConstraintAlphanumeric => {
-            ch.is_alphabetic() || ch.is_ascii_digit()
-        }
-        CharacterConstraintKind::CharacterConstraintExact => {
-            let expected = single_character(constraint.exact.as_deref().unwrap_or_default())
-                .ok_or_else(|| anyhow!("Stored validation pattern exact constraint is invalid"))?;
-            ch == expected
-        }
-        CharacterConstraintKind::CharacterConstraintOneOf => {
-            let allowed = constraint
-                .one_of
-                .iter()
-                .map(|value| {
-                    single_character(value).ok_or_else(|| {
-                        anyhow!("Stored validation pattern oneOf constraint is invalid")
+    Ok(
+        match CharacterConstraintKind::try_from(constraint.kind)
+            .map_err(|_| anyhow!("Stored validation pattern has invalid character constraint"))?
+        {
+            CharacterConstraintKind::Unspecified => {
+                return Err(anyhow!(
+                    "Stored validation pattern has unspecified character constraint"
+                ))
+            }
+            CharacterConstraintKind::CharacterConstraintAlphabetic => ch.is_alphabetic(),
+            CharacterConstraintKind::CharacterConstraintNumeric => ch.is_ascii_digit(),
+            CharacterConstraintKind::CharacterConstraintAlphanumeric => {
+                ch.is_alphabetic() || ch.is_ascii_digit()
+            }
+            CharacterConstraintKind::CharacterConstraintExact => {
+                let expected = single_character(constraint.exact.as_deref().unwrap_or_default())
+                    .ok_or_else(|| {
+                        anyhow!("Stored validation pattern exact constraint is invalid")
+                    })?;
+                ch == expected
+            }
+            CharacterConstraintKind::CharacterConstraintOneOf => {
+                let allowed = constraint
+                    .one_of
+                    .iter()
+                    .map(|value| {
+                        single_character(value).ok_or_else(|| {
+                            anyhow!("Stored validation pattern oneOf constraint is invalid")
+                        })
                     })
-                })
-                .collect::<Result<Vec<_>>>()?;
-            allowed.contains(&ch)
-        }
-        CharacterConstraintKind::CharacterConstraintRegex => {
-            let regex =
-                Regex::new(constraint.regex.as_deref().unwrap_or_default()).map_err(|error| {
-                    anyhow!(
-                        "Stored validation pattern regex constraint is invalid: {}",
-                        error
-                    )
-                })?;
-            regex.is_match(&ch.to_string())
-        }
-    })
+                    .collect::<Result<Vec<_>>>()?;
+                allowed.contains(&ch)
+            }
+            CharacterConstraintKind::CharacterConstraintRegex => {
+                let regex = Regex::new(constraint.regex.as_deref().unwrap_or_default()).map_err(
+                    |error| {
+                        anyhow!(
+                            "Stored validation pattern regex constraint is invalid: {}",
+                            error
+                        )
+                    },
+                )?;
+                regex.is_match(&ch.to_string())
+            }
+        },
+    )
 }
-
 
 fn map_count_mode(count_mode: i32) -> CountMode {
     match PbCountMode::try_from(count_mode).unwrap_or(PbCountMode::Chars) {
@@ -609,7 +614,6 @@ fn map_count_mode(count_mode: i32) -> CountMode {
         PbCountMode::DisplayWidth => CountMode::DisplayWidth,
     }
 }
-
 
 fn single_character(value: &str) -> Option<char> {
     let mut chars = value.chars();
@@ -709,7 +713,11 @@ mod tests {
 
     #[test]
     fn save_validation_enforces_raw_mask_semantics() {
-        let mut form_state = FormState::new("profile".to_string(), "table".to_string(), vec![text_field("code")]);
+        let mut form_state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![text_field("code")],
+        );
         let validation = FieldValidation {
             data_key: "code".to_string(),
             limits: None,
@@ -739,7 +747,11 @@ mod tests {
 
     #[test]
     fn save_validation_uses_ascii_numeric_semantics() {
-        let mut form_state = FormState::new("profile".to_string(), "table".to_string(), vec![text_field("code")]);
+        let mut form_state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![text_field("code")],
+        );
         let validation = FieldValidation {
             data_key: "code".to_string(),
             limits: None,

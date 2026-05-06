@@ -60,9 +60,10 @@ pub fn schedule_save_form(
     };
 
     let editor_instance = request.editor_instance.clone();
-    if let Some(form_state) = app_state.editor_for_instance(&editor_instance).map(|editor| {
-        editor.data_provider_mut()
-    }) {
+    if let Some(form_state) = app_state
+        .editor_for_instance(&editor_instance)
+        .map(|editor| editor.data_provider_mut())
+    {
         form_state.invalidate_pending_computed_recompute();
     }
     crate::pages::forms::runtime::clear_debounced_local_recompute(app_state, path);

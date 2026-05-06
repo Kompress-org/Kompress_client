@@ -1,8 +1,8 @@
 // src/pages/forms/loader.rs
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
-use crate::navigation::Router;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::Focusable;
+use crate::navigation::Router;
 use crate::{
     config::binds::Config, pages::forms::runtime, services::grpc_client::GrpcClient,
     services::ui_service::UiService, state::app::state::AppState,
@@ -86,11 +86,8 @@ pub fn process_pending_form_updates(
     orchestrator: &mut InputOrchestrator,
 ) -> bool {
     let mut needs_redraw = runtime::process_pending_updates(app_state);
-    needs_redraw |= crate::pages::forms::picker::apply_pending_picker_results(
-        app_state,
-        router,
-        orchestrator,
-    );
+    needs_redraw |=
+        crate::pages::forms::picker::apply_pending_picker_results(app_state, router, orchestrator);
     needs_redraw
 }
 
@@ -99,8 +96,7 @@ pub async fn apply_pending_picker_selection(
     app_state: &mut AppState,
     path: &str,
 ) -> bool {
-    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await
-    {
+    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await {
         Ok(Some(message)) => {
             app_state.interaction.command_message = message;
             true

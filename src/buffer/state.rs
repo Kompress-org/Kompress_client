@@ -1,7 +1,9 @@
 // src/buffer/state/buffer.rs
 
 use crate::state::pages::auth::{normalize_view_for_role, UserRole};
-use crate::workspace::{EditorInstanceId, PaneId, PaneSession, PaneSplit, WorkspacePane, WorkspaceState};
+use crate::workspace::{
+    EditorInstanceId, PaneId, PaneSession, PaneSplit, WorkspacePane, WorkspaceState,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
@@ -117,11 +119,7 @@ impl BufferState {
 
     pub fn split_active_pane(&mut self, split: PaneSplit) -> bool {
         self.ensure_workspace_pane();
-        let Some(active_pane) = self
-            .workspace
-            .panes
-            .get(self.workspace.active_pane)
-        else {
+        let Some(active_pane) = self.workspace.panes.get(self.workspace.active_pane) else {
             return false;
         };
         let view = active_pane.view.clone();

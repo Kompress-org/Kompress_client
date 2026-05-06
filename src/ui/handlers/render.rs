@@ -9,9 +9,9 @@ use crate::dialog::render_dialog;
 use crate::focus_manager::FocusManager;
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
-use crate::pages::add_validation::ui::render_add_validation;
 use crate::pages::add_logic::ui::render_add_logic;
 use crate::pages::add_table::ui::render_add_table;
+use crate::pages::add_validation::ui::render_add_validation;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
@@ -180,7 +180,10 @@ pub fn render_ui(
             }
 
             if buffer_state.is_split() {
-                let direction = match buffer_state.split_direction().unwrap_or(PaneSplit::Vertical) {
+                let direction = match buffer_state
+                    .split_direction()
+                    .unwrap_or(PaneSplit::Vertical)
+                {
                     PaneSplit::Vertical => Direction::Horizontal,
                     PaneSplit::Horizontal => Direction::Vertical,
                 };
@@ -209,27 +212,14 @@ pub fn render_ui(
                         continue;
                     }
                     let area_index = split_pane_area_index(direction, index);
-                    render_split_pane(
-                        f,
-                        pane_areas[area_index],
-                        app_state,
-                        theme,
-                        pane,
-                        false,
-                    );
+                    render_split_pane(f, pane_areas[area_index], app_state, theme, pane, false);
                 }
 
                 if let Some(pane) = buffer_state.panes().get(buffer_state.active_pane_index()) {
                     let area_index =
                         split_pane_area_index(direction, buffer_state.active_pane_index());
-                    active_anchor = render_split_pane(
-                        f,
-                        pane_areas[area_index],
-                        app_state,
-                        theme,
-                        pane,
-                        true,
-                    );
+                    active_anchor =
+                        render_split_pane(f, pane_areas[area_index], app_state, theme, pane, true);
                 }
 
                 active_anchor
@@ -359,12 +349,11 @@ fn render_form_buffer(
     let form_state = editor_instance
         .and_then(|instance| app_state.form_state_for_instance_ref(instance))
         .or_else(|| app_state.form_state_for_path_ref(path));
-    let (total_count, current_position) =
-        if let Some(fs) = form_state {
-            (fs.total_count, fs.current_position)
-        } else {
-            (0, 1)
-        };
+    let (total_count, current_position) = if let Some(fs) = form_state {
+        (fs.total_count, fs.current_position)
+    } else {
+        (0, 1)
+    };
     let table_name = form_title_path(app_state, path);
 
     render_form_page(
@@ -401,7 +390,10 @@ fn render_unsupported_split_pane(
         vertical: 1,
     });
     f.render_widget(block, area);
-    f.render_widget(Paragraph::new("This split pane can render form buffers only."), inner);
+    f.render_widget(
+        Paragraph::new("This split pane can render form buffers only."),
+        inner,
+    );
 }
 
 fn render_canvas_suggestions_overlay(

@@ -253,9 +253,10 @@ impl InputRegistry {
                 .insert(vec![KeyChord::new(KeyCode::Down, KeyModifiers::empty())], e);
         }
         if let Some(e) = Self::resolve_action("nav_select") {
-            picker
-                .bindings
-                .insert(vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())], e);
+            picker.bindings.insert(
+                vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())],
+                e,
+            );
         }
         if let Some(e) = Self::resolve_action("nav_esc") {
             picker

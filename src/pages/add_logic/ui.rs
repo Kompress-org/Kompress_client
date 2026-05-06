@@ -2,9 +2,7 @@ use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_logic::data::AddLogicState;
-use crate::pages::add_logic::state::{
-    AddLogicButton, AddLogicPageState, AddLogicSection,
-};
+use crate::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::{render_canvas, TextArea};

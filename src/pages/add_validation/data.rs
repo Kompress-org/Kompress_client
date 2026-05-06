@@ -37,7 +37,8 @@ const FORMATTER_TYPE_SUGGESTIONS: &[(&str, &str)] = &[
 
 fn suggestions_from_pairs(query: &str, items: &[(&str, &str)]) -> Vec<SuggestionItem> {
     let query = query.trim().to_lowercase();
-    items.iter()
+    items
+        .iter()
         .filter(|(display, value)| {
             query.is_empty()
                 || display.to_lowercase().contains(&query)
@@ -297,9 +298,7 @@ impl DataProvider for AddValidationState {
             | Self::CASE_INSENSITIVE_INDEX
             | Self::EXTERNAL_VALIDATION_INDEX => suggestions_from_pairs(query, BOOLEAN_SUGGESTIONS),
             Self::COUNT_MODE_INDEX => suggestions_from_pairs(query, COUNT_MODE_SUGGESTIONS),
-            Self::CHARACTER_RULE_INDEX => {
-                suggestions_from_pairs(query, CHARACTER_RULE_SUGGESTIONS)
-            }
+            Self::CHARACTER_RULE_INDEX => suggestions_from_pairs(query, CHARACTER_RULE_SUGGESTIONS),
             Self::RULE_SCOPE_INDEX => suggestions_from_pairs(query, RULE_SCOPE_SUGGESTIONS),
             Self::FORMATTER_TYPE_INDEX => suggestions_from_pairs(query, FORMATTER_TYPE_SUGGESTIONS),
             _ => Vec::new(),

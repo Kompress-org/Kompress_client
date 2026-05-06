@@ -1,15 +1,15 @@
+use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
 };
-use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::workspace::EditorInstanceId;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
-use crate::workspace::EditorInstanceId;
 
 #[derive(Debug, Clone)]
 pub struct AsyncComputedFieldUpdate {
@@ -371,7 +371,9 @@ mod tests {
 
         assert!(!runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("other/table")));
         assert!(runtime.has_pending_work());
-        assert!(runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("profile/table")));
+        assert!(
+            runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("profile/table"))
+        );
         assert!(!runtime.has_pending_work());
     }
 }

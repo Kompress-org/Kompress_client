@@ -1,6 +1,6 @@
 // src/modes/general/command_navigation.rs
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use canvas::{TextInputEventOutcome, TextInputState};
+use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet};
 
@@ -587,7 +587,8 @@ impl NavigationState {
     }
 
     pub fn path_prefix(&self) -> String {
-        if matches!(self.navigation_type, NavigationType::TableTree) && !self.current_path.is_empty()
+        if matches!(self.navigation_type, NavigationType::TableTree)
+            && !self.current_path.is_empty()
         {
             format!("{}/", self.current_path)
         } else {

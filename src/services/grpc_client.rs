@@ -18,8 +18,8 @@ use common::proto::komp_ac::table_structure::{
     GetTableStructureRequest, GetTableStructureResponse, TableStructureResponse,
 };
 use common::proto::komp_ac::table_validation::{
-    table_validation_service_client::TableValidationServiceClient, GetTableValidationRequest,
-    FieldValidation, TableValidationResponse, UpdateFieldValidationRequest,
+    table_validation_service_client::TableValidationServiceClient, FieldValidation,
+    GetTableValidationRequest, TableValidationResponse, UpdateFieldValidationRequest,
     UpdateFieldValidationResponse,
 };
 use common::proto::komp_ac::tables_data::{

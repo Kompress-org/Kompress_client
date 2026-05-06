@@ -9,6 +9,7 @@ use crate::pages::forms::FormState;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
+use crate::workspace::EditorInstanceId;
 use anyhow::Result;
 use canvas::{FormEditor, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
@@ -19,7 +20,6 @@ use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
 use tokio::sync::mpsc;
-use crate::workspace::EditorInstanceId;
 
 pub struct UiState {
     pub show_sidebar: bool,

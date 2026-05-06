@@ -42,14 +42,12 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
     let mut picker = PickerData::with_entries(entries);
     picker.title = Some("admin objects".to_string());
     picker.query_placeholder =
-        "search tables or use %profile, %table, %dependency, %column, %script"
-            .to_string();
+        "search tables or use %profile, %table, %dependency, %column, %script".to_string();
     picker.empty_preview = "No admin objects match this query.".to_string();
     picker.set_scopes(vec![
         PickerScope::new("profile", "Profile", vec!["profile".to_string()])
             .with_completion_key("profile"),
-        PickerScope::new("table", "Table", vec!["table".to_string()])
-            .with_completion_key("table"),
+        PickerScope::new("table", "Table", vec!["table".to_string()]).with_completion_key("table"),
         PickerScope::new("dependency", "Dependency", vec!["dependency".to_string()])
             .with_aliases(["dep"])
             .with_completion_key("dependency"),
@@ -74,10 +72,7 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
     {
         picker.set_implicit_scope("profile", profile_name);
     }
-    picker.set_selected_source_index(find_selected_table_entry_source_index(
-        &picker,
-        admin_state,
-    ));
+    picker.set_selected_source_index(find_selected_table_entry_source_index(&picker, admin_state));
     picker
 }
 
@@ -278,9 +273,9 @@ fn build_table_entry(
         preview_lines.push("  none".to_string());
     } else {
         preview_lines.extend(
-            scripts
-                .iter()
-                .map(|script| format!("  {} : {}", script.target_column, script.target_column_type)),
+            scripts.iter().map(|script| {
+                format!("  {} : {}", script.target_column, script.target_column_type)
+            }),
         );
     }
 
@@ -297,7 +292,9 @@ fn build_table_entry(
     ])
 }
 
-fn script_dependency_summary(dependency: &crate::pages::forms::scripts::FormScriptDependency) -> String {
+fn script_dependency_summary(
+    dependency: &crate::pages::forms::scripts::FormScriptDependency,
+) -> String {
     match &dependency.kind {
         FormScriptDependencyKind::ColumnAccess { column } => {
             format!("{}.{}", dependency.target_table, column)

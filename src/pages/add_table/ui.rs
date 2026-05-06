@@ -1,8 +1,6 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::add_table::state::{
-    AddTableButton, AddTablePageState, AddTableSection,
-};
+use crate::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::render_canvas;

@@ -313,19 +313,21 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator,
     ) {
         if !matches!(router.current, Page::Form(_)) {
-            state.interaction.command_message = "Splits are currently available for form buffers only".to_string();
+            state.interaction.command_message =
+                "Splits are currently available for form buffers only".to_string();
             return;
         }
 
         if buffer.split_active_pane(split) {
             if let Some(active_instance) = buffer.active_editor_instance().cloned() {
-                let source_instance = state
-                    .active_editor_instance
-                    .clone()
-                    .unwrap_or_else(|| match &router.current {
-                        Page::Form(path) => EditorInstanceId::canonical(path.clone()),
-                        _ => active_instance.clone(),
-                    });
+                let source_instance =
+                    state
+                        .active_editor_instance
+                        .clone()
+                        .unwrap_or_else(|| match &router.current {
+                            Page::Form(path) => EditorInstanceId::canonical(path.clone()),
+                            _ => active_instance.clone(),
+                        });
                 if !state.clone_form_editor_instance(&source_instance, &active_instance) {
                     state.interaction.command_message =
                         "Failed to create independent editor for split pane".to_string();
@@ -866,7 +868,8 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandBackspace => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut()
+                                if let Some(picker) =
+                                    orchestrator.focus_manager.get_picker_data_mut()
                                 {
                                     let outcome = picker.input_mut().input(KeyEvent {
                                         code: KeyCode::Backspace,
@@ -894,7 +897,8 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandAutocomplete => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut()
+                                if let Some(picker) =
+                                    orchestrator.focus_manager.get_picker_data_mut()
                                 {
                                     let _ = picker.autocomplete_selected();
                                     crate::pages::forms::picker::schedule_active_form_picker_search(
@@ -1019,11 +1023,8 @@ impl ActionExecutor {
                             let current_focus = orchestrator.focus().current();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
-                                let selection_action = Self::select_picker_entry(
-                                    state,
-                                    orchestrator,
-                                    grpc,
-                                );
+                                let selection_action =
+                                    Self::select_picker_entry(state, orchestrator, grpc);
                                 return selection_action;
                             }
 
@@ -1123,8 +1124,14 @@ impl ActionExecutor {
         orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
 
         if target_path != current_path {
-            crate::pages::forms::picker::set_pending_selection(state, target_path.clone(), record_id);
-            return Some(AppAction::Navigate(crate::buffer::AppView::Form(target_path)));
+            crate::pages::forms::picker::set_pending_selection(
+                state,
+                target_path.clone(),
+                record_id,
+            );
+            return Some(AppAction::Navigate(crate::buffer::AppView::Form(
+                target_path,
+            )));
         }
 
         let result = tokio::task::block_in_place(|| {
@@ -1275,7 +1282,9 @@ impl ActionExecutor {
                 let picker_result = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
                         crate::pages::admin::admin::loader::build_admin_picker_with_server_data(
-                            grpc, state, admin_state,
+                            grpc,
+                            state,
+                            admin_state,
                         ),
                     )
                 });
