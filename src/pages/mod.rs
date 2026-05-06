@@ -3,6 +3,7 @@
 pub mod add_logic;
 pub mod add_table;
 pub mod add_validation;
+pub mod add_validation_set;
 pub mod admin;
 pub mod forms;
 pub mod intro;

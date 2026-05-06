@@ -486,6 +486,10 @@ fn update_cursor(
                     let _ = CursorManager::update_for_mode(page.editor.mode());
                     terminal.show_cursor()?;
                 }
+                Page::AddValidationSet(page) => {
+                    let _ = CursorManager::update_for_mode(page.editor.mode());
+                    terminal.show_cursor()?;
+                }
                 Page::AddLogic(p) => {
                     if p.is_script_editor_focus(focus.as_ref()) {
                         let _ = CursorManager::update_for_mode(p.script_editor.mode());
@@ -500,7 +504,10 @@ fn update_cursor(
         }
         _ => {
             // Buttons, sidebar, etc.
-            if matches!(router.current, Page::AddLogic(_) | Page::AddValidation(_)) {
+            if matches!(
+                router.current,
+                Page::AddLogic(_) | Page::AddValidation(_) | Page::AddValidationSet(_)
+            ) {
                 terminal.hide_cursor()?;
             } else {
                 terminal.set_cursor_style(SetCursorStyle::SteadyUnderScore)?;
@@ -686,6 +693,9 @@ fn process_save_validation_result(
                         DialogPurpose::SaveValidationSuccess,
                     );
                     if let Page::AddValidation(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    } else if let Page::AddValidationSet(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
                         page.sync_editor_from_state();
                     }

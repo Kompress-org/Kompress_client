@@ -15,6 +15,7 @@ define_buttons!(AdminButton {
     AddProfile,
     AddLogic,
     AddValidation,
+    AddRule,
     AddTable,
     Logout
 });
@@ -42,6 +43,7 @@ pub enum AdminFocus {
     Button3,
     Button4,
     Button5,
+    Button6,
 }
 
 /// Full admin panel state (for logged-in admins)
@@ -340,6 +342,9 @@ impl AdminState {
             Some(FocusTarget::Button(4)) => {
                 self.current_focus = AdminFocus::Button5;
             }
+            Some(FocusTarget::Button(5)) => {
+                self.current_focus = AdminFocus::Button6;
+            }
             _ => {
                 // Not inside a section - list selection stays as is
             }
@@ -381,6 +386,7 @@ impl Focusable for AdminState {
             .button(AdminButton::AddProfile.index())
             .button(AdminButton::AddLogic.index())
             .button(AdminButton::AddValidation.index())
+            .button(AdminButton::AddRule.index())
             .button(AdminButton::AddTable.index())
             .button(AdminButton::Logout.index())
             .build()
@@ -611,6 +617,26 @@ impl ActionHandler for AdminState {
                         .unwrap_or_default(),
                 }))
             }
+            AdminButton::AddRule => {
+                let Some(profile_name) = self
+                    .selected_profile_index
+                    .and_then(|index| self.profiles.get(index))
+                    .cloned()
+                else {
+                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                        title: "No Profile Selected".to_string(),
+                        message: "Please select a profile first to add a validation rule."
+                            .to_string(),
+                        buttons: vec!["OK".to_string()],
+                        purpose:
+                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                    }));
+                };
+
+                Ok(PageActionResult::app(AppAction::OpenAddValidationSet {
+                    profile_name,
+                }))
+            }
             AdminButton::AddTable => {
                 if let Some(profile_name) = self
                     .selected_profile_index
@@ -734,6 +760,22 @@ mod tests {
                 assert_eq!(target_column, "total");
             }
             other => panic!("expected open-add-validation action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn add_rule_opens_rule_page_for_selected_profile() {
+        let mut state = make_state();
+
+        let result = state
+            .handle_button(AdminButton::AddRule.index())
+            .unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenAddValidationSet { profile_name }) => {
+                assert_eq!(profile_name, "finance");
+            }
+            other => panic!("expected open-add-validation-set action, got {:?}", other),
         }
     }
 

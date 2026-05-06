@@ -78,6 +78,7 @@ impl InputOrchestrator {
             Page::Register(p) => p.editor.mode(),
             Page::AddTable(p) => p.editor.mode(),
             Page::AddValidation(p) => p.editor.mode(),
+            Page::AddValidationSet(p) => p.editor.mode(),
             Page::AddLogic(p) => p.input_mode(self.focus_manager.current().as_ref()),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
@@ -114,6 +115,7 @@ impl InputOrchestrator {
             Page::Admin(_) => PageIdentifier::Admin,
             Page::NonAdmin(_) => PageIdentifier::NonAdmin,
             Page::AddValidation(_) => PageIdentifier::AddValidation,
+            Page::AddValidationSet(_) => PageIdentifier::AddValidationSet,
             Page::AddLogic(_) => PageIdentifier::AddLogic,
             Page::AddTable(_) => PageIdentifier::AddTable,
             Page::Form(path) => PageIdentifier::Form(path.clone()),

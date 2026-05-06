@@ -337,11 +337,12 @@ pub fn render_admin_panel_admin(
         .direction(Direction::Horizontal)
         .constraints(
             [
-                Constraint::Percentage(20),
-                Constraint::Percentage(20),
-                Constraint::Percentage(20),
-                Constraint::Percentage(20),
-                Constraint::Percentage(20),
+                Constraint::Percentage(16),
+                Constraint::Percentage(17),
+                Constraint::Percentage(17),
+                Constraint::Percentage(16),
+                Constraint::Percentage(17),
+                Constraint::Percentage(17),
             ]
             .as_ref(),
         )
@@ -354,6 +355,7 @@ pub fn render_admin_panel_admin(
             | AdminFocus::Button3
             | AdminFocus::Button4
             | AdminFocus::Button5
+            | AdminFocus::Button6
     );
     let get_btn_style = |_btn_focus: AdminFocus, btn_index: usize| {
         if is_on_button && focus_query.is_focused(&FocusTarget::Button(btn_index)) {
@@ -371,15 +373,19 @@ pub fn render_admin_panel_admin(
     let btn3 = Paragraph::new("Add Validation")
         .style(get_btn_style(AdminFocus::Button3, 2))
         .alignment(Alignment::Center);
-    let btn4 = Paragraph::new("Add Table")
+    let btn4 = Paragraph::new("Add Rule")
         .style(get_btn_style(AdminFocus::Button4, 3))
         .alignment(Alignment::Center);
-    let btn5 = Paragraph::new("Cancel")
+    let btn5 = Paragraph::new("Add Table")
         .style(get_btn_style(AdminFocus::Button5, 4))
+        .alignment(Alignment::Center);
+    let btn6 = Paragraph::new("Cancel")
+        .style(get_btn_style(AdminFocus::Button6, 5))
         .alignment(Alignment::Center);
     f.render_widget(btn1, button_chunks[0]);
     f.render_widget(btn2, button_chunks[1]);
     f.render_widget(btn3, button_chunks[2]);
     f.render_widget(btn4, button_chunks[3]);
     f.render_widget(btn5, button_chunks[4]);
+    f.render_widget(btn6, button_chunks[5]);
 }

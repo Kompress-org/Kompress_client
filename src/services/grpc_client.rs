@@ -20,7 +20,7 @@ use common::proto::komp_ac::table_structure::{
 use common::proto::komp_ac::table_validation::{
     table_validation_service_client::TableValidationServiceClient, FieldValidation,
     GetTableValidationRequest, TableValidationResponse, UpdateFieldValidationRequest,
-    UpdateFieldValidationResponse,
+    UpdateFieldValidationResponse, UpsertValidationRuleRequest, UpsertValidationRuleResponse,
 };
 use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,
@@ -137,6 +137,18 @@ impl GrpcClient {
             .update_field_validation(tonic::Request::new(req))
             .await
             .context("gRPC UpdateFieldValidation call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn upsert_validation_rule(
+        &mut self,
+        request: UpsertValidationRuleRequest,
+    ) -> Result<UpsertValidationRuleResponse> {
+        let resp = self
+            .table_validation_client
+            .upsert_validation_rule(tonic::Request::new(request))
+            .await
+            .context("gRPC UpsertValidationRule call failed")?;
         Ok(resp.into_inner())
     }
 

@@ -3,6 +3,7 @@ use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, R
 use crate::focus_manager::FocusTarget;
 use crate::input_pipeline::key_chord::KeyChord;
 use crate::input_pipeline::response::InputHint;
+use canvas::CanvasAction;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
     Intro,
@@ -11,6 +12,7 @@ pub enum PageIdentifier {
     Admin,
     NonAdmin,
     AddValidation,
+    AddValidationSet,
     AddLogic,
     AddTable,
     Form(String),
@@ -50,6 +52,41 @@ impl ActionDecider {
             }
             // UI / Global keybind scope
             ResolvedAction::Keybind(kb) => {
+                if let KeybindAction::Navigation(nav) = kb {
+                    if matches!(
+                        focus,
+                        FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
+                    ) {
+                        let canvas_action = match nav {
+                            crate::action_engine::canvas_action::KeybindDefaults::Up => {
+                                Some(CanvasAction::MoveUp)
+                            }
+                            crate::action_engine::canvas_action::KeybindDefaults::Down => {
+                                Some(CanvasAction::MoveDown)
+                            }
+                            crate::action_engine::canvas_action::KeybindDefaults::Left => {
+                                Some(CanvasAction::MoveLeft)
+                            }
+                            crate::action_engine::canvas_action::KeybindDefaults::Right => {
+                                Some(CanvasAction::MoveRight)
+                            }
+                            crate::action_engine::canvas_action::KeybindDefaults::Next => {
+                                Some(CanvasAction::NextField)
+                            }
+                            crate::action_engine::canvas_action::KeybindDefaults::Prev => {
+                                Some(CanvasAction::PrevField)
+                            }
+                            _ => None,
+                        };
+
+                        if let Some(action) = canvas_action {
+                            return ActionResolution::CanvasLogic {
+                                action: ResolvedAction::Canvas(action),
+                            };
+                        }
+                    }
+                }
+
                 if matches!(
                     kb,
                     KeybindAction::CommandLine(KeybindActionCommand::PickerToggle)
@@ -128,8 +165,11 @@ impl ActionDecider {
 #[cfg(test)]
 mod tests {
     use super::{ActionDecider, ActionResolution, PageIdentifier};
-    use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+    use crate::action_engine::canvas_action::{
+        KeybindAction, KeybindDefaults, ResolvedAction,
+    };
     use crate::focus_manager::FocusTarget;
+    use canvas::CanvasAction;
 
     #[test]
     fn previous_entry_routes_to_form_page_logic() {
@@ -159,6 +199,22 @@ mod tests {
         assert!(matches!(
             resolution,
             ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::PreviousEntry))
+        ));
+    }
+
+    #[test]
+    fn navigation_down_on_canvas_routes_to_canvas_movement() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down)),
+            &FocusTarget::CanvasField(0),
+            &PageIdentifier::AddValidationSet,
+        );
+
+        assert!(matches!(
+            resolution,
+            ActionResolution::CanvasLogic {
+                action: ResolvedAction::Canvas(CanvasAction::MoveDown),
+            }
         ));
     }
 }

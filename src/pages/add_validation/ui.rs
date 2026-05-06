@@ -1,13 +1,12 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::add_validation::data::AddValidationState;
+use crate::components::render_editor_viewport;
 use crate::pages::add_validation::logic::format_stored_validation_text;
 use crate::pages::add_validation::state::{
     AddValidationButton, AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION,
 };
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -24,6 +23,8 @@ pub fn render_add_validation(
     state: &mut AddValidationPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
+    state.sync_from_focus_query(focus_query);
+
     let main_block = Block::default()
         .title(" Add Column Validation ")
         .title_alignment(Alignment::Center)
@@ -201,31 +202,22 @@ pub fn render_add_validation(
     let canvas_area = right_chunks[0];
     let preview_area = right_chunks[1];
 
-    let min_editor_height = AddValidationState::INPUT_FIELD_COUNT as u16 + 2;
-    let suggestions_anchor = if canvas_area.height >= min_editor_height {
-        let active_field_rect = render_canvas(f, canvas_area, &state.editor, theme);
-        if state.editor.mode() == canvas::AppMode::Edit {
-            active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
-                frame_area: f.area(),
-                input_rect,
-                target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
-            })
-        } else {
-            None
-        }
+    let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
+    let active_field_rect = render_editor_viewport(
+        f,
+        canvas_area,
+        &state.editor,
+        theme,
+        "Validation Editor",
+        editor_focused,
+    );
+    let suggestions_anchor = if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
+        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: f.area(),
+            input_rect,
+            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
+        })
     } else {
-        let editor_block = Block::default()
-            .title(" Validation Editor ")
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.secondary));
-        f.render_widget(
-            Paragraph::new("Increase terminal height to edit validation fields.")
-                .alignment(Alignment::Center)
-                .block(editor_block)
-                .wrap(Wrap { trim: true }),
-            canvas_area,
-        );
         None
     };
 

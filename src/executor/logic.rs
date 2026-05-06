@@ -190,6 +190,16 @@ impl ActionExecutor {
                 }
                 Self::sync_active_editor_instance(state, buffer);
             }
+            AppAction::OpenAddValidationSet { profile_name } => {
+                Self::navigate_to_view(
+                    AppView::AddValidationSet { profile_name },
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+                Self::sync_active_editor_instance(state, buffer);
+            }
             AppAction::OpenAddLogic {
                 profile_name,
                 table_id,
@@ -393,6 +403,7 @@ impl ActionExecutor {
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddValidation(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddValidationSet(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
                 if p.is_script_editor_focus(current_focus.as_ref()) {
@@ -449,6 +460,7 @@ impl ActionExecutor {
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
                 Page::AddValidation(page) => page.handle_button(button_name),
+                Page::AddValidationSet(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
@@ -467,6 +479,7 @@ impl ActionExecutor {
                             // Navigate-related actions
                             AppAction::Navigate(_)
                             | AppAction::OpenAddValidation { .. }
+                            | AppAction::OpenAddValidationSet { .. }
                             | AppAction::OpenAddTable { .. }
                             | AppAction::OpenAddLogic { .. }
                             | AppAction::NextBuffer
@@ -553,6 +566,11 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
+            Page::AddValidationSet(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::AddLogic(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
@@ -589,6 +607,7 @@ impl ActionExecutor {
                     Some(app_action) => match app_action {
                         AppAction::Navigate(_)
                         | AppAction::OpenAddValidation { .. }
+                        | AppAction::OpenAddValidationSet { .. }
                         | AppAction::OpenAddTable { .. }
                         | AppAction::OpenAddLogic { .. }
                         | AppAction::NextBuffer
@@ -730,6 +749,24 @@ impl ActionExecutor {
                 }
             }
             Page::AddValidation(s) => {
+                let ke_outcome = s.handle_key_event(ev);
+                match ke_outcome {
+                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                        HostKeyEventOutcome::Consumed(msg)
+                    }
+                    canvas::keymap::KeyEventOutcome::Pending => {
+                        HostKeyEventOutcome::PendingSequence
+                    }
+                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
+                    }
+                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
+                    }
+                }
+            }
+            Page::AddValidationSet(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
                     canvas::keymap::KeyEventOutcome::Consumed(msg) => {
@@ -1301,6 +1338,7 @@ impl ActionExecutor {
                 None
             }
             AppAction::OpenAddValidation { .. }
+            | AppAction::OpenAddValidationSet { .. }
             | AppAction::OpenAddTable { .. }
             | AppAction::OpenAddLogic { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
@@ -1323,6 +1361,15 @@ impl ActionExecutor {
             }
             AppAction::TriggerSaveValidation { draft } => {
                 crate::pages::add_validation::logic::handle_save_side_effect(
+                    draft,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
+            AppAction::TriggerSaveValidationRule { draft } => {
+                crate::pages::add_validation_set::logic::handle_save_side_effect(
                     draft,
                     state,
                     grpc,
