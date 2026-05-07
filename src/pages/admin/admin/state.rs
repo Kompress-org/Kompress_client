@@ -633,8 +633,9 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
-                Ok(PageActionResult::app(AppAction::OpenAddValidationSet {
+                Ok(PageActionResult::app(AppAction::OpenAddValidationRule {
                     profile_name,
+                    set_local: false,
                 }))
             }
             AdminButton::AddTable => {
@@ -772,10 +773,14 @@ mod tests {
             .unwrap();
 
         match result.app_action {
-            Some(AppAction::OpenAddValidationSet { profile_name }) => {
+            Some(AppAction::OpenAddValidationRule {
+                profile_name,
+                set_local,
+            }) => {
                 assert_eq!(profile_name, "finance");
+                assert!(!set_local);
             }
-            other => panic!("expected open-add-validation-set action, got {:?}", other),
+            other => panic!("expected open-add-validation-rule action, got {:?}", other),
         }
     }
 

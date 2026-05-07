@@ -242,6 +242,10 @@ impl NavigationCoordinator {
             AppView::AddValidationSet { profile_name } => {
                 router.go_to_add_validation_set(profile_name.clone())
             }
+            AppView::AddValidationRule {
+                profile_name,
+                set_local,
+            } => router.go_to_add_validation_rule(profile_name.clone(), *set_local),
             AppView::AddValidationRulePicker { profile_name } => {
                 router.go_to_add_validation_rule_picker(profile_name.clone())
             }
@@ -279,6 +283,10 @@ impl NavigationCoordinator {
             Page::AddValidationSet(page) => AppView::AddValidationSet {
                 profile_name: page.state.profile_name.clone(),
             },
+            Page::AddValidationRule(page) => AppView::AddValidationRule {
+                profile_name: page.state.profile_name.clone(),
+                set_local: page.state.set_local,
+            },
             Page::AddValidationRulePicker(page) => AppView::AddValidationRulePicker {
                 profile_name: page.state.profile_name.clone(),
             },
@@ -306,6 +314,7 @@ impl NavigationCoordinator {
             Page::NonAdmin(state) => state.focus_targets(),
             Page::AddValidation(state) => state.focus_targets(),
             Page::AddValidationSet(state) => state.focus_targets(),
+            Page::AddValidationRule(state) => state.focus_targets(),
             Page::AddValidationRulePicker(state) => state.focus_targets(),
             Page::AddLogic(state) => state.focus_targets(),
             Page::AddTable(state) => state.focus_targets(),
@@ -330,6 +339,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::NonAdmin => PageIdentifier::NonAdmin,
             AppView::AddValidation { .. } => PageIdentifier::AddValidation,
             AppView::AddValidationSet { .. } => PageIdentifier::AddValidationSet,
+            AppView::AddValidationRule { .. } => PageIdentifier::AddValidationRule,
             AppView::AddValidationRulePicker { .. } => PageIdentifier::AddValidationRulePicker,
             AppView::AddTable { .. } => PageIdentifier::AddTable,
             AppView::AddLogic { .. } => PageIdentifier::AddLogic,

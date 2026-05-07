@@ -1,5 +1,7 @@
 use canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
-use common::proto::komp_ac::table_validation::FieldValidation;
+use common::proto::komp_ac::table_validation::{
+    FieldValidation, ValidationRuleDefinition, ValidationSetDefinition,
+};
 
 const BOOLEAN_SUGGESTIONS: &[(&str, &str)] = &[("Yes", "yes"), ("No", "no")];
 const COUNT_MODE_SUGGESTIONS: &[(&str, &str)] = &[
@@ -58,6 +60,12 @@ pub struct AddValidationState {
     pub target_column: String,
     pub table_columns: Vec<String>,
     pub table_validations: Vec<FieldValidation>,
+    pub validation_rules: Vec<ValidationRuleDefinition>,
+    pub validation_sets: Vec<ValidationSetDefinition>,
+    pub loaded_assignment_profile: Option<String>,
+    pub selected_rule_index: Option<usize>,
+    pub selected_set_index: Option<usize>,
+    pub use_set_assignment: bool,
     pub preset_input: String,
     pub required_input: String,
     pub min_length_input: String,
@@ -111,6 +119,12 @@ impl AddValidationState {
             target_column: String::new(),
             table_columns: Vec::new(),
             table_validations: Vec::new(),
+            validation_rules: Vec::new(),
+            validation_sets: Vec::new(),
+            loaded_assignment_profile: None,
+            selected_rule_index: None,
+            selected_set_index: None,
+            use_set_assignment: true,
             preset_input: "custom".to_string(),
             required_input: "no".to_string(),
             min_length_input: String::new(),
@@ -132,6 +146,39 @@ impl AddValidationState {
             load_warning: None,
             has_unsaved_changes: false,
         }
+    }
+
+    pub fn needs_assignment_options_fetch(&self) -> bool {
+        self.loaded_assignment_profile.as_deref() != Some(self.profile_name.as_str())
+    }
+
+    pub fn set_assignment_options(
+        &mut self,
+        rules: Vec<ValidationRuleDefinition>,
+        sets: Vec<ValidationSetDefinition>,
+    ) {
+        self.validation_rules = rules;
+        self.validation_sets = sets;
+        self.loaded_assignment_profile = Some(self.profile_name.clone());
+        if self.selected_rule_index.is_none() && !self.validation_rules.is_empty() {
+            self.selected_rule_index = Some(0);
+        }
+        if self.selected_set_index.is_none() && !self.validation_sets.is_empty() {
+            self.selected_set_index = Some(0);
+        }
+        if self.validation_sets.is_empty() && !self.validation_rules.is_empty() {
+            self.use_set_assignment = false;
+        }
+    }
+
+    pub fn selected_rule(&self) -> Option<&ValidationRuleDefinition> {
+        self.selected_rule_index
+            .and_then(|index| self.validation_rules.get(index))
+    }
+
+    pub fn selected_set(&self) -> Option<&ValidationSetDefinition> {
+        self.selected_set_index
+            .and_then(|index| self.validation_sets.get(index))
     }
 
     pub fn reset_builder_fields(&mut self) {

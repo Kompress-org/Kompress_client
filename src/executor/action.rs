@@ -3,6 +3,7 @@ use crate::buffer::AppView;
 use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_table::data::AddTableState;
 use crate::pages::add_validation::data::AddValidationState;
+use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::ui::handlers::context::DialogPurpose;
 
@@ -69,6 +70,13 @@ pub enum AppAction {
     OpenAddValidationSet {
         profile_name: String,
     },
+    OpenAddValidationRule {
+        profile_name: String,
+        set_local: bool,
+    },
+    OpenAddValidationRuleForSet {
+        draft: AddValidationSetState,
+    },
     OpenAddLogic {
         profile_name: String,
         table_id: i64,
@@ -85,7 +93,13 @@ pub enum AppAction {
         draft: AddValidationState,
     },
     TriggerSaveValidationRule {
+        draft: AddValidationRuleState,
+    },
+    TriggerSaveValidationSet {
         draft: AddValidationSetState,
+    },
+    ReturnInlineValidationRuleToSet {
+        draft: AddValidationRuleState,
     },
 
     Navigate(AppView),

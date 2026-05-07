@@ -20,8 +20,9 @@ pub fn render_add_validation_set(
     state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let draft = state.editor.data_provider();
     let main_block = Block::default()
-        .title(" Add Validation Rule ")
+        .title(" Add Validation Set ")
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -33,7 +34,7 @@ pub fn render_add_validation_set(
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),
+            Constraint::Length(4),
             Constraint::Min(14),
             Constraint::Length(3),
         ])
@@ -41,11 +42,20 @@ pub fn render_add_validation_set(
 
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
-            format!("Profile: {}", state.state.profile_name),
+            format!("Profile: {}", draft.profile_name),
             Style::default().fg(theme.fg),
         )),
         Line::from(Span::styled(
-            format!("Rule: {}", state.state.rule_name_input.trim()),
+            format!("Set: {}", draft.set_name_input.trim()),
+            Style::default().fg(theme.fg),
+        )),
+        Line::from(Span::styled(
+            format!(
+                "Sets: {}  Global rules: {}  Draft items: {}",
+                draft.validation_set_names.len(),
+                draft.reusable_rule_names.len(),
+                draft.rule_items.len()
+            ),
             Style::default().fg(theme.fg),
         )),
     ])
@@ -74,7 +84,7 @@ pub fn render_add_validation_set(
         middle_chunks[0],
         &state.editor,
         theme,
-        "Rule Editor",
+        "Set Item Editor",
         editor_focused,
     );
     let suggestions_anchor = if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
@@ -89,7 +99,7 @@ pub fn render_add_validation_set(
 
     let preview_block = Block::default()
         .title(Span::styled(
-            "Rule Preview",
+            "Set Preview",
             if matches!(focus_query.current, Some(FocusTarget::Button(_))) {
                 Style::default().fg(theme.fg)
             } else {
@@ -112,7 +122,10 @@ pub fn render_add_validation_set(
         .direction(Direction::Horizontal)
         .constraints([
             Constraint::Length(12),
-            Constraint::Length(12),
+            Constraint::Length(16),
+            Constraint::Length(14),
+            Constraint::Length(13),
+            Constraint::Length(10),
             Constraint::Length(12),
             Constraint::Min(0),
         ])
@@ -149,20 +162,47 @@ pub fn render_add_validation_set(
     render_button(
         f,
         button_chunks[0],
-        "Save",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::Save.index())),
+        "Save Set",
+        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::SaveSet.index())),
         theme,
     );
     render_button(
         f,
         button_chunks[1],
-        "Add Rule",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::AddRule.index())),
+        "Add Global",
+        focus_query.is_focused(&FocusTarget::Button(
+            AddValidationSetButton::AddGlobalRule.index()
+        )),
         theme,
     );
     render_button(
         f,
         button_chunks[2],
+        "Private Rule",
+        focus_query.is_focused(&FocusTarget::Button(
+            AddValidationSetButton::PrivateRule.index()
+        )),
+        theme,
+    );
+    render_button(
+        f,
+        button_chunks[3],
+        "Global Rule",
+        focus_query.is_focused(&FocusTarget::Button(
+            AddValidationSetButton::GlobalRule.index()
+        )),
+        theme,
+    );
+    render_button(
+        f,
+        button_chunks[4],
+        "Guide",
+        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::Guide.index())),
+        theme,
+    );
+    render_button(
+        f,
+        button_chunks[5],
         "Cancel",
         focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::Cancel.index())),
         theme,

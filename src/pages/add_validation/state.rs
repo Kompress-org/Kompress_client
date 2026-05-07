@@ -5,9 +5,7 @@ use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
 use crate::pages::add_validation::data::AddValidationState;
-use crate::pages::add_validation::logic::{
-    build_field_validation, format_preview_text, load_state_from_field_validation,
-};
+use crate::pages::add_validation::logic::format_assignment_preview_text;
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, FormEditor};
 use common::proto::komp_ac::table_validation::FieldValidation;
@@ -16,12 +14,16 @@ use ratatui::widgets::ListState;
 define_buttons!(AddValidationButton { Save, Cancel });
 
 pub const ADD_VALIDATION_COLUMNS_SECTION: usize = 0;
+pub const ADD_VALIDATION_SETS_SECTION: usize = 1;
+pub const ADD_VALIDATION_RULES_SECTION: usize = 2;
 
 #[derive(Debug)]
 pub struct AddValidationPageState {
     pub state: AddValidationState,
     pub editor: FormEditor<AddValidationState>,
     pub column_list_state: ListState,
+    pub set_list_state: ListState,
+    pub rule_list_state: ListState,
 }
 
 impl Default for AddValidationPageState {
@@ -32,6 +34,8 @@ impl Default for AddValidationPageState {
             state,
             editor,
             column_list_state: ListState::default(),
+            set_list_state: ListState::default(),
+            rule_list_state: ListState::default(),
         }
     }
 }
@@ -55,6 +59,8 @@ impl AddValidationPageState {
             state,
             editor,
             column_list_state: ListState::default(),
+            set_list_state: ListState::default(),
+            rule_list_state: ListState::default(),
         };
         page.sync_column_selection_from_target();
         page
@@ -84,7 +90,7 @@ impl AddValidationPageState {
     }
 
     pub fn preview_text(&self) -> String {
-        format_preview_text(self.editor.data_provider())
+        format_assignment_preview_text(&self.state)
     }
 
     pub fn selected_column_validation(&self) -> Option<&FieldValidation> {
@@ -125,7 +131,7 @@ impl AddValidationPageState {
         }
 
         self.sync_column_selection_from_target();
-        self.load_selected_column_validation()
+        None
     }
 
     pub fn needs_table_context_fetch(&self) -> bool {
@@ -148,7 +154,8 @@ impl AddValidationPageState {
 
         self.state.target_column = column;
         self.column_list_state.select(Some(index));
-        self.load_selected_column_validation()
+        self.state.has_unsaved_changes = true;
+        None
     }
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
@@ -156,22 +163,37 @@ impl AddValidationPageState {
             return;
         };
 
-        if *section != ADD_VALIDATION_COLUMNS_SECTION {
-            return;
-        }
+        match *section {
+            ADD_VALIDATION_COLUMNS_SECTION => {
+                if *item >= self.state.table_columns.len() {
+                    self.column_list_state.select(None);
+                    return;
+                }
 
-        if *item >= self.state.table_columns.len() {
-            self.column_list_state.select(None);
-            return;
-        }
+                let column = self.state.table_columns[*item].clone();
+                if self.state.target_column == column {
+                    self.column_list_state.select(Some(*item));
+                    return;
+                }
 
-        let column = self.state.table_columns[*item].clone();
-        if self.state.target_column == column {
-            self.column_list_state.select(Some(*item));
-            return;
+                let _ = self.select_column(*item);
+            }
+            ADD_VALIDATION_SETS_SECTION => {
+                if *item < self.state.validation_sets.len() {
+                    self.state.selected_set_index = Some(*item);
+                    self.state.use_set_assignment = true;
+                    self.set_list_state.select(Some(*item));
+                }
+            }
+            ADD_VALIDATION_RULES_SECTION => {
+                if *item < self.state.validation_rules.len() {
+                    self.state.selected_rule_index = Some(*item);
+                    self.state.use_set_assignment = false;
+                    self.rule_list_state.select(Some(*item));
+                }
+            }
+            _ => {}
         }
-
-        let _ = self.select_column(*item);
     }
 
     fn sync_column_selection_from_target(&mut self) {
@@ -183,35 +205,10 @@ impl AddValidationPageState {
         self.column_list_state.select(selected);
     }
 
-    fn load_selected_column_validation(&mut self) -> Option<String> {
-        let validation = self
-            .state
-            .table_validations
-            .iter()
-            .find(|validation| validation.data_key == self.state.target_column)
-            .cloned();
+    pub fn set_assignment_options_loaded(&mut self) {
+        self.set_list_state.select(self.state.selected_set_index);
+        self.rule_list_state.select(self.state.selected_rule_index);
         self.sync_editor_from_state();
-        self.set_loaded_validation(validation)
-    }
-
-    pub fn set_loaded_validation(
-        &mut self,
-        validation: Option<common::proto::komp_ac::table_validation::FieldValidation>,
-    ) -> Option<String> {
-        self.sync_from_editor();
-        self.state.load_warning = None;
-
-        if let Some(validation) = validation {
-            let warning = load_state_from_field_validation(&mut self.state, &validation);
-            self.sync_editor_from_state();
-            warning
-        } else {
-            self.state.reset_builder_fields();
-            self.state.load_warning = None;
-            self.state.has_unsaved_changes = false;
-            self.sync_editor_from_state();
-            None
-        }
     }
 
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -235,7 +232,7 @@ impl AddValidationPageState {
             }));
         }
 
-        if let Err(error) = build_field_validation(&self.state) {
+        if let Err(error) = crate::pages::add_validation::logic::SaveValidationDraft::try_from(&self.state) {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
                 message: error.to_string(),
@@ -269,22 +266,37 @@ impl ActionHandler for AddValidationPageState {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
                 } else if let FocusTarget::Section(section) = focus {
-                    if *section == ADD_VALIDATION_COLUMNS_SECTION
-                        && !self.state.table_columns.is_empty()
-                    {
+                    let item_count = match *section {
+                        ADD_VALIDATION_COLUMNS_SECTION => self.state.table_columns.len(),
+                        ADD_VALIDATION_SETS_SECTION => self.state.validation_sets.len(),
+                        ADD_VALIDATION_RULES_SECTION => self.state.validation_rules.len(),
+                        _ => 0,
+                    };
+                    if item_count > 0 {
                         return Ok(PageActionResult::focus(
-                            crate::focus_manager::FocusIntent::EnterSection {
-                                item_count: self.state.table_columns.len(),
-                            },
+                            crate::focus_manager::FocusIntent::EnterSection { item_count },
                         ));
                     }
                 } else if let FocusTarget::SectionItem { section, item } = focus {
-                    if *section == ADD_VALIDATION_COLUMNS_SECTION {
-                        let warning = self.select_column(*item);
-                        if let Some(warning) = warning {
-                            self.state.load_warning = Some(warning);
-                            self.sync_editor_from_state();
+                    match *section {
+                        ADD_VALIDATION_COLUMNS_SECTION => {
+                            let _ = self.select_column(*item);
                         }
+                        ADD_VALIDATION_SETS_SECTION => {
+                            if *item < self.state.validation_sets.len() {
+                                self.state.selected_set_index = Some(*item);
+                                self.state.use_set_assignment = true;
+                                self.set_list_state.select(Some(*item));
+                            }
+                        }
+                        ADD_VALIDATION_RULES_SECTION => {
+                            if *item < self.state.validation_rules.len() {
+                                self.state.selected_rule_index = Some(*item);
+                                self.state.use_set_assignment = false;
+                                self.rule_list_state.select(Some(*item));
+                            }
+                        }
+                        _ => {}
                     }
                 }
                 Ok(PageActionResult::none())
@@ -311,7 +323,8 @@ impl Focusable for AddValidationPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(ADD_VALIDATION_COLUMNS_SECTION)
-            .canvas_fields(AddValidationState::INPUT_FIELD_COUNT)
+            .section(ADD_VALIDATION_SETS_SECTION)
+            .section(ADD_VALIDATION_RULES_SECTION)
             .button(AddValidationButton::Save.index())
             .button(AddValidationButton::Cancel.index())
             .build()

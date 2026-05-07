@@ -6,6 +6,7 @@ use crate::input_pipeline::response::InputHint;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
+use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
@@ -107,6 +108,7 @@ pub struct AppState {
 
     pub pending_table_structure_fetch: Option<(String, String)>,
     pub pending_validation_fetch: Option<(String, String, String)>,
+    pub pending_validation_set_draft: Option<AddValidationSetState>,
 
     // UI preferences
     pub ui: UiState,
@@ -142,6 +144,7 @@ impl AppState {
             schema_cache: HashMap::new(), // NEW: Initialize the cache
             pending_table_structure_fetch: None,
             pending_validation_fetch: None,
+            pending_validation_set_draft: None,
             ui: UiState::default(),
             interaction: InteractionState {
                 command_input: CommandBarState::default(),

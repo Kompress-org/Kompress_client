@@ -200,6 +200,37 @@ impl ActionExecutor {
                 );
                 Self::sync_active_editor_instance(state, buffer);
             }
+            AppAction::OpenAddValidationRule {
+                profile_name,
+                set_local,
+            } => {
+                Self::navigate_to_view(
+                    AppView::AddValidationRule {
+                        profile_name,
+                        set_local,
+                    },
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+                Self::sync_active_editor_instance(state, buffer);
+            }
+            AppAction::OpenAddValidationRuleForSet { draft } => {
+                let profile_name = draft.profile_name.clone();
+                state.pending_validation_set_draft = Some(draft);
+                Self::navigate_to_view(
+                    AppView::AddValidationRule {
+                        profile_name,
+                        set_local: true,
+                    },
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+                Self::sync_active_editor_instance(state, buffer);
+            }
             AppAction::OpenAddLogic {
                 profile_name,
                 table_id,
@@ -404,6 +435,7 @@ impl ActionExecutor {
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddValidation(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddValidationSet(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddValidationRule(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {
                 let current_focus = orchestrator.focus().current();
                 if p.is_script_editor_focus(current_focus.as_ref()) {
@@ -461,6 +493,7 @@ impl ActionExecutor {
                 Page::Register(page) => page.handle_button(button_name),
                 Page::AddValidation(page) => page.handle_button(button_name),
                 Page::AddValidationSet(page) => page.handle_button(button_name),
+                Page::AddValidationRule(page) => page.handle_button(button_name),
                 Page::AddValidationRulePicker(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable(page) => page.handle_button(button_name),
@@ -481,6 +514,8 @@ impl ActionExecutor {
                             AppAction::Navigate(_)
                             | AppAction::OpenAddValidation { .. }
                             | AppAction::OpenAddValidationSet { .. }
+                            | AppAction::OpenAddValidationRule { .. }
+                            | AppAction::OpenAddValidationRuleForSet { .. }
                             | AppAction::OpenAddTable { .. }
                             | AppAction::OpenAddLogic { .. }
                             | AppAction::NextBuffer
@@ -572,6 +607,11 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
+            Page::AddValidationRule(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::AddValidationRulePicker(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
@@ -614,6 +654,8 @@ impl ActionExecutor {
                         AppAction::Navigate(_)
                         | AppAction::OpenAddValidation { .. }
                         | AppAction::OpenAddValidationSet { .. }
+                        | AppAction::OpenAddValidationRule { .. }
+                        | AppAction::OpenAddValidationRuleForSet { .. }
                         | AppAction::OpenAddTable { .. }
                         | AppAction::OpenAddLogic { .. }
                         | AppAction::NextBuffer
@@ -773,6 +815,24 @@ impl ActionExecutor {
                 }
             }
             Page::AddValidationSet(s) => {
+                let ke_outcome = s.handle_key_event(ev);
+                match ke_outcome {
+                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                        HostKeyEventOutcome::Consumed(msg)
+                    }
+                    canvas::keymap::KeyEventOutcome::Pending => {
+                        HostKeyEventOutcome::PendingSequence
+                    }
+                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
+                    }
+                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
+                    }
+                }
+            }
+            Page::AddValidationRule(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
                     canvas::keymap::KeyEventOutcome::Consumed(msg) => {
@@ -1345,6 +1405,8 @@ impl ActionExecutor {
             }
             AppAction::OpenAddValidation { .. }
             | AppAction::OpenAddValidationSet { .. }
+            | AppAction::OpenAddValidationRule { .. }
+            | AppAction::OpenAddValidationRuleForSet { .. }
             | AppAction::OpenAddTable { .. }
             | AppAction::OpenAddLogic { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
@@ -1375,6 +1437,15 @@ impl ActionExecutor {
                 None
             }
             AppAction::TriggerSaveValidationRule { draft } => {
+                crate::pages::add_validation_rule::logic::handle_save_side_effect(
+                    draft,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
+            AppAction::TriggerSaveValidationSet { draft } => {
                 crate::pages::add_validation_set::logic::handle_save_side_effect(
                     draft,
                     state,
@@ -1382,6 +1453,30 @@ impl ActionExecutor {
                     orchestrator,
                 );
                 None
+            }
+            AppAction::ReturnInlineValidationRuleToSet { draft } => {
+                let Some(mut set_draft) = state.pending_validation_set_draft.take() else {
+                    state.interaction.command_message =
+                        "No validation set draft is waiting for this private rule.".to_string();
+                    return None;
+                };
+
+                match crate::pages::add_validation_rule::logic::build_inline_rule_item(
+                    &draft,
+                    set_draft.rule_items.len(),
+                ) {
+                    Ok(item) => {
+                        set_draft.append_rule_item(item);
+                        let profile_name = set_draft.profile_name.clone();
+                        state.pending_validation_set_draft = Some(set_draft);
+                        Some(AppAction::Navigate(AppView::AddValidationSet { profile_name }))
+                    }
+                    Err(error) => {
+                        state.interaction.command_message =
+                            format!("Failed to add private rule: {}", error);
+                        None
+                    }
+                }
             }
             AppAction::ShowDialog {
                 title,

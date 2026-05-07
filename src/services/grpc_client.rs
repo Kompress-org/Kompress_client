@@ -19,8 +19,11 @@ use common::proto::komp_ac::table_structure::{
 };
 use common::proto::komp_ac::table_validation::{
     table_validation_service_client::TableValidationServiceClient, FieldValidation,
-    GetTableValidationRequest, TableValidationResponse, UpdateFieldValidationRequest,
+    ApplyValidationSetRequest, ApplyValidationSetResponse, GetTableValidationRequest,
+    ListValidationRulesRequest, ListValidationRulesResponse, ListValidationSetsRequest,
+    ListValidationSetsResponse, TableValidationResponse, UpdateFieldValidationRequest,
     UpdateFieldValidationResponse, UpsertValidationRuleRequest, UpsertValidationRuleResponse,
+    UpsertValidationSetRequest, UpsertValidationSetResponse,
 };
 use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,
@@ -149,6 +152,56 @@ impl GrpcClient {
             .upsert_validation_rule(tonic::Request::new(request))
             .await
             .context("gRPC UpsertValidationRule call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn upsert_validation_set(
+        &mut self,
+        request: UpsertValidationSetRequest,
+    ) -> Result<UpsertValidationSetResponse> {
+        let resp = self
+            .table_validation_client
+            .upsert_validation_set(tonic::Request::new(request))
+            .await
+            .context("gRPC UpsertValidationSet call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn list_validation_rules(
+        &mut self,
+        profile_name: String,
+    ) -> Result<ListValidationRulesResponse> {
+        let req = ListValidationRulesRequest { profile_name };
+        let resp = self
+            .table_validation_client
+            .list_validation_rules(tonic::Request::new(req))
+            .await
+            .context("gRPC ListValidationRules call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn list_validation_sets(
+        &mut self,
+        profile_name: String,
+    ) -> Result<ListValidationSetsResponse> {
+        let req = ListValidationSetsRequest { profile_name };
+        let resp = self
+            .table_validation_client
+            .list_validation_sets(tonic::Request::new(req))
+            .await
+            .context("gRPC ListValidationSets call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn apply_validation_set(
+        &mut self,
+        request: ApplyValidationSetRequest,
+    ) -> Result<ApplyValidationSetResponse> {
+        let resp = self
+            .table_validation_client
+            .apply_validation_set(tonic::Request::new(request))
+            .await
+            .context("gRPC ApplyValidationSet call failed")?;
         Ok(resp.into_inner())
     }
 

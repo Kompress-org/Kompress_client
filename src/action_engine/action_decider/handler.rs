@@ -13,6 +13,7 @@ pub enum PageIdentifier {
     NonAdmin,
     AddValidation,
     AddValidationSet,
+    AddValidationRule,
     AddValidationRulePicker,
     AddLogic,
     AddTable,

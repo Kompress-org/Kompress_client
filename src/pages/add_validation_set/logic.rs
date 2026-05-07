@@ -6,57 +6,151 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
-    UpsertValidationRuleRequest, ValidationRuleDefinition,
+    validation_set_rule_item, UpsertValidationSetRequest, ValidationSetDefinition,
+    ValidationSetRuleItem,
 };
 
 #[derive(Debug, Clone)]
-pub struct SaveValidationRuleDraft {
+pub struct SaveValidationSetDraft {
     pub profile_name: String,
     pub name: String,
     pub description: Option<String>,
-    pub validation: common::proto::komp_ac::table_validation::FieldValidation,
+    pub rule_items: Vec<ValidationSetRuleItem>,
 }
 
-impl TryFrom<&AddValidationSetState> for SaveValidationRuleDraft {
+impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {
     type Error = anyhow::Error;
 
     fn try_from(value: &AddValidationSetState) -> Result<Self> {
-        let name = value.rule_name_input.trim();
+        let name = value.set_name_input.trim();
         if name.is_empty() {
-            return Err(anyhow!("Rule name cannot be empty."));
+            return Err(anyhow!("Set name cannot be empty."));
         }
 
         let description = value.description_input.trim();
-        let mut validation_state = value.validation.clone();
-        validation_state.target_column = "ignored".to_string();
+        let mut rule_items = value.rule_items.clone();
+        if !value.current_item_is_blank() {
+            rule_items.push(build_current_rule_item(value, rule_items.len())?);
+        }
+
+        if rule_items.is_empty() {
+            return Err(anyhow!("Validation set must contain at least one rule item."));
+        }
+
+        for (position, item) in rule_items.iter_mut().enumerate() {
+            item.position = position as i32;
+        }
 
         Ok(Self {
             profile_name: value.profile_name.clone(),
             name: name.to_string(),
             description: (!description.is_empty()).then(|| description.to_string()),
-            validation: build_field_validation(&validation_state)?,
+            rule_items,
         })
     }
 }
 
-pub fn format_rule_preview_text(state: &AddValidationSetState) -> String {
+pub fn build_current_rule_item(
+    state: &AddValidationSetState,
+    position: usize,
+) -> Result<ValidationSetRuleItem> {
+    let source = match state.source_input.trim().to_lowercase().as_str() {
+        "" | "global" | "global_rule" | "global reusable rule" => {
+            let rule_name = state.global_rule_name_input.trim();
+            if rule_name.is_empty() {
+                return Err(anyhow!("Global Rule Name is required for global rule items."));
+            }
+            validation_set_rule_item::Source::GlobalRuleName(rule_name.to_string())
+        }
+        "inline" | "private" | "inline_rule" | "inline/private rule" => {
+            let mut validation_state = state.validation.clone();
+            validation_state.target_column.clear();
+            let mut validation = build_field_validation(&validation_state)?;
+            validation.data_key.clear();
+            validation_set_rule_item::Source::InlineValidation(validation)
+        }
+        other => {
+            return Err(anyhow!(
+                "Rule Source '{}' is invalid. Use global or inline.",
+                other
+            ));
+        }
+    };
+
+    let item_name = state.item_name_input.trim();
+    let item_description = state.item_description_input.trim();
+    let name = if item_name.is_empty() {
+        match &source {
+            validation_set_rule_item::Source::GlobalRuleName(rule_name) => Some(rule_name.clone()),
+            validation_set_rule_item::Source::GlobalRuleId(rule_id) => Some(rule_id.to_string()),
+            validation_set_rule_item::Source::InlineValidation(_) => None,
+        }
+    } else {
+        Some(item_name.to_string())
+    };
+
+    Ok(ValidationSetRuleItem {
+        position: position as i32,
+        name,
+        description: (!item_description.is_empty()).then(|| item_description.to_string()),
+        source: Some(source),
+    })
+}
+
+pub fn format_set_preview_text(state: &AddValidationSetState) -> String {
     let mut lines = vec![
         format!("Profile: {}", state.profile_name),
-        format!("Rule name: {}", state.rule_name_input.trim()),
+        format!("Set name: {}", state.set_name_input.trim()),
     ];
 
     if !state.description_input.trim().is_empty() {
         lines.push(format!("Description: {}", state.description_input.trim()));
     }
 
-    match SaveValidationRuleDraft::try_from(state) {
+    lines.push(String::new());
+    lines.push("Existing validation sets".to_string());
+    if state.validation_set_names.is_empty() {
+        lines.push("No sets loaded.".to_string());
+    } else {
+        lines.extend(
+            state
+                .validation_set_names
+                .iter()
+                .map(|name| format!("- {}", name)),
+        );
+    }
+
+    lines.push(String::new());
+    lines.push("Global reusable rules".to_string());
+    if state.reusable_rule_names.is_empty() {
+        lines.push("No global rules loaded.".to_string());
+    } else {
+        lines.extend(
+            state
+                .reusable_rule_names
+                .iter()
+                .map(|name| format!("- {}", name)),
+        );
+    }
+
+    lines.push(String::new());
+    lines.push("Committed rule items".to_string());
+    let summaries = state.committed_items_summary();
+    if summaries.is_empty() {
+        lines.push("No committed items yet.".to_string());
+    } else {
+        lines.extend(summaries);
+    }
+
+    match SaveValidationSetDraft::try_from(state) {
         Ok(draft) => {
             lines.push(String::new());
-            lines.push("UpsertValidationRule payload".to_string());
-            let definition = ValidationRuleDefinition {
+            lines.push("UpsertValidationSet payload".to_string());
+            let definition = ValidationSetDefinition {
                 name: draft.name,
                 description: draft.description,
-                validation: Some(draft.validation),
+                rule_items: draft.rule_items,
+                resolved_validation: None,
             };
             match serde_json::to_string_pretty(&definition) {
                 Ok(json) => lines.push(json),
@@ -72,23 +166,24 @@ pub fn format_rule_preview_text(state: &AddValidationSetState) -> String {
     lines.join("\n")
 }
 
-pub async fn handle_save_validation_rule_action(
+pub async fn handle_save_validation_set_action(
     grpc_client: &mut GrpcClient,
-    draft: SaveValidationRuleDraft,
+    draft: SaveValidationSetDraft,
 ) -> Result<String> {
-    let request = UpsertValidationRuleRequest {
+    let request = UpsertValidationSetRequest {
         profile_name: draft.profile_name,
-        rule: Some(ValidationRuleDefinition {
+        set: Some(ValidationSetDefinition {
             name: draft.name.clone(),
             description: draft.description,
-            validation: Some(draft.validation),
+            rule_items: draft.rule_items,
+            resolved_validation: None,
         }),
     };
 
-    let response = grpc_client.upsert_validation_rule(request).await?;
+    let response = grpc_client.upsert_validation_set(request).await?;
     if response.success {
         if response.message.trim().is_empty() {
-            Ok(format!("Validation rule '{}' saved.", draft.name))
+            Ok(format!("Validation set '{}' saved.", draft.name))
         } else {
             Ok(response.message)
         }
@@ -108,7 +203,7 @@ pub fn handle_save_side_effect(
         message: "Please wait...".to_string(),
     });
 
-    let save_draft = match SaveValidationRuleDraft::try_from(&draft) {
+    let save_draft = match SaveValidationSetDraft::try_from(&draft) {
         Ok(draft) => draft,
         Err(error) => {
             state.interaction.command_message = format!("Save failed: {}", error);
@@ -120,7 +215,7 @@ pub fn handle_save_side_effect(
     let mut grpc_client = grpc.clone();
 
     tokio::spawn(async move {
-        let result = handle_save_validation_rule_action(&mut grpc_client, save_draft).await;
+        let result = handle_save_validation_set_action(&mut grpc_client, save_draft).await;
         let _ = sender.send(result).await;
     });
 }

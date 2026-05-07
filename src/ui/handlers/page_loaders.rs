@@ -86,6 +86,15 @@ pub async fn process_page_loaders(
             )
             .await
             .unwrap_or(false);
+        needs_redraw |=
+            crate::pages::add_validation_set::loader::refresh_active_validation_set_rules(
+                app_state,
+                router,
+                grpc_client,
+                &mut command_message,
+            )
+            .await
+            .unwrap_or(false);
         app_state.interaction.command_message = command_message;
     }
 

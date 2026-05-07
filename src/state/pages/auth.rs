@@ -67,6 +67,7 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
         AppView::Admin
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
+        | AppView::AddValidationRule { .. }
         | AppView::AddValidationRulePicker { .. }
         | AppView::AddTable { .. }
         | AppView::AddLogic { .. } => match role {

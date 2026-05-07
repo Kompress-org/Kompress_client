@@ -1,39 +1,133 @@
 use crate::pages::add_validation::data::AddValidationState;
 use canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
+use common::proto::komp_ac::table_validation::{
+    validation_set_rule_item, ValidationSetRuleItem,
+};
 
 #[derive(Clone, Debug)]
 pub struct AddValidationSetState {
     pub profile_name: String,
-    pub rule_name_input: String,
+    pub set_name_input: String,
     pub description_input: String,
+    pub source_input: String,
+    pub global_rule_name_input: String,
+    pub item_name_input: String,
+    pub item_description_input: String,
     pub validation: AddValidationState,
+    pub rule_items: Vec<ValidationSetRuleItem>,
+    pub reusable_rule_names: Vec<String>,
+    pub validation_set_names: Vec<String>,
+    pub loaded_reusable_rules_profile: Option<String>,
+    pub loaded_validation_sets_profile: Option<String>,
     pub has_unsaved_changes: bool,
 }
 
 impl AddValidationSetState {
-    pub const RULE_FIELD_COUNT: usize = 2;
-    pub const INPUT_FIELD_COUNT: usize =
-        Self::RULE_FIELD_COUNT + AddValidationState::INPUT_FIELD_COUNT;
+    pub const INPUT_FIELD_COUNT: usize = 5;
 
-    pub const RULE_NAME_INDEX: usize = 0;
+    pub const SET_NAME_INDEX: usize = 0;
     pub const DESCRIPTION_INDEX: usize = 1;
+    pub const GLOBAL_RULE_NAME_INDEX: usize = 2;
+    pub const ITEM_NAME_INDEX: usize = 3;
+    pub const ITEM_DESCRIPTION_INDEX: usize = 4;
 
     pub fn new() -> Self {
         let mut validation = AddValidationState::default();
-        validation.target_column = "ignored".to_string();
+        validation.target_column.clear();
 
         Self {
             profile_name: "default".to_string(),
-            rule_name_input: String::new(),
+            set_name_input: String::new(),
             description_input: String::new(),
+            source_input: "global".to_string(),
+            global_rule_name_input: String::new(),
+            item_name_input: String::new(),
+            item_description_input: String::new(),
             validation,
+            rule_items: Vec::new(),
+            reusable_rule_names: Vec::new(),
+            validation_set_names: Vec::new(),
+            loaded_reusable_rules_profile: None,
+            loaded_validation_sets_profile: None,
             has_unsaved_changes: false,
         }
     }
 
-    fn validation_field_index(index: usize) -> Option<usize> {
-        index.checked_sub(Self::RULE_FIELD_COUNT)
-            .filter(|index| *index < AddValidationState::INPUT_FIELD_COUNT)
+    pub fn reset_current_item_fields(&mut self) {
+        self.source_input = "global".to_string();
+        self.global_rule_name_input.clear();
+        self.item_name_input.clear();
+        self.item_description_input.clear();
+        self.validation.reset_builder_fields();
+        self.validation.target_column.clear();
+        self.sync_change_flags();
+    }
+
+    pub fn append_rule_item(&mut self, mut item: ValidationSetRuleItem) {
+        item.position = self.rule_items.len() as i32;
+        self.rule_items.push(item);
+        self.reset_current_item_fields();
+    }
+
+    pub fn committed_items_summary(&self) -> Vec<String> {
+        self.rule_items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let name = item
+                    .name
+                    .as_deref()
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or("(unnamed)");
+                let source = match item.source.as_ref() {
+                    Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
+                        format!("global: {}", rule_name)
+                    }
+                    Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => {
+                        format!("global id: {}", rule_id)
+                    }
+                    Some(validation_set_rule_item::Source::InlineValidation(_)) => {
+                        "inline/private".to_string()
+                    }
+                    None => "missing source".to_string(),
+                };
+
+                format!("{}. {} ({})", index + 1, name, source)
+            })
+            .collect()
+    }
+
+    pub fn current_item_is_blank(&self) -> bool {
+        self.global_rule_name_input.trim().is_empty()
+            && self.item_name_input.trim().is_empty()
+            && self.item_description_input.trim().is_empty()
+            && self.validation.preset_input.trim() == "custom"
+            && self.validation.required_input.trim() == "no"
+            && self.validation.min_length_input.trim().is_empty()
+            && self.validation.max_length_input.trim().is_empty()
+            && self.validation.character_rule_input.trim() == "none"
+            && self.validation.allowed_values_input.trim().is_empty()
+            && self.validation.mask_pattern_input.trim().is_empty()
+            && self.validation.external_validation_input.trim() == "no"
+            && self.validation.formatter_type_input.trim().is_empty()
+    }
+
+    pub fn needs_reusable_rules_fetch(&self) -> bool {
+        self.loaded_reusable_rules_profile.as_deref() != Some(self.profile_name.as_str())
+    }
+
+    pub fn needs_validation_sets_fetch(&self) -> bool {
+        self.loaded_validation_sets_profile.as_deref() != Some(self.profile_name.as_str())
+    }
+
+    pub fn set_reusable_rule_names(&mut self, rule_names: Vec<String>) {
+        self.reusable_rule_names = rule_names;
+        self.loaded_reusable_rules_profile = Some(self.profile_name.clone());
+    }
+
+    pub fn set_validation_set_names(&mut self, set_names: Vec<String>) {
+        self.validation_set_names = set_names;
+        self.loaded_validation_sets_profile = Some(self.profile_name.clone());
     }
 
     fn sync_change_flags(&mut self) {
@@ -55,55 +149,63 @@ impl DataProvider for AddValidationSetState {
 
     fn field_name(&self, index: usize) -> &str {
         match index {
-            Self::RULE_NAME_INDEX => "Rule Name",
+            Self::SET_NAME_INDEX => "Set Name",
             Self::DESCRIPTION_INDEX => "Description",
-            _ => Self::validation_field_index(index)
-                .map(|index| self.validation.field_name(index))
-                .unwrap_or(""),
+            Self::GLOBAL_RULE_NAME_INDEX => "Global Rule Name",
+            Self::ITEM_NAME_INDEX => "Item Name",
+            Self::ITEM_DESCRIPTION_INDEX => "Item Description",
+            _ => "",
         }
     }
 
     fn field_value(&self, index: usize) -> &str {
         match index {
-            Self::RULE_NAME_INDEX => &self.rule_name_input,
+            Self::SET_NAME_INDEX => &self.set_name_input,
             Self::DESCRIPTION_INDEX => &self.description_input,
-            _ => Self::validation_field_index(index)
-                .map(|index| self.validation.field_value(index))
-                .unwrap_or(""),
+            Self::GLOBAL_RULE_NAME_INDEX => &self.global_rule_name_input,
+            Self::ITEM_NAME_INDEX => &self.item_name_input,
+            Self::ITEM_DESCRIPTION_INDEX => &self.item_description_input,
+            _ => "",
         }
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
-            Self::RULE_NAME_INDEX => self.rule_name_input = value,
+            Self::SET_NAME_INDEX => self.set_name_input = value,
             Self::DESCRIPTION_INDEX => self.description_input = value,
-            _ => {
-                let Some(field_index) = Self::validation_field_index(index) else {
-                    return;
-                };
-                self.validation.set_field_value(field_index, value);
-            }
+            Self::GLOBAL_RULE_NAME_INDEX => self.global_rule_name_input = value,
+            Self::ITEM_NAME_INDEX => self.item_name_input = value,
+            Self::ITEM_DESCRIPTION_INDEX => self.item_description_input = value,
+            _ => return,
         }
 
         self.sync_change_flags();
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        Self::validation_field_index(field_index)
-            .map(|index| self.validation.supports_suggestions(index))
-            .unwrap_or(false)
+        field_index == Self::GLOBAL_RULE_NAME_INDEX
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        Self::validation_field_index(field_index)
-            .map(|index| self.validation.suggestion_trigger(index))
-            .unwrap_or(SuggestionTrigger::None)
+        if field_index == Self::GLOBAL_RULE_NAME_INDEX {
+            return SuggestionTrigger::WhenFieldStarts;
+        }
+
+        SuggestionTrigger::None
     }
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
-        Self::validation_field_index(field_index)
-            .map(|index| self.validation.fetch_suggestions_sync(index, query))
-            .unwrap_or_default()
+        if field_index == Self::GLOBAL_RULE_NAME_INDEX {
+            let query = query.trim().to_lowercase();
+            return self
+                .reusable_rule_names
+                .iter()
+                .filter(|name| query.is_empty() || name.to_lowercase().contains(&query))
+                .map(|name| SuggestionItem::new(name.clone(), name.clone()))
+            .collect();
+        }
+
+        Vec::new()
     }
 
     fn accept_suggestion(
@@ -113,14 +215,12 @@ impl DataProvider for AddValidationSetState {
         suggestion: &SuggestionItem,
         query: &SuggestionQuery,
     ) -> usize {
-        let Some(validation_index) = Self::validation_field_index(field_index) else {
-            return 0;
-        };
+        if field_index == Self::GLOBAL_RULE_NAME_INDEX {
+            self.set_field_value(field_index, suggestion.value_to_store.clone());
+            return suggestion.value_to_store.chars().count();
+        }
 
-        let cursor = self
-            .validation
-            .accept_suggestion(validation_index, cursor_char, suggestion, query);
-        self.sync_change_flags();
-        cursor
+        let _ = query;
+        cursor_char
     }
 }

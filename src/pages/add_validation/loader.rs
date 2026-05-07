@@ -19,6 +19,24 @@ async fn fetch_table_context(
     Ok((validation_response, columns))
 }
 
+async fn fetch_assignment_options(
+    grpc_client: &mut GrpcClient,
+    profile_name: &str,
+) -> Result<(
+    Vec<common::proto::komp_ac::table_validation::ValidationRuleDefinition>,
+    Vec<common::proto::komp_ac::table_validation::ValidationSetDefinition>,
+)> {
+    let rules = grpc_client
+        .list_validation_rules(profile_name.to_string())
+        .await?
+        .rules;
+    let sets = grpc_client
+        .list_validation_sets(profile_name.to_string())
+        .await?
+        .sets;
+    Ok((rules, sets))
+}
+
 fn loaded_context_message(
     column_count: usize,
     validation_count: usize,
@@ -130,40 +148,62 @@ pub async fn refresh_active_validation_page_context(
         return Ok(false);
     };
 
-    if !page.needs_table_context_fetch() {
-        return Ok(false);
-    }
-
     let profile_name = page.state.profile_name.clone();
     let Some(table_name) = page.state.selected_table_name.clone() else {
         return Ok(false);
     };
 
-    info!(
-        "Refreshing add validation table context for {}.{}",
-        profile_name, table_name
-    );
+    let mut needs_redraw = false;
 
-    match fetch_table_context(grpc_client, &profile_name, &table_name).await {
-        Ok((response, columns)) => {
-            let validation_count = response.fields.len();
-            let load_warning = page.set_table_context(columns, response.fields);
-            let message = loaded_context_message(
-                page.state.table_columns.len(),
-                validation_count,
-                &page.state.target_column,
-                load_warning,
-            );
-            info!("{}", message);
-            Ok(true)
-        }
-        Err(error) => {
-            error!(
-                "Error refreshing validation page context for {}.{}: {}",
-                profile_name, table_name, error
-            );
-            *command_message = format!("Error fetching validation page context: {}", error);
-            Ok(true)
+    if page.needs_table_context_fetch() {
+        info!(
+            "Refreshing add validation table context for {}.{}",
+            profile_name, table_name
+        );
+
+        match fetch_table_context(grpc_client, &profile_name, &table_name).await {
+            Ok((response, columns)) => {
+                let validation_count = response.fields.len();
+                let load_warning = page.set_table_context(columns, response.fields);
+                let message = loaded_context_message(
+                    page.state.table_columns.len(),
+                    validation_count,
+                    &page.state.target_column,
+                    load_warning,
+                );
+                info!("{}", message);
+                needs_redraw = true;
+            }
+            Err(error) => {
+                error!(
+                    "Error refreshing validation page context for {}.{}: {}",
+                    profile_name, table_name, error
+                );
+                *command_message = format!("Error fetching validation page context: {}", error);
+                needs_redraw = true;
+            }
         }
     }
+
+    if page.state.needs_assignment_options_fetch() {
+        info!("Refreshing validation assignment options for {}", profile_name);
+
+        match fetch_assignment_options(grpc_client, &profile_name).await {
+            Ok((rules, sets)) => {
+                page.state.set_assignment_options(rules, sets);
+                page.set_assignment_options_loaded();
+                needs_redraw = true;
+            }
+            Err(error) => {
+                error!(
+                    "Error refreshing validation assignment options for {}: {}",
+                    profile_name, error
+                );
+                *command_message = format!("Error fetching validation assignment options: {}", error);
+                needs_redraw = true;
+            }
+        }
+    }
+
+    Ok(needs_redraw)
 }

@@ -6,14 +6,17 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::add_validation_set::logic::{
-    format_rule_preview_text, SaveValidationRuleDraft,
+    build_current_rule_item, format_set_preview_text, SaveValidationSetDraft,
 };
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, FormEditor};
+use canvas::{AppMode, DataProvider, FormEditor};
 
 define_buttons!(AddValidationSetButton {
-    Save,
-    AddRule,
+    SaveSet,
+    AddGlobalRule,
+    PrivateRule,
+    GlobalRule,
+    Guide,
     Cancel
 });
 
@@ -66,13 +69,13 @@ impl AddValidationSetPageState {
     }
 
     pub fn preview_text(&self) -> String {
-        format_rule_preview_text(self.editor.data_provider())
+        format_set_preview_text(self.editor.data_provider())
     }
 
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
         self.sync_from_editor();
 
-        if let Err(error) = SaveValidationRuleDraft::try_from(&self.state) {
+        if let Err(error) = SaveValidationSetDraft::try_from(&self.state) {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
                 message: error.to_string(),
@@ -81,7 +84,35 @@ impl AddValidationSetPageState {
             }));
         }
 
-        Ok(Some(AppAction::TriggerSaveValidationRule {
+        Ok(Some(AppAction::TriggerSaveValidationSet {
+            draft: self.state.clone(),
+        }))
+    }
+
+    fn append_current_rule_item(&mut self) -> anyhow::Result<Option<AppAction>> {
+        self.sync_from_editor();
+        self.state.source_input = "global".to_string();
+
+        let item = match build_current_rule_item(&self.state, self.state.rule_items.len()) {
+            Ok(item) => item,
+            Err(error) => {
+                return Ok(Some(AppAction::ShowDialog {
+                    title: "Add Rule Error".to_string(),
+                    message: error.to_string(),
+                    buttons: vec!["OK".to_string()],
+                    purpose: DialogPurpose::LoginFailed,
+                }));
+            }
+        };
+
+        self.state.append_rule_item(item);
+        self.sync_editor_from_state();
+        Ok(None)
+    }
+
+    fn open_private_rule(&mut self) -> anyhow::Result<Option<AppAction>> {
+        self.sync_from_editor();
+        Ok(Some(AppAction::OpenAddValidationRuleForSet {
             draft: self.state.clone(),
         }))
     }
@@ -118,8 +149,18 @@ impl ActionHandler for AddValidationSetPageState {
         };
 
         match button {
-            AddValidationSetButton::Save => self.validate_for_save().map(Into::into),
-            AddValidationSetButton::AddRule => Ok(PageActionResult::app(AppAction::Navigate(
+            AddValidationSetButton::SaveSet => self.validate_for_save().map(Into::into),
+            AddValidationSetButton::AddGlobalRule => {
+                self.append_current_rule_item().map(Into::into)
+            }
+            AddValidationSetButton::PrivateRule => self.open_private_rule().map(Into::into),
+            AddValidationSetButton::GlobalRule => Ok(PageActionResult::app(
+                AppAction::OpenAddValidationRule {
+                    profile_name: self.state.profile_name.clone(),
+                    set_local: false,
+                },
+            )),
+            AddValidationSetButton::Guide => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::AddValidationRulePicker {
                     profile_name: self.state.profile_name.clone(),
                 },
@@ -134,9 +175,12 @@ impl ActionHandler for AddValidationSetPageState {
 impl Focusable for AddValidationSetPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .canvas_fields(AddValidationSetState::INPUT_FIELD_COUNT)
-            .button(AddValidationSetButton::Save.index())
-            .button(AddValidationSetButton::AddRule.index())
+            .canvas_fields(self.editor.data_provider().field_count())
+            .button(AddValidationSetButton::SaveSet.index())
+            .button(AddValidationSetButton::AddGlobalRule.index())
+            .button(AddValidationSetButton::PrivateRule.index())
+            .button(AddValidationSetButton::GlobalRule.index())
+            .button(AddValidationSetButton::Guide.index())
             .button(AddValidationSetButton::Cancel.index())
             .build()
     }

@@ -5,17 +5,26 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
-    CharacterConstraint, CharacterConstraintKind, CharacterLimits, CountMode, CustomFormatter,
-    DisplayMask, FieldValidation, FormatterOption, PatternPosition, PatternPositionKind,
-    PatternRule, PatternRules,
+    ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
+    CountMode, CustomFormatter, DisplayMask, FieldValidation, FormatterOption, PatternPosition,
+    PatternPositionKind, PatternRule, PatternRules,
 };
 
 #[derive(Debug, Clone)]
-pub struct SaveValidationDraft {
-    pub profile_name: String,
-    pub table_name: String,
-    pub target_column: String,
-    pub validation: FieldValidation,
+pub enum SaveValidationDraft {
+    GlobalRule {
+        profile_name: String,
+        table_name: String,
+        target_column: String,
+        rule_name: String,
+        validation: FieldValidation,
+    },
+    Set {
+        profile_name: String,
+        table_name: String,
+        target_column: String,
+        set_name: String,
+    },
 }
 
 impl TryFrom<&AddValidationState> for SaveValidationDraft {
@@ -26,13 +35,40 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
             .selected_table_name
             .clone()
             .ok_or_else(|| anyhow!("No target table name selected."))?;
+        let target_column = value.target_column.trim();
+        if target_column.is_empty() {
+            return Err(anyhow!("No target column selected."));
+        }
 
-        Ok(Self {
-            profile_name: value.profile_name.clone(),
-            table_name,
-            target_column: value.target_column.trim().to_string(),
-            validation: build_field_validation(value)?,
-        })
+        if value.use_set_assignment {
+            let set = value
+                .selected_set()
+                .ok_or_else(|| anyhow!("Select a validation set to apply."))?;
+
+            Ok(Self::Set {
+                profile_name: value.profile_name.clone(),
+                table_name,
+                target_column: target_column.to_string(),
+                set_name: set.name.clone(),
+            })
+        } else {
+            let rule = value
+                .selected_rule()
+                .ok_or_else(|| anyhow!("Select a global validation rule to apply."))?;
+            let mut validation = rule
+                .validation
+                .clone()
+                .ok_or_else(|| anyhow!("Selected global rule has no validation payload."))?;
+            validation.data_key = target_column.to_string();
+
+            Ok(Self::GlobalRule {
+                profile_name: value.profile_name.clone(),
+                table_name,
+                target_column: target_column.to_string(),
+                rule_name: rule.name.clone(),
+                validation,
+            })
+        }
     }
 }
 
@@ -607,30 +643,121 @@ pub async fn handle_save_validation_action(
     grpc_client: &mut GrpcClient,
     draft: SaveValidationDraft,
 ) -> Result<String> {
-    let response = grpc_client
-        .update_field_validation(
-            draft.profile_name,
-            draft.table_name,
-            draft.target_column.clone(),
-            draft.validation,
-        )
-        .await?;
+    match draft {
+        SaveValidationDraft::GlobalRule {
+            profile_name,
+            table_name,
+            target_column,
+            rule_name,
+            validation,
+        } => {
+            let response = grpc_client
+                .update_field_validation(
+                    profile_name,
+                    table_name,
+                    target_column.clone(),
+                    validation,
+                )
+                .await?;
 
-    if response.success {
-        if response.message.trim().is_empty() {
-            Ok(format!(
-                "Validation for column '{}' saved successfully.",
-                draft.target_column
-            ))
+            if response.success {
+                if response.message.trim().is_empty() {
+                    Ok(format!(
+                        "Global rule '{}' applied to column '{}'.",
+                        rule_name, target_column
+                    ))
+                } else {
+                    Ok(response.message)
+                }
+            } else {
+                Err(anyhow!(
+                    "Server failed to save validation: {}",
+                    response.message
+                ))
+            }
+        }
+        SaveValidationDraft::Set {
+            profile_name,
+            table_name,
+            target_column,
+            set_name,
+        } => {
+            let response = grpc_client
+                .apply_validation_set(ApplyValidationSetRequest {
+                    profile_name,
+                    table_name,
+                    data_key: target_column.clone(),
+                    set_name: set_name.clone(),
+                })
+                .await?;
+
+            if response.success {
+                if response.message.trim().is_empty() {
+                    Ok(format!(
+                        "Validation set '{}' applied to column '{}'.",
+                        set_name, target_column
+                    ))
+                } else {
+                    Ok(response.message)
+                }
+            } else {
+                Err(anyhow!(
+                    "Server failed to apply validation set: {}",
+                    response.message
+                ))
+            }
+        }
+    }
+}
+
+pub fn format_assignment_preview_text(state: &AddValidationState) -> String {
+    let mut lines = vec![
+        format!("Target Column: {}", state.target_column),
+        format!(
+            "Source: {}",
+            if state.use_set_assignment {
+                "validation set"
+            } else {
+                "global rule"
+            }
+        ),
+    ];
+
+    if state.use_set_assignment {
+        if let Some(set) = state.selected_set() {
+            lines.push(format!("Selected set: {}", set.name));
+            if let Some(description) = &set.description {
+                lines.push(format!("Description: {}", description));
+            }
+            lines.push(format!("Rule items: {}", set.rule_items.len()));
+            if let Some(resolved) = &set.resolved_validation {
+                lines.push(String::new());
+                lines.push("Resolved validation".to_string());
+                lines.push(format_stored_validation_text(Some(&state.target_column), Some(resolved)));
+            }
         } else {
-            Ok(response.message)
+            lines.push("Selected set: none".to_string());
         }
     } else {
-        Err(anyhow!(
-            "Server failed to save validation: {}",
-            response.message
-        ))
+        if let Some(rule) = state.selected_rule() {
+            lines.push(format!("Selected rule: {}", rule.name));
+            if let Some(description) = &rule.description {
+                lines.push(format!("Description: {}", description));
+            }
+            if let Some(validation) = &rule.validation {
+                lines.push(String::new());
+                lines.push("Rule validation".to_string());
+                lines.push(format_stored_validation_text(
+                    Some(&state.target_column),
+                    Some(validation),
+                ));
+            }
+        } else {
+            lines.push("Selected rule: none".to_string());
+        }
     }
+
+    lines.join("\n")
 }
 
 pub fn handle_save_side_effect(

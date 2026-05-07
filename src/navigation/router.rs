@@ -3,6 +3,7 @@ use crate::buffer::AppView;
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::add_validation::state::AddValidationPageState;
+use crate::pages::add_validation_rule::state::AddValidationRulePageState;
 use crate::pages::add_validation_rule_picker::state::AddValidationRulePickerPageState;
 use crate::pages::add_validation_set::state::AddValidationSetPageState;
 use crate::pages::admin::main::NonAdminState;
@@ -20,6 +21,7 @@ pub enum Page {
     NonAdmin(NonAdminState),
     AddValidation(AddValidationPageState),
     AddValidationSet(AddValidationSetPageState),
+    AddValidationRule(AddValidationRulePageState),
     AddValidationRulePicker(AddValidationRulePickerPageState),
     AddLogic(AddLogicPageState),
     AddTable(AddTablePageState),
@@ -102,6 +104,13 @@ impl Router {
         self.current = Page::AddValidationSet(AddValidationSetPageState::new(profile_name));
     }
 
+    pub fn go_to_add_validation_rule(&mut self, profile_name: String, set_local: bool) {
+        self.current = Page::AddValidationRule(AddValidationRulePageState::new(
+            profile_name,
+            set_local,
+        ));
+    }
+
     pub fn go_to_add_validation_rule_picker(&mut self, profile_name: String) {
         self.current = Page::AddValidationRulePicker(AddValidationRulePickerPageState::new(
             profile_name,
@@ -155,6 +164,10 @@ impl Router {
             },
             Page::AddValidationSet(page) => AppView::AddValidationSet {
                 profile_name: page.state.profile_name.clone(),
+            },
+            Page::AddValidationRule(page) => AppView::AddValidationRule {
+                profile_name: page.state.profile_name.clone(),
+                set_local: page.state.set_local,
             },
             Page::AddValidationRulePicker(page) => AppView::AddValidationRulePicker {
                 profile_name: page.state.profile_name.clone(),

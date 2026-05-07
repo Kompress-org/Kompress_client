@@ -12,6 +12,7 @@ use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
 use crate::pages::add_table::ui::render_add_table;
 use crate::pages::add_validation::ui::render_add_validation;
+use crate::pages::add_validation_rule::ui::render_add_validation_rule;
 use crate::pages::add_validation_rule_picker::ui::render_add_validation_rule_picker;
 use crate::pages::add_validation_set::ui::render_add_validation_set;
 use crate::pages::forms::render_form_page;
@@ -153,6 +154,14 @@ pub fn render_ui(
             &focus_manager.query(),
         ),
         Page::AddValidationSet(state) => render_add_validation_set(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            &focus_manager.query(),
+        ),
+        Page::AddValidationRule(state) => render_add_validation_rule(
             f,
             main_content_area,
             theme,
@@ -465,6 +474,15 @@ fn render_canvas_suggestions_overlay(
             );
         }
         Page::AddValidationSet(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &DefaultCanvasTheme,
+                &page.editor,
+            );
+        }
+        Page::AddValidationRule(page) => {
             render_suggestions_dropdown(
                 f,
                 anchor.frame_area,
