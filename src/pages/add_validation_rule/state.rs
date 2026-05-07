@@ -126,13 +126,7 @@ impl AddValidationRulePageState {
     }
 
     fn cancel_action(&self) -> AppAction {
-        if self.state.return_to_set {
-            AppAction::Navigate(crate::buffer::AppView::AddValidationSet {
-                profile_name: self.state.profile_name.clone(),
-            })
-        } else {
-            AppAction::Navigate(crate::buffer::AppView::Admin)
-        }
+        AppAction::CloseCurrentBuffer
     }
 
     fn apply_selected_guide_template(&mut self) {

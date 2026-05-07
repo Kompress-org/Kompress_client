@@ -185,9 +185,9 @@ impl ActionHandler for AddTablePageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.try_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
-                AppAction::Navigate(crate::buffer::AppView::Admin),
-            )),
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
+                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
@@ -227,9 +227,7 @@ impl ActionHandler for AddTablePageState {
                 self.delete_selected();
                 Ok(PageActionResult::none())
             }
-            AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Admin,
-            ))),
+            AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
             AddTableButton::AddColumn => {
                 self.add_column();
                 Ok(PageActionResult::none())

@@ -352,9 +352,9 @@ impl ActionHandler for AddLogicPageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
-                AppAction::Navigate(crate::buffer::AppView::Admin),
-            )),
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
+                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
@@ -388,9 +388,7 @@ impl ActionHandler for AddLogicPageState {
 
         match button {
             AddLogicButton::Save => self.validate_for_save().map(Into::into),
-            AddLogicButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Admin,
-            ))),
+            AddLogicButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }

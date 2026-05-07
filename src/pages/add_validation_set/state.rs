@@ -198,9 +198,9 @@ impl ActionHandler for AddValidationSetPageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
-                AppAction::Navigate(crate::buffer::AppView::Admin),
-            )),
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
+                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
@@ -262,9 +262,9 @@ impl ActionHandler for AddValidationSetPageState {
                     return_to_set: true,
                 },
             )),
-            AddValidationSetButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Admin,
-            ))),
+            AddValidationSetButton::Cancel => {
+                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            }
         }
     }
 }
