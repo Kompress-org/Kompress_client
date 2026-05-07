@@ -373,7 +373,7 @@ pub fn render_admin_panel_admin(
     let btn3 = Paragraph::new("Add Validation")
         .style(get_btn_style(AdminFocus::Button3, 2))
         .alignment(Alignment::Center);
-    let btn4 = Paragraph::new("Add Rule")
+    let btn4 = Paragraph::new("Add Rules")
         .style(get_btn_style(AdminFocus::Button4, 3))
         .alignment(Alignment::Center);
     let btn5 = Paragraph::new("Add Table")

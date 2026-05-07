@@ -73,6 +73,7 @@ pub enum AppAction {
     OpenAddValidationRule {
         profile_name: String,
         set_local: bool,
+        return_to_set: bool,
     },
     OpenAddValidationRuleForSet {
         draft: AddValidationSetState,

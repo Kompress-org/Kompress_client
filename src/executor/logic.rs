@@ -203,11 +203,13 @@ impl ActionExecutor {
             AppAction::OpenAddValidationRule {
                 profile_name,
                 set_local,
+                return_to_set,
             } => {
                 Self::navigate_to_view(
                     AppView::AddValidationRule {
                         profile_name,
                         set_local,
+                        return_to_set,
                     },
                     role,
                     buffer,
@@ -223,6 +225,7 @@ impl ActionExecutor {
                     AppView::AddValidationRule {
                         profile_name,
                         set_local: true,
+                        return_to_set: true,
                     },
                     role,
                     buffer,
@@ -433,7 +436,7 @@ impl ActionExecutor {
             Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddValidation(p) => handle_editor(&mut p.editor, &canvas_act),
+            Page::AddValidation(_) => None,
             Page::AddValidationSet(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddValidationRule(p) => handle_editor(&mut p.editor, &canvas_act),
             Page::AddLogic(p) => {

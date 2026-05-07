@@ -172,8 +172,34 @@ impl NavigationCoordinator {
             buffer.history.push(AppView::Intro);
         }
 
-        // Adjust index
-        if buffer.active_index >= buffer.history.len() {
+        let preferred_view_after_close = match closed_view.as_ref() {
+            Some(AppView::AddValidationRule {
+                profile_name,
+                return_to_set: true,
+                ..
+            }) => Some(AppView::AddValidationSet {
+                profile_name: profile_name.clone(),
+            }),
+            Some(AppView::AddValidationRule {
+                return_to_set: false,
+                ..
+            }) => Some(AppView::Admin),
+            _ => None,
+        };
+
+        if let Some(preferred_view) = preferred_view_after_close {
+            if let Some(index) = buffer
+                .history
+                .iter()
+                .position(|view| view == &preferred_view)
+            {
+                buffer.active_index = index;
+            } else {
+                buffer.history.push(preferred_view);
+                buffer.active_index = buffer.history.len().saturating_sub(1);
+            }
+        } else if buffer.active_index >= buffer.history.len() {
+            // Adjust index
             buffer.active_index = buffer.history.len().saturating_sub(1);
         }
 
@@ -245,7 +271,12 @@ impl NavigationCoordinator {
             AppView::AddValidationRule {
                 profile_name,
                 set_local,
-            } => router.go_to_add_validation_rule(profile_name.clone(), *set_local),
+                return_to_set,
+            } => router.go_to_add_validation_rule(
+                profile_name.clone(),
+                *set_local,
+                *return_to_set,
+            ),
             AppView::AddValidationRulePicker { profile_name } => {
                 router.go_to_add_validation_rule_picker(profile_name.clone())
             }
@@ -286,6 +317,7 @@ impl NavigationCoordinator {
             Page::AddValidationRule(page) => AppView::AddValidationRule {
                 profile_name: page.state.profile_name.clone(),
                 set_local: page.state.set_local,
+                return_to_set: page.state.return_to_set,
             },
             Page::AddValidationRulePicker(page) => AppView::AddValidationRulePicker {
                 profile_name: page.state.profile_name.clone(),

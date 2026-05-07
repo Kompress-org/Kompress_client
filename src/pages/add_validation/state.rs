@@ -67,22 +67,20 @@ impl AddValidationPageState {
     }
 
     pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
     }
 
     pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
     }
 
     pub fn handle_key_event(
         &mut self,
-        key_event: crossterm::event::KeyEvent,
+        _key_event: crossterm::event::KeyEvent,
     ) -> canvas::keymap::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
+        canvas::keymap::KeyEventOutcome::NotMatched
     }
 
     pub fn mode(&self) -> AppMode {
-        self.editor.mode()
+        AppMode::ReadOnly
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
@@ -212,8 +210,6 @@ impl AddValidationPageState {
     }
 
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
-
         if self.state.selected_table_id.is_none() {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),

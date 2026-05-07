@@ -464,15 +464,7 @@ fn render_canvas_suggestions_overlay(
                 &page.editor,
             );
         }
-        Page::AddValidation(page) => {
-            render_suggestions_dropdown(
-                f,
-                anchor.frame_area,
-                anchor.input_rect,
-                &DefaultCanvasTheme,
-                &page.editor,
-            );
-        }
+        Page::AddValidation(_) => {}
         Page::AddValidationSet(page) => {
             render_suggestions_dropdown(
                 f,

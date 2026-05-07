@@ -3,34 +3,45 @@ use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::add_validation_set::logic::{
     build_current_rule_item, format_set_preview_text, SaveValidationSetDraft,
 };
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, DataProvider, FormEditor};
+use ratatui::widgets::ListState;
 
 define_buttons!(AddValidationSetButton {
+    NewSet,
     SaveSet,
     AddGlobalRule,
     PrivateRule,
     GlobalRule,
-    Guide,
     Cancel
 });
+
+pub const ADD_VALIDATION_SET_SETS_SECTION: usize = 0;
+pub const ADD_VALIDATION_SET_GLOBAL_RULES_SECTION: usize = 1;
 
 #[derive(Debug)]
 pub struct AddValidationSetPageState {
     pub state: AddValidationSetState,
     pub editor: FormEditor<AddValidationSetState>,
+    pub set_list_state: ListState,
+    pub rule_list_state: ListState,
 }
 
 impl Default for AddValidationSetPageState {
     fn default() -> Self {
         let state = AddValidationSetState::default();
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            state,
+            editor,
+            set_list_state: ListState::default(),
+            rule_list_state: ListState::default(),
+        }
     }
 }
 
@@ -41,7 +52,12 @@ impl AddValidationSetPageState {
             ..AddValidationSetState::default()
         };
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            state,
+            editor,
+            set_list_state: ListState::default(),
+            rule_list_state: ListState::default(),
+        }
     }
 
     pub fn sync_from_editor(&mut self) {
@@ -68,8 +84,54 @@ impl AddValidationSetPageState {
         self.state.validation.has_unsaved_changes = changed;
     }
 
+    pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
+        let Some(FocusTarget::SectionItem { section, item }) = &focus_query.current else {
+            return;
+        };
+
+        match *section {
+            ADD_VALIDATION_SET_SETS_SECTION => {
+                if *item < self.state.validation_sets.len() {
+                    self.set_list_state.select(Some(*item));
+                    self.state.select_existing_set(*item);
+                    self.sync_editor_from_state();
+                }
+            }
+            ADD_VALIDATION_SET_GLOBAL_RULES_SECTION => {
+                if *item < self.state.reusable_rules.len() {
+                    self.rule_list_state.select(Some(*item));
+                    self.state.select_global_rule_for_item(*item);
+                    self.sync_editor_from_state();
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn preview_text(&self) -> String {
         format_set_preview_text(self.editor.data_provider())
+    }
+
+    pub fn set_library_loaded(&mut self) {
+        if self.state.validation_sets.is_empty() {
+            self.set_list_state.select(None);
+        } else if self
+            .set_list_state
+            .selected()
+            .is_some_and(|index| index >= self.state.validation_sets.len())
+        {
+            self.set_list_state.select(None);
+        }
+
+        if self.state.reusable_rules.is_empty() {
+            self.rule_list_state.select(None);
+        } else if self
+            .rule_list_state
+            .selected()
+            .is_some_and(|index| index >= self.state.reusable_rules.len())
+        {
+            self.rule_list_state.select(None);
+        }
     }
 
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -110,6 +172,12 @@ impl AddValidationSetPageState {
         Ok(None)
     }
 
+    fn start_new_set(&mut self) {
+        self.state.start_new_set();
+        self.set_list_state.select(None);
+        self.sync_editor_from_state();
+    }
+
     fn open_private_rule(&mut self) -> anyhow::Result<Option<AppAction>> {
         self.sync_from_editor();
         Ok(Some(AppAction::OpenAddValidationRuleForSet {
@@ -122,7 +190,7 @@ impl ActionHandler for AddValidationSetPageState {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
-        _focus: &FocusTarget,
+        focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
@@ -136,6 +204,35 @@ impl ActionHandler for AddValidationSetPageState {
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
+                } else if let FocusTarget::Section(section) = focus {
+                    let item_count = match *section {
+                        ADD_VALIDATION_SET_SETS_SECTION => self.state.validation_sets.len(),
+                        ADD_VALIDATION_SET_GLOBAL_RULES_SECTION => self.state.reusable_rules.len(),
+                        _ => 0,
+                    };
+                    if item_count > 0 {
+                        return Ok(PageActionResult::focus(
+                            crate::focus_manager::FocusIntent::EnterSection { item_count },
+                        ));
+                    }
+                } else if let FocusTarget::SectionItem { section, item } = focus {
+                    match *section {
+                        ADD_VALIDATION_SET_SETS_SECTION => {
+                            if *item < self.state.validation_sets.len() {
+                                self.set_list_state.select(Some(*item));
+                                self.state.select_existing_set(*item);
+                                self.sync_editor_from_state();
+                            }
+                        }
+                        ADD_VALIDATION_SET_GLOBAL_RULES_SECTION => {
+                            if *item < self.state.reusable_rules.len() {
+                                self.rule_list_state.select(Some(*item));
+                                self.state.select_global_rule_for_item(*item);
+                                self.sync_editor_from_state();
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 Ok(PageActionResult::none())
             }
@@ -149,6 +246,10 @@ impl ActionHandler for AddValidationSetPageState {
         };
 
         match button {
+            AddValidationSetButton::NewSet => {
+                self.start_new_set();
+                Ok(PageActionResult::none())
+            }
             AddValidationSetButton::SaveSet => self.validate_for_save().map(Into::into),
             AddValidationSetButton::AddGlobalRule => {
                 self.append_current_rule_item().map(Into::into)
@@ -158,13 +259,9 @@ impl ActionHandler for AddValidationSetPageState {
                 AppAction::OpenAddValidationRule {
                     profile_name: self.state.profile_name.clone(),
                     set_local: false,
+                    return_to_set: true,
                 },
             )),
-            AddValidationSetButton::Guide => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::AddValidationRulePicker {
-                    profile_name: self.state.profile_name.clone(),
-                },
-            ))),
             AddValidationSetButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Admin,
             ))),
@@ -175,12 +272,14 @@ impl ActionHandler for AddValidationSetPageState {
 impl Focusable for AddValidationSetPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
+            .section(ADD_VALIDATION_SET_SETS_SECTION)
+            .section(ADD_VALIDATION_SET_GLOBAL_RULES_SECTION)
             .canvas_fields(self.editor.data_provider().field_count())
+            .button(AddValidationSetButton::NewSet.index())
             .button(AddValidationSetButton::SaveSet.index())
             .button(AddValidationSetButton::AddGlobalRule.index())
             .button(AddValidationSetButton::PrivateRule.index())
             .button(AddValidationSetButton::GlobalRule.index())
-            .button(AddValidationSetButton::Guide.index())
             .button(AddValidationSetButton::Cancel.index())
             .build()
     }

@@ -1,12 +1,15 @@
 use crate::pages::add_validation::data::AddValidationState;
+use crate::pages::add_validation_rule_picker::data::RuleVisualKind;
 use canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 
 #[derive(Clone, Debug)]
 pub struct AddValidationRuleState {
     pub profile_name: String,
     pub set_local: bool,
+    pub return_to_set: bool,
     pub rule_name_input: String,
     pub description_input: String,
+    pub selected_visual_kind: RuleVisualKind,
     pub validation: AddValidationState,
     pub has_unsaved_changes: bool,
 }
@@ -19,23 +22,66 @@ impl AddValidationRuleState {
     pub const RULE_NAME_INDEX: usize = 0;
     pub const DESCRIPTION_INDEX: usize = 1;
 
-    pub fn new(profile_name: String, set_local: bool) -> Self {
+    pub fn new(profile_name: String, set_local: bool, return_to_set: bool) -> Self {
         let mut validation = AddValidationState::default();
         validation.target_column.clear();
 
         Self {
             profile_name,
             set_local,
+            return_to_set,
             rule_name_input: String::new(),
             description_input: String::new(),
+            selected_visual_kind: RuleVisualKind::Required,
             validation,
             has_unsaved_changes: false,
         }
     }
 
-    fn validation_field_index(index: usize) -> Option<usize> {
-        index.checked_sub(Self::RULE_FIELD_COUNT)
-            .filter(|index| *index < AddValidationState::INPUT_FIELD_COUNT)
+    pub fn set_visual_kind(&mut self, visual_kind: RuleVisualKind) {
+        self.selected_visual_kind = visual_kind;
+        self.sync_change_flags();
+    }
+
+    fn visible_validation_fields(&self) -> &'static [usize] {
+        match self.selected_visual_kind {
+            RuleVisualKind::Required => &[
+                AddValidationState::REQUIRED_INDEX,
+                AddValidationState::MIN_LENGTH_INDEX,
+            ],
+            RuleVisualKind::Length => &[
+                AddValidationState::MIN_LENGTH_INDEX,
+                AddValidationState::MAX_LENGTH_INDEX,
+                AddValidationState::COUNT_MODE_INDEX,
+            ],
+            RuleVisualKind::Character => &[
+                AddValidationState::CHARACTER_RULE_INDEX,
+                AddValidationState::RULE_SCOPE_INDEX,
+                AddValidationState::RULE_START_INDEX,
+                AddValidationState::RULE_END_INDEX,
+                AddValidationState::RULE_VALUE_INDEX,
+            ],
+            RuleVisualKind::AllowedValues => &[
+                AddValidationState::ALLOWED_VALUES_INDEX,
+                AddValidationState::ALLOW_EMPTY_INDEX,
+                AddValidationState::CASE_INSENSITIVE_INDEX,
+            ],
+            RuleVisualKind::Mask => &[
+                AddValidationState::MASK_PATTERN_INDEX,
+                AddValidationState::MASK_INPUT_CHAR_INDEX,
+                AddValidationState::FORMATTER_TYPE_INDEX,
+            ],
+            RuleVisualKind::Formatter => &[
+                AddValidationState::FORMATTER_TYPE_INDEX,
+                AddValidationState::FORMATTER_OPTIONS_INDEX,
+            ],
+            RuleVisualKind::External => &[AddValidationState::EXTERNAL_VALIDATION_INDEX],
+        }
+    }
+
+    fn validation_field_index(&self, index: usize) -> Option<usize> {
+        let visible_index = index.checked_sub(Self::RULE_FIELD_COUNT)?;
+        self.visible_validation_fields().get(visible_index).copied()
     }
 
     fn sync_change_flags(&mut self) {
@@ -46,13 +92,13 @@ impl AddValidationRuleState {
 
 impl Default for AddValidationRuleState {
     fn default() -> Self {
-        Self::new("default".to_string(), false)
+        Self::new("default".to_string(), false, false)
     }
 }
 
 impl DataProvider for AddValidationRuleState {
     fn field_count(&self) -> usize {
-        Self::INPUT_FIELD_COUNT
+        Self::RULE_FIELD_COUNT + self.visible_validation_fields().len()
     }
 
     fn field_name(&self, index: usize) -> &str {
@@ -65,7 +111,8 @@ impl DataProvider for AddValidationRuleState {
                 }
             }
             Self::DESCRIPTION_INDEX => "Description",
-            _ => Self::validation_field_index(index)
+            _ => self
+                .validation_field_index(index)
                 .map(|index| self.validation.field_name(index))
                 .unwrap_or(""),
         }
@@ -75,7 +122,8 @@ impl DataProvider for AddValidationRuleState {
         match index {
             Self::RULE_NAME_INDEX => &self.rule_name_input,
             Self::DESCRIPTION_INDEX => &self.description_input,
-            _ => Self::validation_field_index(index)
+            _ => self
+                .validation_field_index(index)
                 .map(|index| self.validation.field_value(index))
                 .unwrap_or(""),
         }
@@ -86,7 +134,7 @@ impl DataProvider for AddValidationRuleState {
             Self::RULE_NAME_INDEX => self.rule_name_input = value,
             Self::DESCRIPTION_INDEX => self.description_input = value,
             _ => {
-                let Some(field_index) = Self::validation_field_index(index) else {
+                let Some(field_index) = self.validation_field_index(index) else {
                     return;
                 };
                 self.validation.set_field_value(field_index, value);
@@ -97,19 +145,19 @@ impl DataProvider for AddValidationRuleState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        Self::validation_field_index(field_index)
+        self.validation_field_index(field_index)
             .map(|index| self.validation.supports_suggestions(index))
             .unwrap_or(false)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        Self::validation_field_index(field_index)
+        self.validation_field_index(field_index)
             .map(|index| self.validation.suggestion_trigger(index))
             .unwrap_or(SuggestionTrigger::None)
     }
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
-        Self::validation_field_index(field_index)
+        self.validation_field_index(field_index)
             .map(|index| self.validation.fetch_suggestions_sync(index, query))
             .unwrap_or_default()
     }
@@ -121,7 +169,7 @@ impl DataProvider for AddValidationRuleState {
         suggestion: &SuggestionItem,
         query: &SuggestionQuery,
     ) -> usize {
-        let Some(validation_index) = Self::validation_field_index(field_index) else {
+        let Some(validation_index) = self.validation_field_index(field_index) else {
             return cursor_char;
         };
 

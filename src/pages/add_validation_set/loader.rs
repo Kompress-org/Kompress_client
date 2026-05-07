@@ -34,15 +34,10 @@ pub async fn refresh_active_validation_set_rules(
 
         match grpc_client.list_validation_rules(profile_name.clone()).await {
             Ok(response) => {
-                let rule_names = response
-                    .rules
-                    .into_iter()
-                    .map(|rule| rule.name)
-                    .collect::<Vec<_>>();
-                page.state.set_reusable_rule_names(rule_names.clone());
-                page.editor
-                    .data_provider_mut()
-                    .set_reusable_rule_names(rule_names);
+                let rules = response.rules;
+                page.state.set_reusable_rules(rules.clone());
+                page.editor.data_provider_mut().set_reusable_rules(rules);
+                page.set_library_loaded();
                 needs_redraw = true;
             }
             Err(error) => {
@@ -61,15 +56,10 @@ pub async fn refresh_active_validation_set_rules(
 
         match grpc_client.list_validation_sets(profile_name.clone()).await {
             Ok(response) => {
-                let set_names = response
-                    .sets
-                    .into_iter()
-                    .map(|set| set.name)
-                    .collect::<Vec<_>>();
-                page.state.set_validation_set_names(set_names.clone());
-                page.editor
-                    .data_provider_mut()
-                    .set_validation_set_names(set_names);
+                let sets = response.sets;
+                page.state.set_validation_sets(sets.clone());
+                page.editor.data_provider_mut().set_validation_sets(sets);
+                page.set_library_loaded();
                 needs_redraw = true;
             }
             Err(error) => {

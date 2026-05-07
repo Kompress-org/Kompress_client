@@ -104,17 +104,21 @@ impl Router {
         self.current = Page::AddValidationSet(AddValidationSetPageState::new(profile_name));
     }
 
-    pub fn go_to_add_validation_rule(&mut self, profile_name: String, set_local: bool) {
+    pub fn go_to_add_validation_rule(
+        &mut self,
+        profile_name: String,
+        set_local: bool,
+        return_to_set: bool,
+    ) {
         self.current = Page::AddValidationRule(AddValidationRulePageState::new(
             profile_name,
             set_local,
+            return_to_set,
         ));
     }
 
     pub fn go_to_add_validation_rule_picker(&mut self, profile_name: String) {
-        self.current = Page::AddValidationRulePicker(AddValidationRulePickerPageState::new(
-            profile_name,
-        ));
+        self.go_to_add_validation_rule(profile_name, false, false);
     }
 
     /// Navigate to AddLogic page
@@ -168,6 +172,7 @@ impl Router {
             Page::AddValidationRule(page) => AppView::AddValidationRule {
                 profile_name: page.state.profile_name.clone(),
                 set_local: page.state.set_local,
+                return_to_set: page.state.return_to_set,
             },
             Page::AddValidationRulePicker(page) => AppView::AddValidationRulePicker {
                 profile_name: page.state.profile_name.clone(),

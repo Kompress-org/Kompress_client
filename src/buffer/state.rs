@@ -24,6 +24,7 @@ pub enum AppView {
     AddValidationRule {
         profile_name: String,
         set_local: bool,
+        return_to_set: bool,
     },
     AddValidationRulePicker {
         profile_name: String,
@@ -52,8 +53,8 @@ impl AppView {
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
             AppView::AddValidation { .. } => "Add_Validation",
-            AppView::AddValidationSet { .. } => "Add_Validation_Set",
-            AppView::AddValidationRule { .. } => "Add_Global_Rule",
+            AppView::AddValidationSet { .. } => "Add_Rules",
+            AppView::AddValidationRule { .. } => "Add_Rule",
             AppView::AddValidationRulePicker { .. } => "Add_Rule",
             AppView::AddTable { .. } => "Add_Table",
             AppView::AddLogic { .. } => "Add_Logic",

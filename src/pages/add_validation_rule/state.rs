@@ -7,34 +7,49 @@ use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
     build_inline_rule_item, format_rule_preview_text, SaveValidationRuleDraft,
 };
+use crate::pages::add_validation_rule_picker::data::{
+    AddValidationRulePickerState, RuleVisualKind,
+};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, FormEditor};
+use canvas::{AppMode, DataProvider, FormEditor};
 
 define_buttons!(AddValidationRuleButton {
     Save,
-    Guide,
     Cancel
 });
+
+pub const ADD_RULE_GUIDE_SECTION: usize = 0;
 
 #[derive(Debug)]
 pub struct AddValidationRulePageState {
     pub state: AddValidationRuleState,
     pub editor: FormEditor<AddValidationRuleState>,
+    pub guide: AddValidationRulePickerState,
 }
 
 impl Default for AddValidationRulePageState {
     fn default() -> Self {
         let state = AddValidationRuleState::default();
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        let guide = AddValidationRulePickerState::new(state.profile_name.clone());
+        Self {
+            state,
+            editor,
+            guide,
+        }
     }
 }
 
 impl AddValidationRulePageState {
-    pub fn new(profile_name: String, set_local: bool) -> Self {
-        let state = AddValidationRuleState::new(profile_name, set_local);
+    pub fn new(profile_name: String, set_local: bool, return_to_set: bool) -> Self {
+        let state = AddValidationRuleState::new(profile_name, set_local, return_to_set);
         let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        let guide = AddValidationRulePickerState::new(state.profile_name.clone());
+        Self {
+            state,
+            editor,
+            guide,
+        }
     }
 
     pub fn sync_from_editor(&mut self) {
@@ -43,6 +58,19 @@ impl AddValidationRulePageState {
 
     pub fn sync_editor_from_state(&mut self) {
         *self.editor.data_provider_mut() = self.state.clone();
+    }
+
+    pub fn sync_from_focus_query(&mut self, focus_query: &crate::focus_manager::FocusQuery) {
+        let Some(FocusTarget::SectionItem { section, item }) = &focus_query.current else {
+            return;
+        };
+
+        if *section != ADD_RULE_GUIDE_SECTION || *item == self.guide.selected_rule_index {
+            return;
+        }
+
+        self.guide.select_rule(*item);
+        self.apply_selected_guide_template();
     }
 
     pub fn handle_key_event(
@@ -98,15 +126,65 @@ impl AddValidationRulePageState {
     }
 
     fn cancel_action(&self) -> AppAction {
-        if self.state.set_local {
+        if self.state.return_to_set {
             AppAction::Navigate(crate::buffer::AppView::AddValidationSet {
                 profile_name: self.state.profile_name.clone(),
             })
         } else {
-            AppAction::Navigate(crate::buffer::AppView::AddValidationSet {
-                profile_name: self.state.profile_name.clone(),
-            })
+            AppAction::Navigate(crate::buffer::AppView::Admin)
         }
+    }
+
+    fn apply_selected_guide_template(&mut self) {
+        self.sync_from_editor();
+        let rule = self.guide.selected_rule();
+        self.state.set_visual_kind(rule.visual_kind);
+
+        match rule.visual_kind {
+            RuleVisualKind::Required => {
+                self.state.validation.reset_builder_fields();
+                self.state.validation.required_input = "yes".to_string();
+                self.state.validation.min_length_input = "1".to_string();
+            }
+            RuleVisualKind::Length => {
+                self.state.validation.reset_builder_fields();
+                self.state.validation.min_length_input = "1".to_string();
+                self.state.validation.max_length_input = "10".to_string();
+            }
+            RuleVisualKind::Character => {
+                self.state.validation.reset_builder_fields();
+                self.state.validation.character_rule_input = "numeric".to_string();
+            }
+            RuleVisualKind::AllowedValues => {
+                self.state.validation.apply_preset_by_name("enum_list");
+            }
+            RuleVisualKind::Mask => {
+                self.state.validation.apply_preset_by_name("phone_us");
+            }
+            RuleVisualKind::Formatter => {
+                self.state.validation.reset_builder_fields();
+                self.state.validation.formatter_type_input = "PhoneFormatter".to_string();
+            }
+            RuleVisualKind::External => {
+                self.state.validation.reset_builder_fields();
+                self.state.validation.external_validation_input = "yes".to_string();
+            }
+        }
+
+        if self.state.rule_name_input.trim().is_empty() {
+            self.state.rule_name_input = rule
+                .name
+                .trim()
+                .to_lowercase()
+                .replace(' ', "-")
+                .replace('/', "-");
+        }
+        if self.state.description_input.trim().is_empty() {
+            self.state.description_input = rule.summary.to_string();
+        }
+        self.state.has_unsaved_changes = true;
+        self.state.validation.has_unsaved_changes = true;
+        self.sync_editor_from_state();
     }
 }
 
@@ -114,7 +192,7 @@ impl ActionHandler for AddValidationRulePageState {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
-        _focus: &FocusTarget,
+        focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
@@ -128,6 +206,14 @@ impl ActionHandler for AddValidationRulePageState {
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
+                } else if matches!(focus, FocusTarget::Section(section) if section == &ADD_RULE_GUIDE_SECTION)
+                    && self.guide.rule_count() > 0
+                {
+                    return Ok(PageActionResult::focus(
+                        crate::focus_manager::FocusIntent::EnterSection {
+                            item_count: self.guide.rule_count(),
+                        },
+                    ));
                 }
                 Ok(PageActionResult::none())
             }
@@ -142,11 +228,6 @@ impl ActionHandler for AddValidationRulePageState {
 
         match button {
             AddValidationRuleButton::Save => self.validate_for_save().map(Into::into),
-            AddValidationRuleButton::Guide => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::AddValidationRulePicker {
-                    profile_name: self.state.profile_name.clone(),
-                },
-            ))),
             AddValidationRuleButton::Cancel => Ok(PageActionResult::app(self.cancel_action())),
         }
     }
@@ -155,9 +236,9 @@ impl ActionHandler for AddValidationRulePageState {
 impl Focusable for AddValidationRulePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .canvas_fields(AddValidationRuleState::INPUT_FIELD_COUNT)
+            .section(ADD_RULE_GUIDE_SECTION)
+            .canvas_fields(self.editor.data_provider().field_count())
             .button(AddValidationRuleButton::Save.index())
-            .button(AddValidationRuleButton::Guide.index())
             .button(AddValidationRuleButton::Cancel.index())
             .build()
     }

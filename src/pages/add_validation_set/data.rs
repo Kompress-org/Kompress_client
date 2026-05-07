@@ -1,7 +1,8 @@
 use crate::pages::add_validation::data::AddValidationState;
 use canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 use common::proto::komp_ac::table_validation::{
-    validation_set_rule_item, ValidationSetRuleItem,
+    validation_set_rule_item, ValidationRuleDefinition, ValidationSetDefinition,
+    ValidationSetRuleItem,
 };
 
 #[derive(Clone, Debug)]
@@ -15,6 +16,8 @@ pub struct AddValidationSetState {
     pub item_description_input: String,
     pub validation: AddValidationState,
     pub rule_items: Vec<ValidationSetRuleItem>,
+    pub reusable_rules: Vec<ValidationRuleDefinition>,
+    pub validation_sets: Vec<ValidationSetDefinition>,
     pub reusable_rule_names: Vec<String>,
     pub validation_set_names: Vec<String>,
     pub loaded_reusable_rules_profile: Option<String>,
@@ -45,6 +48,8 @@ impl AddValidationSetState {
             item_description_input: String::new(),
             validation,
             rule_items: Vec::new(),
+            reusable_rules: Vec::new(),
+            validation_sets: Vec::new(),
             reusable_rule_names: Vec::new(),
             validation_set_names: Vec::new(),
             loaded_reusable_rules_profile: None,
@@ -61,6 +66,22 @@ impl AddValidationSetState {
         self.validation.reset_builder_fields();
         self.validation.target_column.clear();
         self.sync_change_flags();
+    }
+
+    fn clear_current_item_fields(&mut self) {
+        self.source_input = "global".to_string();
+        self.global_rule_name_input.clear();
+        self.item_name_input.clear();
+        self.item_description_input.clear();
+        self.validation.reset_builder_fields();
+        self.validation.target_column.clear();
+    }
+
+    pub fn start_new_set(&mut self) {
+        self.set_name_input.clear();
+        self.description_input.clear();
+        self.rule_items.clear();
+        self.reset_current_item_fields();
     }
 
     pub fn append_rule_item(&mut self, mut item: ValidationSetRuleItem) {
@@ -120,13 +141,44 @@ impl AddValidationSetState {
         self.loaded_validation_sets_profile.as_deref() != Some(self.profile_name.as_str())
     }
 
-    pub fn set_reusable_rule_names(&mut self, rule_names: Vec<String>) {
-        self.reusable_rule_names = rule_names;
+    pub fn select_existing_set(&mut self, index: usize) {
+        let Some(set) = self.validation_sets.get(index).cloned() else {
+            return;
+        };
+
+        self.set_name_input = set.name;
+        self.description_input = set.description.unwrap_or_default();
+        self.rule_items = set.rule_items;
+        self.clear_current_item_fields();
+        self.has_unsaved_changes = false;
+        self.validation.has_unsaved_changes = false;
+    }
+
+    pub fn select_global_rule_for_item(&mut self, index: usize) {
+        let Some(rule) = self.reusable_rules.get(index) else {
+            return;
+        };
+
+        self.source_input = "global".to_string();
+        self.global_rule_name_input = rule.name.clone();
+        if self.item_name_input.trim().is_empty() {
+            self.item_name_input = rule.name.clone();
+        }
+        if self.item_description_input.trim().is_empty() {
+            self.item_description_input = rule.description.clone().unwrap_or_default();
+        }
+        self.sync_change_flags();
+    }
+
+    pub fn set_reusable_rules(&mut self, rules: Vec<ValidationRuleDefinition>) {
+        self.reusable_rule_names = rules.iter().map(|rule| rule.name.clone()).collect();
+        self.reusable_rules = rules;
         self.loaded_reusable_rules_profile = Some(self.profile_name.clone());
     }
 
-    pub fn set_validation_set_names(&mut self, set_names: Vec<String>) {
-        self.validation_set_names = set_names;
+    pub fn set_validation_sets(&mut self, sets: Vec<ValidationSetDefinition>) {
+        self.validation_set_names = sets.iter().map(|set| set.name.clone()).collect();
+        self.validation_sets = sets;
         self.loaded_validation_sets_profile = Some(self.profile_name.clone());
     }
 
