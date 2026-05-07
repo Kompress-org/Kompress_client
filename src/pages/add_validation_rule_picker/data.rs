@@ -1,148 +1,220 @@
 use ratatui::widgets::ListState;
 
+#[derive(Clone, Copy, Debug)]
+pub enum RuleVisualKind {
+    Required,
+    Length,
+    Character,
+    AllowedValues,
+    Mask,
+    Formatter,
+    External,
+}
+
 #[derive(Clone, Debug)]
-pub struct RuleSample {
-    pub field: &'static str,
-    pub value: &'static str,
+pub struct RuleExample {
+    pub label: &'static str,
+    pub input: &'static str,
     pub result: &'static str,
-    pub valid: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct RuleTemplate {
     pub name: &'static str,
-    pub preset: &'static str,
+    pub menu_hint: &'static str,
     pub summary: &'static str,
     pub details: &'static [&'static str],
-    pub samples: &'static [RuleSample],
+    pub examples: &'static [RuleExample],
+    pub visual_kind: RuleVisualKind,
 }
 
-const REQUIRED_TEXT_DETAILS: &[&str] = &[
-    "Requires a value.",
-    "Adds a minimum length of 1 character.",
-    "Empty input is rejected before save.",
+const REQUIRED_DETAILS: &[&str] = &[
+    "Requires a non-empty value.",
+    "The form blocks save while the field is empty.",
+    "Use this for columns that must always be filled.",
 ];
-const REQUIRED_TEXT_SAMPLES: &[RuleSample] = &[
-    RuleSample {
-        field: "Display name",
-        value: "",
-        result: "ERR: value is required",
-        valid: false,
+const REQUIRED_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "Name",
+        input: "<empty>",
+        result: "blocked: required",
     },
-    RuleSample {
-        field: "Display name",
-        value: "North Branch",
-        result: "OK",
-        valid: true,
+    RuleExample {
+        label: "Name",
+        input: "North Branch",
+        result: "passes",
     },
 ];
 
-const EXACT_DIGITS_DETAILS: &[&str] = &[
-    "Requires exactly 10 characters.",
-    "Every character must be numeric.",
-    "Useful for IDs that are stored without formatting.",
+const LENGTH_DETAILS: &[&str] = &[
+    "Sets a minimum and/or maximum character count.",
+    "The boundary is shown as the validation box.",
+    "Use this for fixed or bounded text fields.",
 ];
-const EXACT_DIGITS_SAMPLES: &[RuleSample] = &[
-    RuleSample {
-        field: "Tax ID",
-        value: "1234567890",
-        result: "OK",
-        valid: true,
+const LENGTH_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "Code",
+        input: "12345",
+        result: "blocked: needs 10 chars",
     },
-    RuleSample {
-        field: "Tax ID",
-        value: "12345",
-        result: "ERR: shorter than 10 digits",
-        valid: false,
-    },
-    RuleSample {
-        field: "Tax ID",
-        value: "12345ABCDE",
-        result: "ERR: only digits are allowed",
-        valid: false,
+    RuleExample {
+        label: "Code",
+        input: "1234567890",
+        result: "passes",
     },
 ];
 
-const PHONE_DETAILS: &[&str] = &[
-    "Requires exactly 10 numeric characters.",
-    "Stores the raw digits.",
-    "Displays the value with a phone formatter.",
+const CHARACTER_DETAILS: &[&str] = &[
+    "Restricts which characters can be typed.",
+    "Supports alphabetic, numeric, alphanumeric, exact, one-of, and regex rules.",
+    "Use this when the value shape matters before saving.",
 ];
-const PHONE_SAMPLES: &[RuleSample] = &[
-    RuleSample {
-        field: "Phone",
-        value: "5551234567",
-        result: "OK: displays as (555) 123-4567",
-        valid: true,
+const CHARACTER_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "Digits",
+        input: "12345",
+        result: "passes",
     },
-    RuleSample {
-        field: "Phone",
-        value: "555-123-4567",
-        result: "ERR: submit raw digits only",
-        valid: false,
-    },
-    RuleSample {
-        field: "Phone",
-        value: "555123",
-        result: "ERR: expected 10 digits",
-        valid: false,
+    RuleExample {
+        label: "Digits",
+        input: "12A45",
+        result: "blocked: A is not numeric",
     },
 ];
 
-const ENUM_DETAILS: &[&str] = &[
-    "Allows only configured values.",
-    "Rejects empty input unless allow-empty is enabled.",
-    "The default template starts with value_a and value_b.",
+const ALLOWED_VALUES_DETAILS: &[&str] = &[
+    "Accepts only values from a configured list.",
+    "The list can be case-sensitive or case-insensitive.",
+    "Use this for statuses, categories, and small controlled vocabularies.",
 ];
-const ENUM_SAMPLES: &[RuleSample] = &[
-    RuleSample {
-        field: "Status",
-        value: "value_a",
-        result: "OK",
-        valid: true,
+const ALLOWED_VALUES_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "Status",
+        input: "paid",
+        result: "passes",
     },
-    RuleSample {
-        field: "Status",
-        value: "value_x",
-        result: "ERR: not in allowed values",
-        valid: false,
+    RuleExample {
+        label: "Status",
+        input: "draft",
+        result: "blocked: not allowed",
     },
-    RuleSample {
-        field: "Status",
-        value: "",
-        result: "ERR: empty value is not allowed",
-        valid: false,
+];
+
+const MASK_DETAILS: &[&str] = &[
+    "Uses raw input characters for the # slots.",
+    "Adds the pink characters only for display.",
+    "The saved value stays clean while the form looks formatted.",
+];
+const MASK_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "Phone",
+        input: "5551234567",
+        result: "(555) 123-4567",
+    },
+    RuleExample {
+        label: "Date",
+        input: "20260507",
+        result: "2026-05-07",
+    },
+    RuleExample {
+        label: "PSC",
+        input: "12345",
+        result: "123 45",
+    },
+];
+
+const FORMATTER_DETAILS: &[&str] = &[
+    "Applies a named formatter to display the raw value.",
+    "Phone, credit card, date, and PSC formatters are available.",
+    "Use this when formatting is reusable across fields.",
+];
+const FORMATTER_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "PhoneFormatter",
+        input: "5551234567",
+        result: "(555) 123-4567",
+    },
+    RuleExample {
+        label: "DateFormatter",
+        input: "20260507",
+        result: "2026/05/07",
+    },
+];
+
+const EXTERNAL_DETAILS: &[&str] = &[
+    "Marks the field for asynchronous validation.",
+    "The form can show pending and resolved states.",
+    "Use this for values that must be checked outside the local form.",
+];
+const EXTERNAL_EXAMPLES: &[RuleExample] = &[
+    RuleExample {
+        label: "VAT ID",
+        input: "SK1234567890",
+        result: "pending external check",
+    },
+    RuleExample {
+        label: "VAT ID",
+        input: "SK1234567890",
+        result: "passes after service response",
     },
 ];
 
 const RULE_TEMPLATES: &[RuleTemplate] = &[
     RuleTemplate {
-        name: "Required text",
-        preset: "required_text",
-        summary: "A text field must be filled before the form can be saved.",
-        details: REQUIRED_TEXT_DETAILS,
-        samples: REQUIRED_TEXT_SAMPLES,
+        name: "Required",
+        menu_hint: "non-empty value",
+        summary: "Require the user to fill the field before save.",
+        details: REQUIRED_DETAILS,
+        examples: REQUIRED_EXAMPLES,
+        visual_kind: RuleVisualKind::Required,
     },
     RuleTemplate {
-        name: "Exact 10 digits",
-        preset: "exact_digits_10",
-        summary: "The field accepts a required 10 digit raw value.",
-        details: EXACT_DIGITS_DETAILS,
-        samples: EXACT_DIGITS_SAMPLES,
+        name: "Length",
+        menu_hint: "min / max chars",
+        summary: "Keep the value inside a configured character range.",
+        details: LENGTH_DETAILS,
+        examples: LENGTH_EXAMPLES,
+        visual_kind: RuleVisualKind::Length,
     },
     RuleTemplate {
-        name: "Phone number",
-        preset: "phone_us",
-        summary: "The field stores 10 raw digits and displays phone formatting.",
-        details: PHONE_DETAILS,
-        samples: PHONE_SAMPLES,
+        name: "Character Rule",
+        menu_hint: "numeric / regex",
+        summary: "Allow only the characters that match the configured rule.",
+        details: CHARACTER_DETAILS,
+        examples: CHARACTER_EXAMPLES,
+        visual_kind: RuleVisualKind::Character,
     },
     RuleTemplate {
-        name: "Allowed values list",
-        preset: "enum_list",
-        summary: "The field must match one configured value from a list.",
-        details: ENUM_DETAILS,
-        samples: ENUM_SAMPLES,
+        name: "Allowed Values",
+        menu_hint: "list membership",
+        summary: "Accept only configured values from a fixed set.",
+        details: ALLOWED_VALUES_DETAILS,
+        examples: ALLOWED_VALUES_EXAMPLES,
+        visual_kind: RuleVisualKind::AllowedValues,
+    },
+    RuleTemplate {
+        name: "Mask",
+        menu_hint: "(###) ###-####",
+        summary: "Build a display mask by placing raw input into # slots.",
+        details: MASK_DETAILS,
+        examples: MASK_EXAMPLES,
+        visual_kind: RuleVisualKind::Mask,
+    },
+    RuleTemplate {
+        name: "Formatter",
+        menu_hint: "Phone / Date",
+        summary: "Format the display value with a reusable formatter.",
+        details: FORMATTER_DETAILS,
+        examples: FORMATTER_EXAMPLES,
+        visual_kind: RuleVisualKind::Formatter,
+    },
+    RuleTemplate {
+        name: "External",
+        menu_hint: "async check",
+        summary: "Flag the field for an external validation response.",
+        details: EXTERNAL_DETAILS,
+        examples: EXTERNAL_EXAMPLES,
+        visual_kind: RuleVisualKind::External,
     },
 ];
 
