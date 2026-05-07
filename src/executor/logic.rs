@@ -461,6 +461,7 @@ impl ActionExecutor {
                 Page::Register(page) => page.handle_button(button_name),
                 Page::AddValidation(page) => page.handle_button(button_name),
                 Page::AddValidationSet(page) => page.handle_button(button_name),
+                Page::AddValidationRulePicker(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
@@ -567,6 +568,11 @@ impl ActionExecutor {
                 &action,
             ),
             Page::AddValidationSet(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddValidationRulePicker(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,

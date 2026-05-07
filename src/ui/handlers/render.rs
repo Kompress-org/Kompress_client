@@ -12,6 +12,7 @@ use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
 use crate::pages::add_table::ui::render_add_table;
 use crate::pages::add_validation::ui::render_add_validation;
+use crate::pages::add_validation_rule_picker::ui::render_add_validation_rule_picker;
 use crate::pages::add_validation_set::ui::render_add_validation_set;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
@@ -159,6 +160,17 @@ pub fn render_ui(
             state,
             &focus_manager.query(),
         ),
+        Page::AddValidationRulePicker(state) => {
+            render_add_validation_rule_picker(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                &focus_manager.query(),
+            );
+            None
+        }
         Page::AddLogic(state) => render_add_logic(
             f,
             main_content_area,

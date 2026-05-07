@@ -11,7 +11,11 @@ use crate::pages::add_validation_set::logic::{
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, FormEditor};
 
-define_buttons!(AddValidationSetButton { Save, Cancel });
+define_buttons!(AddValidationSetButton {
+    Save,
+    AddRule,
+    Cancel
+});
 
 #[derive(Debug)]
 pub struct AddValidationSetPageState {
@@ -115,6 +119,11 @@ impl ActionHandler for AddValidationSetPageState {
 
         match button {
             AddValidationSetButton::Save => self.validate_for_save().map(Into::into),
+            AddValidationSetButton::AddRule => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::AddValidationRulePicker {
+                    profile_name: self.state.profile_name.clone(),
+                },
+            ))),
             AddValidationSetButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Admin,
             ))),
@@ -127,6 +136,7 @@ impl Focusable for AddValidationSetPageState {
         PageFocusBuilder::new()
             .canvas_fields(AddValidationSetState::INPUT_FIELD_COUNT)
             .button(AddValidationSetButton::Save.index())
+            .button(AddValidationSetButton::AddRule.index())
             .button(AddValidationSetButton::Cancel.index())
             .build()
     }

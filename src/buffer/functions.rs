@@ -12,6 +12,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::NonAdmin
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
+        | AppView::AddValidationRulePicker { .. }
         | AppView::AddTable { .. }
         | AppView::AddLogic { .. }
         | AppView::Scratch => 2,

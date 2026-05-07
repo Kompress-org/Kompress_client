@@ -242,6 +242,9 @@ impl NavigationCoordinator {
             AppView::AddValidationSet { profile_name } => {
                 router.go_to_add_validation_set(profile_name.clone())
             }
+            AppView::AddValidationRulePicker { profile_name } => {
+                router.go_to_add_validation_rule_picker(profile_name.clone())
+            }
             AppView::AddTable { profile_name } => router.go_to_add_table(profile_name.clone()),
             AppView::AddLogic {
                 profile_name,
@@ -276,6 +279,9 @@ impl NavigationCoordinator {
             Page::AddValidationSet(page) => AppView::AddValidationSet {
                 profile_name: page.state.profile_name.clone(),
             },
+            Page::AddValidationRulePicker(page) => AppView::AddValidationRulePicker {
+                profile_name: page.state.profile_name.clone(),
+            },
             Page::AddTable(page) => AppView::AddTable {
                 profile_name: page.state.profile_name.clone(),
             },
@@ -300,6 +306,7 @@ impl NavigationCoordinator {
             Page::NonAdmin(state) => state.focus_targets(),
             Page::AddValidation(state) => state.focus_targets(),
             Page::AddValidationSet(state) => state.focus_targets(),
+            Page::AddValidationRulePicker(state) => state.focus_targets(),
             Page::AddLogic(state) => state.focus_targets(),
             Page::AddTable(state) => state.focus_targets(),
             Page::Form(_) => vec![], // Form focus handled separately via loader.rs
@@ -323,6 +330,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::NonAdmin => PageIdentifier::NonAdmin,
             AppView::AddValidation { .. } => PageIdentifier::AddValidation,
             AppView::AddValidationSet { .. } => PageIdentifier::AddValidationSet,
+            AppView::AddValidationRulePicker { .. } => PageIdentifier::AddValidationRulePicker,
             AppView::AddTable { .. } => PageIdentifier::AddTable,
             AppView::AddLogic { .. } => PageIdentifier::AddLogic,
             AppView::Form(path) => PageIdentifier::Form(path.clone()),

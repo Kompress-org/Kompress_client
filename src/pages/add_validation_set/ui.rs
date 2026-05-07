@@ -113,6 +113,7 @@ pub fn render_add_validation_set(
         .constraints([
             Constraint::Length(12),
             Constraint::Length(12),
+            Constraint::Length(12),
             Constraint::Min(0),
         ])
         .split(main_chunks[2]);
@@ -155,6 +156,13 @@ pub fn render_add_validation_set(
     render_button(
         f,
         button_chunks[1],
+        "Add Rule",
+        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::AddRule.index())),
+        theme,
+    );
+    render_button(
+        f,
+        button_chunks[2],
         "Cancel",
         focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::Cancel.index())),
         theme,

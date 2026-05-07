@@ -506,7 +506,10 @@ fn update_cursor(
             // Buttons, sidebar, etc.
             if matches!(
                 router.current,
-                Page::AddLogic(_) | Page::AddValidation(_) | Page::AddValidationSet(_)
+                Page::AddLogic(_)
+                    | Page::AddValidation(_)
+                    | Page::AddValidationSet(_)
+                    | Page::AddValidationRulePicker(_)
             ) {
                 terminal.hide_cursor()?;
             } else {

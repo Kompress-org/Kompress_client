@@ -116,6 +116,7 @@ impl InputOrchestrator {
             Page::NonAdmin(_) => PageIdentifier::NonAdmin,
             Page::AddValidation(_) => PageIdentifier::AddValidation,
             Page::AddValidationSet(_) => PageIdentifier::AddValidationSet,
+            Page::AddValidationRulePicker(_) => PageIdentifier::AddValidationRulePicker,
             Page::AddLogic(_) => PageIdentifier::AddLogic,
             Page::AddTable(_) => PageIdentifier::AddTable,
             Page::Form(path) => PageIdentifier::Form(path.clone()),
