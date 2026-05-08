@@ -247,6 +247,16 @@ impl InputOrchestrator {
 
             // Page lifecycle
             FocusIntent::RegisterPage(targets) => self.focus_manager.register_page(targets),
+            FocusIntent::RegisterPageAndEnterSection {
+                targets,
+                section,
+                item_count,
+                item,
+            } => {
+                self.focus_manager.register_page(targets);
+                self.focus_manager
+                    .enter_section_at(section, item_count, item);
+            }
 
             // Dialog (special case - needs buttons)
             FocusIntent::ShowDialog(data) => self.focus_manager.show_dialog(data),

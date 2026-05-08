@@ -602,6 +602,26 @@ impl FocusManager {
         }
     }
 
+    pub fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize) {
+        if item_count == 0 {
+            return;
+        }
+
+        if let Some(pos) = self
+            .targets
+            .iter()
+            .position(|target| matches!(target, FocusTarget::Section(id) if *id == section_id))
+        {
+            self.index = pos;
+            self.overlay = None;
+            self.entered_section = Some(EnteredSection {
+                section_id,
+                item_index: item_index.min(item_count.saturating_sub(1)),
+                item_count,
+            });
+        }
+    }
+
     /// Leave the current section, returning to top-level section navigation.
     /// Call this when user presses Escape while inside a section.
     pub fn leave_section(&mut self) {

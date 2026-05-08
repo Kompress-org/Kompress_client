@@ -20,6 +20,12 @@ pub enum FocusIntent {
 
     /// Page lifecycle
     RegisterPage(Vec<FocusTarget>),
+    RegisterPageAndEnterSection {
+        targets: Vec<FocusTarget>,
+        section: usize,
+        item_count: usize,
+        item: usize,
+    },
 
     /// Dialog with full content
     ShowDialog(DialogData),

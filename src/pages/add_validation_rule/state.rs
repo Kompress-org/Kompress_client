@@ -8,9 +8,7 @@ use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
     build_inline_rule_item, format_rule_preview_text, SaveValidationRuleDraft,
 };
-use crate::pages::add_validation_rule_picker::data::{
-    AddValidationRulePickerState, RuleVisualKind,
-};
+use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 
@@ -149,6 +147,7 @@ impl AddValidationRulePageState {
             self.state.return_to_set,
         );
         self.state.set_visual_kind(self.guide.selected_rule().visual_kind);
+        Self::clear_builder_inputs(&mut self.state);
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
     }
@@ -157,7 +156,12 @@ impl AddValidationRulePageState {
         let _ = self.editor.execute(CanvasAction::ExitEditMode);
         self.reset_selected_rule_draft();
         self.rule_type_confirmed = false;
-        FocusIntent::RegisterPage(self.focus_targets())
+        FocusIntent::RegisterPageAndEnterSection {
+            targets: self.focus_targets(),
+            section: ADD_RULE_GUIDE_SECTION,
+            item_count: self.guide.rule_count(),
+            item: self.guide.selected_rule_index,
+        }
     }
 
     pub fn request_return_to_rule_type_picker(&mut self) -> FocusIntent {
@@ -188,52 +192,32 @@ impl AddValidationRulePageState {
         self.sync_from_editor();
         let rule = self.guide.selected_rule();
         self.state.set_visual_kind(rule.visual_kind);
-
-        match rule.visual_kind {
-            RuleVisualKind::Required => {
-                self.state.validation.reset_builder_fields();
-                self.state.validation.required_input = "yes".to_string();
-                self.state.validation.min_length_input = "1".to_string();
-            }
-            RuleVisualKind::Length => {
-                self.state.validation.reset_builder_fields();
-                self.state.validation.min_length_input = "1".to_string();
-                self.state.validation.max_length_input = "10".to_string();
-            }
-            RuleVisualKind::Character => {
-                self.state.validation.reset_builder_fields();
-                self.state.validation.character_rule_input = "numeric".to_string();
-            }
-            RuleVisualKind::AllowedValues => {
-                self.state.validation.apply_preset_by_name("enum_list");
-            }
-            RuleVisualKind::Mask => {
-                self.state.validation.apply_preset_by_name("phone_us");
-            }
-            RuleVisualKind::Formatter => {
-                self.state.validation.reset_builder_fields();
-                self.state.validation.formatter_type_input = "PhoneFormatter".to_string();
-            }
-            RuleVisualKind::External => {
-                self.state.validation.reset_builder_fields();
-                self.state.validation.external_validation_input = "yes".to_string();
-            }
-        }
-
-        if self.state.rule_name_input.trim().is_empty() {
-            self.state.rule_name_input = rule
-                .name
-                .trim()
-                .to_lowercase()
-                .replace(' ', "-")
-                .replace('/', "-");
-        }
-        if self.state.description_input.trim().is_empty() {
-            self.state.description_input = rule.summary.to_string();
-        }
-        self.state.has_unsaved_changes = true;
-        self.state.validation.has_unsaved_changes = true;
+        self.state.validation.reset_builder_fields();
+        Self::clear_builder_inputs(&mut self.state);
         self.sync_editor_from_state();
+    }
+
+    fn clear_builder_inputs(state: &mut AddValidationRuleState) {
+        state.rule_name_input.clear();
+        state.description_input.clear();
+        state.validation.preset_input.clear();
+        state.validation.required_input.clear();
+        state.validation.min_length_input.clear();
+        state.validation.max_length_input.clear();
+        state.validation.count_mode_input.clear();
+        state.validation.character_rule_input.clear();
+        state.validation.rule_scope_input.clear();
+        state.validation.rule_start_input.clear();
+        state.validation.rule_end_input.clear();
+        state.validation.rule_value_input.clear();
+        state.validation.allowed_values_input.clear();
+        state.validation.allow_empty_input.clear();
+        state.validation.case_insensitive_input.clear();
+        state.validation.mask_pattern_input.clear();
+        state.validation.mask_input_char_input.clear();
+        state.validation.external_validation_input.clear();
+        state.validation.formatter_type_input.clear();
+        state.validation.formatter_options_input.clear();
     }
 }
 
