@@ -44,13 +44,13 @@ pub fn render_add_validation_rule(
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4),
+            Constraint::Length(3),
             Constraint::Min(14),
             Constraint::Length(3),
         ])
         .split(inner_area);
 
-    render_header(f, main_chunks[0], theme, state);
+    render_header(f, main_chunks[0], theme, draft);
 
     let middle_chunks = if main_chunks[1].width >= 110 {
         Layout::default()
@@ -64,15 +64,24 @@ pub fn render_add_validation_rule(
             .split(main_chunks[1])
     };
 
-    let suggestions_anchor = render_rule_controls(f, middle_chunks[0], theme, state, focus_query);
-    render_live_form(f, middle_chunks[1], theme, state);
+    let suggestions_anchor = if state.rule_type_confirmed {
+        render_rule_editor(f, middle_chunks[0], theme, state, focus_query)
+    } else {
+        render_rule_menu(f, middle_chunks[0], theme, state, focus_query);
+        None
+    };
+    render_preview(f, middle_chunks[1], theme, state);
     render_buttons(f, main_chunks[2], theme, focus_query);
 
     suggestions_anchor
 }
 
-fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidationRulePageState) {
-    let draft = state.editor.data_provider();
+fn render_header(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    draft: &crate::pages::add_validation_rule::data::AddValidationRuleState,
+) {
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
             format!("Profile: {}", draft.profile_name),
@@ -89,10 +98,6 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
             ),
             Style::default().fg(theme.fg),
         )),
-        Line::from(Span::styled(
-            format!("Rule type: {}", state.guide.selected_rule().name),
-            Style::default().fg(theme.fg),
-        )),
     ])
     .block(
         Block::default()
@@ -100,22 +105,6 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
             .border_style(Style::default().fg(theme.secondary)),
     );
     f.render_widget(header, area);
-}
-
-fn render_rule_controls(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    state: &mut AddValidationRulePageState,
-    focus_query: &FocusQuery,
-) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(9), Constraint::Min(12)])
-        .split(area);
-
-    render_rule_menu(f, chunks[0], theme, state, focus_query);
-    render_rule_editor(f, chunks[1], theme, state, focus_query)
 }
 
 fn render_rule_menu(
@@ -173,7 +162,7 @@ fn render_rule_menu(
     );
 }
 
-fn render_live_form(
+fn render_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
@@ -181,7 +170,7 @@ fn render_live_form(
 ) {
     let rule = state.guide.selected_rule();
     let block = Block::default()
-        .title(" Live Form ")
+        .title(" Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme.secondary));
@@ -193,6 +182,7 @@ fn render_live_form(
         .constraints([
             Constraint::Length((rule.details.len() as u16).saturating_add(4)),
             Constraint::Length(5),
+            Constraint::Length(1),
             Constraint::Min(2),
         ])
         .split(inner);
@@ -220,6 +210,7 @@ fn render_live_form(
     );
 
     render_graphic_preview(f, chunks[1], theme, rule.visual_kind);
+    render_separator(f, chunks[2], theme);
 
     let mask_pink = Color::Rgb(255, 105, 180);
     let example_lines = rule
@@ -235,16 +226,8 @@ fn render_live_form(
         })
         .collect::<Vec<_>>();
 
-    let examples = Paragraph::new(example_lines)
-        .wrap(Wrap { trim: false })
-        .block(
-            Block::default()
-                .title(" Examples ")
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(theme.secondary)),
-        );
-    f.render_widget(examples, chunks[2]);
+    let examples = Paragraph::new(example_lines).wrap(Wrap { trim: false });
+    f.render_widget(examples, chunks[3]);
 }
 
 fn render_rule_editor(
@@ -254,18 +237,13 @@ fn render_rule_editor(
     state: &mut AddValidationRulePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(58), Constraint::Percentage(42)])
-        .split(area);
-
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
     let active_field_rect = render_editor_viewport(
         f,
-        chunks[0],
+        area,
         &state.editor,
         theme,
-        "Rule Fields",
+        state.guide.selected_rule().name,
         editor_focused,
     );
     let suggestions_anchor = if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
@@ -278,18 +256,6 @@ fn render_rule_editor(
         None
     };
 
-    let preview_block = Block::default()
-        .title(" Save Preview ")
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
-    f.render_widget(
-        Paragraph::new(state.preview_text())
-            .block(preview_block)
-            .wrap(Wrap { trim: false }),
-        chunks[1],
-    );
-
     suggestions_anchor
 }
 
@@ -300,14 +266,6 @@ struct GraphicPiece {
 }
 
 fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind: RuleVisualKind) {
-    let block = Block::default()
-        .title(" Preview ")
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-
     let pink = Color::Rgb(255, 105, 180);
     let green = Color::Rgb(46, 204, 113);
     let yellow = Color::Rgb(245, 205, 80);
@@ -387,7 +345,28 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
     let graphic = Paragraph::new(boxed_lines(width, rows, border_style))
         .alignment(Alignment::Center)
         .wrap(Wrap { trim: false });
-    f.render_widget(graphic, inner);
+    f.render_widget(graphic, area);
+}
+
+fn render_separator(f: &mut Frame, area: Rect, theme: &Theme) {
+    if area.width == 0 {
+        return;
+    }
+
+    let label = "──Examples";
+    let label_width = label.chars().count();
+    let line = if area.width as usize <= label_width {
+        label.chars().take(area.width as usize).collect::<String>()
+    } else {
+        format!("{}{}", label, "─".repeat(area.width as usize - label_width))
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            line,
+            Style::default().fg(theme.secondary),
+        ))),
+        area,
+    );
 }
 
 fn piece(text: &str, style: Style) -> GraphicPiece {

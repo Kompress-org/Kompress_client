@@ -2,7 +2,7 @@ use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, Resolv
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
-use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
     build_inline_rule_item, format_rule_preview_text, SaveValidationRuleDraft,
@@ -25,6 +25,7 @@ pub struct AddValidationRulePageState {
     pub state: AddValidationRuleState,
     pub editor: FormEditor<AddValidationRuleState>,
     pub guide: AddValidationRulePickerState,
+    pub rule_type_confirmed: bool,
 }
 
 impl Default for AddValidationRulePageState {
@@ -36,6 +37,7 @@ impl Default for AddValidationRulePageState {
             state,
             editor,
             guide,
+            rule_type_confirmed: false,
         }
     }
 }
@@ -49,6 +51,7 @@ impl AddValidationRulePageState {
             state,
             editor,
             guide,
+            rule_type_confirmed: false,
         }
     }
 
@@ -61,6 +64,10 @@ impl AddValidationRulePageState {
     }
 
     pub fn sync_from_focus_query(&mut self, focus_query: &crate::focus_manager::FocusQuery) {
+        if self.rule_type_confirmed {
+            return;
+        }
+
         let Some(FocusTarget::SectionItem { section, item }) = &focus_query.current else {
             return;
         };
@@ -127,6 +134,12 @@ impl AddValidationRulePageState {
 
     fn cancel_action(&self) -> AppAction {
         AppAction::CloseCurrentBuffer
+    }
+
+    fn confirm_rule_type(&mut self) -> FocusIntent {
+        self.apply_selected_guide_template();
+        self.rule_type_confirmed = true;
+        FocusIntent::RegisterPage(self.focus_targets())
     }
 
     fn apply_selected_guide_template(&mut self) {
@@ -200,6 +213,13 @@ impl ActionHandler for AddValidationRulePageState {
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
+                } else if let FocusTarget::SectionItem {
+                    section: ADD_RULE_GUIDE_SECTION,
+                    item,
+                } = focus
+                {
+                    self.guide.select_rule(*item);
+                    return Ok(PageActionResult::focus(self.confirm_rule_type()));
                 } else if matches!(focus, FocusTarget::Section(section) if section == &ADD_RULE_GUIDE_SECTION)
                     && self.guide.rule_count() > 0
                 {
@@ -229,9 +249,14 @@ impl ActionHandler for AddValidationRulePageState {
 
 impl Focusable for AddValidationRulePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(ADD_RULE_GUIDE_SECTION)
-            .canvas_fields(self.editor.data_provider().field_count())
+        let mut builder = PageFocusBuilder::new();
+        if self.rule_type_confirmed {
+            builder = builder.canvas_fields(self.editor.data_provider().field_count());
+        } else {
+            builder = builder.section(ADD_RULE_GUIDE_SECTION);
+        }
+
+        builder
             .button(AddValidationRuleButton::Save.index())
             .button(AddValidationRuleButton::Cancel.index())
             .build()
