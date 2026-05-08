@@ -574,13 +574,20 @@ fn dynamic_examples(
                     sample_text(min),
                     "passes".to_string(),
                 ));
-            }
-            if let Some(max) = max {
                 result.push((
-                    "At max".to_string(),
-                    sample_text(max),
+                    "Above min".to_string(),
+                    sample_text(min.saturating_add(1)),
                     "passes".to_string(),
                 ));
+            }
+            if let Some(max) = max {
+                if Some(max) != min {
+                    result.push((
+                        "At max".to_string(),
+                        sample_text(max),
+                        "passes".to_string(),
+                    ));
+                }
                 result.push((
                     "Too long".to_string(),
                     sample_text(max.saturating_add(1)),
@@ -588,7 +595,6 @@ fn dynamic_examples(
                 ));
             }
 
-            result.truncate(3);
             result
         }
         RuleVisualKind::Character => {
@@ -604,21 +610,29 @@ fn dynamic_examples(
         }
         RuleVisualKind::AllowedValues => {
             let values = allowed_values(draft, show_placeholders);
-            let first = values
-                .first()
-                .cloned()
-                .unwrap_or_default();
-            if first.is_empty() {
+            if values.is_empty() {
                 return Vec::new();
             }
-            vec![
-                ("Allowed".to_string(), first, "passes".to_string()),
-                (
-                    "Other".to_string(),
-                    "other".to_string(),
-                    "blocked: not allowed".to_string(),
-                ),
-            ]
+            let mut result = values
+                .iter()
+                .take(4)
+                .map(|value| ("Allowed".to_string(), value.clone(), "passes".to_string()))
+                .collect::<Vec<_>>();
+            result.push((
+                "Other".to_string(),
+                "other".to_string(),
+                "blocked: not allowed".to_string(),
+            ));
+            if yesish(&draft.validation.allow_empty_input) {
+                result.push(("Empty".to_string(), "<empty>".to_string(), "passes".to_string()));
+            } else {
+                result.push((
+                    "Empty".to_string(),
+                    "<empty>".to_string(),
+                    "blocked".to_string(),
+                ));
+            }
+            result
         }
         RuleVisualKind::Mask => {
             let pattern = mask_pattern(draft, show_placeholders);
@@ -628,9 +642,16 @@ fn dynamic_examples(
             let input_char = mask_input_char(draft, show_placeholders);
             let sample = sample_for_mask(&pattern, input_char);
             let rendered = apply_mask(&pattern, input_char, &sample);
+            let short = sample
+                .chars()
+                .take(sample.chars().count().saturating_sub(1))
+                .collect::<String>();
+            let overflow = format!("{}9", sample);
             vec![
                 ("Mask".to_string(), pattern, format!("slot '{}'", input_char)),
-                ("Sample".to_string(), sample, rendered),
+                ("Fits".to_string(), sample, rendered),
+                ("Short".to_string(), short, "incomplete display".to_string()),
+                ("Overflow".to_string(), overflow, "extra input ignored".to_string()),
             ]
         }
         RuleVisualKind::Formatter => {
@@ -640,29 +661,24 @@ fn dynamic_examples(
                 return Vec::new();
             };
             let options = draft.validation.formatter_options_input.trim();
-            vec![
-                (
-                    "Formatter".to_string(),
-                    formatter,
-                    "applied on display".to_string(),
-                ),
-                (
-                    "Options".to_string(),
-                    if options.is_empty() {
-                        "{}".to_string()
-                    } else {
-                        options.to_string()
-                    },
-                    "passed to formatter".to_string(),
-                ),
-            ]
+            let mut result = formatter_examples(&formatter);
+            result.push((
+                "Options".to_string(),
+                if options.is_empty() {
+                    "{}".to_string()
+                } else {
+                    options.to_string()
+                },
+                "passed to formatter".to_string(),
+            ));
+            result
         }
         RuleVisualKind::External => {
             if !show_placeholders && draft.validation.external_validation_input.trim().is_empty() {
                 return Vec::new();
             }
             let enabled = yesish(&draft.validation.external_validation_input);
-            vec![
+            let mut result = vec![
                 (
                     "Check".to_string(),
                     "SK1234567890".to_string(),
@@ -677,7 +693,20 @@ fn dynamic_examples(
                     "service response".to_string(),
                     "updates field state".to_string(),
                 ),
-            ]
+            ];
+            if enabled {
+                result.push((
+                    "Unavailable".to_string(),
+                    "network timeout".to_string(),
+                    "stays pending".to_string(),
+                ));
+                result.push((
+                    "Rejected".to_string(),
+                    "service error".to_string(),
+                    "blocked".to_string(),
+                ));
+            }
+            result
         }
     }
 }
@@ -943,6 +972,36 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
             ("Pass".to_string(), "12345".to_string(), format!("checked at {}", scope)),
             ("Fail".to_string(), "12A45".to_string(), "outside rule".to_string()),
         ],
+    }
+}
+
+fn formatter_examples(formatter: &str) -> Vec<(String, String, String)> {
+    match formatter {
+        "PhoneFormatter" => vec![
+            ("Raw".to_string(), "5551234567".to_string(), "(555) 123-4567".to_string()),
+            ("Short".to_string(), "555123".to_string(), "partial phone".to_string()),
+            ("Extra".to_string(), "555123456789".to_string(), "keeps extra input".to_string()),
+        ],
+        "DateFormatter" => vec![
+            ("Raw".to_string(), "20260508".to_string(), "2026/05/08".to_string()),
+            ("Short".to_string(), "202605".to_string(), "partial date".to_string()),
+            ("Bad".to_string(), "2026AA08".to_string(), "not formatted".to_string()),
+        ],
+        "CreditCardFormatter" => vec![
+            ("Raw".to_string(), "4242424242424242".to_string(), "4242 4242 4242 4242".to_string()),
+            ("Short".to_string(), "42424242".to_string(), "4242 4242".to_string()),
+            ("Extra".to_string(), "424242424242424299".to_string(), "keeps extra input".to_string()),
+        ],
+        "PSCFormatter" => vec![
+            ("Raw".to_string(), "12345".to_string(), "123 45".to_string()),
+            ("Short".to_string(), "1234".to_string(), "partial PSC".to_string()),
+            ("Extra".to_string(), "123456".to_string(), "keeps extra input".to_string()),
+        ],
+        _ => vec![(
+            "Formatter".to_string(),
+            formatter.to_string(),
+            "applied on display".to_string(),
+        )],
     }
 }
 
