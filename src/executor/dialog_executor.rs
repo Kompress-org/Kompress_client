@@ -87,6 +87,21 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::DiscardValidationRuleDraft) => {
+                if index == 0 {
+                    if let Page::AddValidationRule(page) = &mut router.current {
+                        if let Some(orch) = orchestrator {
+                            orch.apply_focus_intent(
+                                page.discard_selected_rule_and_return_to_picker(),
+                            );
+                        }
+                    }
+                } else {
+                    state.interaction.command_message =
+                        "Rule changes kept.".to_string();
+                }
+            }
+
             _ => {
                 state.interaction.command_message = "Dialog closed.".into();
             }

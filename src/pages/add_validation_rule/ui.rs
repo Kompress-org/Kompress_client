@@ -1,4 +1,3 @@
-use crate::components::render_editor_viewport;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule::state::{
@@ -7,6 +6,7 @@ use crate::pages::add_validation_rule::state::{
 use crate::pages::add_validation_rule_picker::data::{rule_templates, RuleVisualKind};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
+use canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -238,14 +238,7 @@ fn render_rule_editor(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_editor_viewport(
-        f,
-        area,
-        &state.editor,
-        theme,
-        state.guide.selected_rule().name,
-        editor_focused,
-    );
+    let active_field_rect = render_canvas(f, area, &state.editor, theme);
     let suggestions_anchor = if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),

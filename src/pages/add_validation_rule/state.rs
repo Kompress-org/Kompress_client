@@ -1,5 +1,6 @@
 use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
+use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
@@ -11,7 +12,7 @@ use crate::pages::add_validation_rule_picker::data::{
     AddValidationRulePickerState, RuleVisualKind,
 };
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, DataProvider, FormEditor};
+use canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 
 define_buttons!(AddValidationRuleButton {
     Save,
@@ -136,8 +137,49 @@ impl AddValidationRulePageState {
         AppAction::CloseCurrentBuffer
     }
 
+    fn selected_rule_has_user_progress(&self) -> bool {
+        let draft = self.editor.data_provider();
+        draft.has_unsaved_changes || draft.validation.has_unsaved_changes
+    }
+
+    fn reset_selected_rule_draft(&mut self) {
+        self.state = AddValidationRuleState::new(
+            self.state.profile_name.clone(),
+            self.state.set_local,
+            self.state.return_to_set,
+        );
+        self.state.set_visual_kind(self.guide.selected_rule().visual_kind);
+        self.set_has_unsaved_changes(false);
+        self.sync_editor_from_state();
+    }
+
+    pub fn discard_selected_rule_and_return_to_picker(&mut self) -> FocusIntent {
+        let _ = self.editor.execute(CanvasAction::ExitEditMode);
+        self.reset_selected_rule_draft();
+        self.rule_type_confirmed = false;
+        FocusIntent::RegisterPage(self.focus_targets())
+    }
+
+    pub fn request_return_to_rule_type_picker(&mut self) -> FocusIntent {
+        if !self.selected_rule_has_user_progress() {
+            return self.discard_selected_rule_and_return_to_picker();
+        }
+
+        FocusIntent::ShowDialog(DialogData {
+            title: "Discard Rule Changes".to_string(),
+            message: "Discard changes for this selected rule type and return to rule type selection?"
+                .to_string(),
+            buttons: vec!["Discard".to_string(), "Cancel".to_string()],
+            purpose: Some(DialogPurpose::DiscardValidationRuleDraft),
+            is_loading: false,
+        })
+    }
+
     fn confirm_rule_type(&mut self) -> FocusIntent {
         self.apply_selected_guide_template();
+        let _ = self.editor.execute(CanvasAction::MoveFirstLine);
+        self.set_has_unsaved_changes(false);
+        self.sync_editor_from_state();
         self.rule_type_confirmed = true;
         FocusIntent::RegisterPage(self.focus_targets())
     }
@@ -209,6 +251,13 @@ impl ActionHandler for AddValidationRulePageState {
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(self.cancel_action()))
+            }
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
+                if self.rule_type_confirmed {
+                    Ok(PageActionResult::focus(self.request_return_to_rule_type_picker()))
+                } else {
+                    Ok(PageActionResult::none())
+                }
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {

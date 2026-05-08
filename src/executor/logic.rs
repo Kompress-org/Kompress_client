@@ -836,6 +836,10 @@ impl ActionExecutor {
                 }
             }
             Page::AddValidationRule(s) => {
+                if matches!(ev.code, KeyCode::Esc) && s.rule_type_confirmed {
+                    return Some(s.request_return_to_rule_type_picker());
+                }
+
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
                     canvas::keymap::KeyEventOutcome::Consumed(msg) => {
