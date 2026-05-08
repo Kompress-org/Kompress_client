@@ -13,7 +13,8 @@ use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 
 define_buttons!(AddValidationRuleButton {
-    Save,
+    SaveInline,
+    SaveGlobal,
     Cancel
 });
 
@@ -99,23 +100,25 @@ impl AddValidationRulePageState {
         format_rule_preview_text(self.editor.data_provider())
     }
 
-    fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
+    fn validate_for_inline_save(&mut self) -> anyhow::Result<Option<AppAction>> {
         self.sync_from_editor();
 
-        if self.state.set_local {
-            if let Err(error) = build_inline_rule_item(&self.state, 0) {
-                return Ok(Some(AppAction::ShowDialog {
-                    title: "Save Error".to_string(),
-                    message: error.to_string(),
-                    buttons: vec!["OK".to_string()],
-                    purpose: DialogPurpose::LoginFailed,
-                }));
-            }
-
-            return Ok(Some(AppAction::ReturnInlineValidationRuleToSet {
-                draft: self.state.clone(),
+        if let Err(error) = build_inline_rule_item(&self.state, 0) {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Save Error".to_string(),
+                message: error.to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
             }));
         }
+
+        Ok(Some(AppAction::ReturnInlineValidationRuleToSet {
+            draft: self.state.clone(),
+        }))
+    }
+
+    fn validate_for_global_save(&mut self) -> anyhow::Result<Option<AppAction>> {
+        self.sync_from_editor();
 
         if let Err(error) = SaveValidationRuleDraft::try_from(&self.state) {
             return Ok(Some(AppAction::ShowDialog {
@@ -129,6 +132,32 @@ impl AddValidationRulePageState {
         Ok(Some(AppAction::TriggerSaveValidationRule {
             draft: self.state.clone(),
         }))
+    }
+
+    fn validate_for_primary_save(&mut self) -> anyhow::Result<Option<AppAction>> {
+        if self.state.set_local {
+            self.validate_for_inline_save()
+        } else {
+            self.validate_for_global_save()
+        }
+    }
+
+    pub fn visible_buttons(&self) -> Vec<AddValidationRuleButton> {
+        let mut buttons = Vec::new();
+        if self.state.set_local {
+            buttons.push(AddValidationRuleButton::SaveInline);
+        }
+        buttons.push(AddValidationRuleButton::SaveGlobal);
+        buttons.push(AddValidationRuleButton::Cancel);
+        buttons
+    }
+
+    pub fn button_label(button: AddValidationRuleButton) -> &'static str {
+        match button {
+            AddValidationRuleButton::SaveInline => "Save Inline",
+            AddValidationRuleButton::SaveGlobal => "Save Global",
+            AddValidationRuleButton::Cancel => "Cancel",
+        }
     }
 
     fn cancel_action(&self) -> AppAction {
@@ -231,7 +260,7 @@ impl ActionHandler for AddValidationRulePageState {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_save().map(Into::into)
+                self.validate_for_primary_save().map(Into::into)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(self.cancel_action()))
@@ -274,7 +303,8 @@ impl ActionHandler for AddValidationRulePageState {
         };
 
         match button {
-            AddValidationRuleButton::Save => self.validate_for_save().map(Into::into),
+            AddValidationRuleButton::SaveInline => self.validate_for_inline_save().map(Into::into),
+            AddValidationRuleButton::SaveGlobal => self.validate_for_global_save().map(Into::into),
             AddValidationRuleButton::Cancel => Ok(PageActionResult::app(self.cancel_action())),
         }
     }
@@ -289,9 +319,10 @@ impl Focusable for AddValidationRulePageState {
             builder = builder.section(ADD_RULE_GUIDE_SECTION);
         }
 
-        builder
-            .button(AddValidationRuleButton::Save.index())
-            .button(AddValidationRuleButton::Cancel.index())
-            .build()
+        for button in self.visible_buttons() {
+            builder = builder.button(button.index());
+        }
+
+        builder.build()
     }
 }

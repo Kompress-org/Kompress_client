@@ -65,6 +65,21 @@ impl ActionExecutor {
             | Some(DialogPurpose::SaveValidationSuccess) => {
                 if index == 0 {
                     state.interaction.command_message = format!("{:?} dismissed.", purpose);
+                    if matches!(purpose, Some(DialogPurpose::SaveValidationSuccess)) {
+                        if let Page::AddValidationRule(page) = &router.current {
+                            if page.state.return_to_set {
+                                let profile_name = page.state.profile_name.clone();
+                                if let Some(draft) = state.pending_validation_set_draft.as_mut() {
+                                    if draft.profile_name == profile_name {
+                                        draft.loaded_reusable_rules_profile = None;
+                                    }
+                                }
+                                return Some(AppAction::Navigate(AppView::AddValidationSet {
+                                    profile_name,
+                                }));
+                            }
+                        }
+                    }
                     return Some(AppAction::Navigate(default_view_for_role(
                         state.auth_state.role.as_ref(),
                     )));

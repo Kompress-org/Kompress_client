@@ -103,13 +103,7 @@ impl DataProvider for AddValidationRuleState {
 
     fn field_name(&self, index: usize) -> &str {
         match index {
-            Self::RULE_NAME_INDEX => {
-                if self.set_local {
-                    "Private Rule Name"
-                } else {
-                    "Rule Name"
-                }
-            }
+            Self::RULE_NAME_INDEX => "Rule Name",
             Self::DESCRIPTION_INDEX => "Description",
             _ => self
                 .validation_field_index(index)

@@ -2,7 +2,7 @@ use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::state::{
-    AddValidationRuleButton, AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
+    AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
 };
 use crate::pages::add_validation_rule_picker::data::{rule_templates, RuleVisualKind};
 use crate::state::app::state::AppState;
@@ -72,7 +72,7 @@ pub fn render_add_validation_rule(
         None
     };
     render_preview(f, middle_chunks[1], theme, state);
-    render_buttons(f, main_chunks[2], theme, focus_query);
+    render_buttons(f, main_chunks[2], theme, state, focus_query);
 
     suggestions_anchor
 }
@@ -90,9 +90,9 @@ fn render_header(
         )),
         Line::from(Span::styled(
             format!(
-                "Save target: {}",
+                "Target: {}",
                 if draft.set_local {
-                    "inline/private set rule"
+                    "inline/private set rule or global reusable rule"
                 } else {
                     "global reusable rule"
                 }
@@ -1005,30 +1005,35 @@ fn formatter_examples(formatter: &str) -> Vec<(String, String, String)> {
     }
 }
 
-fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQuery) {
+fn render_buttons(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddValidationRulePageState,
+    focus_query: &FocusQuery,
+) {
+    let buttons = state.visible_buttons();
+    let mut constraints = Vec::with_capacity(buttons.len() + 1);
+    for button in &buttons {
+        let width = AddValidationRulePageState::button_label(*button).len() as u16 + 4;
+        constraints.push(Constraint::Length(width.max(12)));
+    }
+    constraints.push(Constraint::Min(0));
+
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Length(12),
-            Constraint::Length(12),
-            Constraint::Min(0),
-        ])
+        .constraints(constraints)
         .split(area);
 
-    render_button(
-        f,
-        button_chunks[0],
-        "Save",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationRuleButton::Save.index())),
-        theme,
-    );
-    render_button(
-        f,
-        button_chunks[1],
-        "Cancel",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationRuleButton::Cancel.index())),
-        theme,
-    );
+    for (index, button) in buttons.iter().enumerate() {
+        render_button(
+            f,
+            button_chunks[index],
+            AddValidationRulePageState::button_label(*button),
+            focus_query.is_focused(&FocusTarget::Button(button.index())),
+            theme,
+        );
+    }
 }
 
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
