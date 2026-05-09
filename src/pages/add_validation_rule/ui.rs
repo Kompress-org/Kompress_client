@@ -297,7 +297,6 @@ fn render_graphic_preview(
         .fg(Color::White)
         .bg(red)
         .add_modifier(Modifier::BOLD);
-    let text_style = Style::default().fg(theme.fg);
 
     let (width, rows) = match visual_kind {
         RuleVisualKind::Required => required_graphic(
@@ -305,13 +304,10 @@ fn render_graphic_preview(
             mask_style,
             input_bar_style,
             mask_bar_style,
-            text_style,
             show_placeholders,
         ),
         RuleVisualKind::Length => length_graphic(
             draft,
-            input_style,
-            error_style,
             input_bar_style,
             error_bar_style,
             show_placeholders,
@@ -375,7 +371,6 @@ fn required_graphic(
     mask_style: Style,
     input_bar_style: Style,
     mask_bar_style: Style,
-    text_style: Style,
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
     let required = if show_placeholders {
@@ -388,34 +383,22 @@ fn required_graphic(
     } else {
         " OPTIONAL "
     };
-    let min_length = if show_placeholders {
-        "1"
-    } else {
-        draft.validation.min_length_input.trim()
-    };
-    let value_line = if min_length.is_empty() {
-        " value present".to_string()
-    } else {
-        format!(" min {}", min_length)
-    };
 
     (
-        18,
+        30,
         vec![
             vec![
                 piece("░", mask_bar_style),
                 piece(label, mask_style),
                 piece("░", mask_bar_style),
             ],
-            vec![piece("███", input_bar_style), piece(&value_line, text_style)],
+            vec![piece("████████████████████████████", input_bar_style)],
         ],
     )
 }
 
 fn length_graphic(
     draft: &AddValidationRuleState,
-    input_style: Style,
-    error_style: Style,
     safe_bar_style: Style,
     error_bar_style: Style,
     show_placeholders: bool,
@@ -430,31 +413,14 @@ fn length_graphic(
     } else {
         parse_limit(&draft.validation.max_length_input)
     };
-    let unit = count_mode_suffix(&draft.validation.count_mode_input);
 
     let row = if min.is_none() && max.is_none() {
-        vec![piece("████████████████", safe_bar_style)]
+        vec![piece("████████████████████████████", safe_bar_style)]
     } else {
         length_range_bar(min, max, safe_bar_style, error_bar_style)
     };
-    let mut labels = Vec::new();
-    if let Some(min) = min {
-        labels.push(piece(&format!("min {}{}", min, unit), error_style));
-    }
-    if let Some(max) = max {
-        if !labels.is_empty() {
-            labels.push(piece(" ", input_style));
-        }
-        labels.push(piece(&format!("max {}{}", max, unit), error_style));
-    }
 
-    let rows = if labels.is_empty() {
-        vec![row]
-    } else {
-        vec![row, labels]
-    };
-
-    (18, rows)
+    (30, vec![row])
 }
 
 fn character_graphic(
@@ -465,12 +431,12 @@ fn character_graphic(
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
     if !show_placeholders && draft.validation.character_rule_input.is_empty() {
-        return (18, vec![Vec::new()]);
+        return (30, vec![Vec::new()]);
     }
 
     let rule = draft.validation.character_rule_input.trim();
     let label = if rule.is_empty() { "alphanumeric".to_string() } else { rule.to_string() };
-    let width = 14.max(label.len() + 4);
+    let width = 30.max(label.len() + 4);
 
     (
         width,
@@ -478,7 +444,11 @@ fn character_graphic(
             piece("1", input_style),
             piece("2", input_style),
             piece("3", input_style),
+            piece("4", input_style),
+            piece("5", input_style),
+            piece("6", input_style),
             piece("A", error_style),
+            piece("B", error_style),
         ]],
     )
 }
@@ -938,7 +908,7 @@ fn length_range_bar(
     safe_bar_style: Style,
     error_bar_style: Style,
 ) -> Vec<GraphicPiece> {
-    const WIDTH: usize = 16;
+    const WIDTH: usize = 30;
 
     let red_start = max.unwrap_or(WIDTH).min(WIDTH);
     let min_count = min.unwrap_or(0).min(red_start);
