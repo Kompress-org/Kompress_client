@@ -269,19 +269,53 @@ fn render_graphic_preview(
     let yellow = Color::Rgb(245, 205, 80);
     let red = Color::Rgb(235, 95, 95);
     let border_style = Style::default().fg(theme.secondary);
-    let input_style = Style::default().fg(green).add_modifier(Modifier::BOLD);
-    let mask_style = Style::default().fg(pink).add_modifier(Modifier::BOLD);
-    let warn_style = Style::default().fg(yellow).add_modifier(Modifier::BOLD);
-    let error_style = Style::default().fg(red).add_modifier(Modifier::BOLD);
+    let input_style = Style::default()
+        .fg(Color::White)
+        .bg(green)
+        .add_modifier(Modifier::BOLD);
+    let input_bar_style = Style::default()
+        .fg(green)
+        .bg(green)
+        .add_modifier(Modifier::BOLD);
+    let mask_bar_style = Style::default()
+        .fg(pink)
+        .bg(pink)
+        .add_modifier(Modifier::BOLD);
+    let warn_bar_style = Style::default()
+        .fg(yellow)
+        .bg(yellow)
+        .add_modifier(Modifier::BOLD);
+    let error_bar_style = Style::default()
+        .fg(red)
+        .bg(red)
+        .add_modifier(Modifier::BOLD);
+    let mask_style = Style::default()
+        .fg(Color::White)
+        .bg(pink)
+        .add_modifier(Modifier::BOLD);
+    let error_style = Style::default()
+        .fg(Color::White)
+        .bg(red)
+        .add_modifier(Modifier::BOLD);
     let text_style = Style::default().fg(theme.fg);
 
     let (width, rows) = match visual_kind {
-        RuleVisualKind::Required => {
-            required_graphic(draft, input_style, mask_style, text_style, show_placeholders)
-        }
-        RuleVisualKind::Length => {
-            length_graphic(draft, input_style, warn_style, error_style, show_placeholders)
-        }
+        RuleVisualKind::Required => required_graphic(
+            draft,
+            mask_style,
+            input_bar_style,
+            mask_bar_style,
+            text_style,
+            show_placeholders,
+        ),
+        RuleVisualKind::Length => length_graphic(
+            draft,
+            input_style,
+            error_style,
+            input_bar_style,
+            error_bar_style,
+            show_placeholders,
+        ),
         RuleVisualKind::Character => {
             character_graphic(draft, input_style, mask_style, error_style, show_placeholders)
         }
@@ -293,29 +327,54 @@ fn render_graphic_preview(
             vec![mask_graphic_pieces(
                 &mask_pattern(draft, show_placeholders),
                 mask_input_char(draft, show_placeholders),
-                input_style,
+                input_bar_style,
+                mask_bar_style,
                 mask_style,
             )],
         ),
-        RuleVisualKind::Formatter => {
-            formatter_graphic(draft, input_style, mask_style, show_placeholders)
-        }
-        RuleVisualKind::External => {
-            external_graphic(draft, input_style, mask_style, warn_style, show_placeholders)
-        }
+        RuleVisualKind::Formatter => formatter_graphic(
+            draft,
+            input_style,
+            mask_style,
+            mask_bar_style,
+            show_placeholders,
+        ),
+        RuleVisualKind::External => external_graphic(
+            draft,
+            input_bar_style,
+            mask_style,
+            mask_bar_style,
+            warn_bar_style,
+            show_placeholders,
+        ),
     };
     let width = width.max(pieces_width(&rows));
 
-    let graphic = Paragraph::new(boxed_lines(width, rows, border_style))
-        .alignment(Alignment::Center)
-        .wrap(Wrap { trim: false });
-    f.render_widget(graphic, area);
+    // Special handling for Character rule: add label in top border
+    if matches!(visual_kind, RuleVisualKind::Character) {
+        let label = if show_placeholders {
+            "alphanumeric".to_string()
+        } else {
+            let rule = draft.validation.character_rule_input.trim();
+            if rule.is_empty() { "alphanumeric".to_string() } else { rule.to_string() }
+        };
+        let graphic = Paragraph::new(boxed_lines_with_title(width, rows, border_style, &label))
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: false });
+        f.render_widget(graphic, area);
+    } else {
+        let graphic = Paragraph::new(boxed_lines(width, rows, border_style))
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: false });
+        f.render_widget(graphic, area);
+    }
 }
 
 fn required_graphic(
     draft: &AddValidationRuleState,
-    input_style: Style,
     mask_style: Style,
+    input_bar_style: Style,
+    mask_bar_style: Style,
     text_style: Style,
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
@@ -344,11 +403,11 @@ fn required_graphic(
         18,
         vec![
             vec![
-                piece("░", mask_style),
+                piece("░", mask_bar_style),
                 piece(label, mask_style),
-                piece("░", mask_style),
+                piece("░", mask_bar_style),
             ],
-            vec![piece("███", input_style), piece(&value_line, text_style)],
+            vec![piece("███", input_bar_style), piece(&value_line, text_style)],
         ],
     )
 }
@@ -356,8 +415,9 @@ fn required_graphic(
 fn length_graphic(
     draft: &AddValidationRuleState,
     input_style: Style,
-    warn_style: Style,
     error_style: Style,
+    safe_bar_style: Style,
+    error_bar_style: Style,
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
     let min = if show_placeholders {
@@ -373,22 +433,25 @@ fn length_graphic(
     let unit = count_mode_suffix(&draft.validation.count_mode_input);
 
     let row = if min.is_none() && max.is_none() {
-        vec![piece("░░░░░░░░░░░░░░░░", warn_style)]
+        vec![piece("████████████████", safe_bar_style)]
     } else {
-        length_range_bar(min, max, warn_style, input_style, error_style)
+        length_range_bar(min, max, safe_bar_style, error_bar_style)
     };
     let mut labels = Vec::new();
     if let Some(min) = min {
-        labels.push(format!("min {}{}", min, unit));
+        labels.push(piece(&format!("min {}{}", min, unit), error_style));
     }
     if let Some(max) = max {
-        labels.push(format!("max {}{}", max, unit));
+        if !labels.is_empty() {
+            labels.push(piece(" ", input_style));
+        }
+        labels.push(piece(&format!("max {}{}", max, unit), error_style));
     }
 
     let rows = if labels.is_empty() {
         vec![row]
     } else {
-        vec![row, vec![piece(&labels.join(" "), input_style)]]
+        vec![row, labels]
     };
 
     (18, rows)
@@ -397,32 +460,25 @@ fn length_graphic(
 fn character_graphic(
     draft: &AddValidationRuleState,
     input_style: Style,
-    mask_style: Style,
+    _mask_style: Style,
     error_style: Style,
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
-    let Some(rule) =
-        display_or_optional(&draft.validation.character_rule_input, show_placeholders, "numeric")
-    else {
+    if !show_placeholders && draft.validation.character_rule_input.is_empty() {
         return (18, vec![Vec::new()]);
-    };
-    let scope =
-        display_or_optional(&draft.validation.rule_scope_input, show_placeholders, "all_chars")
-            .unwrap_or_default();
-    let value = draft.validation.rule_value_input.trim();
-    let rule_label = if value.is_empty() {
-        rule
-    } else {
-        format!("{} {}", rule, value)
-    };
+    }
+
+    let rule = draft.validation.character_rule_input.trim();
+    let label = if rule.is_empty() { "alphanumeric".to_string() } else { rule.to_string() };
+    let width = 14.max(label.len() + 4);
 
     (
-        18,
+        width,
         vec![vec![
-            piece(&format!("{} ", scope), mask_style),
-            piece("123", input_style),
-            piece(" !", error_style),
-            piece(&format!(" {}", rule_label), mask_style),
+            piece("1", input_style),
+            piece("2", input_style),
+            piece("3", input_style),
+            piece("A", error_style),
         ]],
     )
 }
@@ -448,13 +504,16 @@ fn formatter_graphic(
     draft: &AddValidationRuleState,
     input_style: Style,
     mask_style: Style,
+    mask_bar_style: Style,
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
     let formatter = display_or_optional(&draft.validation.formatter_type_input, show_placeholders, "none");
     let mut row = vec![piece("5551234567", input_style)];
     if let Some(formatter) = formatter {
-        row.push(piece(" ░", mask_style));
-        row.push(piece(&format!("{}░", formatter), mask_style));
+        row.push(piece(" ", mask_style));
+        row.push(piece("░", mask_bar_style));
+        row.push(piece(&formatter, mask_style));
+        row.push(piece("░", mask_bar_style));
     }
 
     (
@@ -465,9 +524,10 @@ fn formatter_graphic(
 
 fn external_graphic(
     draft: &AddValidationRuleState,
-    input_style: Style,
+    input_bar_style: Style,
     mask_style: Style,
-    warn_style: Style,
+    mask_bar_style: Style,
+    warn_bar_style: Style,
     show_placeholders: bool,
 ) -> (usize, Vec<Vec<GraphicPiece>>) {
     let enabled = if show_placeholders || yesish(&draft.validation.external_validation_input) {
@@ -479,9 +539,13 @@ fn external_graphic(
     (
         18,
         vec![vec![
-            piece("███", input_style),
-            piece(&format!(" ░{}░ ", enabled), mask_style),
-            piece("▓", warn_style),
+            piece("███", input_bar_style),
+            piece(" ", mask_style),
+            piece("░", mask_bar_style),
+            piece(enabled, mask_style),
+            piece("░", mask_bar_style),
+            piece(" ", mask_style),
+            piece("▓", warn_bar_style),
         ]],
     )
 }
@@ -774,19 +838,59 @@ fn boxed_lines(width: usize, rows: Vec<Vec<GraphicPiece>>, border_style: Style) 
     lines
 }
 
+fn boxed_lines_with_title(
+    width: usize,
+    rows: Vec<Vec<GraphicPiece>>,
+    border_style: Style,
+    title: &str,
+) -> Vec<Line<'static>> {
+    let content_width = width.saturating_sub(title.len() + 2);
+    let left_dashes = "─".repeat(content_width / 2);
+    let right_dashes = "─".repeat(width - title.len() - 2 - content_width / 2);
+
+    let mut lines = vec![Line::from(vec![
+        Span::styled("╭", border_style),
+        Span::styled(left_dashes, border_style),
+        Span::styled(format!(" {} ", title), border_style),
+        Span::styled(right_dashes, border_style),
+        Span::styled("╮", border_style),
+    ])];
+
+    for row in rows {
+        let mut spans = vec![Span::styled("│", border_style)];
+        let row_width = row.iter().map(|piece| piece.text.chars().count()).sum::<usize>();
+        spans.extend(
+            row.into_iter()
+                .map(|piece| Span::styled(piece.text, piece.style)),
+        );
+        if row_width < width {
+            spans.push(Span::styled(" ".repeat(width - row_width), border_style));
+        }
+        spans.push(Span::styled("│", border_style));
+        lines.push(Line::from(spans));
+    }
+
+    lines.push(Line::from(Span::styled(
+        format!("╰{}╯", "─".repeat(width)),
+        border_style,
+    )));
+    lines
+}
+
 fn mask_graphic_pieces(
     mask_pattern: &str,
     input_char: char,
-    slot_style: Style,
+    slot_bar_style: Style,
+    mask_bar_style: Style,
     mask_style: Style,
 ) -> Vec<GraphicPiece> {
     mask_pattern
         .chars()
         .map(|pattern_char| {
             let (symbol, style) = if pattern_char == input_char {
-                ("█".to_string(), slot_style)
+                ("█".to_string(), slot_bar_style)
             } else if pattern_char == ' ' {
-                ("░".to_string(), mask_style)
+                ("░".to_string(), mask_bar_style)
             } else {
                 (pattern_char.to_string(), mask_style)
             };
@@ -831,9 +935,8 @@ fn parse_limit(value: &str) -> Option<usize> {
 fn length_range_bar(
     min: Option<usize>,
     max: Option<usize>,
-    warn_style: Style,
-    input_style: Style,
-    error_style: Style,
+    safe_bar_style: Style,
+    error_bar_style: Style,
 ) -> Vec<GraphicPiece> {
     const WIDTH: usize = 16;
 
@@ -849,16 +952,16 @@ fn length_range_bar(
 
     let mut row = Vec::new();
     if min_count > 0 {
-        row.push(piece(&"▒".repeat(min_count), warn_style));
+        row.push(piece(&"█".repeat(min_count), error_bar_style));
     }
     if valid_count > 0 {
-        row.push(piece(&"█".repeat(valid_count), input_style));
+        row.push(piece(&"█".repeat(valid_count), safe_bar_style));
     }
     if overflow_count > 0 {
-        row.push(piece(&"▓".repeat(overflow_count), error_style));
+        row.push(piece(&"█".repeat(overflow_count), error_bar_style));
     }
     if tail_count > 0 {
-        row.push(piece(&"█".repeat(tail_count), input_style));
+        row.push(piece(&"█".repeat(tail_count), safe_bar_style));
     }
 
     row
