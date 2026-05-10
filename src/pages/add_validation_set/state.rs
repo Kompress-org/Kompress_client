@@ -256,6 +256,7 @@ impl AddValidationSetPageState {
                     .preview_rule_list_state
                     .selected()
                     .filter(|index| *index < set.rule_items.len())
+                    .or_else(|| (!set.rule_items.is_empty()).then_some(0))
                 else {
                     return Ok(None);
                 };
@@ -287,12 +288,15 @@ impl AddValidationSetPageState {
     pub fn set_library_loaded(&mut self) {
         if self.state.validation_sets.is_empty() && self.state.reusable_rules.is_empty() {
             self.library_list_state.select(None);
+            self.preview_rule_list_state.select(None);
+        } else if self.library_list_state.selected().is_none() {
+            self.apply_library_entry_by_position(0);
         } else if self
             .library_list_state
             .selected()
             .is_some_and(|index| index >= self.library_entries().len())
         {
-            self.library_list_state.select(None);
+            self.apply_library_entry_by_position(0);
         }
     }
 

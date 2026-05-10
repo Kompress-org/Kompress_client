@@ -430,25 +430,12 @@ fn render_preview(
         return;
     }
 
-    let preview_block = Block::default()
-        .title(Span::styled(
-            state.preview_title(),
-            if matches!(focus_query.current, Some(FocusTarget::Button(_))) {
-                Style::default().fg(theme.fg)
-            } else {
-                Style::default()
-                    .fg(theme.secondary)
-                    .add_modifier(Modifier::BOLD)
-            },
-        ))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
-    f.render_widget(
-        Paragraph::new(state.preview_text())
-            .block(preview_block)
-            .wrap(Wrap { trim: false }),
+    render_preview_message(
+        f,
         area,
+        theme,
+        " Preview ",
+        "Select a set or global rule in Library to preview it.",
     );
 }
 
@@ -475,7 +462,11 @@ fn render_existing_set_preview(
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let selected = state.preview_rule_list_state.selected() == Some(index);
+            let selected = state
+                .preview_rule_list_state
+                .selected()
+                .or(Some(0))
+                == Some(index);
             let style = list_item_style(theme, selected);
             let name = item
                 .name
@@ -487,6 +478,9 @@ fn render_existing_set_preview(
         .collect::<Vec<_>>();
 
     let mut list_state = state.preview_rule_list_state.clone();
+    if list_state.selected().is_none() && !rule_items.is_empty() {
+        list_state.select(Some(0));
+    }
     f.render_stateful_widget(
         List::new(items).highlight_symbol(" > "),
         inner,
@@ -497,13 +491,7 @@ fn render_existing_set_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(
-            f,
-            chunks[1],
-            theme,
-            " Preview ",
-            "Select a rule in Set Rules to preview it.",
-        ),
+        Ok(None) => render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview."),
         Err(error) => render_preview_message(
             f,
             chunks[1],
