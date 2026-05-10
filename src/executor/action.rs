@@ -99,6 +99,8 @@ pub enum AppAction {
     TriggerSaveValidationSet {
         draft: AddValidationSetState,
     },
+    ToggleAddValidationLibrarySearch,
+    SelectAddValidationLibrarySearchResult,
     ToggleAddValidationSetLibrarySearch,
     SelectAddValidationSetLibrarySearchResult,
     ReturnInlineValidationRuleToSet {

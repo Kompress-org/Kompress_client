@@ -2,10 +2,12 @@ use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, Resolv
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use crate::pages::add_validation::data::AddValidationState;
-use crate::pages::add_validation::logic::format_assignment_preview_text;
+use crate::pages::add_validation::logic::{
+    build_rule_preview_data_for_assignment_rule, build_rule_preview_data_for_set_item,
+};
+use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, FormEditor};
 use common::proto::komp_ac::table_validation::FieldValidation;
@@ -14,16 +16,73 @@ use ratatui::widgets::ListState;
 define_buttons!(AddValidationButton { Save, Cancel });
 
 pub const ADD_VALIDATION_COLUMNS_SECTION: usize = 0;
-pub const ADD_VALIDATION_SETS_SECTION: usize = 1;
-pub const ADD_VALIDATION_RULES_SECTION: usize = 2;
+pub const ADD_VALIDATION_LIBRARY_SECTION: usize = 1;
+pub const ADD_VALIDATION_PREVIEW_SECTION: usize = 2;
+pub const ADD_VALIDATION_LIBRARY_PICKER_TITLE: &str = "validation assignment library";
+const ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD: &str = "library_kind";
+const ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD: &str = "library_index";
+const ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD: &str = "library_set";
+const ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD: &str = "library_rule";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddValidationLibraryEntryKind {
+    ValidationSet,
+    GlobalRule,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AddValidationLibraryEntry {
+    pub kind: AddValidationLibraryEntryKind,
+    pub index: usize,
+}
+
+impl AddValidationLibraryEntry {
+    fn picker_kind_value(self) -> &'static str {
+        match self.kind {
+            AddValidationLibraryEntryKind::ValidationSet => "set",
+            AddValidationLibraryEntryKind::GlobalRule => "rule",
+        }
+    }
+
+    pub(crate) fn from_picker_entry(entry: &PickerEntry) -> Option<Self> {
+        let kind = entry
+            .fields
+            .iter()
+            .find(|field| field.key == ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD)
+            .and_then(|field| match field.value.as_str() {
+                "set" => Some(AddValidationLibraryEntryKind::ValidationSet),
+                "rule" => Some(AddValidationLibraryEntryKind::GlobalRule),
+                _ => None,
+            })?;
+        let index = entry
+            .fields
+            .iter()
+            .find(|field| field.key == ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD)
+            .and_then(|field| field.value.parse::<usize>().ok())?;
+
+        Some(Self { kind, index })
+    }
+}
+
+pub fn is_add_validation_library_picker(picker: &PickerData) -> bool {
+    picker.title.as_deref() == Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE)
+}
+
+pub fn selected_library_entry_from_picker(picker: &PickerData) -> Option<AddValidationLibraryEntry> {
+    if !is_add_validation_library_picker(picker) {
+        return None;
+    }
+
+    AddValidationLibraryEntry::from_picker_entry(picker.selected_entry()?)
+}
 
 #[derive(Debug)]
 pub struct AddValidationPageState {
     pub state: AddValidationState,
     pub editor: FormEditor<AddValidationState>,
     pub column_list_state: ListState,
-    pub set_list_state: ListState,
-    pub rule_list_state: ListState,
+    pub library_list_state: ListState,
+    pub preview_rule_list_state: ListState,
 }
 
 impl Default for AddValidationPageState {
@@ -34,8 +93,8 @@ impl Default for AddValidationPageState {
             state,
             editor,
             column_list_state: ListState::default(),
-            set_list_state: ListState::default(),
-            rule_list_state: ListState::default(),
+            library_list_state: ListState::default(),
+            preview_rule_list_state: ListState::default(),
         }
     }
 }
@@ -59,18 +118,16 @@ impl AddValidationPageState {
             state,
             editor,
             column_list_state: ListState::default(),
-            set_list_state: ListState::default(),
-            rule_list_state: ListState::default(),
+            library_list_state: ListState::default(),
+            preview_rule_list_state: ListState::default(),
         };
         page.sync_column_selection_from_target();
         page
     }
 
-    pub fn sync_from_editor(&mut self) {
-    }
+    pub fn sync_from_editor(&mut self) {}
 
-    pub fn sync_editor_from_state(&mut self) {
-    }
+    pub fn sync_editor_from_state(&mut self) {}
 
     pub fn handle_key_event(
         &mut self,
@@ -85,10 +142,6 @@ impl AddValidationPageState {
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
         self.state.has_unsaved_changes = changed;
-    }
-
-    pub fn preview_text(&self) -> String {
-        format_assignment_preview_text(&self.state)
     }
 
     pub fn selected_column_validation(&self) -> Option<&FieldValidation> {
@@ -168,26 +221,16 @@ impl AddValidationPageState {
                     return;
                 }
 
-                let column = self.state.table_columns[*item].clone();
-                if self.state.target_column == column {
-                    self.column_list_state.select(Some(*item));
-                    return;
-                }
-
                 let _ = self.select_column(*item);
             }
-            ADD_VALIDATION_SETS_SECTION => {
-                if *item < self.state.validation_sets.len() {
-                    self.state.selected_set_index = Some(*item);
-                    self.state.use_set_assignment = true;
-                    self.set_list_state.select(Some(*item));
+            ADD_VALIDATION_LIBRARY_SECTION => {
+                if *item < self.library_item_count() {
+                    self.apply_library_entry_by_position(*item);
                 }
             }
-            ADD_VALIDATION_RULES_SECTION => {
-                if *item < self.state.validation_rules.len() {
-                    self.state.selected_rule_index = Some(*item);
-                    self.state.use_set_assignment = false;
-                    self.rule_list_state.select(Some(*item));
+            ADD_VALIDATION_PREVIEW_SECTION => {
+                if *item < self.selected_preview_rule_item_count() {
+                    self.preview_rule_list_state.select(Some(*item));
                 }
             }
             _ => {}
@@ -204,9 +247,316 @@ impl AddValidationPageState {
     }
 
     pub fn set_assignment_options_loaded(&mut self) {
-        self.set_list_state.select(self.state.selected_set_index);
-        self.rule_list_state.select(self.state.selected_rule_index);
-        self.sync_editor_from_state();
+        if let Some(index) = self
+            .state
+            .selected_set_index
+            .filter(|index| self.state.use_set_assignment && *index < self.state.validation_sets.len())
+        {
+            self.apply_library_entry(AddValidationLibraryEntry {
+                kind: AddValidationLibraryEntryKind::ValidationSet,
+                index,
+            });
+            return;
+        }
+
+        if let Some(index) = self
+            .state
+            .selected_rule_index
+            .filter(|index| !self.state.use_set_assignment && *index < self.state.validation_rules.len())
+        {
+            self.apply_library_entry(AddValidationLibraryEntry {
+                kind: AddValidationLibraryEntryKind::GlobalRule,
+                index,
+            });
+            return;
+        }
+
+        if let Some(index) = self
+            .state
+            .selected_set_index
+            .filter(|index| *index < self.state.validation_sets.len())
+        {
+            self.apply_library_entry(AddValidationLibraryEntry {
+                kind: AddValidationLibraryEntryKind::ValidationSet,
+                index,
+            });
+            return;
+        }
+
+        if let Some(index) = self
+            .state
+            .selected_rule_index
+            .filter(|index| *index < self.state.validation_rules.len())
+        {
+            self.apply_library_entry(AddValidationLibraryEntry {
+                kind: AddValidationLibraryEntryKind::GlobalRule,
+                index,
+            });
+            return;
+        }
+
+        if self.library_item_count() == 0 {
+            self.library_list_state.select(None);
+            self.preview_rule_list_state.select(None);
+            return;
+        }
+
+        self.apply_library_entry_by_position(0);
+    }
+
+    pub fn library_entries(&self) -> Vec<AddValidationLibraryEntry> {
+        let mut entries =
+            Vec::with_capacity(self.state.validation_sets.len() + self.state.validation_rules.len());
+        entries.extend(
+            self.state
+                .validation_sets
+                .iter()
+                .enumerate()
+                .map(|(index, _)| AddValidationLibraryEntry {
+                    kind: AddValidationLibraryEntryKind::ValidationSet,
+                    index,
+                }),
+        );
+        entries.extend(
+            self.state
+                .validation_rules
+                .iter()
+                .enumerate()
+                .map(|(index, _)| AddValidationLibraryEntry {
+                    kind: AddValidationLibraryEntryKind::GlobalRule,
+                    index,
+                }),
+        );
+        entries
+    }
+
+    pub fn library_item_count(&self) -> usize {
+        self.state.validation_sets.len() + self.state.validation_rules.len()
+    }
+
+    pub fn apply_library_entry(&mut self, entry: AddValidationLibraryEntry) {
+        let selected_position = match entry.kind {
+            AddValidationLibraryEntryKind::ValidationSet => Some(entry.index),
+            AddValidationLibraryEntryKind::GlobalRule => {
+                Some(self.state.validation_sets.len() + entry.index)
+            }
+        };
+        self.library_list_state.select(selected_position);
+        match entry.kind {
+            AddValidationLibraryEntryKind::ValidationSet => {
+                self.state.selected_set_index = Some(entry.index);
+                self.state.use_set_assignment = true;
+            }
+            AddValidationLibraryEntryKind::GlobalRule => {
+                self.state.selected_rule_index = Some(entry.index);
+                self.state.use_set_assignment = false;
+            }
+        }
+        self.normalize_preview_rule_selection();
+    }
+
+    pub fn apply_library_entry_by_position(&mut self, position: usize) {
+        let Some(entry) = self.library_entries().get(position).copied() else {
+            return;
+        };
+
+        self.apply_library_entry(entry);
+    }
+
+    fn normalize_preview_rule_selection(&mut self) {
+        let item_count = self.selected_preview_rule_item_count();
+        if item_count == 0 {
+            self.preview_rule_list_state.select(None);
+            return;
+        }
+
+        let selected = self
+            .preview_rule_list_state
+            .selected()
+            .map(|index| index.min(item_count - 1))
+            .or(Some(0));
+        self.preview_rule_list_state.select(selected);
+    }
+
+    pub fn selected_preview_rule_item_count(&self) -> usize {
+        let Some(entry) = self.selected_library_entry() else {
+            return 0;
+        };
+
+        if !matches!(entry.kind, AddValidationLibraryEntryKind::ValidationSet) {
+            return 0;
+        }
+
+        self.state
+            .validation_sets
+            .get(entry.index)
+            .map(|set| set.rule_items.len())
+            .unwrap_or(0)
+    }
+
+    pub fn selected_preview_rule_items(
+        &self,
+    ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
+        let entry = self.selected_library_entry()?;
+        if !matches!(entry.kind, AddValidationLibraryEntryKind::ValidationSet) {
+            return None;
+        }
+
+        self.state
+            .validation_sets
+            .get(entry.index)
+            .map(|set| set.rule_items.as_slice())
+    }
+
+    pub fn selected_library_entry(&self) -> Option<AddValidationLibraryEntry> {
+        let index = self.library_list_state.selected()?;
+        self.library_entries().get(index).copied()
+    }
+
+    pub fn existing_selection_preview_data(
+        &self,
+    ) -> anyhow::Result<Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>> {
+        let Some(entry) = self.selected_library_entry() else {
+            return Ok(None);
+        };
+
+        match entry.kind {
+            AddValidationLibraryEntryKind::ValidationSet => {
+                let Some(set) = self.state.validation_sets.get(entry.index) else {
+                    return Ok(None);
+                };
+                let Some(index) = self
+                    .preview_rule_list_state
+                    .selected()
+                    .filter(|index| *index < set.rule_items.len())
+                    .or_else(|| (!set.rule_items.is_empty()).then_some(0))
+                else {
+                    return Ok(None);
+                };
+                build_rule_preview_data_for_set_item(&self.state, &set.rule_items[index]).map(Some)
+            }
+            AddValidationLibraryEntryKind::GlobalRule => {
+                let Some(rule) = self.state.validation_rules.get(entry.index) else {
+                    return Ok(None);
+                };
+                build_rule_preview_data_for_assignment_rule(&self.state.profile_name, rule)
+                    .map(Some)
+            }
+        }
+    }
+
+    pub fn build_library_picker(&self) -> PickerData {
+        let mut picker = PickerData::with_entries(self.library_picker_entries());
+        picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
+        picker.query_placeholder = "Search sets and global rules".to_string();
+        picker.empty_preview = "No sets or global rules match this query.".to_string();
+        picker.set_scopes(self.library_picker_scopes());
+        picker
+    }
+
+    pub fn sync_library_picker(&self, picker: &mut PickerData) {
+        picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
+        picker.query_placeholder = "Search sets and global rules".to_string();
+        picker.empty_preview = "No sets or global rules match this query.".to_string();
+        picker.set_scopes(self.library_picker_scopes());
+        picker.set_entries(self.library_picker_entries());
+    }
+
+    fn library_picker_scopes(&self) -> Vec<PickerScope> {
+        vec![
+            PickerScope::new(
+                "set",
+                "Validation Set",
+                vec![ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD.to_string()],
+            )
+            .with_aliases(["sets"])
+            .with_completion_key(ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD),
+            PickerScope::new(
+                "rule",
+                "Global Rule",
+                vec![ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD.to_string()],
+            )
+            .with_aliases(["rules"])
+            .with_completion_key(ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD),
+        ]
+    }
+
+    fn library_picker_entries(&self) -> Vec<PickerEntry> {
+        self.library_entries()
+            .into_iter()
+            .filter_map(|entry| self.library_entry_picker_entry(entry))
+            .collect()
+    }
+
+    fn library_entry_picker_entry(&self, entry: AddValidationLibraryEntry) -> Option<PickerEntry> {
+        match entry.kind {
+            AddValidationLibraryEntryKind::ValidationSet => {
+                let set = self.state.validation_sets.get(entry.index)?;
+                let description = set.description.clone().unwrap_or_default();
+                Some(
+                    PickerEntry::new(
+                        set.name.clone(),
+                        vec![
+                            "Validation set".to_string(),
+                            format!("{} rules", set.rule_items.len()),
+                            if description.trim().is_empty() {
+                                "No description".to_string()
+                            } else {
+                                description.clone()
+                            },
+                        ],
+                    )
+                    .with_fields(vec![
+                        PickerField::new(
+                            ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD,
+                            entry.picker_kind_value(),
+                        ),
+                        PickerField::new(
+                            ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD,
+                            entry.index.to_string(),
+                        ),
+                        PickerField::new(
+                            ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD,
+                            format!("{} {} {}", set.name, set.rule_items.len(), description),
+                        ),
+                        PickerField::new("kind_label", "set"),
+                        PickerField::new("details", format!("{} rules", set.rule_items.len())),
+                        PickerField::new("description", description),
+                    ]),
+                )
+            }
+            AddValidationLibraryEntryKind::GlobalRule => {
+                let rule = self.state.validation_rules.get(entry.index)?;
+                let raw_description = rule.description.clone().unwrap_or_default();
+                let description = if raw_description.trim().is_empty() {
+                    "No description".to_string()
+                } else {
+                    raw_description.clone()
+                };
+                Some(
+                    PickerEntry::new(
+                        rule.name.clone(),
+                        vec!["Global rule".to_string(), description.clone()],
+                    )
+                    .with_fields(vec![
+                        PickerField::new(
+                            ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD,
+                            entry.picker_kind_value(),
+                        ),
+                        PickerField::new(
+                            ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD,
+                            entry.index.to_string(),
+                        ),
+                        PickerField::new(
+                            ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD,
+                            format!("{} {}", rule.name, raw_description),
+                        ),
+                        PickerField::new("kind_label", "rule"),
+                        PickerField::new("description", description),
+                    ]),
+                )
+            }
+        }
     }
 
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -251,6 +601,11 @@ impl ActionHandler for AddValidationPageState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+            )) => Ok(PageActionResult::app(
+                AppAction::ToggleAddValidationLibrarySearch,
+            )),
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
@@ -261,35 +616,35 @@ impl ActionHandler for AddValidationPageState {
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
                     let _ = self.editor.apply_suggestion();
+                } else if matches!(focus, FocusTarget::Picker) {
+                    return Ok(PageActionResult::app(
+                        AppAction::SelectAddValidationLibrarySearchResult,
+                    ));
                 } else if let FocusTarget::Section(section) = focus {
                     let item_count = match *section {
                         ADD_VALIDATION_COLUMNS_SECTION => self.state.table_columns.len(),
-                        ADD_VALIDATION_SETS_SECTION => self.state.validation_sets.len(),
-                        ADD_VALIDATION_RULES_SECTION => self.state.validation_rules.len(),
+                        ADD_VALIDATION_LIBRARY_SECTION => self.library_item_count(),
+                        ADD_VALIDATION_PREVIEW_SECTION => self.selected_preview_rule_item_count(),
                         _ => 0,
                     };
                     if item_count > 0 {
-                        return Ok(PageActionResult::focus(
-                            crate::focus_manager::FocusIntent::EnterSection { item_count },
-                        ));
+                        return Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                            item_count,
+                        }));
                     }
                 } else if let FocusTarget::SectionItem { section, item } = focus {
                     match *section {
                         ADD_VALIDATION_COLUMNS_SECTION => {
                             let _ = self.select_column(*item);
                         }
-                        ADD_VALIDATION_SETS_SECTION => {
-                            if *item < self.state.validation_sets.len() {
-                                self.state.selected_set_index = Some(*item);
-                                self.state.use_set_assignment = true;
-                                self.set_list_state.select(Some(*item));
+                        ADD_VALIDATION_LIBRARY_SECTION => {
+                            if *item < self.library_item_count() {
+                                self.apply_library_entry_by_position(*item);
                             }
                         }
-                        ADD_VALIDATION_RULES_SECTION => {
-                            if *item < self.state.validation_rules.len() {
-                                self.state.selected_rule_index = Some(*item);
-                                self.state.use_set_assignment = false;
-                                self.rule_list_state.select(Some(*item));
+                        ADD_VALIDATION_PREVIEW_SECTION => {
+                            if *item < self.selected_preview_rule_item_count() {
+                                self.preview_rule_list_state.select(Some(*item));
                             }
                         }
                         _ => {}
@@ -315,12 +670,94 @@ impl ActionHandler for AddValidationPageState {
 
 impl Focusable for AddValidationPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+        let mut builder = PageFocusBuilder::new()
             .section(ADD_VALIDATION_COLUMNS_SECTION)
-            .section(ADD_VALIDATION_SETS_SECTION)
-            .section(ADD_VALIDATION_RULES_SECTION)
+            .section(ADD_VALIDATION_LIBRARY_SECTION);
+        if self.selected_preview_rule_item_count() > 0 {
+            builder = builder.section(ADD_VALIDATION_PREVIEW_SECTION);
+        }
+        builder
             .button(AddValidationButton::Save.index())
             .button(AddValidationButton::Cancel.index())
             .build()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::proto::komp_ac::table_validation::{
+        validation_set_rule_item, FieldValidation, ValidationRuleDefinition,
+        ValidationSetDefinition, ValidationSetRuleItem,
+    };
+
+    fn sample_rule(name: &str) -> ValidationRuleDefinition {
+        ValidationRuleDefinition {
+            id: None,
+            name: name.to_string(),
+            description: None,
+            validation: Some(FieldValidation {
+                data_key: String::new(),
+                limits: None,
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                formatter: None,
+                mask: None,
+                required: true,
+            }),
+        }
+    }
+
+    #[test]
+    fn assignment_options_default_to_first_library_entry() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.state.validation_sets = vec![ValidationSetDefinition {
+            name: "set-a".to_string(),
+            description: None,
+            rule_items: vec![ValidationSetRuleItem {
+                position: 0,
+                name: Some("rule-a".to_string()),
+                description: None,
+                source: Some(validation_set_rule_item::Source::GlobalRuleName(
+                    "rule-a".to_string(),
+                )),
+            }],
+            resolved_validation: None,
+        }];
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+
+        page.set_assignment_options_loaded();
+
+        assert_eq!(page.selected_library_entry(), Some(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::ValidationSet,
+            index: 0,
+        }));
+        assert_eq!(page.preview_rule_list_state.selected(), Some(0));
+    }
+
+    #[test]
+    fn global_rule_selection_hides_preview_rule_section() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+        page.apply_library_entry(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
+
+        assert_eq!(page.selected_preview_rule_item_count(), 0);
+        assert!(!page
+            .focus_targets()
+            .contains(&FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION)));
     }
 }

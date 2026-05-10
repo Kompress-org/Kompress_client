@@ -1,13 +1,18 @@
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::FocusIntent;
 use crate::pages::add_validation::data::AddValidationState;
+use crate::pages::add_validation_rule::data::AddValidationRuleState;
+use crate::pages::add_validation_rule_picker::data::{
+    rule_template_for_visual_kind, RuleTemplate, RuleVisualKind,
+};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
     CountMode, CustomFormatter, DisplayMask, FieldValidation, FormatterOption, PatternPosition,
-    PatternPositionKind, PatternRule, PatternRules,
+    PatternPositionKind, PatternRule, PatternRules, ValidationRuleDefinition,
+    ValidationSetRuleItem, validation_set_rule_item,
 };
 
 #[derive(Debug, Clone)]
@@ -25,6 +30,12 @@ pub enum SaveValidationDraft {
         target_column: String,
         set_name: String,
     },
+}
+
+#[derive(Debug, Clone)]
+pub struct AssignmentRulePreviewData {
+    pub template: &'static RuleTemplate,
+    pub draft: AddValidationRuleState,
 }
 
 impl TryFrom<&AddValidationState> for SaveValidationDraft {
@@ -507,6 +518,128 @@ pub fn format_stored_validation_text(
     ));
 
     lines.join("\n")
+}
+
+pub fn build_rule_preview_data_for_assignment_rule(
+    profile_name: &str,
+    rule: &ValidationRuleDefinition,
+) -> Result<AssignmentRulePreviewData> {
+    let validation = rule
+        .validation
+        .as_ref()
+        .ok_or_else(|| anyhow!("Global rule '{}' has no validation payload.", rule.name))?;
+
+    build_rule_preview_data(
+        profile_name,
+        &rule.name,
+        rule.description.as_deref(),
+        validation,
+        false,
+    )
+}
+
+pub fn build_rule_preview_data_for_set_item(
+    state: &AddValidationState,
+    item: &ValidationSetRuleItem,
+) -> Result<AssignmentRulePreviewData> {
+    let validation = resolve_set_item_validation(state, item)?;
+    let rule_name = item
+        .name
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| match item.source.as_ref() {
+            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
+                rule_name.clone()
+            }
+            Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => rule_id.to_string(),
+            _ => "(unnamed)".to_string(),
+        });
+
+    build_rule_preview_data(
+        &state.profile_name,
+        &rule_name,
+        item.description.as_deref(),
+        validation,
+        true,
+    )
+}
+
+fn build_rule_preview_data(
+    profile_name: &str,
+    rule_name: &str,
+    description: Option<&str>,
+    validation: &FieldValidation,
+    set_local: bool,
+) -> Result<AssignmentRulePreviewData> {
+    let visual_kind = infer_rule_visual_kind(validation);
+    let mut rule_state = AddValidationRuleState::new(profile_name.to_string(), set_local, true);
+    rule_state.rule_name_input = rule_name.to_string();
+    rule_state.description_input = description.unwrap_or_default().to_string();
+    rule_state.set_visual_kind(visual_kind);
+    let _ = load_state_from_field_validation(&mut rule_state.validation, validation);
+    rule_state.has_unsaved_changes = false;
+    rule_state.validation.has_unsaved_changes = false;
+
+    Ok(AssignmentRulePreviewData {
+        template: rule_template_for_visual_kind(visual_kind),
+        draft: rule_state,
+    })
+}
+
+fn resolve_set_item_validation<'a>(
+    state: &'a AddValidationState,
+    item: &'a ValidationSetRuleItem,
+) -> Result<&'a FieldValidation> {
+    match item.source.as_ref() {
+        Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => state
+            .validation_rules
+            .iter()
+            .find(|rule| rule.name == *rule_name)
+            .ok_or_else(|| anyhow!("Global rule '{}' is not loaded.", rule_name))?
+            .validation
+            .as_ref()
+            .ok_or_else(|| anyhow!("Global rule '{}' has no validation payload.", rule_name)),
+        Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => state
+            .validation_rules
+            .iter()
+            .find(|rule| rule.id == Some(*rule_id))
+            .ok_or_else(|| anyhow!("Global rule id '{}' is not loaded.", rule_id))?
+            .validation
+            .as_ref()
+            .ok_or_else(|| anyhow!("Global rule id '{}' has no validation payload.", rule_id)),
+        Some(validation_set_rule_item::Source::InlineValidation(validation)) => Ok(validation),
+        None => Err(anyhow!("Validation set item must provide a rule source.")),
+    }
+}
+
+fn infer_rule_visual_kind(validation: &FieldValidation) -> RuleVisualKind {
+    if validation.mask.is_some() {
+        return RuleVisualKind::Mask;
+    }
+    if validation.formatter.is_some() {
+        return RuleVisualKind::Formatter;
+    }
+    if validation.allowed_values.is_some() {
+        return RuleVisualKind::AllowedValues;
+    }
+    if validation.pattern.is_some() {
+        return RuleVisualKind::Character;
+    }
+    if validation.external_validation_enabled {
+        return RuleVisualKind::External;
+    }
+    if let Some(limits) = &validation.limits {
+        if validation.required && limits.min <= 1 && limits.max == 0 {
+            return RuleVisualKind::Required;
+        }
+        return RuleVisualKind::Length;
+    }
+    if validation.required {
+        return RuleVisualKind::Required;
+    }
+
+    RuleVisualKind::Required
 }
 
 pub fn load_state_from_field_validation(

@@ -12,6 +12,7 @@ use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
 use crate::pages::add_table::ui::render_add_table;
 use crate::pages::add_validation::ui::render_add_validation;
+use crate::pages::add_validation::state::is_add_validation_library_picker;
 use crate::pages::add_validation_rule::ui::render_add_validation_rule;
 use crate::pages::add_validation_rule_picker::ui::render_add_validation_rule_picker;
 use crate::pages::add_validation_set::state::is_add_validation_set_library_picker;
@@ -147,14 +148,21 @@ pub fn render_ui(
             );
             None
         }
-        Page::AddValidation(state) => render_add_validation(
-            f,
-            main_content_area,
-            theme,
-            app_state,
-            state,
-            &focus_query,
-        ),
+        Page::AddValidation(state) => {
+            let picker = match focus_manager.get_picker_data_mut() {
+                Some(picker) if is_add_validation_library_picker(picker) => Some(picker),
+                _ => None,
+            };
+            render_add_validation(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                picker,
+                &focus_query,
+            )
+        }
         Page::AddValidationSet(state) => {
             let picker = match focus_manager.get_picker_data_mut() {
                 Some(picker) if is_add_validation_set_library_picker(picker) => Some(picker),
@@ -276,8 +284,10 @@ pub fn render_ui(
     }
 
     if let Some(picker_data) = focus_manager.get_picker_data_mut() {
-        if !matches!(router.current, Page::AddValidationSet(_))
-            || !is_add_validation_set_library_picker(picker_data)
+        if (!matches!(router.current, Page::AddValidation(_))
+            || !is_add_validation_library_picker(picker_data))
+            && (!matches!(router.current, Page::AddValidationSet(_))
+                || !is_add_validation_set_library_picker(picker_data))
         {
             render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
         }

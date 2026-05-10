@@ -1471,6 +1471,39 @@ impl ActionExecutor {
                 );
                 None
             }
+            AppAction::ToggleAddValidationLibrarySearch => {
+                let Page::AddValidation(page) = &mut router.current else {
+                    return None;
+                };
+
+                if matches!(orchestrator.focus().current(), Some(FocusTarget::Picker)) {
+                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                    return None;
+                }
+
+                let picker = page.build_library_picker();
+                orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+                None
+            }
+            AppAction::SelectAddValidationLibrarySearchResult => {
+                let selected_entry = orchestrator
+                    .focus_manager
+                    .get_picker_data_ref()
+                    .and_then(crate::pages::add_validation::state::selected_library_entry_from_picker);
+
+                let Page::AddValidation(page) = &mut router.current else {
+                    return None;
+                };
+
+                let Some(entry) = selected_entry else {
+                    state.interaction.command_message =
+                        "Nothing selected in the validation assignment search.".to_string();
+                    return None;
+                };
+
+                page.apply_library_entry(entry);
+                None
+            }
             AppAction::ToggleAddValidationSetLibrarySearch => {
                 let Page::AddValidationSet(page) = &mut router.current else {
                     return None;
