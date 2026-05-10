@@ -645,9 +645,12 @@ impl AddValidationSetPageState {
         let mut buttons = Vec::new();
         if !self.new_set_draft_active {
             buttons.push(AddValidationSetButton::NewSet);
+            buttons.push(AddValidationSetButton::GlobalRule);
+            buttons.push(AddValidationSetButton::Cancel);
+            return buttons;
         }
-        buttons.push(AddValidationSetButton::SaveSet);
         buttons.push(AddValidationSetButton::AddGlobalRule);
+        buttons.push(AddValidationSetButton::SaveSet);
         buttons.push(AddValidationSetButton::PrivateRule);
         buttons.push(AddValidationSetButton::GlobalRule);
         buttons.push(AddValidationSetButton::Cancel);
@@ -944,6 +947,21 @@ mod tests {
             page.visible_buttons()
                 .contains(&AddValidationSetButton::NewSet)
         );
+        assert!(
+            !page
+                .visible_buttons()
+                .contains(&AddValidationSetButton::SaveSet)
+        );
+        assert!(
+            !page
+                .visible_buttons()
+                .contains(&AddValidationSetButton::PrivateRule)
+        );
+        assert!(
+            !page
+                .visible_buttons()
+                .contains(&AddValidationSetButton::AddGlobalRule)
+        );
 
         page.start_new_set();
 
@@ -951,6 +969,18 @@ mod tests {
             !page
                 .visible_buttons()
                 .contains(&AddValidationSetButton::NewSet)
+        );
+        assert!(
+            page.visible_buttons()
+                .contains(&AddValidationSetButton::SaveSet)
+        );
+        assert!(
+            page.visible_buttons()
+                .contains(&AddValidationSetButton::PrivateRule)
+        );
+        assert!(
+            page.visible_buttons()
+                .contains(&AddValidationSetButton::AddGlobalRule)
         );
     }
 
