@@ -1,9 +1,10 @@
+use crate::components::rule_preview::render_rule_preview_panel;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::add_validation_rule::ui::render_rule_preview_panel;
 use crate::pages::add_validation_set::state::{
     is_add_validation_set_library_picker, AddValidationSetLibraryEntryKind,
-    AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+    AddValidationSetPageState, ADD_VALIDATION_SET_PREVIEW_SECTION,
+    ADD_VALIDATION_SET_SETS_SECTION,
 };
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
@@ -419,6 +420,16 @@ fn render_preview(
         return;
     }
 
+    if let Some(rule_items) = state.selected_preview_rule_items() {
+        render_existing_set_preview(f, area, theme, state, focus_query, rule_items);
+        return;
+    }
+
+    if let Ok(Some(preview)) = state.existing_selection_preview_data() {
+        render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
+        return;
+    }
+
     let preview_block = Block::default()
         .title(Span::styled(
             state.preview_title(),
@@ -439,6 +450,68 @@ fn render_preview(
             .wrap(Wrap { trim: false }),
         area,
     );
+}
+
+fn render_existing_set_preview(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddValidationSetPageState,
+    focus_query: &FocusQuery,
+    rule_items: &[common::proto::komp_ac::table_validation::ValidationSetRuleItem],
+) {
+    let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_PREVIEW_SECTION);
+    let max_list_height = rule_items.len().min(6) as u16 + 2;
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(max_list_height), Constraint::Min(10)])
+        .split(area);
+
+    let block = pane_block(" Set Rules ", theme, section_focused);
+    let inner = block.inner(chunks[0]);
+    f.render_widget(block, chunks[0]);
+
+    let items = rule_items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let selected = state.preview_rule_list_state.selected() == Some(index);
+            let style = list_item_style(theme, selected);
+            let name = item
+                .name
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("(unnamed)");
+            ListItem::new(Line::from(Span::styled(name.to_string(), style)))
+        })
+        .collect::<Vec<_>>();
+
+    let mut list_state = state.preview_rule_list_state.clone();
+    f.render_stateful_widget(
+        List::new(items).highlight_symbol(" > "),
+        inner,
+        &mut list_state,
+    );
+
+    match state.existing_selection_preview_data() {
+        Ok(Some(preview)) => {
+            render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
+        }
+        Ok(None) => render_preview_message(
+            f,
+            chunks[1],
+            theme,
+            " Preview ",
+            "Select a rule in Set Rules to preview it.",
+        ),
+        Err(error) => render_preview_message(
+            f,
+            chunks[1],
+            theme,
+            " Preview ",
+            &format!("Preview unavailable: {}", error),
+        ),
+    }
 }
 
 fn render_draft_rule_preview(
