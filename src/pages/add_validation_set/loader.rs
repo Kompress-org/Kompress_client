@@ -1,3 +1,5 @@
+use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::Focusable;
 use anyhow::Result;
 use tracing::{error, info};
 
@@ -7,6 +9,7 @@ use crate::state::app::state::AppState;
 
 pub async fn refresh_active_validation_set_rules(
     app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator,
     router: &mut Router,
     grpc_client: &mut GrpcClient,
     command_message: &mut String,
@@ -22,6 +25,9 @@ pub async fn refresh_active_validation_set_rules(
             page.state = draft;
             page.new_set_draft_active = true;
             page.sync_editor_from_state();
+            orchestrator.apply_focus_intent(crate::focus_manager::FocusIntent::RegisterPage(
+                page.focus_targets(),
+            ));
             needs_redraw = true;
         } else {
             app_state.pending_validation_set_draft = Some(draft);

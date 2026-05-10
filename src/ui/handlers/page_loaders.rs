@@ -89,6 +89,7 @@ pub async fn process_page_loaders(
         needs_redraw |=
             crate::pages::add_validation_set::loader::refresh_active_validation_set_rules(
                 app_state,
+                orchestrator,
                 router,
                 grpc_client,
                 &mut command_message,
