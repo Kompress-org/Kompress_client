@@ -117,6 +117,21 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::DiscardValidationSetDraft) => {
+                if index == 0 {
+                    if let Page::AddValidationSet(page) = &mut router.current {
+                        if let Some(orch) = orchestrator {
+                            orch.apply_focus_intent(
+                                page.discard_new_set_draft_and_return_to_library(),
+                            );
+                        }
+                    }
+                } else {
+                    state.interaction.command_message =
+                        "New set draft kept.".to_string();
+                }
+            }
+
             _ => {
                 state.interaction.command_message = "Dialog closed.".into();
             }

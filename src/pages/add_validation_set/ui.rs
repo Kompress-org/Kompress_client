@@ -1,12 +1,13 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
-    is_add_validation_set_library_picker, AddValidationSetButton,
-    AddValidationSetLibraryEntryKind, AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+    is_add_validation_set_library_picker, AddValidationSetLibraryEntryKind,
+    AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
 };
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
-use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
+use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
+use canvas::render_canvas;
 use canvas::TextInput;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -65,7 +66,7 @@ pub fn render_add_validation_set(
 
     render_library(f, middle_chunks[0], theme, state, picker, focus_query);
     let suggestions_anchor = render_work_area(f, middle_chunks[1], theme, state, focus_query);
-    render_buttons(f, main_chunks[2], theme, focus_query);
+    render_buttons(f, main_chunks[2], theme, state, focus_query);
 
     suggestions_anchor
 }
@@ -114,6 +115,11 @@ fn render_library(
 ) {
     let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION);
 
+    if state.new_set_draft_active {
+        render_draft_rules(f, area, theme, state, section_focused);
+        return;
+    }
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(3), Constraint::Min(1)])
@@ -134,6 +140,64 @@ fn render_library(
         render_library_search(f, chunks[0], theme, None, false);
         render_library_items(f, chunks[1], theme, state, None, section_focused);
     }
+}
+
+fn render_draft_rules(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddValidationSetPageState,
+    focused: bool,
+) {
+    let block = pane_block(" Rules ", theme, focused);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let items = if state.state.rule_items.is_empty() {
+        vec![ListItem::new(Line::from(Span::styled(
+            "No rules in this new set yet.",
+            Style::default().fg(theme.secondary),
+        )))]
+    } else {
+        state
+            .state
+            .rule_items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let selected = state.draft_rule_list_state.selected() == Some(index);
+                let style = list_item_style(theme, selected);
+                let name = item
+                    .name
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("(unnamed)");
+                let source = match item.source.as_ref() {
+                    Some(common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
+                        format!("global {}", rule_name)
+                    }
+                    Some(common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(rule_id)) => {
+                        format!("global id {}", rule_id)
+                    }
+                    Some(common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(_)) => {
+                        "private".to_string()
+                    }
+                    None => "missing source".to_string(),
+                };
+
+                ListItem::new(Line::from(vec![
+                    Span::styled(name.to_string(), style),
+                    Span::styled(format!("  {}", source), style),
+                ]))
+            })
+            .collect()
+    };
+
+    f.render_stateful_widget(
+        List::new(items).highlight_symbol(" > "),
+        inner,
+        &mut state.draft_rule_list_state,
+    );
 }
 
 fn render_library_search(
@@ -301,8 +365,39 @@ fn render_work_area(
     state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
+    if state.new_set_draft_active {
+        let work_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(6), Constraint::Min(10)])
+            .split(area);
+        let suggestions_anchor =
+            render_set_details_form(f, work_chunks[0], theme, state, focus_query);
+        render_preview(f, work_chunks[1], theme, state, focus_query);
+        return suggestions_anchor;
+    }
+
     render_preview(f, area, theme, state, focus_query);
     None
+}
+
+fn render_set_details_form(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddValidationSetPageState,
+    focus_query: &FocusQuery,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
+    let active_field_rect = render_canvas(f, area, &state.editor, theme);
+    if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
+        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+            frame_area: f.area(),
+            input_rect,
+            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
+        })
+    } else {
+        None
+    }
 }
 
 fn render_preview(
@@ -334,68 +429,40 @@ fn render_preview(
     );
 }
 
-fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQuery) {
+fn render_buttons(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddValidationSetPageState,
+    focus_query: &FocusQuery,
+) {
+    let visible_buttons = state.visible_buttons();
+    let mut constraints = visible_buttons
+        .iter()
+        .map(|button| {
+            Constraint::Length(
+                AddValidationSetPageState::button_label(*button, state.new_set_draft_active)
+                    .len() as u16
+                    + 4,
+            )
+        })
+        .collect::<Vec<_>>();
+    constraints.push(Constraint::Min(0));
+
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Length(11),
-            Constraint::Length(12),
-            Constraint::Length(16),
-            Constraint::Length(14),
-            Constraint::Length(13),
-            Constraint::Length(12),
-            Constraint::Min(0),
-        ])
+        .constraints(constraints)
         .split(area);
 
-    render_button(
-        f,
-        button_chunks[0],
-        "New Set",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::NewSet.index())),
-        theme,
-    );
-    render_button(
-        f,
-        button_chunks[1],
-        "Save Set",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::SaveSet.index())),
-        theme,
-    );
-    render_button(
-        f,
-        button_chunks[2],
-        "Add Global",
-        focus_query.is_focused(&FocusTarget::Button(
-            AddValidationSetButton::AddGlobalRule.index(),
-        )),
-        theme,
-    );
-    render_button(
-        f,
-        button_chunks[3],
-        "Private Rule",
-        focus_query.is_focused(&FocusTarget::Button(
-            AddValidationSetButton::PrivateRule.index(),
-        )),
-        theme,
-    );
-    render_button(
-        f,
-        button_chunks[4],
-        "Global Rule",
-        focus_query.is_focused(&FocusTarget::Button(
-            AddValidationSetButton::GlobalRule.index(),
-        )),
-        theme,
-    );
-    render_button(
-        f,
-        button_chunks[5],
-        "Cancel",
-        focus_query.is_focused(&FocusTarget::Button(AddValidationSetButton::Cancel.index())),
-        theme,
-    );
+    for (index, button) in visible_buttons.iter().enumerate() {
+        render_button(
+            f,
+            button_chunks[index],
+            AddValidationSetPageState::button_label(*button, state.new_set_draft_active),
+            focus_query.is_focused(&FocusTarget::Button(button.index())),
+            theme,
+        );
+    }
 }
 
 fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {

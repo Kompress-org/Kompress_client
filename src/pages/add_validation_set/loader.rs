@@ -20,6 +20,7 @@ pub async fn refresh_active_validation_set_rules(
     if let Some(draft) = app_state.pending_validation_set_draft.take() {
         if draft.profile_name == page.state.profile_name {
             page.state = draft;
+            page.new_set_draft_active = true;
             page.sync_editor_from_state();
             needs_redraw = true;
         } else {

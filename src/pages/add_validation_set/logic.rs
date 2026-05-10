@@ -7,8 +7,9 @@ use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
     validation_set_rule_item, UpsertValidationSetRequest, ValidationSetDefinition,
-    ValidationSetRuleItem,
+    ValidationRuleDefinition, ValidationSetRuleItem,
 };
+use std::collections::HashSet;
 
 #[derive(Debug, Clone)]
 pub struct SaveValidationSetDraft {
@@ -48,6 +49,108 @@ impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {
             rule_items,
         })
     }
+}
+
+pub fn validate_rule_items_for_save(
+    state: &AddValidationSetState,
+    rule_items: &[ValidationSetRuleItem],
+) -> Result<()> {
+    let mut seen_global_names = HashSet::new();
+    let mut seen_global_ids = HashSet::new();
+    let mut has_character_limits = false;
+    let mut has_allowed_values = false;
+    let mut has_display_mask = false;
+    let mut has_formatter = false;
+
+    for item in rule_items {
+        let validation = match item.source.as_ref() {
+            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
+                if !seen_global_names.insert(rule_name.clone()) {
+                    return Err(anyhow!(
+                        "Validation set contains duplicate rule '{}'.",
+                        rule_name
+                    ));
+                }
+                resolve_global_rule_validation_by_name(state, rule_name)?
+            }
+            Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => {
+                if !seen_global_ids.insert(*rule_id) {
+                    return Err(anyhow!(
+                        "Validation set contains duplicate rule id '{}'.",
+                        rule_id
+                    ));
+                }
+                resolve_global_rule_validation_by_id(state, *rule_id)?
+            }
+            Some(validation_set_rule_item::Source::InlineValidation(validation)) => validation,
+            None => {
+                return Err(anyhow!(
+                    "Validation set item must provide a rule source."
+                ));
+            }
+        };
+
+        if validation.limits.is_some() {
+            ensure_singleton_rule("character_limits", &mut has_character_limits)?;
+        }
+        if validation.allowed_values.is_some() {
+            ensure_singleton_rule("allowed_values", &mut has_allowed_values)?;
+        }
+        if validation.mask.is_some() {
+            ensure_singleton_rule("display_mask", &mut has_display_mask)?;
+        }
+        if validation.formatter.is_some() {
+            ensure_singleton_rule("formatter", &mut has_formatter)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn ensure_singleton_rule(field_name: &'static str, already_seen: &mut bool) -> Result<()> {
+    if *already_seen {
+        return Err(anyhow!(
+            "Validation set contains conflicting rules: validation set contains more than one rule configuring {}",
+            field_name
+        ));
+    }
+
+    *already_seen = true;
+    Ok(())
+}
+
+fn resolve_global_rule_validation_by_name<'a>(
+    state: &'a AddValidationSetState,
+    rule_name: &str,
+) -> Result<&'a common::proto::komp_ac::table_validation::FieldValidation> {
+    let rule = state
+        .reusable_rules
+        .iter()
+        .find(|rule| rule.name == rule_name)
+        .ok_or_else(|| anyhow!("Global rule '{}' is not loaded.", rule_name))?;
+
+    resolve_global_rule_validation(rule)
+}
+
+fn resolve_global_rule_validation_by_id(
+    state: &AddValidationSetState,
+    rule_id: i64,
+) -> Result<&common::proto::komp_ac::table_validation::FieldValidation> {
+    let rule = state
+        .reusable_rules
+        .iter()
+        .find(|rule| rule.id == Some(rule_id))
+        .ok_or_else(|| anyhow!("Global rule id '{}' is not loaded.", rule_id))?;
+
+    resolve_global_rule_validation(rule)
+}
+
+fn resolve_global_rule_validation(
+    rule: &ValidationRuleDefinition,
+) -> Result<&common::proto::komp_ac::table_validation::FieldValidation> {
+    rule.validation
+        .as_ref()
+        .ok_or_else(|| anyhow!("Global rule '{}' has no validation payload.", rule.name))
 }
 
 pub fn build_current_rule_item(

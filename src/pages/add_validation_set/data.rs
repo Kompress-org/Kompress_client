@@ -26,7 +26,7 @@ pub struct AddValidationSetState {
 }
 
 impl AddValidationSetState {
-    pub const INPUT_FIELD_COUNT: usize = 5;
+    pub const INPUT_FIELD_COUNT: usize = 2;
 
     pub const SET_NAME_INDEX: usize = 0;
     pub const DESCRIPTION_INDEX: usize = 1;
