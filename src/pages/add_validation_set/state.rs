@@ -7,7 +7,8 @@ use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, Page
 use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::add_validation_set::logic::{
-    format_set_preview_text, validate_rule_items_for_save, SaveValidationSetDraft,
+    build_rule_item_preview_data, format_rule_item_preview_text, format_set_preview_text,
+    validate_rule_items_for_save, RuleItemPreviewData, SaveValidationSetDraft,
 };
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
@@ -196,7 +197,39 @@ impl AddValidationSetPageState {
     }
 
     pub fn preview_text(&self) -> String {
+        if self.new_set_draft_active {
+            let Some(index) = self
+                .draft_rule_list_state
+                .selected()
+                .filter(|index| *index < self.state.rule_items.len())
+            else {
+                return "Select a rule in Rules to preview it.".to_string();
+            };
+
+            return format_rule_item_preview_text(&self.state, &self.state.rule_items[index]);
+        }
+
         format_set_preview_text(self.editor.data_provider())
+    }
+
+    pub fn preview_title(&self) -> &'static str {
+        if self.new_set_draft_active {
+            "Rule Preview"
+        } else {
+            "Set Preview"
+        }
+    }
+
+    pub fn selected_rule_preview_data(&self) -> anyhow::Result<Option<RuleItemPreviewData>> {
+        let Some(index) = self
+            .draft_rule_list_state
+            .selected()
+            .filter(|index| *index < self.state.rule_items.len())
+        else {
+            return Ok(None);
+        };
+
+        build_rule_item_preview_data(&self.state, &self.state.rule_items[index]).map(Some)
     }
 
     pub fn selected_library_entry_count(&self) -> usize {
@@ -1091,6 +1124,45 @@ mod tests {
                 AddValidationSetButton::Cancel,
             ]
         );
+    }
+
+    #[test]
+    fn draft_preview_uses_selected_rule_preview_text() {
+        let mut page = AddValidationSetPageState::default();
+        page.new_set_draft_active = true;
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: Some(common::proto::komp_ac::table_validation::FieldValidation {
+                data_key: String::new(),
+                limits: None,
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                formatter: None,
+                mask: None,
+                required: true,
+            }),
+        }]);
+        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            position: 0,
+            name: Some("required".to_string()),
+            description: Some("must exist".to_string()),
+            source: Some(
+                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    "required".to_string(),
+                ),
+            ),
+        }];
+        page.draft_rule_list_state.select(Some(0));
+
+        let preview = page.preview_text();
+
+        assert_eq!(page.preview_title(), "Rule Preview");
+        assert!(preview.contains("Rule name: required"));
+        assert!(preview.contains("Inline ValidationSetRuleItem payload"));
+        assert!(!preview.contains("Set name:"));
     }
 
     #[test]

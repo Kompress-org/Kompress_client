@@ -4,7 +4,9 @@ use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::state::{
     AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
 };
-use crate::pages::add_validation_rule_picker::data::{rule_templates, RuleVisualKind};
+use crate::pages::add_validation_rule_picker::data::{
+    rule_templates, RuleTemplate, RuleVisualKind,
+};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::render_canvas;
@@ -169,8 +171,24 @@ fn render_preview(
     theme: &Theme,
     state: &AddValidationRulePageState,
 ) {
-    let rule = state.guide.selected_rule();
-    let draft = state.editor.data_provider();
+    render_rule_preview_panel(
+        f,
+        area,
+        theme,
+        state.guide.selected_rule(),
+        state.editor.data_provider(),
+        !state.rule_type_confirmed,
+    );
+}
+
+pub(crate) fn render_rule_preview_panel(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    rule: &RuleTemplate,
+    draft: &AddValidationRuleState,
+    show_placeholders: bool,
+) {
     let block = Block::default()
         .title(" Preview ")
         .borders(Borders::ALL)
@@ -211,7 +229,6 @@ fn render_preview(
         chunks[0],
     );
 
-    let show_placeholders = !state.rule_type_confirmed;
     render_graphic_preview(
         f,
         chunks[1],
@@ -223,7 +240,6 @@ fn render_preview(
     render_separator(f, chunks[2], theme);
 
     let example_lines = dynamic_example_lines(theme, rule.visual_kind, draft, show_placeholders);
-
     let examples = Paragraph::new(example_lines).wrap(Wrap { trim: false });
     f.render_widget(examples, chunks[3]);
 }

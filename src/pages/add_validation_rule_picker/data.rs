@@ -1,6 +1,6 @@
 use ratatui::widgets::ListState;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuleVisualKind {
     Required,
     Length,
@@ -220,6 +220,13 @@ const RULE_TEMPLATES: &[RuleTemplate] = &[
 
 pub fn rule_templates() -> &'static [RuleTemplate] {
     RULE_TEMPLATES
+}
+
+pub fn rule_template_for_visual_kind(visual_kind: RuleVisualKind) -> &'static RuleTemplate {
+    RULE_TEMPLATES
+        .iter()
+        .find(|template| template.visual_kind == visual_kind)
+        .unwrap_or(&RULE_TEMPLATES[0])
 }
 
 #[derive(Clone, Debug)]

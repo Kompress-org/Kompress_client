@@ -1,6 +1,13 @@
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::FocusIntent;
-use crate::pages::add_validation::logic::build_field_validation;
+use crate::pages::add_validation::logic::{
+    build_field_validation, load_state_from_field_validation,
+};
+use crate::pages::add_validation_rule::data::AddValidationRuleState;
+use crate::pages::add_validation_rule::logic::format_rule_preview_text;
+use crate::pages::add_validation_rule_picker::data::{
+    rule_template_for_visual_kind, RuleTemplate, RuleVisualKind,
+};
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -17,6 +24,12 @@ pub struct SaveValidationSetDraft {
     pub name: String,
     pub description: Option<String>,
     pub rule_items: Vec<ValidationSetRuleItem>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RuleItemPreviewData {
+    pub template: &'static RuleTemplate,
+    pub draft: AddValidationRuleState,
 }
 
 impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {
@@ -267,6 +280,104 @@ pub fn format_set_preview_text(state: &AddValidationSetState) -> String {
     }
 
     lines.join("\n")
+}
+
+pub fn format_rule_item_preview_text(
+    state: &AddValidationSetState,
+    item: &ValidationSetRuleItem,
+) -> String {
+    match build_rule_item_preview_data(state, item) {
+        Ok(preview) => format_rule_preview_text(&preview.draft),
+        Err(error) => format!(
+            "Profile: {}\nScope: set only\nRule name: {}\n\nPreview unavailable: {}",
+            state.profile_name,
+            preview_rule_name(item),
+            error
+        ),
+    }
+}
+
+pub fn build_rule_item_preview_data(
+    state: &AddValidationSetState,
+    item: &ValidationSetRuleItem,
+) -> Result<RuleItemPreviewData> {
+    let mut rule_state = AddValidationRuleState::new(state.profile_name.clone(), true, true);
+    rule_state.rule_name_input = preview_rule_name(item);
+    rule_state.description_input = item.description.clone().unwrap_or_default();
+
+    let validation = resolve_rule_item_validation(state, item)?;
+    let visual_kind = infer_rule_visual_kind(validation);
+    rule_state.set_visual_kind(visual_kind);
+    let _ = load_state_from_field_validation(&mut rule_state.validation, validation);
+    rule_state.has_unsaved_changes = false;
+    rule_state.validation.has_unsaved_changes = false;
+
+    Ok(RuleItemPreviewData {
+        template: rule_template_for_visual_kind(visual_kind),
+        draft: rule_state,
+    })
+}
+
+fn preview_rule_name(item: &ValidationSetRuleItem) -> String {
+    item.name
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| match item.source.as_ref() {
+            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
+                rule_name.clone()
+            }
+            Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => rule_id.to_string(),
+            Some(validation_set_rule_item::Source::InlineValidation(_)) => "(unnamed)".to_string(),
+            None => "(unnamed)".to_string(),
+        })
+}
+
+fn resolve_rule_item_validation<'a>(
+    state: &'a AddValidationSetState,
+    item: &'a ValidationSetRuleItem,
+) -> Result<&'a common::proto::komp_ac::table_validation::FieldValidation> {
+    match item.source.as_ref() {
+        Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
+            resolve_global_rule_validation_by_name(state, rule_name)
+        }
+        Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => {
+            resolve_global_rule_validation_by_id(state, *rule_id)
+        }
+        Some(validation_set_rule_item::Source::InlineValidation(validation)) => Ok(validation),
+        None => Err(anyhow!("Validation set item must provide a rule source.")),
+    }
+}
+
+fn infer_rule_visual_kind(
+    validation: &common::proto::komp_ac::table_validation::FieldValidation,
+) -> RuleVisualKind {
+    if validation.mask.is_some() {
+        return RuleVisualKind::Mask;
+    }
+    if validation.formatter.is_some() {
+        return RuleVisualKind::Formatter;
+    }
+    if validation.allowed_values.is_some() {
+        return RuleVisualKind::AllowedValues;
+    }
+    if validation.pattern.is_some() {
+        return RuleVisualKind::Character;
+    }
+    if validation.external_validation_enabled {
+        return RuleVisualKind::External;
+    }
+    if let Some(limits) = &validation.limits {
+        if validation.required && limits.min <= 1 && limits.max == 0 {
+            return RuleVisualKind::Required;
+        }
+        return RuleVisualKind::Length;
+    }
+    if validation.required {
+        return RuleVisualKind::Required;
+    }
+
+    RuleVisualKind::Required
 }
 
 pub async fn handle_save_validation_set_action(

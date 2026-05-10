@@ -1,5 +1,6 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
+use crate::pages::add_validation_rule::ui::render_rule_preview_panel;
 use crate::pages::add_validation_set::state::{
     is_add_validation_set_library_picker, AddValidationSetLibraryEntryKind,
     AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
@@ -413,9 +414,14 @@ fn render_preview(
     state: &AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) {
+    if state.new_set_draft_active {
+        render_draft_rule_preview(f, area, theme, state);
+        return;
+    }
+
     let preview_block = Block::default()
         .title(Span::styled(
-            "Set Preview",
+            state.preview_title(),
             if matches!(focus_query.current, Some(FocusTarget::Button(_))) {
                 Style::default().fg(theme.fg)
             } else {
@@ -430,6 +436,61 @@ fn render_preview(
     f.render_widget(
         Paragraph::new(state.preview_text())
             .block(preview_block)
+            .wrap(Wrap { trim: false }),
+        area,
+    );
+}
+
+fn render_draft_rule_preview(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddValidationSetPageState,
+) {
+    match state.selected_rule_preview_data() {
+        Ok(Some(preview)) => {
+            render_rule_preview_panel(
+                f,
+                area,
+                theme,
+                preview.template,
+                &preview.draft,
+                false,
+            );
+        }
+        Ok(None) => render_preview_message(
+            f,
+            area,
+            theme,
+            " Preview ",
+            "Select a rule in Rules to preview it.",
+        ),
+        Err(error) => render_preview_message(
+            f,
+            area,
+            theme,
+            " Preview ",
+            &format!("Preview unavailable: {}", error),
+        ),
+    }
+}
+
+fn render_preview_message(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    title: &str,
+    message: &str,
+) {
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(theme.secondary));
+    f.render_widget(
+        Paragraph::new(message)
+            .style(Style::default().fg(theme.secondary))
+            .block(block)
             .wrap(Wrap { trim: false }),
         area,
     );
