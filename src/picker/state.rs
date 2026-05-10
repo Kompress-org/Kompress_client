@@ -806,7 +806,17 @@ impl<'a> QuerySegment<'a> {
 impl QuerySegment<'_> {
     fn score(&self, entry_cache: &PickerEntrySearchCache, matcher: &mut Matcher) -> Option<u32> {
         if self.terms.is_empty() {
-            return Some(0);
+            return match &self.kind {
+                QuerySegmentKind::Default => Some(0),
+                QuerySegmentKind::Scoped { scope, .. } => entry_cache
+                    .fields
+                    .iter()
+                    .any(|field| {
+                        !field.value.trim().is_empty()
+                            && scope.field_keys.iter().any(|key| key == &field.key)
+                    })
+                    .then_some(0),
+            };
         }
 
         let mut segment_score = 0;
@@ -1157,5 +1167,19 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(labels, vec!["shipment"]);
+    }
+
+    #[test]
+    fn bare_scoped_clause_filters_to_entries_with_matching_scope_fields() {
+        let mut picker = build_picker();
+        picker.input.set_text("%dependency");
+        picker.refresh_filter();
+
+        let labels = picker
+            .visible_entries()
+            .map(|(_, entry)| entry.label.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(labels, vec!["invoice", "shipment"]);
     }
 }

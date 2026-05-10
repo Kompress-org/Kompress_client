@@ -1133,6 +1133,16 @@ impl ActionExecutor {
                             let current_focus = orchestrator.focus().current();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
+                                if matches!(router.current, Page::AddValidationSet(_)) {
+                                    return Self::handle_app_action(
+                                        AppAction::SelectAddValidationSetLibrarySearchResult,
+                                        state,
+                                        orchestrator,
+                                        grpc,
+                                        router,
+                                        config,
+                                    );
+                                }
                                 let selection_action =
                                     Self::select_picker_entry(state, orchestrator, grpc);
                                 return selection_action;
@@ -1459,6 +1469,40 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                 );
+                None
+            }
+            AppAction::ToggleAddValidationSetLibrarySearch => {
+                let Page::AddValidationSet(page) = &mut router.current else {
+                    return None;
+                };
+
+                if matches!(orchestrator.focus().current(), Some(FocusTarget::Picker)) {
+                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                    return None;
+                }
+
+                let picker = page.build_library_picker();
+                orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+                None
+            }
+            AppAction::SelectAddValidationSetLibrarySearchResult => {
+                let selected_entry = orchestrator
+                    .focus_manager
+                    .get_picker_data_ref()
+                    .and_then(crate::pages::add_validation_set::state::selected_library_entry_from_picker);
+
+                let Page::AddValidationSet(page) = &mut router.current else {
+                    return None;
+                };
+
+                let Some(entry) = selected_entry else {
+                    state.interaction.command_message =
+                        "Nothing selected in the validation set library search.".to_string();
+                    return None;
+                };
+
+                page.apply_library_entry(entry);
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                 None
             }
             AppAction::ReturnInlineValidationRuleToSet { draft } => {

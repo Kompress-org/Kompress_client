@@ -2,11 +2,13 @@ use crate::components::render_editor_viewport;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
-    AddValidationSetButton, AddValidationSetPageState, ADD_VALIDATION_SET_GLOBAL_RULES_SECTION,
-    ADD_VALIDATION_SET_SETS_SECTION,
+    is_add_validation_set_library_picker, AddValidationSetButton,
+    AddValidationSetLibraryEntryKind, AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
 };
+use crate::picker::PickerData;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
+use canvas::TextInput;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -21,6 +23,7 @@ pub fn render_add_validation_set(
     theme: &Theme,
     _app_state: &AppState,
     state: &mut AddValidationSetPageState,
+    picker: Option<&mut PickerData>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     state.sync_from_focus_query(focus_query);
@@ -61,7 +64,7 @@ pub fn render_add_validation_set(
             .split(main_chunks[1])
     };
 
-    render_library(f, middle_chunks[0], theme, state, focus_query);
+    render_library(f, middle_chunks[0], theme, state, picker, focus_query);
     let suggestions_anchor = render_work_area(f, middle_chunks[1], theme, state, focus_query);
     render_buttons(f, main_chunks[2], theme, focus_query);
 
@@ -70,12 +73,7 @@ pub fn render_add_validation_set(
 
 fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidationSetPageState) {
     let draft = state.editor.data_provider();
-    let selected_set = state
-        .set_list_state
-        .selected()
-        .and_then(|index| draft.validation_sets.get(index))
-        .map(|set| set.name.as_str())
-        .unwrap_or("new draft");
+    let selected_set = state.selected_set_name().unwrap_or("new draft");
 
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
@@ -110,46 +108,167 @@ fn render_library(
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationSetPageState,
+    picker: Option<&mut PickerData>,
     focus_query: &FocusQuery,
 ) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+        .constraints([Constraint::Length(3), Constraint::Min(1)])
         .split(area);
 
-    render_sets(f, chunks[0], theme, state, focus_query);
-    render_global_rules(f, chunks[1], theme, state, focus_query);
+    let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION);
+
+    if let Some(picker) = picker {
+        let search_active = is_add_validation_set_library_picker(picker);
+        render_library_search(f, chunks[0], theme, Some(&mut *picker), search_active);
+        render_library_items(
+            f,
+            chunks[1],
+            theme,
+            state,
+            Some(&mut *picker),
+            section_focused || search_active,
+        );
+    } else {
+        render_library_search(f, chunks[0], theme, None, false);
+        render_library_items(f, chunks[1], theme, state, None, section_focused);
+    }
 }
 
-fn render_sets(
+fn render_library_search(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    picker: Option<&mut PickerData>,
+    search_active: bool,
+) {
+    let border_style = if search_active {
+        Style::default().fg(theme.highlight)
+    } else {
+        Style::default().fg(theme.secondary)
+    };
+    let query_block = Block::default()
+        .title(" Search ")
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(border_style);
+
+    if let Some(picker) = picker {
+        let placeholder = picker.query_placeholder.clone();
+        picker.input_mut().set_placeholder(placeholder);
+        let input_widget = TextInput::default()
+            .block(query_block.clone())
+            .suggestion_style(Style::default().fg(theme.secondary).bg(theme.bg))
+            .style(Style::default().fg(theme.fg).bg(theme.bg));
+        f.render_stateful_widget(input_widget, area, picker.input_mut());
+        if search_active {
+            let (cx, cy) = picker.input_ref().cursor(area, Some(&query_block));
+            f.set_cursor_position((cx, cy));
+        }
+    } else {
+        f.render_widget(
+            Paragraph::new("Press picker_toggle to search sets and global rules.")
+                .style(Style::default().fg(theme.secondary))
+                .block(query_block),
+            area,
+        );
+    }
+}
+
+fn render_library_items(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationSetPageState,
-    focus_query: &FocusQuery,
+    picker: Option<&mut PickerData>,
+    focused: bool,
 ) {
-    let has_focus = section_has_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION);
-    let block = pane_block(" Existing Sets ", theme, has_focus);
+    let block = pane_block(" Library ", theme, focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let items = if state.state.validation_sets.is_empty() {
+    if let Some(picker) = picker {
+        state.sync_library_picker(picker);
+        let items = if picker.filtered_len() == 0 {
+            vec![ListItem::new(Line::from(Span::styled(
+                "No sets or global rules match this search.",
+                Style::default().fg(theme.secondary),
+            )))]
+        } else {
+            picker
+                .visible_entries()
+                .map(|(filtered_index, entry)| {
+                    let selected = picker.selected_filtered_index == Some(filtered_index);
+                    let style = list_item_style(theme, selected);
+                    let kind_label = entry
+                        .fields
+                        .iter()
+                        .find(|field| field.key == "kind_label")
+                        .map(|field| field.value.as_str())
+                        .unwrap_or("item")
+                        .to_uppercase();
+                    let detail = entry
+                        .fields
+                        .iter()
+                        .find(|field| field.key == "details" || field.key == "description")
+                        .map(|field| field.value.as_str())
+                        .filter(|value| !value.trim().is_empty())
+                        .unwrap_or("");
+
+                    let mut spans = vec![
+                        Span::styled(format!("[{}] ", kind_label), style),
+                        Span::styled(entry.label.clone(), style),
+                    ];
+                    if !detail.is_empty() {
+                        spans.push(Span::styled(format!("  {}", detail), style));
+                    }
+
+                    ListItem::new(Line::from(spans))
+                })
+                .collect()
+        };
+        let mut list_state = ratatui::widgets::ListState::default();
+        list_state.select(picker.selected_filtered_index);
+        f.render_stateful_widget(List::new(items).highlight_symbol(" > "), inner, &mut list_state);
+        return;
+    }
+
+    let entries = state.library_entries();
+    let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
-            "No sets loaded.",
+            "No sets or global rules loaded.",
             Style::default().fg(theme.secondary),
         )))]
     } else {
-        state
-            .state
-            .validation_sets
+        entries
             .iter()
             .enumerate()
-            .map(|(index, set)| {
-                let style = list_item_style(theme, state.set_list_state.selected() == Some(index));
-                ListItem::new(Line::from(vec![
-                    Span::styled(set.name.clone(), style),
-                    Span::styled(format!("  {} rules", set.rule_items.len()), style),
-                ]))
+            .map(|(index, entry)| {
+                let selected = state.library_list_state.selected() == Some(index);
+                let style = list_item_style(theme, selected);
+                match entry.kind {
+                    AddValidationSetLibraryEntryKind::ValidationSet => {
+                        let set = &state.state.validation_sets[entry.index];
+                        ListItem::new(Line::from(vec![
+                            Span::styled("[SET] ", style),
+                            Span::styled(set.name.clone(), style),
+                            Span::styled(format!("  {} rules", set.rule_items.len()), style),
+                        ]))
+                    }
+                    AddValidationSetLibraryEntryKind::GlobalRule => {
+                        let rule = &state.state.reusable_rules[entry.index];
+                        let description = rule
+                            .description
+                            .as_deref()
+                            .filter(|description| !description.trim().is_empty())
+                            .unwrap_or("no description");
+                        ListItem::new(Line::from(vec![
+                            Span::styled("[RULE] ", style),
+                            Span::styled(rule.name.clone(), style),
+                            Span::styled(format!("  {}", description), style),
+                        ]))
+                    }
+                }
             })
             .collect()
     };
@@ -157,52 +276,7 @@ fn render_sets(
     f.render_stateful_widget(
         List::new(items).highlight_symbol(" > "),
         inner,
-        &mut state.set_list_state,
-    );
-}
-
-fn render_global_rules(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    state: &mut AddValidationSetPageState,
-    focus_query: &FocusQuery,
-) {
-    let has_focus = section_has_focus(focus_query, ADD_VALIDATION_SET_GLOBAL_RULES_SECTION);
-    let block = pane_block(" Global Rules ", theme, has_focus);
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-
-    let items = if state.state.reusable_rules.is_empty() {
-        vec![ListItem::new(Line::from(Span::styled(
-            "No global rules loaded.",
-            Style::default().fg(theme.secondary),
-        )))]
-    } else {
-        state
-            .state
-            .reusable_rules
-            .iter()
-            .enumerate()
-            .map(|(index, rule)| {
-                let style = list_item_style(theme, state.rule_list_state.selected() == Some(index));
-                let description = rule
-                    .description
-                    .as_deref()
-                    .filter(|description| !description.trim().is_empty())
-                    .unwrap_or("no description");
-                ListItem::new(Line::from(vec![
-                    Span::styled(rule.name.clone(), style),
-                    Span::styled(format!("  {}", description), style),
-                ]))
-            })
-            .collect()
-    };
-
-    f.render_stateful_widget(
-        List::new(items).highlight_symbol(" > "),
-        inner,
-        &mut state.rule_list_state,
+        &mut state.library_list_state,
     );
 }
 

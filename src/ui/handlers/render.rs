@@ -14,6 +14,7 @@ use crate::pages::add_table::ui::render_add_table;
 use crate::pages::add_validation::ui::render_add_validation;
 use crate::pages::add_validation_rule::ui::render_add_validation_rule;
 use crate::pages::add_validation_rule_picker::ui::render_add_validation_rule_picker;
+use crate::pages::add_validation_set::state::is_add_validation_set_library_picker;
 use crate::pages::add_validation_set::ui::render_add_validation_set;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
@@ -73,6 +74,7 @@ pub fn render_ui(
     app_state: &mut AppState,
 ) {
     render_background(f, f.area(), theme);
+    let focus_query = focus_manager.query();
 
     // Layout: optional buffer list + main content + bottom panel
     let mut main_layout_constraints = vec![Constraint::Min(1)];
@@ -104,7 +106,7 @@ pub fn render_ui(
 
     let canvas_suggestions_anchor = match &mut router.current {
         Page::Intro(state) => {
-            render_intro(f, state, main_content_area, theme, &focus_manager.query());
+            render_intro(f, state, main_content_area, theme, &focus_query);
             None
         }
         Page::Login(page) => render_login(
@@ -113,7 +115,7 @@ pub fn render_ui(
             theme,
             page,
             app_state,
-            &focus_manager.query(),
+            &focus_query,
         ),
         Page::Register(state) => render_register(
             f,
@@ -121,7 +123,7 @@ pub fn render_ui(
             theme,
             state,
             app_state,
-            &focus_manager.query(),
+            &focus_query,
         ),
         Page::Admin(state) => {
             crate::pages::admin::admin::ui::render_admin_panel_admin(
@@ -130,7 +132,7 @@ pub fn render_ui(
                 app_state,
                 state,
                 theme,
-                &focus_manager.query(),
+                &focus_query,
             );
             None
         }
@@ -141,7 +143,7 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
-                &focus_manager.query(),
+                &focus_query,
             );
             None
         }
@@ -151,23 +153,30 @@ pub fn render_ui(
             theme,
             app_state,
             state,
-            &focus_manager.query(),
+            &focus_query,
         ),
-        Page::AddValidationSet(state) => render_add_validation_set(
-            f,
-            main_content_area,
-            theme,
-            app_state,
-            state,
-            &focus_manager.query(),
-        ),
+        Page::AddValidationSet(state) => {
+            let picker = match focus_manager.get_picker_data_mut() {
+                Some(picker) if is_add_validation_set_library_picker(picker) => Some(picker),
+                _ => None,
+            };
+            render_add_validation_set(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                picker,
+                &focus_query,
+            )
+        }
         Page::AddValidationRule(state) => render_add_validation_rule(
             f,
             main_content_area,
             theme,
             app_state,
             state,
-            &focus_manager.query(),
+            &focus_query,
         ),
         Page::AddValidationRulePicker(state) => {
             render_add_validation_rule_picker(
@@ -176,7 +185,7 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
-                &focus_manager.query(),
+                &focus_query,
             );
             None
         }
@@ -186,7 +195,7 @@ pub fn render_ui(
             theme,
             app_state,
             state,
-            &focus_manager.query(),
+            &focus_query,
         ),
         Page::AddTable(state) => render_add_table(
             f,
@@ -194,7 +203,7 @@ pub fn render_ui(
             theme,
             app_state,
             state,
-            &focus_manager.query(),
+            &focus_query,
         ),
         Page::Form(path) => {
             let (sidebar_area, form_actual_area) =
@@ -267,9 +276,12 @@ pub fn render_ui(
     }
 
     if let Some(picker_data) = focus_manager.get_picker_data_mut() {
-        render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
+        if !matches!(router.current, Page::AddValidationSet(_))
+            || !is_add_validation_set_library_picker(picker_data)
+        {
+            render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
+        }
     } else if let Some(dialog_data) = focus_manager.get_dialog_data() {
-        let focus_query = focus_manager.query();
         render_dialog(f, f.area(), theme, &dialog_data, &focus_query);
     }
 
