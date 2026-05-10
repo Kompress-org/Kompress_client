@@ -165,8 +165,13 @@ fn render_draft_rules(
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                let selected = state.draft_rule_list_state.selected() == Some(index);
-                let style = list_item_style(theme, selected);
+                let focused_row = state.draft_rule_list_state.selected() == Some(index);
+                let style = list_item_style(theme, focused_row);
+                let checkbox = if state.selected_draft_rule_index == Some(index) {
+                    "[x] "
+                } else {
+                    "[ ] "
+                };
                 let name = item
                     .name
                     .as_deref()
@@ -186,6 +191,7 @@ fn render_draft_rules(
                 };
 
                 ListItem::new(Line::from(vec![
+                    Span::styled(checkbox, style),
                     Span::styled(name.to_string(), style),
                     Span::styled(format!("  {}", source), style),
                 ]))

@@ -113,6 +113,7 @@ pub struct AddValidationSetPageState {
     pub editor: FormEditor<AddValidationSetState>,
     pub library_list_state: ListState,
     pub draft_rule_list_state: ListState,
+    pub selected_draft_rule_index: Option<usize>,
     pub selected_library_entries: BTreeSet<AddValidationSetLibrarySelection>,
     pub new_set_draft_active: bool,
 }
@@ -126,6 +127,7 @@ impl Default for AddValidationSetPageState {
             editor,
             library_list_state: ListState::default(),
             draft_rule_list_state: ListState::default(),
+            selected_draft_rule_index: None,
             selected_library_entries: BTreeSet::new(),
             new_set_draft_active: false,
         }
@@ -144,6 +146,7 @@ impl AddValidationSetPageState {
             editor,
             library_list_state: ListState::default(),
             draft_rule_list_state: ListState::default(),
+            selected_draft_rule_index: None,
             selected_library_entries: BTreeSet::new(),
             new_set_draft_active: false,
         }
@@ -272,6 +275,7 @@ impl AddValidationSetPageState {
         self.new_set_draft_active = false;
         self.state.start_new_set();
         self.draft_rule_list_state.select(None);
+        self.selected_draft_rule_index = None;
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
         FocusIntent::RegisterPageAndEnterSection {
@@ -358,7 +362,7 @@ impl AddValidationSetPageState {
     }
 
     pub fn remove_selected_draft_rule(&mut self) {
-        let Some(index) = self.draft_rule_list_state.selected() else {
+        let Some(index) = self.selected_draft_rule_index else {
             return;
         };
         if index >= self.state.rule_items.len() {
@@ -366,11 +370,46 @@ impl AddValidationSetPageState {
         }
 
         self.state.rule_items.remove(index);
+        self.selected_draft_rule_index = None;
         for (position, item) in self.state.rule_items.iter_mut().enumerate() {
             item.position = position as i32;
         }
         self.normalize_draft_rule_selection();
         self.sync_editor_from_state();
+    }
+
+    fn toggle_selected_draft_rule(&mut self, index: usize) {
+        if index >= self.state.rule_items.len() {
+            return;
+        }
+
+        if self.selected_draft_rule_index == Some(index) {
+            self.selected_draft_rule_index = None;
+        } else {
+            self.selected_draft_rule_index = Some(index);
+        }
+    }
+
+    fn refresh_draft_rule_focus_targets(&self, item: usize) -> FocusIntent {
+        FocusIntent::RegisterPageAndEnterSection {
+            targets: self.focus_targets(),
+            section: ADD_VALIDATION_SET_SETS_SECTION,
+            item_count: self.state.rule_items.len(),
+            item,
+        }
+    }
+
+    fn refresh_focus_after_draft_rule_removal(&self) -> FocusIntent {
+        if self.state.rule_items.is_empty() {
+            FocusIntent::RegisterPage(self.focus_targets())
+        } else {
+            self.refresh_draft_rule_focus_targets(
+                self.draft_rule_list_state
+                    .selected()
+                    .unwrap_or(0)
+                    .min(self.state.rule_items.len() - 1),
+            )
+        }
     }
 
     pub fn apply_library_entry_by_position(&mut self, position: usize) {
@@ -601,13 +640,17 @@ impl AddValidationSetPageState {
     fn normalize_draft_rule_selection(&mut self) {
         if self.state.rule_items.is_empty() {
             self.draft_rule_list_state.select(None);
+            self.selected_draft_rule_index = None;
         } else {
-            let next = self
+            let focused = self
                 .draft_rule_list_state
                 .selected()
-                .filter(|index| *index < self.state.rule_items.len())
-                .unwrap_or(0);
-            self.draft_rule_list_state.select(Some(next));
+                .map(|index| index.min(self.state.rule_items.len() - 1));
+            let selected = self
+                .selected_draft_rule_index
+                .map(|index| index.min(self.state.rule_items.len() - 1));
+            self.draft_rule_list_state.select(focused);
+            self.selected_draft_rule_index = selected;
         }
     }
 
@@ -649,8 +692,10 @@ impl AddValidationSetPageState {
             buttons.push(AddValidationSetButton::Cancel);
             return buttons;
         }
-        buttons.push(AddValidationSetButton::AddGlobalRule);
         buttons.push(AddValidationSetButton::SaveSet);
+        if self.selected_draft_rule_index.is_some() {
+            buttons.push(AddValidationSetButton::AddGlobalRule);
+        }
         buttons.push(AddValidationSetButton::PrivateRule);
         buttons.push(AddValidationSetButton::GlobalRule);
         buttons.push(AddValidationSetButton::Cancel);
@@ -724,6 +769,10 @@ impl ActionHandler for AddValidationSetPageState {
                         ADD_VALIDATION_SET_SETS_SECTION => {
                             if self.new_set_draft_active && *item < self.state.rule_items.len() {
                                 self.draft_rule_list_state.select(Some(*item));
+                                self.toggle_selected_draft_rule(*item);
+                                return Ok(PageActionResult::focus(
+                                    self.refresh_draft_rule_focus_targets(*item),
+                                ));
                             } else if *item < self.library_item_count() {
                                 self.toggle_library_entry_by_position(*item);
                             }
@@ -751,7 +800,9 @@ impl ActionHandler for AddValidationSetPageState {
             AddValidationSetButton::AddGlobalRule => {
                 if self.new_set_draft_active {
                     self.remove_selected_draft_rule();
-                    Ok(PageActionResult::none())
+                    Ok(PageActionResult::focus(
+                        self.refresh_focus_after_draft_rule_removal(),
+                    ))
                 } else {
                     self.remove_current_library_seed_selection();
                     Ok(PageActionResult::none())
@@ -798,6 +849,24 @@ impl Focusable for AddValidationSetPageState {
 mod tests {
     use super::*;
     use common::proto::komp_ac::table_validation::{ValidationRuleDefinition, ValidationSetDefinition};
+
+    fn build_app_state() -> crate::state::app::state::AppState {
+        let (login_tx, _) = tokio::sync::mpsc::channel(1);
+        let (register_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_validation_tx, _) = tokio::sync::mpsc::channel(1);
+        let (save_form_tx, _) = tokio::sync::mpsc::channel(1);
+        crate::state::app::state::AppState::new(
+            login_tx,
+            register_tx,
+            save_table_tx,
+            save_logic_tx,
+            save_validation_tx,
+            save_form_tx,
+        )
+        .expect("app state should build")
+    }
 
     #[test]
     fn library_entries_list_sets_before_rules() {
@@ -979,8 +1048,158 @@ mod tests {
                 .contains(&AddValidationSetButton::PrivateRule)
         );
         assert!(
+            !page
+                .visible_buttons()
+                .contains(&AddValidationSetButton::AddGlobalRule)
+        );
+    }
+
+    #[test]
+    fn remove_rule_button_appears_only_after_draft_rule_selection() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: None,
+        }]);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
+        page.start_new_set();
+
+        assert_eq!(
+            page.visible_buttons(),
+            vec![
+                AddValidationSetButton::SaveSet,
+                AddValidationSetButton::PrivateRule,
+                AddValidationSetButton::GlobalRule,
+                AddValidationSetButton::Cancel,
+            ]
+        );
+
+        page.selected_draft_rule_index = Some(0);
+
+        assert_eq!(
+            page.visible_buttons(),
+            vec![
+                AddValidationSetButton::SaveSet,
+                AddValidationSetButton::AddGlobalRule,
+                AddValidationSetButton::PrivateRule,
+                AddValidationSetButton::GlobalRule,
+                AddValidationSetButton::Cancel,
+            ]
+        );
+    }
+
+    #[test]
+    fn selecting_draft_rule_toggles_remove_rule_button() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            position: 0,
+            name: Some("required".to_string()),
+            description: None,
+            source: Some(
+                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    "required".to_string(),
+                ),
+            ),
+        }];
+        page.new_set_draft_active = true;
+
+        let result = page
+            .handle_action(
+                &build_app_state(),
+                &FocusTarget::SectionItem {
+                    section: ADD_VALIDATION_SET_SETS_SECTION,
+                    item: 0,
+                },
+                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
+            .expect("selecting a draft rule should succeed");
+
+        assert_eq!(page.selected_draft_rule_index, Some(0));
+        assert_eq!(
+            result.focus_intent,
+            Some(FocusIntent::RegisterPageAndEnterSection {
+                targets: page.focus_targets(),
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                item_count: 1,
+                item: 0,
+            })
+        );
+        assert!(
             page.visible_buttons()
                 .contains(&AddValidationSetButton::AddGlobalRule)
+        );
+
+        page.handle_action(
+            &build_app_state(),
+            &FocusTarget::SectionItem {
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                item: 0,
+            },
+            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        )
+        .expect("deselecting a draft rule should succeed");
+
+        assert_eq!(page.selected_draft_rule_index, None);
+        assert!(
+            !page
+                .visible_buttons()
+                .contains(&AddValidationSetButton::AddGlobalRule)
+        );
+    }
+
+    #[test]
+    fn removing_selected_draft_rule_clears_selection() {
+        let mut page = AddValidationSetPageState::default();
+        page.new_set_draft_active = true;
+        page.state.rule_items = vec![
+            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                position: 0,
+                name: Some("required".to_string()),
+                description: None,
+                source: Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        "required".to_string(),
+                    ),
+                ),
+            },
+            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                position: 1,
+                name: Some("max-8".to_string()),
+                description: None,
+                source: Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        "max-8".to_string(),
+                    ),
+                ),
+            },
+        ];
+        page.draft_rule_list_state.select(Some(0));
+        page.selected_draft_rule_index = Some(0);
+
+        let result = page
+            .handle_button(AddValidationSetButton::AddGlobalRule.index())
+            .expect("remove rule should succeed");
+
+        assert_eq!(page.state.rule_items.len(), 1);
+        assert_eq!(page.selected_draft_rule_index, None);
+        assert!(
+            !page
+                .visible_buttons()
+                .contains(&AddValidationSetButton::AddGlobalRule)
+        );
+        assert_eq!(
+            result.focus_intent,
+            Some(FocusIntent::RegisterPageAndEnterSection {
+                targets: page.focus_targets(),
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                item_count: 1,
+                item: 0,
+            })
         );
     }
 
