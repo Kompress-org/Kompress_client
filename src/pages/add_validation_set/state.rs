@@ -2,16 +2,16 @@ use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, Resolv
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
+use crate::focus_manager::{FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::add_validation_set::logic::{
     build_current_rule_item, format_set_preview_text, SaveValidationSetDraft,
 };
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, DataProvider, FormEditor};
+use canvas::{AppMode, FormEditor};
 use ratatui::widgets::ListState;
+use std::collections::BTreeSet;
 
 define_buttons!(AddValidationSetButton {
     NewSet,
@@ -35,10 +35,33 @@ pub enum AddValidationSetLibraryEntryKind {
     GlobalRule,
 }
 
+impl Ord for AddValidationSetLibraryEntryKind {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use AddValidationSetLibraryEntryKind::*;
+        match (self, other) {
+            (ValidationSet, ValidationSet) | (GlobalRule, GlobalRule) => std::cmp::Ordering::Equal,
+            (ValidationSet, GlobalRule) => std::cmp::Ordering::Less,
+            (GlobalRule, ValidationSet) => std::cmp::Ordering::Greater,
+        }
+    }
+}
+
+impl PartialOrd for AddValidationSetLibraryEntryKind {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddValidationSetLibraryEntry {
     pub kind: AddValidationSetLibraryEntryKind,
     pub index: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AddValidationSetLibrarySelection {
+    pub kind: AddValidationSetLibraryEntryKind,
+    pub name: String,
 }
 
 impl AddValidationSetLibraryEntry {
@@ -88,6 +111,7 @@ pub struct AddValidationSetPageState {
     pub state: AddValidationSetState,
     pub editor: FormEditor<AddValidationSetState>,
     pub library_list_state: ListState,
+    pub selected_library_entries: BTreeSet<AddValidationSetLibrarySelection>,
 }
 
 impl Default for AddValidationSetPageState {
@@ -98,6 +122,7 @@ impl Default for AddValidationSetPageState {
             state,
             editor,
             library_list_state: ListState::default(),
+            selected_library_entries: BTreeSet::new(),
         }
     }
 }
@@ -113,6 +138,7 @@ impl AddValidationSetPageState {
             state,
             editor,
             library_list_state: ListState::default(),
+            selected_library_entries: BTreeSet::new(),
         }
     }
 
@@ -149,7 +175,6 @@ impl AddValidationSetPageState {
             ADD_VALIDATION_SET_SETS_SECTION => {
                 if *item < self.library_entries().len() {
                     self.library_list_state.select(Some(*item));
-                    self.apply_library_entry_by_position(*item);
                 }
             }
             _ => {}
@@ -158,6 +183,10 @@ impl AddValidationSetPageState {
 
     pub fn preview_text(&self) -> String {
         format_set_preview_text(self.editor.data_provider())
+    }
+
+    pub fn selected_library_entry_count(&self) -> usize {
+        self.selected_library_entries.len()
     }
 
     pub fn set_library_loaded(&mut self) {
@@ -213,6 +242,7 @@ impl AddValidationSetPageState {
     fn start_new_set(&mut self) {
         self.state.start_new_set();
         self.library_list_state.select(None);
+        self.seed_new_set_from_selected_entries();
         self.sync_editor_from_state();
     }
 
@@ -279,6 +309,30 @@ impl AddValidationSetPageState {
 
         self.library_list_state.select(Some(position));
         self.apply_library_entry(entry);
+    }
+
+    pub fn toggle_library_entry(&mut self, entry: AddValidationSetLibraryEntry) {
+        let Some(selection) = self.selection_for_entry(entry) else {
+            return;
+        };
+
+        if !self.selected_library_entries.insert(selection.clone()) {
+            self.selected_library_entries.remove(&selection);
+        }
+    }
+
+    pub fn toggle_library_entry_by_position(&mut self, position: usize) {
+        let Some(entry) = self.library_entries().get(position).copied() else {
+            return;
+        };
+
+        self.library_list_state.select(Some(position));
+        self.toggle_library_entry(entry);
+    }
+
+    pub fn is_library_entry_selected(&self, entry: AddValidationSetLibraryEntry) -> bool {
+        self.selection_for_entry(entry)
+            .is_some_and(|selection| self.selected_library_entries.contains(&selection))
     }
 
     pub fn selected_set_name(&self) -> Option<&str> {
@@ -407,6 +461,71 @@ impl AddValidationSetPageState {
             }
         }
     }
+
+    fn selection_for_entry(
+        &self,
+        entry: AddValidationSetLibraryEntry,
+    ) -> Option<AddValidationSetLibrarySelection> {
+        match entry.kind {
+            AddValidationSetLibraryEntryKind::ValidationSet => self
+                .state
+                .validation_sets
+                .get(entry.index)
+                .map(|set| AddValidationSetLibrarySelection {
+                    kind: entry.kind,
+                    name: set.name.clone(),
+                }),
+            AddValidationSetLibraryEntryKind::GlobalRule => self
+                .state
+                .reusable_rules
+                .get(entry.index)
+                .map(|rule| AddValidationSetLibrarySelection {
+                    kind: entry.kind,
+                    name: rule.name.clone(),
+                }),
+        }
+    }
+
+    fn seed_new_set_from_selected_entries(&mut self) {
+        let mut seeded_items = Vec::new();
+
+        for entry in self.library_entries() {
+            if !self.is_library_entry_selected(entry) {
+                continue;
+            }
+
+            match entry.kind {
+                AddValidationSetLibraryEntryKind::ValidationSet => {
+                    if let Some(set) = self.state.validation_sets.get(entry.index) {
+                        seeded_items.extend(set.rule_items.clone());
+                    }
+                }
+                AddValidationSetLibraryEntryKind::GlobalRule => {
+                    if let Some(rule) = self.state.reusable_rules.get(entry.index) {
+                        seeded_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                            position: 0,
+                            name: Some(rule.name.clone()),
+                            description: rule
+                                .description
+                                .clone()
+                                .filter(|description| !description.trim().is_empty()),
+                            source: Some(
+                                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                                    rule.name.clone(),
+                                ),
+                            ),
+                        });
+                    }
+                }
+            }
+        }
+
+        for (index, item) in seeded_items.iter_mut().enumerate() {
+            item.position = index as i32;
+        }
+
+        self.state.rule_items = seeded_items;
+    }
 }
 
 impl ActionHandler for AddValidationSetPageState {
@@ -450,7 +569,7 @@ impl ActionHandler for AddValidationSetPageState {
                     match *section {
                         ADD_VALIDATION_SET_SETS_SECTION => {
                             if *item < self.library_item_count() {
-                                self.apply_library_entry_by_position(*item);
+                                self.toggle_library_entry_by_position(*item);
                             }
                         }
                         _ => {}
@@ -495,7 +614,6 @@ impl Focusable for AddValidationSetPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(ADD_VALIDATION_SET_SETS_SECTION)
-            .canvas_fields(self.editor.data_provider().field_count())
             .button(AddValidationSetButton::NewSet.index())
             .button(AddValidationSetButton::SaveSet.index())
             .button(AddValidationSetButton::AddGlobalRule.index())
@@ -591,5 +709,25 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(labels, vec!["base"]);
+    }
+
+    #[test]
+    fn toggled_global_rule_is_seeded_into_new_set() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: None,
+        }]);
+
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
+        page.start_new_set();
+
+        assert_eq!(page.state.rule_items.len(), 1);
+        assert_eq!(page.state.rule_items[0].name.as_deref(), Some("required"));
     }
 }

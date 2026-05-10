@@ -1501,8 +1501,7 @@ impl ActionExecutor {
                     return None;
                 };
 
-                page.apply_library_entry(entry);
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                page.toggle_library_entry(entry);
                 None
             }
             AppAction::ReturnInlineValidationRuleToSet { draft } => {

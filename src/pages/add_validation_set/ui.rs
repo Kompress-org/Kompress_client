@@ -1,4 +1,3 @@
-use crate::components::render_editor_viewport;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
@@ -7,7 +6,7 @@ use crate::pages::add_validation_set::state::{
 };
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
-use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
+use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use canvas::TextInput;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -74,6 +73,7 @@ pub fn render_add_validation_set(
 fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidationSetPageState) {
     let draft = state.editor.data_provider();
     let selected_set = state.selected_set_name().unwrap_or("new draft");
+    let selected_count = state.selected_library_entry_count();
 
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
@@ -86,8 +86,9 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
         )),
         Line::from(Span::styled(
             format!(
-                "Selected set: {}  Sets: {}  Global rules: {}  Draft items: {}",
+                "Selected set: {}  Seed selections: {}  Sets: {}  Global rules: {}  Draft items: {}",
                 selected_set,
+                selected_count,
                 draft.validation_set_names.len(),
                 draft.reusable_rule_names.len(),
                 draft.rule_items.len()
@@ -111,12 +112,12 @@ fn render_library(
     picker: Option<&mut PickerData>,
     focus_query: &FocusQuery,
 ) {
+    let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION);
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(3), Constraint::Min(1)])
         .split(area);
-
-    let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION);
 
     if let Some(picker) = picker {
         let search_active = is_add_validation_set_library_picker(picker);
@@ -200,6 +201,11 @@ fn render_library_items(
                 .map(|(filtered_index, entry)| {
                     let selected = picker.selected_filtered_index == Some(filtered_index);
                     let style = list_item_style(theme, selected);
+                    let is_seeded = state
+                        .library_entries()
+                        .get(*picker.filtered_indices.get(filtered_index).unwrap_or(&usize::MAX))
+                        .copied()
+                        .is_some_and(|entry| state.is_library_entry_selected(entry));
                     let kind_label = entry
                         .fields
                         .iter()
@@ -216,6 +222,7 @@ fn render_library_items(
                         .unwrap_or("");
 
                     let mut spans = vec![
+                        Span::styled(if is_seeded { "[x] " } else { "[ ] " }, style),
                         Span::styled(format!("[{}] ", kind_label), style),
                         Span::styled(entry.label.clone(), style),
                     ];
@@ -246,10 +253,16 @@ fn render_library_items(
             .map(|(index, entry)| {
                 let selected = state.library_list_state.selected() == Some(index);
                 let style = list_item_style(theme, selected);
+                let checkbox = if state.is_library_entry_selected(*entry) {
+                    "[x] "
+                } else {
+                    "[ ] "
+                };
                 match entry.kind {
                     AddValidationSetLibraryEntryKind::ValidationSet => {
                         let set = &state.state.validation_sets[entry.index];
                         ListItem::new(Line::from(vec![
+                            Span::styled(checkbox, style),
                             Span::styled("[SET] ", style),
                             Span::styled(set.name.clone(), style),
                             Span::styled(format!("  {} rules", set.rule_items.len()), style),
@@ -263,6 +276,7 @@ fn render_library_items(
                             .filter(|description| !description.trim().is_empty())
                             .unwrap_or("no description");
                         ListItem::new(Line::from(vec![
+                            Span::styled(checkbox, style),
                             Span::styled("[RULE] ", style),
                             Span::styled(rule.name.clone(), style),
                             Span::styled(format!("  {}", description), style),
@@ -280,33 +294,6 @@ fn render_library_items(
     );
 }
 
-fn render_set_editor(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    state: &mut AddValidationSetPageState,
-    focus_query: &FocusQuery,
-) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_editor_viewport(
-        f,
-        area,
-        &state.editor,
-        theme,
-        "Set Item Editor",
-        editor_focused,
-    );
-    if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
-        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
-            frame_area: f.area(),
-            input_rect,
-            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
-        })
-    } else {
-        None
-    }
-}
-
 fn render_work_area(
     f: &mut Frame,
     area: Rect,
@@ -314,14 +301,8 @@ fn render_work_area(
     state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
-        .split(area);
-
-    let suggestions_anchor = render_set_editor(f, chunks[0], theme, state, focus_query);
-    render_preview(f, chunks[1], theme, state, focus_query);
-    suggestions_anchor
+    render_preview(f, area, theme, state, focus_query);
+    None
 }
 
 fn render_preview(
