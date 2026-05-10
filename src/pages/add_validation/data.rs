@@ -160,15 +160,6 @@ impl AddValidationState {
         self.validation_rules = rules;
         self.validation_sets = sets;
         self.loaded_assignment_profile = Some(self.profile_name.clone());
-        if self.selected_rule_index.is_none() && !self.validation_rules.is_empty() {
-            self.selected_rule_index = Some(0);
-        }
-        if self.selected_set_index.is_none() && !self.validation_sets.is_empty() {
-            self.selected_set_index = Some(0);
-        }
-        if self.validation_sets.is_empty() && !self.validation_rules.is_empty() {
-            self.use_set_assignment = false;
-        }
     }
 
     pub fn selected_rule(&self) -> Option<&ValidationRuleDefinition> {

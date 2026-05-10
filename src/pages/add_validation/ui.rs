@@ -282,7 +282,7 @@ fn render_library_items(
 
     if let Some(picker) = picker {
         state.sync_library_picker(picker);
-        let current_selection = state.selected_library_entry();
+        let current_selection = state.applied_library_entry();
         let items = if picker.filtered_len() == 0 {
             vec![ListItem::new(Line::from(Span::styled(
                 "No sets or global rules match this search.",
@@ -341,9 +341,13 @@ fn render_library_items(
             .iter()
             .enumerate()
             .map(|(index, entry)| {
-                let selected = state.library_list_state.selected() == Some(index);
-                let style = list_item_style(theme, selected);
-                let marker = if selected { "[*] " } else { "[ ] " };
+                let focused_row = state.library_list_state.selected() == Some(index);
+                let style = list_item_style(theme, focused_row);
+                let marker = if state.applied_library_entry() == Some(*entry) {
+                    "[*] "
+                } else {
+                    "[ ] "
+                };
                 match entry.kind {
                     AddValidationLibraryEntryKind::ValidationSet => {
                         let set = &state.state.validation_sets[entry.index];
