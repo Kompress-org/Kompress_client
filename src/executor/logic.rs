@@ -1133,6 +1133,16 @@ impl ActionExecutor {
                             let current_focus = orchestrator.focus().current();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
+                                if matches!(router.current, Page::AddValidation(_)) {
+                                    return Self::handle_app_action(
+                                        AppAction::SelectAddValidationLibrarySearchResult,
+                                        state,
+                                        orchestrator,
+                                        grpc,
+                                        router,
+                                        config,
+                                    );
+                                }
                                 if matches!(router.current, Page::AddValidationSet(_)) {
                                     return Self::handle_app_action(
                                         AppAction::SelectAddValidationSetLibrarySearchResult,
@@ -1501,7 +1511,11 @@ impl ActionExecutor {
                     return None;
                 };
 
-                page.apply_library_entry(entry);
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                if !page.apply_library_entry(entry) {
+                    state.interaction.command_message =
+                        "Select a column before assigning a validation library item.".to_string();
+                }
                 None
             }
             AppAction::ToggleAddValidationSetLibrarySearch => {

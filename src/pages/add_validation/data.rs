@@ -51,6 +51,28 @@ fn suggestions_from_pairs(query: &str, items: &[(&str, &str)]) -> Vec<Suggestion
         .collect()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ColumnValidationAssignmentSource {
+    ValidationSet { name: String, index: usize },
+    GlobalRule { name: String, index: usize },
+}
+
+impl ColumnValidationAssignmentSource {
+    pub fn label(&self) -> String {
+        match self {
+            Self::ValidationSet { name, .. } => format!("SET {}", name),
+            Self::GlobalRule { name, .. } => format!("RULE {}", name),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ColumnValidationAssignment {
+    pub column: String,
+    pub pending_source: Option<ColumnValidationAssignmentSource>,
+    pub dirty: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct AddValidationState {
     pub profile_name: String,
@@ -60,6 +82,7 @@ pub struct AddValidationState {
     pub target_column: String,
     pub table_columns: Vec<String>,
     pub table_validations: Vec<FieldValidation>,
+    pub column_assignments: Vec<ColumnValidationAssignment>,
     pub validation_rules: Vec<ValidationRuleDefinition>,
     pub validation_sets: Vec<ValidationSetDefinition>,
     pub loaded_assignment_profile: Option<String>,
@@ -119,6 +142,7 @@ impl AddValidationState {
             target_column: String::new(),
             table_columns: Vec::new(),
             table_validations: Vec::new(),
+            column_assignments: Vec::new(),
             validation_rules: Vec::new(),
             validation_sets: Vec::new(),
             loaded_assignment_profile: None,

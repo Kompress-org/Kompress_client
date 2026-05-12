@@ -88,19 +88,11 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
         "Not Selected".to_string()
     };
 
-    let selected_source = if state.state.use_set_assignment {
-        state
-            .state
-            .selected_set()
-            .map(|set| format!("Set: {}", set.name))
-            .unwrap_or_else(|| "Set: none".to_string())
-    } else {
-        state
-            .state
-            .selected_rule()
-            .map(|rule| format!("Rule: {}", rule.name))
-            .unwrap_or_else(|| "Rule: none".to_string())
-    };
+    let selected_source = state
+        .selected_column_assignment()
+        .and_then(|assignment| assignment.pending_source.as_ref())
+        .map(|source| source.label())
+        .unwrap_or_else(|| "No pending assignment".to_string());
 
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
@@ -113,7 +105,7 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
         )),
         Line::from(Span::styled(
             format!(
-                "Column: {}  {}",
+                "Column: {}  Assignment: {}",
                 state.state.target_column, selected_source
             ),
             Style::default().fg(theme.fg),
@@ -174,18 +166,27 @@ fn render_columns(
                     .table_validations
                     .iter()
                     .any(|validation| validation.data_key == *column);
+                let assignment = state.column_assignment(column);
                 let marker = if is_target {
                     "[*] "
+                } else if assignment.is_some_and(|assignment| assignment.dirty) {
+                    "[+] "
                 } else if has_validation {
                     "[v] "
                 } else {
                     "[ ] "
                 };
                 let style = list_item_style(theme, state.column_list_state.selected() == Some(index));
-                ListItem::new(Line::from(vec![
+                let mut spans = vec![
                     Span::styled(marker, style),
                     Span::styled(column.clone(), style),
-                ]))
+                ];
+                if let Some(source) = assignment.and_then(|assignment| assignment.pending_source.as_ref()) {
+                    spans.push(Span::styled(format!("  {}", source.label()), style));
+                } else if has_validation {
+                    spans.push(Span::styled("  stored validation", style));
+                }
+                ListItem::new(Line::from(spans))
             })
             .collect()
     };
@@ -503,7 +504,7 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     render_button(
         f,
         button_chunks[0],
-        "Apply",
+        "Save",
         focus_query.is_focused(&FocusTarget::Button(AddValidationButton::Save.index())),
         theme,
     );

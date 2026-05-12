@@ -703,6 +703,7 @@ fn process_save_validation_result(
                     if let Page::AddValidation(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
                         page.sync_editor_from_state();
+                        page.mark_assignments_saved();
                     } else if let Page::AddValidationRule(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
                         page.sync_editor_from_state();
@@ -795,7 +796,7 @@ fn sync_navigation_access(
         .cloned()
         .unwrap_or_else(|| normalize_view_for_role(&AppView::Intro, role));
 
-    if history_changed || router.current_as_view() != target_view {
+    if history_changed || !same_navigation_target(&router.current_as_view(), &target_view) {
         let (_, focus_intent) = NavigationCoordinator::navigate(
             NavigationEvent::NavigateTo(target_view),
             router,
@@ -808,4 +809,51 @@ fn sync_navigation_access(
     }
 
     false
+}
+
+fn same_navigation_target(current: &AppView, target: &AppView) -> bool {
+    match (current, target) {
+        (
+            AppView::AddValidation {
+                profile_name: current_profile,
+                table_id: current_table_id,
+                table_name: current_table_name,
+                ..
+            },
+            AppView::AddValidation {
+                profile_name: target_profile,
+                table_id: target_table_id,
+                table_name: target_table_name,
+                ..
+            },
+        ) => {
+            current_profile == target_profile
+                && current_table_id == target_table_id
+                && current_table_name == target_table_name
+        }
+        _ => current == target,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_validation_navigation_identity_ignores_selected_column() {
+        let current = AppView::AddValidation {
+            profile_name: "profile".to_string(),
+            table_id: 1,
+            table_name: "table".to_string(),
+            target_column: "selected".to_string(),
+        };
+        let target = AppView::AddValidation {
+            profile_name: "profile".to_string(),
+            table_id: 1,
+            table_name: "table".to_string(),
+            target_column: "original".to_string(),
+        };
+
+        assert!(same_navigation_target(&current, &target));
+    }
 }
