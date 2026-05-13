@@ -618,20 +618,11 @@ impl ActionHandler for AdminState {
                 }))
             }
             AdminButton::AddRule => {
-                let Some(profile_name) = self
+                let profile_name = self
                     .selected_profile_index
                     .and_then(|index| self.profiles.get(index))
                     .cloned()
-                else {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Profile Selected".to_string(),
-                        message: "Please select a profile first to add a validation rule."
-                            .to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose:
-                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
-                    }));
-                };
+                    .unwrap_or_else(|| "default".to_string());
 
                 Ok(PageActionResult::app(AppAction::OpenAddValidationSet {
                     profile_name,
@@ -774,6 +765,21 @@ mod tests {
         match result.app_action {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
                 assert_eq!(profile_name, "finance");
+            }
+            other => panic!("expected open-add-validation-set action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn add_rule_opens_rules_page_without_selected_profile() {
+        let mut state = make_state();
+        state.selected_profile_index = None;
+
+        let result = state.handle_button(AdminButton::AddRule.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenAddValidationSet { profile_name }) => {
+                assert_eq!(profile_name, "default");
             }
             other => panic!("expected open-add-validation-set action, got {:?}", other),
         }
