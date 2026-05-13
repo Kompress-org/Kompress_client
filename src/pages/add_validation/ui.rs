@@ -1,6 +1,7 @@
 use crate::components::rule_preview::render_rule_preview_panel;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
+use crate::pages::add_validation::logic::build_rule_preview_data_for_stored_validation;
 use crate::pages::add_validation::state::{
     is_add_validation_library_picker, AddValidationButton, AddValidationLibraryEntry,
     AddValidationLibraryEntryKind, AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION,
@@ -183,8 +184,8 @@ fn render_columns(
                 ];
                 if let Some(source) = assignment.and_then(|assignment| assignment.pending_source.as_ref()) {
                     spans.push(Span::styled(format!("  {}", source.label()), style));
-                } else if has_validation {
-                    spans.push(Span::styled("  stored validation", style));
+                } else if let Some(label) = state.stored_validation_label_for_column(column) {
+                    spans.push(Span::styled(format!("  {}", label), style));
                 }
                 ListItem::new(Line::from(spans))
             })
@@ -392,8 +393,64 @@ fn render_preview(
     state: &AddValidationPageState,
     focus_query: &FocusQuery,
 ) {
+    if let Some(validation) = state.selected_column_validation() {
+        if let Some(entry) =
+            state.stored_validation_library_entry_for_column(&state.state.target_column)
+        {
+            if let Some(rule_items) = state.rule_items_for_library_entry(entry) {
+                render_existing_set_preview(
+                    f,
+                    area,
+                    theme,
+                    state,
+                    focus_query,
+                    rule_items,
+                    state.preview_data_for_library_entry(entry),
+                );
+                return;
+            }
+
+            match state.preview_data_for_library_entry(entry) {
+                Ok(Some(preview)) => {
+                    render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
+                }
+                Ok(None) => render_preview_message(f, area, theme, " Preview ", "No rules to preview."),
+                Err(error) => render_preview_message(
+                    f,
+                    area,
+                    theme,
+                    " Preview ",
+                    &format!("Preview unavailable: {}", error),
+                ),
+            }
+            return;
+        }
+
+        match build_rule_preview_data_for_stored_validation(&state.state.profile_name, validation) {
+            Ok(preview) => {
+                render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
+            }
+            Err(error) => render_preview_message(
+                f,
+                area,
+                theme,
+                " Preview ",
+                &format!("Preview unavailable: {}", error),
+            ),
+        }
+        return;
+    }
+
     if let Some(rule_items) = state.selected_preview_rule_items() {
-        render_existing_set_preview(f, area, theme, state, focus_query, rule_items);
+        render_existing_set_preview(
+            f,
+            area,
+            theme,
+            state,
+            focus_query,
+            rule_items,
+            state.existing_selection_preview_data(),
+        );
         return;
     }
 
@@ -418,6 +475,9 @@ fn render_existing_set_preview(
     state: &AddValidationPageState,
     focus_query: &FocusQuery,
     rule_items: &[common::proto::komp_ac::table_validation::ValidationSetRuleItem],
+    preview_data: anyhow::Result<
+        Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>,
+    >,
 ) {
     let section_focused = section_has_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION);
     let max_list_height = rule_items.len().min(6) as u16 + 2;
@@ -455,7 +515,7 @@ fn render_existing_set_preview(
         &mut list_state,
     );
 
-    match state.existing_selection_preview_data() {
+    match preview_data {
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
@@ -497,6 +557,7 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
         .constraints([
             Constraint::Length(12),
             Constraint::Length(12),
+            Constraint::Length(12),
             Constraint::Min(0),
         ])
         .split(area);
@@ -511,6 +572,13 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     render_button(
         f,
         button_chunks[1],
+        "Remove",
+        focus_query.is_focused(&FocusTarget::Button(AddValidationButton::Remove.index())),
+        theme,
+    );
+    render_button(
+        f,
+        button_chunks[2],
         "Cancel",
         focus_query.is_focused(&FocusTarget::Button(AddValidationButton::Cancel.index())),
         theme,

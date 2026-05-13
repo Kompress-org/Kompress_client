@@ -21,9 +21,10 @@ use common::proto::komp_ac::table_validation::{
     table_validation_service_client::TableValidationServiceClient, FieldValidation,
     ApplyValidationSetRequest, ApplyValidationSetResponse, GetTableValidationRequest,
     ListValidationRulesRequest, ListValidationRulesResponse, ListValidationSetsRequest,
-    ListValidationSetsResponse, TableValidationResponse, UpdateFieldValidationRequest,
-    UpdateFieldValidationResponse, UpsertValidationRuleRequest, UpsertValidationRuleResponse,
-    UpsertValidationSetRequest, UpsertValidationSetResponse,
+    ListValidationSetsResponse, ReplaceTableValidationRequest, ReplaceTableValidationResponse,
+    TableValidationResponse, UpdateFieldValidationRequest, UpdateFieldValidationResponse,
+    UpsertValidationRuleRequest, UpsertValidationRuleResponse, UpsertValidationSetRequest,
+    UpsertValidationSetResponse,
 };
 use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,
@@ -202,6 +203,18 @@ impl GrpcClient {
             .apply_validation_set(tonic::Request::new(request))
             .await
             .context("gRPC ApplyValidationSet call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn replace_table_validation(
+        &mut self,
+        request: ReplaceTableValidationRequest,
+    ) -> Result<ReplaceTableValidationResponse> {
+        let resp = self
+            .table_validation_client
+            .replace_table_validation(tonic::Request::new(request))
+            .await
+            .context("gRPC ReplaceTableValidation call failed")?;
         Ok(resp.into_inner())
     }
 

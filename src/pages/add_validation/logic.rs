@@ -13,7 +13,8 @@ use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
     CountMode, CustomFormatter, DisplayMask, FieldValidation, FormatterOption, PatternPosition,
-    PatternPositionKind, PatternRule, PatternRules, ValidationRuleDefinition,
+    PatternPositionKind, PatternRule, PatternRules, ReplaceTableValidationRequest,
+    ValidationRuleDefinition,
     ValidationSetRuleItem, validation_set_rule_item,
 };
 
@@ -23,6 +24,12 @@ pub enum SaveValidationDraft {
         profile_name: String,
         table_name: String,
         assignments: Vec<ColumnValidationSaveDraft>,
+    },
+    RemoveStored {
+        profile_name: String,
+        table_name: String,
+        target_column: String,
+        remaining_validations: Vec<FieldValidation>,
     },
 }
 
@@ -53,6 +60,48 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
             .selected_table_name
             .clone()
             .ok_or_else(|| anyhow!("No target table name selected."))?;
+
+        if let Some(target_column) = value.pending_validation_removal.as_deref() {
+            if target_column.trim().is_empty() {
+                return Err(anyhow!("No stored validation column selected for removal."));
+            }
+
+            if value
+                .column_assignments
+                .iter()
+                .any(|assignment| assignment.dirty)
+            {
+                return Err(anyhow!(
+                    "Save or clear pending validation assignments before removing stored validation."
+                ));
+            }
+
+            if !value
+                .table_validations
+                .iter()
+                .any(|validation| validation.data_key == target_column)
+            {
+                return Err(anyhow!(
+                    "Column '{}' does not have a stored validation to remove.",
+                    target_column
+                ));
+            }
+
+            let remaining_validations = value
+                .table_validations
+                .iter()
+                .filter(|validation| validation.data_key != target_column)
+                .cloned()
+                .collect();
+
+            return Ok(Self::RemoveStored {
+                profile_name: value.profile_name.clone(),
+                table_name,
+                target_column: target_column.to_string(),
+                remaining_validations,
+            });
+        }
+
         let mut assignments = Vec::new();
         for assignment in value
             .column_assignments
@@ -572,6 +621,13 @@ pub fn build_rule_preview_data_for_assignment_rule(
     )
 }
 
+pub fn build_rule_preview_data_for_stored_validation(
+    profile_name: &str,
+    validation: &FieldValidation,
+) -> Result<AssignmentRulePreviewData> {
+    build_rule_preview_data(profile_name, "Stored validation", None, validation, false)
+}
+
 pub fn build_rule_preview_data_for_set_item(
     state: &AddValidationState,
     item: &ValidationSetRuleItem,
@@ -871,6 +927,33 @@ pub async fn handle_save_validation_action(
             } else {
                 Ok(format!("Saved {} validation assignments.", assignment_count))
             }
+        }
+        SaveValidationDraft::RemoveStored {
+            profile_name,
+            table_name,
+            target_column,
+            remaining_validations,
+        } => {
+            let response = grpc_client
+                .replace_table_validation(ReplaceTableValidationRequest {
+                    profile_name,
+                    table_name,
+                    fields: remaining_validations,
+                })
+                .await?;
+
+            if !response.success {
+                return Err(anyhow!(
+                    "Failed to remove validation for column '{}': {}",
+                    target_column,
+                    response.message
+                ));
+            }
+
+            Ok(format!(
+                "Removed stored validation for column '{}'.",
+                target_column
+            ))
         }
     }
 }

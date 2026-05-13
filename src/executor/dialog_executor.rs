@@ -66,6 +66,10 @@ impl ActionExecutor {
                 if index == 0 {
                     state.interaction.command_message = format!("{:?} dismissed.", purpose);
                     if matches!(purpose, Some(DialogPurpose::SaveValidationSuccess)) {
+                        if matches!(router.current, Page::AddValidation(_)) {
+                            return None;
+                        }
+
                         if let Page::AddValidationRule(page) = &router.current {
                             if page.state.return_to_set {
                                 let profile_name = page.state.profile_name.clone();

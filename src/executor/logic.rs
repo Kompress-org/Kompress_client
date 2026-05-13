@@ -1513,8 +1513,12 @@ impl ActionExecutor {
 
                 orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                 if !page.apply_library_entry(entry) {
-                    state.interaction.command_message =
-                        "Select a column before assigning a validation library item.".to_string();
+                    state.interaction.command_message = if page.selected_column_has_stored_validation() {
+                        "Remove the stored validation before assigning a different set or rule."
+                            .to_string()
+                    } else {
+                        "Select a column before assigning a validation library item.".to_string()
+                    };
                 }
                 None
             }

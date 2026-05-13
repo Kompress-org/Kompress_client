@@ -15,7 +15,7 @@ use canvas::{AppMode, FormEditor};
 use common::proto::komp_ac::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
 
-define_buttons!(AddValidationButton { Save, Cancel });
+define_buttons!(AddValidationButton { Save, Remove, Cancel });
 
 pub const ADD_VALIDATION_COLUMNS_SECTION: usize = 0;
 pub const ADD_VALIDATION_LIBRARY_SECTION: usize = 1;
@@ -151,6 +151,77 @@ impl AddValidationPageState {
             .find(|validation| validation.data_key == self.state.target_column)
     }
 
+    pub fn selected_column_has_stored_validation(&self) -> bool {
+        self.selected_column_validation().is_some()
+    }
+
+    pub fn stored_validation_label_for_column(&self, column: &str) -> Option<String> {
+        let _ = self
+            .state
+            .table_validations
+            .iter()
+            .find(|validation| validation.data_key == column)?;
+
+        self.stored_validation_library_entry_for_column(column)
+            .and_then(|entry| self.library_entry_label(entry))
+            .or_else(|| Some("stored validation".to_string()))
+    }
+
+    pub fn stored_validation_library_entry_for_column(
+        &self,
+        column: &str,
+    ) -> Option<AddValidationLibraryEntry> {
+        let validation = self
+            .state
+            .table_validations
+            .iter()
+            .find(|validation| validation.data_key == column)?;
+
+        self.state
+            .validation_sets
+            .iter()
+            .enumerate()
+            .find_map(|(index, set)| {
+                let resolved = set.resolved_validation.as_ref()?;
+                validation_payload_matches(validation, resolved).then_some(
+                    AddValidationLibraryEntry {
+                        kind: AddValidationLibraryEntryKind::ValidationSet,
+                        index,
+                    },
+                )
+            })
+            .or_else(|| {
+                self.state
+                    .validation_rules
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, rule)| {
+                        let rule_validation = rule.validation.as_ref()?;
+                        validation_payload_matches(validation, rule_validation).then_some(
+                            AddValidationLibraryEntry {
+                                kind: AddValidationLibraryEntryKind::GlobalRule,
+                                index,
+                            },
+                        )
+                    })
+            })
+    }
+
+    fn library_entry_label(&self, entry: AddValidationLibraryEntry) -> Option<String> {
+        match entry.kind {
+            AddValidationLibraryEntryKind::ValidationSet => self
+                .state
+                .validation_sets
+                .get(entry.index)
+                .map(|set| format!("SET {}", set.name)),
+            AddValidationLibraryEntryKind::GlobalRule => self
+                .state
+                .validation_rules
+                .get(entry.index)
+                .map(|rule| format!("RULE {}", rule.name)),
+        }
+    }
+
     pub fn selected_column_index(&self) -> Option<usize> {
         self.state
             .table_columns
@@ -213,6 +284,21 @@ impl AddValidationPageState {
     }
 
     pub fn mark_assignments_saved(&mut self) {
+        if let Some(removed_column) = self.state.pending_validation_removal.take() {
+            self.state
+                .table_validations
+                .retain(|validation| validation.data_key != removed_column);
+            if let Some(assignment) = self
+                .state
+                .column_assignments
+                .iter_mut()
+                .find(|assignment| assignment.column == removed_column)
+            {
+                assignment.pending_source = None;
+                assignment.dirty = false;
+            }
+        }
+
         for assignment in &mut self.state.column_assignments {
             if assignment.dirty {
                 assignment.pending_source = None;
@@ -256,6 +342,15 @@ impl AddValidationPageState {
 
     pub fn select_column(&mut self, index: usize) -> Option<String> {
         self.focus_column(index)
+    }
+
+    pub fn deselect_column(&mut self) {
+        self.state.target_column.clear();
+        self.state.selected_set_index = None;
+        self.state.selected_rule_index = None;
+        self.column_list_state.select(None);
+        self.library_list_state.select(None);
+        self.preview_rule_list_state.select(None);
     }
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
@@ -404,6 +499,10 @@ impl AddValidationPageState {
     }
 
     pub fn apply_library_entry(&mut self, entry: AddValidationLibraryEntry) -> bool {
+        if self.selected_column_has_stored_validation() {
+            return false;
+        }
+
         self.library_list_state.select(self.library_entry_position(entry));
         let Some(source) = self.assignment_source_for_entry(entry) else {
             return false;
@@ -485,6 +584,13 @@ impl AddValidationPageState {
         &self,
     ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
         let entry = self.selected_library_entry()?;
+        self.rule_items_for_library_entry(entry)
+    }
+
+    pub fn rule_items_for_library_entry(
+        &self,
+        entry: AddValidationLibraryEntry,
+    ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
         if !matches!(entry.kind, AddValidationLibraryEntryKind::ValidationSet) {
             return None;
         }
@@ -518,6 +624,13 @@ impl AddValidationPageState {
             return Ok(None);
         };
 
+        self.preview_data_for_library_entry(entry)
+    }
+
+    pub fn preview_data_for_library_entry(
+        &self,
+        entry: AddValidationLibraryEntry,
+    ) -> anyhow::Result<Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>> {
         match entry.kind {
             AddValidationLibraryEntryKind::ValidationSet => {
                 let Some(set) = self.state.validation_sets.get(entry.index) else {
@@ -680,6 +793,69 @@ impl AddValidationPageState {
             draft: self.state.clone(),
         }))
     }
+
+    fn remove_selected_validation(&mut self) -> anyhow::Result<Option<AppAction>> {
+        if self.state.selected_table_id.is_none() {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Remove Error".to_string(),
+                message: "Cannot remove: No target table selected".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
+        }
+
+        if self.selected_column_validation().is_none() {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Remove Error".to_string(),
+                message: "Selected column has no stored validation to remove.".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
+        }
+
+        if self
+            .state
+            .column_assignments
+            .iter()
+            .any(|assignment| assignment.dirty)
+        {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Remove Error".to_string(),
+                message: "Save or cancel pending assignments before removing stored validation."
+                    .to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
+        }
+
+        self.state.pending_validation_removal = Some(self.state.target_column.clone());
+        self.state.has_unsaved_changes = true;
+
+        if let Err(error) =
+            crate::pages::add_validation::logic::SaveValidationDraft::try_from(&self.state)
+        {
+            self.state.pending_validation_removal = None;
+            self.state.has_unsaved_changes = false;
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Remove Error".to_string(),
+                message: error.to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
+        }
+
+        Ok(Some(AppAction::TriggerSaveValidation {
+            draft: self.state.clone(),
+        }))
+    }
+}
+
+fn validation_payload_matches(stored: &FieldValidation, library: &FieldValidation) -> bool {
+    let mut stored = stored.clone();
+    let mut library = library.clone();
+    stored.data_key.clear();
+    library.data_key.clear();
+    stored == library
 }
 
 impl ActionHandler for AddValidationPageState {
@@ -701,6 +877,20 @@ impl ActionHandler for AddValidationPageState {
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            }
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
+                if matches!(
+                    focus,
+                    FocusTarget::SectionItem {
+                        section: ADD_VALIDATION_COLUMNS_SECTION,
+                        ..
+                    }
+                ) {
+                    self.deselect_column();
+                    return Ok(PageActionResult::focus(FocusIntent::LeaveSection));
+                }
+
+                Ok(PageActionResult::none())
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
@@ -734,11 +924,24 @@ impl ActionHandler for AddValidationPageState {
                 } else if let FocusTarget::SectionItem { section, item } = focus {
                     match *section {
                         ADD_VALIDATION_COLUMNS_SECTION => {
+                            if self.selected_column_index() == Some(*item) {
+                                self.deselect_column();
+                                return Ok(PageActionResult::focus(FocusIntent::LeaveSection));
+                            }
                             let _ = self.select_column(*item);
                         }
                         ADD_VALIDATION_LIBRARY_SECTION => {
                             if *item < self.library_item_count() {
-                                let _ = self.apply_library_entry_by_position(*item);
+                                if !self.apply_library_entry_by_position(*item)
+                                    && self.selected_column_has_stored_validation()
+                                {
+                                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                                        title: "Stored Validation".to_string(),
+                                        message: "Remove the stored validation before assigning a different set or rule.".to_string(),
+                                        buttons: vec!["OK".to_string()],
+                                        purpose: DialogPurpose::LoginFailed,
+                                    }));
+                                }
                             }
                         }
                         ADD_VALIDATION_PREVIEW_SECTION => {
@@ -762,6 +965,7 @@ impl ActionHandler for AddValidationPageState {
 
         match button {
             AddValidationButton::Save => self.validate_for_save().map(Into::into),
+            AddValidationButton::Remove => self.remove_selected_validation().map(Into::into),
             AddValidationButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
         }
     }
@@ -774,6 +978,7 @@ impl Focusable for AddValidationPageState {
             .section(ADD_VALIDATION_LIBRARY_SECTION)
             .section(ADD_VALIDATION_PREVIEW_SECTION)
             .button(AddValidationButton::Save.index())
+            .button(AddValidationButton::Remove.index())
             .button(AddValidationButton::Cancel.index())
             .build()
     }
@@ -915,6 +1120,9 @@ mod tests {
                 assignments,
                 ..
             } => assignments.len(),
+            crate::pages::add_validation::logic::SaveValidationDraft::RemoveStored { .. } => {
+                panic!("expected assignment draft")
+            }
         };
         assert_eq!(assignment_count, 2);
     }
@@ -969,5 +1177,184 @@ mod tests {
         assert!(page
             .focus_targets()
             .contains(&FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION)));
+    }
+
+    #[test]
+    fn stored_validation_blocks_new_assignment() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.set_table_context(
+            vec!["column".to_string()],
+            vec![FieldValidation {
+                data_key: "column".to_string(),
+                limits: None,
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                formatter: None,
+                mask: None,
+                required: true,
+            }],
+        );
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+
+        assert!(!page.apply_library_entry(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
+        assert_eq!(page.applied_library_entry(), None);
+    }
+
+    #[test]
+    fn remove_draft_excludes_selected_stored_validation() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "first".to_string(),
+        );
+        page.set_table_context(
+            vec!["first".to_string(), "second".to_string()],
+            vec![
+                FieldValidation {
+                    data_key: "first".to_string(),
+                    limits: None,
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    formatter: None,
+                    mask: None,
+                    required: true,
+                },
+                FieldValidation {
+                    data_key: "second".to_string(),
+                    limits: None,
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    formatter: None,
+                    mask: None,
+                    required: true,
+                },
+            ],
+        );
+        page.state.pending_validation_removal = Some("first".to_string());
+
+        let draft = crate::pages::add_validation::logic::SaveValidationDraft::try_from(&page.state)
+            .expect("stored validation removal should build a save draft");
+
+        match draft {
+            crate::pages::add_validation::logic::SaveValidationDraft::RemoveStored {
+                target_column,
+                remaining_validations,
+                ..
+            } => {
+                assert_eq!(target_column, "first");
+                assert_eq!(remaining_validations.len(), 1);
+                assert_eq!(remaining_validations[0].data_key, "second");
+            }
+            _ => panic!("expected remove draft"),
+        }
+    }
+
+    #[test]
+    fn stored_validation_label_matches_library_rule_payload() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.set_table_context(
+            vec!["column".to_string()],
+            vec![FieldValidation {
+                data_key: "column".to_string(),
+                limits: None,
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                formatter: None,
+                mask: None,
+                required: true,
+            }],
+        );
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+
+        assert_eq!(
+            page.stored_validation_label_for_column("column").as_deref(),
+            Some("RULE rule-a")
+        );
+    }
+
+    #[test]
+    fn stored_validation_label_matches_library_set_payload() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.set_table_context(
+            vec!["column".to_string()],
+            vec![FieldValidation {
+                data_key: "column".to_string(),
+                limits: None,
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                formatter: None,
+                mask: None,
+                required: true,
+            }],
+        );
+        page.state.validation_sets = vec![ValidationSetDefinition {
+            name: "set-a".to_string(),
+            description: None,
+            rule_items: Vec::new(),
+            resolved_validation: Some(FieldValidation {
+                data_key: String::new(),
+                limits: None,
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                formatter: None,
+                mask: None,
+                required: true,
+            }),
+        }];
+
+        assert_eq!(
+            page.stored_validation_label_for_column("column").as_deref(),
+            Some("SET set-a")
+        );
+    }
+
+    #[test]
+    fn deselect_column_clears_column_scoped_preview_state() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.set_table_context(vec!["column".to_string()], Vec::new());
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+        assert!(page.apply_library_entry(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
+
+        page.deselect_column();
+
+        assert!(page.state.target_column.is_empty());
+        assert_eq!(page.state.selected_rule_index, None);
+        assert_eq!(page.state.selected_set_index, None);
+        assert_eq!(page.column_list_state.selected(), None);
+        assert_eq!(page.library_list_state.selected(), None);
+        assert_eq!(page.preview_rule_list_state.selected(), None);
     }
 }
