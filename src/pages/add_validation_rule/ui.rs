@@ -135,16 +135,13 @@ fn render_rule_menu(
     let inner = block.inner(area);
     f.render_widget(block, area);
 
+    let cursor_item = section_item_focus(focus_query, ADD_RULE_GUIDE_SECTION);
     let items = rule_templates()
         .iter()
         .enumerate()
         .map(|(index, rule)| {
-            let selected = index == state.guide.selected_rule_index;
-            let style = if selected {
-                Style::default()
-                    .fg(theme.bg)
-                    .bg(theme.highlight)
-                    .add_modifier(Modifier::REVERSED)
+            let style = if cursor_item == Some(index) {
+                Style::default().fg(theme.bg).bg(theme.highlight)
             } else {
                 Style::default().fg(theme.fg)
             };
@@ -157,10 +154,17 @@ fn render_rule_menu(
         .collect::<Vec<_>>();
 
     f.render_stateful_widget(
-        List::new(items).highlight_symbol(" > "),
+        List::new(items).highlight_symbol(""),
         inner,
         &mut state.guide.rule_list_state,
     );
+}
+
+fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usize> {
+    match focus_query.current {
+        Some(FocusTarget::SectionItem { section, item }) if section == section_id => Some(item),
+        _ => None,
+    }
 }
 
 fn render_preview(
