@@ -1133,6 +1133,18 @@ impl ActionExecutor {
                             let current_focus = orchestrator.focus().current();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
+                                if let Some(picker) =
+                                    orchestrator.focus_manager.get_picker_data_mut()
+                                {
+                                    if picker.input_ref().is_suggestions_active() {
+                                        let _ = picker.autocomplete_selected();
+                                        crate::pages::forms::picker::schedule_active_form_picker_search(
+                                            state, grpc, picker,
+                                        );
+                                        return None;
+                                    }
+                                }
+
                                 if matches!(router.current, Page::AddValidation(_)) {
                                     return Self::handle_app_action(
                                         AppAction::SelectAddValidationLibrarySearchResult,

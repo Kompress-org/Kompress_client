@@ -10,7 +10,7 @@ use crate::picker::PickerData;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use canvas::render_canvas;
-use canvas::TextInput;
+use canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -139,6 +139,7 @@ fn render_library(
             section_focused || search_active,
             None,
         );
+        render_picker_suggestions(f, chunks[0], picker);
     } else {
         render_library_search(f, chunks[0], theme, None, false);
         render_library_items(
@@ -151,6 +152,16 @@ fn render_library(
             section_item_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION),
         );
     }
+}
+
+fn render_picker_suggestions(f: &mut Frame, input_area: Rect, picker: &PickerData) {
+    render_suggestions_dropdown(
+        f,
+        f.area(),
+        input_area,
+        &DefaultCanvasTheme,
+        picker.input_ref(),
+    );
 }
 
 fn render_draft_rules(

@@ -2,7 +2,7 @@
 
 use crate::config::colors::themes::Theme;
 use crate::picker::state::PickerData;
-use canvas::TextInput;
+use canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Modifier, Style},
@@ -108,11 +108,18 @@ fn render_results_pane(
         .constraints([Constraint::Length(2), Constraint::Min(1)])
         .split(inner_area);
 
-    render_query_line(f, layout[0], theme, picker);
+    let input_area = render_query_line(f, layout[0], theme, picker);
     render_results_list(f, layout[1], theme, picker);
+    render_suggestions_dropdown(
+        f,
+        f.area(),
+        input_area,
+        &DefaultCanvasTheme,
+        picker.input_ref(),
+    );
 }
 
-fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut PickerData) {
+fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut PickerData) -> Rect {
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(1), Constraint::Length(8)])
@@ -140,8 +147,9 @@ fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut Pick
                 .borders(Borders::BOTTOM)
                 .border_style(Style::default().fg(theme.border).bg(theme.bg))
                 .style(Style::default().bg(theme.bg)),
-        );
+    );
     f.render_widget(counter, chunks[1]);
+    chunks[0]
 }
 
 fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData) {

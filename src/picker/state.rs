@@ -1,4 +1,7 @@
-use canvas::{TextInputEventOutcome, TextInputState};
+use canvas::{
+    DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger, TextInputDataProvider,
+    TextInputEventOutcome, TextInputState,
+};
 use nucleo::{
     pattern::{CaseMatching, Normalization, Pattern},
     Config as NucleoConfig, Matcher, Utf32String,
@@ -158,7 +161,7 @@ impl FormPickerState {
 
 pub struct PickerData {
     pub title: Option<String>,
-    pub input: TextInputState,
+    pub input: TextInputState<PickerInputProvider>,
     pub query_placeholder: String,
     pub source_entries: Vec<PickerEntry>,
     pub filtered_indices: Vec<usize>,
@@ -169,6 +172,147 @@ pub struct PickerData {
     implicit_scopes: Vec<PickerImplicitScope>,
     search_cache: Vec<PickerEntrySearchCache>,
     matcher: Matcher,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PickerInputProvider {
+    value: String,
+    scopes: Vec<PickerScope>,
+}
+
+impl PickerInputProvider {
+    fn set_scopes(&mut self, scopes: Vec<PickerScope>) {
+        self.scopes = scopes;
+    }
+
+    fn scope_query(&self, cursor_char: usize) -> Option<SuggestionQuery> {
+        let chars = self.value.chars().collect::<Vec<_>>();
+        let cursor = cursor_char.min(chars.len());
+        let mut start = cursor;
+        while start > 0 && !chars[start - 1].is_whitespace() {
+            start -= 1;
+        }
+
+        let mut end = cursor;
+        while end < chars.len() && !chars[end].is_whitespace() {
+            end += 1;
+        }
+
+        let typed = chars[start..cursor].iter().collect::<String>();
+        typed
+            .starts_with('%')
+            .then(|| SuggestionQuery::with_replace_range(typed, (start, end)))
+    }
+}
+
+impl DataProvider for PickerInputProvider {
+    fn field_count(&self) -> usize {
+        1
+    }
+
+    fn field_name(&self, _index: usize) -> &str {
+        "Search"
+    }
+
+    fn field_value(&self, index: usize) -> &str {
+        if index == 0 {
+            &self.value
+        } else {
+            ""
+        }
+    }
+
+    fn set_field_value(&mut self, index: usize, value: String) {
+        if index == 0 {
+            self.value = sanitize_picker_input(value);
+        }
+    }
+
+    fn supports_suggestions(&self, field_index: usize) -> bool {
+        field_index == 0 && !self.scopes.is_empty()
+    }
+
+    fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
+        if self.supports_suggestions(field_index) {
+            SuggestionTrigger::SpecialChar('%')
+        } else {
+            SuggestionTrigger::None
+        }
+    }
+
+    fn suggestion_query(&self, _field_index: usize, cursor_char: usize) -> Option<SuggestionQuery> {
+        self.scope_query(cursor_char)
+    }
+
+    fn fetch_suggestions_sync(&self, _field_index: usize, query: &str) -> Vec<SuggestionItem> {
+        let query = query.to_lowercase();
+        self.scopes
+            .iter()
+            .filter_map(|scope| {
+                let token = format!("%{}", scope.token);
+                let token_matches = token.starts_with(&query);
+                let alias_matches = scope
+                    .aliases
+                    .iter()
+                    .map(|alias| format!("%{}", alias))
+                    .any(|alias| alias.starts_with(&query));
+                (token_matches || alias_matches).then(|| {
+                    SuggestionItem::new(
+                        format!("{}  {}", token, scope.label),
+                        format!("{} ", token),
+                    )
+                })
+            })
+            .collect()
+    }
+
+    fn accept_suggestion(
+        &mut self,
+        field_index: usize,
+        _cursor_char: usize,
+        suggestion: &SuggestionItem,
+        query: &SuggestionQuery,
+    ) -> usize {
+        if field_index != 0 {
+            return 0;
+        }
+
+        let replacement = suggestion.value_to_store.as_str();
+        let (start, end) = query.replace_range.unwrap_or((0, self.value.chars().count()));
+        let chars = self.value.chars().collect::<Vec<_>>();
+        let start = start.min(chars.len());
+        let end = end.min(chars.len()).max(start);
+
+        let mut updated = String::new();
+        updated.extend(chars[..start].iter());
+        updated.push_str(replacement);
+        updated.extend(chars[end..].iter());
+        self.value = sanitize_picker_input(updated);
+        start + replacement.chars().count()
+    }
+}
+
+impl TextInputDataProvider for PickerInputProvider {
+    fn from_text(text: String) -> Self {
+        Self {
+            value: sanitize_picker_input(text),
+            scopes: Vec::new(),
+        }
+    }
+
+    fn to_text(&self) -> String {
+        self.value.clone()
+    }
+
+    fn set_text(&mut self, text: String) {
+        self.value = sanitize_picker_input(text);
+    }
+}
+
+fn sanitize_picker_input(text: String) -> String {
+    text.chars()
+        .take_while(|&ch| ch != '\n' && ch != '\r')
+        .collect()
 }
 
 impl PickerData {
@@ -187,13 +331,24 @@ impl PickerData {
     }
 
     pub fn set_entries(&mut self, entries: Vec<PickerEntry>) {
+        if self.source_entries == entries {
+            return;
+        }
+
         self.source_entries = entries;
         self.rebuild_search_cache();
         self.refresh_filter();
     }
 
     pub fn set_scopes(&mut self, scopes: Vec<PickerScope>) {
+        if self.scopes == scopes {
+            return;
+        }
+
         self.scopes = scopes;
+        self.input
+            .data_provider_mut()
+            .set_scopes(self.scopes.clone());
         self.refresh_filter();
     }
 
@@ -233,11 +388,11 @@ impl PickerData {
         self.refresh_filter();
     }
 
-    pub fn input_ref(&self) -> &TextInputState {
+    pub fn input_ref(&self) -> &TextInputState<PickerInputProvider> {
         &self.input
     }
 
-    pub fn input_mut(&mut self) -> &mut TextInputState {
+    pub fn input_mut(&mut self) -> &mut TextInputState<PickerInputProvider> {
         &mut self.input
     }
 
@@ -246,6 +401,11 @@ impl PickerData {
     }
 
     pub fn move_up(&mut self) {
+        if self.input.is_suggestions_active() {
+            self.input.suggestions_prev();
+            return;
+        }
+
         if let Some(index) = self.selected_filtered_index {
             if index > 0 {
                 self.selected_filtered_index = Some(index - 1);
@@ -258,6 +418,11 @@ impl PickerData {
     }
 
     pub fn move_down(&mut self) {
+        if self.input.is_suggestions_active() {
+            self.input.suggestions_next();
+            return;
+        }
+
         if let Some(index) = self.selected_filtered_index {
             if index + 1 < self.filtered_indices.len() {
                 self.selected_filtered_index = Some(index + 1);
@@ -344,6 +509,13 @@ impl PickerData {
     }
 
     pub fn autocomplete_selected(&mut self) -> TextInputEventOutcome {
+        if self.input.is_suggestions_active() {
+            if self.input.apply_suggestion().is_some() {
+                self.refresh_filter();
+                return TextInputEventOutcome::Handled;
+            }
+        }
+
         let outcome = self.input.accept_suggestion_suffix();
         if matches!(outcome, TextInputEventOutcome::Handled) {
             self.refresh_filter();
@@ -355,6 +527,7 @@ impl PickerData {
         self.rebuild_filtered_indices();
         self.normalize_selection();
         self.recompute_inline_suggestion();
+        self.input.check_suggestion_trigger();
     }
 
     fn apply_selection_change(&mut self) {
@@ -425,7 +598,7 @@ impl PickerData {
 
 impl Default for PickerData {
     fn default() -> Self {
-        let mut input = TextInputState::default();
+        let mut input = TextInputState::<PickerInputProvider>::default();
         input.enter_edit_mode();
         Self {
             title: None,
@@ -446,8 +619,11 @@ impl Default for PickerData {
 
 impl Clone for PickerData {
     fn clone(&self) -> Self {
-        let mut input = TextInputState::default();
+        let mut input = TextInputState::<PickerInputProvider>::default();
         input.set_text(self.input.text());
+        input
+            .data_provider_mut()
+            .set_scopes(self.scopes.clone());
         input.enter_edit_mode();
         let mut picker = Self {
             title: self.title.clone(),
@@ -1097,6 +1273,37 @@ mod tests {
         assert_eq!(outcome, TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "invoice");
         assert_eq!(picker.input.suggestion_suffix(), None);
+    }
+
+    #[test]
+    fn percent_opens_scope_suggestions() {
+        let mut picker = build_picker();
+        picker.input.set_text("%");
+        picker.refresh_filter();
+
+        assert!(picker.input.is_suggestions_active());
+        assert_eq!(
+            picker
+                .input
+                .suggestions()
+                .iter()
+                .map(|suggestion| suggestion.value_to_store.as_str())
+                .collect::<Vec<_>>(),
+            vec!["%table ", "%profile ", "%dependency "]
+        );
+    }
+
+    #[test]
+    fn autocomplete_selected_accepts_scope_suggestion() {
+        let mut picker = build_picker();
+        picker.input.set_text("%p");
+        picker.refresh_filter();
+
+        let outcome = picker.autocomplete_selected();
+
+        assert_eq!(outcome, TextInputEventOutcome::Handled);
+        assert_eq!(picker.input.text(), "%profile ");
+        assert!(!picker.input.is_suggestions_active());
     }
 
     #[test]
