@@ -145,6 +145,7 @@ fn render_columns(
     focus_query: &FocusQuery,
 ) {
     let has_focus = section_has_focus(focus_query, ADD_VALIDATION_COLUMNS_SECTION);
+    let cursor_item = section_item_focus(focus_query, ADD_VALIDATION_COLUMNS_SECTION);
     let block = pane_block(" Columns ", theme, has_focus);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -177,7 +178,7 @@ fn render_columns(
                 } else {
                     "[ ] "
                 };
-                let style = list_item_style(theme, state.column_list_state.selected() == Some(index));
+                let style = column_item_style(theme, cursor_item == Some(index));
                 let mut spans = vec![
                     Span::styled(marker, style),
                     Span::styled(column.clone(), style),
@@ -193,10 +194,22 @@ fn render_columns(
     };
 
     f.render_stateful_widget(
-        List::new(items).highlight_symbol(" > "),
+        List::new(items).highlight_symbol(""),
         inner,
         &mut state.column_list_state,
     );
+}
+
+fn column_item_style(theme: &Theme, selected: bool) -> Style {
+    row_highlight_style(theme, selected)
+}
+
+fn row_highlight_style(theme: &Theme, selected: bool) -> Style {
+    if selected {
+        Style::default().fg(theme.bg).bg(theme.highlight)
+    } else {
+        Style::default().fg(theme.fg)
+    }
 }
 
 fn render_library(
@@ -223,10 +236,19 @@ fn render_library(
             state,
             Some(&mut *picker),
             section_focused || search_active,
+            None,
         );
     } else {
         render_library_search(f, chunks[0], theme, None, false);
-        render_library_items(f, chunks[1], theme, state, None, section_focused);
+        render_library_items(
+            f,
+            chunks[1],
+            theme,
+            state,
+            None,
+            section_focused,
+            section_item_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION),
+        );
     }
 }
 
@@ -277,6 +299,7 @@ fn render_library_items(
     state: &mut AddValidationPageState,
     picker: Option<&mut PickerData>,
     focused: bool,
+    cursor_item: Option<usize>,
 ) {
     let block = pane_block(" Library ", theme, focused);
     let inner = block.inner(area);
@@ -295,7 +318,7 @@ fn render_library_items(
                 .visible_entries()
                 .map(|(filtered_index, entry)| {
                     let selected = picker.selected_filtered_index == Some(filtered_index);
-                    let style = list_item_style(theme, selected);
+                    let style = row_highlight_style(theme, selected);
                     let applied = AddValidationLibraryEntry::from_picker_entry(entry)
                         .is_some_and(|library_entry| current_selection == Some(library_entry));
                     let kind_label = entry
@@ -328,7 +351,7 @@ fn render_library_items(
         };
         let mut list_state = ratatui::widgets::ListState::default();
         list_state.select(picker.selected_filtered_index);
-        f.render_stateful_widget(List::new(items).highlight_symbol(" > "), inner, &mut list_state);
+        f.render_stateful_widget(List::new(items).highlight_symbol(""), inner, &mut list_state);
         return;
     }
 
@@ -343,8 +366,8 @@ fn render_library_items(
             .iter()
             .enumerate()
             .map(|(index, entry)| {
-                let focused_row = state.library_list_state.selected() == Some(index);
-                let style = list_item_style(theme, focused_row);
+                let focused_row = cursor_item == Some(index);
+                let style = row_highlight_style(theme, focused_row);
                 let marker = if state.applied_library_entry() == Some(*entry) {
                     "[*] "
                 } else {
@@ -380,7 +403,7 @@ fn render_library_items(
     };
 
     f.render_stateful_widget(
-        List::new(items).highlight_symbol(" > "),
+        List::new(items).highlight_symbol(""),
         inner,
         &mut state.library_list_state,
     );
@@ -494,7 +517,7 @@ fn render_existing_set_preview(
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let selected = state.preview_rule_list_state.selected().or(Some(0)) == Some(index);
+            let selected = section_item_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION) == Some(index);
             let style = list_item_style(theme, selected);
             let name = item
                 .name
@@ -510,7 +533,7 @@ fn render_existing_set_preview(
         list_state.select(Some(0));
     }
     f.render_stateful_widget(
-        List::new(items).highlight_symbol(" > "),
+        List::new(items).highlight_symbol(""),
         inner,
         &mut list_state,
     );
@@ -591,6 +614,13 @@ fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
             focus_query.current,
             Some(FocusTarget::SectionItem { section, .. }) if section == section_id
         )
+}
+
+fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usize> {
+    match focus_query.current {
+        Some(FocusTarget::SectionItem { section, item }) if section == section_id => Some(item),
+        _ => None,
+    }
 }
 
 fn pane_block<'a>(title: &'a str, theme: &Theme, focused: bool) -> Block<'a> {

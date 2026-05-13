@@ -299,12 +299,59 @@ impl AddValidationPageState {
             }
         }
 
+        let saved_validations = self
+            .state
+            .column_assignments
+            .iter()
+            .filter(|assignment| assignment.dirty)
+            .filter_map(|assignment| {
+                let source = assignment.pending_source.as_ref()?;
+                self.validation_for_assignment_source(&assignment.column, source)
+            })
+            .collect::<Vec<_>>();
+
+        for validation in saved_validations {
+            if let Some(existing) = self
+                .state
+                .table_validations
+                .iter_mut()
+                .find(|existing| existing.data_key == validation.data_key)
+            {
+                *existing = validation;
+            } else {
+                self.state.table_validations.push(validation);
+            }
+        }
+
         for assignment in &mut self.state.column_assignments {
             if assignment.dirty {
                 assignment.pending_source = None;
                 assignment.dirty = false;
             }
         }
+    }
+
+    fn validation_for_assignment_source(
+        &self,
+        column: &str,
+        source: &ColumnValidationAssignmentSource,
+    ) -> Option<FieldValidation> {
+        let mut validation = match source {
+            ColumnValidationAssignmentSource::ValidationSet { name, index } => self
+                .state
+                .validation_sets
+                .get(*index)
+                .filter(|set| set.name == *name)
+                .and_then(|set| set.resolved_validation.clone()),
+            ColumnValidationAssignmentSource::GlobalRule { name, index } => self
+                .state
+                .validation_rules
+                .get(*index)
+                .filter(|rule| rule.name == *name)
+                .and_then(|rule| rule.validation.clone()),
+        }?;
+        validation.data_key = column.to_string();
+        Some(validation)
     }
 
     pub fn needs_table_context_fetch(&self) -> bool {
@@ -353,6 +400,35 @@ impl AddValidationPageState {
         self.preview_rule_list_state.select(None);
     }
 
+    pub fn clear_selected_column_pending_assignment(&mut self) -> bool {
+        let selected_column = self.state.target_column.as_str();
+        if selected_column.trim().is_empty() {
+            return false;
+        }
+
+        let Some(assignment) = self
+            .state
+            .column_assignments
+            .iter_mut()
+            .find(|assignment| assignment.column == selected_column && assignment.dirty)
+        else {
+            return false;
+        };
+
+        assignment.pending_source = None;
+        assignment.dirty = false;
+        self.state.selected_set_index = None;
+        self.state.selected_rule_index = None;
+        self.library_list_state.select(None);
+        self.preview_rule_list_state.select(None);
+        self.state.has_unsaved_changes = self
+            .state
+            .column_assignments
+            .iter()
+            .any(|assignment| assignment.dirty);
+        true
+    }
+
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
         let Some(FocusTarget::SectionItem { section, item }) = &focus_query.current else {
             return;
@@ -365,7 +441,7 @@ impl AddValidationPageState {
                     return;
                 }
 
-                let _ = self.focus_column(*item);
+                self.column_list_state.select(Some(*item));
             }
             ADD_VALIDATION_LIBRARY_SECTION => {
                 if *item < self.library_item_count() {
@@ -804,6 +880,15 @@ impl AddValidationPageState {
             }));
         }
 
+        if self.clear_selected_column_pending_assignment() {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Assignment Removed".to_string(),
+                message: "Pending validation assignment removed from selected column.".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
+        }
+
         if self.selected_column_validation().is_none() {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Remove Error".to_string(),
@@ -924,10 +1009,6 @@ impl ActionHandler for AddValidationPageState {
                 } else if let FocusTarget::SectionItem { section, item } = focus {
                     match *section {
                         ADD_VALIDATION_COLUMNS_SECTION => {
-                            if self.selected_column_index() == Some(*item) {
-                                self.deselect_column();
-                                return Ok(PageActionResult::focus(FocusIntent::LeaveSection));
-                            }
                             let _ = self.select_column(*item);
                         }
                         ADD_VALIDATION_LIBRARY_SECTION => {
@@ -1128,7 +1209,7 @@ mod tests {
     }
 
     #[test]
-    fn focusing_column_row_sets_assignment_target_without_dirtying() {
+    fn focusing_column_row_moves_cursor_without_changing_assignment_target() {
         let mut page = AddValidationPageState::new(
             "profile".to_string(),
             1,
@@ -1145,8 +1226,12 @@ mod tests {
             }),
         });
 
-        assert_eq!(page.state.target_column, "second");
+        assert!(page.state.target_column.is_empty());
+        assert_eq!(page.column_list_state.selected(), Some(1));
         assert!(!page.state.has_unsaved_changes);
+
+        let _ = page.select_column(1);
+        assert_eq!(page.state.target_column, "second");
 
         assert!(page.apply_library_entry(AddValidationLibraryEntry {
             kind: AddValidationLibraryEntryKind::GlobalRule,
@@ -1356,5 +1441,74 @@ mod tests {
         assert_eq!(page.column_list_state.selected(), None);
         assert_eq!(page.library_list_state.selected(), None);
         assert_eq!(page.preview_rule_list_state.selected(), None);
+    }
+
+    #[test]
+    fn saved_assignments_become_stored_validations_locally() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            String::new(),
+        );
+        page.set_table_context(vec!["first".to_string(), "second".to_string()], Vec::new());
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+
+        let _ = page.select_column(0);
+        assert!(page.apply_library_entry(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
+        let _ = page.select_column(1);
+        assert!(page.apply_library_entry(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
+
+        page.mark_assignments_saved();
+
+        assert_eq!(page.state.table_validations.len(), 2);
+        assert!(page
+            .state
+            .table_validations
+            .iter()
+            .any(|validation| validation.data_key == "first"));
+        assert!(page
+            .state
+            .table_validations
+            .iter()
+            .any(|validation| validation.data_key == "second"));
+        assert!(page.state.column_assignments.iter().all(|assignment| {
+            !assignment.dirty && assignment.pending_source.is_none()
+        }));
+    }
+
+    #[test]
+    fn remove_can_clear_unsaved_assignment_for_selected_column() {
+        let mut page = AddValidationPageState::new(
+            "profile".to_string(),
+            1,
+            "table".to_string(),
+            "column".to_string(),
+        );
+        page.set_table_context(vec!["column".to_string()], Vec::new());
+        page.state.validation_rules = vec![sample_rule("rule-a")];
+        assert!(page.apply_library_entry(AddValidationLibraryEntry {
+            kind: AddValidationLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
+
+        assert!(page.clear_selected_column_pending_assignment());
+
+        let assignment = page
+            .state
+            .column_assignments
+            .iter()
+            .find(|assignment| assignment.column == "column")
+            .expect("assignment should remain tracked");
+        assert!(!assignment.dirty);
+        assert!(assignment.pending_source.is_none());
+        assert!(!page.state.has_unsaved_changes);
+        assert_eq!(page.applied_library_entry(), None);
     }
 }
