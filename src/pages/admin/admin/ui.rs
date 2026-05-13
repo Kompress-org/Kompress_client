@@ -59,14 +59,24 @@ pub fn render_admin_panel_admin(
 
     // --- Profiles Pane (Left) ---
     let profile_pane_has_focus =
-        focus_query.is_focused(&FocusTarget::Section(AdminSection::Profiles as usize));
-    let profile_border_style = if profile_pane_has_focus {
+        admin_section_has_focus(focus_query, AdminSection::Profiles as usize);
+    let profile_pane_is_selected =
+        admin_section_is_selected(focus_query, AdminSection::Profiles as usize);
+    let profile_border_style = pane_style(
+        theme,
+        profile_pane_has_focus,
+        profile_pane_is_selected,
+    );
+    let profile_title_style = if profile_pane_is_selected {
+        Style::default().fg(theme.accent)
+    } else if profile_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
         Style::default().fg(theme.border)
     };
     let profiles_block = Block::default()
         .title(" Profiles ")
+        .title_style(profile_title_style)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(profile_border_style);
@@ -86,27 +96,15 @@ pub fn render_admin_panel_admin(
             let is_persistently_selected = admin_state.selected_profile_index == Some(idx);
             let is_nav_highlighted = profiles_section_item == Some(idx);
 
-            // Unified logic: cursor-highlighted takes REVERSED, selected takes [*]
             let prefix = if is_persistently_selected {
                 "[*] "
             } else {
                 "[ ] "
             };
 
-            let item_style = if is_nav_highlighted && is_persistently_selected {
-                // Both cursor AND selected: REVERSED with accent text
-                Style::default()
-                    .bg(theme.highlight)
-                    .fg(theme.accent)
-                    .add_modifier(ratatui::style::Modifier::REVERSED)
-            } else if is_nav_highlighted {
-                // Only cursor-highlighted: REVERSED with normal bg/fg
+            let item_style = if is_nav_highlighted {
                 Style::default().bg(theme.highlight).fg(theme.bg)
-            } else if is_persistently_selected {
-                // Only selected (not cursor): accent color, no cursor
-                Style::default().fg(theme.accent)
             } else {
-                // Normal: no effects
                 Style::default().fg(theme.fg)
             };
 
@@ -127,8 +125,13 @@ pub fn render_admin_panel_admin(
 
     // --- Tables Pane (Middle) ---
     let table_pane_has_focus =
-        focus_query.is_focused(&FocusTarget::Section(AdminSection::Tables as usize));
-    let table_border_style = if table_pane_has_focus {
+        admin_section_has_focus(focus_query, AdminSection::Tables as usize);
+    let table_pane_is_selected =
+        admin_section_is_selected(focus_query, AdminSection::Tables as usize);
+    let table_border_style = pane_style(theme, table_pane_has_focus, table_pane_is_selected);
+    let table_title_style = if table_pane_is_selected {
+        Style::default().fg(theme.accent)
+    } else if table_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
         Style::default().fg(theme.border)
@@ -149,6 +152,7 @@ pub fn render_admin_panel_admin(
             " Tables (Profile: {}) ",
             tables_pane_title_profile_name
         ))
+        .title_style(table_title_style)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(table_border_style);
@@ -205,32 +209,16 @@ pub fn render_admin_panel_admin(
                 && admin_state.selected_table_index == Some(item.table_idx);
             let is_table_nav_highlighted = tables_section_item == Some(flat_idx);
 
-            // When cursor-highlighted, show "> " prefix; otherwise show selection bracket
-            let (prefix, item_style) = if is_table_nav_highlighted && is_table_persistently_selected
-            {
-                // Both cursor AND selected: show "[*] " with accent + REVERSED (no "> " since selection marker indicates state)
-                (
-                    "[*] ".to_string(),
-                    Style::default()
-                        .bg(theme.highlight)
-                        .fg(theme.accent)
-                        .add_modifier(ratatui::style::Modifier::REVERSED),
-                )
-            } else if is_table_nav_highlighted {
-                // Only cursor-highlighted: show "> " prefix with REVERSED
-                (
-                    "> ".to_string(),
-                    Style::default()
-                        .bg(theme.highlight)
-                        .fg(theme.bg)
-                        .add_modifier(ratatui::style::Modifier::REVERSED),
-                )
-            } else if is_table_persistently_selected {
-                // Only selected (not cursor): show "[*] " with accent color, no cursor
-                ("[*] ".to_string(), Style::default().fg(theme.accent))
+            let prefix = if is_table_persistently_selected {
+                "[*] "
             } else {
-                // Normal: no cursor, no selection
-                ("[ ] ".to_string(), Style::default().fg(theme.fg))
+                "[ ] "
+            };
+
+            let item_style = if is_table_nav_highlighted {
+                Style::default().bg(theme.highlight).fg(theme.bg)
+            } else {
+                Style::default().fg(theme.fg)
             };
 
             ListItem::new(Line::from(vec![
@@ -251,8 +239,17 @@ pub fn render_admin_panel_admin(
 
     // --- Columns Pane (Right) ---
     let columns_pane_has_focus =
-        focus_query.is_focused(&FocusTarget::Section(AdminSection::Columns as usize));
-    let columns_border_style = if columns_pane_has_focus {
+        admin_section_has_focus(focus_query, AdminSection::Columns as usize);
+    let columns_pane_is_selected =
+        admin_section_is_selected(focus_query, AdminSection::Columns as usize);
+    let columns_border_style = pane_style(
+        theme,
+        columns_pane_has_focus,
+        columns_pane_is_selected,
+    );
+    let columns_title_style = if columns_pane_is_selected {
+        Style::default().fg(theme.accent)
+    } else if columns_pane_has_focus {
         Style::default().fg(theme.highlight)
     } else {
         Style::default().fg(theme.border)
@@ -269,6 +266,7 @@ pub fn render_admin_panel_admin(
 
     let columns_block = Block::default()
         .title(format!(" Columns (Table: {}) ", columns_table_name))
+        .title_style(columns_title_style)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(columns_border_style);
@@ -294,26 +292,16 @@ pub fn render_admin_panel_admin(
                 let is_persistently_selected = admin_state.selected_column_index == Some(idx);
                 let is_nav_highlighted = columns_section_item == Some(idx);
 
-                let (prefix, item_style) = if is_nav_highlighted && is_persistently_selected {
-                    (
-                        "[*] ".to_string(),
-                        Style::default()
-                            .bg(theme.highlight)
-                            .fg(theme.accent)
-                            .add_modifier(ratatui::style::Modifier::REVERSED),
-                    )
-                } else if is_nav_highlighted {
-                    (
-                        "> ".to_string(),
-                        Style::default()
-                            .bg(theme.highlight)
-                            .fg(theme.bg)
-                            .add_modifier(ratatui::style::Modifier::REVERSED),
-                    )
-                } else if is_persistently_selected {
-                    ("[*] ".to_string(), Style::default().fg(theme.accent))
+                let prefix = if is_persistently_selected {
+                    "[*] "
                 } else {
-                    ("[ ] ".to_string(), Style::default().fg(theme.fg))
+                    "[ ] "
+                };
+
+                let item_style = if is_nav_highlighted {
+                    Style::default().bg(theme.highlight).fg(theme.bg)
+                } else {
+                    Style::default().fg(theme.fg)
                 };
 
                 ListItem::new(Line::from(vec![
@@ -388,4 +376,29 @@ pub fn render_admin_panel_admin(
     f.render_widget(btn4, button_chunks[3]);
     f.render_widget(btn5, button_chunks[4]);
     f.render_widget(btn6, button_chunks[5]);
+}
+
+fn admin_section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
+    focus_query.is_focused(&FocusTarget::Section(section_id))
+        || matches!(
+            focus_query.current,
+            Some(FocusTarget::SectionItem { section, .. }) if section == section_id
+        )
+}
+
+fn admin_section_is_selected(focus_query: &FocusQuery, section_id: usize) -> bool {
+    matches!(
+        focus_query.current,
+        Some(FocusTarget::SectionItem { section, .. }) if section == section_id
+    )
+}
+
+fn pane_style(theme: &Theme, focused: bool, selected: bool) -> Style {
+    if selected {
+        Style::default().fg(theme.accent)
+    } else if focused {
+        Style::default().fg(theme.highlight)
+    } else {
+        Style::default().fg(theme.border)
+    }
 }
