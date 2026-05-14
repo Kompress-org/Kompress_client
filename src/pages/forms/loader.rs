@@ -76,6 +76,7 @@ pub async fn ensure_form_loaded_and_count(
     }
 
     let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, &path);
+    let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, profile);
 
     Ok(())
 }

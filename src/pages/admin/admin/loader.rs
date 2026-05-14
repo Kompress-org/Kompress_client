@@ -199,7 +199,7 @@ async fn hydrate_one_profile_schema_cache(
     }
 
     match grpc_client
-        .get_table_structures(profile_name.to_string(), table_names)
+        .get_table_structures(profile_name.to_string(), table_names.clone())
         .await
     {
         Ok(response) => {
@@ -215,6 +215,25 @@ async fn hydrate_one_profile_schema_cache(
                 "Failed to hydrate picker schema cache for profile '{}': {}",
                 profile_name, error
             );
+            for table_name in table_names {
+                match grpc_client
+                    .get_table_structure(profile_name.to_string(), table_name.clone())
+                    .await
+                {
+                    Ok(structure) => {
+                        let cache_key = format!("{}.{}", profile_name, table_name);
+                        app_state
+                            .schema_cache
+                            .insert(cache_key, Arc::new(structure));
+                    }
+                    Err(error) => {
+                        warn!(
+                            "Failed to hydrate picker schema cache for {}.{}: {}",
+                            profile_name, table_name, error
+                        );
+                    }
+                }
+            }
         }
     }
 }

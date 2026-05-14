@@ -7,7 +7,8 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::workspace::EditorInstanceId;
 use anyhow::Result;
-use std::collections::HashMap;
+use common::proto::komp_ac::table_structure::GetTableStructureResponse;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
@@ -20,6 +21,12 @@ pub struct AsyncComputedFieldUpdate {
     pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
     pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
     pub register_computed_fields: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct AsyncProfileSchemaHydrationResult {
+    pub profile_name: String,
+    pub result: std::result::Result<GetTableStructureResponse, String>,
 }
 
 const LOCAL_RECOMPUTE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -38,21 +45,31 @@ pub struct FormRuntime {
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
     pub picker_result_sender: mpsc::UnboundedSender<AsyncFormPickerResult>,
     pub picker_result_receiver: mpsc::UnboundedReceiver<AsyncFormPickerResult>,
+    pub schema_hydration_result_sender:
+        mpsc::UnboundedSender<AsyncProfileSchemaHydrationResult>,
+    pub schema_hydration_result_receiver:
+        mpsc::UnboundedReceiver<AsyncProfileSchemaHydrationResult>,
     pub pending_jobs: usize,
     pending_local_recompute: Option<PendingLocalRecompute>,
+    pending_schema_profiles: HashSet<String>,
 }
 
 impl FormRuntime {
     pub fn new() -> Self {
         let (computed_result_sender, computed_result_receiver) = mpsc::unbounded_channel();
         let (picker_result_sender, picker_result_receiver) = mpsc::unbounded_channel();
+        let (schema_hydration_result_sender, schema_hydration_result_receiver) =
+            mpsc::unbounded_channel();
         Self {
             computed_result_sender,
             computed_result_receiver,
             picker_result_sender,
             picker_result_receiver,
+            schema_hydration_result_sender,
+            schema_hydration_result_receiver,
             pending_jobs: 0,
             pending_local_recompute: None,
+            pending_schema_profiles: HashSet::new(),
         }
     }
 
@@ -124,6 +141,16 @@ impl FormRuntime {
             None
         }
     }
+
+    fn begin_schema_hydration(&mut self, profile_name: &str) -> bool {
+        self.pending_schema_profiles
+            .insert(profile_name.to_string())
+    }
+
+    fn finish_schema_hydration(&mut self, profile_name: &str) {
+        self.pending_schema_profiles.remove(profile_name);
+        self.finish_job();
+    }
 }
 
 impl Default for FormRuntime {
@@ -190,6 +217,98 @@ pub fn schedule_full_computed_refresh(
         let mut update = compute_full_script_update(path, version, grpc_client, snapshot).await;
         update.editor_instance = editor_instance;
         let _ = sender.send(update);
+    });
+
+    true
+}
+
+pub fn schedule_profile_schema_hydration(
+    grpc_client: &GrpcClient,
+    app_state: &mut AppState,
+    profile_name: &str,
+) -> bool {
+    let Some(profile) = app_state
+        .profile_tree
+        .profiles
+        .iter()
+        .find(|profile| profile.name == profile_name)
+    else {
+        return false;
+    };
+
+    let table_names = profile
+        .tables
+        .iter()
+        .map(|table| table.name.clone())
+        .collect::<Vec<_>>();
+
+    if table_names.is_empty() {
+        return false;
+    }
+
+    let has_missing_schema = table_names.iter().any(|table_name| {
+        let cache_key = format!("{}.{}", profile_name, table_name);
+        !app_state.schema_cache.contains_key(&cache_key)
+    });
+
+    if !has_missing_schema {
+        return false;
+    }
+
+    if !app_state
+        .forms_runtime
+        .begin_schema_hydration(profile_name)
+    {
+        return false;
+    }
+
+    let sender = app_state.forms_runtime.schema_hydration_result_sender.clone();
+    let mut grpc_client = grpc_client.clone();
+    let profile_name = profile_name.to_string();
+    app_state.forms_runtime.begin_job();
+
+    tokio::spawn(async move {
+        let result = match grpc_client
+            .get_table_structures(profile_name.clone(), table_names.clone())
+            .await
+        {
+            Ok(response) => Ok(response),
+            Err(batch_error) => {
+                let mut table_structures = HashMap::new();
+                let mut errors = Vec::new();
+
+                for table_name in table_names {
+                    match grpc_client
+                        .get_table_structure(profile_name.clone(), table_name.clone())
+                        .await
+                    {
+                        Ok(structure) => {
+                            table_structures.insert(table_name, structure);
+                        }
+                        Err(error) => errors.push(format!("{}: {}", table_name, error)),
+                    }
+                }
+
+                if table_structures.is_empty() {
+                    Err(batch_error)
+                } else {
+                    if !errors.is_empty() {
+                        tracing::warn!(
+                            "Partially hydrated form picker schemas for profile '{}': {}",
+                            profile_name,
+                            errors.join("; ")
+                        );
+                    }
+                    Ok(GetTableStructureResponse { table_structures })
+                }
+            }
+        }
+            .map_err(|error| error.to_string());
+
+        let _ = sender.send(AsyncProfileSchemaHydrationResult {
+            profile_name,
+            result,
+        });
     });
 
     true
@@ -282,6 +401,35 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
 pub fn process_pending_updates(app_state: &mut AppState) -> bool {
     let _ = flush_due_debounced_local_recompute(app_state);
     let mut needs_redraw = false;
+
+    while let Ok(update) = app_state
+        .forms_runtime
+        .schema_hydration_result_receiver
+        .try_recv()
+    {
+        app_state
+            .forms_runtime
+            .finish_schema_hydration(&update.profile_name);
+
+        match update.result {
+            Ok(response) => {
+                for (table_name, structure) in response.table_structures {
+                    let cache_key = format!("{}.{}", update.profile_name, table_name);
+                    app_state
+                        .schema_cache
+                        .insert(cache_key, std::sync::Arc::new(structure));
+                }
+                needs_redraw = true;
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "Failed to hydrate form picker schemas for profile '{}': {}",
+                    update.profile_name,
+                    error
+                );
+            }
+        }
+    }
 
     while let Ok(update) = app_state.forms_runtime.computed_result_receiver.try_recv() {
         app_state.forms_runtime.finish_job();
