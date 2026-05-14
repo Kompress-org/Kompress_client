@@ -15,7 +15,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, List, ListItem, Padding, Paragraph, Wrap},
     Frame,
 };
 
@@ -265,7 +265,7 @@ fn render_picker_suggestions(f: &mut Frame, input_area: Rect, picker: &PickerDat
 
 fn suggestion_anchor(area: Rect) -> Rect {
     Rect {
-        x: area.x.saturating_add(1),
+        x: area.x.saturating_add(2),
         y: area.y.saturating_add(1),
         ..area
     }
@@ -287,6 +287,7 @@ fn render_library_search(
         .title(" Search ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
+        .padding(Padding::left(1))
         .border_style(border_style);
 
     if let Some(picker) = picker {

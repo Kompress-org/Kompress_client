@@ -7,7 +7,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Padding, Paragraph, Wrap},
     Frame,
 };
 
@@ -122,7 +122,7 @@ fn render_results_pane(
 fn suggestion_anchor(area: Rect) -> Rect {
     Rect {
         x: area.x.saturating_add(1),
-        y: area.y.saturating_add(1),
+        width: area.width.saturating_sub(1),
         ..area
     }
 }
@@ -136,6 +136,7 @@ fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut Pick
     let query_block = Block::default()
         .borders(Borders::BOTTOM)
         .border_style(Style::default().fg(theme.border).bg(theme.bg))
+        .padding(Padding::left(1))
         .style(Style::default().bg(theme.bg));
     let placeholder = picker.query_placeholder.clone();
     picker.input_mut().set_placeholder(placeholder);
@@ -155,7 +156,7 @@ fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut Pick
                 .borders(Borders::BOTTOM)
                 .border_style(Style::default().fg(theme.border).bg(theme.bg))
                 .style(Style::default().bg(theme.bg)),
-    );
+        );
     f.render_widget(counter, chunks[1]);
     chunks[0]
 }
