@@ -257,10 +257,18 @@ fn render_picker_suggestions(f: &mut Frame, input_area: Rect, picker: &PickerDat
     render_suggestions_dropdown(
         f,
         f.area(),
-        input_area,
+        suggestion_anchor(input_area),
         &DefaultCanvasTheme,
         picker.input_ref(),
     );
+}
+
+fn suggestion_anchor(area: Rect) -> Rect {
+    Rect {
+        x: area.x.saturating_add(1),
+        y: area.y.saturating_add(1),
+        ..area
+    }
 }
 
 fn render_library_search(

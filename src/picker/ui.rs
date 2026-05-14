@@ -113,10 +113,18 @@ fn render_results_pane(
     render_suggestions_dropdown(
         f,
         f.area(),
-        input_area,
+        suggestion_anchor(input_area),
         &DefaultCanvasTheme,
         picker.input_ref(),
     );
+}
+
+fn suggestion_anchor(area: Rect) -> Rect {
+    Rect {
+        x: area.x.saturating_add(1),
+        y: area.y.saturating_add(1),
+        ..area
+    }
 }
 
 fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut PickerData) -> Rect {
