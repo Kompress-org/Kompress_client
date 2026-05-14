@@ -720,6 +720,9 @@ impl ActionExecutor {
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         state, grpc, picker,
                     );
+                    crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
+                        state, grpc, picker,
+                    );
                 }
             }
             return None;
@@ -992,6 +995,9 @@ impl ActionExecutor {
                                         crate::pages::forms::picker::schedule_active_form_picker_search(
                                             state, grpc, picker,
                                         );
+                                        crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
+                                            state, grpc, picker,
+                                        );
                                     }
                                 }
                                 return None;
@@ -1012,6 +1018,9 @@ impl ActionExecutor {
                                 {
                                     let _ = picker.autocomplete_selected();
                                     crate::pages::forms::picker::schedule_active_form_picker_search(
+                                        state, grpc, picker,
+                                    );
+                                    crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
                                         state, grpc, picker,
                                     );
                                 }
@@ -1258,6 +1267,21 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         let picker = orchestrator.focus_manager.get_picker_data_ref()?;
         let Some(form_picker) = picker.form_mode_ref() else {
+            if let Some((profile_name, table_name, record_id)) =
+                crate::pages::admin::admin::picker::selected_row_target(picker)
+            {
+                let target_path = format!("{}/{}", profile_name, table_name);
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                crate::pages::forms::picker::set_pending_selection(
+                    state,
+                    target_path.clone(),
+                    record_id,
+                );
+                return Some(AppAction::Navigate(crate::buffer::AppView::Form(
+                    target_path,
+                )));
+            }
+
             if let Some((profile_name, table_name)) =
                 crate::pages::admin::admin::picker::selected_table_target(picker)
             {

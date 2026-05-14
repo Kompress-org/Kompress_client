@@ -89,6 +89,10 @@ pub fn process_pending_form_updates(
     let mut needs_redraw = runtime::process_pending_updates(app_state);
     needs_redraw |=
         crate::pages::forms::picker::apply_pending_picker_results(app_state, router, orchestrator);
+    needs_redraw |= crate::pages::admin::admin::picker::apply_pending_admin_picker_row_results(
+        app_state,
+        orchestrator,
+    );
     needs_redraw
 }
 

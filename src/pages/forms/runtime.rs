@@ -1,3 +1,4 @@
+use crate::pages::admin::admin::picker::AsyncAdminObjectPickerRowsResult;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
@@ -45,6 +46,10 @@ pub struct FormRuntime {
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
     pub picker_result_sender: mpsc::UnboundedSender<AsyncFormPickerResult>,
     pub picker_result_receiver: mpsc::UnboundedReceiver<AsyncFormPickerResult>,
+    pub admin_picker_row_result_sender:
+        mpsc::UnboundedSender<AsyncAdminObjectPickerRowsResult>,
+    pub admin_picker_row_result_receiver:
+        mpsc::UnboundedReceiver<AsyncAdminObjectPickerRowsResult>,
     pub schema_hydration_result_sender:
         mpsc::UnboundedSender<AsyncProfileSchemaHydrationResult>,
     pub schema_hydration_result_receiver:
@@ -58,6 +63,8 @@ impl FormRuntime {
     pub fn new() -> Self {
         let (computed_result_sender, computed_result_receiver) = mpsc::unbounded_channel();
         let (picker_result_sender, picker_result_receiver) = mpsc::unbounded_channel();
+        let (admin_picker_row_result_sender, admin_picker_row_result_receiver) =
+            mpsc::unbounded_channel();
         let (schema_hydration_result_sender, schema_hydration_result_receiver) =
             mpsc::unbounded_channel();
         Self {
@@ -65,6 +72,8 @@ impl FormRuntime {
             computed_result_receiver,
             picker_result_sender,
             picker_result_receiver,
+            admin_picker_row_result_sender,
+            admin_picker_row_result_receiver,
             schema_hydration_result_sender,
             schema_hydration_result_receiver,
             pending_jobs: 0,

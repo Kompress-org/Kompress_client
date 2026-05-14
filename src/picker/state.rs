@@ -116,7 +116,31 @@ impl PickerEntry {
 pub enum PickerMode {
     #[default]
     Generic,
+    AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminObjectPickerState {
+    pub profile_name: String,
+    pub table_entries: Vec<PickerEntry>,
+    pub request_id: u64,
+    pub last_dispatched_query: String,
+    pub loading: bool,
+    pub showing_rows: bool,
+}
+
+impl AdminObjectPickerState {
+    pub fn new(profile_name: String, table_entries: Vec<PickerEntry>) -> Self {
+        Self {
+            profile_name,
+            table_entries,
+            request_id: 0,
+            last_dispatched_query: String::new(),
+            loading: false,
+            showing_rows: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -486,17 +510,35 @@ impl PickerData {
         self.mode = PickerMode::FormRows(state);
     }
 
+    pub fn set_admin_object_mode(&mut self, state: AdminObjectPickerState) {
+        self.mode = PickerMode::AdminObjects(state);
+    }
+
+    pub fn admin_object_mode_ref(&self) -> Option<&AdminObjectPickerState> {
+        match &self.mode {
+            PickerMode::AdminObjects(state) => Some(state),
+            PickerMode::Generic | PickerMode::FormRows(_) => None,
+        }
+    }
+
+    pub fn admin_object_mode_mut(&mut self) -> Option<&mut AdminObjectPickerState> {
+        match &mut self.mode {
+            PickerMode::AdminObjects(state) => Some(state),
+            PickerMode::Generic | PickerMode::FormRows(_) => None,
+        }
+    }
+
     pub fn form_mode_ref(&self) -> Option<&FormPickerState> {
         match &self.mode {
             PickerMode::FormRows(state) => Some(state),
-            PickerMode::Generic => None,
+            PickerMode::Generic | PickerMode::AdminObjects(_) => None,
         }
     }
 
     pub fn form_mode_mut(&mut self) -> Option<&mut FormPickerState> {
         match &mut self.mode {
             PickerMode::FormRows(state) => Some(state),
-            PickerMode::Generic => None,
+            PickerMode::Generic | PickerMode::AdminObjects(_) => None,
         }
     }
 
