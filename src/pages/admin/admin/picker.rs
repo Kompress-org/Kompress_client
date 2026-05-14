@@ -132,6 +132,30 @@ pub fn build_admin_picker_for_profile(
     build_admin_picker(app_state, &admin_state)
 }
 
+pub fn selected_table_target(picker: &PickerData) -> Option<(String, String)> {
+    let entry = picker.selected_entry()?;
+    let is_table = entry
+        .fields
+        .iter()
+        .any(|field| field.key == "kind" && field.value == "table");
+    if !is_table {
+        return None;
+    }
+
+    let profile_name = entry
+        .fields
+        .iter()
+        .find(|field| field.key == "profile")
+        .map(|field| field.value.clone())?;
+    let table_name = entry
+        .fields
+        .iter()
+        .find(|field| field.key == "table")
+        .map(|field| field.value.clone())?;
+
+    Some((profile_name, table_name))
+}
+
 fn table_key(profile_name: &str, table_name: &str) -> String {
     format!("{profile_name}.{table_name}")
 }
@@ -280,6 +304,7 @@ fn build_table_entry(
     }
 
     PickerEntry::new(table_name, preview_lines).with_fields(vec![
+        PickerField::new("kind", "table"),
         PickerField::new("profile", profile_name),
         PickerField::new("table", table_name),
         PickerField::new("dependency", dependency_summary),

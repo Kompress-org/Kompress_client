@@ -1257,7 +1257,19 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
     ) -> Option<AppAction> {
         let picker = orchestrator.focus_manager.get_picker_data_ref()?;
-        let form_picker = picker.form_mode_ref()?;
+        let Some(form_picker) = picker.form_mode_ref() else {
+            if let Some((profile_name, table_name)) =
+                crate::pages::admin::admin::picker::selected_table_target(picker)
+            {
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                return Some(AppAction::Navigate(crate::buffer::AppView::Form(format!(
+                    "{}/{}",
+                    profile_name, table_name
+                ))));
+            }
+
+            return None;
+        };
         let current_path = form_picker.path.clone();
         let profile_name = form_picker.profile_name.clone();
         let (table_name, record_id) = crate::pages::forms::picker::selected_hit_target(picker)?;
