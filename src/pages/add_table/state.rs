@@ -39,8 +39,10 @@ impl Default for AddTablePageState {
 
 impl AddTablePageState {
     pub fn new(profile_name: String) -> Self {
+        let creating_new_profile = profile_name.is_empty();
         let state = AddTableState {
             profile_name,
+            creating_new_profile,
             ..AddTableState::default()
         };
         let editor = FormEditor::new(state.clone());
@@ -149,6 +151,20 @@ impl AddTablePageState {
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {
         self.sync_from_editor();
 
+        if self.state.creating_new_profile {
+            let profile_name = self.state.profile_name_input.trim().to_string();
+            if profile_name.is_empty() {
+                return Ok(Some(AppAction::ShowDialog {
+                    title: "Save Error".to_string(),
+                    message: "Cannot save: Profile name is empty".to_string(),
+                    buttons: vec!["OK".to_string()],
+                    purpose: DialogPurpose::LoginFailed,
+                }));
+            }
+            self.state.profile_name = profile_name;
+            self.sync_editor_from_state();
+        }
+
         if self.state.table_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
@@ -240,7 +256,7 @@ impl ActionHandler for AddTablePageState {
 impl Focusable for AddTablePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .canvas_fields(AddTableState::INPUT_FIELD_COUNT)
+            .canvas_fields(self.state.input_field_count())
             .button(AddTableButton::AddColumn.index())
             .section(AddTableSection::Columns as usize)
             .section(AddTableSection::Indexes as usize)
@@ -249,5 +265,69 @@ impl Focusable for AddTablePageState {
             .button(AddTableButton::DeleteSelected.index())
             .button(AddTableButton::Cancel.index())
             .build()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::executor::action::AppAction;
+    use canvas::DataProvider;
+
+    #[test]
+    fn new_without_profile_requests_new_profile_name() {
+        let page = AddTablePageState::new(String::new());
+
+        assert!(page.state.creating_new_profile);
+        assert_eq!(page.state.input_field_count(), 4);
+        assert_eq!(page.state.field_name(0), "Profile name");
+        assert_eq!(page.state.field_name(1), "Table name");
+        assert!(!page.state.supports_suggestions(0));
+        assert!(page.state.supports_suggestions(3));
+    }
+
+    #[test]
+    fn save_requires_profile_name_when_creating_new_profile() {
+        let mut page = AddTablePageState::new(String::new());
+        page.state.table_name = "invoice".to_string();
+        page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
+            name: "total".to_string(),
+            data_type: "integer".to_string(),
+            selected: false,
+        });
+        page.sync_editor_from_state();
+
+        let result = page.try_save().unwrap();
+
+        match result {
+            Some(AppAction::ShowDialog { title, message, .. }) => {
+                assert_eq!(title, "Save Error");
+                assert_eq!(message, "Cannot save: Profile name is empty");
+            }
+            other => panic!("expected profile-name save error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn save_uses_entered_profile_name_when_creating_new_profile() {
+        let mut page = AddTablePageState::new(String::new());
+        page.state.profile_name_input = "billing".to_string();
+        page.state.table_name = "invoice".to_string();
+        page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
+            name: "total".to_string(),
+            data_type: "integer".to_string(),
+            selected: false,
+        });
+        page.sync_editor_from_state();
+
+        let result = page.try_save().unwrap();
+
+        match result {
+            Some(AppAction::TriggerSaveTable { draft }) => {
+                assert!(draft.creating_new_profile);
+                assert_eq!(draft.profile_name, "billing");
+            }
+            other => panic!("expected save-table action, got {:?}", other),
+        }
     }
 }

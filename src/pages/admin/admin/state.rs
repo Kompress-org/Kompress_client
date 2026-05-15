@@ -12,7 +12,6 @@ use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
 define_buttons!(AdminButton {
-    AddProfile,
     AddLogic,
     AddValidation,
     AddRule,
@@ -43,7 +42,6 @@ pub enum AdminFocus {
     Button3,
     Button4,
     Button5,
-    Button6,
 }
 
 /// Full admin panel state (for logged-in admins)
@@ -342,9 +340,6 @@ impl AdminState {
             Some(FocusTarget::Button(4)) => {
                 self.current_focus = AdminFocus::Button5;
             }
-            Some(FocusTarget::Button(5)) => {
-                self.current_focus = AdminFocus::Button6;
-            }
             _ => {
                 // Not inside a section - list selection stays as is
             }
@@ -383,7 +378,6 @@ impl Focusable for AdminState {
             .section(AdminSection::Profiles as usize)
             .section(AdminSection::Tables as usize)
             .section(AdminSection::Columns as usize)
-            .button(AdminButton::AddProfile.index())
             .button(AdminButton::AddLogic.index())
             .button(AdminButton::AddValidation.index())
             .button(AdminButton::AddRule.index())
@@ -509,12 +503,6 @@ impl ActionHandler for AdminState {
         };
 
         match button {
-            AdminButton::AddProfile => Ok(PageActionResult::app(AppAction::ShowDialog {
-                title: "Not Implemented".to_string(),
-                message: "Add Profile functionality is not yet implemented.".to_string(),
-                buttons: vec!["OK".to_string()],
-                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-            })),
             AdminButton::AddLogic => {
                 let Some(profile_name) = self
                     .selected_profile_index
@@ -638,12 +626,8 @@ impl ActionHandler for AdminState {
                         profile_name,
                     }))
                 } else {
-                    Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Profile Selected".to_string(),
-                        message: "Please select a profile first to add a table.".to_string(),
-                        buttons: vec!["Retry".to_string(), "Intro".to_string()],
-                        purpose:
-                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+                    Ok(PageActionResult::app(AppAction::OpenAddTable {
+                        profile_name: String::new(),
                     }))
                 }
             }
@@ -782,6 +766,21 @@ mod tests {
                 assert_eq!(profile_name, "default");
             }
             other => panic!("expected open-add-validation-set action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn add_table_without_selected_profile_opens_new_profile_flow() {
+        let mut state = make_state();
+        state.selected_profile_index = None;
+
+        let result = state.handle_button(AdminButton::AddTable.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenAddTable { profile_name }) => {
+                assert!(profile_name.is_empty());
+            }
+            other => panic!("expected open-add-table action, got {:?}", other),
         }
     }
 

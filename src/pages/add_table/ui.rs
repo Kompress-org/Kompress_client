@@ -196,6 +196,17 @@ pub fn render_add_table(
     let indexes_area;
     let links_area;
     let bottom_buttons_area;
+    let editor_data = state.editor.data_provider();
+    let profile_display = if editor_data.creating_new_profile {
+        let profile_name = editor_data.profile_name_input.trim();
+        if profile_name.is_empty() {
+            "<new profile>"
+        } else {
+            profile_name
+        }
+    } else {
+        editor_data.profile_name.as_str()
+    };
 
     if area.width >= NARROW_LAYOUT_THRESHOLD {
         let main_chunks = Layout::default()
@@ -241,7 +252,7 @@ pub fn render_add_table(
 
         let top_info = Paragraph::new(vec![
             Line::from(Span::styled(
-                format!("Profile: {}", state.state.profile_name),
+                format!("Profile: {}", profile_display),
                 theme.fg,
             )),
             Line::from(Span::styled(
@@ -289,7 +300,7 @@ pub fn render_add_table(
 
         f.render_widget(
             Paragraph::new(Span::styled(
-                format!("Profile: {}", state.state.profile_name),
+                format!("Profile: {}", profile_display),
                 theme.fg,
             ))
             .alignment(Alignment::Left),

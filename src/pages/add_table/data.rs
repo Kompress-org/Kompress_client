@@ -53,6 +53,8 @@ pub struct LinkDefinition {
 #[derive(Debug, Clone)]
 pub struct AddTableState {
     pub profile_name: String,
+    pub profile_name_input: String,
+    pub creating_new_profile: bool,
     pub table_name: String,
     pub table_name_input: String,
     pub column_name_input: String,
@@ -70,6 +72,8 @@ impl Default for AddTableState {
     fn default() -> Self {
         Self {
             profile_name: "default".to_string(),
+            profile_name_input: String::new(),
+            creating_new_profile: false,
             table_name: String::new(),
             table_name_input: String::new(),
             column_name_input: String::new(),
@@ -86,7 +90,25 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    pub const INPUT_FIELD_COUNT: usize = 3;
+    const TABLE_NAME_FIELD_INDEX: usize = 0;
+    const COLUMN_NAME_FIELD_INDEX: usize = 1;
+    const COLUMN_TYPE_FIELD_INDEX: usize = 2;
+
+    pub fn input_field_count(&self) -> usize {
+        if self.creating_new_profile {
+            4
+        } else {
+            3
+        }
+    }
+
+    fn field_index(&self, index: usize) -> Option<usize> {
+        if self.creating_new_profile {
+            index.checked_sub(1)
+        } else {
+            Some(index)
+        }
+    }
 
     pub fn add_column_from_inputs(&mut self) -> Option<String> {
         let table_name = self.table_name_input.trim().to_string();
@@ -186,44 +208,56 @@ impl AddTableState {
 
 impl DataProvider for AddTableState {
     fn field_count(&self) -> usize {
-        Self::INPUT_FIELD_COUNT
+        self.input_field_count()
     }
 
     fn field_name(&self, index: usize) -> &str {
-        match index {
-            0 => "Table name",
-            1 => "Name",
-            2 => "Type",
+        if self.creating_new_profile && index == 0 {
+            return "Profile name";
+        }
+
+        match self.field_index(index) {
+            Some(Self::TABLE_NAME_FIELD_INDEX) => "Table name",
+            Some(Self::COLUMN_NAME_FIELD_INDEX) => "Name",
+            Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Type",
             _ => "",
         }
     }
 
     fn field_value(&self, index: usize) -> &str {
-        match index {
-            0 => &self.table_name_input,
-            1 => &self.column_name_input,
-            2 => &self.column_type_input,
+        if self.creating_new_profile && index == 0 {
+            return &self.profile_name_input;
+        }
+
+        match self.field_index(index) {
+            Some(Self::TABLE_NAME_FIELD_INDEX) => &self.table_name_input,
+            Some(Self::COLUMN_NAME_FIELD_INDEX) => &self.column_name_input,
+            Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
             _ => "",
         }
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
-        match index {
-            0 => self.table_name_input = value,
-            1 => self.column_name_input = value,
-            2 => self.column_type_input = value,
-            _ => return,
+        if self.creating_new_profile && index == 0 {
+            self.profile_name_input = value;
+        } else {
+            match self.field_index(index) {
+                Some(Self::TABLE_NAME_FIELD_INDEX) => self.table_name_input = value,
+                Some(Self::COLUMN_NAME_FIELD_INDEX) => self.column_name_input = value,
+                Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
+                _ => return,
+            }
         }
 
         self.has_unsaved_changes = true;
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        field_index == 2
+        self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        if field_index == 2 {
+        if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             SuggestionTrigger::WhenFieldStarts
         } else {
             SuggestionTrigger::None
@@ -231,7 +265,7 @@ impl DataProvider for AddTableState {
     }
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
-        if field_index == 2 {
+        if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             column_type_suggestions_sync(query)
         } else {
             Vec::new()
