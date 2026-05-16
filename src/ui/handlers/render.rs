@@ -295,7 +295,7 @@ pub fn render_ui(
                 render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
             }
         } else if let Page::AddValidationSet(page) = &router.current {
-            if page.new_set_draft_active && is_add_validation_set_library_picker(picker_data) {
+            if is_add_validation_set_library_picker(picker_data) {
                 render_picker_with_custom_preview(
                     f,
                     centered_picker_area(f.area()),

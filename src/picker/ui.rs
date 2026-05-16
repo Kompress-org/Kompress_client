@@ -238,6 +238,7 @@ fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &Picker
 
             ListItem::new(Line::from(vec![
                 Span::raw(" "),
+                kind_label_span(entry, style),
                 Span::styled(entry.label.as_str(), style),
             ]))
         })
@@ -249,6 +250,20 @@ fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &Picker
         .highlight_style(Style::default().bg(theme.bg))
         .style(Style::default().bg(theme.bg));
     f.render_stateful_widget(list, list_inner, &mut list_state);
+}
+
+fn kind_label_span<'a>(entry: &crate::picker::state::PickerEntry, style: Style) -> Span<'a> {
+    let Some(kind) = entry
+        .fields
+        .iter()
+        .find(|field| field.key == "kind_label")
+        .map(|field| field.value.trim())
+        .filter(|value| !value.is_empty())
+    else {
+        return Span::raw("");
+    };
+
+    Span::styled(format!("[{}] ", kind.to_uppercase()), style)
 }
 
 fn render_preview_pane(

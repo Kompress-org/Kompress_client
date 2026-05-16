@@ -86,7 +86,15 @@ pub fn render_add_validation_set_picker_preview(
         return;
     };
 
-    match state.preview_data_for_global_rule_entry(entry) {
+    if let Some(rule_items) = state
+        .rule_items_for_library_entry(entry)
+        .filter(|rule_items| rule_items.len() > 1)
+    {
+        render_picker_set_preview(f, area, theme, state, rule_items, entry);
+        return;
+    }
+
+    match state.preview_data_for_library_entry(entry) {
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
         }
@@ -94,6 +102,66 @@ pub fn render_add_validation_set_picker_preview(
         Err(error) => render_preview_message(
             f,
             area,
+            theme,
+            " Preview ",
+            &format!("Preview unavailable: {}", error),
+        ),
+    }
+}
+
+fn render_picker_set_preview(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddValidationSetPageState,
+    rule_items: &[common::proto::komp_ac::table_validation::ValidationSetRuleItem],
+    entry: crate::pages::add_validation_set::state::AddValidationSetLibraryEntry,
+) {
+    let max_list_height = rule_items.len().min(6) as u16 + 2;
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(max_list_height), Constraint::Min(10)])
+        .split(area);
+
+    let block = pane_block(" Set Rules ", theme, false);
+    let inner = block.inner(chunks[0]);
+    f.render_widget(block, chunks[0]);
+
+    let selected_index = state
+        .preview_rule_list_state
+        .selected()
+        .filter(|index| *index < rule_items.len())
+        .unwrap_or(0);
+    let items = rule_items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let style = list_item_style(theme, index == selected_index);
+            let name = item
+                .name
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("(unnamed)");
+            ListItem::new(Line::from(Span::styled(name.to_string(), style)))
+        })
+        .collect::<Vec<_>>();
+
+    let mut list_state = ratatui::widgets::ListState::default();
+    list_state.select(Some(selected_index));
+    f.render_stateful_widget(
+        List::new(items).highlight_symbol(""),
+        inner,
+        &mut list_state,
+    );
+
+    match state.preview_data_for_library_entry(entry) {
+        Ok(Some(preview)) => {
+            render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
+        }
+        Ok(None) => render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview."),
+        Err(error) => render_preview_message(
+            f,
+            chunks[1],
             theme,
             " Preview ",
             &format!("Preview unavailable: {}", error),
@@ -211,9 +279,14 @@ fn render_draft_rules(
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
                             .unwrap_or("no description");
+                        let checkbox = if state.is_private_rule_selected(*rule_item_index) {
+                            "[*] "
+                        } else {
+                            "[ ] "
+                        };
 
                         ListItem::new(Line::from(vec![
-                            Span::styled("[*] ", style),
+                            Span::styled(checkbox, style),
                             Span::styled("[PRIVATE] ", style),
                             Span::styled(name.to_string(), style),
                             Span::styled(format!("  {}", description), style),

@@ -4,6 +4,24 @@ use common::proto::komp_ac::table_validation::{
     validation_set_rule_item, ValidationRuleDefinition, ValidationSetDefinition,
     ValidationSetRuleItem,
 };
+use std::collections::BTreeSet;
+
+pub(crate) fn private_rule_key(item: &ValidationSetRuleItem) -> Option<String> {
+    let source = item.source.as_ref()?;
+    if !matches!(
+        source,
+        validation_set_rule_item::Source::InlineValidation(_)
+    ) {
+        return None;
+    }
+
+    Some(format!(
+        "{}\u{1f}{}\u{1f}{:?}",
+        item.name.as_deref().unwrap_or(""),
+        item.description.as_deref().unwrap_or(""),
+        source
+    ))
+}
 
 #[derive(Clone, Debug)]
 pub struct AddValidationSetState {
@@ -16,6 +34,7 @@ pub struct AddValidationSetState {
     pub item_description_input: String,
     pub validation: AddValidationState,
     pub rule_items: Vec<ValidationSetRuleItem>,
+    pub deselected_private_rule_keys: BTreeSet<String>,
     pub reusable_rules: Vec<ValidationRuleDefinition>,
     pub validation_sets: Vec<ValidationSetDefinition>,
     pub reusable_rule_names: Vec<String>,
@@ -48,6 +67,7 @@ impl AddValidationSetState {
             item_description_input: String::new(),
             validation,
             rule_items: Vec::new(),
+            deselected_private_rule_keys: BTreeSet::new(),
             reusable_rules: Vec::new(),
             validation_sets: Vec::new(),
             reusable_rule_names: Vec::new(),
@@ -81,12 +101,16 @@ impl AddValidationSetState {
         self.set_name_input.clear();
         self.description_input.clear();
         self.rule_items.clear();
+        self.deselected_private_rule_keys.clear();
         self.reset_current_item_fields();
     }
 
     pub fn append_rule_item(&mut self, mut item: ValidationSetRuleItem) {
         item.position = self.rule_items.len() as i32;
         self.rule_items.push(item);
+        if let Some(key) = private_rule_key(self.rule_items.last().expect("item was just pushed")) {
+            self.deselected_private_rule_keys.remove(&key);
+        }
         self.reset_current_item_fields();
     }
 
