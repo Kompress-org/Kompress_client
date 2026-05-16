@@ -714,6 +714,12 @@ fn process_save_validation_result(
                 }
                 Err(e) => {
                     app_state.interaction.command_message = format!("Save failed: {}", e);
+                    app_state.ui.dialog.show(
+                        "Save Error",
+                        &e.to_string(),
+                        vec!["OK".to_string()],
+                        DialogPurpose::LoginFailed,
+                    );
                 }
             }
             true

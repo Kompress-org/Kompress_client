@@ -215,7 +215,7 @@ pub fn build_current_rule_item(
 
 pub fn format_set_preview_text(state: &AddValidationSetState) -> String {
     let mut lines = vec![
-        format!("Profile: {}", state.profile_name),
+        "Profile: global".to_string(),
         format!("Set name: {}", state.set_name_input.trim()),
     ];
 
@@ -290,7 +290,11 @@ pub fn format_rule_item_preview_text(
         Ok(preview) => format_rule_preview_text(&preview.draft),
         Err(error) => format!(
             "Profile: {}\nScope: set only\nRule name: {}\n\nPreview unavailable: {}",
-            state.profile_name,
+            if state.profile_name.trim().is_empty() {
+                "global"
+            } else {
+                state.profile_name.as_str()
+            },
             preview_rule_name(item),
             error
         ),
@@ -385,7 +389,7 @@ pub async fn handle_save_validation_set_action(
     draft: SaveValidationSetDraft,
 ) -> Result<String> {
     let request = UpsertValidationSetRequest {
-        profile_name: draft.profile_name,
+        profile_name: String::new(),
         set: Some(ValidationSetDefinition {
             name: draft.name.clone(),
             description: draft.description,

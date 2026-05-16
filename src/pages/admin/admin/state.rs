@@ -606,14 +606,8 @@ impl ActionHandler for AdminState {
                 }))
             }
             AdminButton::AddRule => {
-                let profile_name = self
-                    .selected_profile_index
-                    .and_then(|index| self.profiles.get(index))
-                    .cloned()
-                    .unwrap_or_else(|| "default".to_string());
-
                 Ok(PageActionResult::app(AppAction::OpenAddValidationSet {
-                    profile_name,
+                    profile_name: String::new(),
                 }))
             }
             AdminButton::AddTable => {
@@ -748,7 +742,7 @@ mod tests {
 
         match result.app_action {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
-                assert_eq!(profile_name, "finance");
+                assert_eq!(profile_name, "");
             }
             other => panic!("expected open-add-validation-set action, got {:?}", other),
         }
@@ -763,7 +757,7 @@ mod tests {
 
         match result.app_action {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
-                assert_eq!(profile_name, "default");
+                assert_eq!(profile_name, "");
             }
             other => panic!("expected open-add-validation-set action, got {:?}", other),
         }

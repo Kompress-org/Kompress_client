@@ -1,9 +1,11 @@
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusIntent;
 use crate::pages::add_validation::logic::build_field_validation;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::ui::handlers::context::DialogPurpose;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
     validation_set_rule_item, FieldValidation, UpsertValidationRuleRequest,
@@ -58,8 +60,13 @@ pub fn build_inline_rule_item(
 }
 
 pub fn format_rule_preview_text(state: &AddValidationRuleState) -> String {
+    let profile_label = if state.profile_name.trim().is_empty() {
+        "global".to_string()
+    } else {
+        state.profile_name.clone()
+    };
     let mut lines = vec![
-        format!("Profile: {}", state.profile_name),
+        format!("Profile: {}", profile_label),
         format!("Scope: {}", if state.set_local { "set only" } else { "global" }),
         format!("Rule name: {}", state.rule_name_input.trim()),
     ];
@@ -113,7 +120,7 @@ pub async fn handle_save_validation_rule_action(
     draft: SaveValidationRuleDraft,
 ) -> Result<String> {
     let request = UpsertValidationRuleRequest {
-        profile_name: draft.profile_name,
+        profile_name: String::new(),
         rule: Some(ValidationRuleDefinition {
             id: None,
             name: draft.name.clone(),
@@ -130,7 +137,12 @@ pub async fn handle_save_validation_rule_action(
             Ok(response.message)
         }
     } else {
-        Err(anyhow!(response.message))
+        let message = response.message.trim();
+        if message.is_empty() {
+            Err(anyhow!("Validation rule '{}' could not be saved.", draft.name))
+        } else {
+            Err(anyhow!(response.message))
+        }
     }
 }
 
@@ -149,6 +161,13 @@ pub fn handle_save_side_effect(
         Ok(draft) => draft,
         Err(error) => {
             state.interaction.command_message = format!("Save failed: {}", error);
+            orchestrator.apply_focus_intent(FocusIntent::UpdateDialog(DialogData {
+                title: "Save Error".to_string(),
+                message: error.to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: Some(DialogPurpose::LoginFailed),
+                is_loading: false,
+            }));
             return;
         }
     };

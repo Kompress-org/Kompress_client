@@ -152,7 +152,7 @@ impl GrpcClient {
             .table_validation_client
             .upsert_validation_rule(tonic::Request::new(request))
             .await
-            .context("gRPC UpsertValidationRule call failed")?;
+            .map_err(|e| anyhow!("gRPC UpsertValidationRule call failed: {}", e))?;
         Ok(resp.into_inner())
     }
 
@@ -164,7 +164,7 @@ impl GrpcClient {
             .table_validation_client
             .upsert_validation_set(tonic::Request::new(request))
             .await
-            .context("gRPC UpsertValidationSet call failed")?;
+            .map_err(|e| anyhow!("gRPC UpsertValidationSet call failed: {}", e))?;
         Ok(resp.into_inner())
     }
 

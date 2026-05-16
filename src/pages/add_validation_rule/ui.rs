@@ -85,7 +85,14 @@ fn render_header(
 ) {
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
-            format!("Profile: {}", draft.profile_name),
+            format!(
+                "Profile: {}",
+                if draft.profile_name.trim().is_empty() {
+                    "global"
+                } else {
+                    draft.profile_name.as_str()
+                }
+            ),
             Style::default().fg(theme.fg),
         )),
         Line::from(Span::styled(

@@ -80,7 +80,7 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
 
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
-            format!("Profile: {}", draft.profile_name),
+            "Profile: global",
             Style::default().fg(theme.fg),
         )),
         Line::from(Span::styled(

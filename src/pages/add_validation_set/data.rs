@@ -39,7 +39,7 @@ impl AddValidationSetState {
         validation.target_column.clear();
 
         Self {
-            profile_name: "default".to_string(),
+            profile_name: String::new(),
             set_name_input: String::new(),
             description_input: String::new(),
             source_input: "global".to_string(),
@@ -134,11 +134,11 @@ impl AddValidationSetState {
     }
 
     pub fn needs_reusable_rules_fetch(&self) -> bool {
-        self.loaded_reusable_rules_profile.as_deref() != Some(self.profile_name.as_str())
+        self.loaded_reusable_rules_profile.as_deref() != Some("")
     }
 
     pub fn needs_validation_sets_fetch(&self) -> bool {
-        self.loaded_validation_sets_profile.as_deref() != Some(self.profile_name.as_str())
+        self.loaded_validation_sets_profile.as_deref() != Some("")
     }
 
     pub fn select_existing_set(&mut self, index: usize) {
@@ -173,13 +173,13 @@ impl AddValidationSetState {
     pub fn set_reusable_rules(&mut self, rules: Vec<ValidationRuleDefinition>) {
         self.reusable_rule_names = rules.iter().map(|rule| rule.name.clone()).collect();
         self.reusable_rules = rules;
-        self.loaded_reusable_rules_profile = Some(self.profile_name.clone());
+        self.loaded_reusable_rules_profile = Some(String::new());
     }
 
     pub fn set_validation_sets(&mut self, sets: Vec<ValidationSetDefinition>) {
         self.validation_set_names = sets.iter().map(|set| set.name.clone()).collect();
         self.validation_sets = sets;
-        self.loaded_validation_sets_profile = Some(self.profile_name.clone());
+        self.loaded_validation_sets_profile = Some(String::new());
     }
 
     fn sync_change_flags(&mut self) {
