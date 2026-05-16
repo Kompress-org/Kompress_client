@@ -592,6 +592,16 @@ impl AddValidationSetPageState {
         self.toggle_library_entry(entry);
     }
 
+    pub fn focus_library_entry(&mut self, entry: AddValidationSetLibraryEntry) -> Option<usize> {
+        let position = self
+            .library_entries()
+            .iter()
+            .position(|candidate| *candidate == entry)?;
+        self.library_list_state.select(Some(position));
+        self.normalize_preview_rule_selection();
+        Some(position)
+    }
+
     pub fn draft_global_rule_entries(&self) -> Vec<AddValidationSetLibraryEntry> {
         let mut entries = self
             .state
@@ -1493,6 +1503,33 @@ mod tests {
             result.focus_intent,
             Some(FocusIntent::EnterSection { item_count: 1 })
         );
+    }
+
+    #[test]
+    fn library_entry_can_be_focused_from_picker_selection() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_validation_sets(vec![ValidationSetDefinition {
+            name: "base".to_string(),
+            description: None,
+            rule_items: Vec::new(),
+            resolved_validation: None,
+        }]);
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: None,
+        }]);
+
+        let position = page
+            .focus_library_entry(AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index: 0,
+            })
+            .expect("global rule should be focusable");
+
+        assert_eq!(position, 1);
+        assert_eq!(page.library_list_state.selected(), Some(1));
     }
 
     #[test]

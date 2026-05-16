@@ -1632,6 +1632,14 @@ impl ActionExecutor {
                     }
                 } else {
                     page.toggle_library_entry(entry);
+                    let item = page.focus_library_entry(entry).unwrap_or(0);
+                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                    orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
+                        targets: page.focus_targets(),
+                        section: ADD_VALIDATION_SET_SETS_SECTION,
+                        item_count: page.library_item_count(),
+                        item,
+                    });
                 }
                 None
             }
