@@ -6,6 +6,12 @@ use canvas::{
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddLogicColumnRow {
+    pub row_id: i64,
+    pub value: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct AddLogicState {
     pub profile_name: String,
@@ -21,6 +27,7 @@ pub struct AddLogicState {
     pub available_table_names: Vec<String>,
     pub table_columns_by_table: HashMap<String, Vec<String>>,
     pub table_column_types_by_table: HashMap<String, HashMap<String, String>>,
+    pub table_column_rows_by_table_column: HashMap<String, Vec<AddLogicColumnRow>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +66,7 @@ impl AddLogicState {
             available_table_names: Vec::new(),
             table_columns_by_table: HashMap::new(),
             table_column_types_by_table: HashMap::new(),
+            table_column_rows_by_table_column: HashMap::new(),
         }
     }
 
@@ -91,6 +99,30 @@ impl AddLogicState {
             .get(table_name)
             .and_then(|columns| columns.get(column_name))
             .map(String::as_str)
+    }
+
+    pub fn set_column_rows(
+        &mut self,
+        table_name: &str,
+        column_name: &str,
+        rows: Vec<AddLogicColumnRow>,
+    ) {
+        self.table_column_rows_by_table_column
+            .insert(Self::column_rows_key(table_name, column_name), rows);
+    }
+
+    pub fn column_rows_for(
+        &self,
+        table_name: &str,
+        column_name: &str,
+    ) -> Option<&[AddLogicColumnRow]> {
+        self.table_column_rows_by_table_column
+            .get(&Self::column_rows_key(table_name, column_name))
+            .map(Vec::as_slice)
+    }
+
+    pub fn column_rows_key(table_name: &str, column_name: &str) -> String {
+        format!("{}\0{}", table_name, column_name)
     }
 
     pub fn set_linked_table_names(&mut self, table_names: Vec<String>) {

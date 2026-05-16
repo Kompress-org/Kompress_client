@@ -29,6 +29,7 @@ pub struct PickerScope {
     pub label: String,
     pub field_keys: Vec<String>,
     pub completion_key: Option<String>,
+    pub value_token_limit: Option<usize>,
 }
 
 impl PickerScope {
@@ -43,6 +44,7 @@ impl PickerScope {
             label: label.into(),
             field_keys,
             completion_key: None,
+            value_token_limit: None,
         }
     }
 
@@ -57,6 +59,11 @@ impl PickerScope {
 
     pub fn with_completion_key<S: Into<String>>(mut self, key: S) -> Self {
         self.completion_key = Some(key.into());
+        self
+    }
+
+    pub fn with_value_token_limit(mut self, limit: usize) -> Self {
+        self.value_token_limit = Some(limit);
         self
     }
 
@@ -126,7 +133,9 @@ pub struct AddLogicPickerState {
     pub current_column_entries: Vec<PickerEntry>,
     pub table_entries: Vec<PickerEntry>,
     pub linked_column_entries: Vec<PickerEntry>,
+    pub row_entries: Vec<PickerEntry>,
     pub selected_table: Option<String>,
+    pub selected_column: Option<String>,
 }
 
 impl AddLogicPickerState {
@@ -139,7 +148,9 @@ impl AddLogicPickerState {
             current_column_entries,
             table_entries,
             linked_column_entries,
+            row_entries: Vec::new(),
             selected_table: None,
+            selected_column: None,
         }
     }
 }
@@ -866,7 +877,15 @@ impl<'a> ParsedQuery<'a> {
             }
 
             if let Some(pending) = pending_scope.as_mut() {
-                pending.push_value_token(token);
+                if pending.accepts_more_values() {
+                    pending.push_value_token(token);
+                } else {
+                    let pending = pending_scope
+                        .take()
+                        .expect("pending scope should exist after mutable borrow");
+                    segments.push(pending.finish(query));
+                    default_tokens.push(token);
+                }
             } else {
                 default_tokens.push(token);
             }
@@ -936,7 +955,19 @@ impl<'a> ParsedQuery<'a> {
         cursor_chars: usize,
         entry: &PickerEntry,
     ) -> Option<String> {
-        let segment = self.trailing_active_segment(cursor_chars)?;
+        let Some(segment) = self.trailing_active_segment(cursor_chars) else {
+            if cursor_chars == self.query_char_len
+                && self.ends_with_whitespace
+                && self.segments.iter().any(|segment| {
+                    matches!(segment.kind, QuerySegmentKind::Scoped { .. })
+                })
+                && !entry.label.is_empty()
+            {
+                return Some(entry.label.clone());
+            }
+
+            return None;
+        };
         let candidate = match &segment.kind {
             QuerySegmentKind::Default => entry.label.as_str(),
             QuerySegmentKind::Scoped { scope, .. } => scope.completion_value(entry)?,
@@ -1032,6 +1063,12 @@ impl<'a> PendingScope<'a> {
 
     fn push_value_token(&mut self, token: QueryToken<'a>) {
         self.value_tokens.push(token);
+    }
+
+    fn accepts_more_values(&self) -> bool {
+        self.scope
+            .value_token_limit
+            .is_none_or(|limit| self.value_tokens.len() < limit)
     }
 
     fn finish(self, query: &str) -> QuerySegment<'a> {
@@ -1427,6 +1464,43 @@ mod tests {
 
         assert_eq!(outcome, TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%profile finance");
+    }
+
+    #[test]
+    fn scoped_clause_can_limit_values() {
+        let entries = vec![
+            PickerEntry::new("amount", vec![]).with_fields(vec![
+                PickerField::new("table", "invoice"),
+                PickerField::new("column", "amount"),
+            ]),
+            PickerEntry::new("bonus", vec![]).with_fields(vec![
+                PickerField::new("table", "department"),
+                PickerField::new("column", "bonus"),
+            ]),
+        ];
+        let mut picker = PickerData::with_entries(entries);
+        picker.set_scopes(vec![
+            PickerScope::new("table", "Table", vec!["table".to_string()])
+                .with_completion_key("table")
+                .with_value_token_limit(1),
+            PickerScope::new("column", "Column", vec!["column".to_string()])
+                .with_completion_key("column")
+                .with_value_token_limit(1),
+        ]);
+        picker.input.set_text("%table department bo".to_string());
+        picker.refresh_filter();
+
+        let labels = picker
+            .visible_entries()
+            .map(|(_, entry)| entry.label.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(labels, vec!["bonus"]);
+
+        picker.input.set_text("%table department ".to_string());
+        picker.refresh_filter();
+
+        assert_eq!(picker.input.suggestion_suffix(), Some("bonus"));
     }
 
     #[test]

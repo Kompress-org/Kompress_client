@@ -4,7 +4,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
+use crate::pages::add_logic::data::{AddLogicColumnRow, AddLogicScriptProvider, AddLogicState};
 use crate::picker::{AddLogicPickerState, PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, CanvasAction, DataProvider, FormEditor, TextAreaState};
@@ -194,14 +194,6 @@ impl AddLogicPageState {
                         &format!("@{}.{}", table_name, column),
                         "dependency",
                     ));
-                    linked_column_entries.push(Self::build_reference_picker_entry(
-                        "linked indexed value",
-                        table_name,
-                        Some(column),
-                        self.state.column_type_for(table_name, column),
-                        &format!("@{}.{}[0]", table_name, column),
-                        "dependency",
-                    ));
                 }
             }
         }
@@ -209,16 +201,22 @@ impl AddLogicPageState {
         let mut picker = PickerData::with_entries(current_column_entries.clone());
         picker.title = Some("logic references".to_string());
         picker.query_placeholder =
-            "search columns or use %table, %column, %kind".to_string();
+            "search columns or use %table, %column, %row, %kind".to_string();
         picker.empty_preview = "No script references match this query.".to_string();
         picker.set_scopes(vec![
             PickerScope::new("table", "Table", vec!["table".to_string()])
-                .with_completion_key("table"),
+                .with_completion_key("table")
+                .with_value_token_limit(1),
             PickerScope::new("column", "Column", vec!["column".to_string()])
                 .with_aliases(["col"])
-                .with_completion_key("column"),
+                .with_completion_key("column")
+                .with_value_token_limit(1),
+            PickerScope::new("row", "Row", vec!["row".to_string()])
+                .with_completion_key("row")
+                .with_value_token_limit(1),
             PickerScope::new("kind", "Kind", vec!["reference_kind".to_string()])
-                .with_completion_key("reference_kind"),
+                .with_completion_key("reference_kind")
+                .with_value_token_limit(1),
         ]);
         picker.set_add_logic_mode(AddLogicPickerState::new(
             current_column_entries,
@@ -286,15 +284,6 @@ impl AddLogicPageState {
                         Some(column),
                         column_type,
                         &format!("@{}.{}", table_name, column),
-                        "dependency",
-                    ));
-                mode.linked_column_entries
-                    .push(Self::build_reference_picker_entry(
-                        "linked indexed value",
-                        table_name,
-                        Some(column),
-                        column_type,
-                        &format!("@{}.{}[0]", table_name, column),
                         "dependency",
                     ));
             }
@@ -369,6 +358,38 @@ impl AddLogicPageState {
         ])
     }
 
+    fn build_row_picker_entry(
+        table_name: &str,
+        column_name: &str,
+        row: &AddLogicColumnRow,
+    ) -> PickerEntry {
+        let row_id = row.row_id.to_string();
+        let reference = format!("@{}.{}[{}]", table_name, column_name, row_id);
+        let value_label = if row.value.trim().is_empty() {
+            "empty"
+        } else {
+            row.value.as_str()
+        };
+        let preview_lines = vec![
+            format!("row       {}", row_id),
+            format!("table     {}", table_name),
+            format!("column    {}", column_name),
+            format!("value     {}", value_label),
+            format!("reference {}", reference),
+        ];
+
+        PickerEntry::new(row_id.clone(), preview_lines).with_fields(vec![
+            PickerField::new("kind", ADD_LOGIC_PICKER_KIND),
+            PickerField::new("reference", reference),
+            PickerField::new("table", table_name),
+            PickerField::new("column", column_name),
+            PickerField::new("row", row_id),
+            PickerField::new("value", row.value.clone()),
+            PickerField::new("reference_kind", "row"),
+            PickerField::new("scope", "row"),
+        ])
+    }
+
     pub fn refresh_dependency_picker_entries(picker: &mut PickerData) {
         let query = picker.input.text();
         let has_table_scope = query.split_whitespace().any(|token| token == "%table");
@@ -381,12 +402,28 @@ impl AddLogicPageState {
             let scoped_table = Self::table_scope_value(&query, &mode.table_entries);
 
             if !has_table_scope {
-                mode.selected_table = None;
-                mode.current_column_entries.clone()
+                let current_entries = mode.current_column_entries.clone();
+                if let Some((table_name, column_name)) =
+                    Self::row_context_value(&query, &current_entries)
+                {
+                    mode.selected_table = Some(table_name.clone());
+                    mode.selected_column = Some(column_name.clone());
+                    mode.row_entries
+                        .iter()
+                        .filter(|entry| Self::entry_table_matches(entry, &table_name))
+                        .filter(|entry| Self::entry_column_matches(entry, &column_name))
+                        .cloned()
+                        .collect()
+                } else {
+                    mode.selected_table = None;
+                    mode.selected_column = None;
+                    current_entries
+                }
             } else if let Some(selected_table) = scoped_table.or_else(|| mode.selected_table.clone())
             {
                 mode.selected_table = Some(selected_table.clone());
-                mode.linked_column_entries
+                let column_entries = mode
+                    .linked_column_entries
                     .iter()
                     .filter(|entry| {
                         entry
@@ -405,13 +442,156 @@ impl AddLogicPageState {
                                 })
                     })
                     .cloned()
-                    .collect()
+                    .collect::<Vec<_>>();
+
+                if let Some((_, column_name)) = Self::row_context_value(&query, &column_entries) {
+                    mode.selected_column = Some(column_name.clone());
+                    mode.row_entries
+                        .iter()
+                        .filter(|entry| Self::entry_table_matches(entry, &selected_table))
+                        .filter(|entry| Self::entry_column_matches(entry, &column_name))
+                        .cloned()
+                        .collect()
+                } else {
+                    mode.selected_column = None;
+                    column_entries
+                }
             } else {
+                mode.selected_column = None;
                 mode.table_entries.clone()
             }
         };
 
         picker.set_entries(entries);
+    }
+
+    pub fn selected_dependency_reference(picker: &PickerData) -> Option<String> {
+        let entry = picker.selected_entry()?;
+        let kind = entry
+            .fields
+            .iter()
+            .find(|field| field.key == "kind")
+            .map(|field| field.value.as_str())?;
+        if kind != ADD_LOGIC_PICKER_KIND {
+            return None;
+        }
+
+        let reference = entry
+            .fields
+            .iter()
+            .find(|field| field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD)
+            .map(|field| field.value.clone())?;
+
+        Some(reference)
+    }
+
+    pub fn selected_row_context(picker: &PickerData) -> Option<(String, String)> {
+        let mode = picker.add_logic_mode_ref()?;
+        Some((mode.selected_table.clone()?, mode.selected_column.clone()?))
+    }
+
+    pub fn rebuild_column_row_picker_entries(
+        picker: &mut PickerData,
+        table_name: &str,
+        column_name: &str,
+        rows: &[AddLogicColumnRow],
+    ) {
+        let entries = {
+            let Some(mode) = picker.add_logic_mode_mut() else {
+                return;
+            };
+
+            mode.row_entries.retain(|entry| {
+                !(Self::entry_table_matches(entry, table_name)
+                    && Self::entry_column_matches(entry, column_name))
+            });
+            mode.row_entries.extend(
+                rows.iter()
+                    .map(|row| Self::build_row_picker_entry(table_name, column_name, row)),
+            );
+
+            mode.selected_table = Some(table_name.to_string());
+            mode.selected_column = Some(column_name.to_string());
+            mode.row_entries
+                .iter()
+                .filter(|entry| Self::entry_table_matches(entry, table_name))
+                .filter(|entry| Self::entry_column_matches(entry, column_name))
+                .cloned()
+                .collect()
+        };
+
+        picker.set_entries(entries);
+    }
+
+    fn row_context_value(query: &str, entries: &[PickerEntry]) -> Option<(String, String)> {
+        let column_name = Self::completed_column_query_value(query)?;
+        entries
+            .iter()
+            .find(|entry| {
+                entry.fields.iter().any(|field| {
+                    field.key == "column" && field.value == column_name && !field.value.is_empty()
+                })
+            })
+            .and_then(|entry| {
+                let table_name = entry
+                    .fields
+                    .iter()
+                    .find(|field| field.key == "table")
+                    .map(|field| field.value.clone())?;
+                Some((table_name, column_name))
+            })
+    }
+
+    fn completed_column_query_value(query: &str) -> Option<String> {
+        let tokens = query.split_whitespace().collect::<Vec<_>>();
+        let row_scope_index = tokens.iter().position(|token| *token == "%row");
+        let candidate_index = if let Some(index) = row_scope_index {
+            index.checked_sub(1)?
+        } else if query.chars().last().is_some_and(char::is_whitespace) {
+            tokens.len().checked_sub(1)?
+        } else if tokens
+            .last()
+            .is_some_and(|token| token.chars().all(|ch| ch.is_ascii_digit()))
+        {
+            tokens.len().checked_sub(2)?
+        } else {
+            return None;
+        };
+        let candidate = tokens[candidate_index];
+        if candidate.starts_with('%') || candidate.chars().all(|ch| ch.is_ascii_digit()) {
+            return None;
+        }
+
+        let previous = candidate_index
+            .checked_sub(1)
+            .and_then(|index| tokens.get(index));
+        match previous.copied() {
+            Some("%column") => {}
+            Some("%table") | Some("%kind") => return None,
+            _ => {
+                let last_scope = tokens[..candidate_index]
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, token)| token.starts_with('%'));
+                if let Some((scope_index, scope)) = last_scope {
+                    match *scope {
+                        "%kind" | "%column" => return None,
+                        "%table" if scope_index + 1 >= candidate_index => return None,
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        Some(candidate.to_string())
+    }
+
+    fn entry_column_matches(entry: &PickerEntry, column_name: &str) -> bool {
+        entry
+            .fields
+            .iter()
+            .any(|field| field.key == "column" && field.value == column_name)
     }
 
     fn table_scope_value(query: &str, table_entries: &[PickerEntry]) -> Option<String> {
@@ -1000,6 +1180,31 @@ mod tests {
 
         assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%column amount");
+
+        picker.input.set_text("%column amount ".to_string());
+        AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        assert_eq!(
+            AddLogicPageState::selected_row_context(&picker),
+            Some(("invoice".to_string(), "amount".to_string()))
+        );
+        AddLogicPageState::rebuild_column_row_picker_entries(
+            &mut picker,
+            "invoice",
+            "amount",
+            &[AddLogicColumnRow {
+                row_id: 4,
+                value: "12".to_string(),
+            }],
+        );
+        assert_eq!(
+            picker.selected_entry().map(|entry| entry.label.as_str()),
+            Some("4")
+        );
+        picker.refresh_filter();
+        assert_eq!(
+            AddLogicPageState::selected_dependency_reference(&picker).as_deref(),
+            Some("@invoice.amount[4]")
+        );
     }
 
     #[test]
@@ -1038,6 +1243,7 @@ mod tests {
 
         picker.input.set_text("%table department ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        assert_eq!(picker.input.suggestion_suffix(), Some("bonus"));
 
         let references = picker
             .source_entries
@@ -1071,20 +1277,94 @@ mod tests {
             .iter()
             .any(|line| line == "type      integer"));
 
-        picker.input.set_text("%table department %kind indexed".to_string());
+        picker.input.set_text("%table department bonus ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
-        let kind_references = picker
-            .source_entries
-            .iter()
-            .filter_map(|entry| {
-                entry
-                    .fields
-                    .iter()
-                    .find(|field| field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD)
-                    .map(|field| field.value.as_str())
-            })
-            .collect::<Vec<_>>();
-        assert!(kind_references.contains(&"@department.bonus[0]"));
+        assert_eq!(
+            AddLogicPageState::selected_row_context(&picker),
+            Some(("department".to_string(), "bonus".to_string()))
+        );
+    }
+
+    #[test]
+    fn dependency_picker_table_scope_column_value_can_complete_and_show_rows() {
+        let mut page = make_page();
+        page.state.set_table_columns_with_types(
+            "department",
+            vec![("bonus".to_string(), "integer".to_string())],
+        );
+
+        let mut picker = page.build_dependency_picker();
+        picker.input.set_text("%table department bo".to_string());
+        AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        picker.refresh_filter();
+
+        assert_eq!(
+            picker.selected_entry().map(|entry| entry.label.as_str()),
+            Some("bonus")
+        );
+        assert_eq!(picker.input.suggestion_suffix(), Some("nus"));
+
+        let outcome = picker.autocomplete_selected();
+
+        assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
+        assert_eq!(picker.input.text(), "%table department bonus");
+
+        picker.input.set_text("%table department bonus ".to_string());
+        AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        assert_eq!(
+            AddLogicPageState::selected_row_context(&picker),
+            Some(("department".to_string(), "bonus".to_string()))
+        );
+
+        AddLogicPageState::rebuild_column_row_picker_entries(
+            &mut picker,
+            "department",
+            "bonus",
+            &[
+                AddLogicColumnRow {
+                    row_id: 2,
+                    value: "120".to_string(),
+                },
+                AddLogicColumnRow {
+                    row_id: 5,
+                    value: "310".to_string(),
+                },
+            ],
+        );
+        assert_eq!(
+            picker
+                .source_entries
+                .iter()
+                .map(|entry| entry.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2", "5"]
+        );
+        assert_eq!(picker.input.suggestion_suffix(), Some("2"));
+
+        let outcome = picker.autocomplete_selected();
+
+        assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
+        assert_eq!(picker.input.text(), "%table department bonus 2");
+        AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        picker.refresh_filter();
+        assert_eq!(
+            AddLogicPageState::selected_dependency_reference(&picker).as_deref(),
+            Some("@department.bonus[2]")
+        );
+
+        picker.input.set_text("%table department bonus %row ".to_string());
+        AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        picker.refresh_filter();
+        assert_eq!(picker.input.suggestion_suffix(), Some("2"));
+
+        let outcome = picker.autocomplete_selected();
+
+        assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
+        assert_eq!(picker.input.text(), "%table department bonus %row 2");
+        assert_eq!(
+            AddLogicPageState::selected_dependency_reference(&picker).as_deref(),
+            Some("@department.bonus[2]")
+        );
     }
 
     #[test]

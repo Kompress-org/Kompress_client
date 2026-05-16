@@ -111,6 +111,58 @@ impl ActionExecutor {
             columns.as_slice(),
             &column_types,
         );
+        AddLogicPageState::refresh_dependency_picker_entries(picker);
+
+        let Some((row_table, row_column)) = AddLogicPageState::selected_row_context(picker) else {
+            return;
+        };
+
+        let Some(rows) = (match &mut router.current {
+            Page::AddLogic(page) => {
+                if page
+                    .state
+                    .column_rows_for(&row_table, &row_column)
+                    .is_none()
+                {
+                    let profile_name = page.state.profile_name.clone();
+                    match tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(
+                            crate::services::ui_service::UiService::fetch_column_rows_for_table(
+                                grpc,
+                                &profile_name,
+                                &row_table,
+                                &row_column,
+                            ),
+                        )
+                    }) {
+                        Ok(rows) => {
+                            page.state.set_column_rows(&row_table, &row_column, rows);
+                        }
+                        Err(error) => {
+                            state.interaction.command_message = format!(
+                                "Failed to load rows for '{}.{}': {}",
+                                row_table, row_column, error
+                            );
+                            return;
+                        }
+                    }
+                }
+
+                page.state
+                    .column_rows_for(&row_table, &row_column)
+                    .map(|rows| rows.to_vec())
+            }
+            _ => None,
+        }) else {
+            return;
+        };
+
+        AddLogicPageState::rebuild_column_row_picker_entries(
+            picker,
+            &row_table,
+            &row_column,
+            rows.as_slice(),
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1361,7 +1413,7 @@ impl ActionExecutor {
         let add_logic_reference = orchestrator
             .focus_manager
             .get_picker_data_ref()
-            .and_then(Self::selected_add_logic_reference);
+            .and_then(AddLogicPageState::selected_dependency_reference);
 
         let add_logic_table = orchestrator
             .focus_manager
@@ -1518,27 +1570,6 @@ impl ActionExecutor {
                 None
             }
         }
-    }
-
-    fn selected_add_logic_reference(picker: &crate::picker::PickerData) -> Option<String> {
-        let entry = picker.selected_entry()?;
-        let kind = entry
-            .fields
-            .iter()
-            .find(|field| field.key == "kind")
-            .map(|field| field.value.as_str())?;
-
-        if kind != crate::pages::add_logic::state::ADD_LOGIC_PICKER_KIND {
-            return None;
-        }
-
-        entry
-            .fields
-            .iter()
-            .find(|field| {
-                field.key == crate::pages::add_logic::state::ADD_LOGIC_PICKER_REFERENCE_FIELD
-            })
-            .map(|field| field.value.clone())
     }
 
     fn selected_add_logic_table(picker: &crate::picker::PickerData) -> Option<String> {
