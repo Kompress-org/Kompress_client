@@ -3,19 +3,18 @@ use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation::logic::build_rule_preview_data_for_stored_validation;
 use crate::pages::add_validation::state::{
-    is_add_validation_library_picker, AddValidationButton, AddValidationLibraryEntry,
-    AddValidationLibraryEntryKind, AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION,
-    ADD_VALIDATION_LIBRARY_SECTION, ADD_VALIDATION_PREVIEW_SECTION,
+    selected_library_entry_from_picker, AddValidationButton, AddValidationLibraryEntryKind,
+    AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION, ADD_VALIDATION_LIBRARY_SECTION,
+    ADD_VALIDATION_PREVIEW_SECTION,
 };
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
-use canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, List, ListItem, Padding, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
     Frame,
 };
 
@@ -25,7 +24,6 @@ pub fn render_add_validation(
     theme: &Theme,
     _app_state: &AppState,
     state: &mut AddValidationPageState,
-    picker: Option<&mut PickerData>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     state.sync_from_focus_query(focus_query);
@@ -68,16 +66,43 @@ pub fn render_add_validation(
     };
 
     if middle_chunks.len() == 2 {
-        render_left_sidebar(f, middle_chunks[0], theme, state, picker, focus_query);
+        render_left_sidebar(f, middle_chunks[0], theme, state, focus_query);
         render_preview(f, middle_chunks[1], theme, state, focus_query);
     } else {
         render_columns(f, middle_chunks[0], theme, state, focus_query);
-        render_library(f, middle_chunks[1], theme, state, picker, focus_query);
+        render_library(f, middle_chunks[1], theme, state, focus_query);
         render_preview(f, middle_chunks[2], theme, state, focus_query);
     }
 
     render_buttons(f, main_chunks[2], theme, focus_query);
     None
+}
+
+pub fn render_add_validation_picker_preview(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddValidationPageState,
+    picker: &PickerData,
+) {
+    let Some(entry) = selected_library_entry_from_picker(picker) else {
+        render_preview_message(f, area, theme, " Preview ", "Select a set or global rule.");
+        return;
+    };
+
+    match state.preview_data_for_library_entry(entry) {
+        Ok(Some(preview)) => {
+            render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
+        }
+        Ok(None) => render_preview_message(f, area, theme, " Preview ", "No rules to preview."),
+        Err(error) => render_preview_message(
+            f,
+            area,
+            theme,
+            " Preview ",
+            &format!("Preview unavailable: {}", error),
+        ),
+    }
 }
 
 fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidationPageState) {
@@ -125,7 +150,6 @@ fn render_left_sidebar(
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationPageState,
-    picker: Option<&mut PickerData>,
     focus_query: &FocusQuery,
 ) {
     let chunks = Layout::default()
@@ -134,7 +158,7 @@ fn render_left_sidebar(
         .split(area);
 
     render_columns(f, chunks[0], theme, state, focus_query);
-    render_library(f, chunks[1], theme, state, picker, focus_query);
+    render_library(f, chunks[1], theme, state, focus_query);
 }
 
 fn render_columns(
@@ -217,99 +241,17 @@ fn render_library(
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationPageState,
-    picker: Option<&mut PickerData>,
     focus_query: &FocusQuery,
 ) {
     let section_focused = section_has_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION);
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(1)])
-        .split(area);
-
-    if let Some(picker) = picker {
-        let search_active = is_add_validation_library_picker(picker);
-        render_library_search(f, chunks[0], theme, Some(&mut *picker), search_active);
-        render_library_items(
-            f,
-            chunks[1],
-            theme,
-            state,
-            Some(&mut *picker),
-            section_focused || search_active,
-            None,
-        );
-        render_picker_suggestions(f, chunks[0], picker);
-    } else {
-        render_library_search(f, chunks[0], theme, None, false);
-        render_library_items(
-            f,
-            chunks[1],
-            theme,
-            state,
-            None,
-            section_focused,
-            section_item_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION),
-        );
-    }
-}
-
-fn render_picker_suggestions(f: &mut Frame, input_area: Rect, picker: &PickerData) {
-    render_suggestions_dropdown(
+    render_library_items(
         f,
-        f.area(),
-        suggestion_anchor(input_area),
-        &DefaultCanvasTheme,
-        picker.input_ref(),
+        area,
+        theme,
+        state,
+        section_focused,
+        section_item_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION),
     );
-}
-
-fn suggestion_anchor(area: Rect) -> Rect {
-    Rect {
-        x: area.x.saturating_add(2),
-        y: area.y.saturating_add(1),
-        ..area
-    }
-}
-
-fn render_library_search(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    picker: Option<&mut PickerData>,
-    search_active: bool,
-) {
-    let border_style = if search_active {
-        Style::default().fg(theme.highlight)
-    } else {
-        Style::default().fg(theme.secondary)
-    };
-    let query_block = Block::default()
-        .title(" Search ")
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .padding(Padding::left(1))
-        .border_style(border_style);
-
-    if let Some(picker) = picker {
-        let placeholder = picker.query_placeholder.clone();
-        picker.input_mut().set_placeholder(placeholder);
-        let input_widget = TextInput::default()
-            .block(query_block.clone())
-            .suggestion_style(Style::default().fg(theme.secondary).bg(theme.bg))
-            .style(Style::default().fg(theme.fg).bg(theme.bg));
-        f.render_stateful_widget(input_widget, area, picker.input_mut());
-        if search_active {
-            let (cx, cy) = picker.input_ref().cursor(area, Some(&query_block));
-            f.set_cursor_position((cx, cy));
-        }
-    } else {
-        f.render_widget(
-            Paragraph::new("Press picker_toggle to search sets and global rules.")
-                .style(Style::default().fg(theme.secondary))
-                .block(query_block),
-            area,
-        );
-    }
 }
 
 fn render_library_items(
@@ -317,63 +259,12 @@ fn render_library_items(
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationPageState,
-    picker: Option<&mut PickerData>,
     focused: bool,
     cursor_item: Option<usize>,
 ) {
     let block = pane_block(" Library ", theme, focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
-
-    if let Some(picker) = picker {
-        state.sync_library_picker(picker);
-        let current_selection = state.applied_library_entry();
-        let items = if picker.filtered_len() == 0 {
-            vec![ListItem::new(Line::from(Span::styled(
-                "No sets or global rules match this search.",
-                Style::default().fg(theme.secondary),
-            )))]
-        } else {
-            picker
-                .visible_entries()
-                .map(|(filtered_index, entry)| {
-                    let selected = picker.selected_filtered_index == Some(filtered_index);
-                    let style = row_highlight_style(theme, selected);
-                    let applied = AddValidationLibraryEntry::from_picker_entry(entry)
-                        .is_some_and(|library_entry| current_selection == Some(library_entry));
-                    let kind_label = entry
-                        .fields
-                        .iter()
-                        .find(|field| field.key == "kind_label")
-                        .map(|field| field.value.as_str())
-                        .unwrap_or("item")
-                        .to_uppercase();
-                    let detail = entry
-                        .fields
-                        .iter()
-                        .find(|field| field.key == "details" || field.key == "description")
-                        .map(|field| field.value.as_str())
-                        .filter(|value| !value.trim().is_empty())
-                        .unwrap_or("");
-
-                    let mut spans = vec![
-                        Span::styled(if applied { "[*] " } else { "[ ] " }, style),
-                        Span::styled(format!("[{}] ", kind_label), style),
-                        Span::styled(entry.label.clone(), style),
-                    ];
-                    if !detail.is_empty() {
-                        spans.push(Span::styled(format!("  {}", detail), style));
-                    }
-
-                    ListItem::new(Line::from(spans))
-                })
-                .collect()
-        };
-        let mut list_state = ratatui::widgets::ListState::default();
-        list_state.select(picker.selected_filtered_index);
-        f.render_stateful_widget(List::new(items).highlight_symbol(""), inner, &mut list_state);
-        return;
-    }
 
     let entries = state.library_entries();
     let items = if entries.is_empty() {

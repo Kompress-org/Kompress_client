@@ -11,8 +11,10 @@ use crate::modes::general::command_navigation::{NavigationState, TableDependency
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
 use crate::pages::add_table::ui::render_add_table;
-use crate::pages::add_validation::ui::render_add_validation;
 use crate::pages::add_validation::state::is_add_validation_library_picker;
+use crate::pages::add_validation::ui::{
+    render_add_validation, render_add_validation_picker_preview,
+};
 use crate::pages::add_validation_rule::ui::render_add_validation_rule;
 use crate::pages::add_validation_rule_picker::ui::render_add_validation_rule_picker;
 use crate::pages::add_validation_set::state::is_add_validation_set_library_picker;
@@ -151,17 +153,12 @@ pub fn render_ui(
             None
         }
         Page::AddValidation(state) => {
-            let picker = match focus_manager.get_picker_data_mut() {
-                Some(picker) if is_add_validation_library_picker(picker) => Some(picker),
-                _ => None,
-            };
             render_add_validation(
                 f,
                 main_content_area,
                 theme,
                 app_state,
                 state,
-                picker,
                 &focus_query,
             )
         }
@@ -282,7 +279,22 @@ pub fn render_ui(
     }
 
     if let Some(picker_data) = focus_manager.get_picker_data_mut() {
-        if let Page::AddValidationSet(page) = &router.current {
+        if let Page::AddValidation(page) = &router.current {
+            if is_add_validation_library_picker(picker_data) {
+                render_picker_with_custom_preview(
+                    f,
+                    centered_picker_area(f.area()),
+                    theme,
+                    picker_data,
+                    true,
+                    |f, area, theme, picker| {
+                        render_add_validation_picker_preview(f, area, theme, page, picker);
+                    },
+                );
+            } else {
+                render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
+            }
+        } else if let Page::AddValidationSet(page) = &router.current {
             if page.new_set_draft_active && is_add_validation_set_library_picker(picker_data) {
                 render_picker_with_custom_preview(
                     f,
@@ -297,9 +309,7 @@ pub fn render_ui(
             } else {
                 render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
             }
-        } else if !matches!(router.current, Page::AddValidation(_))
-            || !is_add_validation_library_picker(picker_data)
-        {
+        } else {
             render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
         }
     } else if let Some(dialog_data) = focus_manager.get_dialog_data() {

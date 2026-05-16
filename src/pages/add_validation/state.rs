@@ -625,6 +625,13 @@ impl AddValidationPageState {
         self.apply_library_entry(entry)
     }
 
+    pub fn focus_library_entry(&mut self, entry: AddValidationLibraryEntry) -> Option<usize> {
+        let position = self.library_entry_position(entry)?;
+        self.library_list_state.select(Some(position));
+        self.normalize_preview_rule_selection();
+        Some(position)
+    }
+
     fn normalize_preview_rule_selection(&mut self) {
         let item_count = self.selected_preview_rule_item_count();
         if item_count == 0 {

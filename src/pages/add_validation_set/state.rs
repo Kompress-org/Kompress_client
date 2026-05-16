@@ -1187,17 +1187,6 @@ impl ActionHandler for AddValidationSetPageState {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
                 crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
             )) => {
-                if self.new_set_draft_active
-                    && !matches!(
-                        focus,
-                        FocusTarget::Section(section)
-                            | FocusTarget::SectionItem { section, .. }
-                            if *section == ADD_VALIDATION_SET_SETS_SECTION
-                    )
-                {
-                    return Ok(PageActionResult::none());
-                }
-
                 Ok(PageActionResult::app(
                     AppAction::ToggleAddValidationSetLibrarySearch,
                 ))
@@ -1801,7 +1790,7 @@ mod tests {
     }
 
     #[test]
-    fn picker_toggle_is_ignored_outside_global_rules_in_new_set_draft() {
+    fn picker_toggle_is_available_outside_global_rules_in_new_set_draft() {
         let mut page = AddValidationSetPageState::default();
         page.start_new_set();
 
@@ -1815,7 +1804,10 @@ mod tests {
             )
             .expect("picker toggle should succeed");
 
-        assert!(result.app_action.is_none());
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::ToggleAddValidationSetLibrarySearch)
+        ));
     }
 
     #[test]
