@@ -16,12 +16,14 @@ use crate::pages::add_validation::state::is_add_validation_library_picker;
 use crate::pages::add_validation_rule::ui::render_add_validation_rule;
 use crate::pages::add_validation_rule_picker::ui::render_add_validation_rule_picker;
 use crate::pages::add_validation_set::state::is_add_validation_set_library_picker;
-use crate::pages::add_validation_set::ui::render_add_validation_set;
+use crate::pages::add_validation_set::ui::{
+    render_add_validation_set, render_add_validation_set_picker_preview,
+};
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
 use crate::pages::register::render_register;
-use crate::picker::{centered_picker_area, render_picker};
+use crate::picker::{centered_picker_area, render_picker, render_picker_with_custom_preview};
 use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
@@ -164,22 +166,13 @@ pub fn render_ui(
             )
         }
         Page::AddValidationSet(state) => {
-            let picker = match focus_manager.get_picker_data_mut() {
-                Some(picker)
-                    if !state.new_set_draft_active
-                        && is_add_validation_set_library_picker(picker) =>
-                {
-                    Some(picker)
-                }
-                _ => None,
-            };
             render_add_validation_set(
                 f,
                 main_content_area,
                 theme,
                 app_state,
                 state,
-                picker,
+                None,
                 &focus_query,
             )
         }
@@ -289,10 +282,23 @@ pub fn render_ui(
     }
 
     if let Some(picker_data) = focus_manager.get_picker_data_mut() {
-        if (!matches!(router.current, Page::AddValidation(_))
-            || !is_add_validation_library_picker(picker_data))
-            && (!matches!(&router.current, Page::AddValidationSet(page) if !page.new_set_draft_active)
-                || !is_add_validation_set_library_picker(picker_data))
+        if let Page::AddValidationSet(page) = &router.current {
+            if page.new_set_draft_active && is_add_validation_set_library_picker(picker_data) {
+                render_picker_with_custom_preview(
+                    f,
+                    centered_picker_area(f.area()),
+                    theme,
+                    picker_data,
+                    true,
+                    |f, area, theme, picker| {
+                        render_add_validation_set_picker_preview(f, area, theme, page, picker);
+                    },
+                );
+            } else {
+                render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
+            }
+        } else if !matches!(router.current, Page::AddValidation(_))
+            || !is_add_validation_library_picker(picker_data)
         {
             render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
         }

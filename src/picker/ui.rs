@@ -73,6 +73,59 @@ pub fn render_picker(
     render_preview_pane(f, right_area, theme, picker, border_style);
 }
 
+pub fn render_picker_with_custom_preview<F>(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    picker: &mut PickerData,
+    focused: bool,
+    render_custom_preview: F,
+) where
+    F: FnOnce(&mut Frame, Rect, &Theme, &PickerData),
+{
+    if area.width < 20 || area.height < 6 {
+        return;
+    }
+
+    f.render_widget(Clear, area);
+    f.render_widget(
+        Paragraph::new("").style(Style::default().bg(theme.bg)),
+        area,
+    );
+
+    let border_style = if focused {
+        Style::default().fg(theme.fg).bg(theme.bg)
+    } else {
+        Style::default().fg(theme.border).bg(theme.bg)
+    };
+
+    if should_render_single_pane(area) {
+        render_results_pane(f, area, theme, picker, border_style);
+        return;
+    }
+
+    let pane_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(49),
+            Constraint::Length(0),
+            Constraint::Percentage(51),
+        ])
+        .split(area);
+
+    let left_area = pane_chunks[0];
+    let gap_area = pane_chunks[1];
+    let right_area = pane_chunks[2];
+
+    f.render_widget(
+        Paragraph::new("").style(Style::default().bg(theme.bg)),
+        gap_area,
+    );
+
+    render_results_pane(f, left_area, theme, picker, border_style);
+    render_custom_preview(f, right_area, theme, picker);
+}
+
 fn should_render_single_pane(area: Rect) -> bool {
     area.width < 84
 }

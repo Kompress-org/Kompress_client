@@ -301,6 +301,30 @@ impl AddValidationSetPageState {
         build_rule_item_preview_data(&self.state, &self.state.rule_items[index]).map(Some)
     }
 
+    pub fn preview_data_for_global_rule_entry(
+        &self,
+        entry: AddValidationSetLibraryEntry,
+    ) -> anyhow::Result<Option<RuleItemPreviewData>> {
+        if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+            return Ok(None);
+        }
+
+        let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+            return Ok(None);
+        };
+        let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            position: 0,
+            name: Some(rule.name.clone()),
+            description: rule.description.clone(),
+            source: Some(
+                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    rule.name.clone(),
+                ),
+            ),
+        };
+        build_rule_item_preview_data(&self.state, &item).map(Some)
+    }
+
     pub fn existing_selection_preview_data(&self) -> anyhow::Result<Option<RuleItemPreviewData>> {
         let Some(entry) = self.selected_library_entry() else {
             return Ok(None);
