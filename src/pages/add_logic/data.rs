@@ -20,6 +20,7 @@ pub struct AddLogicState {
     pub linked_table_names: Vec<String>,
     pub available_table_names: Vec<String>,
     pub table_columns_by_table: HashMap<String, Vec<String>>,
+    pub table_column_types_by_table: HashMap<String, HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,12 +58,39 @@ impl AddLogicState {
             linked_table_names: Vec::new(),
             available_table_names: Vec::new(),
             table_columns_by_table: HashMap::new(),
+            table_column_types_by_table: HashMap::new(),
         }
     }
 
     pub fn set_table_columns(&mut self, table_name: &str, columns: Vec<String>) {
         self.table_columns_by_table
             .insert(table_name.to_string(), columns);
+    }
+
+    pub fn set_table_columns_with_types(
+        &mut self,
+        table_name: &str,
+        columns: Vec<(String, String)>,
+    ) {
+        let mut column_names = Vec::with_capacity(columns.len());
+        let mut column_types = HashMap::with_capacity(columns.len());
+
+        for (name, data_type) in columns {
+            column_types.insert(name.clone(), data_type);
+            column_names.push(name);
+        }
+
+        self.table_columns_by_table
+            .insert(table_name.to_string(), column_names);
+        self.table_column_types_by_table
+            .insert(table_name.to_string(), column_types);
+    }
+
+    pub fn column_type_for(&self, table_name: &str, column_name: &str) -> Option<&str> {
+        self.table_column_types_by_table
+            .get(table_name)
+            .and_then(|columns| columns.get(column_name))
+            .map(String::as_str)
     }
 
     pub fn set_linked_table_names(&mut self, table_names: Vec<String>) {

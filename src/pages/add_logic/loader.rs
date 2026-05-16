@@ -84,14 +84,18 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
             "Fetching columns for add logic table selection: {}.{}",
             profile_name, table_name
         );
-        match UiService::fetch_columns_for_table(grpc_client, &profile_name, &table_name).await {
-            Ok(columns) => {
-                page.state.set_table_columns(&table_name, columns.clone());
+        match UiService::fetch_columns_with_types_for_table(grpc_client, &profile_name, &table_name)
+            .await
+        {
+            Ok(columns_with_types) => {
+                let column_count = columns_with_types.len();
+                page.state
+                    .set_table_columns_with_types(&table_name, columns_with_types);
                 page.sync_script_editor_context_from_state();
                 page.script_editor.check_suggestion_trigger();
                 info!(
                     "Loaded {} columns for table '{}'",
-                    columns.len(),
+                    column_count,
                     table_name
                 );
                 *command_message = format!("Columns for '{}' loaded. Select a column.", table_name);

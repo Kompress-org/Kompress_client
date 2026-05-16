@@ -981,11 +981,19 @@ impl<'a> ParsedQuery<'a> {
     }
 
     fn trailing_active_segment(&self, cursor_chars: usize) -> Option<&QuerySegment<'a>> {
-        if cursor_chars != self.query_char_len || self.ends_with_whitespace {
+        if cursor_chars != self.query_char_len {
             return None;
         }
 
-        self.segments.last()
+        let segment = self.segments.last()?;
+        if !self.ends_with_whitespace {
+            return Some(segment);
+        }
+
+        match &segment.kind {
+            QuerySegmentKind::Scoped { .. } if segment.text.is_empty() => Some(segment),
+            QuerySegmentKind::Default | QuerySegmentKind::Scoped { .. } => None,
+        }
     }
 
     fn score_entry(
@@ -1405,6 +1413,20 @@ mod tests {
         picker.refresh_filter();
 
         assert_eq!(picker.input.suggestion_suffix(), Some("ance"));
+    }
+
+    #[test]
+    fn scoped_clause_with_trailing_space_exposes_value_suffix() {
+        let mut picker = build_picker();
+        picker.input.set_text("%profile ");
+        picker.refresh_filter();
+
+        assert_eq!(picker.input.suggestion_suffix(), Some("finance"));
+
+        let outcome = picker.autocomplete_selected();
+
+        assert_eq!(outcome, TextInputEventOutcome::Handled);
+        assert_eq!(picker.input.text(), "%profile finance");
     }
 
     #[test]

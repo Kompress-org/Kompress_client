@@ -45,6 +45,74 @@ use tracing::debug;
 pub struct ActionExecutor;
 
 impl ActionExecutor {
+    fn refresh_add_logic_picker_after_query_change(
+        state: &mut AppState,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        picker: &mut crate::picker::PickerData,
+    ) {
+        AddLogicPageState::refresh_dependency_picker_entries(picker);
+
+        let selected_table = picker
+            .add_logic_mode_ref()
+            .and_then(|mode| mode.selected_table.clone());
+        let Some(table_name) = selected_table else {
+            return;
+        };
+
+        let Some((columns, column_types)) = (match &mut router.current {
+            Page::AddLogic(page) => {
+                if !page.state.table_columns_by_table.contains_key(&table_name) {
+                    let profile_name = page.state.profile_name.clone();
+                    match tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(
+                            crate::services::ui_service::UiService::fetch_columns_with_types_for_table(
+                                grpc,
+                                &profile_name,
+                                &table_name,
+                            ),
+                        )
+                    }) {
+                        Ok(columns_with_types) => {
+                            page.state
+                                .set_table_columns_with_types(&table_name, columns_with_types);
+                            page.sync_script_editor_context_from_state();
+                        }
+                        Err(error) => {
+                            state.interaction.command_message =
+                                format!("Failed to load columns for '{}': {}", table_name, error);
+                            return;
+                        }
+                    }
+                }
+
+                let columns = page
+                    .state
+                    .table_columns_by_table
+                    .get(&table_name)
+                    .cloned()
+                    .unwrap_or_default();
+                let column_types = page
+                    .state
+                    .table_column_types_by_table
+                    .get(&table_name)
+                    .cloned()
+                    .unwrap_or_default();
+                Some((columns, column_types))
+            }
+            _ => None,
+        }) else {
+            return;
+        };
+
+        AddLogicPageState::rebuild_selected_table_picker_entries(
+            picker,
+            &table_name,
+            columns.as_slice(),
+            &column_types,
+        );
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn execute(
         resolution: ActionResolution,
@@ -732,7 +800,9 @@ impl ActionExecutor {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
-                    AddLogicPageState::refresh_dependency_picker_entries(picker);
+                    Self::refresh_add_logic_picker_after_query_change(
+                        state, grpc, router, picker,
+                    );
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         state, grpc, picker,
                     );
@@ -1033,6 +1103,9 @@ impl ActionExecutor {
                                     orchestrator.focus_manager.get_picker_data_mut()
                                 {
                                     let _ = picker.autocomplete_selected();
+                                    Self::refresh_add_logic_picker_after_query_change(
+                                        state, grpc, router, picker,
+                                    );
                                     crate::pages::forms::picker::schedule_active_form_picker_search(
                                         state, grpc, picker,
                                     );
@@ -1163,7 +1236,9 @@ impl ActionExecutor {
                                 {
                                     if picker.input_ref().is_suggestions_active() {
                                         let _ = picker.autocomplete_selected();
-                                        AddLogicPageState::refresh_dependency_picker_entries(picker);
+                                        Self::refresh_add_logic_picker_after_query_change(
+                                            state, grpc, router, picker,
+                                        );
                                         crate::pages::forms::picker::schedule_active_form_picker_search(
                                             state, grpc, picker,
                                         );
@@ -1297,22 +1372,41 @@ impl ActionExecutor {
             let columns = if let Page::AddLogic(page) = &mut router.current {
                 if let Some(columns) = page.state.table_columns_by_table.get(&table_name).cloned()
                 {
-                    Some(columns)
+                    let column_types = page
+                        .state
+                        .table_column_types_by_table
+                        .get(&table_name)
+                        .cloned()
+                        .unwrap_or_default();
+                    Some((columns, column_types))
                 } else {
                     let profile_name = page.state.profile_name.clone();
                     match tokio::task::block_in_place(|| {
                         tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::fetch_columns_for_table(
+                            crate::services::ui_service::UiService::fetch_columns_with_types_for_table(
                                 grpc,
                                 &profile_name,
                                 &table_name,
                             ),
                         )
                     }) {
-                        Ok(columns) => {
-                            page.state.set_table_columns(&table_name, columns.clone());
+                        Ok(columns_with_types) => {
+                            page.state
+                                .set_table_columns_with_types(&table_name, columns_with_types);
+                            let columns = page
+                                .state
+                                .table_columns_by_table
+                                .get(&table_name)
+                                .cloned()
+                                .unwrap_or_default();
+                            let column_types = page
+                                .state
+                                .table_column_types_by_table
+                                .get(&table_name)
+                                .cloned()
+                                .unwrap_or_default();
                             page.sync_script_editor_context_from_state();
-                            Some(columns)
+                            Some((columns, column_types))
                         }
                         Err(error) => {
                             state.interaction.command_message =
@@ -1327,11 +1421,12 @@ impl ActionExecutor {
 
             if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
                 picker.input.set_text(format!("%table {} ", table_name));
-                if let Some(columns) = columns.as_deref() {
+                if let Some((columns, column_types)) = columns.as_ref() {
                     AddLogicPageState::rebuild_selected_table_picker_entries(
                         picker,
                         &table_name,
-                        columns,
+                        columns.as_slice(),
+                        column_types,
                     );
                 } else {
                     if let Some(mode) = picker.add_logic_mode_mut() {

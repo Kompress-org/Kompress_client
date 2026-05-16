@@ -8,7 +8,7 @@ use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::{FieldDefinition, FormState};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::utils::columns::filter_user_columns;
+use crate::utils::columns::is_system_column;
 use anyhow::{Context, Result};
 use std::sync::Arc;
 
@@ -198,11 +198,19 @@ impl UiService {
                 .await
             {
                 Ok(response) => {
-                    let column_names = filter_user_columns(
-                        response.columns.into_iter().map(|col| col.name).collect(),
-                    );
+                    let columns_with_types = response
+                        .columns
+                        .into_iter()
+                        .filter(|col| !is_system_column(&col.name))
+                        .map(|col| (col.name, col.data_type))
+                        .collect::<Vec<_>>();
+                    let column_names = columns_with_types
+                        .iter()
+                        .map(|(name, _)| name.clone())
+                        .collect::<Vec<_>>();
 
-                    add_logic_state.set_table_columns(&table_name_clone, column_names.clone());
+                    add_logic_state
+                        .set_table_columns_with_types(&table_name_clone, columns_with_types);
 
                     Ok(format!(
                         "Loaded {} columns for table '{}' and {} available tables.",
@@ -239,14 +247,28 @@ impl UiService {
         profile_name: &str,
         table_name: &str,
     ) -> Result<Vec<String>> {
+        Self::fetch_columns_with_types_for_table(grpc_client, profile_name, table_name)
+            .await
+            .map(|columns| columns.into_iter().map(|(name, _)| name).collect())
+    }
+
+    pub async fn fetch_columns_with_types_for_table(
+        grpc_client: &mut GrpcClient,
+        profile_name: &str,
+        table_name: &str,
+    ) -> Result<Vec<(String, String)>> {
         match grpc_client
             .get_table_structure(profile_name.to_string(), table_name.to_string())
             .await
         {
             Ok(response) => {
-                let column_names: Vec<String> =
-                    response.columns.into_iter().map(|col| col.name).collect();
-                Ok(filter_user_columns(column_names))
+                let columns = response
+                    .columns
+                    .into_iter()
+                    .filter(|col| !is_system_column(&col.name))
+                    .map(|col| (col.name, col.data_type))
+                    .collect();
+                Ok(columns)
             }
             Err(e) => {
                 tracing::warn!(
