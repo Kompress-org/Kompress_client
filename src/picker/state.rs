@@ -118,6 +118,30 @@ pub enum PickerMode {
     Generic,
     AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),
+    AddLogicReferences(AddLogicPickerState),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddLogicPickerState {
+    pub current_column_entries: Vec<PickerEntry>,
+    pub table_entries: Vec<PickerEntry>,
+    pub linked_column_entries: Vec<PickerEntry>,
+    pub selected_table: Option<String>,
+}
+
+impl AddLogicPickerState {
+    pub fn new(
+        current_column_entries: Vec<PickerEntry>,
+        table_entries: Vec<PickerEntry>,
+        linked_column_entries: Vec<PickerEntry>,
+    ) -> Self {
+        Self {
+            current_column_entries,
+            table_entries,
+            linked_column_entries,
+            selected_table: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -514,31 +538,57 @@ impl PickerData {
         self.mode = PickerMode::AdminObjects(state);
     }
 
+    pub fn set_add_logic_mode(&mut self, state: AddLogicPickerState) {
+        self.mode = PickerMode::AddLogicReferences(state);
+    }
+
     pub fn admin_object_mode_ref(&self) -> Option<&AdminObjectPickerState> {
         match &self.mode {
             PickerMode::AdminObjects(state) => Some(state),
-            PickerMode::Generic | PickerMode::FormRows(_) => None,
+            PickerMode::Generic | PickerMode::FormRows(_) | PickerMode::AddLogicReferences(_) => {
+                None
+            }
         }
     }
 
     pub fn admin_object_mode_mut(&mut self) -> Option<&mut AdminObjectPickerState> {
         match &mut self.mode {
             PickerMode::AdminObjects(state) => Some(state),
-            PickerMode::Generic | PickerMode::FormRows(_) => None,
+            PickerMode::Generic | PickerMode::FormRows(_) | PickerMode::AddLogicReferences(_) => {
+                None
+            }
         }
     }
 
     pub fn form_mode_ref(&self) -> Option<&FormPickerState> {
         match &self.mode {
             PickerMode::FormRows(state) => Some(state),
-            PickerMode::Generic | PickerMode::AdminObjects(_) => None,
+            PickerMode::Generic
+            | PickerMode::AdminObjects(_)
+            | PickerMode::AddLogicReferences(_) => None,
         }
     }
 
     pub fn form_mode_mut(&mut self) -> Option<&mut FormPickerState> {
         match &mut self.mode {
             PickerMode::FormRows(state) => Some(state),
-            PickerMode::Generic | PickerMode::AdminObjects(_) => None,
+            PickerMode::Generic
+            | PickerMode::AdminObjects(_)
+            | PickerMode::AddLogicReferences(_) => None,
+        }
+    }
+
+    pub fn add_logic_mode_ref(&self) -> Option<&AddLogicPickerState> {
+        match &self.mode {
+            PickerMode::AddLogicReferences(state) => Some(state),
+            PickerMode::Generic | PickerMode::AdminObjects(_) | PickerMode::FormRows(_) => None,
+        }
+    }
+
+    pub fn add_logic_mode_mut(&mut self) -> Option<&mut AddLogicPickerState> {
+        match &mut self.mode {
+            PickerMode::AddLogicReferences(state) => Some(state),
+            PickerMode::Generic | PickerMode::AdminObjects(_) | PickerMode::FormRows(_) => None,
         }
     }
 

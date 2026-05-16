@@ -150,6 +150,25 @@ impl UiService {
         let profile_name_clone_opt = Some(add_logic_state.profile_name.clone());
         let table_name_opt_clone = add_logic_state.selected_table_name.clone();
 
+        let available_table_names: Vec<String> = profile_tree
+            .profiles
+            .iter()
+            .find(|profile| profile.name == add_logic_state.profile_name)
+            .map(|profile| {
+                profile
+                    .tables
+                    .iter()
+                    .map(|table| table.name.clone())
+                    .filter(|table_name| {
+                        add_logic_state
+                            .selected_table_name
+                            .as_deref()
+                            != Some(table_name.as_str())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
         let linked_table_names: Vec<String> = profile_tree
             .profiles
             .iter()
@@ -168,6 +187,7 @@ impl UiService {
             })
             .unwrap_or_default();
 
+        add_logic_state.set_available_table_names(available_table_names.clone());
         add_logic_state.set_linked_table_names(linked_table_names.clone());
 
         if let (Some(profile_name_clone), Some(table_name_clone)) =
@@ -185,10 +205,10 @@ impl UiService {
                     add_logic_state.set_table_columns(&table_name_clone, column_names.clone());
 
                     Ok(format!(
-                        "Loaded {} columns for table '{}' and {} linked tables.",
+                        "Loaded {} columns for table '{}' and {} available tables.",
                         column_names.len(),
                         table_name_clone,
-                        linked_table_names.len(),
+                        available_table_names.len(),
                     ))
                 }
                 Err(e) => {
@@ -199,16 +219,16 @@ impl UiService {
                         e
                     );
                     Ok(format!(
-                        "Warning: Could not load table structure for '{}'. Loaded {} linked tables for autocomplete.",
+                        "Warning: Could not load table structure for '{}'. Loaded {} available tables for autocomplete.",
                         table_name_clone,
-                        linked_table_names.len(),
+                        available_table_names.len(),
                     ))
                 }
             }
         } else {
             Ok(format!(
-                "No table selected for Add Logic. Loaded {} linked tables for autocomplete.",
-                linked_table_names.len(),
+                "No table selected for Add Logic. Loaded {} available tables for autocomplete.",
+                available_table_names.len(),
             ))
         }
     }

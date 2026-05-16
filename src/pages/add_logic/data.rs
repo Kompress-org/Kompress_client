@@ -18,6 +18,7 @@ pub struct AddLogicState {
     pub has_unsaved_changes: bool,
     pub editor_keybinding_mode: EditorKeybindingMode,
     pub linked_table_names: Vec<String>,
+    pub available_table_names: Vec<String>,
     pub table_columns_by_table: HashMap<String, Vec<String>>,
 }
 
@@ -54,6 +55,7 @@ impl AddLogicState {
             has_unsaved_changes: false,
             editor_keybinding_mode: EditorKeybindingMode::default(),
             linked_table_names: Vec::new(),
+            available_table_names: Vec::new(),
             table_columns_by_table: HashMap::new(),
         }
     }
@@ -65,6 +67,10 @@ impl AddLogicState {
 
     pub fn set_linked_table_names(&mut self, table_names: Vec<String>) {
         self.linked_table_names = table_names;
+    }
+
+    pub fn set_available_table_names(&mut self, table_names: Vec<String>) {
+        self.available_table_names = table_names;
     }
 }
 
