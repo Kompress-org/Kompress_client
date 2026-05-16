@@ -5,14 +5,17 @@ use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
+use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, FormEditor, TextAreaState};
+use canvas::{AppMode, CanvasAction, DataProvider, FormEditor, TextAreaState};
 use crossterm::event::{KeyCode, KeyEvent};
 use std::fmt;
 
 define_buttons!(AddLogicButton { Save, Cancel });
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
+pub const ADD_LOGIC_PICKER_KIND: &str = "add_logic_reference";
+pub const ADD_LOGIC_PICKER_REFERENCE_FIELD: &str = "reference";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddLogicSection {
@@ -107,6 +110,147 @@ impl AddLogicPageState {
     fn mark_script_changed(&mut self) {
         self.sync_script_content();
         self.state.has_unsaved_changes = true;
+    }
+
+    fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {
+        text.char_indices()
+            .nth(char_idx)
+            .map(|(idx, _)| idx)
+            .unwrap_or(text.len())
+    }
+
+    pub fn insert_script_reference(&mut self, reference: &str) {
+        if !self.script_editor_fullscreen {
+            self.enter_script_editor();
+        }
+
+        let line_idx = self.script_editor.current_field();
+        let line = self.script_editor.current_text().to_string();
+        let cursor = self
+            .script_editor
+            .cursor_position()
+            .min(line.chars().count());
+        let byte_idx = Self::char_to_byte_idx(&line, cursor);
+        let mut updated_line = line;
+        updated_line.insert_str(byte_idx, reference);
+
+        self.script_editor
+            .data_provider_mut()
+            .set_field_value(line_idx, updated_line);
+        self.script_editor
+            .set_cursor_position(cursor + reference.chars().count());
+        self.script_editor.dismiss_suggestions();
+        self.mark_script_changed();
+        if reference.ends_with('.') {
+            self.script_editor.check_suggestion_trigger();
+        }
+    }
+
+    pub fn build_dependency_picker(&self) -> PickerData {
+        let mut entries = Vec::new();
+        let current_table = self.state.selected_table_name.as_deref();
+
+        if let Some(table_name) = current_table {
+            if let Some(columns) = self.state.table_columns_by_table.get(table_name) {
+                for column in columns {
+                    entries.push(Self::build_reference_picker_entry(
+                        "current column",
+                        table_name,
+                        Some(column),
+                        &format!("@{}", column),
+                        "same table",
+                    ));
+                }
+            }
+        }
+
+        for table_name in &self.state.linked_table_names {
+            entries.push(Self::build_reference_picker_entry(
+                "linked table",
+                table_name,
+                None,
+                &format!("@{}.", table_name),
+                "dependency",
+            ));
+            entries.push(Self::build_reference_picker_entry(
+                "linked table indexed",
+                table_name,
+                None,
+                &format!("@{}[0].", table_name),
+                "dependency",
+            ));
+
+            if let Some(columns) = self.state.table_columns_by_table.get(table_name) {
+                for column in columns {
+                    entries.push(Self::build_reference_picker_entry(
+                        "linked column",
+                        table_name,
+                        Some(column),
+                        &format!("@{}.{}", table_name, column),
+                        "dependency",
+                    ));
+                    entries.push(Self::build_reference_picker_entry(
+                        "linked indexed value",
+                        table_name,
+                        Some(column),
+                        &format!("@{}.{}[0]", table_name, column),
+                        "dependency",
+                    ));
+                }
+            }
+        }
+
+        let mut picker = PickerData::with_entries(entries);
+        picker.title = Some("logic references".to_string());
+        picker.query_placeholder =
+            "search columns or use %table, %column, %kind".to_string();
+        picker.empty_preview = "No script references match this query.".to_string();
+        picker.set_scopes(vec![
+            PickerScope::new("table", "Table", vec!["table".to_string()])
+                .with_completion_key("table"),
+            PickerScope::new("column", "Column", vec!["column".to_string()])
+                .with_aliases(["col"])
+                .with_completion_key("column"),
+            PickerScope::new("kind", "Kind", vec!["kind".to_string()])
+                .with_completion_key("kind"),
+        ]);
+        picker
+    }
+
+    fn build_reference_picker_entry(
+        kind: &str,
+        table_name: &str,
+        column: Option<&str>,
+        reference: &str,
+        scope: &str,
+    ) -> PickerEntry {
+        let column_label = column.unwrap_or("");
+        let label = if column_label.is_empty() {
+            reference.to_string()
+        } else {
+            format!("{}  {}", reference, column_label)
+        };
+        let preview_lines = vec![
+            format!("reference {}", reference),
+            format!("table     {}", table_name),
+            format!(
+                "column    {}",
+                if column_label.is_empty() {
+                    "pending"
+                } else {
+                    column_label
+                }
+            ),
+            format!("kind      {}", kind),
+        ];
+
+        PickerEntry::new(label, preview_lines).with_fields(vec![
+            PickerField::new("kind", ADD_LOGIC_PICKER_KIND),
+            PickerField::new("reference", reference),
+            PickerField::new("table", table_name),
+            PickerField::new("column", column_label),
+            PickerField::new("scope", scope),
+        ])
     }
 
     pub fn input_mode(&self, focus: Option<&FocusTarget>) -> AppMode {
@@ -590,6 +734,60 @@ mod tests {
         assert_eq!(
             page.script_editor.cursor_position(),
             "@department.".chars().count()
+        );
+    }
+
+    #[test]
+    fn dependency_picker_lists_current_and_linked_references() {
+        let mut page = make_page();
+        page.state
+            .set_table_columns("department", vec!["bonus".to_string()]);
+
+        let picker = page.build_dependency_picker();
+        let references = picker
+            .source_entries
+            .iter()
+            .filter_map(|entry| {
+                entry
+                    .fields
+                    .iter()
+                    .find(|field| field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD)
+                    .map(|field| field.value.as_str())
+            })
+            .collect::<Vec<_>>();
+
+        assert!(references.contains(&"@amount"));
+        assert!(references.contains(&"@department."));
+        assert!(references.contains(&"@department.bonus"));
+        assert!(references.contains(&"@department.bonus[0]"));
+    }
+
+    #[test]
+    fn insert_script_reference_writes_at_cursor_and_marks_changed() {
+        let mut page = make_page();
+        page.script_editor.set_text("(+  )");
+        page.script_editor.set_cursor_position(3);
+        page.state.has_unsaved_changes = false;
+
+        page.insert_script_reference("@amount");
+
+        assert_eq!(page.script_editor.current_text(), "(+ @amount )");
+        assert_eq!(page.script_editor.cursor_position(), 10);
+        assert!(page.state.has_unsaved_changes);
+        assert_eq!(page.state.script_content, "(+ @amount )");
+    }
+
+    #[test]
+    fn inserting_linked_table_prefix_requests_column_autocomplete() {
+        let mut page = make_page();
+
+        page.insert_script_reference("@new_department.");
+
+        assert_eq!(
+            page.script_editor
+                .data_provider()
+                .awaiting_column_autocomplete(),
+            Some("new_department".to_string())
         );
     }
 

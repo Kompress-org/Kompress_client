@@ -562,6 +562,11 @@ impl ActionExecutor {
                 KeybindActionCommand::PickerToggle
             ))
         ) {
+            if let Page::AddLogic(page) = &mut router.current {
+                Self::toggle_add_logic_dependency_picker(state, orchestrator, page);
+                return None;
+            }
+
             if let Page::Form(path) = &router.current {
                 Self::toggle_form_picker(
                     state,
@@ -580,6 +585,11 @@ impl ActionExecutor {
                 KeybindActionCommand::PickerToggleCurrent
             ))
         ) {
+            if let Page::AddLogic(page) = &mut router.current {
+                Self::toggle_add_logic_dependency_picker(state, orchestrator, page);
+                return None;
+            }
+
             if let Page::Form(path) = &router.current {
                 Self::toggle_form_picker(
                     state,
@@ -1179,7 +1189,7 @@ impl ActionExecutor {
                                     );
                                 }
                                 let selection_action =
-                                    Self::select_picker_entry(state, orchestrator, grpc);
+                                    Self::select_picker_entry(state, orchestrator, grpc, router);
                                 return selection_action;
                             }
 
@@ -1268,7 +1278,25 @@ impl ActionExecutor {
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
         grpc: &mut GrpcClient,
+        router: &mut Router,
     ) -> Option<AppAction> {
+        let add_logic_reference = orchestrator
+            .focus_manager
+            .get_picker_data_ref()
+            .and_then(Self::selected_add_logic_reference);
+
+        if let Some(reference) = add_logic_reference {
+            if let Page::AddLogic(page) = &mut router.current {
+                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                page.insert_script_reference(&reference);
+                orchestrator
+                    .apply_focus_intent(FocusIntent::Set(page.script_editor_focus_target()));
+                state.interaction.command_message =
+                    format!("Inserted logic reference {}", reference);
+                return None;
+            }
+        }
+
         let picker = orchestrator.focus_manager.get_picker_data_ref()?;
         let Some(form_picker) = picker.form_mode_ref() else {
             if let Some((profile_name, table_name, record_id)) =
@@ -1337,6 +1365,51 @@ impl ActionExecutor {
                 None
             }
         }
+    }
+
+    fn selected_add_logic_reference(picker: &crate::picker::PickerData) -> Option<String> {
+        let entry = picker.selected_entry()?;
+        let kind = entry
+            .fields
+            .iter()
+            .find(|field| field.key == "kind")
+            .map(|field| field.value.as_str())?;
+
+        if kind != crate::pages::add_logic::state::ADD_LOGIC_PICKER_KIND {
+            return None;
+        }
+
+        entry
+            .fields
+            .iter()
+            .find(|field| {
+                field.key == crate::pages::add_logic::state::ADD_LOGIC_PICKER_REFERENCE_FIELD
+            })
+            .map(|field| field.value.clone())
+    }
+
+    fn toggle_add_logic_dependency_picker(
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator,
+        page: &mut crate::pages::add_logic::state::AddLogicPageState,
+    ) {
+        if matches!(orchestrator.focus().current(), Some(FocusTarget::Picker)) {
+            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            return;
+        }
+
+        let picker = page.build_dependency_picker();
+        if picker.source_entries.is_empty() {
+            state.interaction.command_message =
+                "No logic references are loaded for this table yet.".to_string();
+            return;
+        }
+
+        if !page.is_script_editor_active() {
+            page.enter_script_editor();
+        }
+        orchestrator.apply_focus_intent(FocusIntent::Set(page.script_editor_focus_target()));
+        orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
     }
 
     fn toggle_form_picker(
