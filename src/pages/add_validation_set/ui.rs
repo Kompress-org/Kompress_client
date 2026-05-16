@@ -2,7 +2,8 @@ use crate::components::rule_preview::render_rule_preview_panel;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
-    is_add_validation_set_library_picker, AddValidationSetDraftRuleEntry,
+    is_add_validation_set_library_picker, library_entry_from_picker_entry,
+    AddValidationSetDraftRuleEntry,
     AddValidationSetLibraryEntryKind,
     AddValidationSetPageState, ADD_VALIDATION_SET_PREVIEW_SECTION,
     ADD_VALIDATION_SET_SETS_SECTION,
@@ -119,7 +120,28 @@ fn render_library(
     let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_SETS_SECTION);
 
     if state.new_set_draft_active {
-        render_draft_rules(f, area, theme, state, section_focused);
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(3), Constraint::Min(1)])
+            .split(area);
+
+        if let Some(picker) = picker {
+            let search_active = is_add_validation_set_library_picker(picker);
+            render_library_search(f, chunks[0], theme, Some(&mut *picker), search_active);
+            render_library_items(
+                f,
+                chunks[1],
+                theme,
+                state,
+                Some(&mut *picker),
+                section_focused || search_active,
+                None,
+            );
+            render_picker_suggestions(f, chunks[0], picker);
+        } else {
+            render_library_search(f, chunks[0], theme, None, false);
+            render_draft_rules(f, chunks[1], theme, state, section_focused);
+        }
         return;
     }
 
@@ -316,10 +338,7 @@ fn render_library_items(
                 .map(|(filtered_index, entry)| {
                     let selected = picker.selected_filtered_index == Some(filtered_index);
                     let style = row_highlight_style(theme, selected);
-                    let is_seeded = state
-                        .library_entries()
-                        .get(*picker.filtered_indices.get(filtered_index).unwrap_or(&usize::MAX))
-                        .copied()
+                    let is_seeded = library_entry_from_picker_entry(entry)
                         .is_some_and(|entry| state.is_library_entry_selected(entry));
                     let kind_label = entry
                         .fields

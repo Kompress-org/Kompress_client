@@ -115,6 +115,12 @@ pub fn selected_library_entry_from_picker(
     AddValidationSetLibraryEntry::from_picker_entry(picker.selected_entry()?)
 }
 
+pub fn library_entry_from_picker_entry(
+    entry: &PickerEntry,
+) -> Option<AddValidationSetLibraryEntry> {
+    AddValidationSetLibraryEntry::from_picker_entry(entry)
+}
+
 #[derive(Debug)]
 pub struct AddValidationSetPageState {
     pub state: AddValidationSetState,
@@ -623,6 +629,22 @@ impl AddValidationSetPageState {
         }
     }
 
+    pub fn focus_draft_global_rule_entry(
+        &mut self,
+        entry: AddValidationSetLibraryEntry,
+    ) -> Option<usize> {
+        let position = self
+            .draft_rule_entries()
+            .iter()
+            .position(|draft_entry| {
+                *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
+            })?;
+
+        self.draft_rule_list_state.select(Some(position));
+        self.selected_draft_rule_index = None;
+        Some(position)
+    }
+
     pub fn is_global_rule_entry_in_draft(&self, entry: AddValidationSetLibraryEntry) -> bool {
         if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
             return false;
@@ -786,20 +808,57 @@ impl AddValidationSetPageState {
     }
 
     pub fn build_library_picker(&self) -> PickerData {
-        let mut picker = PickerData::with_entries(self.library_picker_entries());
+        let mut picker = PickerData::with_entries(self.current_library_picker_entries());
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
-        picker.query_placeholder = "Search sets and global rules".to_string();
-        picker.empty_preview = "No sets or global rules match this query.".to_string();
-        picker.set_scopes(self.library_picker_scopes());
+        if self.new_set_draft_active {
+            picker.query_placeholder = "Search global rules".to_string();
+            picker.empty_preview = "No global rules match this query.".to_string();
+        } else {
+            picker.query_placeholder = "Search sets and global rules".to_string();
+            picker.empty_preview = "No sets or global rules match this query.".to_string();
+        }
+        picker.set_scopes(self.current_library_picker_scopes());
         picker
     }
 
     pub fn sync_library_picker(&self, picker: &mut PickerData) {
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
-        picker.query_placeholder = "Search sets and global rules".to_string();
-        picker.empty_preview = "No sets or global rules match this query.".to_string();
-        picker.set_scopes(self.library_picker_scopes());
-        picker.set_entries(self.library_picker_entries());
+        if self.new_set_draft_active {
+            picker.query_placeholder = "Search global rules".to_string();
+            picker.empty_preview = "No global rules match this query.".to_string();
+        } else {
+            picker.query_placeholder = "Search sets and global rules".to_string();
+            picker.empty_preview = "No sets or global rules match this query.".to_string();
+        }
+        picker.set_scopes(self.current_library_picker_scopes());
+        picker.set_entries(self.current_library_picker_entries());
+    }
+
+    fn current_library_picker_scopes(&self) -> Vec<PickerScope> {
+        if self.new_set_draft_active {
+            vec![
+                PickerScope::new(
+                    "rule",
+                    "Global Rule",
+                    vec![ADD_VALIDATION_SET_LIBRARY_PICKER_RULE_FIELD.to_string()],
+                )
+                .with_aliases(["rules"])
+                .with_completion_key(ADD_VALIDATION_SET_LIBRARY_PICKER_RULE_FIELD),
+            ]
+        } else {
+            self.library_picker_scopes()
+        }
+    }
+
+    fn current_library_picker_entries(&self) -> Vec<PickerEntry> {
+        if self.new_set_draft_active {
+            self.draft_global_rule_entries()
+                .into_iter()
+                .filter_map(|entry| self.library_entry_picker_entry(entry))
+                .collect()
+        } else {
+            self.library_picker_entries()
+        }
     }
 
     fn library_picker_scopes(&self) -> Vec<PickerScope> {
@@ -1094,13 +1153,20 @@ impl ActionHandler for AddValidationSetPageState {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
                 crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
             )) => {
-                if self.new_set_draft_active {
-                    Ok(PageActionResult::none())
-                } else {
-                    Ok(PageActionResult::app(
-                        AppAction::ToggleAddValidationSetLibrarySearch,
-                    ))
+                if self.new_set_draft_active
+                    && !matches!(
+                        focus,
+                        FocusTarget::Section(section)
+                            | FocusTarget::SectionItem { section, .. }
+                            if *section == ADD_VALIDATION_SET_SETS_SECTION
+                    )
+                {
+                    return Ok(PageActionResult::none());
                 }
+
+                Ok(PageActionResult::app(
+                    AppAction::ToggleAddValidationSetLibrarySearch,
+                ))
             }
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
@@ -1653,7 +1719,28 @@ mod tests {
     }
 
     #[test]
-    fn picker_toggle_is_ignored_in_new_set_draft() {
+    fn picker_toggle_is_available_in_new_set_draft() {
+        let mut page = AddValidationSetPageState::default();
+        page.start_new_set();
+
+        let result = page
+            .handle_action(
+                &build_app_state(),
+                &FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
+                &ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+                )),
+            )
+            .expect("picker toggle should succeed");
+
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::ToggleAddValidationSetLibrarySearch)
+        ));
+    }
+
+    #[test]
+    fn picker_toggle_is_ignored_outside_global_rules_in_new_set_draft() {
         let mut page = AddValidationSetPageState::default();
         page.start_new_set();
 
@@ -1668,6 +1755,39 @@ mod tests {
             .expect("picker toggle should succeed");
 
         assert!(result.app_action.is_none());
+    }
+
+    #[test]
+    fn draft_picker_contains_only_global_rules() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_validation_sets(vec![ValidationSetDefinition {
+            name: "base".to_string(),
+            description: None,
+            rule_items: Vec::new(),
+            resolved_validation: None,
+        }]);
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: None,
+        }]);
+        page.start_new_set();
+
+        let mut picker = page.build_library_picker();
+        picker.input_mut().set_text("base");
+        picker.refresh_filter();
+        assert_eq!(picker.filtered_len(), 0);
+
+        picker.input_mut().set_text("required");
+        picker.refresh_filter();
+        assert_eq!(
+            selected_library_entry_from_picker(&picker),
+            Some(AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index: 0,
+            })
+        );
     }
 
     #[test]

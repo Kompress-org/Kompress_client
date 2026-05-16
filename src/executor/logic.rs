@@ -18,11 +18,14 @@ use crate::executor::action::AppAction;
 use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::executor::overlay_input;
-use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;
 use crate::navigation::{Page, Router};
+use crate::pages::add_validation_set::state::{
+    AddValidationSetLibraryEntryKind, ADD_VALIDATION_SET_SETS_SECTION,
+};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
@@ -1616,7 +1619,20 @@ impl ActionExecutor {
                     return None;
                 };
 
-                page.toggle_library_entry(entry);
+                if page.new_set_draft_active {
+                    if matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+                        let item = page.focus_draft_global_rule_entry(entry).unwrap_or(0);
+                        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                        orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
+                            targets: page.focus_targets(),
+                            section: ADD_VALIDATION_SET_SETS_SECTION,
+                            item_count: page.draft_rule_item_count(),
+                            item,
+                        });
+                    }
+                } else {
+                    page.toggle_library_entry(entry);
+                }
                 None
             }
             AppAction::ReturnInlineValidationRuleToSet { draft } => {

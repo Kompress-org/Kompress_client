@@ -165,7 +165,12 @@ pub fn render_ui(
         }
         Page::AddValidationSet(state) => {
             let picker = match focus_manager.get_picker_data_mut() {
-                Some(picker) if is_add_validation_set_library_picker(picker) => Some(picker),
+                Some(picker)
+                    if !state.new_set_draft_active
+                        && is_add_validation_set_library_picker(picker) =>
+                {
+                    Some(picker)
+                }
                 _ => None,
             };
             render_add_validation_set(
@@ -286,7 +291,7 @@ pub fn render_ui(
     if let Some(picker_data) = focus_manager.get_picker_data_mut() {
         if (!matches!(router.current, Page::AddValidation(_))
             || !is_add_validation_library_picker(picker_data))
-            && (!matches!(router.current, Page::AddValidationSet(_))
+            && (!matches!(&router.current, Page::AddValidationSet(page) if !page.new_set_draft_active)
                 || !is_add_validation_set_library_picker(picker_data))
         {
             render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
