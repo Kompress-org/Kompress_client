@@ -2,7 +2,8 @@ use crate::components::rule_preview::render_rule_preview_panel;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
-    is_add_validation_set_library_picker, AddValidationSetLibraryEntryKind,
+    is_add_validation_set_library_picker, AddValidationSetDraftRuleEntry,
+    AddValidationSetLibraryEntryKind,
     AddValidationSetPageState, ADD_VALIDATION_SET_PREVIEW_SECTION,
     ADD_VALIDATION_SET_SETS_SECTION,
 };
@@ -179,58 +180,70 @@ fn render_draft_rules(
     state: &mut AddValidationSetPageState,
     focused: bool,
 ) {
-    let block = pane_block(" Rules ", theme, focused);
+    let block = pane_block(" Global Rules ", theme, focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let items = if state.state.rule_items.is_empty() {
+    let entries = state.draft_rule_entries();
+    let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
-            "No rules in this new set yet.",
+            "No private or global rules loaded.",
             Style::default().fg(theme.secondary),
         )))]
     } else {
-        state
-            .state
-            .rule_items
+        entries
             .iter()
             .enumerate()
-            .map(|(index, item)| {
+            .map(|(index, entry)| {
                 let focused_row = state.draft_rule_list_state.selected() == Some(index);
-                let style = list_item_style(theme, focused_row);
-                let checkbox = if state.selected_draft_rule_index == Some(index) {
-                    "[x] "
-                } else {
-                    "[ ] "
-                };
-                let name = item
-                    .name
-                    .as_deref()
-                    .filter(|value| !value.trim().is_empty())
-                    .unwrap_or("(unnamed)");
-                let source = match item.source.as_ref() {
-                    Some(common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
-                        format!("global {}", rule_name)
-                    }
-                    Some(common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(rule_id)) => {
-                        format!("global id {}", rule_id)
-                    }
-                    Some(common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(_)) => {
-                        "private".to_string()
-                    }
-                    None => "missing source".to_string(),
-                };
+                let style = row_highlight_style(theme, focused_row);
+                match entry {
+                    AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index } => {
+                        let item = &state.state.rule_items[*rule_item_index];
+                        let name = item
+                            .name
+                            .as_deref()
+                            .filter(|value| !value.trim().is_empty())
+                            .unwrap_or("(unnamed)");
+                        let description = item
+                            .description
+                            .as_deref()
+                            .filter(|description| !description.trim().is_empty())
+                            .unwrap_or("no description");
 
-                ListItem::new(Line::from(vec![
-                    Span::styled(checkbox, style),
-                    Span::styled(name.to_string(), style),
-                    Span::styled(format!("  {}", source), style),
-                ]))
+                        ListItem::new(Line::from(vec![
+                            Span::styled("[*] ", style),
+                            Span::styled("[PRIVATE] ", style),
+                            Span::styled(name.to_string(), style),
+                            Span::styled(format!("  {}", description), style),
+                        ]))
+                    }
+                    AddValidationSetDraftRuleEntry::GlobalRule(entry) => {
+                        let checkbox = if state.is_global_rule_entry_in_draft(*entry) {
+                            "[*] "
+                        } else {
+                            "[ ] "
+                        };
+                        let rule = &state.state.reusable_rules[entry.index];
+                        let description = rule
+                            .description
+                            .as_deref()
+                            .filter(|description| !description.trim().is_empty())
+                            .unwrap_or("no description");
+
+                        ListItem::new(Line::from(vec![
+                            Span::styled(checkbox, style),
+                            Span::styled(rule.name.clone(), style),
+                            Span::styled(format!("  {}", description), style),
+                        ]))
+                    }
+                }
             })
             .collect()
     };
 
     f.render_stateful_widget(
-        List::new(items).highlight_symbol(" > "),
+        List::new(items).highlight_symbol(""),
         inner,
         &mut state.draft_rule_list_state,
     );

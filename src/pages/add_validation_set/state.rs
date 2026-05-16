@@ -61,6 +61,12 @@ pub struct AddValidationSetLibraryEntry {
     pub index: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddValidationSetDraftRuleEntry {
+    PrivateRule { rule_item_index: usize },
+    GlobalRule(AddValidationSetLibraryEntry),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AddValidationSetLibrarySelection {
     pub kind: AddValidationSetLibraryEntryKind,
@@ -189,7 +195,7 @@ impl AddValidationSetPageState {
         match *section {
             ADD_VALIDATION_SET_SETS_SECTION => {
                 if self.new_set_draft_active {
-                    if *item < self.state.rule_items.len() {
+                    if *item < self.draft_rule_item_count() {
                         self.draft_rule_list_state.select(Some(*item));
                     }
                 } else if *item < self.library_entries().len() {
@@ -208,15 +214,31 @@ impl AddValidationSetPageState {
 
     pub fn preview_text(&self) -> String {
         if self.new_set_draft_active {
-            let Some(index) = self
-                .draft_rule_list_state
-                .selected()
-                .filter(|index| *index < self.state.rule_items.len())
-            else {
-                return "Select a rule in Rules to preview it.".to_string();
+            match self.selected_draft_rule_entry() {
+                Some(AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index }) => {
+                    let Some(item) = self.state.rule_items.get(rule_item_index) else {
+                        return "Select a rule in Rules to preview it.".to_string();
+                    };
+                    return format_rule_item_preview_text(&self.state, item);
+                }
+                Some(AddValidationSetDraftRuleEntry::GlobalRule(entry)) => {
+                    let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+                        return "Select a rule in Rules to preview it.".to_string();
+                    };
+                    let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                        position: 0,
+                        name: Some(rule.name.clone()),
+                        description: rule.description.clone(),
+                        source: Some(
+                            common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                                rule.name.clone(),
+                            ),
+                        ),
+                    };
+                    return format_rule_item_preview_text(&self.state, &item);
+                }
+                None => return "Select a rule in Rules to preview it.".to_string(),
             };
-
-            return format_rule_item_preview_text(&self.state, &self.state.rule_items[index]);
         }
 
         format_set_preview_text(self.editor.data_provider())
@@ -231,6 +253,37 @@ impl AddValidationSetPageState {
     }
 
     pub fn selected_rule_preview_data(&self) -> anyhow::Result<Option<RuleItemPreviewData>> {
+        if self.new_set_draft_active {
+            let Some(entry) = self.selected_draft_rule_entry() else {
+                return Ok(None);
+            };
+
+            return match entry {
+                AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index } => {
+                    let Some(item) = self.state.rule_items.get(rule_item_index) else {
+                        return Ok(None);
+                    };
+                    build_rule_item_preview_data(&self.state, item).map(Some)
+                }
+                AddValidationSetDraftRuleEntry::GlobalRule(entry) => {
+                    let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+                        return Ok(None);
+                    };
+                    let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                        position: 0,
+                        name: Some(rule.name.clone()),
+                        description: rule.description.clone(),
+                        source: Some(
+                            common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                                rule.name.clone(),
+                            ),
+                        ),
+                    };
+                    build_rule_item_preview_data(&self.state, &item).map(Some)
+                }
+            };
+        }
+
         let Some(index) = self
             .draft_rule_list_state
             .selected()
@@ -338,12 +391,6 @@ impl AddValidationSetPageState {
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
         let _ = self.editor.execute(CanvasAction::MoveFirstLine);
-    }
-
-    fn can_enter_new_set_from_library(&self) -> bool {
-        self.new_set_draft_active
-            || !self.selected_library_entries.is_empty()
-            || self.library_item_count() == 0
     }
 
     fn selected_new_set_has_user_progress(&self) -> bool {
@@ -464,36 +511,25 @@ impl AddValidationSetPageState {
         self.sync_editor_from_state();
     }
 
-    fn toggle_selected_draft_rule(&mut self, index: usize) {
-        if index >= self.state.rule_items.len() {
-            return;
-        }
-
-        if self.selected_draft_rule_index == Some(index) {
-            self.selected_draft_rule_index = None;
-        } else {
-            self.selected_draft_rule_index = Some(index);
-        }
-    }
-
     fn refresh_draft_rule_focus_targets(&self, item: usize) -> FocusIntent {
         FocusIntent::RegisterPageAndEnterSection {
             targets: self.focus_targets(),
             section: ADD_VALIDATION_SET_SETS_SECTION,
-            item_count: self.state.rule_items.len(),
+            item_count: self.draft_rule_item_count(),
             item,
         }
     }
 
     fn refresh_focus_after_draft_rule_removal(&self) -> FocusIntent {
-        if self.state.rule_items.is_empty() {
+        let item_count = self.draft_rule_item_count();
+        if item_count == 0 {
             FocusIntent::RegisterPage(self.focus_targets())
         } else {
             self.refresh_draft_rule_focus_targets(
                 self.draft_rule_list_state
                     .selected()
                     .unwrap_or(0)
-                    .min(self.state.rule_items.len() - 1),
+                    .min(item_count - 1),
             )
         }
     }
@@ -524,6 +560,214 @@ impl AddValidationSetPageState {
 
         self.library_list_state.select(Some(position));
         self.toggle_library_entry(entry);
+    }
+
+    pub fn draft_global_rule_entries(&self) -> Vec<AddValidationSetLibraryEntry> {
+        let mut entries = self
+            .state
+            .reusable_rules
+            .iter()
+            .enumerate()
+            .map(|(index, _)| AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index,
+            })
+            .collect::<Vec<_>>();
+
+        entries.sort_by(|left, right| {
+            self.is_global_rule_entry_in_draft(*right)
+                .cmp(&self.is_global_rule_entry_in_draft(*left))
+                .then_with(|| left.index.cmp(&right.index))
+        });
+        entries
+    }
+
+    pub fn draft_rule_entries(&self) -> Vec<AddValidationSetDraftRuleEntry> {
+        let mut entries = self
+            .state
+            .rule_items
+            .iter()
+            .enumerate()
+            .filter_map(|(rule_item_index, item)| {
+                matches!(
+                    item.source.as_ref(),
+                    Some(
+                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(_)
+                    )
+                )
+                .then_some(AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index })
+            })
+            .collect::<Vec<_>>();
+
+        entries.extend(
+            self.draft_global_rule_entries()
+                .into_iter()
+                .map(AddValidationSetDraftRuleEntry::GlobalRule),
+        );
+        entries
+    }
+
+    pub fn draft_rule_item_count(&self) -> usize {
+        self.draft_rule_entries().len()
+    }
+
+    pub fn selected_draft_rule_entry(&self) -> Option<AddValidationSetDraftRuleEntry> {
+        let index = self.draft_rule_list_state.selected()?;
+        self.draft_rule_entries().get(index).copied()
+    }
+
+    pub fn selected_draft_global_rule_entry(&self) -> Option<AddValidationSetLibraryEntry> {
+        match self.selected_draft_rule_entry()? {
+            AddValidationSetDraftRuleEntry::GlobalRule(entry) => Some(entry),
+            AddValidationSetDraftRuleEntry::PrivateRule { .. } => None,
+        }
+    }
+
+    pub fn is_global_rule_entry_in_draft(&self, entry: AddValidationSetLibraryEntry) -> bool {
+        if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+            return false;
+        }
+
+        let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+            return false;
+        };
+
+        self.selection_for_entry(entry)
+            .is_some_and(|selection| self.selected_library_entries.contains(&selection))
+            || self.state.rule_items.iter().any(|item| {
+                matches!(
+                    item.source.as_ref(),
+                    Some(
+                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                            rule_name,
+                        )
+                    ) if rule_name == &rule.name
+                ) || matches!(
+                    item.source.as_ref(),
+                    Some(
+                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(
+                            rule_id,
+                        )
+                    ) if rule.id == Some(*rule_id)
+                )
+            })
+    }
+
+    fn draft_has_global_rule_entry(&self, entry: AddValidationSetLibraryEntry) -> bool {
+        if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+            return false;
+        }
+
+        let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+            return false;
+        };
+
+        self.state.rule_items.iter().any(|item| {
+            matches!(
+                item.source.as_ref(),
+                Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        rule_name,
+                    )
+                ) if rule_name == &rule.name
+            ) || matches!(
+                item.source.as_ref(),
+                Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(
+                        rule_id,
+                    )
+                ) if rule.id == Some(*rule_id)
+            )
+        })
+    }
+
+    pub fn add_global_rule_to_draft(&mut self, entry: AddValidationSetLibraryEntry) -> Option<usize> {
+        if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+            return None;
+        }
+
+        let rule = self.state.reusable_rules.get(entry.index)?.clone();
+
+        if !self.draft_has_global_rule_entry(entry) {
+            self.state.rule_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                position: 0,
+                name: Some(rule.name.clone()),
+                description: rule
+                    .description
+                    .clone()
+                    .filter(|description| !description.trim().is_empty()),
+                source: Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        rule.name.clone(),
+                    ),
+                ),
+            });
+        }
+
+        if let Some(selection) = self.selection_for_entry(entry) {
+            self.selected_library_entries.insert(selection);
+        }
+
+        for (position, item) in self.state.rule_items.iter_mut().enumerate() {
+            item.position = position as i32;
+        }
+
+        self.selected_draft_rule_index = None;
+        self.set_has_unsaved_changes(true);
+        self.sync_editor_from_state();
+
+        self.draft_global_rule_entries()
+            .iter()
+            .position(|draft_entry| *draft_entry == entry)
+    }
+
+    pub fn toggle_global_rule_in_draft(
+        &mut self,
+        entry: AddValidationSetLibraryEntry,
+    ) -> Option<usize> {
+        if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+            return None;
+        }
+
+        if !self.is_global_rule_entry_in_draft(entry) {
+            return self.add_global_rule_to_draft(entry);
+        }
+
+        let rule = self.state.reusable_rules.get(entry.index)?.clone();
+        self.state.rule_items.retain(|item| {
+            !(matches!(
+                item.source.as_ref(),
+                Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        rule_name,
+                    )
+                ) if rule_name == &rule.name
+            ) || matches!(
+                item.source.as_ref(),
+                Some(
+                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(
+                        rule_id,
+                    )
+                ) if rule.id == Some(*rule_id)
+            ))
+        });
+        if let Some(selection) = self.selection_for_entry(entry) {
+            self.selected_library_entries.remove(&selection);
+        }
+
+        for (position, item) in self.state.rule_items.iter_mut().enumerate() {
+            item.position = position as i32;
+        }
+
+        self.selected_draft_rule_index = None;
+        self.set_has_unsaved_changes(true);
+        self.sync_editor_from_state();
+
+        self.draft_rule_entries()
+            .iter()
+            .position(|draft_entry| {
+                *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
+            })
     }
 
     pub fn is_library_entry_selected(&self, entry: AddValidationSetLibraryEntry) -> bool {
@@ -882,13 +1126,8 @@ impl ActionHandler for AddValidationSetPageState {
                 } else if let FocusTarget::Section(section) = focus {
                     match *section {
                         ADD_VALIDATION_SET_SETS_SECTION => {
-                            if !self.new_set_draft_active && self.can_enter_new_set_from_library() {
-                                self.start_new_set();
-                                return Ok(PageActionResult::focus(self.confirm_new_set()));
-                            }
-
                             let item_count = if self.new_set_draft_active {
-                                self.state.rule_items.len()
+                                self.draft_rule_item_count()
                             } else {
                                 self.library_item_count()
                             };
@@ -915,12 +1154,27 @@ impl ActionHandler for AddValidationSetPageState {
                 } else if let FocusTarget::SectionItem { section, item } = focus {
                     match *section {
                         ADD_VALIDATION_SET_SETS_SECTION => {
-                            if self.new_set_draft_active && *item < self.state.rule_items.len() {
+                            if self.new_set_draft_active && *item < self.draft_rule_item_count() {
                                 self.draft_rule_list_state.select(Some(*item));
-                                self.toggle_selected_draft_rule(*item);
-                                return Ok(PageActionResult::focus(
-                                    self.refresh_draft_rule_focus_targets(*item),
-                                ));
+                                match self.selected_draft_rule_entry() {
+                                    Some(AddValidationSetDraftRuleEntry::PrivateRule {
+                                        rule_item_index,
+                                    }) => {
+                                        self.selected_draft_rule_index = Some(rule_item_index);
+                                        return Ok(PageActionResult::focus(
+                                            self.refresh_draft_rule_focus_targets(*item),
+                                        ));
+                                    }
+                                    Some(AddValidationSetDraftRuleEntry::GlobalRule(entry)) => {
+                                        let selected_item = self
+                                            .toggle_global_rule_in_draft(entry)
+                                            .unwrap_or(*item);
+                                        return Ok(PageActionResult::focus(
+                                            self.refresh_draft_rule_focus_targets(selected_item),
+                                        ));
+                                    }
+                                    None => return Ok(PageActionResult::none()),
+                                }
                             } else if *item < self.library_item_count() {
                                 self.toggle_library_entry_by_position(*item);
                             }
@@ -1120,6 +1374,35 @@ mod tests {
 
         assert_eq!(page.state.rule_items.len(), 1);
         assert_eq!(page.state.rule_items[0].name.as_deref(), Some("required"));
+    }
+
+    #[test]
+    fn selecting_library_section_does_not_start_new_set() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: None,
+        }]);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
+
+        let result = page
+            .handle_action(
+                &build_app_state(),
+                &FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
+                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
+            .expect("selecting library section should succeed");
+
+        assert!(!page.new_set_draft_active);
+        assert_eq!(
+            result.focus_intent,
+            Some(FocusIntent::EnterSection { item_count: 1 })
+        );
     }
 
     #[test]
@@ -1324,19 +1607,16 @@ mod tests {
     }
 
     #[test]
-    fn selecting_draft_rule_toggles_remove_rule_button() {
+    fn selecting_draft_global_rule_adds_and_marks_it() {
         let mut page = AddValidationSetPageState::default();
-        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
-            position: 0,
-            name: Some("required".to_string()),
-            description: None,
-            source: Some(
-                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
-                    "required".to_string(),
-                ),
-            ),
-        }];
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "required".to_string(),
+            description: Some("must exist".to_string()),
+            validation: None,
+        }]);
         page.new_set_draft_active = true;
+        page.draft_rule_list_state.select(Some(0));
 
         let result = page
             .handle_action(
@@ -1349,7 +1629,12 @@ mod tests {
             )
             .expect("selecting a draft rule should succeed");
 
-        assert_eq!(page.selected_draft_rule_index, Some(0));
+        assert_eq!(page.state.rule_items.len(), 1);
+        assert_eq!(page.state.rule_items[0].name.as_deref(), Some("required"));
+        assert!(page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
         assert_eq!(
             result.focus_intent,
             Some(FocusIntent::RegisterPageAndEnterSection {
@@ -1359,21 +1644,6 @@ mod tests {
                 item: 0,
             })
         );
-        assert!(
-            page.visible_buttons()
-                .contains(&AddValidationSetButton::AddGlobalRule)
-        );
-
-        page.handle_action(
-            &build_app_state(),
-            &FocusTarget::SectionItem {
-                section: ADD_VALIDATION_SET_SETS_SECTION,
-                item: 0,
-            },
-            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
-        )
-        .expect("deselecting a draft rule should succeed");
-
         assert_eq!(page.selected_draft_rule_index, None);
         assert!(
             !page
@@ -1383,9 +1653,262 @@ mod tests {
     }
 
     #[test]
+    fn picker_toggle_is_ignored_in_new_set_draft() {
+        let mut page = AddValidationSetPageState::default();
+        page.start_new_set();
+
+        let result = page
+            .handle_action(
+                &build_app_state(),
+                &FocusTarget::CanvasField(0),
+                &ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+                )),
+            )
+            .expect("picker toggle should succeed");
+
+        assert!(result.app_action.is_none());
+    }
+
+    #[test]
+    fn draft_global_rules_are_sorted_with_selected_rules_first() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![
+            ValidationRuleDefinition {
+                id: Some(0),
+                name: "available".to_string(),
+                description: None,
+                validation: None,
+            },
+            ValidationRuleDefinition {
+                id: Some(1),
+                name: "selected".to_string(),
+                description: None,
+                validation: None,
+            },
+        ]);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 1,
+        });
+        page.start_new_set();
+
+        assert_eq!(
+            page.draft_global_rule_entries(),
+            vec![
+                AddValidationSetLibraryEntry {
+                    kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                    index: 1,
+                },
+                AddValidationSetLibraryEntry {
+                    kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                    index: 0,
+                },
+            ]
+        );
+        assert!(page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 1,
+        }));
+    }
+
+    #[test]
+    fn adding_draft_global_rule_moves_it_to_selected_group() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![
+            ValidationRuleDefinition {
+                id: Some(0),
+                name: "available".to_string(),
+                description: None,
+                validation: None,
+            },
+            ValidationRuleDefinition {
+                id: Some(1),
+                name: "picked".to_string(),
+                description: None,
+                validation: None,
+            },
+        ]);
+        page.start_new_set();
+
+        let position = page
+            .add_global_rule_to_draft(AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index: 1,
+            })
+            .expect("global rule should be added");
+
+        assert_eq!(position, 0);
+        assert_eq!(page.state.rule_items.len(), 1);
+        assert_eq!(page.state.rule_items[0].name.as_deref(), Some("picked"));
+        assert_eq!(page.draft_global_rule_entries()[0].index, 1);
+        assert!(page.state.has_unsaved_changes);
+    }
+
+    #[test]
+    fn selecting_selected_global_rule_removes_it_from_draft() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![
+            ValidationRuleDefinition {
+                id: Some(0),
+                name: "picked".to_string(),
+                description: None,
+                validation: None,
+            },
+            ValidationRuleDefinition {
+                id: Some(1),
+                name: "available".to_string(),
+                description: None,
+                validation: None,
+            },
+        ]);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
+        page.start_new_set();
+
+        let result = page
+            .handle_action(
+                &build_app_state(),
+                &FocusTarget::SectionItem {
+                    section: ADD_VALIDATION_SET_SETS_SECTION,
+                    item: 0,
+                },
+                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
+            .expect("selecting selected global rule should succeed");
+
+        assert!(page.state.rule_items.is_empty());
+        assert!(!page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        }));
+        assert_eq!(
+            page.draft_global_rule_entries(),
+            vec![
+                AddValidationSetLibraryEntry {
+                    kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                    index: 0,
+                },
+                AddValidationSetLibraryEntry {
+                    kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                    index: 1,
+                },
+            ]
+        );
+        assert_eq!(
+            result.focus_intent,
+            Some(FocusIntent::RegisterPageAndEnterSection {
+                targets: page.focus_targets(),
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                item_count: 2,
+                item: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn private_rules_are_listed_before_global_rules_in_draft() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
+            id: Some(0),
+            name: "global-required".to_string(),
+            description: None,
+            validation: None,
+        }]);
+        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            position: 0,
+            name: Some("private-required".to_string()),
+            description: None,
+            source: Some(
+                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
+                    common::proto::komp_ac::table_validation::FieldValidation {
+                        data_key: String::new(),
+                        limits: None,
+                        pattern: None,
+                        allowed_values: None,
+                        external_validation_enabled: false,
+                        formatter: None,
+                        mask: None,
+                        required: true,
+                    },
+                ),
+            ),
+        }];
+        page.new_set_draft_active = true;
+
+        assert_eq!(
+            page.draft_rule_entries(),
+            vec![
+                AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index: 0 },
+                AddValidationSetDraftRuleEntry::GlobalRule(AddValidationSetLibraryEntry {
+                    kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                    index: 0,
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn selecting_private_rule_enables_remove_rule() {
+        let mut page = AddValidationSetPageState::default();
+        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            position: 0,
+            name: Some("private-required".to_string()),
+            description: None,
+            source: Some(
+                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
+                    common::proto::komp_ac::table_validation::FieldValidation {
+                        data_key: String::new(),
+                        limits: None,
+                        pattern: None,
+                        allowed_values: None,
+                        external_validation_enabled: false,
+                        formatter: None,
+                        mask: None,
+                        required: true,
+                    },
+                ),
+            ),
+        }];
+        page.new_set_draft_active = true;
+
+        page.handle_action(
+            &build_app_state(),
+            &FocusTarget::SectionItem {
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                item: 0,
+            },
+            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        )
+        .expect("selecting private rule should succeed");
+
+        assert_eq!(page.selected_draft_rule_index, Some(0));
+        assert!(
+            page.visible_buttons()
+                .contains(&AddValidationSetButton::AddGlobalRule)
+        );
+    }
+
+    #[test]
     fn removing_selected_draft_rule_clears_selection() {
         let mut page = AddValidationSetPageState::default();
         page.new_set_draft_active = true;
+        page.state.set_reusable_rules(vec![
+            ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: None,
+                validation: None,
+            },
+            ValidationRuleDefinition {
+                id: Some(1),
+                name: "max-8".to_string(),
+                description: None,
+                validation: None,
+            },
+        ]);
         page.state.rule_items = vec![
             common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                 position: 0,
@@ -1427,7 +1950,7 @@ mod tests {
             Some(FocusIntent::RegisterPageAndEnterSection {
                 targets: page.focus_targets(),
                 section: ADD_VALIDATION_SET_SETS_SECTION,
-                item_count: 1,
+                item_count: 2,
                 item: 0,
             })
         );
