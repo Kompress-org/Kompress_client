@@ -1,11 +1,11 @@
 # Picker Notes
 
-## Add Logic row references
+## Add Logic via references
 
-The Add Logic picker currently supports row references after a column is chosen:
+The Add Logic picker supports dynamic foreign-row references through current-table id columns:
 
-- `%table <table> <column> ` switches to row choices for that column.
-- `%row` can be used to search/complete a row id explicitly.
-- Selecting a row inserts a script reference like `@table.column[row_id]`.
+- `%table <table> <column>` selects a foreign table column through the normal FK convention.
+- `%via` can be used after a foreign table column to search/complete a current-table id column.
+- Selecting a via column inserts a script reference like `@table.column[@product_lookup_id]`.
 
-This may belong outside the Add Logic page. Revisit whether row selection should stay in Add Logic, move to a more general picker flow, or be removed from logic creation.
+Add Logic does not fetch or select concrete row ids. Scripts should resolve the related row at execution time from the posted current-row data.

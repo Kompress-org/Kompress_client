@@ -1,6 +1,6 @@
 // src/services/ui_service.rs
 
-use crate::pages::add_logic::data::{AddLogicColumnRow, AddLogicState};
+use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
 #[cfg(feature = "validation")]
@@ -15,8 +15,6 @@ use std::sync::Arc;
 pub struct UiService;
 
 impl UiService {
-    const ADD_LOGIC_ROW_PICKER_LIMIT: u64 = 25;
-
     pub async fn load_table_view(
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
@@ -282,41 +280,6 @@ impl UiService {
                 Err(e)
             }
         }
-    }
-
-    pub async fn fetch_column_rows_for_table(
-        grpc_client: &mut GrpcClient,
-        profile_name: &str,
-        table_name: &str,
-        column_name: &str,
-    ) -> Result<Vec<AddLogicColumnRow>> {
-        let row_count = grpc_client
-            .get_table_data_count(profile_name.to_string(), table_name.to_string())
-            .await?;
-        let limit = row_count.min(Self::ADD_LOGIC_ROW_PICKER_LIMIT);
-        let mut rows = Vec::with_capacity(limit as usize);
-
-        for position in 1..=limit {
-            let response = grpc_client
-                .get_table_data_by_position(
-                    profile_name.to_string(),
-                    table_name.to_string(),
-                    position as i32,
-                )
-                .await?;
-
-            let Some(row_id) = response
-                .data
-                .get("id")
-                .and_then(|value| value.parse::<i64>().ok())
-            else {
-                continue;
-            };
-            let value = response.data.get(column_name).cloned().unwrap_or_default();
-            rows.push(AddLogicColumnRow { row_id, value });
-        }
-
-        Ok(rows)
     }
 
     // TODO REFACTOR (maybe)

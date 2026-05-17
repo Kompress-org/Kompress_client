@@ -54,12 +54,12 @@ pub fn render_add_logic(
         let script_title_hint = match state.state.editor_keybinding_mode {
             EditorKeybindingMode::Vim => match state.script_editor.mode() {
                 canvas::AppMode::Edit => {
-                    "Script  @column  @table.column  Tab suggestions".to_string()
+                    "Script  @column  @table.column  @table.column[@id_column]".to_string()
                 }
-                _ => "Script  @column  @table.column  Tab suggestions".to_string(),
+                _ => "Script  @column  @table.column  @table.column[@id_column]".to_string(),
             },
             EditorKeybindingMode::Emacs | EditorKeybindingMode::Default => {
-                "Script  @column  @table.column  Tab suggestions".to_string()
+                "Script  @column  @table.column  @table.column[@id_column]".to_string()
             }
         };
 

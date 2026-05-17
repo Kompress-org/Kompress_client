@@ -66,6 +66,54 @@ pub fn execute_client_script(
 }
 
 pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> String {
+    fn parse_index_expression(
+        chars: &[char],
+        cursor: usize,
+        current_table: &str,
+    ) -> Option<(String, usize)> {
+        if chars.get(cursor) != Some(&'[') {
+            return None;
+        }
+
+        let mut index_start = cursor + 1;
+        let mut has_at_prefix = false;
+        if chars.get(index_start) == Some(&'@') {
+            has_at_prefix = true;
+            index_start += 1;
+        }
+
+        let mut index_end = index_start;
+        while index_end < chars.len() && chars[index_end].is_ascii_digit() {
+            index_end += 1;
+        }
+
+        if !has_at_prefix
+            && index_end > index_start
+            && chars.get(index_end) == Some(&']')
+        {
+            let index = chars[index_start..index_end].iter().collect::<String>();
+            return Some((index, index_end + 1));
+        }
+
+        index_end = index_start;
+        while index_end < chars.len()
+            && (chars[index_end].is_alphanumeric() || chars[index_end] == '_')
+        {
+            index_end += 1;
+        }
+
+        if index_end > index_start && chars.get(index_end) == Some(&']') {
+            let column = chars[index_start..index_end].iter().collect::<String>();
+            let expression = format!(
+                r#"(string->number (steel_get_column "{}" "{}"))"#,
+                current_table, column
+            );
+            return Some((expression, index_end + 1));
+        }
+
+        None
+    }
+
     let chars = script.chars().collect::<Vec<_>>();
     let mut output = String::with_capacity(script.len());
     let mut idx = 0;
@@ -138,22 +186,11 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
         let mut first_index = None;
         let mut cursor = end;
 
-        if cursor < chars.len() && chars[cursor] == '[' {
-            let index_start = cursor + 1;
-            let mut index_end = index_start;
-            while index_end < chars.len() && chars[index_end].is_ascii_digit() {
-                index_end += 1;
-            }
-            if index_end > index_start && chars.get(index_end) == Some(&']') {
-                if let Ok(index) = chars[index_start..index_end]
-                    .iter()
-                    .collect::<String>()
-                    .parse::<i64>()
-                {
-                    first_index = Some(index);
-                    cursor = index_end + 1;
-                }
-            }
+        if let Some((index, next_cursor)) =
+            parse_index_expression(&chars, cursor, current_table)
+        {
+            first_index = Some(index);
+            cursor = next_cursor;
         }
 
         if cursor < chars.len() && chars[cursor] == '.' {
@@ -170,22 +207,11 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
                 let mut second_index = None;
                 let mut final_cursor = second_end;
 
-                if final_cursor < chars.len() && chars[final_cursor] == '[' {
-                    let index_start = final_cursor + 1;
-                    let mut index_end = index_start;
-                    while index_end < chars.len() && chars[index_end].is_ascii_digit() {
-                        index_end += 1;
-                    }
-                    if index_end > index_start && chars.get(index_end) == Some(&']') {
-                        if let Ok(index) = chars[index_start..index_end]
-                            .iter()
-                            .collect::<String>()
-                            .parse::<i64>()
-                        {
-                            second_index = Some(index);
-                            final_cursor = index_end + 1;
-                        }
-                    }
+                if let Some((index, next_cursor)) =
+                    parse_index_expression(&chars, final_cursor, current_table)
+                {
+                    second_index = Some(index);
+                    final_cursor = next_cursor;
                 }
 
                 if let Some(index) = first_index.or(second_index) {
@@ -582,6 +608,43 @@ mod tests {
             expand_script_reference_shorthand("@products.sku[2]", "invoice"),
             r#"(steel_get_column_with_index "products" 2 "sku")"#
         );
+    }
+
+    #[test]
+    fn expands_via_column_cross_table_reference_shorthand() {
+        assert_eq!(
+            expand_script_reference_shorthand("@products.sku[@product_lookup_id]", "invoice"),
+            r#"(steel_get_column_with_index "products" (string->number (steel_get_column "invoice" "product_lookup_id")) "sku")"#
+        );
+        assert_eq!(
+            expand_script_reference_shorthand("@products[product_lookup_id].sku", "invoice"),
+            r#"(steel_get_column_with_index "products" (string->number (steel_get_column "invoice" "product_lookup_id")) "sku")"#
+        );
+    }
+
+    #[test]
+    fn executes_via_column_cross_table_reference_shorthand() {
+        let result = execute_client_script(
+            "@products.price[@product_lookup_id]",
+            "invoice",
+            HashMap::from([("product_lookup_id".to_string(), "5".to_string())]),
+            HashMap::from([(
+                related_row_cache_key("products", 5),
+                HashMap::from([("price".to_string(), "12".to_string())]),
+            )]),
+            HashMap::from([
+                (
+                    "invoice".to_string(),
+                    HashMap::from([("product_lookup_id".to_string(), "integer".to_string())]),
+                ),
+                (
+                    "products".to_string(),
+                    HashMap::from([("price".to_string(), "integer".to_string())]),
+                ),
+            ]),
+        );
+
+        assert_eq!(result.as_deref(), Some("12"));
     }
 
     #[test]

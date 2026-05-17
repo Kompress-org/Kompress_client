@@ -112,57 +112,6 @@ impl ActionExecutor {
             &column_types,
         );
         AddLogicPageState::refresh_dependency_picker_entries(picker);
-
-        let Some((row_table, row_column)) = AddLogicPageState::selected_row_context(picker) else {
-            return;
-        };
-
-        let Some(rows) = (match &mut router.current {
-            Page::AddLogic(page) => {
-                if page
-                    .state
-                    .column_rows_for(&row_table, &row_column)
-                    .is_none()
-                {
-                    let profile_name = page.state.profile_name.clone();
-                    match tokio::task::block_in_place(|| {
-                        tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::fetch_column_rows_for_table(
-                                grpc,
-                                &profile_name,
-                                &row_table,
-                                &row_column,
-                            ),
-                        )
-                    }) {
-                        Ok(rows) => {
-                            page.state.set_column_rows(&row_table, &row_column, rows);
-                        }
-                        Err(error) => {
-                            state.interaction.command_message = format!(
-                                "Failed to load rows for '{}.{}': {}",
-                                row_table, row_column, error
-                            );
-                            return;
-                        }
-                    }
-                }
-
-                page.state
-                    .column_rows_for(&row_table, &row_column)
-                    .map(|rows| rows.to_vec())
-            }
-            _ => None,
-        }) else {
-            return;
-        };
-
-        AddLogicPageState::rebuild_column_row_picker_entries(
-            picker,
-            &row_table,
-            &row_column,
-            rows.as_slice(),
-        );
     }
 
     #[allow(clippy::too_many_arguments)]
