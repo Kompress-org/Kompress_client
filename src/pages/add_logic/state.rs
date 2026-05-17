@@ -120,6 +120,58 @@ impl AddLogicPageState {
             .unwrap_or(text.len())
     }
 
+    fn reference_insert_text(line: &str, cursor: usize, reference: &str) -> String {
+        let chars = line.chars().collect::<Vec<_>>();
+        let cursor = cursor.min(chars.len());
+        let previous = cursor.checked_sub(1).and_then(|index| chars.get(index));
+        let next = chars.get(cursor);
+
+        let mut insert_text = String::new();
+        if previous.is_some_and(|ch| *ch != ' ') {
+            insert_text.push(' ');
+        }
+
+        insert_text.push_str(reference);
+
+        if !reference.ends_with('.') && next.is_some_and(|ch| *ch != ' ') {
+            insert_text.push(' ');
+        }
+
+        insert_text
+    }
+
+    fn reference_insert_cursor(line: &str, cursor: usize) -> usize {
+        let chars = line.chars().collect::<Vec<_>>();
+        let cursor = cursor.min(chars.len());
+        let Some(current) = chars.get(cursor).copied() else {
+            return cursor;
+        };
+
+        if current == ' ' {
+            return cursor;
+        }
+
+        let previous = cursor.checked_sub(1).and_then(|index| chars.get(index));
+        if matches!(current, ')' | ']' | '}') && previous.is_some_and(|ch| *ch == ' ') {
+            return cursor;
+        }
+
+        if matches!(current, ')' | ']' | '}') {
+            return cursor + 1;
+        }
+
+        let mut insert_cursor = cursor + 1;
+        while insert_cursor < chars.len() {
+            let ch = chars[insert_cursor];
+            if ch == ' ' || matches!(ch, ')' | ']' | '}') {
+                break;
+            }
+            insert_cursor += 1;
+        }
+
+        insert_cursor
+    }
+
     pub fn insert_script_reference(&mut self, reference: &str) {
         if !self.script_editor_fullscreen {
             self.enter_script_editor();
@@ -131,15 +183,17 @@ impl AddLogicPageState {
             .script_editor
             .cursor_position()
             .min(line.chars().count());
-        let byte_idx = Self::char_to_byte_idx(&line, cursor);
+        let insert_cursor = Self::reference_insert_cursor(&line, cursor);
+        let byte_idx = Self::char_to_byte_idx(&line, insert_cursor);
+        let insert_text = Self::reference_insert_text(&line, insert_cursor, reference);
         let mut updated_line = line;
-        updated_line.insert_str(byte_idx, reference);
+        updated_line.insert_str(byte_idx, &insert_text);
 
         self.script_editor
             .data_provider_mut()
             .set_field_value(line_idx, updated_line);
         self.script_editor
-            .set_cursor_position(cursor + reference.chars().count());
+            .set_cursor_position(insert_cursor + insert_text.chars().count());
         self.script_editor.dismiss_suggestions();
         self.mark_script_changed();
         if reference.ends_with('.') {
@@ -1393,6 +1447,54 @@ mod tests {
         assert_eq!(page.script_editor.cursor_position(), 10);
         assert!(page.state.has_unsaved_changes);
         assert_eq!(page.state.script_content, "(+ @amount )");
+    }
+
+    #[test]
+    fn insert_script_reference_adds_leading_space_after_non_space() {
+        let mut page = make_page();
+        page.script_editor.set_text("(+".to_string());
+        page.script_editor.set_cursor_position(2);
+
+        page.insert_script_reference("@amount");
+
+        assert_eq!(page.script_editor.current_text(), "(+ @amount");
+        assert_eq!(page.script_editor.cursor_position(), 10);
+    }
+
+    #[test]
+    fn insert_script_reference_appends_after_current_last_character() {
+        let mut page = make_page();
+        page.script_editor.set_text("(+".to_string());
+        page.script_editor.set_cursor_position(1);
+
+        page.insert_script_reference("@amount");
+
+        assert_eq!(page.script_editor.current_text(), "(+ @amount");
+        assert_eq!(page.script_editor.cursor_position(), 10);
+    }
+
+    #[test]
+    fn insert_script_reference_adds_trailing_space_before_non_space() {
+        let mut page = make_page();
+        page.script_editor.set_text("(+ )");
+        page.script_editor.set_cursor_position(3);
+
+        page.insert_script_reference("@amount");
+
+        assert_eq!(page.script_editor.current_text(), "(+ @amount )");
+        assert_eq!(page.script_editor.cursor_position(), 11);
+    }
+
+    #[test]
+    fn insert_script_reference_adds_both_spaces_between_non_spaces() {
+        let mut page = make_page();
+        page.script_editor.set_text("(+tax)");
+        page.script_editor.set_cursor_position(2);
+
+        page.insert_script_reference("@amount");
+
+        assert_eq!(page.script_editor.current_text(), "(+tax @amount )");
+        assert_eq!(page.script_editor.cursor_position(), 14);
     }
 
     #[test]
