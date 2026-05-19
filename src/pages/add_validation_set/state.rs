@@ -1616,6 +1616,7 @@ mod tests {
                             formatter: None,
                             mask: None,
                             required: true,
+                            locked: false,
                         },
                     ),
                 ),
@@ -1761,6 +1762,7 @@ mod tests {
                 formatter: None,
                 mask: None,
                 required: true,
+                locked: false,
             }),
         }]);
         page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -2066,6 +2068,7 @@ mod tests {
                         formatter: None,
                         mask: None,
                         required: true,
+                        locked: false,
                     },
                 ),
             ),
@@ -2102,6 +2105,7 @@ mod tests {
                         formatter: None,
                         mask: None,
                         required: true,
+                        locked: false,
                     },
                 ),
             ),
@@ -2159,6 +2163,7 @@ mod tests {
                             formatter: None,
                             mask: None,
                             required: true,
+                            locked: false,
                         },
                     ),
                 ),
@@ -2178,6 +2183,7 @@ mod tests {
                             formatter: None,
                             mask: None,
                             required: true,
+                            locked: false,
                         },
                     ),
                 ),
@@ -2286,6 +2292,7 @@ mod tests {
                     formatter: None,
                     mask: None,
                     required: false,
+                    locked: false,
                 }),
             },
             ValidationRuleDefinition {
@@ -2306,6 +2313,7 @@ mod tests {
                     formatter: None,
                     mask: None,
                     required: false,
+                    locked: false,
                 }),
             },
         ]);

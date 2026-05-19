@@ -461,6 +461,7 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
         formatter,
         mask,
         required,
+        locked: false,
     })
 }
 
@@ -1090,6 +1091,7 @@ mod tests {
             formatter: None,
             mask: None,
             required: false,
+            locked: false,
         };
 
         let mut state = base_state();

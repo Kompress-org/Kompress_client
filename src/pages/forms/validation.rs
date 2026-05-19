@@ -698,6 +698,7 @@ mod tests {
                 template_char: Some("_".to_string()),
             }),
             required: false,
+            locked: false,
         };
 
         let set = build_form_validation_set(&[text_field("code")], vec![validation]);
@@ -731,6 +732,7 @@ mod tests {
                 template_char: None,
             }),
             required: false,
+            locked: false,
         };
         let set = build_form_validation_set(&form_state.fields, vec![validation]);
         form_state.set_validation_rules(set.canvas, set.server);
@@ -782,6 +784,7 @@ mod tests {
             formatter: None,
             mask: None,
             required: false,
+            locked: false,
         };
         let set = build_form_validation_set(&form_state.fields, vec![validation]);
         form_state.set_validation_rules(set.canvas, set.server);
