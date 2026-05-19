@@ -29,20 +29,15 @@ async fn handle_save_table_action(
         })
         .collect();
 
-    let indexes = add_table_state
-        .indexes
-        .iter()
-        .filter(|index| index.selected)
-        .map(|index| index.name.clone())
-        .collect();
+    let indexes = add_table_state.selected_index_names();
 
     let links = add_table_state
         .links
         .iter()
-        .filter(|link| link.selected)
+        .filter(|link| link.mode.is_active())
         .map(|link| ProtoTableLink {
             linked_table_name: link.linked_table_name.clone(),
-            required: false,
+            required: link.mode.is_required(),
         })
         .collect();
 

@@ -97,6 +97,14 @@ pub async fn process_page_loaders(
             )
             .await
             .unwrap_or(false);
+        needs_redraw |= crate::pages::add_table::loader::refresh_active_add_table_relations(
+            grpc_client,
+            app_state,
+            router,
+            &mut command_message,
+        )
+        .await
+        .unwrap_or(false);
         app_state.interaction.command_message = command_message;
     }
 

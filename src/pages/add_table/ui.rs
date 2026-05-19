@@ -1,5 +1,6 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
+use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
 use crate::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
@@ -20,12 +21,10 @@ pub fn render_add_table(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    const NARROW_LAYOUT_THRESHOLD: u16 = 120;
-
     state.sync_from_focus_query(focus_query);
 
     let main_block = Block::default()
-        .title(" Add New Table ")
+        .title(" Create Table Definition ")
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -34,168 +33,43 @@ pub fn render_add_table(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
-    let is_inside_columns = matches!(
-        focus_query.current,
-        Some(FocusTarget::SectionItem { section: 0, .. })
-    );
-    let is_inside_indexes = matches!(
-        focus_query.current,
-        Some(FocusTarget::SectionItem { section: 1, .. })
-    );
-    let is_inside_links = matches!(
-        focus_query.current,
-        Some(FocusTarget::SectionItem { section: 2, .. })
-    );
+    let main_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(4),
+            Constraint::Min(14),
+            Constraint::Length(3),
+        ])
+        .split(inner_area);
 
-    if area.width < NARROW_LAYOUT_THRESHOLD && is_inside_columns {
-        let column_rows: Vec<Row<'_>> = state
-            .state
-            .columns
-            .iter()
-            .map(|column| {
-                Row::new(vec![
-                    Cell::from(if column.selected { "[*]" } else { "[ ]" }),
-                    Cell::from(column.name.clone()),
-                    Cell::from(column.data_type.clone()),
-                ])
-                .style(Style::default().fg(theme.fg))
-            })
-            .collect();
-        let header = Row::new(
-            ["Sel", "Name", "Type"]
-                .into_iter()
-                .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
-        )
-        .height(1)
-        .bottom_margin(1);
-        let columns_table = Table::new(
-            column_rows,
-            [
-                Constraint::Length(5),
-                Constraint::Percentage(50),
-                Constraint::Percentage(45),
-            ],
-        )
-        .header(header)
-        .block(
-            Block::default()
-                .title(Span::styled(" Columns (Fullscreen) ", theme.fg))
-                .title_alignment(Alignment::Center)
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(theme.highlight)),
-        )
-        .row_highlight_style(
-            Style::default()
-                .add_modifier(Modifier::REVERSED)
-                .fg(theme.highlight),
-        )
-        .highlight_symbol(" > ");
-        f.render_stateful_widget(
-            columns_table,
-            inner_area,
-            &mut state.state.column_table_state,
-        );
-        return None;
-    }
+    render_header(f, main_chunks[0], theme, state);
 
-    if is_inside_indexes {
-        let index_rows: Vec<Row<'_>> = state
-            .state
-            .indexes
-            .iter()
-            .map(|index| {
-                Row::new(vec![
-                    Cell::from(if index.selected { "[*]" } else { "[ ]" }),
-                    Cell::from(index.name.clone()),
-                ])
-                .style(Style::default().fg(theme.fg))
-            })
-            .collect();
-        let header = Row::new(
-            ["Sel", "Column Name"]
-                .into_iter()
-                .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
-        )
-        .height(1)
-        .bottom_margin(1);
-        let indexes_table = Table::new(
-            index_rows,
-            [Constraint::Length(5), Constraint::Percentage(95)],
-        )
-        .header(header)
-        .block(
-            Block::default()
-                .title(Span::styled(" Indexes (Fullscreen) ", theme.fg))
-                .title_alignment(Alignment::Center)
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(theme.highlight)),
-        )
-        .row_highlight_style(
-            Style::default()
-                .add_modifier(Modifier::REVERSED)
-                .fg(theme.highlight),
-        )
-        .highlight_symbol(" > ");
-        f.render_stateful_widget(
-            indexes_table,
-            inner_area,
-            &mut state.state.index_table_state,
-        );
-        return None;
-    }
+    let middle_chunks = if main_chunks[1].width >= 110 {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(42), Constraint::Percentage(58)])
+            .split(main_chunks[1])
+    } else {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(18), Constraint::Min(14)])
+            .split(main_chunks[1])
+    };
 
-    if is_inside_links {
-        let link_rows: Vec<Row<'_>> = state
-            .state
-            .links
-            .iter()
-            .map(|link| {
-                Row::new(vec![
-                    Cell::from(if link.selected { "[*]" } else { "[ ]" }),
-                    Cell::from(link.linked_table_name.clone()),
-                ])
-                .style(Style::default().fg(theme.fg))
-            })
-            .collect();
-        let header = Row::new(
-            ["Sel", "Available Table"]
-                .into_iter()
-                .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
-        )
-        .height(1)
-        .bottom_margin(1);
-        let links_table = Table::new(
-            link_rows,
-            [Constraint::Length(5), Constraint::Percentage(95)],
-        )
-        .header(header)
-        .block(
-            Block::default()
-                .title(Span::styled(" Links (Fullscreen) ", theme.fg))
-                .title_alignment(Alignment::Center)
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(theme.highlight)),
-        )
-        .row_highlight_style(
-            Style::default()
-                .add_modifier(Modifier::REVERSED)
-                .fg(theme.highlight),
-        )
-        .highlight_symbol(" > ");
-        f.render_stateful_widget(links_table, inner_area, &mut state.state.link_table_state);
-        return None;
-    }
+    let suggestions_anchor = if state.state.step == AddTableStep::Columns {
+        render_columns_step(f, middle_chunks[0], theme, state, focus_query)
+            .or_else(|| render_definition_preview(f, middle_chunks[1], theme, state, focus_query))
+    } else {
+        render_options_step(f, middle_chunks[0], theme, state, focus_query)
+            .or_else(|| render_definition_preview(f, middle_chunks[1], theme, state, focus_query))
+    };
 
-    let top_info_area;
-    let columns_area;
-    let canvas_area;
-    let add_button_area;
-    let indexes_area;
-    let links_area;
-    let bottom_buttons_area;
+    render_buttons(f, main_chunks[2], theme, state, focus_query);
+
+    suggestions_anchor
+}
+
+fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageState) {
     let editor_data = state.editor.data_provider();
     let profile_display = if editor_data.creating_new_profile {
         let profile_name = editor_data.profile_name_input.trim();
@@ -207,176 +81,113 @@ pub fn render_add_table(
     } else {
         editor_data.profile_name.as_str()
     };
-
-    if area.width >= NARROW_LAYOUT_THRESHOLD {
-        let main_chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(3),
-                Constraint::Min(10),
-                Constraint::Length(3),
-            ])
-            .split(inner_area);
-
-        top_info_area = main_chunks[0];
-        let middle_area = main_chunks[1];
-        bottom_buttons_area = main_chunks[2];
-
-        let middle_chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-            .split(middle_area);
-
-        columns_area = middle_chunks[0];
-        let right_pane_area = middle_chunks[1];
-
-        let right_pane_chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(5),
-                Constraint::Length(3),
-                Constraint::Min(5),
-            ])
-            .split(right_pane_area);
-
-        canvas_area = right_pane_chunks[0];
-        add_button_area = right_pane_chunks[1];
-        let indexes_links_area = right_pane_chunks[2];
-
-        let indexes_links_chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-            .split(indexes_links_area);
-        indexes_area = indexes_links_chunks[0];
-        links_area = indexes_links_chunks[1];
-
-        let top_info = Paragraph::new(vec![
-            Line::from(Span::styled(
-                format!("Profile: {}", profile_display),
-                theme.fg,
-            )),
-            Line::from(Span::styled(
-                format!("Table name: {}", state.state.table_name),
-                theme.fg,
-            )),
-        ])
-        .block(
-            Block::default()
-                .borders(Borders::BOTTOM)
-                .border_style(Style::default().fg(theme.secondary)),
-        );
-        f.render_widget(top_info, top_info_area);
+    let table_display = if editor_data.table_name.trim().is_empty() {
+        "<unnamed>"
     } else {
-        let main_chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(1),
-                Constraint::Length(5),
-                Constraint::Length(3),
-                Constraint::Min(5),
-                Constraint::Min(5),
-                Constraint::Length(3),
-            ])
-            .split(inner_area);
-
-        top_info_area = main_chunks[0];
-        canvas_area = main_chunks[1];
-        add_button_area = main_chunks[2];
-        columns_area = main_chunks[3];
-        let indexes_links_area = main_chunks[4];
-        bottom_buttons_area = main_chunks[5];
-
-        let indexes_links_chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-            .split(indexes_links_area);
-        indexes_area = indexes_links_chunks[0];
-        links_area = indexes_links_chunks[1];
-
-        let top_info_chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-            .split(top_info_area);
-
-        f.render_widget(
-            Paragraph::new(Span::styled(
-                format!("Profile: {}", profile_display),
-                theme.fg,
-            ))
-            .alignment(Alignment::Left),
-            top_info_chunks[0],
-        );
-
-        f.render_widget(
-            Paragraph::new(Span::styled(
-                format!("Table: {}", state.state.table_name),
-                theme.fg,
-            ))
-            .alignment(Alignment::Left),
-            top_info_chunks[1],
-        );
-    }
-
-    let columns_focused = matches!(
-        focus_query.current,
-        Some(FocusTarget::Section(section)) if section == AddTableSection::Columns as usize
-    ) || is_inside_columns;
-    let column_rows: Vec<Row<'_>> = state
-        .state
+        editor_data.table_name.trim()
+    };
+    let indexed_count = editor_data
         .columns
         .iter()
-        .map(|column| {
-            Row::new(vec![
-                Cell::from(if column.selected { "[*]" } else { "[ ]" }),
-                Cell::from(column.name.clone()),
-                Cell::from(column.data_type.clone()),
-            ])
-            .style(Style::default().fg(theme.fg))
-        })
-        .collect();
-    let columns_header = Row::new(
-        ["Sel", "Name", "Type"]
-            .into_iter()
-            .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
-    )
-    .height(1)
-    .bottom_margin(1);
-    let columns_table = Table::new(
-        column_rows,
-        [
-            Constraint::Length(5),
-            Constraint::Percentage(60),
-            Constraint::Percentage(35),
-        ],
-    )
-    .header(columns_header)
+        .filter(|column| column.indexed)
+        .count();
+    let optional_relations = editor_data
+        .links
+        .iter()
+        .filter(|link| matches!(link.mode, LinkMode::Optional))
+        .count();
+    let required_relations = editor_data
+        .links
+        .iter()
+        .filter(|link| matches!(link.mode, LinkMode::Required))
+        .count();
+
+    let header = Paragraph::new(vec![
+        Line::from(Span::styled(
+            format!("Profile: {}", profile_display),
+            Style::default().fg(theme.fg),
+        )),
+        Line::from(Span::styled(
+            format!("Table: {}", table_display),
+            Style::default().fg(theme.fg),
+        )),
+        Line::from(Span::styled(
+            format!(
+                "Step: {}  Columns: {}  Indexes: {}  Relations: {} optional, {} required",
+                match state.state.step {
+                    AddTableStep::Columns => "columns",
+                    AddTableStep::Options => "indexes and relations",
+                },
+                editor_data.columns.len(),
+                indexed_count,
+                optional_relations,
+                required_relations
+            ),
+            Style::default().fg(theme.fg),
+        )),
+    ])
     .block(
         Block::default()
-            .title(Span::styled(" Columns ", theme.fg))
-            .title_alignment(Alignment::Center)
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(if columns_focused {
-                Style::default().fg(theme.highlight)
-            } else {
-                Style::default().fg(theme.secondary)
-            }),
-    )
-    .row_highlight_style(
-        Style::default()
-            .add_modifier(Modifier::REVERSED)
-            .fg(theme.highlight),
-    )
-    .highlight_symbol(" > ");
-    f.render_stateful_widget(
-        columns_table,
-        columns_area,
-        &mut state.state.column_table_state,
+            .borders(Borders::BOTTOM)
+            .border_style(Style::default().fg(theme.secondary)),
     );
+    f.render_widget(header, area);
+}
 
-    let active_field_rect = render_canvas(f, canvas_area, &state.editor, theme);
+fn render_columns_step(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+    focus_query: &FocusQuery,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let input_height = state.editor.data_provider().input_field_count() as u16 + 1;
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(input_height),
+            Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Min(0),
+        ])
+        .split(area);
 
-    let suggestions_anchor = if state.editor.mode() == canvas::AppMode::Edit {
+    let anchor = render_input_panel(f, chunks[0], theme, state);
+    render_button(
+        f,
+        chunks[2],
+        theme,
+        " Add column ",
+        focus_query.is_focused(&FocusTarget::Button(AddTableButton::AddColumn.index())),
+    );
+    anchor
+}
+
+fn render_options_step(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+    focus_query: &FocusQuery,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Percentage(48), Constraint::Length(1), Constraint::Percentage(52)])
+        .split(area);
+
+    render_user_columns(f, chunks[0], theme, state, focus_query, true);
+    render_relations(f, chunks[2], theme, state, focus_query);
+    None
+}
+
+fn render_input_panel(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let active_field_rect = render_canvas(f, area, &state.editor, theme);
+    if state.editor.mode() == canvas::AppMode::Edit {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,
@@ -384,185 +195,313 @@ pub fn render_add_table(
         })
     } else {
         None
-    };
+    }
+}
 
-    let button_style = |focused: bool| {
-        if focused {
-            Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme.secondary)
-        }
-    };
+fn render_user_columns(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+    focus_query: &FocusQuery,
+    indexing_enabled: bool,
+) {
+    let has_focus = section_has_focus(focus_query, AddTableSection::Columns as usize);
+    let block = pane_block(" User columns ", theme, has_focus);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
 
-    let button_border_style = |focused: bool| {
-        if focused {
-            Style::default().fg(theme.highlight)
-        } else {
-            Style::default().fg(theme.secondary)
-        }
-    };
-
-    let add_column_focused =
-        focus_query.is_focused(&FocusTarget::Button(AddTableButton::AddColumn.index()));
-    let add_button = Paragraph::new(" Add ")
-        .style(button_style(add_column_focused))
-        .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(button_border_style(add_column_focused)),
-        );
-    f.render_widget(add_button, add_button_area);
-
-    let indexes_focused = matches!(
-        focus_query.current,
-        Some(FocusTarget::Section(section)) if section == AddTableSection::Indexes as usize
-    ) || is_inside_indexes;
-    let index_rows: Vec<Row<'_>> = state
+    let mut rows = state
         .state
-        .indexes
+        .columns
         .iter()
-        .map(|index| {
+        .map(|column| {
             Row::new(vec![
-                Cell::from(if index.selected { "[*]" } else { "[ ]" }),
-                Cell::from(index.name.clone()),
+                Cell::from(if column.indexed {
+                    "[x]"
+                } else if indexing_enabled {
+                    "[ ]"
+                } else {
+                    ""
+                }),
+                Cell::from(column.name.clone()),
+                Cell::from(column.data_type.clone()),
             ])
             .style(Style::default().fg(theme.fg))
         })
-        .collect();
-    let indexes_header = Row::new(
-        ["Sel", "Column Name"]
-            .into_iter()
-            .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
-    )
-    .height(1)
-    .bottom_margin(1);
-    let indexes_table = Table::new(
-        index_rows,
-        [Constraint::Length(5), Constraint::Percentage(95)],
-    )
-    .header(indexes_header)
-    .block(
-        Block::default()
-            .title(Span::styled(" Indexes ", theme.fg))
-            .title_alignment(Alignment::Center)
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(if indexes_focused {
-                Style::default().fg(theme.highlight)
-            } else {
-                Style::default().fg(theme.secondary)
-            }),
-    )
-    .row_highlight_style(
-        Style::default()
-            .add_modifier(Modifier::REVERSED)
-            .fg(theme.highlight),
-    )
-    .highlight_symbol(" > ");
-    f.render_stateful_widget(
-        indexes_table,
-        indexes_area,
-        &mut state.state.index_table_state,
-    );
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        rows.push(
+            Row::new(vec![Cell::from(""), Cell::from("No columns"), Cell::from("")])
+                .style(Style::default().fg(theme.secondary)),
+        );
+    }
 
-    let links_focused = matches!(
-        focus_query.current,
-        Some(FocusTarget::Section(section)) if section == AddTableSection::Links as usize
-    ) || is_inside_links;
-    let link_rows: Vec<Row<'_>> = state
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(7),
+            Constraint::Percentage(45),
+            Constraint::Percentage(55),
+        ],
+    )
+    .header(table_header(["Index", "Name", "Type"], theme))
+    .row_highlight_style(row_highlight_style(theme))
+    .highlight_symbol("");
+    f.render_stateful_widget(table, inner, &mut state.state.column_table_state);
+}
+
+fn render_relations(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+    focus_query: &FocusQuery,
+) {
+    let has_focus = section_has_focus(focus_query, AddTableSection::Relations as usize);
+    let block = pane_block(" Relations ", theme, has_focus);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let mut rows = state
         .state
         .links
         .iter()
         .map(|link| {
+            let style = match link.mode {
+                LinkMode::None => Style::default().fg(theme.secondary),
+                LinkMode::Optional => Style::default().fg(theme.fg),
+                LinkMode::Required => Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            };
             Row::new(vec![
-                Cell::from(if link.selected { "[*]" } else { "[ ]" }),
+                Cell::from(link.mode.label()),
                 Cell::from(link.linked_table_name.clone()),
             ])
-            .style(Style::default().fg(theme.fg))
+            .style(style)
         })
-        .collect();
-    let links_header = Row::new(
-        ["Sel", "Available Table"]
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        rows.push(
+            Row::new(vec![Cell::from("none"), Cell::from("No existing tables")])
+                .style(Style::default().fg(theme.secondary)),
+        );
+    }
+
+    let table = Table::new(
+        rows,
+        [Constraint::Length(10), Constraint::Percentage(100)],
+    )
+    .header(table_header(["Mode", "Table"], theme))
+    .row_highlight_style(row_highlight_style(theme))
+    .highlight_symbol("");
+    f.render_stateful_widget(table, inner, &mut state.state.link_table_state);
+}
+
+fn render_definition_preview(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+    focus_query: &FocusQuery,
+) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let has_focus = state.state.step == AddTableStep::Columns
+        && section_has_focus(focus_query, AddTableSection::Columns as usize);
+    let block = pane_block(" Table definition preview ", theme, has_focus);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let rows = preview_rows(&state.state, theme);
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Percentage(30),
+            Constraint::Percentage(24),
+            Constraint::Percentage(18),
+            Constraint::Percentage(28),
+        ],
+    )
+    .header(table_header(["Column", "Type", "Option", "Created by"], theme))
+    .row_highlight_style(row_highlight_style(theme))
+    .highlight_symbol("");
+
+    if state.state.step == AddTableStep::Columns {
+        f.render_stateful_widget(table, inner, &mut state.state.column_table_state);
+    } else {
+        f.render_widget(table, inner);
+    }
+    None
+}
+
+fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
+    let mut rows = vec![
+        preview_row(theme, "id", "BIGSERIAL", "primary key", "system"),
+        preview_row(theme, "deleted", "BOOLEAN", "default false", "system"),
+    ];
+
+    for link in state.links.iter().filter(|link| link.mode.is_active()) {
+        let option = if link.mode.is_required() {
+            "required"
+        } else {
+            "optional"
+        };
+        rows.push(preview_row(
+            theme,
+            &format!("{}_id", link.linked_table_name),
+            "BIGINT",
+            option,
+            "relation",
+        ));
+    }
+
+    if state.columns.is_empty() {
+        rows.push(
+            Row::new(vec![
+                Cell::from("No user columns"),
+                Cell::from(""),
+                Cell::from(""),
+                Cell::from(""),
+            ])
+            .style(Style::default().fg(theme.secondary)),
+        );
+    } else {
+        rows.extend(state.columns.iter().map(|column| {
+            preview_row(
+                theme,
+                &column.name,
+                &column.data_type,
+                if column.indexed { "indexed" } else { "" },
+                "user",
+            )
+        }));
+    }
+
+    rows.push(preview_row(
+        theme,
+        "created_at",
+        "TIMESTAMPTZ",
+        "current time",
+        "system",
+    ));
+    rows
+}
+
+fn preview_row<'a>(
+    theme: &Theme,
+    column: &str,
+    data_type: &str,
+    option: &str,
+    source: &str,
+) -> Row<'a> {
+    Row::new(vec![
+        Cell::from(column.to_string()),
+        Cell::from(data_type.to_string()),
+        Cell::from(option.to_string()),
+        Cell::from(source.to_string()),
+    ])
+    .style(Style::default().fg(theme.fg))
+}
+
+fn render_buttons(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &AddTablePageState,
+    focus_query: &FocusQuery,
+) {
+    let buttons: Vec<(AddTableButton, &str)> = match state.state.step {
+        AddTableStep::Columns => vec![
+            (AddTableButton::Continue, " Continue "),
+            (AddTableButton::DeleteColumn, " Delete column "),
+            (AddTableButton::Cancel, " Cancel "),
+        ],
+        AddTableStep::Options => vec![
+            (AddTableButton::Back, " Back "),
+            (AddTableButton::Save, " Save "),
+            (AddTableButton::Cancel, " Cancel "),
+        ],
+    };
+
+    let mut constraints = buttons
+        .iter()
+        .map(|(_, label)| Constraint::Length((label.len() as u16).max(14) + 4))
+        .collect::<Vec<_>>();
+    constraints.push(Constraint::Min(0));
+    let chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints(constraints)
+        .split(area);
+
+    for (index, (button, label)) in buttons.iter().enumerate() {
+        render_button(
+            f,
+            chunks[index],
+            theme,
+            label,
+            focus_query.is_focused(&FocusTarget::Button(button.index())),
+        );
+    }
+}
+
+fn render_button(f: &mut Frame, area: Rect, theme: &Theme, label: &str, focused: bool) {
+    let style = if focused {
+        Style::default()
+            .fg(theme.highlight)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(theme.secondary)
+    };
+    let border_style = if focused {
+        Style::default().fg(theme.highlight)
+    } else {
+        Style::default().fg(theme.secondary)
+    };
+
+    let button = Paragraph::new(label)
+        .style(style)
+        .alignment(Alignment::Center)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(border_style),
+        );
+    f.render_widget(button, area);
+}
+
+fn pane_block(title: &'static str, theme: &Theme, focused: bool) -> Block<'static> {
+    Block::default()
+        .title(Span::styled(title, theme.fg))
+        .title_alignment(Alignment::Left)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(if focused {
+            Style::default().fg(theme.highlight)
+        } else {
+            Style::default().fg(theme.secondary)
+        })
+}
+
+fn table_header<const N: usize>(labels: [&str; N], theme: &Theme) -> Row<'static> {
+    Row::new(
+        labels
             .into_iter()
-            .map(|label| Cell::from(label).style(Style::default().fg(theme.accent))),
+            .map(|label| Cell::from(label.to_string()).style(Style::default().fg(theme.accent))),
     )
     .height(1)
-    .bottom_margin(1);
-    let links_table = Table::new(
-        link_rows,
-        [Constraint::Length(5), Constraint::Percentage(95)],
+}
+
+fn row_highlight_style(theme: &Theme) -> Style {
+    Style::default().fg(theme.bg).bg(theme.highlight)
+}
+
+fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
+    matches!(
+        focus_query.current,
+        Some(FocusTarget::Section(section)) if section == section_id
+    ) || matches!(
+        focus_query.current,
+        Some(FocusTarget::SectionItem { section, .. }) if section == section_id
     )
-    .header(links_header)
-    .block(
-        Block::default()
-            .title(Span::styled(" Links ", theme.fg))
-            .title_alignment(Alignment::Center)
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(if links_focused {
-                Style::default().fg(theme.highlight)
-            } else {
-                Style::default().fg(theme.secondary)
-            }),
-    )
-    .row_highlight_style(
-        Style::default()
-            .add_modifier(Modifier::REVERSED)
-            .fg(theme.highlight),
-    )
-    .highlight_symbol(" > ");
-    f.render_stateful_widget(links_table, links_area, &mut state.state.link_table_state);
-
-    let bottom_button_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(33),
-            Constraint::Percentage(34),
-            Constraint::Percentage(33),
-        ])
-        .split(bottom_buttons_area);
-
-    let save_focused = focus_query.is_focused(&FocusTarget::Button(AddTableButton::Save.index()));
-    let save_button = Paragraph::new(" Save table ")
-        .style(button_style(save_focused))
-        .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(button_border_style(save_focused)),
-        );
-    f.render_widget(save_button, bottom_button_chunks[0]);
-
-    let delete_focused =
-        focus_query.is_focused(&FocusTarget::Button(AddTableButton::DeleteSelected.index()));
-    let delete_button = Paragraph::new(" Delete Selected ")
-        .style(button_style(delete_focused))
-        .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(button_border_style(delete_focused)),
-        );
-    f.render_widget(delete_button, bottom_button_chunks[1]);
-
-    let cancel_focused =
-        focus_query.is_focused(&FocusTarget::Button(AddTableButton::Cancel.index()));
-    let cancel_button = Paragraph::new(" Cancel ")
-        .style(button_style(cancel_focused))
-        .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(button_border_style(cancel_focused)),
-        );
-    f.render_widget(cancel_button, bottom_button_chunks[2]);
-
-    suggestions_anchor
 }

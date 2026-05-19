@@ -51,8 +51,8 @@ impl ActionExecutor {
                     if let Page::AddTable(ref mut page) = router.current {
                         let msg = page
                             .state
-                            .delete_selected_items()
-                            .unwrap_or_else(|| "No items selected for deletion".to_string());
+                            .delete_focused_column()
+                            .unwrap_or_else(|| "No column selected for deletion".to_string());
                         state.interaction.command_message = msg;
                     }
                 } else {

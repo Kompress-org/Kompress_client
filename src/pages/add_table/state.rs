@@ -4,23 +4,24 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::pages::add_table::data::AddTableState;
+use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
 use canvas::{AppMode, FormEditor};
 
 define_buttons!(AddTableButton {
     Canvas,
     AddColumn,
+    Continue,
+    Back,
     Save,
-    DeleteSelected,
+    DeleteColumn,
     Cancel
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddTableSection {
     Columns,
-    Indexes,
-    Links,
+    Relations,
 }
 
 #[derive(Debug)]
@@ -76,31 +77,27 @@ impl AddTablePageState {
         self.state.columns.len()
     }
 
-    pub fn index_count(&self) -> usize {
-        self.state.indexes.len()
-    }
-
     pub fn link_count(&self) -> usize {
         self.state.links.len()
     }
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
         self.state.column_table_state.select(None);
-        self.state.index_table_state.select(None);
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
             Some(FocusTarget::SectionItem { section: 0, item })
                 if *item < self.state.columns.len() =>
             {
-                self.state.column_table_state.select(Some(*item));
+                let table_selection = if self.state.step == AddTableStep::Columns {
+                    self.state.preview_user_column_offset() + *item
+                } else {
+                    *item
+                };
+                self.state.column_table_state.select(Some(table_selection));
+                self.state.focused_column_index = Some(*item);
             }
             Some(FocusTarget::SectionItem { section: 1, item })
-                if *item < self.state.indexes.len() =>
-            {
-                self.state.index_table_state.select(Some(*item));
-            }
-            Some(FocusTarget::SectionItem { section: 2, item })
                 if *item < self.state.links.len() =>
             {
                 self.state.link_table_state.select(Some(*item));
@@ -115,37 +112,76 @@ impl AddTablePageState {
         self.sync_editor_from_state();
     }
 
-    fn delete_selected(&mut self) {
-        self.sync_from_editor();
-        self.state.delete_selected_items();
+    fn delete_focused_column(&mut self) {
+        self.state.delete_focused_column();
         self.sync_editor_from_state();
     }
 
     fn toggle_section_item(&mut self, section: usize, item: usize) {
         self.sync_from_editor();
 
-        match section {
-            0 => {
-                if let Some(column) = self.state.columns.get_mut(item) {
-                    column.selected = !column.selected;
-                    self.state.has_unsaved_changes = true;
+        if self.state.step == AddTableStep::Options {
+            match section {
+                0 => {
+                    if let Some(column) = self.state.columns.get_mut(item) {
+                        column.indexed = !column.indexed;
+                        self.state.has_unsaved_changes = true;
+                    }
                 }
-            }
-            1 => {
-                if let Some(index) = self.state.indexes.get_mut(item) {
-                    index.selected = !index.selected;
-                    self.state.has_unsaved_changes = true;
+                1 => {
+                    if let Some(link) = self.state.links.get_mut(item) {
+                        link.mode = link.mode.next();
+                        self.state.has_unsaved_changes = true;
+                    }
                 }
+                _ => {}
             }
-            2 => {
-                if let Some(link) = self.state.links.get_mut(item) {
-                    link.selected = !link.selected;
-                    self.state.has_unsaved_changes = true;
-                }
-            }
-            _ => {}
         }
         self.sync_editor_from_state();
+    }
+
+    fn continue_to_options(&mut self) -> anyhow::Result<PageActionResult> {
+        self.sync_from_editor();
+        self.state.table_name = self.state.table_name.trim().to_string();
+        if self.state.creating_new_profile {
+            self.state.profile_name = self.state.profile_name_input.trim().to_string();
+        }
+
+        if let Some(error) = validate_identifier(&self.state.profile_name, "Profile name", false) {
+            return Ok(PageActionResult::app(save_error(error)));
+        }
+        if let Some(error) = validate_identifier(&self.state.table_name, "Table name", true) {
+            return Ok(PageActionResult::app(save_error(error)));
+        }
+        if self.state.columns.is_empty() {
+            return Ok(PageActionResult::app(save_error(
+                "Add at least one column before continuing".to_string(),
+            )));
+        }
+        for column in &self.state.columns {
+            if let Some(error) = validate_identifier(&column.name, "Column name", true) {
+                return Ok(PageActionResult::app(save_error(error)));
+            }
+            if let Some(error) = validate_field_type(&column.data_type) {
+                return Ok(PageActionResult::app(save_error(format!(
+                    "Column '{}': {}",
+                    column.name, error
+                ))));
+            }
+        }
+
+        self.state.step = AddTableStep::Options;
+        self.sync_editor_from_state();
+        Ok(PageActionResult::focus(FocusIntent::RegisterPage(
+            self.focus_targets(),
+        )))
+    }
+
+    fn back_to_columns(&mut self) -> PageActionResult {
+        self.sync_from_editor();
+        self.state.step = AddTableStep::Columns;
+        self.sync_editor_from_state();
+        PageActionResult::focus(FocusIntent::RegisterPage(self.focus_targets()))
     }
 
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -165,6 +201,17 @@ impl AddTablePageState {
             self.sync_editor_from_state();
         }
 
+        self.state.table_name = self.state.table_name.trim().to_string();
+        self.sync_editor_from_state();
+
+        if let Some(error) = validate_identifier(&self.state.profile_name, "Profile name", false) {
+            return Ok(Some(save_error(error)));
+        }
+
+        if let Some(error) = validate_identifier(&self.state.table_name, "Table name", true) {
+            return Ok(Some(save_error(error)));
+        }
+
         if self.state.table_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
@@ -181,6 +228,18 @@ impl AddTablePageState {
                 buttons: vec!["OK".to_string()],
                 purpose: DialogPurpose::LoginFailed,
             }));
+        }
+
+        for column in &self.state.columns {
+            if let Some(error) = validate_identifier(&column.name, "Column name", true) {
+                return Ok(Some(save_error(error)));
+            }
+            if let Some(error) = validate_field_type(&column.data_type) {
+                return Ok(Some(save_error(format!(
+                    "Column '{}': {}",
+                    column.name, error
+                ))));
+            }
         }
 
         Ok(Some(AppAction::TriggerSaveTable {
@@ -212,8 +271,7 @@ impl ActionHandler for AddTablePageState {
                 if let FocusTarget::Section(section) = focus {
                     let item_count = match section {
                         0 => self.column_count(),
-                        1 => self.index_count(),
-                        2 => self.link_count(),
+                        1 => self.link_count(),
                         _ => 0,
                     };
                     if item_count == 0 {
@@ -239,8 +297,10 @@ impl ActionHandler for AddTablePageState {
 
         match button {
             AddTableButton::Save => self.try_save().map(Into::into),
-            AddTableButton::DeleteSelected => {
-                self.delete_selected();
+            AddTableButton::Continue => self.continue_to_options(),
+            AddTableButton::Back => Ok(self.back_to_columns()),
+            AddTableButton::DeleteColumn => {
+                self.delete_focused_column();
                 Ok(PageActionResult::none())
             }
             AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
@@ -255,17 +315,153 @@ impl ActionHandler for AddTablePageState {
 
 impl Focusable for AddTablePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .canvas_fields(self.state.input_field_count())
-            .button(AddTableButton::AddColumn.index())
-            .section(AddTableSection::Columns as usize)
-            .section(AddTableSection::Indexes as usize)
-            .section(AddTableSection::Links as usize)
-            .button(AddTableButton::Save.index())
-            .button(AddTableButton::DeleteSelected.index())
-            .button(AddTableButton::Cancel.index())
-            .build()
+        let builder = PageFocusBuilder::new().canvas_fields(self.state.input_field_count());
+        match self.state.step {
+            AddTableStep::Columns => builder
+                .button(AddTableButton::AddColumn.index())
+                .section(AddTableSection::Columns as usize)
+                .button(AddTableButton::Continue.index())
+                .button(AddTableButton::DeleteColumn.index())
+                .button(AddTableButton::Cancel.index())
+                .build(),
+            AddTableStep::Options => builder
+                .section(AddTableSection::Columns as usize)
+                .section(AddTableSection::Relations as usize)
+                .button(AddTableButton::Back.index())
+                .button(AddTableButton::Save.index())
+                .button(AddTableButton::Cancel.index())
+                .build(),
+        }
     }
+}
+
+fn save_error(message: String) -> AppAction {
+    AppAction::ShowDialog {
+        title: "Save Error".to_string(),
+        message,
+        buttons: vec!["OK".to_string()],
+        purpose: DialogPurpose::LoginFailed,
+    }
+}
+
+fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) -> Option<String> {
+    if value.is_empty() {
+        return Some(format!("{} cannot be empty", label));
+    }
+    if value != value.trim() {
+        return Some(format!("{} cannot have leading or trailing whitespace", label));
+    }
+    if value.starts_with('_') {
+        return Some(format!("{} cannot start with underscore", label));
+    }
+    if value.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        return Some(format!("{} cannot start with a number", label));
+    }
+    if value.len() > 63 {
+        return Some(format!("{} exceeds the 63 character limit", label));
+    }
+    if value
+        .chars()
+        .any(|c| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_')
+    {
+        return Some(format!(
+            "{} can only contain lowercase letters, numbers, and underscores",
+            label
+        ));
+    }
+    if reject_table_reserved
+        && (value == "id" || value == "deleted" || value == "created_at" || value.ends_with("_id"))
+    {
+        return Some(format!(
+            "{} cannot be 'id', 'deleted', 'created_at' or end with '_id'",
+            label
+        ));
+    }
+    if !reject_table_reserved
+        && (value == "public" || value == "information_schema" || value.starts_with("pg_"))
+    {
+        return Some("Profile name is reserved and cannot be used".to_string());
+    }
+    None
+}
+
+fn validate_field_type(field_type: &str) -> Option<String> {
+    let field_type = field_type.to_lowercase();
+    if [
+        "text",
+        "string",
+        "boolean",
+        "timestamp",
+        "timestamptz",
+        "time",
+        "money",
+        "integer",
+        "int",
+        "biginteger",
+        "bigint",
+        "date",
+    ]
+    .contains(&field_type.as_str())
+    {
+        return None;
+    }
+
+    if !field_type.starts_with("decimal(") || !field_type.ends_with(')') {
+        return Some(format!("Invalid field type: {}", field_type));
+    }
+
+    let Some(args) = field_type
+        .strip_prefix("decimal(")
+        .and_then(|value| value.strip_suffix(')'))
+    else {
+        return Some("Invalid decimal format. Expected decimal(precision, scale)".to_string());
+    };
+
+    let Some((precision, scale)) = args.split_once(',') else {
+        return Some("Invalid decimal format. Expected decimal(precision, scale)".to_string());
+    };
+
+    let precision = match parse_decimal_arg(precision.trim(), "precision") {
+        Ok(value) => value,
+        Err(error) => return Some(error),
+    };
+    let scale = match parse_decimal_arg(scale.trim(), "scale") {
+        Ok(value) => value,
+        Err(error) => return Some(error),
+    };
+
+    if precision < 1 {
+        return Some("Precision must be >= 1".to_string());
+    }
+    if scale > precision {
+        return Some("Scale cannot be > precision".to_string());
+    }
+
+    None
+}
+
+fn parse_decimal_arg(value: &str, label: &str) -> Result<u32, String> {
+    if value.is_empty() {
+        return Err(format!("{} cannot be empty", label));
+    }
+    if value.starts_with('+') || value.starts_with('-') {
+        return Err(format!(
+            "{} cannot have explicit positive/negative signs",
+            label
+        ));
+    }
+    if value.contains('.') {
+        return Err(format!("{} must be a whole number", label));
+    }
+    if value.len() > 1 && value.starts_with('0') {
+        return Err(format!("{} cannot have leading zeros", label));
+    }
+    if !value.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!("{} contains invalid characters", label));
+    }
+    value
+        .parse::<u32>()
+        .map_err(|_| format!("Invalid {}", label))
 }
 
 #[cfg(test)]
@@ -293,7 +489,7 @@ mod tests {
         page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
             name: "total".to_string(),
             data_type: "integer".to_string(),
-            selected: false,
+            indexed: false,
         });
         page.sync_editor_from_state();
 
@@ -316,7 +512,7 @@ mod tests {
         page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
             name: "total".to_string(),
             data_type: "integer".to_string(),
-            selected: false,
+            indexed: false,
         });
         page.sync_editor_from_state();
 
