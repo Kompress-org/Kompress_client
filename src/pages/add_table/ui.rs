@@ -56,12 +56,18 @@ pub fn render_add_table(
             .split(main_chunks[1])
     };
 
+    // Both panes always render; only the suggestions anchor is chained (the
+    // preview must not vanish while a canvas field is in edit mode).
     let suggestions_anchor = if state.state.step == AddTableStep::Columns {
-        render_columns_step(f, middle_chunks[0], theme, state, focus_query)
-            .or_else(|| render_definition_preview(f, middle_chunks[1], theme, state, focus_query))
+        let step_anchor = render_columns_step(f, middle_chunks[0], theme, state, focus_query);
+        let preview_anchor =
+            render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
+        step_anchor.or(preview_anchor)
     } else {
-        render_options_step(f, middle_chunks[0], theme, state, focus_query)
-            .or_else(|| render_definition_preview(f, middle_chunks[1], theme, state, focus_query))
+        let step_anchor = render_options_step(f, middle_chunks[0], theme, state, focus_query);
+        let preview_anchor =
+            render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
+        step_anchor.or(preview_anchor)
     };
 
     render_buttons(f, main_chunks[2], theme, state, focus_query);
