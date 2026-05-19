@@ -112,16 +112,30 @@ impl AddTablePageState {
         self.sync_editor_from_state();
     }
 
-    fn delete_focused_column(&mut self) {
-        self.state.delete_focused_column();
+    fn delete_selected_columns(&mut self) -> PageActionResult {
+        let outcome = self.state.delete_selected_columns();
         self.sync_editor_from_state();
+        match outcome {
+            Ok(_) => PageActionResult::none(),
+            Err(message) => PageActionResult::app(AppAction::ShowDialog {
+                title: "Delete Column".to_string(),
+                message,
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }),
+        }
     }
 
     fn toggle_section_item(&mut self, section: usize, item: usize) {
         self.sync_from_editor();
 
-        if self.state.step == AddTableStep::Options {
-            match section {
+        match self.state.step {
+            AddTableStep::Columns => {
+                if section == 0 {
+                    self.state.toggle_column_selected(item);
+                }
+            }
+            AddTableStep::Options => match section {
                 0 => {
                     if let Some(column) = self.state.columns.get_mut(item) {
                         column.indexed = !column.indexed;
@@ -135,7 +149,7 @@ impl AddTablePageState {
                     }
                 }
                 _ => {}
-            }
+            },
         }
         self.sync_editor_from_state();
     }
@@ -143,15 +157,19 @@ impl AddTablePageState {
     fn continue_to_options(&mut self) -> anyhow::Result<PageActionResult> {
         self.sync_from_editor();
         self.state.table_name = self.state.table_name.trim().to_string();
-        if self.state.creating_new_profile {
-            self.state.profile_name = self.state.profile_name_input.trim().to_string();
-        }
 
-        if let Some(error) = validate_identifier(&self.state.profile_name, "Profile name", false) {
+        let profile_name = self.state.effective_profile_name();
+        if let Some(error) = validate_identifier(&profile_name, "Profile name", false) {
             return Ok(PageActionResult::app(save_error(error)));
         }
         if let Some(error) = validate_identifier(&self.state.table_name, "Table name", true) {
             return Ok(PageActionResult::app(save_error(error)));
+        }
+        if self.state.table_name_conflicts() {
+            return Ok(PageActionResult::app(save_error(format!(
+                "A table named '{}' already exists in profile '{}'. Choose a different table name.",
+                self.state.table_name, profile_name
+            ))));
         }
         if self.state.columns.is_empty() {
             return Ok(PageActionResult::app(save_error(
@@ -187,29 +205,32 @@ impl AddTablePageState {
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {
         self.sync_from_editor();
 
-        if self.state.creating_new_profile {
-            let profile_name = self.state.profile_name_input.trim().to_string();
-            if profile_name.is_empty() {
-                return Ok(Some(AppAction::ShowDialog {
-                    title: "Save Error".to_string(),
-                    message: "Cannot save: Profile name is empty".to_string(),
-                    buttons: vec!["OK".to_string()],
-                    purpose: DialogPurpose::LoginFailed,
-                }));
-            }
-            self.state.profile_name = profile_name;
-            self.sync_editor_from_state();
+        let profile_name = self.state.effective_profile_name();
+        if self.state.creating_new_profile && profile_name.is_empty() {
+            return Ok(Some(AppAction::ShowDialog {
+                title: "Save Error".to_string(),
+                message: "Cannot save: Profile name is empty".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: DialogPurpose::LoginFailed,
+            }));
         }
 
         self.state.table_name = self.state.table_name.trim().to_string();
         self.sync_editor_from_state();
 
-        if let Some(error) = validate_identifier(&self.state.profile_name, "Profile name", false) {
+        if let Some(error) = validate_identifier(&profile_name, "Profile name", false) {
             return Ok(Some(save_error(error)));
         }
 
         if let Some(error) = validate_identifier(&self.state.table_name, "Table name", true) {
             return Ok(Some(save_error(error)));
+        }
+
+        if self.state.table_name_conflicts() {
+            return Ok(Some(save_error(format!(
+                "A table named '{}' already exists in profile '{}'. Choose a different table name.",
+                self.state.table_name, profile_name
+            ))));
         }
 
         if self.state.table_name.is_empty() {
@@ -242,9 +263,9 @@ impl AddTablePageState {
             }
         }
 
-        Ok(Some(AppAction::TriggerSaveTable {
-            draft: self.state.clone(),
-        }))
+        let mut draft = self.state.clone();
+        draft.profile_name = profile_name;
+        Ok(Some(AppAction::TriggerSaveTable { draft }))
     }
 }
 
@@ -299,10 +320,7 @@ impl ActionHandler for AddTablePageState {
             AddTableButton::Save => self.try_save().map(Into::into),
             AddTableButton::Continue => self.continue_to_options(),
             AddTableButton::Back => Ok(self.back_to_columns()),
-            AddTableButton::DeleteColumn => {
-                self.delete_focused_column();
-                Ok(PageActionResult::none())
-            }
+            AddTableButton::DeleteColumn => Ok(self.delete_selected_columns()),
             AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
             AddTableButton::AddColumn => {
                 self.add_column();
@@ -315,16 +333,19 @@ impl ActionHandler for AddTablePageState {
 
 impl Focusable for AddTablePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        let builder = PageFocusBuilder::new().canvas_fields(self.state.input_field_count());
         match self.state.step {
-            AddTableStep::Columns => builder
+            // Columns step: the input panel (canvas fields) is on screen.
+            AddTableStep::Columns => PageFocusBuilder::new()
+                .canvas_fields(self.state.input_field_count())
                 .button(AddTableButton::AddColumn.index())
                 .section(AddTableSection::Columns as usize)
                 .button(AddTableButton::Continue.index())
                 .button(AddTableButton::DeleteColumn.index())
                 .button(AddTableButton::Cancel.index())
                 .build(),
-            AddTableStep::Options => builder
+            // Options step: only the columns/relations panes and buttons are
+            // rendered — the input panel is gone, so it must not be focusable.
+            AddTableStep::Options => PageFocusBuilder::new()
                 .section(AddTableSection::Columns as usize)
                 .section(AddTableSection::Relations as usize)
                 .button(AddTableButton::Back.index())
@@ -478,7 +499,7 @@ mod tests {
         assert_eq!(page.state.input_field_count(), 4);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
-        assert!(!page.state.supports_suggestions(0));
+        assert!(page.state.supports_suggestions(0));
         assert!(page.state.supports_suggestions(3));
     }
 
@@ -490,6 +511,7 @@ mod tests {
             name: "total".to_string(),
             data_type: "integer".to_string(),
             indexed: false,
+            selected: false,
         });
         page.sync_editor_from_state();
 
@@ -513,6 +535,7 @@ mod tests {
             name: "total".to_string(),
             data_type: "integer".to_string(),
             indexed: false,
+            selected: false,
         });
         page.sync_editor_from_state();
 
@@ -525,5 +548,29 @@ mod tests {
             }
             other => panic!("expected save-table action, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn continue_blocks_duplicate_table_name() {
+        let mut page = AddTablePageState::new("billing".to_string());
+        page.state.table_name = "invoice".to_string();
+        page.state.existing_profile_tables = vec!["invoice".to_string()];
+        page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
+            name: "total".to_string(),
+            data_type: "integer".to_string(),
+            indexed: false,
+            selected: false,
+        });
+        page.sync_editor_from_state();
+
+        let result = page.continue_to_options().unwrap();
+
+        // Continue is refused: the page stays on the Columns step ...
+        assert_eq!(page.state.step, AddTableStep::Columns);
+        // ... and only an informational dialog is produced.
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::ShowDialog { .. })
+        ));
     }
 }

@@ -1714,22 +1714,8 @@ impl ActionExecutor {
             | AppAction::OpenAddTable { .. }
             | AppAction::OpenAddLogic { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
-                if draft.creating_new_profile
-                    && state
-                        .profile_tree
-                        .profiles
-                        .iter()
-                        .any(|profile| profile.name == draft.profile_name)
-                {
-                    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
-                        "Save Error",
-                        "Cannot save: Profile name already exists",
-                        vec!["OK".to_string()],
-                        crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                    )));
-                    return None;
-                }
-
+                // Any valid profile name is accepted: an existing one adds the
+                // table to that profile, a new one creates the profile.
                 crate::pages::add_table::logic::handle_save_side_effect(
                     draft,
                     state,

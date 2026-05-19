@@ -316,13 +316,17 @@ fn render_definition_preview(
     let table = Table::new(
         rows,
         [
-            Constraint::Percentage(30),
-            Constraint::Percentage(24),
-            Constraint::Percentage(18),
+            Constraint::Length(5),
+            Constraint::Percentage(28),
+            Constraint::Percentage(22),
+            Constraint::Percentage(16),
             Constraint::Percentage(28),
         ],
     )
-    .header(table_header(["Column", "Type", "Option", "Created by"], theme))
+    .header(table_header(
+        ["Sel", "Column", "Type", "Option", "Created by"],
+        theme,
+    ))
     .row_highlight_style(row_highlight_style(theme))
     .highlight_symbol("");
 
@@ -336,8 +340,8 @@ fn render_definition_preview(
 
 fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
     let mut rows = vec![
-        preview_row(theme, "id", "BIGSERIAL", "primary key", "system"),
-        preview_row(theme, "deleted", "BOOLEAN", "default false", "system"),
+        preview_row(theme, "", "id", "BIGSERIAL", "primary key", "system"),
+        preview_row(theme, "", "deleted", "BOOLEAN", "default false", "system"),
     ];
 
     for link in state.links.iter().filter(|link| link.mode.is_active()) {
@@ -348,6 +352,7 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
         };
         rows.push(preview_row(
             theme,
+            "",
             &format!("{}_id", link.linked_table_name),
             "BIGINT",
             option,
@@ -358,6 +363,7 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
     if state.columns.is_empty() {
         rows.push(
             Row::new(vec![
+                Cell::from(""),
                 Cell::from("No user columns"),
                 Cell::from(""),
                 Cell::from(""),
@@ -369,6 +375,7 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
         rows.extend(state.columns.iter().map(|column| {
             preview_row(
                 theme,
+                if column.selected { "[*]" } else { "[ ]" },
                 &column.name,
                 &column.data_type,
                 if column.indexed { "indexed" } else { "" },
@@ -379,6 +386,7 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
 
     rows.push(preview_row(
         theme,
+        "",
         "created_at",
         "TIMESTAMPTZ",
         "current time",
@@ -389,12 +397,14 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
 
 fn preview_row<'a>(
     theme: &Theme,
+    sel: &str,
     column: &str,
     data_type: &str,
     option: &str,
     source: &str,
 ) -> Row<'a> {
     Row::new(vec![
+        Cell::from(sel.to_string()),
         Cell::from(column.to_string()),
         Cell::from(data_type.to_string()),
         Cell::from(option.to_string()),

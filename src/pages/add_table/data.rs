@@ -29,11 +29,32 @@ fn column_type_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
         .collect()
 }
 
+/// Existing profile names matching `query`, shown as Profile-name suggestions.
+///
+/// Suggestions deliberately stay hidden until more than two characters have
+/// been typed, so a blank or barely-started field is not noisy.
+fn profile_name_suggestions(query: &str, available: &[String]) -> Vec<SuggestionItem> {
+    if query.chars().count() <= 2 {
+        return Vec::new();
+    }
+    let needle = query.to_lowercase();
+    available
+        .iter()
+        .filter(|name| name.to_lowercase().starts_with(&needle))
+        .map(|name| SuggestionItem {
+            display_text: name.clone(),
+            value_to_store: name.clone(),
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
     pub indexed: bool,
+    /// Transient UI flag: column is marked with `[*]` for deletion.
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +118,13 @@ pub struct AddTableState {
     pub column_table_state: TableState,
     pub link_table_state: TableState,
     pub has_unsaved_changes: bool,
+    /// Existing profile names, used to power Profile-name suggestions.
+    pub available_profiles: Vec<String>,
+    /// Whether `available_profiles` has been loaded from the server yet.
+    pub profiles_loaded: bool,
+    /// Table names already defined in the target profile — a new table may
+    /// not reuse one of these names.
+    pub existing_profile_tables: Vec<String>,
 }
 
 impl Default for AddTableState {
@@ -116,6 +144,9 @@ impl Default for AddTableState {
             column_table_state: TableState::default(),
             link_table_state: TableState::default(),
             has_unsaved_changes: false,
+            available_profiles: Vec::new(),
+            profiles_loaded: false,
+            existing_profile_tables: Vec::new(),
         }
     }
 }
@@ -141,6 +172,11 @@ impl AddTableState {
         }
     }
 
+    /// Whether the given canvas field is the editable Profile-name field.
+    fn is_profile_name_field(&self, field_index: usize) -> bool {
+        self.creating_new_profile && field_index == 0
+    }
+
     pub fn add_column_from_inputs(&mut self) -> Option<String> {
         let column_name = self.column_name_input.trim().to_string();
         let column_type = self.column_type_input.trim().to_string();
@@ -157,6 +193,7 @@ impl AddTableState {
             name: column_name.clone(),
             data_type: column_type.clone(),
             indexed: false,
+            selected: false,
         });
 
         self.column_name_input.clear();
@@ -166,28 +203,43 @@ impl AddTableState {
         Some(format!("Column '{}' added successfully", column_name))
     }
 
-    pub fn delete_focused_column(&mut self) -> Option<String> {
-        let Some(selected_index) = self.focused_column_index else {
-            return Some("No column selected for deletion".to_string());
-        };
+    /// Toggles the `[*]` deletion mark on the column at `index`.
+    pub fn toggle_column_selected(&mut self, index: usize) {
+        if let Some(column) = self.columns.get_mut(index) {
+            column.selected = !column.selected;
+        }
+    }
 
-        if selected_index >= self.columns.len() {
-            self.column_table_state.select(None);
-            return Some("No column selected for deletion".to_string());
+    /// Removes every column marked with `[*]`.
+    ///
+    /// Returns `Ok` with a summary message, or `Err` with a hint when no
+    /// column is currently marked.
+    pub fn delete_selected_columns(&mut self) -> Result<String, String> {
+        let selected_count = self
+            .columns
+            .iter()
+            .filter(|column| column.selected)
+            .count();
+        if selected_count == 0 {
+            return Err("No columns marked. Select columns with [*] to delete them.".to_string());
         }
 
-        let deleted_column = self.columns.remove(selected_index);
-
+        self.columns.retain(|column| !column.selected);
         self.has_unsaved_changes = true;
+
         let next_selection = if self.columns.is_empty() {
             None
         } else {
-            Some(selected_index.min(self.columns.len() - 1))
+            Some(
+                self.focused_column_index
+                    .unwrap_or(0)
+                    .min(self.columns.len() - 1),
+            )
         };
         self.column_table_state.select(next_selection);
         self.focused_column_index = next_selection;
 
-        Some(format!("Deleted column '{}'", deleted_column.name))
+        Ok(format!("Deleted {} column(s)", selected_count))
     }
 
     pub fn set_available_relation_tables(&mut self, table_names: Vec<String>) {
@@ -208,6 +260,31 @@ impl AddTableState {
                 linked_table_name,
             })
             .collect();
+    }
+
+    /// Profile name to validate and persist: the typed input while creating a
+    /// new profile, otherwise the existing profile this table belongs to.
+    ///
+    /// `profile_name` itself is intentionally never overwritten while the page
+    /// is open — it is the stable identity the buffer/router uses to keep this
+    /// page alive instead of rebuilding it from scratch.
+    pub fn effective_profile_name(&self) -> String {
+        if self.creating_new_profile {
+            self.profile_name_input.trim().to_string()
+        } else {
+            self.profile_name.clone()
+        }
+    }
+
+    /// Whether the chosen table name collides with a table that already
+    /// exists in the target profile. Always false for a brand-new profile,
+    /// which has no tables yet.
+    pub fn table_name_conflicts(&self) -> bool {
+        !self.table_name.is_empty()
+            && self
+                .existing_profile_tables
+                .iter()
+                .any(|name| name == &self.table_name)
     }
 
     pub fn selected_index_names(&self) -> Vec<String> {
@@ -274,11 +351,14 @@ impl DataProvider for AddTableState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
+        self.is_profile_name_field(field_index)
+            || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
+        if self.is_profile_name_field(field_index)
+            || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
+        {
             SuggestionTrigger::WhenFieldStarts
         } else {
             SuggestionTrigger::None
@@ -286,10 +366,27 @@ impl DataProvider for AddTableState {
     }
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
-        if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
+        if self.is_profile_name_field(field_index) {
+            profile_name_suggestions(query, &self.available_profiles)
+        } else if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             column_type_suggestions_sync(query)
         } else {
             Vec::new()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_suggestions_require_more_than_two_chars() {
+        let profiles = vec!["billing".to_string(), "bookkeeping".to_string()];
+        assert!(profile_name_suggestions("bi", &profiles).is_empty());
+
+        let hits = profile_name_suggestions("bil", &profiles);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].value_to_store, "billing");
     }
 }

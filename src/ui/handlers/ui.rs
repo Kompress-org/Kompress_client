@@ -636,6 +636,14 @@ fn process_save_table_result(
                     }
                 }
                 Err(e) => {
+                    // Surface the failure in a dialog so it can be read and
+                    // fixed; OK just dismisses and keeps the page intact.
+                    app_state.ui.dialog.show(
+                        "Save Failed",
+                        &format!("{:#}", e),
+                        vec!["OK".to_string()],
+                        DialogPurpose::LoginFailed,
+                    );
                     app_state.interaction.command_message = format!("Save failed: {}", e);
                 }
             }

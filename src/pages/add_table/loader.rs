@@ -3,6 +3,14 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::Result;
 
+/// Keeps the active Add Table page in sync with the server: it loads the list
+/// of existing profile names (for Profile-name suggestions) and the link
+/// targets for whichever profile the table will belong to.
+///
+/// The "effective" profile name drives relations — that is the profile typed
+/// into the Profile-name field when creating a table for a new/other profile,
+/// or the pre-selected profile otherwise. Picking an existing profile loads
+/// its tables exactly as if it had been selected on the admin page.
 pub async fn refresh_active_add_table_relations(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
@@ -13,59 +21,74 @@ pub async fn refresh_active_add_table_relations(
         return Ok(false);
     };
 
-    if page.state.creating_new_profile {
-        if page.state.relations_loaded_for_profile.is_none() {
-            page.state.links.clear();
-            page.state.relations_loaded_for_profile = Some(String::new());
-            page.sync_editor_from_state();
-            return Ok(true);
-        }
+    // Read the live editor state without disturbing what the user is typing.
+    let (profiles_loaded, effective_profile, relations_loaded_for) = {
+        let data = page.editor.data_provider();
+        (
+            data.profiles_loaded,
+            data.effective_profile_name(),
+            data.relations_loaded_for_profile.clone(),
+        )
+    };
+
+    let needs_profiles = !profiles_loaded;
+    let needs_relations = relations_loaded_for.as_deref() != Some(effective_profile.as_str());
+    if !needs_profiles && !needs_relations {
         return Ok(false);
     }
 
-    let profile_name = page.state.profile_name.clone();
-    if page.state.relations_loaded_for_profile.as_deref() == Some(profile_name.as_str()) {
-        return Ok(false);
-    }
-
-    if !app_state
-        .profile_tree
-        .profiles
-        .iter()
-        .any(|profile| profile.name == profile_name)
-    {
+    // On first load, pull a fresh profile tree for both suggestions and links.
+    if needs_profiles {
         match grpc_client.get_profile_tree().await {
             Ok(profile_tree) => app_state.profile_tree = profile_tree,
             Err(error) => {
-                *command_message = format!(
-                    "Failed to load relation options for profile '{}': {}",
-                    profile_name, error
-                );
+                *command_message = format!("Failed to load profiles: {}", error);
                 return Ok(false);
             }
         }
     }
 
-    let Some(profile) = app_state
-        .profile_tree
-        .profiles
-        .iter()
-        .find(|profile| profile.name == profile_name)
-    else {
-        *command_message = format!("Profile '{}' was not found", profile_name);
-        page.state.relations_loaded_for_profile = Some(profile_name);
-        page.sync_editor_from_state();
-        return Ok(true);
-    };
+    // Pull the latest editor input into `state` before mutating it, so the
+    // sync back at the end does not clobber what the user is typing.
+    page.sync_from_editor();
 
-    let table_names = profile
-        .tables
-        .iter()
-        .map(|table| table.name.clone())
-        .collect::<Vec<_>>();
+    if needs_profiles {
+        page.state.available_profiles = app_state
+            .profile_tree
+            .profiles
+            .iter()
+            .map(|profile| profile.name.clone())
+            .collect();
+        page.state.profiles_loaded = true;
+    }
 
-    page.state.set_available_relation_tables(table_names);
-    page.state.relations_loaded_for_profile = Some(profile_name);
+    if needs_relations {
+        match app_state
+            .profile_tree
+            .profiles
+            .iter()
+            .find(|profile| profile.name == effective_profile)
+        {
+            // Existing profile: its tables become available link targets,
+            // and their names are reserved against duplicate table creation.
+            Some(profile) => {
+                let table_names = profile
+                    .tables
+                    .iter()
+                    .map(|table| table.name.clone())
+                    .collect::<Vec<_>>();
+                page.state.existing_profile_tables = table_names.clone();
+                page.state.set_available_relation_tables(table_names);
+            }
+            // Brand-new (or not-yet-typed) profile: nothing to link to.
+            None => {
+                page.state.existing_profile_tables.clear();
+                page.state.links.clear();
+            }
+        }
+        page.state.relations_loaded_for_profile = Some(effective_profile);
+    }
+
     page.sync_editor_from_state();
     Ok(true)
 }
