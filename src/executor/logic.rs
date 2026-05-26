@@ -724,9 +724,37 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
-            Page::Form(path) => Ok(crate::pages::forms::logic::handle_form_action(
-                &action, path,
-            )),
+            Page::Form(path) => {
+                if matches!(
+                    action,
+                    ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+                ) {
+                    let applied_suggestion = state
+                        .editor_for_path(path)
+                        .is_some_and(|editor| {
+                            if editor.is_suggestions_active() {
+                                let _ = editor.apply_suggestion();
+                                true
+                            } else {
+                                false
+                            }
+                        });
+
+                    if applied_suggestion {
+                        crate::pages::forms::logic::handle_canvas_side_effects(
+                            state,
+                            grpc,
+                            path,
+                            &CanvasAction::SelectSuggestion,
+                        );
+                        Ok(PageActionResult::none())
+                    } else {
+                        Ok(crate::pages::forms::logic::handle_form_action(&action, path))
+                    }
+                } else {
+                    Ok(crate::pages::forms::logic::handle_form_action(&action, path))
+                }
+            }
             _ => Ok(PageActionResult::none()),
         };
 

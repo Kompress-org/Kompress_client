@@ -5,7 +5,7 @@ use crate::pages::forms::scripts::FormTableScript;
 use crate::services::grpc_client::GrpcClient;
 #[cfg(feature = "validation")]
 use canvas::ValidationConfig;
-use canvas::{AppMode, DataProvider};
+use canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
 use common::proto::komp_ac::search::search_response::Hit;
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
@@ -58,6 +58,14 @@ pub struct FormState {
     pub field_validations: Vec<Option<ValidationConfig>>,
     #[cfg(feature = "validation")]
     pub server_validations: Vec<Option<FieldValidation>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReferenceSuggestionResult {
+    pub path: String,
+    pub field_index: usize,
+    pub query: String,
+    pub result: Result<Vec<Hit>, String>,
 }
 
 impl FormState {
@@ -231,6 +239,21 @@ impl FormState {
         } else {
             format!("ID: {} (parse error)", hit.id)
         }
+    }
+
+    pub fn suggestion_items_for_hits(&self, hits: &[Hit], query: &str) -> Vec<SuggestionItem> {
+        let needle = query.trim().to_lowercase();
+        hits.iter()
+            .map(|hit| {
+                let display = self.get_display_name_for_hit(hit);
+                SuggestionItem::new(display, hit.id.to_string())
+            })
+            .filter(|suggestion| {
+                needle.is_empty()
+                    || suggestion.display_text.to_lowercase().contains(&needle)
+                    || suggestion.value_to_store.contains(&needle)
+            })
+            .collect()
     }
 
     pub fn reset_to_empty(&mut self) {
@@ -411,6 +434,7 @@ impl DataProvider for FormState {
         if let Some(v) = self.values.get_mut(index) {
             if *v != value {
                 *v = value;
+                self.link_display_map.remove(&index);
                 self.bump_edit_version();
                 self.has_unsaved_changes = true;
             }
@@ -422,6 +446,40 @@ impl DataProvider for FormState {
             .get(field_index)
             .map(|f| f.is_link)
             .unwrap_or(false)
+    }
+
+    fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
+        if self.supports_suggestions(field_index) {
+            SuggestionTrigger::WhenFieldStarts
+        } else {
+            SuggestionTrigger::None
+        }
+    }
+
+    fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
+        if !self.supports_suggestions(field_index) {
+            return Vec::new();
+        }
+
+        self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
+    }
+
+    fn accept_suggestion(
+        &mut self,
+        field_index: usize,
+        _cursor_char: usize,
+        suggestion: &SuggestionItem,
+        _query: &canvas::SuggestionQuery,
+    ) -> usize {
+        let value = suggestion.value_to_store.clone();
+        self.set_field_value(field_index, value.clone());
+        self.link_display_map
+            .insert(field_index, suggestion.display_text.clone());
+        value.chars().count()
+    }
+
+    fn display_value(&self, index: usize) -> Option<&str> {
+        self.link_display_map.get(&index).map(|value| value.as_str())
     }
 
     // Provide the per-field canvas validation config derived from the
@@ -456,7 +514,8 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{FieldDefinition, FormState};
-    use canvas::AppMode;
+    use canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
+    use common::proto::komp_ac::search::search_response::Hit;
 
     #[test]
     fn forms_start_in_normal_mode() {
@@ -475,5 +534,44 @@ mod tests {
         );
 
         assert_eq!(state.current_mode(), AppMode::ReadOnly);
+    }
+
+    #[test]
+    fn link_fields_expose_canvas_suggestions_and_store_selected_id() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+        state.autocomplete_suggestions = vec![Hit {
+            id: 42,
+            score: 1.0,
+            content_json: r#"{"id":42,"name":"Acme"}"#.to_string(),
+            table_name: "customer".to_string(),
+        }];
+
+        let suggestions = state.fetch_suggestions_sync(0, "ac");
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].value_to_store, "42");
+
+        let cursor = state.accept_suggestion(
+            0,
+            0,
+            &SuggestionItem::new("Acme | ID: 42", "42"),
+            &SuggestionQuery::whole_field("ac"),
+        );
+
+        assert_eq!(cursor, 2);
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.display_value(0), Some("Acme | ID: 42"));
+        assert!(state.has_unsaved_changes());
     }
 }

@@ -3,8 +3,8 @@ use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
 use crate::command_pipeline::resolver::CommandResolver;
 use crate::input_pipeline::pipeline::InputPipeline;
 use crate::modes::general::command_navigation::NavigationState;
+use crate::pages::forms::ReferenceSuggestionResult;
 use anyhow::Result;
-use common::proto::komp_ac::search::search_response::Hit;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -13,8 +13,8 @@ pub struct EventHandler {
     pub command_pipeline: CommandResolver,
     pub dispatcher: ActionDispatcher,
     pub navigation_state: NavigationState,
-    pub autocomplete_result_sender: mpsc::UnboundedSender<Vec<Hit>>,
-    pub autocomplete_result_receiver: mpsc::UnboundedReceiver<Vec<Hit>>,
+    pub autocomplete_result_sender: mpsc::UnboundedSender<ReferenceSuggestionResult>,
+    pub autocomplete_result_receiver: mpsc::UnboundedReceiver<ReferenceSuggestionResult>,
 }
 
 impl EventHandler {
