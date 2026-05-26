@@ -237,11 +237,23 @@ pub struct PickerData {
 pub struct PickerInputProvider {
     value: String,
     scopes: Vec<PickerScope>,
+    suggestion_scopes: Option<Vec<PickerScope>>,
 }
 
 impl PickerInputProvider {
     fn set_scopes(&mut self, scopes: Vec<PickerScope>) {
         self.scopes = scopes;
+        self.suggestion_scopes = None;
+    }
+
+    fn set_suggestion_scopes(&mut self, scopes: Option<Vec<PickerScope>>) {
+        self.suggestion_scopes = scopes;
+    }
+
+    fn active_suggestion_scopes(&self) -> &[PickerScope] {
+        self.suggestion_scopes
+            .as_deref()
+            .unwrap_or(self.scopes.as_slice())
     }
 
     fn scope_query(&self, cursor_char: usize) -> Option<SuggestionQuery> {
@@ -288,7 +300,7 @@ impl DataProvider for PickerInputProvider {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        field_index == 0 && !self.scopes.is_empty()
+        field_index == 0 && !self.active_suggestion_scopes().is_empty()
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
@@ -305,7 +317,7 @@ impl DataProvider for PickerInputProvider {
 
     fn fetch_suggestions_sync(&self, _field_index: usize, query: &str) -> Vec<SuggestionItem> {
         let query = query.to_lowercase();
-        self.scopes
+        self.active_suggestion_scopes()
             .iter()
             .filter_map(|scope| {
                 let token = format!("%{}", scope.token);
@@ -356,6 +368,7 @@ impl TextInputDataProvider for PickerInputProvider {
         Self {
             value: sanitize_picker_input(text),
             scopes: Vec::new(),
+            suggestion_scopes: None,
         }
     }
 
@@ -409,6 +422,17 @@ impl PickerData {
             .data_provider_mut()
             .set_scopes(self.scopes.clone());
         self.refresh_filter();
+    }
+
+    pub fn set_suggestion_scopes(&mut self, scopes: Option<Vec<PickerScope>>) {
+        self.input
+            .data_provider_mut()
+            .set_suggestion_scopes(scopes);
+        self.input.check_suggestion_trigger();
+    }
+
+    pub fn clear_suggestion_scopes(&mut self) {
+        self.set_suggestion_scopes(None);
     }
 
     pub fn set_implicit_scope(&mut self, token: &str, value: &str) {

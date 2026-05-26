@@ -98,10 +98,7 @@ fn form_picker_scopes(
     target_columns: &[String],
 ) -> Vec<PickerScope> {
     let mut scopes = vec![
-        PickerScope::new("column", "Column", vec!["column".to_string()])
-            .with_aliases(["col"])
-            .with_completion_key("column")
-            .with_value_token_limit(1),
+        form_picker_column_scope(),
         PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
         PickerScope::new("target", "Target", vec!["target".to_string()])
             .with_completion_key("target"),
@@ -133,6 +130,17 @@ fn form_picker_scopes(
     scopes
 }
 
+fn form_picker_column_scope() -> PickerScope {
+    PickerScope::new("column", "Column", vec!["column".to_string()])
+        .with_aliases(["col"])
+        .with_completion_key("column")
+        .with_value_token_limit(1)
+}
+
+fn form_picker_column_suggestion_scopes() -> Vec<PickerScope> {
+    vec![form_picker_column_scope()]
+}
+
 pub fn schedule_active_form_picker_search(
     app_state: &mut AppState,
     grpc_client: &GrpcClient,
@@ -162,7 +170,13 @@ pub fn schedule_active_form_picker_search(
 
     let query_context = build_form_picker_query_context(app_state, &path, &available_columns);
     let target_columns = active_target_column_display_names(&query, &query_context);
-    picker.set_scopes(form_picker_scopes(search_scope, &target_columns));
+    let scopes = form_picker_scopes(search_scope, &target_columns);
+    picker.set_scopes(scopes.clone());
+    if target_column_scope_suggestion_only(&query) {
+        picker.set_suggestion_scopes(Some(form_picker_column_suggestion_scopes()));
+    } else {
+        picker.clear_suggestion_scopes();
+    }
 
     let parsed_query = parse_form_picker_query(&query, &query_context);
     if target_scope_is_active(&query) && parsed_query.target_column.is_none() {
@@ -343,6 +357,10 @@ pub fn selected_target_option(picker: &PickerData) -> Option<String> {
 }
 
 pub fn selected_target_row(picker: &PickerData) -> Option<(String, i64, String)> {
+    if !target_scope_is_active(&picker.input_ref().text()) {
+        return None;
+    }
+
     let entry = picker.selected_entry()?;
     let target_column = entry
         .fields
@@ -1016,6 +1034,30 @@ fn target_column_scope_needs_options(query: &str) -> bool {
     }
 }
 
+fn target_column_scope_suggestion_only(query: &str) -> bool {
+    let trimmed = query.trim_end();
+    let tokens = trimmed.split_whitespace().collect::<Vec<_>>();
+    let Some(target_index) = tokens.iter().position(|token| *token == "%target") else {
+        return false;
+    };
+
+    if tokens
+        .iter()
+        .any(|token| matches!(*token, "%column" | "%col"))
+    {
+        return false;
+    }
+
+    let Some(target_value) = tokens.get(target_index + 1) else {
+        return false;
+    };
+    if target_value.starts_with('%') {
+        return false;
+    }
+
+    tokens.last().is_some_and(|token| token.starts_with('%'))
+}
+
 fn display_name_from_content(id: i64, content_map: &HashMap<String, String>) -> String {
     let mut keys: Vec<_> = content_map
         .keys()
@@ -1355,6 +1397,36 @@ mod tests {
         assert_eq!(
             selected_target_column_option(&picker),
             Some(("customer_id".to_string(), "id".to_string()))
+        );
+    }
+
+    #[test]
+    fn target_row_selection_requires_target_query() {
+        let hit = Hit {
+            id: 3,
+            score: 1.0,
+            content_json: r#"{"id":3,"1":"Acme"}"#.to_string(),
+            table_name: "customer".to_string(),
+        };
+
+        let entry = build_picker_entry(
+            "invoice",
+            FormPickerSearchScope::CurrentTable,
+            Some("customer_id"),
+            false,
+            &[],
+            &columns_by_table(),
+            &hit,
+        );
+        let mut picker = PickerData::with_entries(vec![entry]);
+
+        assert_eq!(selected_target_row(&picker), None);
+
+        picker.input_mut().set_text("%target customer_id acme".to_string());
+
+        assert_eq!(
+            selected_target_row(&picker),
+            Some(("customer_id".to_string(), 3, "customer:3".to_string()))
         );
     }
 }
