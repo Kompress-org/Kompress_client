@@ -165,6 +165,18 @@ pub fn schedule_active_form_picker_search(
         picker.empty_preview = "No reference targets match this query.".to_string();
         return;
     }
+    if target_column_scope_needs_options(&query) {
+        if let Some(form_picker) = picker.form_mode_mut() {
+            form_picker.last_dispatched_query = query;
+            form_picker.loading = false;
+        }
+        picker.set_entries(build_target_column_picker_entries(
+            parsed_query.target_column.as_deref(),
+            &target_columns,
+        ));
+        picker.empty_preview = "No target columns match this query.".to_string();
+        return;
+    }
 
     let effective_table_filter = parsed_query.table_filter.clone().or_else(|| match search_scope {
         FormPickerSearchScope::CurrentTable => Some(current_table_name.clone()),
@@ -323,6 +335,27 @@ pub fn selected_target_row(picker: &PickerData) -> Option<(String, i64, String)>
         .and_then(|field| field.value.parse::<i64>().ok())?;
 
     Some((target_column, record_id, entry.label.clone()))
+}
+
+pub fn selected_target_column_option(picker: &PickerData) -> Option<(String, String)> {
+    let entry = picker.selected_entry()?;
+    entry
+        .fields
+        .iter()
+        .find(|field| field.key == "kind")
+        .filter(|field| field.value == "target_column_option")?;
+    let target = entry
+        .fields
+        .iter()
+        .find(|field| field.key == "target")
+        .map(|field| field.value.clone())?;
+    let column = entry
+        .fields
+        .iter()
+        .find(|field| field.key == "column")
+        .map(|field| field.value.clone())?;
+
+    Some((target, column))
 }
 
 pub async fn apply_pending_selection(
@@ -494,6 +527,35 @@ fn build_target_picker_entries(context: &FormPickerQueryContext) -> Vec<PickerEn
         .collect()
 }
 
+fn build_target_column_picker_entries(
+    target_column: Option<&str>,
+    columns: &[String],
+) -> Vec<PickerEntry> {
+    let Some(target_column) = target_column else {
+        return Vec::new();
+    };
+
+    columns
+        .iter()
+        .map(|column| {
+            PickerEntry::new(
+                column.clone(),
+                vec![
+                    "target table column".to_string(),
+                    format!("target {}", target_column),
+                    format!("column {}", column),
+                ],
+            )
+            .with_fields(vec![
+                PickerField::new("kind", "target_column_option"),
+                PickerField::new("target", target_column),
+                PickerField::new("column", column),
+                PickerField::new("data", column),
+            ])
+        })
+        .collect()
+}
+
 async fn perform_form_picker_search(
     grpc_client: &mut GrpcClient,
     profile_name: String,
@@ -617,9 +679,17 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
 
                 let value = value_tokens.join(" ").trim().to_string();
                 if !value.is_empty()
-                    && valid_columns
-                        .iter()
-                        .any(|candidate| candidate == &normalized_column)
+                    && if table_filter.is_some() {
+                        column_is_valid_for_active_table(
+                            &column,
+                            table_filter.as_deref(),
+                            context,
+                        )
+                    } else {
+                        valid_columns
+                            .iter()
+                            .any(|candidate| candidate == &normalized_column)
+                    }
                 {
                     constraints.push(ColumnConstraint {
                         column: column.clone(),
@@ -768,6 +838,22 @@ fn target_scope_is_active(query: &str) -> bool {
         || query.trim_end().ends_with("%target")
 }
 
+fn target_column_scope_needs_options(query: &str) -> bool {
+    let tokens = query.split_whitespace().collect::<Vec<_>>();
+    let Some(column_index) = tokens
+        .iter()
+        .position(|token| matches!(*token, "%column" | "%col"))
+    else {
+        return false;
+    };
+
+    tokens.iter().any(|token| *token == "%target")
+        && !tokens
+            .iter()
+            .skip(column_index + 1)
+            .any(|token| *token == "%data")
+}
+
 fn column_is_valid_for_active_table(
     column: &str,
     table_filter: Option<&str>,
@@ -888,6 +974,31 @@ mod tests {
     }
 
     #[test]
+    fn target_mode_column_data_scope_uses_target_table_columns() {
+        let parsed = parse_form_picker_query(
+            "%target customer_id %column city %data bratislava",
+            &query_context(),
+        );
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert_eq!(parsed.must.len(), 1);
+        assert_eq!(parsed.must[0].column, "city");
+        assert_eq!(parsed.must[0].query, "bratislava");
+        assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
+        assert!(parsed.free_query.is_empty());
+    }
+
+    #[test]
+    fn target_mode_data_scope_searches_target_table_free_text() {
+        let parsed =
+            parse_form_picker_query("%target customer_id %data acme", &query_context());
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert!(parsed.must.is_empty());
+        assert_eq!(parsed.free_query, "acme");
+    }
+
+    #[test]
     fn bare_number_in_target_mode_searches_target_id() {
         let parsed = parse_form_picker_query("%target customer_id 42", &query_context());
 
@@ -976,5 +1087,23 @@ mod tests {
             Some("customer_id -> customer")
         );
         assert_eq!(selected_target_option(&picker).as_deref(), Some("customer_id"));
+    }
+
+    #[test]
+    fn target_column_picker_entries_are_selectable_column_options() {
+        let entries = build_target_column_picker_entries(
+            Some("customer_id"),
+            &["id".to_string(), "name".to_string()],
+        );
+        let picker = PickerData::with_entries(entries);
+
+        assert_eq!(
+            picker.selected_entry().map(|entry| entry.label.as_str()),
+            Some("id")
+        );
+        assert_eq!(
+            selected_target_column_option(&picker),
+            Some(("customer_id".to_string(), "id".to_string()))
+        );
     }
 }

@@ -1521,6 +1521,21 @@ impl ActionExecutor {
             return None;
         }
 
+        if let Some((target, column)) =
+            crate::pages::forms::picker::selected_target_column_option(picker)
+        {
+            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                picker
+                    .input_mut()
+                    .set_text(format!("%target {} %column {} %data ", target, column));
+                picker.refresh_filter();
+                crate::pages::forms::picker::schedule_active_form_picker_search(
+                    state, grpc, picker,
+                );
+            }
+            return None;
+        }
+
         if let Some((target_column, record_id, display_label)) =
             crate::pages::forms::picker::selected_target_row(picker)
         {
