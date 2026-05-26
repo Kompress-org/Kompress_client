@@ -1527,7 +1527,7 @@ impl ActionExecutor {
             if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
                 picker
                     .input_mut()
-                    .set_text(format!("%target {} %column {} %data ", target, column));
+                    .set_text(format!("%target {} %column {} ", target, column));
                 picker.refresh_filter();
                 crate::pages::forms::picker::schedule_active_form_picker_search(
                     state, grpc, picker,

@@ -19,6 +19,7 @@ pub struct AsyncFormPickerResult {
     pub request_id: u64,
     pub target_column: Option<String>,
     pub target_id_query: bool,
+    pub column_filters: Vec<String>,
     pub result: Result<Vec<Hit>, String>,
 }
 
@@ -29,6 +30,7 @@ struct ParsedFormPickerQuery {
     table_filter: Option<String>,
     target_column: Option<String>,
     target_id_query: bool,
+    column_filters: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -92,7 +94,8 @@ fn form_picker_scopes(
     let mut scopes = vec![
         PickerScope::new("column", "Column", vec!["column".to_string()])
             .with_aliases(["col"])
-            .with_completion_key("column"),
+            .with_completion_key("column")
+            .with_value_token_limit(1),
         PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
         PickerScope::new("target", "Target", vec!["target".to_string()])
             .with_completion_key("target"),
@@ -166,6 +169,9 @@ pub fn schedule_active_form_picker_search(
         return;
     }
     if target_column_scope_needs_options(&query) {
+        if target_columns.is_empty() {
+            let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile_name);
+        }
         if let Some(form_picker) = picker.form_mode_mut() {
             form_picker.last_dispatched_query = query;
             form_picker.loading = false;
@@ -209,6 +215,7 @@ pub fn schedule_active_form_picker_search(
     let mut grpc_client = grpc_client.clone();
     let target_column = parsed_query.target_column.clone();
     let target_id_query = parsed_query.target_id_query;
+    let column_filters = parsed_query.column_filters.clone();
     app_state.forms_runtime.begin_job();
 
     tokio::spawn(async move {
@@ -225,6 +232,7 @@ pub fn schedule_active_form_picker_search(
             request_id,
             target_column,
             target_id_query,
+            column_filters,
             result,
         });
     });
@@ -264,6 +272,7 @@ pub fn apply_pending_picker_results(
                             search_scope,
                             result.target_column.as_deref(),
                             result.target_id_query,
+                            &result.column_filters,
                             &hits,
                         )
                     })
@@ -422,6 +431,7 @@ fn build_picker_entries(
     search_scope: FormPickerSearchScope,
     target_column: Option<&str>,
     target_id_query: bool,
+    column_filters: &[String],
     hits: &[Hit],
 ) -> Vec<PickerEntry> {
     hits.iter()
@@ -431,6 +441,7 @@ fn build_picker_entries(
                 search_scope,
                 target_column,
                 target_id_query,
+                column_filters,
                 hit,
             )
         })
@@ -442,6 +453,7 @@ fn build_picker_entry(
     search_scope: FormPickerSearchScope,
     target_column: Option<&str>,
     _target_id_query: bool,
+    column_filters: &[String],
     hit: &Hit,
 ) -> PickerEntry {
     let content = parse_hit_content(hit);
@@ -495,6 +507,11 @@ fn build_picker_entry(
     if let Some(target_column) = target_column {
         fields.push(PickerField::new("target", target_column));
     }
+    fields.extend(
+        column_filters
+            .iter()
+            .map(|column| PickerField::new("column", column)),
+    );
     fields.extend(
         parse_hit_content(hit)
             .into_iter()
@@ -585,6 +602,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     let tokens = query.split_whitespace().collect::<Vec<_>>();
     let mut default_tokens: Vec<String> = Vec::new();
     let mut constraints = Vec::new();
+    let mut column_filters = Vec::new();
     let mut table_filter = None;
     let mut target_column = None;
     let mut index = 0usize;
@@ -647,6 +665,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                         query: value,
                         mode: MatchMode::Fuzzy as i32,
                     });
+                    column_filters.push(dynamic_column.to_string());
                 } else {
                     default_tokens.push(token.to_string());
                     default_tokens.extend(value_tokens.into_iter().map(str::to_string));
@@ -658,6 +677,40 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
         if matches!(token, "%column" | "%col") {
             let mut column_tokens = Vec::new();
             index += 1;
+            if table_filter.is_some() {
+                let Some(column) = tokens.get(index).filter(|token| !token.starts_with('%')) else {
+                    continue;
+                };
+                let column = (*column).to_string();
+                index += 1;
+
+                let mut value_tokens = Vec::new();
+                while index < tokens.len() && !tokens[index].starts_with('%') {
+                    value_tokens.push(tokens[index]);
+                    index += 1;
+                }
+
+                let value = value_tokens.join(" ").trim().to_string();
+                if column_is_valid_for_active_table(&column, table_filter.as_deref(), context) {
+                    column_filters.push(column.clone());
+                } else {
+                    default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                    continue;
+                }
+
+                if !value.is_empty() {
+                    constraints.push(ColumnConstraint {
+                        column,
+                        query: value,
+                        mode: MatchMode::Fuzzy as i32,
+                    });
+                } else {
+                    default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                }
+
+                continue;
+            }
+
             while index < tokens.len() && !tokens[index].starts_with('%') {
                 column_tokens.push(tokens[index]);
                 index += 1;
@@ -696,6 +749,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                         query: value,
                         mode: MatchMode::Fuzzy as i32,
                     });
+                    column_filters.push(column.clone());
                 }
             } else {
                 default_tokens.extend(column_tokens.into_iter().map(str::to_string));
@@ -730,6 +784,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
             table_filter,
             target_column,
             target_id_query: true,
+            column_filters,
         };
     }
 
@@ -739,6 +794,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
         table_filter,
         target_column,
         target_id_query: false,
+        column_filters,
     }
 }
 
@@ -779,6 +835,10 @@ fn build_form_picker_query_context(
                     .map(|column| column.name.clone())
                     .collect::<Vec<_>>(),
             );
+        } else if let Some(column_types) = form_state.table_column_types.get(&link.target_table) {
+            let mut columns = column_types.keys().cloned().collect::<Vec<_>>();
+            columns.sort();
+            columns_by_table.insert(link.target_table.clone(), columns);
         }
     }
 
@@ -840,6 +900,7 @@ fn target_scope_is_active(query: &str) -> bool {
 
 fn target_column_scope_needs_options(query: &str) -> bool {
     let tokens = query.split_whitespace().collect::<Vec<_>>();
+    let has_trailing_space = query.chars().last().is_some_and(char::is_whitespace);
     let Some(column_index) = tokens
         .iter()
         .position(|token| matches!(*token, "%column" | "%col"))
@@ -847,11 +908,16 @@ fn target_column_scope_needs_options(query: &str) -> bool {
         return false;
     };
 
-    tokens.iter().any(|token| *token == "%target")
-        && !tokens
-            .iter()
-            .skip(column_index + 1)
-            .any(|token| *token == "%data")
+    if !tokens.iter().any(|token| *token == "%target") {
+        return false;
+    }
+
+    match tokens.get(column_index + 1) {
+        None => true,
+        Some(token) if token.starts_with('%') => true,
+        Some(_) if tokens.get(column_index + 2).is_none() => !has_trailing_space,
+        Some(_) => false,
+    }
 }
 
 fn column_is_valid_for_active_table(
@@ -976,7 +1042,7 @@ mod tests {
     #[test]
     fn target_mode_column_data_scope_uses_target_table_columns() {
         let parsed = parse_form_picker_query(
-            "%target customer_id %column city %data bratislava",
+            "%target customer_id %column city bratislava",
             &query_context(),
         );
 
@@ -985,6 +1051,7 @@ mod tests {
         assert_eq!(parsed.must[0].column, "city");
         assert_eq!(parsed.must[0].query, "bratislava");
         assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
+        assert_eq!(parsed.column_filters, vec!["city"]);
         assert!(parsed.free_query.is_empty());
     }
 
@@ -996,6 +1063,40 @@ mod tests {
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert!(parsed.must.is_empty());
         assert_eq!(parsed.free_query, "acme");
+    }
+
+    #[test]
+    fn target_mode_plain_text_searches_target_table_free_text() {
+        let parsed = parse_form_picker_query("%target customer_id acme", &query_context());
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert!(parsed.must.is_empty());
+        assert_eq!(parsed.free_query, "acme");
+    }
+
+    #[test]
+    fn target_column_scope_requests_options_before_search_value() {
+        assert!(target_column_scope_needs_options("%target customer_id %column"));
+        assert!(target_column_scope_needs_options("%target customer_id %column name"));
+        assert!(!target_column_scope_needs_options(
+            "%target customer_id %column name "
+        ));
+        assert!(!target_column_scope_needs_options(
+            "%target customer_id %column name acme"
+        ));
+    }
+
+    #[test]
+    fn target_column_scope_after_column_space_is_row_search() {
+        let parsed =
+            parse_form_picker_query("%target customer_id %column city ", &query_context());
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert!(parsed.must.is_empty());
+        assert_eq!(parsed.column_filters, vec!["city"]);
+        assert!(!target_column_scope_needs_options(
+            "%target customer_id %column city "
+        ));
     }
 
     #[test]
@@ -1024,6 +1125,7 @@ mod tests {
             FormPickerSearchScope::ProfileWide,
             Some("customer_id"),
             false,
+            &["city".to_string()],
             &hit,
         );
 
@@ -1031,6 +1133,10 @@ mod tests {
             .fields
             .iter()
             .any(|field| field.key == "target" && field.value == "customer_id"));
+        assert!(entry
+            .fields
+            .iter()
+            .any(|field| field.key == "column" && field.value == "city"));
         assert!(entry
             .fields
             .iter()
@@ -1051,6 +1157,7 @@ mod tests {
             FormPickerSearchScope::ProfileWide,
             Some("customer_id"),
             true,
+            &[],
             &hit,
         );
 
@@ -1071,6 +1178,7 @@ mod tests {
             FormPickerSearchScope::CurrentTable,
             Some("table_1_id"),
             false,
+            &[],
             &hit,
         );
 

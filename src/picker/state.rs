@@ -677,7 +677,9 @@ impl PickerData {
 
     fn recompute_inline_suggestion(&mut self) {
         let query = self.input.text();
-        if matches!(self.mode, PickerMode::FormRows(_)) && form_target_row_query(&query) {
+        if matches!(self.mode, PickerMode::FormRows(_))
+            && form_target_row_query(&query, self.input.cursor_position())
+        {
             self.input.clear_suggestion_suffix();
             return;
         }
@@ -704,11 +706,38 @@ impl PickerData {
     }
 }
 
-fn form_target_row_query(query: &str) -> bool {
-    let tokens = query.split_whitespace().collect::<Vec<_>>();
+fn form_target_row_query(query: &str, cursor_chars: usize) -> bool {
+    let tokens = tokenize_query(query);
+    if form_target_column_completion_query(&tokens, cursor_chars) {
+        return false;
+    }
+
     tokens
         .windows(2)
-        .any(|window| window[0] == "%target" && !window[1].starts_with('%'))
+        .any(|window| window[0].text == "%target" && !window[1].text.starts_with('%'))
+}
+
+fn form_target_column_completion_query(tokens: &[QueryToken<'_>], cursor_chars: usize) -> bool {
+    if !tokens.iter().any(|token| token.text == "%target") {
+        return false;
+    }
+
+    let Some(column_index) = tokens
+        .iter()
+        .position(|token| matches!(token.text, "%column" | "%col"))
+    else {
+        return false;
+    };
+
+    let Some(column_value) = tokens.get(column_index + 1) else {
+        return true;
+    };
+
+    if column_value.text.starts_with('%') {
+        return true;
+    }
+
+    cursor_chars <= column_value.char_end
 }
 
 impl Default for PickerData {
