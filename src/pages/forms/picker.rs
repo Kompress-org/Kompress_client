@@ -37,7 +37,13 @@ struct ParsedFormPickerQuery {
 struct FormPickerQueryContext {
     available_columns: Vec<String>,
     target_links: Vec<FormPickerTargetLink>,
-    columns_by_table: HashMap<String, Vec<String>>,
+    columns_by_table: HashMap<String, Vec<FormPickerColumnOption>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FormPickerColumnOption {
+    display_name: String,
+    search_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,7 +161,7 @@ pub fn schedule_active_form_picker_search(
     }
 
     let query_context = build_form_picker_query_context(app_state, &path, &available_columns);
-    let target_columns = active_target_columns(&query, &query_context);
+    let target_columns = active_target_column_display_names(&query, &query_context);
     picker.set_scopes(form_picker_scopes(search_scope, &target_columns));
 
     let parsed_query = parse_form_picker_query(&query, &query_context);
@@ -169,7 +175,9 @@ pub fn schedule_active_form_picker_search(
         return;
     }
     if target_column_scope_needs_options(&query) {
-        if target_columns.is_empty() {
+        if target_columns.is_empty()
+            || target_schema_is_missing(app_state, &profile_name, &query, &query_context)
+        {
             let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile_name);
         }
         if let Some(form_picker) = picker.form_mode_mut() {
@@ -259,6 +267,9 @@ pub fn apply_pending_picker_results(
 
         form_picker.loading = false;
         let search_scope = form_picker.search_scope;
+        let columns_by_table =
+            build_form_picker_query_context(app_state, &result.path, &form_picker.available_columns)
+                .columns_by_table;
         match result.result {
             Ok(hits) => {
                 let current_table_name = app_state
@@ -273,6 +284,7 @@ pub fn apply_pending_picker_results(
                             result.target_column.as_deref(),
                             result.target_id_query,
                             &result.column_filters,
+                            &columns_by_table,
                             &hits,
                         )
                     })
@@ -432,6 +444,7 @@ fn build_picker_entries(
     target_column: Option<&str>,
     target_id_query: bool,
     column_filters: &[String],
+    columns_by_table: &HashMap<String, Vec<FormPickerColumnOption>>,
     hits: &[Hit],
 ) -> Vec<PickerEntry> {
     hits.iter()
@@ -442,6 +455,7 @@ fn build_picker_entries(
                 target_column,
                 target_id_query,
                 column_filters,
+                columns_by_table,
                 hit,
             )
         })
@@ -454,10 +468,12 @@ fn build_picker_entry(
     target_column: Option<&str>,
     _target_id_query: bool,
     column_filters: &[String],
+    columns_by_table: &HashMap<String, Vec<FormPickerColumnOption>>,
     hit: &Hit,
 ) -> PickerEntry {
     let content = parse_hit_content(hit);
-    let display = display_name_for_hit(hit);
+    let content = remap_hit_content_for_display(content, hit, columns_by_table);
+    let display = display_name_from_content(hit.id, &content);
     let label = if target_column.is_some() {
         format!("{}:{}", hit.table_name, hit.id)
     } else {
@@ -490,7 +506,7 @@ fn build_picker_entry(
     if content.is_empty() {
         preview_lines.push("  (empty)".to_string());
     } else {
-        let mut ordered = content.into_iter().collect::<Vec<_>>();
+        let mut ordered = content.iter().collect::<Vec<_>>();
         ordered.sort_by(|left, right| left.0.cmp(&right.0));
         preview_lines.extend(
             ordered
@@ -513,7 +529,7 @@ fn build_picker_entry(
             .map(|column| PickerField::new("column", column)),
     );
     fields.extend(
-        parse_hit_content(hit)
+        content
             .into_iter()
             .map(|(key, value)| PickerField::new(key, value)),
     );
@@ -653,19 +669,24 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                 }
 
                 let value = value_tokens.join(" ").trim().to_string();
-                if !value.is_empty()
-                    && column_is_valid_for_active_table(
+                if !value.is_empty() {
+                    let Some(column_option) = resolve_column_for_active_table(
                         dynamic_column,
                         table_filter.as_deref(),
                         context,
                     )
-                {
+                    else {
+                        default_tokens.push(token.to_string());
+                        default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                        continue;
+                    };
+
                     constraints.push(ColumnConstraint {
-                        column: dynamic_column.to_string(),
+                        column: column_option.search_name.clone(),
                         query: value,
                         mode: MatchMode::Fuzzy as i32,
                     });
-                    column_filters.push(dynamic_column.to_string());
+                    column_filters.push(column_option.display_name.clone());
                 } else {
                     default_tokens.push(token.to_string());
                     default_tokens.extend(value_tokens.into_iter().map(str::to_string));
@@ -691,16 +712,17 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                 }
 
                 let value = value_tokens.join(" ").trim().to_string();
-                if column_is_valid_for_active_table(&column, table_filter.as_deref(), context) {
-                    column_filters.push(column.clone());
-                } else {
+                let Some(column_option) =
+                    resolve_column_for_active_table(&column, table_filter.as_deref(), context)
+                else {
                     default_tokens.extend(value_tokens.into_iter().map(str::to_string));
                     continue;
-                }
+                };
+                column_filters.push(column_option.display_name.clone());
 
                 if !value.is_empty() {
                     constraints.push(ColumnConstraint {
-                        column,
+                        column: column_option.search_name.clone(),
                         query: value,
                         mode: MatchMode::Fuzzy as i32,
                     });
@@ -732,17 +754,9 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
 
                 let value = value_tokens.join(" ").trim().to_string();
                 if !value.is_empty()
-                    && if table_filter.is_some() {
-                        column_is_valid_for_active_table(
-                            &column,
-                            table_filter.as_deref(),
-                            context,
-                        )
-                    } else {
-                        valid_columns
-                            .iter()
-                            .any(|candidate| candidate == &normalized_column)
-                    }
+                    && valid_columns
+                        .iter()
+                        .any(|candidate| candidate == &normalized_column)
                 {
                     constraints.push(ColumnConstraint {
                         column: column.clone(),
@@ -827,18 +841,24 @@ fn build_form_picker_query_context(
     for link in &target_links {
         let cache_key = format!("{}.{}", form_state.profile_name, link.target_table);
         if let Some(schema) = app_state.schema_cache.get(&cache_key) {
-            columns_by_table.insert(
-                link.target_table.clone(),
-                schema
-                    .columns
-                    .iter()
-                    .map(|column| column.name.clone())
-                    .collect::<Vec<_>>(),
-            );
+            columns_by_table.insert(link.target_table.clone(), column_options_from_schema(schema));
         } else if let Some(column_types) = form_state.table_column_types.get(&link.target_table) {
             let mut columns = column_types.keys().cloned().collect::<Vec<_>>();
+            columns.retain(|column| {
+                !PICKER_IGNORED_KEYS.contains(&column.as_str())
+                    && !column.chars().all(|ch| ch.is_ascii_digit())
+            });
             columns.sort();
-            columns_by_table.insert(link.target_table.clone(), columns);
+            columns_by_table.insert(
+                link.target_table.clone(),
+                columns
+                    .into_iter()
+                    .map(|column| FormPickerColumnOption {
+                        display_name: column.clone(),
+                        search_name: column,
+                    })
+                    .collect(),
+            );
         }
     }
 
@@ -861,7 +881,78 @@ fn resolve_target_link<'a>(
     })
 }
 
-fn active_target_columns(query: &str, context: &FormPickerQueryContext) -> Vec<String> {
+fn target_schema_is_missing(
+    app_state: &AppState,
+    profile_name: &str,
+    query: &str,
+    context: &FormPickerQueryContext,
+) -> bool {
+    let Some(target) = target_value_from_query(query) else {
+        return false;
+    };
+    let Some(link) = resolve_target_link(&target, context) else {
+        return false;
+    };
+    let cache_key = format!("{}.{}", profile_name, link.target_table);
+    !app_state.schema_cache.contains_key(&cache_key)
+}
+
+fn column_options_from_schema(
+    schema: &common::proto::komp_ac::table_structure::TableStructureResponse,
+) -> Vec<FormPickerColumnOption> {
+    let mut next_user_column_ordinal = 1usize;
+    schema
+        .columns
+        .iter()
+        .filter(|column| !PICKER_IGNORED_KEYS.contains(&column.name.as_str()))
+        .map(|column| {
+            let search_name = if column.name.ends_with("_id") {
+                column.name.clone()
+            } else {
+                let physical_name = next_user_column_ordinal.to_string();
+                next_user_column_ordinal += 1;
+                physical_name
+            };
+
+            FormPickerColumnOption {
+                display_name: column.name.clone(),
+                search_name,
+            }
+        })
+        .collect()
+}
+
+fn resolve_column_for_active_table(
+    column: &str,
+    table_filter: Option<&str>,
+    context: &FormPickerQueryContext,
+) -> Option<FormPickerColumnOption> {
+    let Some(table_filter) = table_filter else {
+        return context
+            .available_columns
+            .iter()
+            .find(|candidate| candidate.eq_ignore_ascii_case(column))
+            .map(|candidate| FormPickerColumnOption {
+                display_name: candidate.clone(),
+                search_name: candidate.clone(),
+            });
+    };
+
+    context
+        .columns_by_table
+        .get(table_filter)?
+        .iter()
+        .find(|candidate| {
+            candidate.display_name.eq_ignore_ascii_case(column)
+                || candidate.search_name.eq_ignore_ascii_case(column)
+        })
+        .cloned()
+}
+
+fn active_target_column_display_names(
+    query: &str,
+    context: &FormPickerQueryContext,
+) -> Vec<String> {
     let Some(target) = target_value_from_query(query) else {
         return Vec::new();
     };
@@ -871,7 +962,12 @@ fn active_target_columns(query: &str, context: &FormPickerQueryContext) -> Vec<S
     context
         .columns_by_table
         .get(&link.target_table)
-        .cloned()
+        .map(|columns| {
+            columns
+                .iter()
+                .map(|column| column.display_name.clone())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -920,56 +1016,53 @@ fn target_column_scope_needs_options(query: &str) -> bool {
     }
 }
 
-fn column_is_valid_for_active_table(
-    column: &str,
-    table_filter: Option<&str>,
-    context: &FormPickerQueryContext,
-) -> bool {
-    let normalized_column = column.to_ascii_lowercase();
-    if let Some(table_filter) = table_filter {
-        if let Some(columns) = context.columns_by_table.get(table_filter) {
-            return columns
-                .iter()
-                .any(|candidate| candidate.eq_ignore_ascii_case(&normalized_column));
-        }
-
-        return true;
-    }
-
-    context
-        .available_columns
-        .iter()
-        .any(|candidate| candidate.eq_ignore_ascii_case(&normalized_column))
-}
-
-fn display_name_for_hit(hit: &Hit) -> String {
-    let Ok(content_map) =
-        serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
-    else {
-        return format!("ID: {} (parse error)", hit.id);
-    };
-
+fn display_name_from_content(id: i64, content_map: &HashMap<String, String>) -> String {
     let mut keys: Vec<_> = content_map
         .keys()
         .filter(|key| !PICKER_IGNORED_KEYS.contains(&key.as_str()))
-        .cloned()
         .collect();
     keys.sort();
 
     let values = keys
         .iter()
-        .filter_map(|key| content_map.get(key))
-        .map(json_value_to_string)
+        .filter_map(|key| content_map.get(*key))
         .filter(|value| !value.is_empty())
         .take(1)
         .collect::<Vec<_>>();
 
-    let display_part = values.first().cloned().unwrap_or_default();
+    let display_part = values.first().map(|value| value.as_str()).unwrap_or("");
     if display_part.is_empty() {
-        format!("ID: {}", hit.id)
+        format!("ID: {}", id)
     } else {
-        format!("{} | ID: {}", display_part, hit.id)
+        format!("{} | ID: {}", display_part, id)
     }
+}
+
+fn remap_hit_content_for_display(
+    content: HashMap<String, String>,
+    hit: &Hit,
+    columns_by_table: &HashMap<String, Vec<FormPickerColumnOption>>,
+) -> HashMap<String, String> {
+    let Some(columns) = columns_by_table.get(&hit.table_name) else {
+        return content;
+    };
+
+    let physical_to_display = columns
+        .iter()
+        .map(|column| (column.search_name.as_str(), column.display_name.as_str()))
+        .collect::<HashMap<_, _>>();
+
+    content
+        .into_iter()
+        .map(|(key, value)| {
+            let display_key = physical_to_display
+                .get(key.as_str())
+                .copied()
+                .unwrap_or(key.as_str())
+                .to_string();
+            (display_key, value)
+        })
+        .collect()
 }
 
 fn parse_hit_content(hit: &Hit) -> HashMap<String, String> {
@@ -1012,9 +1105,26 @@ mod tests {
             }],
             columns_by_table: HashMap::from([(
                 "customer".to_string(),
-                vec!["id".to_string(), "name".to_string(), "city".to_string()],
+                vec![
+                    FormPickerColumnOption {
+                        display_name: "id".to_string(),
+                        search_name: "id".to_string(),
+                    },
+                    FormPickerColumnOption {
+                        display_name: "name".to_string(),
+                        search_name: "1".to_string(),
+                    },
+                    FormPickerColumnOption {
+                        display_name: "city".to_string(),
+                        search_name: "2".to_string(),
+                    },
+                ],
             )]),
         }
+    }
+
+    fn columns_by_table() -> HashMap<String, Vec<FormPickerColumnOption>> {
+        query_context().columns_by_table
     }
 
     #[test]
@@ -1034,7 +1144,7 @@ mod tests {
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "name");
+        assert_eq!(parsed.must[0].column, "1");
         assert_eq!(parsed.must[0].query, "acme");
         assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
     }
@@ -1048,7 +1158,7 @@ mod tests {
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "city");
+        assert_eq!(parsed.must[0].column, "2");
         assert_eq!(parsed.must[0].query, "bratislava");
         assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
         assert_eq!(parsed.column_filters, vec!["city"]);
@@ -1126,6 +1236,7 @@ mod tests {
             Some("customer_id"),
             false,
             &["city".to_string()],
+            &columns_by_table(),
             &hit,
         );
 
@@ -1144,6 +1255,36 @@ mod tests {
     }
 
     #[test]
+    fn picker_entries_display_aliases_for_physical_content_keys() {
+        let hit = Hit {
+            id: 42,
+            score: 1.0,
+            content_json: r#"{"id":42,"1":"Acme","2":"Bratislava"}"#.to_string(),
+            table_name: "customer".to_string(),
+        };
+
+        let entry = build_picker_entry(
+            "invoice",
+            FormPickerSearchScope::ProfileWide,
+            Some("customer_id"),
+            false,
+            &["city".to_string()],
+            &columns_by_table(),
+            &hit,
+        );
+
+        assert!(entry
+            .fields
+            .iter()
+            .any(|field| field.key == "name" && field.value == "Acme"));
+        assert!(entry
+            .preview_lines
+            .iter()
+            .any(|line| line == "  city : Bratislava"));
+        assert!(!entry.fields.iter().any(|field| field.key == "1"));
+    }
+
+    #[test]
     fn target_id_results_use_compact_table_id_label() {
         let hit = Hit {
             id: 1,
@@ -1158,6 +1299,7 @@ mod tests {
             Some("customer_id"),
             true,
             &[],
+            &columns_by_table(),
             &hit,
         );
 
@@ -1179,6 +1321,7 @@ mod tests {
             Some("table_1_id"),
             false,
             &[],
+            &HashMap::new(),
             &hit,
         );
 
