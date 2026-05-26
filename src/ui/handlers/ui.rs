@@ -755,7 +755,7 @@ fn process_form_save_result(
                     app_state.interaction.command_message = format!("Save failed: {}", e);
                     app_state.ui.dialog.show(
                         "Save failed",
-                        &e.to_string(),
+                        &format!("{:#}", e),
                         vec!["OK".to_string()],
                         DialogPurpose::SaveFormFailed,
                     );
