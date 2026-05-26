@@ -68,6 +68,18 @@ pub struct ReferenceSuggestionResult {
     pub result: Result<Vec<Hit>, String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct LoadedFormRecord {
+    data: HashMap<String, String>,
+    position: u64,
+}
+
+impl LoadedFormRecord {
+    pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
+        Self { data, position }
+    }
+}
+
 impl FormState {
     // Add this method
     pub fn deactivate_autocomplete(&mut self) {
@@ -271,11 +283,8 @@ impl FormState {
         self.related_row_cache.clear();
     }
 
-    pub fn update_from_response(
-        &mut self,
-        response_data: &HashMap<String, String>,
-        new_position: u64,
-    ) {
+    pub fn update_from_response(&mut self, record: LoadedFormRecord) {
+        let response_data = &record.data;
         self.values = self
             .fields
             .iter()
@@ -309,7 +318,7 @@ impl FormState {
             self.id = 0;
         }
 
-        self.current_position = new_position;
+        self.current_position = record.position;
         self.has_unsaved_changes = false;
         self.deactivate_autocomplete();
         self.link_display_map.clear();

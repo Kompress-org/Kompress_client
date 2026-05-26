@@ -5,11 +5,11 @@ use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
-use crate::pages::forms::{FieldDefinition, FormState};
+use crate::pages::forms::{FieldDefinition, FormState, LoadedFormRecord};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::is_system_column;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use std::sync::Arc;
 
 pub struct UiService;
@@ -350,7 +350,10 @@ impl UiService {
             .await
         {
             Ok(response) => {
-                form_state.update_from_response(&response.data, form_state.current_position);
+                form_state.update_from_response(LoadedFormRecord::from_position_response(
+                    response.data,
+                    form_state.current_position,
+                ));
                 Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
                     form_state.current_position,
@@ -374,6 +377,93 @@ impl UiService {
                 ))
             }
         }
+    }
+
+    pub async fn load_table_data_by_record_id(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+        record_id: i64,
+    ) -> Result<String> {
+        let profile_name = form_state.profile_name.clone();
+        let table_name = form_state.table_name.clone();
+        let total_count = grpc_client
+            .get_table_data_count(profile_name.clone(), table_name.clone())
+            .await
+            .with_context(|| {
+                format!(
+                    "Failed to get count for table {}.{}",
+                    profile_name, table_name
+                )
+            })?;
+
+        if total_count == 0 {
+            bail!(
+                "Record {} was not found in empty table {}.{}",
+                record_id,
+                profile_name,
+                table_name
+            );
+        }
+
+        let mut low = 1u64;
+        let mut high = total_count;
+        while low <= high {
+            let position = low + (high - low) / 2;
+            let response = grpc_client
+                .get_table_data_by_position(
+                    profile_name.clone(),
+                    table_name.clone(),
+                    position as i32,
+                )
+                .await
+                .with_context(|| {
+                    format!(
+                        "Failed to load position {} for table {}.{}",
+                        position, profile_name, table_name
+                    )
+                })?;
+
+            let row_id = response
+                .data
+                .get("id")
+                .and_then(|id| id.parse::<i64>().ok())
+                .with_context(|| {
+                    format!(
+                        "Loaded position {} for table {}.{} did not include a valid id",
+                        position, profile_name, table_name
+                    )
+                })?;
+
+            if row_id == record_id {
+                form_state.total_count = total_count;
+                form_state.update_from_response(LoadedFormRecord::from_position_response(
+                    response.data,
+                    position,
+                ));
+                return Ok(format!(
+                    "Loaded entry {}/{} for table {}.{}",
+                    form_state.current_position,
+                    form_state.total_count,
+                    form_state.profile_name,
+                    form_state.table_name
+                ));
+            }
+
+            if row_id < record_id {
+                low = position + 1;
+            } else if position == 1 {
+                break;
+            } else {
+                high = position - 1;
+            }
+        }
+
+        bail!(
+            "Record {} was not found in table {}.{}",
+            record_id,
+            profile_name,
+            table_name
+        )
     }
 
     pub async fn handle_save_outcome(

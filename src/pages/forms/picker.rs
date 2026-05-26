@@ -430,8 +430,12 @@ pub async fn load_selected_record(
         })
         .context("Form state not found for picker selection")?;
 
-    let response = grpc_client
-        .get_table_data(profile_name.clone(), table_name.clone(), record_id)
+    if let Some(form_state) = app_state.form_state_for_path(path) {
+        crate::services::ui_service::UiService::load_table_data_by_record_id(
+            grpc_client,
+            form_state,
+            record_id,
+        )
         .await
         .with_context(|| {
             format!(
@@ -439,9 +443,6 @@ pub async fn load_selected_record(
                 record_id, profile_name, table_name
             )
         })?;
-
-    if let Some(form_state) = app_state.form_state_for_path(path) {
-        form_state.update_from_response(&response.data, form_state.current_position);
     }
 
     let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);

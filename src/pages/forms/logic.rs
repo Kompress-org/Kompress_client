@@ -6,7 +6,7 @@ use crate::pages::forms::runtime;
 use crate::pages::forms::scripts;
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::validate_form_before_save;
-use crate::pages::forms::FormState;
+use crate::pages::forms::{FormState, LoadedFormRecord};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
@@ -265,7 +265,10 @@ pub async fn revert(
                 fs.current_position, fs.profile_name, fs.table_name
             ))?;
 
-        fs.update_from_response(&response.data, fs.current_position);
+        fs.update_from_response(LoadedFormRecord::from_position_response(
+            response.data,
+            fs.current_position,
+        ));
         let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
         Ok("Changes discarded, reloaded last saved version".to_string())
     } else {
