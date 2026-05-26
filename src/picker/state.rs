@@ -677,6 +677,11 @@ impl PickerData {
 
     fn recompute_inline_suggestion(&mut self) {
         let query = self.input.text();
+        if matches!(self.mode, PickerMode::FormRows(_)) && form_target_row_query(&query) {
+            self.input.clear_suggestion_suffix();
+            return;
+        }
+
         let cursor = self.input.cursor_position();
         let parsed = ParsedQuery::parse(&query, &self.scopes);
         let suffix = self
@@ -697,6 +702,13 @@ impl PickerData {
             .map(PickerEntrySearchCache::from_entry)
             .collect();
     }
+}
+
+fn form_target_row_query(query: &str) -> bool {
+    let tokens = query.split_whitespace().collect::<Vec<_>>();
+    tokens
+        .windows(2)
+        .any(|window| window[0] == "%target" && !window[1].starts_with('%'))
 }
 
 impl Default for PickerData {

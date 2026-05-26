@@ -1510,6 +1510,53 @@ impl ActionExecutor {
         };
         let current_path = form_picker.path.clone();
         let profile_name = form_picker.profile_name.clone();
+        if let Some(target) = crate::pages::forms::picker::selected_target_option(picker) {
+            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                picker.input_mut().set_text(format!("%target {} ", target));
+                picker.refresh_filter();
+                crate::pages::forms::picker::schedule_active_form_picker_search(
+                    state, grpc, picker,
+                );
+            }
+            return None;
+        }
+
+        if let Some((target_column, record_id, display_label)) =
+            crate::pages::forms::picker::selected_target_row(picker)
+        {
+            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+
+            let editor_instance = state.editor_instance_for_path(&current_path);
+            if let Some(editor) = state.editor_for_instance(&editor_instance) {
+                if let Some(field_index) = editor
+                    .data_provider()
+                    .fields
+                    .iter()
+                    .position(|field| field.data_key == target_column)
+                {
+                    let form_state = editor.data_provider_mut();
+                    form_state.set_field_value_with_mode(field_index, record_id.to_string(), true);
+                    form_state.link_display_map.insert(field_index, display_label.clone());
+                    crate::pages::forms::scripts::clear_dependent_script_fields(
+                        form_state,
+                        field_index,
+                    );
+                    let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(
+                        grpc,
+                        state,
+                        &current_path,
+                    );
+                    state.interaction.command_message =
+                        format!("Set {} to {}", target_column, display_label);
+                } else {
+                    state.interaction.command_message =
+                        format!("Target column '{}' not found in current form.", target_column);
+                }
+            }
+
+            return None;
+        }
+
         let (table_name, record_id) = crate::pages::forms::picker::selected_hit_target(picker)?;
         let target_path = format!("{}/{}", profile_name, table_name);
 
