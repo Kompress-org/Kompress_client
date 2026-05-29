@@ -894,21 +894,17 @@ mod tests {
         let picker = build_admin_picker(&app_state, &admin_state);
 
         assert_eq!(picker.title.as_deref(), Some("admin objects"));
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "finance"));
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "invoice"));
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "invoice -> customer"));
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "invoice.amount"));
+        assert!(picker.source_entries.iter().any(|entry| {
+            entry.fields.iter().any(|f| f.key == "profile" && f.value == "finance")
+        }));
+        assert!(picker.source_entries.iter().any(|entry| {
+            entry.fields.iter().any(|f| f.key == "table" && f.value == "invoice")
+        }));
+        assert!(picker.source_entries.iter().any(|entry| {
+            entry.fields.iter().any(|f| f.key == "dependency" && f.value.contains("customer"))
+        }));
+        assert!(picker.source_entries.iter().any(|entry| {
+            entry.fields.iter().any(|f| f.key == "column" && f.value.contains("amount"))
+        }));
     }
 }

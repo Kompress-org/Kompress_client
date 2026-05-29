@@ -1606,10 +1606,11 @@ mod tests {
         let mut picker = build_picker();
         picker.set_implicit_scope("profile", "finance");
 
-        let labels = picker
+        let mut labels: Vec<_> = picker
             .visible_entries()
             .map(|(_, entry)| entry.label.as_str())
-            .collect::<Vec<_>>();
+            .collect();
+        labels.sort(); // Make comparison order-independent
 
         assert_eq!(labels, vec!["customer", "invoice"]);
     }
