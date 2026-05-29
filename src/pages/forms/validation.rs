@@ -481,9 +481,9 @@ fn validate_masked_raw_value(
     raw_value: &str,
     compiled_mask: &CompiledMask,
 ) -> Result<()> {
-    if raw_value.chars().count() != compiled_mask.raw_slot_count {
+    if raw_value.chars().count() > compiled_mask.raw_slot_count {
         return Err(anyhow!(
-            "Validation failed for column '{}': expected {} raw characters derived from the mask",
+            "Validation failed for column '{}': value exceeds mask capacity of {} raw characters",
             field.data_key,
             compiled_mask.raw_slot_count
         ));
@@ -780,8 +780,11 @@ mod tests {
         form_state.values[0] = "1-2-3".to_string();
         assert!(validate_form_before_save(&form_state).is_err());
 
-        form_state.values[0] = "12".to_string();
+        form_state.values[0] = "1234".to_string();
         assert!(validate_form_before_save(&form_state).is_err());
+
+        form_state.values[0] = "12".to_string();
+        assert!(validate_form_before_save(&form_state).is_ok());
     }
 
     #[test]
