@@ -264,10 +264,13 @@ fn build_canvas_display_mask(mask: Option<&PbDisplayMask>) -> Option<DisplayMask
     let input_char = single_character(&mask.input_char)?;
     let display_mask = DisplayMask::new(mask.pattern.clone(), input_char);
 
-    match mask.template_char.as_deref().and_then(single_character) {
-        Some(template_char) => Some(display_mask.with_template(template_char)),
-        None => Some(display_mask),
-    }
+    let template_char = mask
+        .template_char
+        .as_deref()
+        .and_then(single_character)
+        .unwrap_or(' ');
+
+    Some(display_mask.with_template(template_char))
 }
 
 fn build_canvas_formatter(
@@ -705,11 +708,45 @@ mod tests {
         let config = set.canvas[0].as_ref().expect("canvas config");
 
         assert!(config.display_mask.is_some());
+        assert_eq!(
+            config
+                .display_mask
+                .as_ref()
+                .expect("display mask")
+                .apply_to_display(""),
+            "_-_-_"
+        );
         assert!(config.pattern_filters.is_some());
         assert!(config.external_validation_enabled);
         assert!(config.validate_char_insertion("", 0, 'A').is_acceptable());
         assert!(config.validate_char_insertion("A", 1, '1').is_acceptable());
         assert!(config.validate_char_insertion("A", 1, 'Č').is_error());
+    }
+
+    #[test]
+    fn build_validation_set_uses_blank_mask_template_by_default() {
+        let validation = FieldValidation {
+            data_key: "code".to_string(),
+            limits: None,
+            pattern: None,
+            allowed_values: None,
+            external_validation_enabled: false,
+            formatter: None,
+            mask: Some(PbDisplayMask {
+                pattern: "n-n-n".to_string(),
+                input_char: "n".to_string(),
+                template_char: None,
+            }),
+            required: false,
+            locked: false,
+        };
+
+        let set = build_form_validation_set(&[text_field("code")], vec![validation]);
+        let config = set.canvas[0].as_ref().expect("canvas config");
+        let mask = config.display_mask.as_ref().expect("display mask");
+
+        assert_eq!(mask.apply_to_display(""), " - - ");
+        assert_eq!(mask.apply_to_display("12"), "1-2- ");
     }
 
     #[test]
