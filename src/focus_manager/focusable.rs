@@ -6,15 +6,19 @@ use super::target::FocusTarget;
 /// Implement this on your page states.
 ///
 /// # Example
-///
 /// ```rust
+/// use client::focus_manager::{Focusable, FocusTarget};
+///
+/// // Example struct implementing Focusable
+/// struct LoginFormState;
+///
 /// impl Focusable for LoginFormState {
 ///     fn focus_targets(&self) -> Vec<FocusTarget> {
 ///         vec![
 ///             FocusTarget::CanvasField(0),  // username
 ///             FocusTarget::CanvasField(1),  // password
-///             FocusTarget::Button("login".into()),
-///             FocusTarget::Button("return".into()),
+///             FocusTarget::Button(0),        // login button
+///             FocusTarget::Button(1),        // return button
 ///         ]
 ///     }
 /// }

@@ -7,11 +7,14 @@ use crate::focus_manager::{FocusIntent, FocusTarget};
 ///
 /// # Example
 /// ```rust
-/// PageFocusBuilder::new()
-///     .canvas_fields(2)
-///     .button("login")
-///     .button("return")
-///     .register(orchestrator);
+/// use client::focus_manager::{PageFocusBuilder, FocusTarget};
+///
+/// // Build targets with canvas fields and buttons
+/// let targets = PageFocusBuilder::new()
+///     .canvas_fields(2)  // username, password fields
+///     .button(0)          // login button
+///     .button(1)          // return button
+///     .build();
 /// ```
 #[derive(Debug, Default, Clone)]
 pub struct PageFocusBuilder {
