@@ -245,8 +245,6 @@ impl AddValidationRulePageState {
         state.validation.mask_pattern_input.clear();
         state.validation.mask_input_char_input.clear();
         state.validation.external_validation_input.clear();
-        state.validation.formatter_type_input.clear();
-        state.validation.formatter_options_input.clear();
     }
 }
 

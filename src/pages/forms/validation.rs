@@ -5,14 +5,14 @@ use anyhow::{anyhow, Result};
 use canvas::validation::limits::CountMode;
 
 use canvas::{
-    CharacterFilter, CharacterLimits, CustomFormatter, DisplayMask, FormattingResult,
-    PatternFilters, PositionFilter, PositionRange, ValidationConfig, ValidationConfigBuilder,
+    CharacterFilter, CharacterLimits, DisplayMask, PatternFilters, PositionFilter, PositionRange,
+    ValidationConfig, ValidationConfigBuilder,
 };
 
 use common::proto::komp_ac::table_validation::{
     AllowedValues as PbAllowedValues, CharacterConstraint, CharacterConstraintKind,
-    CountMode as PbCountMode, CustomFormatter as PbCustomFormatter, DisplayMask as PbDisplayMask,
-    FieldValidation, PatternPosition, PatternPositionKind, PatternRules,
+    CountMode as PbCountMode, DisplayMask as PbDisplayMask, FieldValidation, PatternPosition,
+    PatternPositionKind, PatternRules,
 };
 
 use regex::Regex;
@@ -77,7 +77,6 @@ pub fn validate_form_before_save(form_state: &FormState) -> Result<()> {
 fn build_canvas_validation_config(validation: &FieldValidation) -> Option<ValidationConfig> {
     let mut builder = ValidationConfigBuilder::new();
     let mut has_any = false;
-    let mut resolved_formatter: Option<Arc<dyn CustomFormatter + Send + Sync>> = None;
 
     if let Some(limits) = build_canvas_character_limits(validation) {
         builder = builder.with_character_limits(limits);
@@ -99,15 +98,7 @@ fn build_canvas_validation_config(validation: &FieldValidation) -> Option<Valida
         has_any = true;
     }
 
-    let display_mask = build_canvas_display_mask(validation.mask.as_ref());
-    if let Some(formatter) = validation
-        .formatter
-        .as_ref()
-        .and_then(build_canvas_formatter)
-    {
-        resolved_formatter = Some(formatter);
-        has_any = true;
-    } else if let Some(mask) = display_mask {
+    if let Some(mask) = build_canvas_display_mask(validation.mask.as_ref()) {
         builder = builder.with_display_mask(mask);
         has_any = true;
     }
@@ -116,13 +107,7 @@ fn build_canvas_validation_config(validation: &FieldValidation) -> Option<Valida
         return None;
     }
 
-    let mut config = builder.build();
-    if let Some(formatter) = resolved_formatter {
-        config.custom_formatter = Some(formatter);
-        config.display_mask = None;
-    }
-
-    Some(config)
+    Some(builder.build())
 }
 
 fn build_canvas_character_limits(validation: &FieldValidation) -> Option<CharacterLimits> {
@@ -271,88 +256,6 @@ fn build_canvas_display_mask(mask: Option<&PbDisplayMask>) -> Option<DisplayMask
         .unwrap_or(' ');
 
     Some(display_mask.with_template(template_char))
-}
-
-fn build_canvas_formatter(
-    formatter: &PbCustomFormatter,
-) -> Option<Arc<dyn CustomFormatter + Send + Sync>> {
-    let formatter_type = formatter.r#type.trim().to_ascii_lowercase();
-    if formatter_type.is_empty() {
-        return None;
-    }
-
-    let options = formatter
-        .options
-        .iter()
-        .map(|option| (option.key.trim().to_ascii_lowercase(), option.value.clone()))
-        .collect::<HashMap<_, _>>();
-
-    let formatter = match formatter_type.as_str() {
-        "phoneformatter" => mask_formatter_from_options(&options, "(###) ###-####", '#')?,
-        "creditcardformatter" => mask_formatter_from_options(&options, "#### #### #### ####", '#')?,
-        "dateformatter" => mask_formatter_from_options(&options, "##/##/####", '#')?,
-        "pscformatter" => mask_formatter_from_options(&options, "### ##", '#')?,
-        "maskformatter" => {
-            let pattern = options.get("pattern")?.clone();
-            let input_char = options
-                .get("input_char")
-                .and_then(|value| single_character(value))
-                .unwrap_or('#');
-            let mut display_mask = DisplayMask::new(pattern, input_char);
-            if let Some(template_char) = options
-                .get("template_char")
-                .and_then(|value| single_character(value))
-            {
-                display_mask = display_mask.with_template(template_char);
-            }
-            Arc::new(MaskFormatter { display_mask }) as Arc<dyn CustomFormatter + Send + Sync>
-        }
-        _ => {
-            tracing::warn!(
-                "Unknown server formatter '{}'; skipping formatter",
-                formatter.r#type
-            );
-            return None;
-        }
-    };
-
-    Some(formatter)
-}
-
-fn mask_formatter_from_options(
-    options: &HashMap<String, String>,
-    default_pattern: &str,
-    default_input_char: char,
-) -> Option<Arc<dyn CustomFormatter + Send + Sync>> {
-    let pattern = options
-        .get("pattern")
-        .cloned()
-        .unwrap_or_else(|| default_pattern.to_string());
-    let input_char = options
-        .get("input_char")
-        .and_then(|value| single_character(value))
-        .unwrap_or(default_input_char);
-    let mut display_mask = DisplayMask::new(pattern, input_char);
-
-    if let Some(template_char) = options
-        .get("template_char")
-        .and_then(|value| single_character(value))
-    {
-        display_mask = display_mask.with_template(template_char);
-    }
-
-    Some(Arc::new(MaskFormatter { display_mask }))
-}
-
-#[derive(Clone)]
-struct MaskFormatter {
-    display_mask: DisplayMask,
-}
-
-impl CustomFormatter for MaskFormatter {
-    fn format(&self, raw: &str) -> FormattingResult {
-        FormattingResult::success(self.display_mask.apply_to_display(raw))
-    }
 }
 
 fn validate_field_value(
@@ -694,7 +597,6 @@ mod tests {
             }),
             allowed_values: None,
             external_validation_enabled: true,
-            formatter: None,
             mask: Some(PbDisplayMask {
                 pattern: "n-n-n".to_string(),
                 input_char: "n".to_string(),
@@ -731,7 +633,6 @@ mod tests {
             pattern: None,
             allowed_values: None,
             external_validation_enabled: false,
-            formatter: None,
             mask: Some(PbDisplayMask {
                 pattern: "n-n-n".to_string(),
                 input_char: "n".to_string(),
@@ -762,7 +663,6 @@ mod tests {
             pattern: None,
             allowed_values: None,
             external_validation_enabled: false,
-            formatter: None,
             mask: Some(PbDisplayMask {
                 pattern: "n-n-n".to_string(),
                 input_char: "n".to_string(),
@@ -821,7 +721,6 @@ mod tests {
                 case_insensitive: false,
             }),
             external_validation_enabled: false,
-            formatter: None,
             mask: None,
             required: false,
             locked: false,

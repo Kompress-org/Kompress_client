@@ -69,11 +69,6 @@ impl AddValidationRuleState {
             RuleVisualKind::Mask => &[
                 AddValidationState::MASK_PATTERN_INDEX,
                 AddValidationState::MASK_INPUT_CHAR_INDEX,
-                AddValidationState::FORMATTER_TYPE_INDEX,
-            ],
-            RuleVisualKind::Formatter => &[
-                AddValidationState::FORMATTER_TYPE_INDEX,
-                AddValidationState::FORMATTER_OPTIONS_INDEX,
             ],
             RuleVisualKind::External => &[AddValidationState::EXTERNAL_VALIDATION_INDEX],
         }

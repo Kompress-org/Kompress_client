@@ -7,7 +7,6 @@ pub enum RuleVisualKind {
     Character,
     AllowedValues,
     Mask,
-    Formatter,
     External,
 }
 
@@ -123,24 +122,6 @@ const MASK_EXAMPLES: &[RuleExample] = &[
     },
 ];
 
-const FORMATTER_DETAILS: &[&str] = &[
-    "Applies a named formatter to display the raw value.",
-    "Phone, credit card, date, and PSC formatters are available.",
-    "Use this when formatting is reusable across fields.",
-];
-const FORMATTER_EXAMPLES: &[RuleExample] = &[
-    RuleExample {
-        label: "PhoneFormatter",
-        input: "5551234567",
-        result: "(555) 123-4567",
-    },
-    RuleExample {
-        label: "DateFormatter",
-        input: "20260507",
-        result: "2026/05/07",
-    },
-];
-
 const EXTERNAL_DETAILS: &[&str] = &[
     "Marks the field for asynchronous validation.",
     "The form can show pending and resolved states.",
@@ -199,14 +180,6 @@ const RULE_TEMPLATES: &[RuleTemplate] = &[
         details: MASK_DETAILS,
         examples: MASK_EXAMPLES,
         visual_kind: RuleVisualKind::Mask,
-    },
-    RuleTemplate {
-        name: "Formatter",
-        menu_hint: "Phone / Date",
-        summary: "Format the display value with a reusable formatter.",
-        details: FORMATTER_DETAILS,
-        examples: FORMATTER_EXAMPLES,
-        visual_kind: RuleVisualKind::Formatter,
     },
     RuleTemplate {
         name: "External",

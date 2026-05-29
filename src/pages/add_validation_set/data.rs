@@ -154,7 +154,6 @@ impl AddValidationSetState {
             && self.validation.allowed_values_input.trim().is_empty()
             && self.validation.mask_pattern_input.trim().is_empty()
             && self.validation.external_validation_input.trim() == "no"
-            && self.validation.formatter_type_input.trim().is_empty()
     }
 
     pub fn needs_reusable_rules_fetch(&self) -> bool {

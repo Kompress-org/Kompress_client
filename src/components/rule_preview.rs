@@ -150,13 +150,6 @@ fn render_graphic_preview(
                 mask_style,
             )],
         ),
-        RuleVisualKind::Formatter => formatter_graphic(
-            draft,
-            input_style,
-            mask_style,
-            mask_bar_style,
-            show_placeholders,
-        ),
         RuleVisualKind::External => external_graphic(
             draft,
             input_bar_style,
@@ -294,29 +287,6 @@ fn allowed_values_graphic(
     }
     if !row.is_empty() || show_placeholders {
         row.push(piece("░other░", mask_style));
-    }
-
-    (22, vec![row])
-}
-
-fn formatter_graphic(
-    draft: &AddValidationRuleState,
-    input_style: Style,
-    mask_style: Style,
-    mask_bar_style: Style,
-    show_placeholders: bool,
-) -> (usize, Vec<Vec<GraphicPiece>>) {
-    let formatter = display_or_optional(
-        &draft.validation.formatter_type_input,
-        show_placeholders,
-        "none",
-    );
-    let mut row = vec![piece("5551234567", input_style)];
-    if let Some(formatter) = formatter {
-        row.push(piece(" ", mask_style));
-        row.push(piece("░", mask_bar_style));
-        row.push(piece(&formatter, mask_style));
-        row.push(piece("░", mask_bar_style));
     }
 
     (22, vec![row])
@@ -520,27 +490,6 @@ fn dynamic_examples(
                 ("Short".to_string(), short, "incomplete display".to_string()),
                 ("Overflow".to_string(), overflow, "extra input ignored".to_string()),
             ]
-        }
-        RuleVisualKind::Formatter => {
-            let Some(formatter) = display_or_optional(
-                &draft.validation.formatter_type_input,
-                show_placeholders,
-                "none",
-            ) else {
-                return Vec::new();
-            };
-            let options = draft.validation.formatter_options_input.trim();
-            let mut result = formatter_examples(&formatter);
-            result.push((
-                "Options".to_string(),
-                if options.is_empty() {
-                    "{}".to_string()
-                } else {
-                    options.to_string()
-                },
-                "passed to formatter".to_string(),
-            ));
-            result
         }
         RuleVisualKind::External => {
             if !show_placeholders && draft.validation.external_validation_input.trim().is_empty() {
@@ -874,43 +823,5 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
             ("Pass".to_string(), "12345".to_string(), format!("checked at {}", scope)),
             ("Fail".to_string(), "12A45".to_string(), "outside rule".to_string()),
         ],
-    }
-}
-
-fn formatter_examples(formatter: &str) -> Vec<(String, String, String)> {
-    match formatter {
-        "PhoneFormatter" => vec![
-            ("Raw".to_string(), "5551234567".to_string(), "(555) 123-4567".to_string()),
-            ("Short".to_string(), "555123".to_string(), "partial phone".to_string()),
-            ("Extra".to_string(), "555123456789".to_string(), "keeps extra input".to_string()),
-        ],
-        "DateFormatter" => vec![
-            ("Raw".to_string(), "20260508".to_string(), "2026/05/08".to_string()),
-            ("Short".to_string(), "202605".to_string(), "partial date".to_string()),
-            ("Bad".to_string(), "2026AA08".to_string(), "not formatted".to_string()),
-        ],
-        "CreditCardFormatter" => vec![
-            (
-                "Raw".to_string(),
-                "4242424242424242".to_string(),
-                "4242 4242 4242 4242".to_string(),
-            ),
-            ("Short".to_string(), "42424242".to_string(), "4242 4242".to_string()),
-            (
-                "Extra".to_string(),
-                "424242424242424299".to_string(),
-                "keeps extra input".to_string(),
-            ),
-        ],
-        "PSCFormatter" => vec![
-            ("Raw".to_string(), "12345".to_string(), "123 45".to_string()),
-            ("Short".to_string(), "1234".to_string(), "partial PSC".to_string()),
-            ("Extra".to_string(), "123456".to_string(), "keeps extra input".to_string()),
-        ],
-        _ => vec![(
-            "Formatter".to_string(),
-            formatter.to_string(),
-            "applied on display".to_string(),
-        )],
     }
 }

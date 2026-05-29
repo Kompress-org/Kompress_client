@@ -73,7 +73,6 @@ pub fn validate_rule_items_for_save(
     let mut has_character_limits = false;
     let mut has_allowed_values = false;
     let mut has_display_mask = false;
-    let mut has_formatter = false;
 
     for item in rule_items {
         let validation = match item.source.as_ref() {
@@ -111,9 +110,6 @@ pub fn validate_rule_items_for_save(
         }
         if validation.mask.is_some() {
             ensure_singleton_rule("display_mask", &mut has_display_mask)?;
-        }
-        if validation.formatter.is_some() {
-            ensure_singleton_rule("formatter", &mut has_formatter)?;
         }
     }
 
@@ -358,9 +354,6 @@ fn infer_rule_visual_kind(
 ) -> RuleVisualKind {
     if validation.mask.is_some() {
         return RuleVisualKind::Mask;
-    }
-    if validation.formatter.is_some() {
-        return RuleVisualKind::Formatter;
     }
     if validation.allowed_values.is_some() {
         return RuleVisualKind::AllowedValues;

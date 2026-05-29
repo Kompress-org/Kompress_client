@@ -30,14 +30,6 @@ const RULE_SCOPE_SUGGESTIONS: &[(&str, &str)] = &[
     ("First character", "first_char"),
     ("Custom range", "custom_range"),
 ];
-const FORMATTER_TYPE_SUGGESTIONS: &[(&str, &str)] = &[
-    ("None", ""),
-    ("PSCFormatter", "PSCFormatter"),
-    ("PhoneFormatter", "PhoneFormatter"),
-    ("CreditCardFormatter", "CreditCardFormatter"),
-    ("DateFormatter", "DateFormatter"),
-];
-
 fn suggestions_from_pairs(query: &str, items: &[(&str, &str)]) -> Vec<SuggestionItem> {
     let query = query.trim().to_lowercase();
     items
@@ -106,14 +98,12 @@ pub struct AddValidationState {
     pub mask_pattern_input: String,
     pub mask_input_char_input: String,
     pub external_validation_input: String,
-    pub formatter_type_input: String,
-    pub formatter_options_input: String,
     pub load_warning: Option<String>,
     pub has_unsaved_changes: bool,
 }
 
 impl AddValidationState {
-    pub const INPUT_FIELD_COUNT: usize = 18;
+    pub const INPUT_FIELD_COUNT: usize = 16;
 
     pub const PRESET_INDEX: usize = 0;
     pub const REQUIRED_INDEX: usize = 1;
@@ -131,8 +121,6 @@ impl AddValidationState {
     pub const MASK_PATTERN_INDEX: usize = 13;
     pub const MASK_INPUT_CHAR_INDEX: usize = 14;
     pub const EXTERNAL_VALIDATION_INDEX: usize = 15;
-    pub const FORMATTER_TYPE_INDEX: usize = 16;
-    pub const FORMATTER_OPTIONS_INDEX: usize = 17;
 
     pub fn new() -> Self {
         Self {
@@ -167,8 +155,6 @@ impl AddValidationState {
             mask_pattern_input: String::new(),
             mask_input_char_input: "#".to_string(),
             external_validation_input: "no".to_string(),
-            formatter_type_input: String::new(),
-            formatter_options_input: String::new(),
             load_warning: None,
             has_unsaved_changes: false,
         }
@@ -215,8 +201,6 @@ impl AddValidationState {
         self.mask_pattern_input.clear();
         self.mask_input_char_input = "#".to_string();
         self.external_validation_input = "no".to_string();
-        self.formatter_type_input.clear();
-        self.formatter_options_input.clear();
     }
 
     pub fn apply_preset_by_name(&mut self, preset: &str) {
@@ -241,7 +225,6 @@ impl AddValidationState {
                 self.character_rule_input = "numeric".to_string();
                 self.mask_pattern_input = "(###) ###-####".to_string();
                 self.mask_input_char_input = "#".to_string();
-                self.formatter_type_input = "PhoneFormatter".to_string();
             }
             "enum_list" => {
                 self.allowed_values_input = "value_a, value_b".to_string();
@@ -282,8 +265,6 @@ impl DataProvider for AddValidationState {
             Self::MASK_PATTERN_INDEX => "Mask Pattern",
             Self::MASK_INPUT_CHAR_INDEX => "Mask Input Char",
             Self::EXTERNAL_VALIDATION_INDEX => "External Validation",
-            Self::FORMATTER_TYPE_INDEX => "Formatter Type",
-            Self::FORMATTER_OPTIONS_INDEX => "Formatter Options",
             _ => "",
         }
     }
@@ -306,8 +287,6 @@ impl DataProvider for AddValidationState {
             Self::MASK_PATTERN_INDEX => &self.mask_pattern_input,
             Self::MASK_INPUT_CHAR_INDEX => &self.mask_input_char_input,
             Self::EXTERNAL_VALIDATION_INDEX => &self.external_validation_input,
-            Self::FORMATTER_TYPE_INDEX => &self.formatter_type_input,
-            Self::FORMATTER_OPTIONS_INDEX => &self.formatter_options_input,
             _ => "",
         }
     }
@@ -330,8 +309,6 @@ impl DataProvider for AddValidationState {
             Self::MASK_PATTERN_INDEX => self.mask_pattern_input = value,
             Self::MASK_INPUT_CHAR_INDEX => self.mask_input_char_input = value,
             Self::EXTERNAL_VALIDATION_INDEX => self.external_validation_input = value,
-            Self::FORMATTER_TYPE_INDEX => self.formatter_type_input = value,
-            Self::FORMATTER_OPTIONS_INDEX => self.formatter_options_input = value,
             _ => return,
         }
 
@@ -349,7 +326,6 @@ impl DataProvider for AddValidationState {
                 | Self::ALLOW_EMPTY_INDEX
                 | Self::CASE_INSENSITIVE_INDEX
                 | Self::EXTERNAL_VALIDATION_INDEX
-                | Self::FORMATTER_TYPE_INDEX
         )
     }
 
@@ -371,7 +347,6 @@ impl DataProvider for AddValidationState {
             Self::COUNT_MODE_INDEX => suggestions_from_pairs(query, COUNT_MODE_SUGGESTIONS),
             Self::CHARACTER_RULE_INDEX => suggestions_from_pairs(query, CHARACTER_RULE_SUGGESTIONS),
             Self::RULE_SCOPE_INDEX => suggestions_from_pairs(query, RULE_SCOPE_SUGGESTIONS),
-            Self::FORMATTER_TYPE_INDEX => suggestions_from_pairs(query, FORMATTER_TYPE_SUGGESTIONS),
             _ => Vec::new(),
         }
     }

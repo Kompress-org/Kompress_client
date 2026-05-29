@@ -12,10 +12,9 @@ use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
-    CountMode, CustomFormatter, DisplayMask, FieldValidation, FormatterOption, PatternPosition,
-    PatternPositionKind, PatternRule, PatternRules, ReplaceTableValidationRequest,
-    ValidationRuleDefinition,
-    ValidationSetRuleItem, validation_set_rule_item,
+    CountMode, DisplayMask, FieldValidation, PatternPosition, PatternPositionKind, PatternRule,
+    PatternRules, ReplaceTableValidationRequest, ValidationRuleDefinition, ValidationSetRuleItem,
+    validation_set_rule_item,
 };
 
 #[derive(Debug, Clone)]
@@ -251,41 +250,6 @@ fn parse_character_rule(value: &str) -> Result<Option<CharacterConstraint>> {
     Ok(Some(constraint))
 }
 
-fn parse_formatter_options(value: &str) -> Result<Vec<FormatterOption>> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    trimmed
-        .split(',')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let Some((key, value)) = part.split_once('=') else {
-                return Err(anyhow!(
-                    "Formatter option '{}' must look like key=value.",
-                    part
-                ));
-            };
-
-            let key = key.trim();
-            let value = value.trim();
-            if key.is_empty() || value.is_empty() {
-                return Err(anyhow!(
-                    "Formatter option '{}' must look like key=value.",
-                    part
-                ));
-            }
-
-            Ok(FormatterOption {
-                key: key.to_string(),
-                value: value.to_string(),
-            })
-        })
-        .collect()
-}
-
 fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>> {
     let Some(mut constraint) = parse_character_rule(&state.character_rule_input)? else {
         return Ok(None);
@@ -429,26 +393,15 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
         })
     };
 
-    let formatter = if state.formatter_type_input.trim().is_empty() {
-        None
-    } else {
-        Some(CustomFormatter {
-            r#type: state.formatter_type_input.trim().to_string(),
-            options: parse_formatter_options(&state.formatter_options_input)?,
-            description: None,
-        })
-    };
-
     if !required
         && limits.is_none()
         && pattern.is_none()
         && allowed_values.is_none()
         && !external_validation_enabled
         && mask.is_none()
-        && formatter.is_none()
     {
         return Err(anyhow!(
-            "Define at least one validation or input formatting rule before saving."
+            "Define at least one validation rule before saving."
         ));
     }
 
@@ -458,7 +411,6 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
         pattern,
         allowed_values,
         external_validation_enabled,
-        formatter,
         mask,
         required,
         locked: false,
@@ -511,12 +463,6 @@ pub fn format_preview_text(state: &AddValidationState) -> String {
                 lines.push(format!("Mask: {} ({})", mask.pattern, mask.input_char));
             } else {
                 lines.push("Mask: none".to_string());
-            }
-
-            if let Some(formatter) = &validation.formatter {
-                lines.push(format!("Formatter: {}", formatter.r#type));
-            } else {
-                lines.push("Formatter: none".to_string());
             }
 
             lines.push(String::new());
@@ -588,12 +534,6 @@ pub fn format_stored_validation_text(
         lines.push(format!("Mask: {} ({})", mask.pattern, mask.input_char));
     } else {
         lines.push("Mask: none".to_string());
-    }
-
-    if let Some(formatter) = &validation.formatter {
-        lines.push(format!("Formatter: {}", formatter.r#type));
-    } else {
-        lines.push("Formatter: none".to_string());
     }
 
     lines.push(format!(
@@ -708,9 +648,6 @@ fn infer_rule_visual_kind(validation: &FieldValidation) -> RuleVisualKind {
     if validation.mask.is_some() {
         return RuleVisualKind::Mask;
     }
-    if validation.formatter.is_some() {
-        return RuleVisualKind::Formatter;
-    }
     if validation.allowed_values.is_some() {
         return RuleVisualKind::AllowedValues;
     }
@@ -779,16 +716,6 @@ pub fn load_state_from_field_validation(
     if let Some(mask) = &validation.mask {
         state.mask_pattern_input = mask.pattern.clone();
         state.mask_input_char_input = mask.input_char.clone();
-    }
-
-    if let Some(formatter) = &validation.formatter {
-        state.formatter_type_input = formatter.r#type.clone();
-        state.formatter_options_input = formatter
-            .options
-            .iter()
-            .map(|option| format!("{}={}", option.key, option.value))
-            .collect::<Vec<_>>()
-            .join(", ");
     }
 
     let mut warning = None;
@@ -1088,7 +1015,6 @@ mod tests {
             }),
             allowed_values: None,
             external_validation_enabled: false,
-            formatter: None,
             mask: None,
             required: false,
             locked: false,

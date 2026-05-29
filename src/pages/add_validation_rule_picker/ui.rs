@@ -265,14 +265,6 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
             14,
             vec![mask_graphic_pieces("(###) ###-####", '#', input_style, mask_style)],
         ),
-        RuleVisualKind::Formatter => (
-            22,
-            vec![vec![
-                piece("5551234567", input_style),
-                piece(" ░", mask_style),
-                piece("(555) 123", mask_style),
-            ]],
-        ),
         RuleVisualKind::External => (
             18,
             vec![vec![
