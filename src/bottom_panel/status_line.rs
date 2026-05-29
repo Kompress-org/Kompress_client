@@ -25,6 +25,10 @@ const HIDDEN_SPINNER: &str = " ";
 #[cfg(not(feature = "ui-debug"))]
 const EMPTY_MODE_LABEL: &str = "   ";
 #[cfg(not(feature = "ui-debug"))]
+const UNSAVED_MARKER: &str = "[+]";
+#[cfg(not(feature = "ui-debug"))]
+const UNSAVED_MARKER_GAP: &str = " ";
+#[cfg(not(feature = "ui-debug"))]
 const RIGHT_PADDING: &str = "  ";
 
 #[cfg(not(feature = "ui-debug"))]
@@ -50,6 +54,21 @@ fn current_mode_label(app_state: &AppState, router: &Router) -> &'static str {
     }
 
     EMPTY_MODE_LABEL
+}
+
+#[cfg(not(feature = "ui-debug"))]
+fn current_unsaved_marker(app_state: &AppState, router: &Router) -> &'static str {
+    if let Page::Form(path) = &router.current {
+        if app_state
+            .editor_for_path_ref(path)
+            .map(|editor| editor.data_provider().has_unsaved_changes())
+            .unwrap_or(false)
+        {
+            return UNSAVED_MARKER;
+        }
+    }
+
+    ""
 }
 
 pub fn render_status_line(
@@ -100,6 +119,7 @@ pub fn render_status_line(
         };
         let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
         let mode_text = current_mode_label(app_state, router);
+        let unsaved_marker = current_unsaved_marker(app_state, router);
 
         let home_dir = dirs::home_dir()
             .map(|p| p.to_string_lossy().into_owned())
@@ -114,6 +134,12 @@ pub fn render_status_line(
         let spinner_width = UnicodeWidthStr::width(spinner_text);
         let spinner_gap_width = UnicodeWidthStr::width(SPINNER_GAP);
         let mode_width = UnicodeWidthStr::width(mode_text);
+        let unsaved_marker_width = UnicodeWidthStr::width(unsaved_marker);
+        let unsaved_marker_gap_width = if unsaved_marker.is_empty() {
+            0
+        } else {
+            UnicodeWidthStr::width(UNSAVED_MARKER_GAP)
+        };
         let program_info_width = UnicodeWidthStr::width(program_info.as_str());
         let fps_text = format!("{:.0} FPS", current_fps);
         let fps_width = UnicodeWidthStr::width(fps_text.as_str());
@@ -126,7 +152,9 @@ pub fn render_status_line(
             program_info_width + separator_width + fps_width + right_padding_width;
         let right_section_width_without_fps = program_info_width + right_padding_width;
 
-        let fixed_width_with_fps = left_section_width + right_section_width_with_fps;
+        let unsaved_section_width = unsaved_marker_gap_width + unsaved_marker_width;
+        let fixed_width_with_fps =
+            left_section_width + unsaved_section_width + right_section_width_with_fps;
 
         let show_fps = fixed_width_with_fps <= available_width;
         let right_section_width = if show_fps {
@@ -135,8 +163,8 @@ pub fn render_status_line(
             right_section_width_without_fps
         };
 
-        let remaining_width_for_dir =
-            available_width.saturating_sub(left_section_width + right_section_width);
+        let remaining_width_for_dir = available_width
+            .saturating_sub(left_section_width + unsaved_section_width + right_section_width);
 
         let dir_display_text_str =
             if UnicodeWidthStr::width(display_dir.as_str()) <= remaining_width_for_dir {
@@ -157,7 +185,11 @@ pub fn render_status_line(
             };
 
         let dir_width = UnicodeWidthStr::width(dir_display_text_str.as_str());
-        let current_content_width = left_section_width + dir_width + right_section_width;
+        let current_content_width = left_section_width
+            + dir_width
+            + unsaved_marker_gap_width
+            + unsaved_marker_width
+            + right_section_width;
 
         let mut line_spans = Vec::new();
         line_spans.push(Span::styled(
@@ -166,11 +198,21 @@ pub fn render_status_line(
         ));
         line_spans.push(Span::styled(SPINNER_GAP, Style::default().fg(theme.border)));
 
+        line_spans.push(Span::styled(mode_text, Style::default().fg(theme.accent)));
         line_spans.extend([
-            Span::styled(mode_text, Style::default().fg(theme.accent)),
             Span::styled(separator, Style::default().fg(theme.border)),
             Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
         ]);
+        if !unsaved_marker.is_empty() {
+            line_spans.push(Span::styled(
+                UNSAVED_MARKER_GAP,
+                Style::default().fg(theme.border),
+            ));
+            line_spans.push(Span::styled(
+                unsaved_marker,
+                Style::default().fg(theme.highlight),
+            ));
+        }
 
         let padding_needed = available_width.saturating_sub(current_content_width);
         if padding_needed > 0 {
