@@ -1,7 +1,7 @@
 use client::config::binds::config::Config;
 use client::input::leader::leader_match_action;
-use client::config::binds::key_sequences::parse_binding;
 use crossterm::event::KeyCode;
+use tui_pages::parse_binding;
 
 #[test]
 fn test_space_b_d_binding() {

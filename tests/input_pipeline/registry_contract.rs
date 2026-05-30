@@ -4,13 +4,11 @@
 //! These freeze current keybinding resolution semantics for the tui-pages migration.
 
 use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig};
-use client::config::binds::key_sequences::{parse_binding, ParsedKey};
 use client::input_pipeline::key_chord::KeyChord;
-use client::input_pipeline::registry::InputRegistry;
-use client::input_pipeline::response::InputHint;
-use client::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use client::input_pipeline::registry;
+use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
-use std::collections::HashMap;
+use tui_pages::parse_binding;
 
 /// Helper to create a KeyChord
 fn key_chord(code: KeyCode, modifiers: KeyModifiers) -> KeyChord {
@@ -51,14 +49,14 @@ mod system_defaults {
 
     #[test]
     fn empty_registry_has_no_maps() {
-        let reg = InputRegistry::empty();
+        let reg = registry::empty();
         assert!(reg.maps.is_empty());
         assert_eq!(reg.total_bindings(), 0);
     }
 
     #[test]
     fn system_defaults_has_required_modes() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         assert!(reg.maps.contains_key("general"), "Should have general mode");
         assert!(reg.maps.contains_key("common"), "Should have common mode");
         assert!(reg.maps.contains_key("command"), "Should have command mode");
@@ -68,7 +66,7 @@ mod system_defaults {
 
     #[test]
     fn system_defaults_general_has_navigation() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let general = reg.maps.get("general").unwrap();
 
         // Up arrow should be mapped
@@ -86,7 +84,7 @@ mod system_defaults {
 
     #[test]
     fn system_defaults_common_has_force_quit() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let common = reg.maps.get("common").unwrap();
 
         // Ctrl+C should be mapped to force_quit
@@ -96,7 +94,7 @@ mod system_defaults {
 
     #[test]
     fn system_defaults_command_has_execute_and_exit() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let command = reg.maps.get("command").unwrap();
 
         // Enter should execute
@@ -110,7 +108,7 @@ mod system_defaults {
 
     #[test]
     fn system_defaults_picker_has_navigation() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let picker = reg.maps.get("picker").unwrap();
 
         // Up/Down should navigate
@@ -130,7 +128,7 @@ mod config_override {
         // Add a custom binding
         add_binding_to_mode(&mut config.keybindings, "general", "save", "Ctrl+S");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         // Should have both the default Up and our custom Ctrl+S
         let general = reg.maps.get("general").unwrap();
@@ -142,7 +140,7 @@ mod config_override {
         let mut config = make_config();
         add_binding_to_mode(&mut config.keybindings, "general", "nonexistent_action", "Ctrl+X");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let general = reg.maps.get("general").unwrap();
         // Should not add the unknown action
@@ -156,7 +154,7 @@ mod config_override {
         // Override Enter to do something else
         add_binding_to_mode(&mut config.keybindings, "general", "toggle_sidebar", "Enter");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let general = reg.maps.get("general").unwrap();
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
@@ -191,11 +189,11 @@ mod multi_key_parse {
 
     #[test]
     fn shift_modifier_parsed_correctly() {
-        // "Shift+Tab" should parse to Shift modifier
+        // tui-pages normalizes Shift+Tab to the terminal BackTab key.
         let parsed = parse_binding("Shift+Tab");
         assert_eq!(parsed.len(), 1);
-        assert!(matches!(parsed[0].code, KeyCode::Tab));
-        assert!(parsed[0].modifiers.contains(KeyModifiers::SHIFT));
+        assert!(matches!(parsed[0].code, KeyCode::BackTab));
+        assert!(!parsed[0].modifiers.contains(KeyModifiers::SHIFT));
     }
 
     #[test]
@@ -228,7 +226,7 @@ mod mode_priority {
         add_binding_to_mode(&mut config.keybindings, "general", "save", "Ctrl+S");
         add_binding_to_mode(&mut config.keybindings, "common", "toggle_sidebar", "Ctrl+S");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let seq = vec![key_chord(KeyCode::Char('s'), KeyModifiers::CONTROL)];
 
@@ -246,7 +244,7 @@ mod mode_priority {
         // Only add in common mode
         add_binding_to_mode(&mut config.keybindings, "common", "toggle_sidebar", "Ctrl+S");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let seq = vec![key_chord(KeyCode::Char('s'), KeyModifiers::CONTROL)];
 
@@ -257,7 +255,7 @@ mod mode_priority {
 
     #[test]
     fn match_action_returns_none_when_not_found() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let seq = vec![key_chord(KeyCode::Char('z'), KeyModifiers::empty())];
 
         // 'z' is not bound in any default mode
@@ -271,7 +269,7 @@ mod hints {
 
     #[test]
     fn get_hints_returns_empty_for_unknown_prefix() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let seq = vec![key_chord(KeyCode::Char('z'), KeyModifiers::empty())];
 
         let hints = reg.get_hints(&seq, &["general"]);
@@ -285,7 +283,7 @@ mod hints {
         add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
         add_binding_to_mode(&mut config.keybindings, "general", "move_down", "g _");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         // After 'g', should have hints for 'g' and '_'
         let seq = vec![key_chord(KeyCode::Char('g'), KeyModifiers::empty())];
@@ -305,7 +303,7 @@ mod hints {
         add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
         add_binding_to_mode(&mut config.keybindings, "common", "move_down", "g+g");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let seq = vec![key_chord(KeyCode::Char('g'), KeyModifiers::empty())];
         let hints = reg.get_hints(&seq, &["general", "common"]);
@@ -320,7 +318,7 @@ mod hints {
         add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g a");
         add_binding_to_mode(&mut config.keybindings, "common", "move_down", "g a");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let seq = vec![key_chord(KeyCode::Char('g'), KeyModifiers::empty())];
         let hints = reg.get_hints(&seq, &["general", "common"]);
@@ -339,7 +337,7 @@ mod sequence_detection {
         // Add multi-key binding using a VALID action name
         add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         // Check that the binding exists
         let general = reg.maps.get("general").unwrap();
@@ -356,7 +354,7 @@ mod sequence_detection {
         let mut config = make_config();
         add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let chord = key_chord(KeyCode::Char('g'), KeyModifiers::empty());
         let result = reg.starts_sequence(&chord, &["general"]);
@@ -366,7 +364,7 @@ mod sequence_detection {
 
     #[test]
     fn starts_sequence_returns_false_when_no_match() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
 
         let chord = key_chord(KeyCode::Char('z'), KeyModifiers::empty());
         let result = reg.starts_sequence(&chord, &["general"]);
@@ -379,7 +377,7 @@ mod sequence_detection {
         let mut config = make_config();
         add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
 
-        let reg = InputRegistry::load_from_config(&config);
+        let reg = registry::load_from_config(&config);
 
         let seq = vec![key_chord(KeyCode::Char('g'), KeyModifiers::empty())];
         let result = reg.is_prefix(&seq, &["general"]);
@@ -389,7 +387,7 @@ mod sequence_detection {
 
     #[test]
     fn is_prefix_returns_false_for_empty() {
-        let reg = InputRegistry::system_defaults();
+        let reg = registry::system_defaults();
         let seq: Vec<KeyChord> = vec![];
 
         let result = reg.is_prefix(&seq, &["general"]);

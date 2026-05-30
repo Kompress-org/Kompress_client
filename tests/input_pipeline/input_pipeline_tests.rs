@@ -30,12 +30,12 @@ fn test_pipeline() -> InputPipeline {
     InputPipeline::new(1000) // 1 second timeout
 }
 
-trait LegacyTestProcess {
+trait TestProcess {
     fn process(&mut self, event: KeyEvent, modes: Vec<String>, config: &Config)
         -> PipelineResponse;
 }
 
-impl LegacyTestProcess for InputPipeline {
+impl TestProcess for InputPipeline {
     fn process(
         &mut self,
         event: KeyEvent,
@@ -58,7 +58,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     let modes = vec!["general".to_string()];
 
     // Test nav_up (k or Up)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('k'), KeyModifiers::empty()),
         modes.clone(),
@@ -72,7 +72,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     ));
 
     // Test nav_down (j or Down) - these are canvas bindings in config, check canvas behavior
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('j'), KeyModifiers::empty()),
         modes.clone(),
@@ -83,7 +83,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     assert!(matches!(response, PipelineResponse::Type(_) | PipelineResponse::Execute(_)));
 
     // Test nav_select (Enter)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Enter, KeyModifiers::empty()),
         modes.clone(),
@@ -97,7 +97,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     ));
 
     // Test nav_esc (Esc)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
         modes.clone(),
@@ -116,7 +116,7 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     let modes = vec!["general".to_string()];
 
     // Test nav_next (Tab) - in general mode, this uses system_defaults
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
         modes.clone(),
@@ -131,7 +131,7 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     ));
 
     // Test nav_prev (ctrl+p - config has Shift+Tab which may not parse correctly)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('p'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -154,7 +154,7 @@ fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipelin
     let modes = vec!["common".to_string()];
 
     // Test quit (ctrl+q)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('q'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -166,7 +166,7 @@ fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipelin
     ));
 
     // Test force_quit (ctrl+shift+q)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(
             KeyCode::Char('q'),
@@ -181,7 +181,7 @@ fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipelin
     ));
 
     // Test save_and_quit (ctrl+shift+s)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(
             KeyCode::Char('s'),
@@ -201,7 +201,7 @@ fn test_common_toggle_actions(test_config: Config, mut test_pipeline: InputPipel
     let modes = vec!["common".to_string()];
 
     // Test toggle_sidebar (ctrl+t)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('t'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -213,7 +213,7 @@ fn test_common_toggle_actions(test_config: Config, mut test_pipeline: InputPipel
     ));
 
     // Test toggle_buffer_list (ctrl+b)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('b'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -234,7 +234,7 @@ fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipelin
     let modes = vec!["nor".to_string()];
 
     // Test enter_edit_mode_before (i)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('i'), KeyModifiers::empty()),
         modes.clone(),
@@ -246,7 +246,7 @@ fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipelin
     ));
 
     // Test enter_edit_mode_after (a)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('a'), KeyModifiers::empty()),
         modes.clone(),
@@ -263,7 +263,7 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
     let modes = vec!["nor".to_string()];
 
     // Test previous_entry (q)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('q'), KeyModifiers::empty()),
         modes.clone(),
@@ -275,7 +275,7 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
     ));
 
     // Test next_entry (1)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('1'), KeyModifiers::empty()),
         modes.clone(),
@@ -292,7 +292,7 @@ fn test_nor_sel_mode_entry(test_config: Config, mut test_pipeline: InputPipeline
     let modes = vec!["nor".to_string()];
 
     // Test enter_highlight_mode (v)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('v'), KeyModifiers::empty()),
         modes.clone(),
@@ -306,7 +306,7 @@ fn test_nor_sel_mode_entry(test_config: Config, mut test_pipeline: InputPipeline
 
     // Test enter_highlight_mode_linewise - use shift+v from config
     // Config has ["shift+v"] which should map to Shift+V (shift modifier + lowercase v)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('v'), KeyModifiers::SHIFT),
         modes.clone(),
@@ -326,7 +326,7 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
     let modes = vec!["nor".to_string()];
 
     // Test move_line_end ($)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('$'), KeyModifiers::empty()),
         modes.clone(),
@@ -338,7 +338,7 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
     ));
 
     // Test move_line_start (0)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('0'), KeyModifiers::empty()),
         modes.clone(),
@@ -350,7 +350,7 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
     ));
 
     // Test move_word_next (w)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('w'), KeyModifiers::empty()),
         modes.clone(),
@@ -362,7 +362,7 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
     ));
 
     // Test move_word_prev (b)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('b'), KeyModifiers::empty()),
         modes.clone(),
@@ -374,7 +374,7 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
     ));
 
     // Test move_word_end (e)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('e'), KeyModifiers::empty()),
         modes.clone(),
@@ -395,7 +395,7 @@ fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string()];
 
     // Test exit (esc or ctrl+e)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
         modes.clone(),
@@ -406,7 +406,7 @@ fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitEditMode))
     ));
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('e'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -423,7 +423,7 @@ fn test_ins_mode_suggestions(test_config: Config, mut test_pipeline: InputPipeli
     let modes = vec!["ins".to_string()];
 
     // Test suggestion_down (ctrl+n or tab)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('n'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -435,7 +435,7 @@ fn test_ins_mode_suggestions(test_config: Config, mut test_pipeline: InputPipeli
     ));
 
     // Test suggestion_up (ctrl+p or shift+tab)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('p'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -452,7 +452,7 @@ fn test_ins_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline)
     let modes = vec!["ins".to_string()];
 
     // Test delete_char_backward (Backspace)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Backspace, KeyModifiers::empty()),
         modes.clone(),
@@ -464,7 +464,7 @@ fn test_ins_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline)
     ));
 
     // Test delete_char_forward (Delete)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Delete, KeyModifiers::empty()),
         modes.clone(),
@@ -481,7 +481,7 @@ fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: Inp
     let modes = vec!["ins".to_string()];
 
     // Test plain character input - should be converted to InsertChar
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('a'), KeyModifiers::empty()),
         modes.clone(),
@@ -493,7 +493,7 @@ fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: Inp
     ));
 
     // Test another character
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('x'), KeyModifiers::empty()),
         modes.clone(),
@@ -510,7 +510,7 @@ fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPip
     let modes = vec!["ins".to_string()];
 
     // Test move_word_prev (Ctrl+Left)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Left, KeyModifiers::CONTROL),
         modes.clone(),
@@ -522,7 +522,7 @@ fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPip
     ));
 
     // Test move_word_next (Ctrl+Right)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Right, KeyModifiers::CONTROL),
         modes.clone(),
@@ -534,7 +534,7 @@ fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPip
     ));
 
     // Test move_first_line (Ctrl+Home)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Home, KeyModifiers::CONTROL),
         modes.clone(),
@@ -546,7 +546,7 @@ fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPip
     ));
 
     // Test move_last_line (Ctrl+End)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::End, KeyModifiers::CONTROL),
         modes.clone(),
@@ -567,7 +567,7 @@ fn test_sel_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["sel".to_string()];
 
     // Test exit_highlight_mode (esc)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
         modes.clone(),
@@ -584,7 +584,7 @@ fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipelin
     let modes = vec!["sel".to_string()];
 
     // Test move_right (Right)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Right, KeyModifiers::empty()),
         modes.clone(),
@@ -596,7 +596,7 @@ fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipelin
     ));
 
     // Test move_up (Up)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Up, KeyModifiers::empty()),
         modes.clone(),
@@ -617,7 +617,7 @@ fn test_command_mode_execute(test_config: Config, mut test_pipeline: InputPipeli
     let modes = vec!["command".to_string()];
 
     // Test command_execute (enter)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Enter, KeyModifiers::empty()),
         modes.clone(),
@@ -636,7 +636,7 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     let modes = vec!["command".to_string()];
 
     // Test exit_command_mode (ctrl+g or esc)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
         modes.clone(),
@@ -649,7 +649,7 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
         )))
     ));
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('g'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -668,7 +668,7 @@ fn test_command_mode_backspace(test_config: Config, mut test_pipeline: InputPipe
     let modes = vec!["command".to_string()];
 
     // Test command_backspace (backspace)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Backspace, KeyModifiers::empty()),
         modes.clone(),
@@ -691,7 +691,7 @@ fn test_sequence_next_buffer(test_config: Config, mut test_pipeline: InputPipeli
     let modes = vec!["general".to_string(), "global".to_string()];
 
     // Test space+b+n sequence
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char(' '), KeyModifiers::empty()),
         modes.clone(),
@@ -699,7 +699,7 @@ fn test_sequence_next_buffer(test_config: Config, mut test_pipeline: InputPipeli
     );
     assert!(matches!(response, PipelineResponse::Wait(_)));
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('b'), KeyModifiers::empty()),
         modes.clone(),
@@ -707,7 +707,7 @@ fn test_sequence_next_buffer(test_config: Config, mut test_pipeline: InputPipeli
     );
     assert!(matches!(response, PipelineResponse::Wait(_)));
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('n'), KeyModifiers::empty()),
         modes.clone(),
@@ -725,7 +725,7 @@ fn test_sequence_next_buffer(test_config: Config, mut test_pipeline: InputPipeli
 fn test_sequence_previous_buffer(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char(' '), KeyModifiers::empty()),
         modes.clone(),
@@ -740,7 +740,7 @@ fn test_sequence_close_buffer(test_config: Config, mut test_pipeline: InputPipel
     // Test sequence handling - buffer bindings are in top-level [keybindings]
     let modes = vec!["nor".to_string()];
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char(' '), KeyModifiers::empty()),
         modes.clone(),
@@ -754,7 +754,7 @@ fn test_sequence_close_buffer(test_config: Config, mut test_pipeline: InputPipel
 fn test_sequence_revert(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char(' '), KeyModifiers::empty()),
         modes.clone(),
@@ -769,7 +769,7 @@ fn test_sequence_gg(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
     // Test g+g sequence (move_first_line)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('g'), KeyModifiers::empty()),
         modes.clone(),
@@ -777,7 +777,7 @@ fn test_sequence_gg(test_config: Config, mut test_pipeline: InputPipeline) {
     );
     assert!(matches!(response, PipelineResponse::Wait(_)));
 
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('g'), KeyModifiers::empty()),
         modes.clone(),
@@ -798,7 +798,7 @@ fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPip
     let modes = vec!["nor".to_string(), "common".to_string()];
 
     // Ctrl+S should work in NOR mode via common fallback
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('s'), KeyModifiers::CONTROL),
         modes.clone(),
@@ -816,7 +816,7 @@ fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipe
     let modes = vec!["ins".to_string(), "common".to_string()];
 
     // Tab in INS mode should trigger suggestion_down, not common nav_next
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
         modes.clone(),
@@ -837,7 +837,7 @@ fn test_invalid_sequence_cancellation(test_config: Config, mut test_pipeline: In
     let modes = vec!["nor".to_string()]; // nor mode has g+g sequence for testing
 
     // Start a valid sequence with 'g'
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('g'), KeyModifiers::empty()),
         modes.clone(),
@@ -847,7 +847,7 @@ fn test_invalid_sequence_cancellation(test_config: Config, mut test_pipeline: In
     assert!(matches!(response, PipelineResponse::Wait(_) | PipelineResponse::Execute(_)));
 
     // Follow with a key that doesn't continue the g+g sequence - should cancel
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('x'), KeyModifiers::empty()),
         modes.clone(),
@@ -862,7 +862,7 @@ fn test_unmapped_key_in_nor(test_config: Config, mut test_pipeline: InputPipelin
     let modes = vec!["nor".to_string()];
 
     // Press an unmapped key (like 'z' which isn't bound to anything)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('z'), KeyModifiers::empty()),
         modes.clone(),
@@ -876,7 +876,7 @@ fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline
     let modes = vec!["nor".to_string()];
 
     // Send lowercase 'v' WITH Shift modifier (this is what config expects)
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('v'), KeyModifiers::SHIFT),
         modes.clone(),
@@ -893,7 +893,7 @@ fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline
 #[rstest]
 fn test_colon_command_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
     // Test that ctrl+; triggers some pipeline response
-    let response = LegacyTestProcess::process(
+    let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char(';'), KeyModifiers::CONTROL),
         vec!["general".to_string()],

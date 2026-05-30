@@ -22,7 +22,7 @@ pub struct FocusManager {
     inner: tui_pages::FocusManager<OverlayKind, OverlayPayload>,
     /// Ordered list of focusable targets for the current page
     targets: Vec<FocusTarget>,
-    /// Item counts are app metadata for legacy query helpers; focus movement is owned by tui-pages.
+    /// Item counts are app metadata for query helpers; focus movement is owned by tui-pages.
     section_items: Vec<(usize, usize)>,
 }
 

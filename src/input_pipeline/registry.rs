@@ -5,55 +5,27 @@ use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindActionPane;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::canvas_action::ResolvedAction;
-use crate::config::binds::key_sequences::parse_binding;
 use crate::input_pipeline::key_chord::KeyChord;
-use crate::input_pipeline::response::InputHint;
 use canvas::CanvasAction;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
-use std::ops::{Deref, DerefMut};
+use tui_pages::parse_binding;
 use tracing::{info, warn};
 
 pub type KeyMap = tui_pages::KeyMap<ResolvedAction>;
+pub type InputRegistry = tui_pages::InputRegistry<ResolvedAction>;
 
-#[derive(Debug, Clone)]
-pub struct InputRegistry {
-    inner: tui_pages::InputRegistry<ResolvedAction>,
+pub fn empty() -> InputRegistry {
+    tui_pages::InputRegistry::empty()
 }
 
-impl Deref for InputRegistry {
-    type Target = tui_pages::InputRegistry<ResolvedAction>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl DerefMut for InputRegistry {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
-    }
-}
-
-impl InputRegistry {
-    pub fn empty() -> Self {
-        Self {
-            inner: tui_pages::InputRegistry::empty(),
-        }
-    }
-
-    pub fn into_inner(self) -> tui_pages::InputRegistry<ResolvedAction> {
-        self.inner
-    }
-
-    pub fn load_from_config(config: &crate::config::binds::config::Config) -> Self {
+pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputRegistry {
         info!("Loading input registry from config...");
-        let mut reg = InputRegistry::system_defaults();
+        let mut reg = system_defaults();
 
         macro_rules! merge_mode {
             ($name:literal, $map:expr) => {{
                 let keymap = reg
-                    .inner
                     .maps
                     .entry($name.to_string())
                     .or_insert_with(|| KeyMap::new($name));
@@ -61,18 +33,12 @@ impl InputRegistry {
 
                 for (action, seqs) in $map {
                     for seq_str in seqs {
-                        let seq: Vec<KeyChord> = parse_binding(seq_str)
-                            .into_iter()
-                            .map(|key| KeyChord {
-                                code: key.code,
-                                modifiers: key.modifiers,
-                            })
-                            .collect();
+                        let seq: Vec<KeyChord> = parse_binding(seq_str);
                         if seq.is_empty() {
                             continue;
                         }
 
-                        if let Some(resolved) = Self::resolve_action(action) {
+                        if let Some(resolved) = resolve_action(action) {
                             keymap.bindings.insert(seq, resolved);
                         } else {
                             warn!("Unknown action '{}'", action);
@@ -100,34 +66,14 @@ impl InputRegistry {
         reg
     }
 
-    pub fn match_action(&self, seq: &[KeyChord], modes: &[&str]) -> Option<ResolvedAction> {
-        self.inner.match_action(seq, modes)
-    }
-
-    pub fn get_hints(&self, prefix: &[KeyChord], modes: &[&str]) -> Vec<InputHint> {
-        self.inner.get_hints(prefix, modes)
-    }
-
-    pub fn starts_sequence(&self, chord: &KeyChord, modes: &[&str]) -> bool {
-        self.inner.starts_sequence(chord, modes)
-    }
-
-    pub fn is_prefix(&self, seq: &[KeyChord], modes: &[&str]) -> bool {
-        self.inner.is_prefix(seq, modes)
-    }
-
-    pub fn total_bindings(&self) -> usize {
-        self.inner.total_bindings()
-    }
-
     /// Built‑in universal bindings that always work even without a config.
-    pub fn system_defaults() -> Self {
-        let mut reg = InputRegistry::empty();
+pub fn system_defaults() -> InputRegistry {
+        let mut reg = empty();
 
         // --- General Navigation Defaults ---
         let mut general = KeyMap::new("general");
         let mut add_gen = |code: KeyCode, act: &str| {
-            if let Some(resolved) = Self::resolve_action(act) {
+            if let Some(resolved) = resolve_action(act) {
                 general
                     .bindings
                     .insert(vec![KeyChord::new(code, KeyModifiers::empty())], resolved);
@@ -143,91 +89,91 @@ impl InputRegistry {
         add_gen(KeyCode::Esc, "nav_esc");
         add_gen(KeyCode::Tab, "nav_next");
         add_gen(KeyCode::BackTab, "nav_prev");
-        reg.inner.maps.insert("general".to_string(), general);
+        reg.maps.insert("general".to_string(), general);
 
         // --- Common / Global Defaults ---
         let mut common = KeyMap::new("common");
-        if let Some(resolved) = Self::resolve_action("force_quit") {
+        if let Some(resolved) = resolve_action("force_quit") {
             common.bindings.insert(
                 vec![KeyChord::new(KeyCode::Char('c'), KeyModifiers::CONTROL)],
                 resolved,
             );
         }
-        reg.inner.maps.insert("common".to_string(), common);
+        reg.maps.insert("common".to_string(), common);
 
         // --- Command Mode Defaults ---
         let mut command = KeyMap::new("command");
-        if let Some(e) = Self::resolve_action("command_execute") {
+        if let Some(e) = resolve_action("command_execute") {
             command.bindings.insert(
                 vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())],
                 e,
             );
         }
-        if let Some(e) = Self::resolve_action("exit_command_mode") {
+        if let Some(e) = resolve_action("exit_command_mode") {
             command
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())], e);
         }
-        if let Some(e) = Self::resolve_action("command_backspace") {
+        if let Some(e) = resolve_action("command_backspace") {
             command.bindings.insert(
                 vec![KeyChord::new(KeyCode::Backspace, KeyModifiers::empty())],
                 e,
             );
         }
-        reg.inner.maps.insert("command".to_string(), command);
+        reg.maps.insert("command".to_string(), command);
 
         // --- Palette Overlay Defaults ---
         let mut palette = KeyMap::new("palette");
-        if let Some(e) = Self::resolve_action("command_autocomplete") {
+        if let Some(e) = resolve_action("command_autocomplete") {
             palette
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Tab, KeyModifiers::empty())], e);
         }
-        if let Some(e) = Self::resolve_action("nav_up") {
+        if let Some(e) = resolve_action("nav_up") {
             palette
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Up, KeyModifiers::empty())], e);
         }
-        if let Some(e) = Self::resolve_action("nav_down") {
+        if let Some(e) = resolve_action("nav_down") {
             palette
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Down, KeyModifiers::empty())], e);
         }
-        reg.inner.maps.insert("palette".to_string(), palette);
+        reg.maps.insert("palette".to_string(), palette);
 
         let mut picker = KeyMap::new("picker");
-        if let Some(e) = Self::resolve_action("nav_up") {
+        if let Some(e) = resolve_action("nav_up") {
             picker
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Up, KeyModifiers::empty())], e);
         }
-        if let Some(e) = Self::resolve_action("nav_down") {
+        if let Some(e) = resolve_action("nav_down") {
             picker
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Down, KeyModifiers::empty())], e);
         }
-        if let Some(e) = Self::resolve_action("nav_select") {
+        if let Some(e) = resolve_action("nav_select") {
             picker.bindings.insert(
                 vec![KeyChord::new(KeyCode::Enter, KeyModifiers::empty())],
                 e,
             );
         }
-        if let Some(e) = Self::resolve_action("nav_esc") {
+        if let Some(e) = resolve_action("nav_esc") {
             picker
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())], e);
         }
-        if let Some(e) = Self::resolve_action("command_autocomplete") {
+        if let Some(e) = resolve_action("command_autocomplete") {
             picker
                 .bindings
                 .insert(vec![KeyChord::new(KeyCode::Tab, KeyModifiers::empty())], e);
         }
-        reg.inner.maps.insert("picker".to_string(), picker);
+        reg.maps.insert("picker".to_string(), picker);
 
         reg
     }
 
-    fn resolve_action(name: &str) -> Option<ResolvedAction> {
+fn resolve_action(name: &str) -> Option<ResolvedAction> {
         match name {
             "nav_up" => {
                 return Some(ResolvedAction::Keybind(KeybindAction::Navigation(
@@ -312,7 +258,6 @@ impl InputRegistry {
             return Some(ResolvedAction::Canvas(ca));
         }
 
-        // TOTO je len na input_pipeline parsing z configu
         let kb = match name {
             "toggle_sidebar" => Some(KeybindAction::ToggleSidebar),
             "toggle_buffer_list" => Some(KeybindAction::ToggleBufferList),
@@ -360,5 +305,4 @@ impl InputRegistry {
         };
 
         kb.map(ResolvedAction::Keybind)
-    }
 }

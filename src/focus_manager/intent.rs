@@ -6,12 +6,6 @@ use crate::picker::PickerData;
 use super::manager::OverlayPayload;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FocusModalPayload {
-    Dialog(DialogData),
-    Picker(PickerData),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusIntent {
     /// Navigate to next/prev focusable
     Next,
