@@ -3,6 +3,7 @@
 use crate::dialog::state::DialogData;
 use crate::focus_manager::{FocusTarget, OverlayKind};
 use crate::picker::PickerData;
+use super::manager::OverlayPayload;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusModalPayload {
@@ -64,7 +65,7 @@ pub enum FocusIntent {
 }
 
 impl FocusIntent {
-    pub fn to_tui(&self) -> Option<tui_pages::FocusIntent<OverlayKind, FocusModalPayload>> {
+    pub fn to_tui(&self) -> Option<tui_pages::FocusIntent<OverlayKind, OverlayPayload>> {
         Some(match self {
             FocusIntent::Next => tui_pages::FocusIntent::Next,
             FocusIntent::Prev => tui_pages::FocusIntent::Prev,
@@ -88,19 +89,19 @@ impl FocusIntent {
             },
             FocusIntent::ShowDialog(data) => tui_pages::FocusIntent::ShowModal {
                 count: data.buttons.len(),
-                data: FocusModalPayload::Dialog(data.clone()),
+                data: OverlayPayload::Dialog(data.clone()),
             },
             FocusIntent::ShowPicker(data) => tui_pages::FocusIntent::ShowModal {
                 count: data.filtered_len(),
-                data: FocusModalPayload::Picker(data.clone()),
+                data: OverlayPayload::Picker(data.clone()),
             },
             FocusIntent::ShowLoading { title, message } => tui_pages::FocusIntent::ShowModal {
                 count: 0,
-                data: FocusModalPayload::Dialog(DialogData::loading(title.clone(), message.clone())),
+                data: OverlayPayload::Dialog(DialogData::loading(title.clone(), message.clone())),
             },
             FocusIntent::UpdateDialog(data) => tui_pages::FocusIntent::UpdateModal {
                 count: data.buttons.len(),
-                data: FocusModalPayload::Dialog(data.clone()),
+                data: OverlayPayload::Dialog(data.clone()),
             },
             FocusIntent::ClearOverlay => tui_pages::FocusIntent::ClearOverlay,
             FocusIntent::ExitCanvasForward => tui_pages::FocusIntent::ExitCanvasForward,

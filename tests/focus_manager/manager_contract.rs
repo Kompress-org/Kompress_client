@@ -305,7 +305,7 @@ fn enter_section_with_zero_items_does_nothing() {
 }
 
 #[test]
-fn section_next_clamps_at_last_item() {
+fn section_next_leaves_section_at_last_item() {
     let mut fm = FocusManager::new();
     fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section(3); // 3 items: 0, 1, 2
@@ -316,12 +316,13 @@ fn section_next_clamps_at_last_item() {
     fm.next(); // Should go from 1 to 2
     assert_eq!(fm.current_section().unwrap().1, 2);
 
-    fm.next(); // Should clamp at 2
-    assert_eq!(fm.current_section().unwrap().1, 2);
+    fm.next(); // Should leave section and continue to the next top-level target
+    assert!(!fm.is_inside_section());
+    assert_eq!(fm.current(), Some(FocusTarget::Button(0)));
 }
 
 #[test]
-fn section_prev_clamps_at_first_item() {
+fn section_prev_leaves_section_at_first_item() {
     let mut fm = FocusManager::new();
     fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section_at(0, 3, 2); // Start at item 2
@@ -332,8 +333,9 @@ fn section_prev_clamps_at_first_item() {
     fm.prev(); // Should go from 1 to 0
     assert_eq!(fm.current_section().unwrap().1, 0);
 
-    fm.prev(); // Should clamp at 0
-    assert_eq!(fm.current_section().unwrap().1, 0);
+    fm.prev(); // Should leave section and return to the top-level section target
+    assert!(!fm.is_inside_section());
+    assert_eq!(fm.current(), Some(FocusTarget::Section(0)));
 }
 
 #[test]
@@ -537,7 +539,7 @@ fn dialog_prev_clamps_no_wrap() {
 // =============================================================================
 
 #[test]
-fn set_focus_blocked_by_dialog_for_page_targets() {
+fn set_focus_page_target_clears_dialog() {
     let mut fm = FocusManager::new();
     fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
     fm.show_dialog(DialogData::new(
@@ -549,12 +551,12 @@ fn set_focus_blocked_by_dialog_for_page_targets() {
 
     fm.set_focus(FocusTarget::Button(1));
 
-    // Should still be on dialog
-    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+    assert_eq!(fm.current(), Some(FocusTarget::Button(1)));
+    assert!(!fm.is_dialog_visible());
 }
 
 #[test]
-fn set_focus_blocked_by_dialog_for_section() {
+fn set_focus_section_clears_dialog() {
     let mut fm = FocusManager::new();
     fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
@@ -566,12 +568,12 @@ fn set_focus_blocked_by_dialog_for_section() {
 
     fm.set_focus(FocusTarget::Section(0));
 
-    // Should still be on dialog
-    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+    assert_eq!(fm.current(), Some(FocusTarget::Section(0)));
+    assert!(!fm.is_dialog_visible());
 }
 
 #[test]
-fn set_focus_blocked_by_dialog_for_section_item() {
+fn set_focus_section_item_clears_dialog() {
     let mut fm = FocusManager::new();
     fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
@@ -586,8 +588,14 @@ fn set_focus_blocked_by_dialog_for_section_item() {
         item: 0,
     });
 
-    // Should still be on dialog
-    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+    assert_eq!(
+        fm.current(),
+        Some(FocusTarget::SectionItem {
+            section: 0,
+            item: 0,
+        })
+    );
+    assert!(!fm.is_dialog_visible());
 }
 
 #[test]

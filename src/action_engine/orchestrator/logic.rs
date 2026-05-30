@@ -15,7 +15,6 @@ use crate::input_pipeline::pipeline::InputPipeline;
 use crate::input_pipeline::response::PipelineResponse;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use crate::ui::handlers::context::DialogPurpose;
 use crossterm::event::KeyEvent;
 use tracing::debug;
 
@@ -232,59 +231,7 @@ impl InputOrchestrator {
 
     /// The ONLY place FocusManager is mutated
     pub fn apply_focus_intent(&mut self, intent: FocusIntent) {
-        match intent {
-            // Navigation
-            FocusIntent::Next => self.focus_manager.next(),
-            FocusIntent::Prev => self.focus_manager.prev(),
-
-            // Direct focus
-            FocusIntent::Set(target) => self.focus_manager.set_focus(target),
-
-            // Overlay control - uniform API
-            FocusIntent::Open(target) => self.focus_manager.open_overlay(target),
-            FocusIntent::Close(target) => self.focus_manager.close_overlay(target),
-            FocusIntent::Toggle(target) => self.focus_manager.toggle_overlay(target),
-
-            // Page lifecycle
-            FocusIntent::RegisterPage(targets) => self.focus_manager.register_page(targets),
-            FocusIntent::RegisterPageAndEnterSection {
-                targets,
-                section,
-                item_count,
-                item,
-            } => {
-                self.focus_manager.register_page(targets);
-                self.focus_manager
-                    .enter_section_at(section, item_count, item);
-            }
-
-            // Dialog (special case - needs buttons)
-            FocusIntent::ShowDialog(data) => self.focus_manager.show_dialog(data),
-            FocusIntent::ShowPicker(data) => self.focus_manager.show_picker(data),
-
-            FocusIntent::ShowLoading { title, message } => {
-                self.focus_manager.show_loading(&title, &message)
-            }
-
-            FocusIntent::UpdateDialog(data) => self.focus_manager.update_dialog(
-                &data.title,
-                &data.message,
-                data.buttons,
-                data.purpose.unwrap_or(DialogPurpose::LoginFailed),
-            ),
-
-            // Clear
-            FocusIntent::ClearOverlay => self.focus_manager.clear_overlay(),
-
-            FocusIntent::ExitCanvasForward => self.focus_manager.exit_canvas_forward(),
-            FocusIntent::ExitCanvasBackward => self.focus_manager.exit_canvas_backward(),
-
-            // Section navigation
-            FocusIntent::EnterSection { item_count } => {
-                self.focus_manager.enter_section(item_count)
-            }
-            FocusIntent::LeaveSection => self.focus_manager.leave_section(),
-        }
+        self.focus_manager.apply_focus_intent(intent);
     }
 
     pub fn focus(&self) -> &FocusManager {
