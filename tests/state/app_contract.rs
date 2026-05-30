@@ -1,0 +1,227 @@
+//! AppState editor and interaction contracts.
+
+use canvas::{AppMode, FormEditor};
+use client::config::binds::config::Config;
+use client::pages::forms::{FieldDefinition, FormState};
+use client::workspace::{EditorInstanceId, PaneId};
+
+use crate::common::{app_state, config_with_bindings};
+
+fn config() -> Config {
+    config_with_bindings(|_| {})
+}
+
+fn field(name: &str) -> FieldDefinition {
+    FieldDefinition {
+        original_display_name: name.to_string(),
+        display_name: name.to_string(),
+        data_key: name.to_string(),
+        data_type: "text".to_string(),
+        is_link: false,
+        is_computed: false,
+        link_target_table: None,
+    }
+}
+
+fn form_state() -> FormState {
+    FormState::new(
+        "profile".to_string(),
+        "table".to_string(),
+        vec![field("name"), field("email")],
+    )
+}
+
+#[test]
+fn ensure_form_editor_creates_canonical_editor() {
+    let mut state = app_state();
+    state.ensure_form_editor("profile/table", &config(), form_state);
+
+    assert!(state.editor_for_path_ref("profile/table").is_some());
+    assert_eq!(
+        state.editor_instance_for_path("profile/table"),
+        EditorInstanceId::canonical("profile/table".to_string())
+    );
+}
+
+#[test]
+fn ensure_form_editor_does_not_replace_existing_editor() {
+    let mut state = app_state();
+    state.ensure_form_editor("profile/table", &config(), form_state);
+    state
+        .editor_for_path("profile/table")
+        .unwrap()
+        .data_provider_mut()
+        .values[0] = "kept".to_string();
+
+    state.ensure_form_editor("profile/table", &config(), || {
+        let mut form = form_state();
+        form.values[0] = "new".to_string();
+        form
+    });
+
+    assert_eq!(
+        state
+            .editor_for_path_ref("profile/table")
+            .unwrap()
+            .data_provider()
+            .values[0],
+        "kept"
+    );
+}
+
+#[test]
+fn replace_form_editor_replaces_existing_editor() {
+    let mut state = app_state();
+    state.ensure_form_editor("profile/table", &config(), form_state);
+    let mut replacement = form_state();
+    replacement.values[0] = "replacement".to_string();
+
+    state.replace_form_editor("profile/table", replacement);
+
+    assert_eq!(
+        state
+            .editor_for_path_ref("profile/table")
+            .unwrap()
+            .data_provider()
+            .values[0],
+        "replacement"
+    );
+}
+
+#[test]
+fn active_pane_editor_instance_is_used_for_matching_path() {
+    let mut state = app_state();
+    let canonical = EditorInstanceId::canonical("profile/table".to_string());
+    let pane = EditorInstanceId::for_pane("profile/table".to_string(), PaneId(9));
+    state
+        .form_editor
+        .insert(canonical, FormEditor::new(form_state()));
+    state
+        .form_editor
+        .insert(pane.clone(), FormEditor::new(form_state()));
+
+    state.set_active_editor_instance(Some(pane.clone()));
+
+    assert_eq!(state.editor_instance_for_path("profile/table"), pane);
+    assert!(state.editor_for_path_ref("profile/table").is_some());
+}
+
+#[test]
+fn active_editor_instance_for_different_path_is_ignored() {
+    let mut state = app_state();
+    let other = EditorInstanceId::for_pane("other/table".to_string(), PaneId(1));
+    state
+        .form_editor
+        .insert(other.clone(), FormEditor::new(form_state()));
+    state.set_active_editor_instance(Some(other));
+
+    assert_eq!(
+        state.editor_instance_for_path("profile/table"),
+        EditorInstanceId::canonical("profile/table".to_string())
+    );
+    assert!(state.editor_for_path_ref("profile/table").is_none());
+}
+
+#[test]
+fn clone_form_editor_instance_copies_form_state() {
+    let mut state = app_state();
+    let source = EditorInstanceId::canonical("profile/table".to_string());
+    let destination = EditorInstanceId::for_pane("profile/table".to_string(), PaneId(2));
+    let mut form = form_state();
+    form.values[0] = "copied".to_string();
+    state
+        .form_editor
+        .insert(source.clone(), FormEditor::new(form));
+
+    assert!(state.clone_form_editor_instance(&source, &destination));
+    assert_eq!(
+        state
+            .editor_for_instance_ref(&destination)
+            .unwrap()
+            .data_provider()
+            .values[0],
+        "copied"
+    );
+}
+
+#[test]
+fn clone_form_editor_instance_returns_false_for_missing_source() {
+    let mut state = app_state();
+    let source = EditorInstanceId::canonical("missing/table".to_string());
+    let destination = EditorInstanceId::for_pane("missing/table".to_string(), PaneId(2));
+
+    assert!(!state.clone_form_editor_instance(&source, &destination));
+}
+
+#[test]
+fn command_input_push_backspace_and_clear() {
+    let mut state = app_state();
+
+    state.interaction.command_input.push_char('a');
+    state.interaction.command_input.push_char('b');
+    assert_eq!(state.interaction.command_input.text(), "ab");
+
+    state.interaction.command_input.backspace();
+    assert_eq!(state.interaction.command_input.text(), "a");
+
+    state.interaction.command_input.clear();
+    assert_eq!(state.interaction.command_input.text(), "");
+}
+
+#[test]
+fn default_interaction_flags_are_clear() {
+    let state = app_state();
+
+    assert!(!state.interaction.should_exit);
+    assert!(state.interaction.command_message.is_empty());
+    assert!(state.interaction.input_hints.is_empty());
+    assert!(state.pending_form_picker_selection.is_none());
+    assert!(state.pending_table_structure_fetch.is_none());
+    assert!(state.pending_validation_fetch.is_none());
+}
+
+#[test]
+fn pending_fields_are_settable_and_clearable() {
+    let mut state = app_state();
+    state.pending_table_structure_fetch = Some(("profile".to_string(), "table".to_string()));
+    state.pending_validation_fetch = Some((
+        "profile".to_string(),
+        "table".to_string(),
+        "column".to_string(),
+    ));
+    state.interaction.should_exit = true;
+
+    assert_eq!(
+        state.pending_table_structure_fetch.as_ref().unwrap().1,
+        "table"
+    );
+    assert_eq!(
+        state.pending_validation_fetch.as_ref().unwrap().2,
+        "column"
+    );
+    assert!(state.interaction.should_exit);
+
+    state.pending_table_structure_fetch = None;
+    state.pending_validation_fetch = None;
+    state.interaction.should_exit = false;
+
+    assert!(state.pending_table_structure_fetch.is_none());
+    assert!(state.pending_validation_fetch.is_none());
+    assert!(!state.interaction.should_exit);
+}
+
+#[test]
+fn canvas_edit_mode_helpers_use_current_view_path() {
+    let mut state = app_state();
+    state.ensure_form_editor("profile/table", &config(), form_state);
+    state.set_current_view_table("profile".to_string(), "table".to_string());
+
+    assert!(!state.is_canvas_edit_mode());
+    state
+        .editor_for_path("profile/table")
+        .unwrap()
+        .set_mode(AppMode::Edit);
+
+    assert!(state.is_canvas_edit_mode());
+    assert!(state.is_canvas_edit_mode_at("profile/table"));
+}

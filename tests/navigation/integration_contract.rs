@@ -1,0 +1,176 @@
+//! Combined navigation, buffer, router, and focus registration contracts.
+
+use client::action_engine::orchestrator::logic::InputOrchestrator;
+use client::buffer::{AppView, BufferState};
+use client::focus_manager::{FocusIntent, FocusTarget};
+use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
+use client::navigation::{Page, Router};
+
+fn apply_intent(orchestrator: &mut InputOrchestrator, intent: Option<FocusIntent>) {
+    if let Some(intent) = intent {
+        orchestrator.apply_focus_intent(intent);
+    }
+}
+
+#[test]
+fn navigate_to_page_updates_buffer_router_and_focus_together() {
+    let mut router = Router::new();
+    let mut buffer = BufferState::default();
+    let mut orchestrator = InputOrchestrator::new();
+
+    let (result, intent) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Login),
+        &mut router,
+        &mut buffer,
+    );
+    apply_intent(&mut orchestrator, intent);
+
+    assert!(matches!(result, NavigationResult::Navigated { to: AppView::Login }));
+    assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
+    assert!(matches!(router.current, Page::Login(_)));
+    assert!(matches!(
+        orchestrator.focus_manager.current(),
+        Some(FocusTarget::CanvasField(0))
+    ));
+}
+
+#[test]
+fn navigate_to_form_updates_buffer_router_without_focus_registration() {
+    let mut router = Router::new();
+    let mut buffer = BufferState::default();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::Button(0)]);
+
+    let (result, intent) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Form("profile/table".to_string())),
+        &mut router,
+        &mut buffer,
+    );
+    apply_intent(&mut orchestrator, intent);
+
+    assert!(matches!(
+        result,
+        NavigationResult::Navigated {
+            to: AppView::Form(_)
+        }
+    ));
+    assert_eq!(
+        buffer.get_active_view(),
+        Some(&AppView::Form("profile/table".to_string()))
+    );
+    assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
+    assert!(matches!(
+        orchestrator.focus_manager.current(),
+        Some(FocusTarget::Button(0))
+    ));
+}
+
+#[test]
+fn switch_buffer_restores_router_and_focus_for_page_views() {
+    let mut router = Router::new();
+    let mut buffer = BufferState::default();
+    let mut orchestrator = InputOrchestrator::new();
+
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Login),
+        &mut router,
+        &mut buffer,
+    );
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Register),
+        &mut router,
+        &mut buffer,
+    );
+
+    let (result, intent) =
+        NavigationCoordinator::navigate(NavigationEvent::PreviousBuffer, &mut router, &mut buffer);
+    apply_intent(&mut orchestrator, intent);
+
+    assert!(matches!(
+        result,
+        NavigationResult::Switched {
+            from: AppView::Register,
+            to: AppView::Login
+        }
+    ));
+    assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
+    assert!(matches!(router.current, Page::Login(_)));
+    assert!(matches!(
+        orchestrator.focus_manager.current(),
+        Some(FocusTarget::CanvasField(0))
+    ));
+}
+
+#[test]
+fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
+    let mut router = Router::new();
+    let mut buffer = BufferState::default();
+    let mut orchestrator = InputOrchestrator::new();
+
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Login),
+        &mut router,
+        &mut buffer,
+    );
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Register),
+        &mut router,
+        &mut buffer,
+    );
+
+    let (result, intent) =
+        NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
+    apply_intent(&mut orchestrator, intent);
+
+    assert!(matches!(
+        result,
+        NavigationResult::Closed {
+            closed: AppView::Register,
+            now_on: AppView::Login
+        }
+    ));
+    assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
+    assert!(matches!(router.current, Page::Login(_)));
+    assert!(matches!(
+        orchestrator.focus_manager.current(),
+        Some(FocusTarget::CanvasField(0))
+    ));
+}
+
+#[test]
+fn close_add_validation_rule_prefers_validation_set_return_target() {
+    let mut router = Router::new();
+    let mut buffer = BufferState::default();
+    let mut orchestrator = InputOrchestrator::new();
+    let profile_name = "profile".to_string();
+
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::AddValidationRule {
+            profile_name: profile_name.clone(),
+            set_local: false,
+            return_to_set: true,
+        }),
+        &mut router,
+        &mut buffer,
+    );
+
+    let (result, intent) =
+        NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
+    apply_intent(&mut orchestrator, intent);
+
+    assert!(matches!(
+        result,
+        NavigationResult::Closed {
+            closed: AppView::AddValidationRule { .. },
+            now_on: AppView::AddValidationSet { .. }
+        }
+    ));
+    assert_eq!(
+        buffer.get_active_view(),
+        Some(&AppView::AddValidationSet { profile_name })
+    );
+    assert!(matches!(router.current, Page::AddValidationSet(_)));
+    assert!(orchestrator.focus_manager.current().is_some());
+}

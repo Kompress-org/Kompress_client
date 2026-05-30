@@ -6,6 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifi
 use client::config::binds::config::{
     ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings,
 };
+use client::state::app::state::AppState;
 use std::collections::HashMap;
 
 /// Create a KeyEvent for testing
@@ -45,4 +46,16 @@ pub fn bind(mode: &mut HashMap<String, Vec<String>>, action: &str, bindings: &[&
         action.to_string(),
         bindings.iter().map(|binding| binding.to_string()).collect(),
     );
+}
+
+pub fn app_state() -> AppState {
+    AppState::new(
+        tokio::sync::mpsc::channel(1).0,
+        tokio::sync::mpsc::channel(1).0,
+        tokio::sync::mpsc::channel(1).0,
+        tokio::sync::mpsc::channel(1).0,
+        tokio::sync::mpsc::channel(1).0,
+        tokio::sync::mpsc::channel(1).0,
+    )
+    .expect("test AppState should initialize")
 }

@@ -1,0 +1,258 @@
+//! End-to-end key flow contracts from KeyEvent through InputOrchestrator.
+
+use canvas::{AppMode, CanvasAction};
+use client::action_engine::action_decider::dispatcher::ActionDispatcher;
+use client::action_engine::action_decider::handler::ActionResolution;
+use client::action_engine::canvas_action::{
+    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+};
+use client::action_engine::orchestrator::logic::InputOrchestrator;
+use client::command_pipeline::resolver::CommandResolver;
+use client::config::binds::config::Config;
+use client::focus_manager::FocusTarget;
+use client::input_pipeline::pipeline::InputPipeline;
+use client::navigation::{Page, Router};
+use client::state::app::state::AppState;
+use crossterm::event::{KeyCode, KeyModifiers};
+
+use crate::common::{app_state, bind, char_key, config_with_bindings, key_event};
+
+fn empty_config() -> Config {
+    config_with_bindings(|_| {})
+}
+
+fn resolve_key(
+    orchestrator: &mut InputOrchestrator,
+    router: &Router,
+    state: &AppState,
+    config: &Config,
+    key: crossterm::event::KeyEvent,
+) -> ActionResolution {
+    let mut input = InputPipeline::new(1000);
+    let mut command = CommandResolver::new(1000);
+    let dispatcher = ActionDispatcher::new();
+
+    orchestrator.determine_intent(
+        key,
+        state,
+        &mut input,
+        &mut command,
+        &dispatcher,
+        router,
+        config,
+    )
+}
+
+#[test]
+fn tab_on_button_routes_to_focus_navigation() {
+    let config = empty_config();
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+
+    let resolution = resolve_key(
+        &mut orchestrator,
+        &router,
+        &state,
+        &config,
+        key_event(KeyCode::Tab, KeyModifiers::empty()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Navigation(
+            KeybindDefaults::Next
+        )))
+    ));
+}
+
+#[test]
+fn j_on_canvas_in_normal_mode_routes_to_canvas_movement() {
+    let config = config_with_bindings(|keybindings| {
+        bind(&mut keybindings.nor, "move_down", &["j"]);
+    });
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('j'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::CanvasLogic {
+            action: ResolvedAction::Canvas(CanvasAction::MoveDown)
+        }
+    ));
+}
+
+#[test]
+fn k_on_canvas_in_normal_mode_routes_to_canvas_movement() {
+    let config = config_with_bindings(|keybindings| {
+        bind(&mut keybindings.nor, "move_up", &["k"]);
+    });
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('k'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::CanvasLogic {
+            action: ResolvedAction::Canvas(CanvasAction::MoveUp)
+        }
+    ));
+}
+
+#[test]
+fn plain_char_on_canvas_in_insert_mode_becomes_insert_char() {
+    let config = empty_config();
+    let state = app_state();
+    let mut router = Router::new();
+    router.go_to_login();
+    if let Page::Login(page) = &mut router.current {
+        page.editor.set_mode(AppMode::Edit);
+    }
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('x'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::CanvasLogic {
+            action: ResolvedAction::Canvas(CanvasAction::InsertChar('x'))
+        }
+    ));
+}
+
+#[test]
+fn plain_char_in_command_bar_becomes_type() {
+    let config = empty_config();
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator.focus_manager.open_overlay(FocusTarget::CommandBar);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('w'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::Type(chord) if chord.code == KeyCode::Char('w')
+    ));
+}
+
+#[test]
+fn enter_in_command_bar_resolves_command() {
+    let config = empty_config();
+    let mut state = app_state();
+    state.interaction.command_input.push_char('w');
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator.focus_manager.open_overlay(FocusTarget::CommandBar);
+
+    let resolution = resolve_key(
+        &mut orchestrator,
+        &router,
+        &state,
+        &config,
+        key_event(KeyCode::Enter, KeyModifiers::empty()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::PageLogic {
+            action: ResolvedAction::Keybind(KeybindAction::Save),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn esc_in_command_bar_exits_command_mode() {
+    let config = empty_config();
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator.focus_manager.open_overlay(FocusTarget::CommandBar);
+
+    let resolution = resolve_key(
+        &mut orchestrator,
+        &router,
+        &state,
+        &config,
+        key_event(KeyCode::Esc, KeyModifiers::empty()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::ExitCommandMode
+        )))
+    ));
+}
+
+#[test]
+fn colon_opens_command_bar() {
+    let config = config_with_bindings(|keybindings| {
+        bind(&mut keybindings.general, "enter_command_mode", &[":"]);
+    });
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::Button(0)]);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key(':'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::EnterCommandMode
+        )))
+    ));
+}
+
+#[test]
+fn picker_typing_remains_type() {
+    let config = empty_config();
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator.focus_manager.set_focus(FocusTarget::Picker);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('a'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::Type(chord) if chord.code == KeyCode::Char('a')
+    ));
+}
+
+#[test]
+fn search_palette_typing_remains_type() {
+    let config = empty_config();
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator.focus_manager.set_focus(FocusTarget::SearchPalette);
+
+    let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('s'));
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::Type(chord) if chord.code == KeyCode::Char('s')
+    ));
+}

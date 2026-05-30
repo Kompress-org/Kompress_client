@@ -1,0 +1,186 @@
+//! Page action result contracts for navigation and side-effect AppAction values.
+
+use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use client::buffer::AppView;
+use client::executor::action::AppAction;
+use client::executor::handler::ActionHandler;
+use client::focus_manager::FocusTarget;
+use client::pages::add_logic::state::{AddLogicButton, AddLogicPageState};
+use client::pages::add_table::state::{AddTableButton, AddTablePageState};
+use client::pages::add_validation::state::{AddValidationButton, AddValidationPageState};
+use client::pages::add_validation_rule::state::{
+    AddValidationRuleButton, AddValidationRulePageState,
+};
+use client::pages::add_validation_rule_picker::state::{
+    AddValidationRulePickerButton, AddValidationRulePickerPageState,
+};
+use client::pages::admin::admin::state::AdminButton;
+use client::pages::admin::AdminState;
+use client::pages::intro::{IntroButton, IntroState};
+use client::pages::login::{LoginButton, LoginFormState};
+use client::pages::register::{RegisterButton, RegisterFormState};
+
+use crate::common::app_state;
+
+fn app_action(result: client::executor::handler::PageActionResult) -> Option<AppAction> {
+    result.app_action
+}
+
+#[test]
+fn intro_buttons_create_expected_actions() {
+    let mut page = IntroState::default();
+
+    assert!(matches!(
+        app_action(page.handle_button(IntroButton::Admin.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Admin))
+    ));
+    assert!(matches!(
+        app_action(page.handle_button(IntroButton::Login.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Login))
+    ));
+    assert!(matches!(
+        app_action(page.handle_button(IntroButton::Register.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Register))
+    ));
+    assert!(matches!(
+        app_action(page.handle_button(IntroButton::Continue.index()).unwrap()),
+        Some(AppAction::ContinueSelectedProfile)
+    ));
+}
+
+#[test]
+fn login_return_button_navigates_to_intro() {
+    let mut page = LoginFormState::new();
+
+    assert!(matches!(
+        app_action(page.handle_button(LoginButton::Return.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Intro))
+    ));
+}
+
+#[test]
+fn login_save_with_empty_username_shows_dialog() {
+    let mut page = LoginFormState::new();
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Button(LoginButton::Login.index()),
+            &ResolvedAction::Keybind(KeybindAction::Save),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.app_action,
+        Some(AppAction::ShowDialog { title, .. }) if title == "Login Error"
+    ));
+}
+
+#[test]
+fn register_return_button_navigates_to_intro() {
+    let mut page = RegisterFormState::new();
+
+    assert!(matches!(
+        app_action(page.handle_button(RegisterButton::Return.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Intro))
+    ));
+}
+
+#[test]
+fn register_submit_with_empty_fields_shows_dialog() {
+    let mut page = RegisterFormState::new();
+
+    assert!(matches!(
+        app_action(page.handle_button(RegisterButton::Register.index()).unwrap()),
+        Some(AppAction::TriggerRegister {
+            username,
+            email,
+            password,
+            password_confirmation,
+            role,
+        }) if username.is_empty()
+            && email.is_empty()
+            && password.is_empty()
+            && password_confirmation.is_empty()
+            && role.is_empty()
+    ));
+}
+
+#[test]
+fn admin_logout_navigates_to_intro() {
+    let mut page = AdminState::default();
+
+    assert!(matches!(
+        app_action(page.handle_button(AdminButton::Logout.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Intro))
+    ));
+}
+
+#[test]
+fn admin_add_table_without_selection_opens_new_profile_flow() {
+    let mut page = AdminState::default();
+
+    assert!(matches!(
+        app_action(page.handle_button(AdminButton::AddTable.index()).unwrap()),
+        Some(AppAction::OpenAddTable { profile_name }) if profile_name.is_empty()
+    ));
+}
+
+#[test]
+fn add_table_cancel_closes_current_buffer() {
+    let mut page = AddTablePageState::new("profile".to_string());
+
+    assert!(matches!(
+        app_action(page.handle_button(AddTableButton::Cancel.index()).unwrap()),
+        Some(AppAction::CloseCurrentBuffer)
+    ));
+}
+
+#[test]
+fn add_validation_cancel_closes_current_buffer() {
+    let mut page = AddValidationPageState::new(
+        "profile".to_string(),
+        1,
+        "table".to_string(),
+        "column".to_string(),
+    );
+
+    assert!(matches!(
+        app_action(page.handle_button(AddValidationButton::Cancel.index()).unwrap()),
+        Some(AppAction::CloseCurrentBuffer)
+    ));
+}
+
+#[test]
+fn add_validation_rule_cancel_closes_current_buffer() {
+    let mut page = AddValidationRulePageState::new("profile".to_string(), false, false);
+
+    assert!(matches!(
+        app_action(page.handle_button(AddValidationRuleButton::Cancel.index()).unwrap()),
+        Some(AppAction::CloseCurrentBuffer)
+    ));
+}
+
+#[test]
+fn add_validation_rule_picker_back_returns_to_validation_set() {
+    let mut page = AddValidationRulePickerPageState::new("profile".to_string());
+
+    assert!(matches!(
+        app_action(page.handle_button(AddValidationRulePickerButton::Back.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::AddValidationSet { profile_name })) if profile_name == "profile"
+    ));
+}
+
+#[test]
+fn add_logic_cancel_closes_current_buffer() {
+    let mut page = AddLogicPageState::new(
+        "profile".to_string(),
+        1,
+        "table".to_string(),
+        "column".to_string(),
+    );
+
+    assert!(matches!(
+        app_action(page.handle_button(AddLogicButton::Cancel.index()).unwrap()),
+        Some(AppAction::CloseCurrentBuffer)
+    ));
+}

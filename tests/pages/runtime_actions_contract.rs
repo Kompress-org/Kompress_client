@@ -1,0 +1,281 @@
+//! Page runtime action matrix contracts.
+
+use client::action_engine::canvas_action::{
+    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+};
+use client::executor::action::AppAction;
+use client::executor::handler::ActionHandler;
+use client::focus_manager::{FocusIntent, FocusTarget};
+use client::pages::add_table::data::ColumnDefinition;
+use client::pages::add_logic::state::{AddLogicPageState, AddLogicSection};
+use client::pages::add_table::state::{AddTablePageState, AddTableSection};
+use client::pages::add_validation::state::{
+    AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION,
+};
+use client::pages::add_validation_rule::state::{
+    AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
+};
+use client::pages::add_validation_set::state::{
+    AddValidationSetButton, AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+};
+use client::pages::forms::logic::handle_form_action;
+
+use crate::common::app_state;
+
+fn select_action() -> ResolvedAction {
+    ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+}
+
+#[test]
+fn form_action_mapping_produces_expected_app_actions() {
+    let path = "profile/table";
+
+    assert!(matches!(
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Save), path).app_action,
+        Some(AppAction::FormSave { path: p }) if p == path
+    ));
+    assert!(matches!(
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Revert), path).app_action,
+        Some(AppAction::FormRevert { path: p }) if p == path
+    ));
+    assert!(matches!(
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::NextEntry), path).app_action,
+        Some(AppAction::FormChangePosition { path: p, delta: 1 }) if p == path
+    ));
+    assert!(matches!(
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::PreviousEntry), path)
+            .app_action,
+        Some(AppAction::FormChangePosition { path: p, delta: -1 }) if p == path
+    ));
+}
+
+#[test]
+fn form_action_mapping_ignores_unrelated_actions() {
+    let result = handle_form_action(
+        &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next)),
+        "profile/table",
+    );
+
+    assert!(result.app_action.is_none());
+    assert!(result.focus_intent.is_none());
+}
+
+#[test]
+fn add_table_selecting_columns_section_enters_section_with_column_count() {
+    let mut page = AddTablePageState::new("profile".to_string());
+    page.state.columns.push(ColumnDefinition {
+        name: "name".to_string(),
+        data_type: "text".to_string(),
+        indexed: false,
+        selected: false,
+    });
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Section(AddTableSection::Columns as usize),
+            &select_action(),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.focus_intent,
+        Some(FocusIntent::EnterSection { item_count }) if item_count == page.state.columns.len()
+    ));
+}
+
+#[test]
+fn add_table_revert_closes_current_buffer() {
+    let mut page = AddTablePageState::new("profile".to_string());
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Button(0),
+            &ResolvedAction::Keybind(KeybindAction::Revert),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.app_action,
+        Some(AppAction::CloseCurrentBuffer)
+    ));
+}
+
+#[test]
+fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
+    let mut page = AddValidationPageState::new(
+        "profile".to_string(),
+        1,
+        "table".to_string(),
+        "column".to_string(),
+    );
+
+    let toggle = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Button(0),
+            &ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggle,
+            )),
+        )
+        .unwrap();
+    assert!(matches!(
+        toggle.app_action,
+        Some(AppAction::ToggleAddValidationLibrarySearch)
+    ));
+
+    let select = page
+        .handle_action(&app_state(), &FocusTarget::Picker, &select_action())
+        .unwrap();
+    assert!(matches!(
+        select.app_action,
+        Some(AppAction::SelectAddValidationLibrarySearchResult)
+    ));
+}
+
+#[test]
+fn add_validation_column_section_select_registers_and_enters_selected_column() {
+    let mut page = AddValidationPageState::new(
+        "profile".to_string(),
+        1,
+        "table".to_string(),
+        "column".to_string(),
+    );
+    page.state.table_columns = vec![
+        "first".to_string(),
+        "second".to_string(),
+        "third".to_string(),
+    ];
+
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Section(ADD_VALIDATION_COLUMNS_SECTION),
+            &select_action(),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.focus_intent,
+        Some(FocusIntent::RegisterPageAndEnterSection {
+            section,
+            item_count: 3,
+            item: 0,
+            ..
+        }) if section == ADD_VALIDATION_COLUMNS_SECTION
+    ));
+}
+
+#[test]
+fn add_validation_escape_from_column_item_leaves_section() {
+    let mut page = AddValidationPageState::new(
+        "profile".to_string(),
+        1,
+        "table".to_string(),
+        "column".to_string(),
+    );
+
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::SectionItem {
+                section: ADD_VALIDATION_COLUMNS_SECTION,
+                item: 0,
+            },
+            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+        )
+        .unwrap();
+
+    assert!(matches!(result.focus_intent, Some(FocusIntent::LeaveSection)));
+}
+
+#[test]
+fn add_validation_rule_guide_section_select_enters_rule_guide() {
+    let mut page = AddValidationRulePageState::new("profile".to_string(), false, false);
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
+            &select_action(),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.focus_intent,
+        Some(FocusIntent::EnterSection { item_count }) if item_count > 0
+    ));
+}
+
+#[test]
+fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
+    let mut page = AddValidationSetPageState::new("profile".to_string());
+
+    let toggle = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Button(0),
+            &ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggle,
+            )),
+        )
+        .unwrap();
+    assert!(matches!(
+        toggle.app_action,
+        Some(AppAction::ToggleAddValidationSetLibrarySearch)
+    ));
+
+    let select = page
+        .handle_action(&app_state(), &FocusTarget::Picker, &select_action())
+        .unwrap();
+    assert!(matches!(
+        select.app_action,
+        Some(AppAction::SelectAddValidationSetLibrarySearchResult)
+    ));
+}
+
+#[test]
+fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
+    let mut page = AddValidationSetPageState::new("profile".to_string());
+
+    let new_set = page
+        .handle_button(AddValidationSetButton::NewSet.index())
+        .unwrap();
+    assert!(matches!(
+        new_set.focus_intent,
+        Some(FocusIntent::RegisterPageAndEnterSection { .. })
+            | Some(FocusIntent::RegisterPage(_))
+    ));
+
+    let cancel = page
+        .handle_button(AddValidationSetButton::Cancel.index())
+        .unwrap();
+    assert!(matches!(
+        cancel.focus_intent,
+        Some(FocusIntent::RegisterPageAndEnterSection {
+            section: ADD_VALIDATION_SET_SETS_SECTION,
+            ..
+        }) | Some(FocusIntent::RegisterPage(_))
+    ));
+}
+
+#[test]
+fn add_logic_selecting_script_preview_enters_internal_script_editor() {
+    let mut page = AddLogicPageState::new(
+        "profile".to_string(),
+        1,
+        "table".to_string(),
+        "column".to_string(),
+    );
+
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
+            &select_action(),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.focus_intent,
+        Some(FocusIntent::Set(FocusTarget::InternalCanvasField(_)))
+    ));
+}

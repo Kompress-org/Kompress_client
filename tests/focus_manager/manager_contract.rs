@@ -1,0 +1,888 @@
+// tests/focus_manager/manager_contract.rs
+//!
+//! Contract tests for FocusManager behavior.
+//!
+//! These tests freeze the focus manager semantics so changes to FocusManager
+//! behavior will be caught as regressions during the tui-pages migration.
+//!
+//! Test cases:
+//! - register_page resets index and clears entered section, but does not clear overlays
+//! - next/prev do not wrap for normal page targets
+//! - InternalCanvasField is skipped by top-level navigation
+//! - focus does not move while current target is canvas
+//! - focus_canvas skips internal canvas fields
+//! - focus_buttons focuses first button
+//! - EnterSection, section next/prev clamps, LeaveSection
+//! - Set(SectionItem) enters section identity correctly
+//! - simple overlays take priority over page focus
+//! - toggle_overlay, close_overlay only closes matching overlay
+//! - dialog focus maps to DialogButton(index)
+//! - dialog next/prev clamps, no wrap
+//! - page focus attempts cannot steal focus from dialog
+//! - picker overlay maps to FocusTarget::Picker
+//! - exit_canvas_forward/backward behavior
+
+use client::dialog::state::DialogData;
+use client::focus_manager::FocusManager;
+use client::focus_manager::target::FocusTarget;
+use client::picker::{PickerData, PickerEntry};
+use client::ui::handlers::context::DialogPurpose;
+
+// =============================================================================
+// register_page behavior
+// =============================================================================
+
+#[test]
+fn register_page_resets_index() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.next(); // Move to Button(1)
+
+    // Register new page
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1), FocusTarget::Button(2)]);
+
+    // Index should be reset to 0
+    assert_eq!(fm.index(), 0);
+}
+
+#[test]
+fn register_page_clears_entered_section() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.enter_section(3); // Enter section with 3 items
+
+    // Register new page
+    fm.register_page(vec![FocusTarget::Button(0)]);
+
+    // Should no longer be inside section
+    assert!(!fm.is_inside_section());
+}
+
+#[test]
+fn register_page_does_not_clear_dialog_overlay() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Are you sure?",
+        vec!["Yes".to_string(), "No".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    // Register new page while dialog is open
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+
+    // Dialog should still be open
+    assert!(fm.is_dialog_visible());
+}
+
+#[test]
+fn register_page_does_not_clear_any_overlay() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::CommandBar);
+
+    // Register new page
+    fm.register_page(vec![FocusTarget::Button(0)]);
+
+    // Simple overlay should also be preserved (like dialog)
+    // Comment says: "Don't clear overlay - dialog might still be open"
+    assert!(fm.has_overlay());
+    assert!(fm.is_overlay_open(&FocusTarget::CommandBar));
+}
+
+// =============================================================================
+// next/prev navigation - no wrapping
+// =============================================================================
+
+#[test]
+fn next_does_not_wrap_on_buttons() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::Button(1),
+        FocusTarget::Button(2),
+    ]);
+
+    fm.next();
+    assert_eq!(fm.index(), 1);
+
+    fm.next();
+    assert_eq!(fm.index(), 2);
+
+    fm.next(); // Try to go past end
+    assert_eq!(fm.index(), 2); // Should stay at last
+}
+
+#[test]
+fn prev_does_not_wrap_on_buttons() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::Button(1),
+        FocusTarget::Button(2),
+    ]);
+    fm.next();
+    fm.next(); // Now at index 2
+
+    fm.prev();
+    assert_eq!(fm.index(), 1);
+
+    fm.prev();
+    assert_eq!(fm.index(), 0);
+
+    fm.prev(); // Try to go before start
+    assert_eq!(fm.index(), 0); // Should stay at first
+}
+
+#[test]
+fn next_skips_internal_canvas_field() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::InternalCanvasField(0),
+        FocusTarget::Button(1),
+    ]);
+
+    fm.next(); // Should skip InternalCanvasField and go to Button(1)
+    assert_eq!(fm.index(), 2);
+}
+
+#[test]
+fn prev_skips_internal_canvas_field() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::InternalCanvasField(0),
+        FocusTarget::Button(1),
+    ]);
+    fm.next();
+    fm.next(); // At index 2
+
+    fm.prev(); // Should skip InternalCanvasField and go to Button(0)
+    assert_eq!(fm.index(), 0);
+}
+
+// =============================================================================
+// focus does not move while current target is canvas
+// =============================================================================
+
+#[test]
+fn next_does_not_move_when_on_canvas() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::CanvasField(0),
+        FocusTarget::Button(0),
+        FocusTarget::Button(1),
+    ]);
+    // Index 0 is CanvasField
+
+    fm.next();
+
+    // Should stay on canvas (canvas handles its own movement)
+    assert_eq!(fm.index(), 0);
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+}
+
+#[test]
+fn prev_does_not_move_when_on_canvas() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::CanvasField(0),
+        FocusTarget::Button(1),
+    ]);
+    // Manually set to canvas
+    fm.set_focus(FocusTarget::CanvasField(0));
+
+    fm.prev();
+
+    // Should stay on canvas
+    assert_eq!(fm.index(), 1);
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+}
+
+// =============================================================================
+// focus_canvas skips internal canvas fields
+// =============================================================================
+
+#[test]
+fn focus_canvas_skips_internal_fields() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::InternalCanvasField(0),
+        FocusTarget::CanvasField(1),
+    ]);
+
+    fm.focus_canvas();
+
+    // Should go to CanvasField(1), not InternalCanvasField(0)
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(1))));
+}
+
+#[test]
+fn focus_canvas_does_nothing_without_canvas() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+
+    fm.focus_canvas();
+
+    // Should stay at Button(0)
+    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+}
+
+#[test]
+fn focus_canvas_finds_only_top_level_canvas() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::InternalCanvasField(0),
+        FocusTarget::CanvasField(0),
+    ]);
+
+    fm.focus_canvas();
+
+    // Should skip InternalCanvasField and go to CanvasField(0)
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+}
+
+// =============================================================================
+// focus_buttons focuses first button
+// =============================================================================
+
+#[test]
+fn focus_buttons_finds_first_button() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::CanvasField(0),
+        FocusTarget::Button(0),
+        FocusTarget::Button(1),
+    ]);
+
+    fm.focus_buttons();
+
+    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+}
+
+#[test]
+fn focus_buttons_does_nothing_without_buttons() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Sidebar]);
+
+    fm.focus_buttons();
+
+    // Should stay where it was
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+}
+
+// =============================================================================
+// Section management - enter_section, next/prev within section, leave_section
+// =============================================================================
+
+#[test]
+fn enter_section_creates_section_context() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+
+    fm.enter_section(3); // Section has 3 items
+
+    assert!(fm.is_inside_section());
+    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    assert_eq!(section_id, 0);
+    assert_eq!(item_index, 0);
+    assert_eq!(item_count, 3);
+}
+
+#[test]
+fn enter_section_with_zero_items_does_nothing() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+
+    fm.enter_section(0);
+
+    assert!(!fm.is_inside_section());
+}
+
+#[test]
+fn section_next_clamps_at_last_item() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.enter_section(3); // 3 items: 0, 1, 2
+
+    fm.next(); // Should go from 0 to 1
+    assert_eq!(fm.current_section().unwrap().1, 1);
+
+    fm.next(); // Should go from 1 to 2
+    assert_eq!(fm.current_section().unwrap().1, 2);
+
+    fm.next(); // Should clamp at 2
+    assert_eq!(fm.current_section().unwrap().1, 2);
+}
+
+#[test]
+fn section_prev_clamps_at_first_item() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.enter_section_at(0, 3, 2); // Start at item 2
+
+    fm.prev(); // Should go from 2 to 1
+    assert_eq!(fm.current_section().unwrap().1, 1);
+
+    fm.prev(); // Should go from 1 to 0
+    assert_eq!(fm.current_section().unwrap().1, 0);
+
+    fm.prev(); // Should clamp at 0
+    assert_eq!(fm.current_section().unwrap().1, 0);
+}
+
+#[test]
+fn leave_section_clears_section_context() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.enter_section(3);
+
+    fm.leave_section();
+
+    assert!(!fm.is_inside_section());
+}
+
+// =============================================================================
+// Set(SectionItem) enters section identity correctly
+// =============================================================================
+
+#[test]
+fn set_section_item_creates_section_context() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::Section(0),
+        FocusTarget::Button(1),
+    ]);
+
+    fm.set_focus(FocusTarget::SectionItem {
+        section: 0,
+        item: 1,
+    });
+
+    // Should be inside section with the specified item
+    assert!(fm.is_inside_section());
+    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    assert_eq!(section_id, 0);
+    assert_eq!(item_index, 1);
+}
+
+// =============================================================================
+// Simple overlays take priority over page focus
+// =============================================================================
+
+#[test]
+fn simple_overlay_takes_priority_over_page() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.next(); // Focus Button(1)
+
+    fm.open_overlay(FocusTarget::CommandBar);
+
+    // Should report CommandBar focus, not Button(1)
+    assert!(matches!(fm.current(), Some(FocusTarget::CommandBar)));
+}
+
+#[test]
+fn overlay_priority_order_dialog_over_simple() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::Sidebar);
+    fm.show_dialog(DialogData::new(
+        "Title",
+        "Message",
+        vec!["OK".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    // Dialog takes priority
+    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+}
+
+#[test]
+fn overlay_priority_order_picker_over_simple() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::Sidebar);
+    fm.show_picker(PickerData::with_entries(vec![PickerEntry::new("Item 1", vec![])]));
+
+    // Picker takes priority
+    assert!(matches!(fm.current(), Some(FocusTarget::Picker)));
+}
+
+// =============================================================================
+// toggle_overlay and close_overlay behavior
+// =============================================================================
+
+#[test]
+fn toggle_overlay_opens_when_closed() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+
+    fm.toggle_overlay(FocusTarget::CommandBar);
+
+    assert!(fm.is_overlay_open(&FocusTarget::CommandBar));
+}
+
+#[test]
+fn toggle_overlay_closes_when_open() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::CommandBar);
+
+    fm.toggle_overlay(FocusTarget::CommandBar);
+
+    assert!(!fm.has_overlay());
+}
+
+#[test]
+fn close_overlay_only_closes_matching() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::Sidebar);
+
+    // Try to close CommandBar (but Sidebar is open)
+    fm.close_overlay(FocusTarget::CommandBar);
+
+    // Sidebar should still be open
+    assert!(fm.is_overlay_open(&FocusTarget::Sidebar));
+}
+
+#[test]
+fn close_overlay_closes_correct_overlay() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::Sidebar);
+
+    fm.close_overlay(FocusTarget::Sidebar);
+
+    assert!(!fm.has_overlay());
+}
+
+#[test]
+fn close_overlay_does_nothing_for_non_overlay_target() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::Sidebar);
+
+    // Try to close a button target (not an overlay)
+    fm.close_overlay(FocusTarget::Button(0));
+
+    // Sidebar should still be open
+    assert!(fm.has_overlay());
+}
+
+// =============================================================================
+// Dialog behavior
+// =============================================================================
+
+#[test]
+fn dialog_focus_maps_to_dialog_button() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string(), "No".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+}
+
+#[test]
+fn dialog_next_clamps_no_wrap() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string(), "No".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    fm.next(); // Go to button 1
+    assert_eq!(fm.get_dialog_index(), Some(1));
+
+    fm.next(); // Try to go past end
+    assert_eq!(fm.get_dialog_index(), Some(1)); // Should stay
+}
+
+#[test]
+fn dialog_prev_clamps_no_wrap() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string(), "No".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+    fm.next(); // Go to button 1
+
+    fm.prev(); // Go back to button 0
+    assert_eq!(fm.get_dialog_index(), Some(0));
+
+    fm.prev(); // Try to go before start
+    assert_eq!(fm.get_dialog_index(), Some(0)); // Should stay
+}
+
+// =============================================================================
+// Page focus attempts cannot steal focus from dialog
+// =============================================================================
+
+#[test]
+fn set_focus_blocked_by_dialog_for_page_targets() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    fm.set_focus(FocusTarget::Button(1));
+
+    // Should still be on dialog
+    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+}
+
+#[test]
+fn set_focus_blocked_by_dialog_for_section() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    fm.set_focus(FocusTarget::Section(0));
+
+    // Should still be on dialog
+    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+}
+
+#[test]
+fn set_focus_blocked_by_dialog_for_section_item() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    fm.set_focus(FocusTarget::SectionItem {
+        section: 0,
+        item: 0,
+    });
+
+    // Should still be on dialog
+    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+}
+
+#[test]
+fn dialog_button_focus_allowed() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["Yes".to_string(), "No".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+    fm.next(); // At button 1
+
+    fm.set_focus(FocusTarget::DialogButton(0));
+
+    // Should move to dialog button 0
+    assert_eq!(fm.get_dialog_index(), Some(0));
+}
+
+// =============================================================================
+// Picker overlay behavior
+// =============================================================================
+
+#[test]
+fn picker_overlay_maps_to_picker_target() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_picker(PickerData::with_entries(vec![
+        PickerEntry::new("Item 1", vec![]),
+        PickerEntry::new("Item 2", vec![]),
+    ]));
+
+    assert!(matches!(fm.current(), Some(FocusTarget::Picker)));
+}
+
+#[test]
+fn picker_next_moves_picker_selection() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_picker(PickerData::with_entries(vec![
+        PickerEntry::new("Item 1", vec![]),
+        PickerEntry::new("Item 2", vec![]),
+    ]));
+
+    // Initial state - should be at index 0
+    let picker_before = fm.get_picker_data().unwrap();
+    let index_before = picker_before.selected_filtered_index;
+
+    fm.next(); // Should move picker selection down
+
+    let picker_data = fm.get_picker_data().unwrap();
+    // Index should have incremented (or moved to next item)
+    // The exact behavior depends on picker implementation
+    assert_ne!(picker_data.selected_filtered_index, index_before);
+}
+
+#[test]
+fn picker_prev_moves_picker_selection() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_picker(PickerData::with_entries(vec![
+        PickerEntry::new("Item 1", vec![]),
+        PickerEntry::new("Item 2", vec![]),
+    ]));
+    // Move to second item first
+    fm.next();
+
+    fm.prev(); // Should move picker selection up
+
+    let picker_data = fm.get_picker_data().unwrap();
+    assert_eq!(picker_data.selected_filtered_index, Some(0));
+}
+
+// =============================================================================
+// exit_canvas_forward/backward behavior
+// =============================================================================
+
+#[test]
+fn exit_canvas_forward_moves_to_next_button() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::CanvasField(0),
+        FocusTarget::Button(0),
+        FocusTarget::Button(1),
+    ]);
+
+    fm.exit_canvas_forward();
+
+    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+}
+
+#[test]
+fn exit_canvas_forward_stays_when_no_button_after() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::CanvasField(0),
+    ]);
+
+    fm.exit_canvas_forward();
+
+    // Should not move (no navigable target after canvas)
+    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+}
+
+#[test]
+fn exit_canvas_backward_moves_to_previous_button() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Button(0),
+        FocusTarget::Button(1),
+        FocusTarget::CanvasField(0),
+    ]);
+
+    // First focus on canvas
+    fm.set_focus(FocusTarget::CanvasField(0));
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+
+    fm.exit_canvas_backward();
+
+    // Should move to previous non-canvas navigable target (Button(1))
+    assert!(matches!(fm.current(), Some(FocusTarget::Button(1))));
+}
+
+#[test]
+fn exit_canvas_backward_stays_when_no_button_before() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::CanvasField(0),
+        FocusTarget::Button(0),
+    ]);
+
+    fm.exit_canvas_backward();
+
+    // Should not move (no navigable target before canvas)
+    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+}
+
+// =============================================================================
+// Additional edge cases
+// =============================================================================
+
+#[test]
+fn current_returns_none_when_no_targets() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![]);
+
+    assert!(fm.current().is_none());
+}
+
+#[test]
+fn set_focus_ignores_nonexistent_target() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+
+    fm.set_focus(FocusTarget::Button(99)); // Doesn't exist
+
+    // Should stay at Button(0)
+    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+}
+
+#[test]
+fn enter_section_at_sets_correct_state() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![
+        FocusTarget::Section(0),
+        FocusTarget::Section(1),
+        FocusTarget::Button(0),
+    ]);
+
+    fm.enter_section_at(1, 5, 3); // Enter section 1 at item 3
+
+    assert!(fm.is_inside_section());
+    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    assert_eq!(section_id, 1);
+    assert_eq!(item_index, 3);
+    assert_eq!(item_count, 5);
+}
+
+#[test]
+fn enter_section_at_clamps_index_to_valid_range() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+
+    fm.enter_section_at(0, 3, 99); // Try to start at item 99, but max is 2
+
+    let (_, item_index, _) = fm.current_section().unwrap();
+    assert_eq!(item_index, 2); // Should clamp to last valid item
+}
+
+#[test]
+fn clear_overlay_closes_any_overlay() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.open_overlay(FocusTarget::Sidebar);
+
+    fm.clear_overlay();
+
+    assert!(!fm.has_overlay());
+}
+
+#[test]
+fn hide_dialog_only_closes_dialog() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_dialog(DialogData::new(
+        "Confirm",
+        "Continue?",
+        vec!["OK".to_string()],
+        DialogPurpose::ConfirmDeleteColumns,
+    ));
+
+    fm.hide_dialog();
+
+    // Dialog should be closed, but simple overlay remains
+    assert!(!fm.is_dialog_visible());
+    // Note: we didn't have a Sidebar open before, so nothing to assert
+}
+
+#[test]
+fn mode_hint_returns_backup_for_empty_state() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![]);
+
+    let hint = fm.mode_hint();
+
+    // Should return a valid mode hint (Global fallback)
+    use client::focus_manager::target::ModeHint;
+    assert!(matches!(hint, ModeHint::Stack(modes) if modes.contains(&client::focus_manager::KeyMode::Global)));
+}
+
+#[test]
+fn is_on_canvas_checks_current_target() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
+
+    assert!(!fm.is_on_canvas());
+
+    fm.next();
+
+    assert!(fm.is_on_canvas());
+}
+
+#[test]
+fn is_on_button_checks_current_target() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
+
+    assert!(fm.is_on_button());
+
+    fm.next();
+
+    assert!(!fm.is_on_button());
+}
+
+#[test]
+fn picker_push_pop_char() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.show_picker(PickerData::with_entries(vec![PickerEntry::new("test", vec![])]));
+
+    assert!(fm.picker_push_char('a'));
+    assert!(fm.picker_push_char('b'));
+    assert!(fm.picker_push_char('c'));
+
+    let picker = fm.get_picker_data().unwrap();
+    assert_eq!(picker.input_ref().text(), "abc");
+
+    assert!(fm.picker_pop_char());
+    let picker = fm.get_picker_data().unwrap();
+    assert_eq!(picker.input_ref().text(), "ab");
+}
+
+#[test]
+fn add_target_prevents_duplicates() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0)]);
+
+    fm.add_target(FocusTarget::Button(0)); // Add same target
+    fm.add_target(FocusTarget::Button(1));
+
+    // Should only have 2 targets, not 3
+    assert_eq!(fm.targets().len(), 2);
+}
+
+#[test]
+fn remove_target_adjusts_index() {
+    let mut fm = FocusManager::new();
+    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1), FocusTarget::Button(2)]);
+    fm.next(); // Index = 1
+    fm.next(); // Index = 2
+
+    fm.remove_target(&FocusTarget::Button(2));
+
+    // Index should clamp down to valid range
+    assert!(fm.index() < fm.targets().len());
+}

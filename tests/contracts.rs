@@ -1,7 +1,11 @@
 pub mod action_engine;
+pub mod buffer;
+pub mod canvas_integration;
+pub mod command_pipeline;
+pub mod executor;
 pub mod common;
 pub mod focus_manager;
+pub mod input_pipeline;
 pub mod navigation;
-
-#[path = "input_pipeline/pipeline_contract.rs"]
-mod input_pipeline_pipeline_contract;
+pub mod pages;
+pub mod state;
