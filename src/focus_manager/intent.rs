@@ -1,8 +1,14 @@
 // src/focus_manager/intent.rs
 
 use crate::dialog::state::DialogData;
-use crate::focus_manager::FocusTarget;
+use crate::focus_manager::{FocusTarget, OverlayKind};
 use crate::picker::PickerData;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FocusModalPayload {
+    Dialog(DialogData),
+    Picker(PickerData),
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusIntent {
@@ -55,4 +61,54 @@ pub enum FocusIntent {
     },
     /// Leave current section, return to top-level navigation
     LeaveSection,
+}
+
+impl FocusIntent {
+    pub fn to_tui(&self) -> Option<tui_pages::FocusIntent<OverlayKind, FocusModalPayload>> {
+        Some(match self {
+            FocusIntent::Next => tui_pages::FocusIntent::Next,
+            FocusIntent::Prev => tui_pages::FocusIntent::Prev,
+            FocusIntent::Set(target) => tui_pages::FocusIntent::Set(target.to_tui()),
+            FocusIntent::Open(target) => tui_pages::FocusIntent::Open(target.to_tui()),
+            FocusIntent::Close(target) => tui_pages::FocusIntent::Close(target.to_tui()),
+            FocusIntent::Toggle(target) => tui_pages::FocusIntent::Toggle(target.to_tui()),
+            FocusIntent::RegisterPage(targets) => {
+                tui_pages::FocusIntent::RegisterPage(targets.iter().map(FocusTarget::to_tui).collect())
+            }
+            FocusIntent::RegisterPageAndEnterSection {
+                targets,
+                section,
+                item_count,
+                item,
+            } => tui_pages::FocusIntent::RegisterPageAndEnterSection {
+                targets: targets.iter().map(FocusTarget::to_tui).collect(),
+                section: *section,
+                item_count: *item_count,
+                item: *item,
+            },
+            FocusIntent::ShowDialog(data) => tui_pages::FocusIntent::ShowModal {
+                count: data.buttons.len(),
+                data: FocusModalPayload::Dialog(data.clone()),
+            },
+            FocusIntent::ShowPicker(data) => tui_pages::FocusIntent::ShowModal {
+                count: data.filtered_len(),
+                data: FocusModalPayload::Picker(data.clone()),
+            },
+            FocusIntent::ShowLoading { title, message } => tui_pages::FocusIntent::ShowModal {
+                count: 0,
+                data: FocusModalPayload::Dialog(DialogData::loading(title.clone(), message.clone())),
+            },
+            FocusIntent::UpdateDialog(data) => tui_pages::FocusIntent::UpdateModal {
+                count: data.buttons.len(),
+                data: FocusModalPayload::Dialog(data.clone()),
+            },
+            FocusIntent::ClearOverlay => tui_pages::FocusIntent::ClearOverlay,
+            FocusIntent::ExitCanvasForward => tui_pages::FocusIntent::ExitCanvasForward,
+            FocusIntent::ExitCanvasBackward => tui_pages::FocusIntent::ExitCanvasBackward,
+            FocusIntent::EnterSection { item_count } => tui_pages::FocusIntent::EnterSection {
+                item_count: *item_count,
+            },
+            FocusIntent::LeaveSection => tui_pages::FocusIntent::LeaveSection,
+        })
+    }
 }

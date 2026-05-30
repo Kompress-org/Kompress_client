@@ -36,14 +36,15 @@ impl InputPipeline {
     ) -> PipelineResponse {
         self.ensure_registry(config);
         let reg = self.registry.as_ref().unwrap();
-        let chord = KeyChord::from_event(&event);
+        let chord = KeyChord {
+            code: event.code,
+            modifiers: event.modifiers,
+        };
         let modes_refs: Vec<&str> = modes.iter().map(|s| s.as_str()).collect();
 
-        // Insert mode is special because plain chars become direct canvas insert
-        // actions instead of generic passthrough typing.
+        // TODO: Move this app-specific insert-mode action mapping into tui-pages runtime hooks.
         let is_insert = modes_refs.contains(&"ins");
 
-        // Helper to detect if this is a plain character (no Ctrl/Alt)
         let is_plain_char = matches!(chord.code, KeyCode::Char(_))
             && (chord.modifiers == KeyModifiers::empty() || chord.modifiers == KeyModifiers::SHIFT);
 
@@ -88,7 +89,6 @@ impl InputPipeline {
                 self.tracker.add(chord);
                 PipelineResponse::Wait(reg.get_hints(&[chord], &effective_modes))
             } else if accepts_text_input && is_plain_char {
-                // Handle text entry in INS, command, and picker modes.
                 if is_insert {
                     if let KeyCode::Char(c) = chord.code {
                         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(
@@ -98,7 +98,6 @@ impl InputPipeline {
                         PipelineResponse::Type(chord)
                     }
                 } else {
-                    // Command/picker modes - pass through as Type for executor to handle
                     PipelineResponse::Type(chord)
                 }
             } else {

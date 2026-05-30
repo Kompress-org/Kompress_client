@@ -7,9 +7,16 @@ use crate::focus_manager::ModeHint;
 use crate::picker::PickerData;
 use crate::ui::handlers::context::DialogPurpose;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum OverlayPayload {
+    Dialog(DialogData),
+    Picker(PickerData),
+}
+
 /// The single source of truth for what has focus.
 #[derive(Debug, Clone)]
 pub struct FocusManager {
+    inner: tui_pages::FocusManager<OverlayKind, OverlayPayload>,
     /// Ordered list of focusable targets for the current page
     targets: Vec<FocusTarget>,
     /// Current index into targets
@@ -84,11 +91,65 @@ impl Default for FocusManager {
 
 impl FocusManager {
     pub fn new() -> Self {
-        Self {
+        let mut this = Self {
+            inner: tui_pages::FocusManager::new(),
             targets: Vec::new(),
             index: 0,
             overlay: None,
             entered_section: None,
+        };
+        this.inner.set_focus_wrap(tui_pages::FocusWrap::Clamp);
+        this
+    }
+
+    fn rebuild_inner(&mut self) {
+        self.inner
+            .register_page(self.targets.iter().map(FocusTarget::to_tui).collect());
+        self.inner.clear_overlay();
+
+        if let Some(entered) = &self.entered_section {
+            self.inner.enter_section_at(
+                entered.section_id,
+                entered.item_count,
+                entered.item_index,
+            );
+        } else if let Some(target) = self.targets.get(self.index) {
+            self.inner.set_focus(target.to_tui());
+        }
+
+        match &self.overlay {
+            Some(OverlayFocus::Simple(kind)) => {
+                self.inner
+                    .open_overlay(tui_pages::FocusTarget::Overlay(kind.clone()));
+            }
+            Some(OverlayFocus::Dialog {
+                title,
+                message,
+                buttons,
+                purpose,
+                is_loading,
+                index,
+            }) => {
+                self.inner.show_modal(
+                    OverlayPayload::Dialog(DialogData {
+                        title: title.clone(),
+                        message: message.clone(),
+                        buttons: buttons.clone(),
+                        purpose: *purpose,
+                        is_loading: *is_loading,
+                    }),
+                    buttons.len(),
+                );
+                self.inner
+                    .set_focus(tui_pages::FocusTarget::ModalItem(*index));
+            }
+            Some(OverlayFocus::Picker { data }) => {
+                self.inner.show_modal(
+                    OverlayPayload::Picker(data.clone()),
+                    data.filtered_len(),
+                );
+            }
+            None => {}
         }
     }
 
@@ -99,12 +160,14 @@ impl FocusManager {
         self.index = 0;
         self.entered_section = None; // Clear section state on page change
                                      // Don't clear overlay - dialog might still be open
+        self.rebuild_inner();
     }
 
     /// Add a single target (useful for dynamic elements)
     pub fn add_target(&mut self, target: FocusTarget) {
         if !self.targets.contains(&target) {
             self.targets.push(target);
+            self.rebuild_inner();
         }
     }
 
@@ -115,6 +178,7 @@ impl FocusManager {
             if self.index >= self.targets.len() && !self.targets.is_empty() {
                 self.index = self.targets.len() - 1;
             }
+            self.rebuild_inner();
         }
     }
 
@@ -151,6 +215,7 @@ impl FocusManager {
             OverlayKind::SearchPalette => FocusTarget::SearchPalette,
             OverlayKind::FindFilePalette => FocusTarget::FindFilePalette,
             OverlayKind::Sidebar => FocusTarget::Sidebar,
+            OverlayKind::Picker => FocusTarget::Picker,
         }
     }
 
@@ -192,11 +257,13 @@ impl FocusManager {
             if !buttons.is_empty() && *index < buttons.len() - 1 {
                 *index += 1; // No wrapping
             }
+            self.rebuild_inner();
             return;
         }
 
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
             data.move_down();
+            self.rebuild_inner();
             return;
         }
 
@@ -210,6 +277,7 @@ impl FocusManager {
             if entered.item_index < entered.item_count - 1 {
                 entered.item_index += 1;
             }
+            self.rebuild_inner();
             return;
         }
 
@@ -223,6 +291,7 @@ impl FocusManager {
             for i in (self.index + 1)..self.targets.len() {
                 if self.targets[i].is_top_level_navigable() {
                     self.index = i;
+                    self.rebuild_inner();
                     break;
                 }
             }
@@ -239,11 +308,13 @@ impl FocusManager {
             if *index > 0 {
                 *index -= 1; // No wrap
             }
+            self.rebuild_inner();
             return;
         }
 
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
             data.move_up();
+            self.rebuild_inner();
             return;
         }
 
@@ -257,6 +328,7 @@ impl FocusManager {
             if entered.item_index > 0 {
                 entered.item_index -= 1;
             }
+            self.rebuild_inner();
             return;
         }
 
@@ -270,6 +342,7 @@ impl FocusManager {
             for i in (0..self.index).rev() {
                 if self.targets[i].is_top_level_navigable() {
                     self.index = i;
+                    self.rebuild_inner();
                     break;
                 }
             }
@@ -281,6 +354,7 @@ impl FocusManager {
         // Check if it's an overlay target
         if let Some(kind) = target.to_overlay() {
             self.overlay = Some(OverlayFocus::Simple(kind));
+            self.rebuild_inner();
             return;
         }
 
@@ -289,6 +363,7 @@ impl FocusManager {
             if let Some(OverlayFocus::Dialog { index, .. }) = &mut self.overlay {
                 *index = idx;
             }
+            self.rebuild_inner();
             return;
         }
 
@@ -306,6 +381,7 @@ impl FocusManager {
                 self.index = pos;
                 self.overlay = None;
                 self.entered_section = None; // Clear section when leaving
+                self.rebuild_inner();
             }
             return;
         }
@@ -330,6 +406,7 @@ impl FocusManager {
                     item_index: item,
                     item_count: 1, // Placeholder - will be updated by enter_section
                 });
+                self.rebuild_inner();
             }
             return;
         }
@@ -343,6 +420,7 @@ impl FocusManager {
             self.index = pos;
             self.overlay = None; // Clear overlay when focusing page element
             self.entered_section = None; // Clear section when navigating away
+            self.rebuild_inner();
         }
     }
 
@@ -352,6 +430,7 @@ impl FocusManager {
             if target.is_canvas() && target.is_top_level_navigable() {
                 self.index = i;
                 self.overlay = None;
+                self.rebuild_inner();
                 return;
             }
         }
@@ -363,6 +442,7 @@ impl FocusManager {
             if target.is_button() {
                 self.index = i;
                 self.overlay = None;
+                self.rebuild_inner();
                 return;
             }
         }
@@ -374,6 +454,7 @@ impl FocusManager {
     pub fn open_overlay(&mut self, target: FocusTarget) {
         if let Some(kind) = target.to_overlay() {
             self.overlay = Some(OverlayFocus::Simple(kind));
+            self.rebuild_inner();
         }
     }
 
@@ -386,6 +467,7 @@ impl FocusManager {
         };
         if should_close {
             self.overlay = None;
+            self.rebuild_inner();
         }
     }
 
@@ -416,10 +498,12 @@ impl FocusManager {
             is_loading: data.is_loading,
             index: 0,
         });
+        self.rebuild_inner();
     }
 
     pub fn show_picker(&mut self, data: PickerData) {
         self.overlay = Some(OverlayFocus::Picker { data });
+        self.rebuild_inner();
     }
 
     /// Show a loading dialog
@@ -432,6 +516,7 @@ impl FocusManager {
             is_loading: true,
             index: 0,
         });
+        self.rebuild_inner();
     }
 
     /// Update dialog content (e.g., after async operation completes)
@@ -451,6 +536,7 @@ impl FocusManager {
                 is_loading: false,
                 index: 0,
             });
+            self.rebuild_inner();
         }
     }
 
@@ -512,6 +598,7 @@ impl FocusManager {
     pub fn picker_push_char(&mut self, ch: char) -> bool {
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
             data.push_char(ch);
+            self.rebuild_inner();
             return true;
         }
 
@@ -521,6 +608,7 @@ impl FocusManager {
     pub fn picker_pop_char(&mut self) -> bool {
         if let Some(OverlayFocus::Picker { data }) = &mut self.overlay {
             data.pop_char();
+            self.rebuild_inner();
             return true;
         }
 
@@ -539,12 +627,14 @@ impl FocusManager {
     pub fn hide_dialog(&mut self) {
         if matches!(self.overlay, Some(OverlayFocus::Dialog { .. })) {
             self.overlay = None;
+            self.rebuild_inner();
         }
     }
 
     /// Clear any overlay
     pub fn clear_overlay(&mut self) {
         self.overlay = None;
+        self.rebuild_inner();
     }
 
     // CANVAS BOUNDARY HELPERS
@@ -554,6 +644,7 @@ impl FocusManager {
             if let Some(target) = self.targets.get(i) {
                 if target.is_top_level_navigable() && !target.is_canvas() {
                     self.index = i;
+                    self.rebuild_inner();
                     return;
                 }
             }
@@ -568,6 +659,7 @@ impl FocusManager {
             if let Some(target) = self.targets.get(i) {
                 if target.is_top_level_navigable() && !target.is_canvas() {
                     self.index = i;
+                    self.rebuild_inner();
                     return;
                 }
             }
@@ -579,6 +671,7 @@ impl FocusManager {
         for (i, target) in self.targets.iter().enumerate() {
             if target.is_canvas() && target.is_top_level_navigable() {
                 self.index = i;
+                self.rebuild_inner();
                 return;
             }
         }
@@ -599,6 +692,7 @@ impl FocusManager {
                 item_index: 0,
                 item_count,
             });
+            self.rebuild_inner();
         }
     }
 
@@ -619,6 +713,7 @@ impl FocusManager {
                 item_index: item_index.min(item_count.saturating_sub(1)),
                 item_count,
             });
+            self.rebuild_inner();
         }
     }
 
@@ -626,6 +721,7 @@ impl FocusManager {
     /// Call this when user presses Escape while inside a section.
     pub fn leave_section(&mut self) {
         self.entered_section = None;
+        self.rebuild_inner();
     }
 
     /// Check if currently inside a section (navigating items within a pane)

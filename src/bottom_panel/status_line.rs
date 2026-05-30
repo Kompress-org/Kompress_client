@@ -111,7 +111,7 @@ pub fn render_status_line(
     {
         // --- The normal status line rendering logic (unchanged) ---
         let show_spinner =
-            app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work();
+            app_state.ui.dialog.is_loading() || app_state.forms_runtime.has_pending_work();
         let spinner_text = if show_spinner {
             current_spinner_frame()
         } else {

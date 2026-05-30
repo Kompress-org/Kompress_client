@@ -11,12 +11,12 @@ impl DialogState {
         buttons: Vec<String>,
         purpose: DialogPurpose,
     ) {
-        self.dialog_title = title.to_string();
-        self.dialog_message = message.to_string();
-        self.dialog_buttons = buttons.clone();
-        self.purpose = Some(purpose);
-        self.is_loading = false;
-        self.dialog_show = true;
+        self.data = Some(crate::dialog::state::DialogData::new(
+            title,
+            message,
+            buttons.clone(),
+            purpose,
+        ));
         let _ = self
             .focus_sender
             .as_ref()
@@ -24,12 +24,7 @@ impl DialogState {
     }
 
     pub fn show_loading(&mut self, title: &str, message: &str) {
-        self.dialog_title = title.to_string();
-        self.dialog_message = message.to_string();
-        self.dialog_buttons.clear();
-        self.purpose = None;
-        self.is_loading = true;
-        self.dialog_show = true;
+        self.data = Some(crate::dialog::state::DialogData::loading(title, message));
         let _ = self
             .focus_sender
             .as_ref()
@@ -37,11 +32,11 @@ impl DialogState {
     }
 
     pub fn update_content(&mut self, message: &str, buttons: Vec<String>, purpose: DialogPurpose) {
-        if self.dialog_show {
-            self.dialog_message = message.to_string();
-            self.dialog_buttons = buttons.clone();
-            self.purpose = Some(purpose);
-            self.is_loading = false;
+        if let Some(data) = &mut self.data {
+            data.message = message.to_string();
+            data.buttons = buttons.clone();
+            data.purpose = Some(purpose);
+            data.is_loading = false;
             let _ = self
                 .focus_sender
                 .as_ref()
@@ -50,12 +45,7 @@ impl DialogState {
     }
 
     pub fn hide(&mut self) {
-        self.dialog_show = false;
-        self.dialog_title.clear();
-        self.dialog_message.clear();
-        self.dialog_buttons.clear();
-        self.purpose = None;
-        self.is_loading = false;
+        self.data = None;
         let _ = self
             .focus_sender
             .as_ref()
@@ -63,6 +53,6 @@ impl DialogState {
     }
 
     pub fn is_visible(&self) -> bool {
-        self.dialog_show
+        self.data.is_some()
     }
 }

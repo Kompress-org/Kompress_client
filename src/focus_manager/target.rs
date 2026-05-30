@@ -33,6 +33,8 @@ pub enum FocusTarget {
     FindFilePalette,
 }
 
+pub type TuiFocusTarget = tui_pages::FocusTarget<OverlayKind>;
+
 /// Keybinding modes - matches config/binds/config.rs ModeKeybindings
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyMode {
@@ -48,6 +50,58 @@ pub enum KeyMode {
 }
 
 impl FocusTarget {
+    pub fn to_tui(&self) -> TuiFocusTarget {
+        match self {
+            FocusTarget::CanvasField(index) => tui_pages::FocusTarget::CanvasField(*index),
+            FocusTarget::InternalCanvasField(index) => {
+                tui_pages::FocusTarget::InternalCanvasField(*index)
+            }
+            FocusTarget::Button(index) => tui_pages::FocusTarget::Button(*index),
+            FocusTarget::Section(index) => tui_pages::FocusTarget::Section(*index),
+            FocusTarget::SectionItem { section, item } => tui_pages::FocusTarget::SectionItem {
+                section: *section,
+                item: *item,
+            },
+            FocusTarget::Sidebar => tui_pages::FocusTarget::Overlay(OverlayKind::Sidebar),
+            FocusTarget::CommandBar => tui_pages::FocusTarget::Overlay(OverlayKind::CommandBar),
+            FocusTarget::DialogButton(index) => tui_pages::FocusTarget::ModalItem(*index),
+            FocusTarget::Picker => tui_pages::FocusTarget::Overlay(OverlayKind::Picker),
+            FocusTarget::SearchPalette => {
+                tui_pages::FocusTarget::Overlay(OverlayKind::SearchPalette)
+            }
+            FocusTarget::FindFilePalette => {
+                tui_pages::FocusTarget::Overlay(OverlayKind::FindFilePalette)
+            }
+        }
+    }
+
+    pub fn from_tui(target: TuiFocusTarget) -> Self {
+        match target {
+            tui_pages::FocusTarget::CanvasField(index) => FocusTarget::CanvasField(index),
+            tui_pages::FocusTarget::InternalCanvasField(index) => {
+                FocusTarget::InternalCanvasField(index)
+            }
+            tui_pages::FocusTarget::Button(index) => FocusTarget::Button(index),
+            tui_pages::FocusTarget::Section(index) => FocusTarget::Section(index),
+            tui_pages::FocusTarget::SectionItem { section, item } => {
+                FocusTarget::SectionItem { section, item }
+            }
+            tui_pages::FocusTarget::Overlay(kind) => Self::kind_to_focus_target(kind),
+            tui_pages::FocusTarget::ModalItem(index) => FocusTarget::DialogButton(index),
+            tui_pages::FocusTarget::Custom(_) => FocusTarget::CommandBar,
+        }
+    }
+
+    fn kind_to_focus_target(kind: OverlayKind) -> Self {
+        match kind {
+            OverlayKind::CommandBar => FocusTarget::CommandBar,
+            OverlayKind::SearchPalette => FocusTarget::SearchPalette,
+            OverlayKind::FindFilePalette => FocusTarget::FindFilePalette,
+            OverlayKind::Sidebar => FocusTarget::Sidebar,
+            OverlayKind::Picker => FocusTarget::Picker,
+        }
+    }
+
     // EDIT THIS TO ADD NEW ELEMENT MOVEMENT TYPE
     /// Get the mode stack hint for InputPipeline
     pub fn mode_hint(&self) -> ModeHint {
@@ -127,6 +181,7 @@ pub enum OverlayKind {
     SearchPalette,
     FindFilePalette,
     Sidebar,
+    Picker,
 }
 
 impl KeyMode {

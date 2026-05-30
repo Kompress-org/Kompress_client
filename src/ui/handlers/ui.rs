@@ -6,7 +6,6 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
-use crate::dialog::state::DialogData;
 use crate::dialog::DialogFocusIntent;
 use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::{FocusIntent, FocusTarget};
@@ -298,7 +297,7 @@ pub async fn run_ui() -> Result<()> {
         let position_changed = page_loader_outcome.position_changed;
         needs_redraw |= page_loader_outcome.needs_redraw;
 
-        if app_state.ui.dialog.is_loading || app_state.forms_runtime.has_pending_work() {
+        if app_state.ui.dialog.is_loading() || app_state.forms_runtime.has_pending_work() {
             needs_redraw = true;
         }
 
@@ -898,15 +897,9 @@ fn process_dialog_focus_intent(
         match intent {
             DialogFocusIntent::Show(_buttons) => {
                 tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Show");
-                let dialog = &app_state.ui.dialog;
-                let data = DialogData {
-                    title: dialog.dialog_title.clone(),
-                    message: dialog.dialog_message.clone(),
-                    buttons: dialog.dialog_buttons.clone(),
-                    purpose: dialog.purpose,
-                    is_loading: dialog.is_loading,
-                };
-                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data));
+                if let Some(data) = app_state.ui.dialog.data() {
+                    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data.clone()));
+                }
             }
             DialogFocusIntent::Hide => {
                 tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Hide");
