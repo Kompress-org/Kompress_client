@@ -1,6 +1,6 @@
-// src/command_registry/mod.rs
+// src/interaction/command_registry.rs
 
-use crate::action_engine::canvas_action::{
+use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use crate::config::binds::config::Config;

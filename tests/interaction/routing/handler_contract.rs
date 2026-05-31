@@ -1,12 +1,12 @@
-// tests/action_engine/action_decider/handler_contract.rs
+// tests/interaction/routing/handler_contract.rs
 //!
 //! Contract tests for ActionDecider::resolve routing behavior.
 //!
 //! These tests freeze the current routing contract around tui-pages input
 //! responses.
 
-use client::action_engine::action_decider::handler::{ActionDecider, ActionResolution, PageIdentifier};
-use client::action_engine::canvas_action::{
+use client::interaction::routing::handler::{ActionDecider, ActionResolution, PageIdentifier};
+use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::focus_manager::FocusTarget;

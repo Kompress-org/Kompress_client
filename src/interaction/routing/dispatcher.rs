@@ -1,8 +1,8 @@
-// src/action_engine/action_decider/dispatcher.rs
-use crate::action_engine::action_decider::handler::{
+// src/interaction/routing/dispatcher.rs
+use crate::interaction::routing::handler::{
     ActionDecider, ActionResolution, PageIdentifier,
 };
-use crate::action_engine::canvas_action::ResolvedAction;
+use crate::interaction::action::ResolvedAction;
 use crate::focus_manager::FocusTarget;
 use tui_pages::PipelineResponse;
 

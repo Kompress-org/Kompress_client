@@ -1,10 +1,10 @@
-// src/input_registry/mod.rs
-use crate::action_engine::canvas_action::KeybindAction;
-use crate::action_engine::canvas_action::KeybindActionBuffer;
-use crate::action_engine::canvas_action::KeybindActionCommand;
-use crate::action_engine::canvas_action::KeybindActionPane;
-use crate::action_engine::canvas_action::KeybindDefaults;
-use crate::action_engine::canvas_action::ResolvedAction;
+// src/interaction/input_registry.rs
+use crate::interaction::action::KeybindAction;
+use crate::interaction::action::KeybindActionBuffer;
+use crate::interaction::action::KeybindActionCommand;
+use crate::interaction::action::KeybindActionPane;
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::action::ResolvedAction;
 use canvas::CanvasAction;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;

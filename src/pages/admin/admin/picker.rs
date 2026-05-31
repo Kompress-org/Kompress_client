@@ -304,7 +304,7 @@ pub fn schedule_admin_object_picker_row_search(
 
 pub fn apply_pending_admin_picker_row_results(
     app_state: &mut AppState,
-    orchestrator: &mut crate::action_engine::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
 ) -> bool {
     let mut needs_redraw = false;
 

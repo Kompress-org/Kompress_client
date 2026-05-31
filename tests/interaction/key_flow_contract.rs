@@ -1,17 +1,17 @@
 //! End-to-end key flow contracts from KeyEvent through InputOrchestrator.
 
 use canvas::{AppMode, CanvasAction};
-use client::action_engine::action_decider::dispatcher::ActionDispatcher;
-use client::action_engine::action_decider::handler::ActionResolution;
-use client::action_engine::canvas_action::{
+use client::interaction::routing::dispatcher::ActionDispatcher;
+use client::interaction::routing::handler::ActionResolution;
+use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
-use client::action_engine::orchestrator::logic::InputOrchestrator;
-use client::command_registry;
+use client::interaction::orchestrator::logic::InputOrchestrator;
+use client::interaction::command_registry;
 use client::config::binds::config::Config;
 use client::focus_manager::FocusTarget;
 use crate::common::FocusManagerTestExt;
-use client::input_registry;
+use client::interaction::input_registry;
 use client::navigation::{Page, Router};
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyModifiers};

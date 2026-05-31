@@ -1,5 +1,5 @@
-// src/action_engine/action_decider/handler.rs
-use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+// src/interaction/routing/handler.rs
+use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::focus_manager::FocusTarget;
 use canvas::CanvasAction;
 use tui_pages::{InputHint, KeyChord};
@@ -59,22 +59,22 @@ impl ActionDecider {
                         FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
                     ) {
                         let canvas_action = match nav {
-                            crate::action_engine::canvas_action::KeybindDefaults::Up => {
+                            crate::interaction::action::KeybindDefaults::Up => {
                                 Some(CanvasAction::MoveUp)
                             }
-                            crate::action_engine::canvas_action::KeybindDefaults::Down => {
+                            crate::interaction::action::KeybindDefaults::Down => {
                                 Some(CanvasAction::MoveDown)
                             }
-                            crate::action_engine::canvas_action::KeybindDefaults::Left => {
+                            crate::interaction::action::KeybindDefaults::Left => {
                                 Some(CanvasAction::MoveLeft)
                             }
-                            crate::action_engine::canvas_action::KeybindDefaults::Right => {
+                            crate::interaction::action::KeybindDefaults::Right => {
                                 Some(CanvasAction::MoveRight)
                             }
-                            crate::action_engine::canvas_action::KeybindDefaults::Next => {
+                            crate::interaction::action::KeybindDefaults::Next => {
                                 Some(CanvasAction::NextField)
                             }
-                            crate::action_engine::canvas_action::KeybindDefaults::Prev => {
+                            crate::interaction::action::KeybindDefaults::Prev => {
                                 Some(CanvasAction::PrevField)
                             }
                             _ => None,
@@ -102,7 +102,7 @@ impl ActionDecider {
                 if matches!(
                     kb,
                     KeybindAction::Navigation(
-                        crate::action_engine::canvas_action::KeybindDefaults::Select
+                        crate::interaction::action::KeybindDefaults::Select
                     )
                 ) {
                     if matches!(
@@ -166,7 +166,7 @@ impl ActionDecider {
 #[cfg(test)]
 mod tests {
     use super::{ActionDecider, ActionResolution, PageIdentifier};
-    use crate::action_engine::canvas_action::{
+    use crate::interaction::action::{
         KeybindAction, KeybindDefaults, ResolvedAction,
     };
     use crate::focus_manager::FocusTarget;

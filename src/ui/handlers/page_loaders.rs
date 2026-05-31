@@ -1,4 +1,4 @@
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
 use crate::focus_manager::FocusIntent;

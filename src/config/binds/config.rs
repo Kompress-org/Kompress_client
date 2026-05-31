@@ -1,6 +1,6 @@
 // src/config/binds/config.rs
 
-use crate::input_registry::{self, InputRegistry};
+use crate::interaction::input_registry::{self, InputRegistry};
 use anyhow::{Context, Result};
 use canvas::CanvasKeyMap;
 use serde::{Deserialize, Serialize}; // Added Serialize for EditorKeybindingMode if needed elsewhere

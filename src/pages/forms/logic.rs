@@ -1,5 +1,5 @@
 // src/pages/forms/logic.rs
-use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::pages::forms::runtime;
@@ -579,7 +579,7 @@ pub fn handle_side_effect(
 #[cfg(test)]
 mod tests {
     use super::{handle_form_action, step_entry};
-    use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+    use crate::interaction::action::{KeybindAction, ResolvedAction};
     use crate::executor::action::AppAction;
     use crate::pages::forms::FieldDefinition;
     use crate::pages::forms::FormState;

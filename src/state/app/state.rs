@@ -1,6 +1,6 @@
 // src/state/app/state.rs
 
-use crate::action_engine::canvas_action::ResolvedAction;
+use crate::interaction::action::ResolvedAction;
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
 use crate::pages::forms::AsyncFormSaveResult;

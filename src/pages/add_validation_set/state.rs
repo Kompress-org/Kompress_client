@@ -1,4 +1,4 @@
-use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
@@ -1245,7 +1245,7 @@ impl ActionHandler for AddValidationSetPageState {
     ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
-                crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+                crate::interaction::action::KeybindActionCommand::PickerToggle,
             )) => {
                 Ok(PageActionResult::app(
                     AppAction::ToggleAddValidationSetLibrarySearch,
@@ -1839,7 +1839,7 @@ mod tests {
                 &build_app_state(),
                 &FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
                 &ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+                    crate::interaction::action::KeybindActionCommand::PickerToggle,
                 )),
             )
             .expect("picker toggle should succeed");
@@ -1860,7 +1860,7 @@ mod tests {
                 &build_app_state(),
                 &FocusTarget::CanvasField(0),
                 &ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+                    crate::interaction::action::KeybindActionCommand::PickerToggle,
                 )),
             )
             .expect("picker toggle should succeed");

@@ -263,7 +263,7 @@ pub fn schedule_active_form_picker_search(
 pub fn apply_pending_picker_results(
     app_state: &mut AppState,
     router: &crate::navigation::Router,
-    orchestrator: &mut crate::action_engine::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
 ) -> bool {
     let mut needs_redraw = false;
 

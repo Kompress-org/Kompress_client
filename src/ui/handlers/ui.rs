@@ -1,6 +1,6 @@
 // src/ui/handlers/ui.rs
 
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;

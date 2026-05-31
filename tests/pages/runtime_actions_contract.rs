@@ -1,6 +1,6 @@
 //! Page runtime action matrix contracts.
 
-use client::action_engine::canvas_action::{
+use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::executor::action::AppAction;

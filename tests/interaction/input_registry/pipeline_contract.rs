@@ -1,13 +1,13 @@
-// tests/input_registry/pipeline_contract.rs
+// tests/interaction/input_registry/pipeline_contract.rs
 //!
 //! Contract tests for InputPipeline behavior.
 //!
 //! These tests freeze the mode/text and sequence behavior provided by tui-pages.
 
 use canvas::CanvasAction;
-use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use client::interaction::action::{KeybindAction, ResolvedAction};
 use client::config::binds::config::Config;
-use client::input_registry;
+use client::interaction::input_registry;
 use crate::common::{bind, char_key, config_with_bindings, key_event, shift_key};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};

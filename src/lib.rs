@@ -1,17 +1,15 @@
 // client/src/lib.rs
 
 #![allow(clippy::uninlined_format_args)]
-pub mod action_engine;
 pub mod bottom_panel;
 pub mod buffer;
-pub mod command_registry;
 pub mod components;
 pub mod config;
 pub mod dialog;
 pub mod executor;
 pub mod focus_manager;
 pub mod fullscreen_pane;
-pub mod input_registry;
+pub mod interaction;
 pub mod modes;
 pub mod navigation;
 pub mod pages;

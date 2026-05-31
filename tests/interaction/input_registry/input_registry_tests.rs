@@ -1,11 +1,11 @@
-// tests/input_registry/input_registry_tests.rs
+// tests/interaction/input_registry/input_registry_tests.rs
 
 use canvas::CanvasAction;
-use client::action_engine::canvas_action::{
+use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use client::config::binds::config::Config;
-use client::input_registry;
+use client::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
 use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};
@@ -71,7 +71,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     assert!(matches!(
         response,
         PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::action_engine::canvas_action::KeybindDefaults::Up
+            client::interaction::action::KeybindDefaults::Up
         )))
     ));
 
@@ -96,7 +96,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     assert!(matches!(
         response,
         PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::action_engine::canvas_action::KeybindDefaults::Select
+            client::interaction::action::KeybindDefaults::Select
         )))
     ));
 
@@ -110,7 +110,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     assert!(matches!(
         response,
         PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::action_engine::canvas_action::KeybindDefaults::Escape
+            client::interaction::action::KeybindDefaults::Escape
         )))
     ));
 }
@@ -130,7 +130,7 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     assert!(matches!(
         response,
         PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::action_engine::canvas_action::KeybindDefaults::Next
+            client::interaction::action::KeybindDefaults::Next
         )))
     ));
 
@@ -144,7 +144,7 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     assert!(matches!(
         response,
         PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::action_engine::canvas_action::KeybindDefaults::Prev
+            client::interaction::action::KeybindDefaults::Prev
         )))
     ));
 }

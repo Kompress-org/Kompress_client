@@ -17,7 +17,7 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: Option<&mut crate::action_engine::orchestrator::logic::InputOrchestrator>,
+        orchestrator: Option<&mut crate::interaction::orchestrator::logic::InputOrchestrator>,
     ) -> Option<AppAction> {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),

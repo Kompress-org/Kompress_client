@@ -1,11 +1,11 @@
 // src/executor/logic.rs
 
-use crate::action_engine::action_decider::handler::ActionResolution;
-use crate::action_engine::canvas_action::KeybindDefaults;
-use crate::action_engine::canvas_action::{
+use crate::interaction::routing::handler::ActionResolution;
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
 };
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
@@ -1218,7 +1218,7 @@ impl ActionExecutor {
 
                 // Navigation in general mode
                 KeybindAction::Navigation(nav) => {
-                    use crate::action_engine::canvas_action::KeybindDefaults;
+                    use crate::interaction::action::KeybindDefaults;
 
                     // Optional overlay delegation before global handling
                     if let Some(event) = handler::handle_command_bar_nav(

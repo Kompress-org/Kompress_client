@@ -1,8 +1,8 @@
 // src/bottom_panel/handler.rs
 
-use crate::action_engine::canvas_action::ResolvedAction;
-use crate::action_engine::canvas_action::KeybindDefaults;
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::interaction::action::ResolvedAction;
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::AppView;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;

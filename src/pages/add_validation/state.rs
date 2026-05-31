@@ -1,4 +1,4 @@
-use crate::action_engine::canvas_action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -959,7 +959,7 @@ impl ActionHandler for AddValidationPageState {
     ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
-                crate::action_engine::canvas_action::KeybindActionCommand::PickerToggle,
+                crate::interaction::action::KeybindActionCommand::PickerToggle,
             )) => Ok(PageActionResult::app(
                 AppAction::ToggleAddValidationLibrarySearch,
             )),

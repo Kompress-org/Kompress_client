@@ -1,9 +1,9 @@
 // src/modes/handlers/event.rs
-use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
-use crate::action_engine::canvas_action::ResolvedAction;
-use crate::command_registry;
+use crate::interaction::routing::dispatcher::ActionDispatcher;
+use crate::interaction::action::ResolvedAction;
+use crate::interaction::command_registry;
 use crate::config::binds::Config;
-use crate::input_registry;
+use crate::interaction::input_registry;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::pages::forms::ReferenceSuggestionResult;
 use anyhow::Result;

@@ -15,7 +15,7 @@
 //! - Page::Form(path) produces PageIdentifier::Form(path)
 //! - command execute interception behavior documented
 
-use client::action_engine::orchestrator::logic::InputOrchestrator;
+use client::interaction::orchestrator::logic::InputOrchestrator;
 use client::focus_manager::FocusManager;
 use client::focus_manager::target::FocusTarget;
 use client::navigation::Router;
@@ -256,7 +256,7 @@ mod mode_stack_resolution {
 
 mod page_identifier_mapping {
     use super::*;
-    use client::action_engine::action_decider::handler::PageIdentifier;
+    use client::interaction::routing::handler::PageIdentifier;
 
     fn make_dummy_state() -> client::state::app::state::AppState {
         crate::common::app_state()

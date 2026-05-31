@@ -1,4 +1,4 @@
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::FocusIntent;
 use crate::pages::add_table::data::AddTableState;
 use crate::services::grpc_client::GrpcClient;

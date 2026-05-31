@@ -28,7 +28,7 @@ impl ActionHandler for IntroState {
         &mut self,
         _app_state: &AppState,
         _focus: &FocusTarget,
-        _action: &crate::action_engine::canvas_action::ResolvedAction,
+        _action: &crate::interaction::action::ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         // Intro does not process keybinds directly
         Ok(PageActionResult::none())

@@ -1,5 +1,5 @@
 // src/pages/admin/admin/state.rs
-use crate::action_engine::canvas_action::{
+use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use crate::define_buttons;

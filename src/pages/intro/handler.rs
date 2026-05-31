@@ -1,7 +1,7 @@
 // src/pages/intro/handler.rs
 
-use crate::action_engine::canvas_action::KeybindDefaults;
-use crate::action_engine::orchestrator::logic::InputOrchestrator;
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
 use crate::focus_manager::FocusTarget;

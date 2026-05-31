@@ -26,7 +26,7 @@ pub fn handle_login_result(
     result: LoginResult,
     app_state: &mut AppState,
     login_state: &mut LoginFormState,
-    orchestrator: &mut crate::action_engine::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
 ) -> bool {
     match result {
         LoginResult::Success(response) => {
@@ -86,7 +86,7 @@ pub fn handle_login_side_effect(
     p: String,
     state: &mut AppState,
     grpc: &mut GrpcClient,
-    orchestrator: &mut crate::action_engine::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
 ) {
     orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
         title: "Authentication".to_string(),

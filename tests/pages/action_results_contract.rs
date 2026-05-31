@@ -1,6 +1,6 @@
 //! Page action result contracts for navigation and side-effect AppAction values.
 
-use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use client::interaction::action::{KeybindAction, ResolvedAction};
 use client::buffer::AppView;
 use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;

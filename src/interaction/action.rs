@@ -1,4 +1,4 @@
-// src/action_engine/canvas_action.rs
+// src/interaction/action.rs
 
 use crate::focus_manager::FocusIntent;
 use canvas::CanvasAction;

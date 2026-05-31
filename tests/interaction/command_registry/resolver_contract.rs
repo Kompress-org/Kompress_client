@@ -1,9 +1,9 @@
-// tests/command_registry/resolver_contract.rs
+// tests/interaction/command_registry/resolver_contract.rs
 //!
 //! Contract tests for command resolution through tui-pages.
 
-use client::action_engine::canvas_action::ResolvedAction;
-use client::command_registry;
+use client::interaction::action::ResolvedAction;
+use client::interaction::command_registry;
 use client::config::binds::config::Config;
 use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
 use tui_pages::{CommandResolver as TuiCommandResolver, CommandResponse as TuiCommandResponse};
@@ -46,7 +46,7 @@ mod empty_input {
 
 mod exact_alias {
     use super::*;
-    use client::action_engine::canvas_action::{
+    use client::interaction::action::{
         KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
     };
 
@@ -186,7 +186,7 @@ mod exact_alias {
 
 mod prefix_matching {
     use super::*;
-    use client::action_engine::canvas_action::{
+    use client::interaction::action::{
         KeybindAction, ResolvedAction,
     };
 
@@ -239,7 +239,7 @@ mod prefix_matching {
 
 mod trimming {
     use super::*;
-    use client::action_engine::canvas_action::{
+    use client::interaction::action::{
         KeybindAction, ResolvedAction,
     };
 

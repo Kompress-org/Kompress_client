@@ -1,8 +1,8 @@
 //! Overlay input and command handler lifecycle contracts.
 
 use client::bottom_panel::handler::CommandHandler;
-use client::action_engine::canvas_action::ResolvedAction;
-use client::command_registry;
+use client::interaction::action::ResolvedAction;
+use client::interaction::command_registry;
 use client::config::binds::config::{ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings};
 use client::executor::overlay_input::{
     is_input_overlay, route_backspace, route_char, route_navigation, route_submit,
@@ -11,7 +11,7 @@ use client::executor::overlay_input::{
 use client::focus_manager::FocusTarget;
 use crate::common::FocusManagerTestExt;
 use client::modes::general::command_navigation::NavigationState;
-use client::action_engine::orchestrator::logic::InputOrchestrator;
+use client::interaction::orchestrator::logic::InputOrchestrator;
 use tui_pages::CommandResolver as TuiCommandResolver;
 
 use crate::common::app_state;

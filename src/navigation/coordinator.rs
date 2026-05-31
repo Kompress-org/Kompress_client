@@ -359,7 +359,7 @@ impl NavigationCoordinator {
 // CONVENIENCE: Conversion between AppView and PageIdentifier
 // ═══════════════════════════════════════════════════════════════════════════════
 
-use crate::action_engine::action_decider::handler::PageIdentifier;
+use crate::interaction::routing::handler::PageIdentifier;
 
 impl From<&AppView> for PageIdentifier {
     fn from(view: &AppView) -> Self {

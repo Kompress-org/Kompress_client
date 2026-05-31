@@ -1,5 +1,5 @@
 // src/executor/handler.rs
-use crate::action_engine::canvas_action::ResolvedAction;
+use crate::interaction::action::ResolvedAction;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::state::app::state::AppState;

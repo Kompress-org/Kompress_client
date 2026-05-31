@@ -5,8 +5,8 @@
 //! without constructing those side-effectful resources.
 
 use canvas::CanvasAction;
-use client::action_engine::action_decider::handler::{ActionResolution, PageIdentifier};
-use client::action_engine::canvas_action::{
+use client::interaction::routing::handler::{ActionResolution, PageIdentifier};
+use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::focus_manager::FocusTarget;
@@ -132,7 +132,7 @@ fn type_resolution_preserves_text_chord_for_overlay_and_canvas_text_paths() {
 
 #[test]
 fn select_on_dialog_button_is_global_dialog_routing_input() {
-    let resolution = client::action_engine::action_decider::handler::ActionDecider::resolve(
+    let resolution = client::interaction::routing::handler::ActionDecider::resolve(
         &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
         &FocusTarget::DialogButton(0),
         &PageIdentifier::Admin,

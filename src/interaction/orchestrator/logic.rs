@@ -1,10 +1,10 @@
-// src/action_engine/orchestrator/logic.rs
+// src/interaction/orchestrator/logic.rs
 
-use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
-use crate::action_engine::action_decider::handler::ActionResolution;
-use crate::action_engine::action_decider::handler::PageIdentifier;
-use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
-use crate::action_engine::orchestrator::context::CurrentContext;
+use crate::interaction::routing::dispatcher::ActionDispatcher;
+use crate::interaction::routing::handler::ActionResolution;
+use crate::interaction::routing::handler::PageIdentifier;
+use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use crate::interaction::orchestrator::context::CurrentContext;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};

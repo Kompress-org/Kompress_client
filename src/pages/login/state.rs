@@ -1,6 +1,6 @@
 // src/pages/login/state.rs
 
-use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::buffer::AppView;
 use crate::define_buttons;
 use crate::executor::action::AppAction;

@@ -1,6 +1,6 @@
 // src/pages/register/state.rs
 
-use crate::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::buffer::AppView;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
@@ -302,7 +302,7 @@ impl ActionHandler for RegisterFormState {
                 Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(
-                crate::action_engine::canvas_action::KeybindDefaults::Select,
+                crate::interaction::action::KeybindDefaults::Select,
             )) => {
                 // If suggestions are active, apply the selected suggestion
                 if self.editor.is_suggestions_active() {

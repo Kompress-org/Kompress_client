@@ -1,6 +1,6 @@
 //! Combined navigation, buffer, router, and focus registration contracts.
 
-use client::action_engine::orchestrator::logic::InputOrchestrator;
+use client::interaction::orchestrator::logic::InputOrchestrator;
 use client::buffer::{AppView, BufferState};
 use client::focus_manager::{FocusIntent, FocusTarget};
 use crate::common::FocusManagerTestExt;

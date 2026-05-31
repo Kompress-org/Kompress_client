@@ -1,10 +1,10 @@
-// tests/input_registry/registry_contract.rs
+// tests/interaction/input_registry/registry_contract.rs
 //!
 //! Contract tests for the app InputRegistry configuration loaded into tui-pages.
 
 use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig};
-use client::input_registry;
-use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
+use client::interaction::input_registry;
+use client::interaction::action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{KeyChord, parse_binding};
 
