@@ -1,7 +1,7 @@
 //! Contract tests for InputOrchestrator::assemble behavior.
 //!
 //! These tests freeze the current mode stack and accepts_text_input semantics
-//! before tui-pages migration.
+//! while the shared focus/input primitives are provided by tui-pages.
 //!
 //! Test cases:
 //! - no focus defaults to general, global
@@ -16,8 +16,6 @@
 //! - command execute interception behavior documented
 
 use client::action_engine::orchestrator::logic::InputOrchestrator;
-use client::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
-use client::command_pipeline::CommandResponse;
 use client::focus_manager::FocusManager;
 use client::focus_manager::target::FocusTarget;
 use client::navigation::Router;
@@ -29,7 +27,6 @@ use crate::common::FocusManagerTestExt;
 
 mod mode_stack_resolution {
     use super::*;
-    use client::focus_manager::KeyMode;
 
     fn make_orchestrator_with_focus(focus: FocusTarget) -> InputOrchestrator {
         let mut orchestrator = InputOrchestrator::new();

@@ -1,15 +1,16 @@
 // src/bottom_panel/handler.rs
 
+use crate::action_engine::canvas_action::ResolvedAction;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::buffer::AppView;
-use crate::command_pipeline::CommandResolver;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::services::GrpcClient;
 use crate::state::app::state::AppState;
+use tui_pages::CommandResolver;
 use tracing::debug;
 
 pub struct CommandHandler;
@@ -19,7 +20,7 @@ impl CommandHandler {
         target: Option<&FocusTarget>,
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         grpc: &mut GrpcClient,
         config: &Config,
@@ -58,7 +59,7 @@ impl CommandHandler {
     pub fn open(
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
     ) {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
@@ -70,7 +71,7 @@ impl CommandHandler {
         target: Option<&FocusTarget>,
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) {
         let Some(t) = target else { return };
@@ -92,7 +93,7 @@ impl CommandHandler {
     pub fn backspace(
         target: Option<&FocusTarget>,
         state: &mut AppState,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) {
         let Some(t) = target else { return };
@@ -134,7 +135,7 @@ pub fn handle_find_file_nav(
     nav: &KeybindDefaults,
     state: &mut AppState,
     orchestrator: &mut InputOrchestrator,
-    command_resolver: &mut CommandResolver,
+    command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
     grpc: &mut GrpcClient,
     config: &Config,
@@ -232,7 +233,7 @@ pub fn handle_command_bar_nav(
     nav: &KeybindDefaults,
     state: &mut AppState,
     orchestrator: &mut InputOrchestrator,
-    command_resolver: &mut CommandResolver,
+    command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
 ) -> Option<Option<AppAction>> {
     // only handle when CommandBar is focused

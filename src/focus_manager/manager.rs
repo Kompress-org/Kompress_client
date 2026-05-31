@@ -14,8 +14,6 @@ pub enum OverlayPayload {
     Picker(PickerData),
 }
 
-pub type OverlayFocus = tui_pages::OverlayFocus<OverlayKind, OverlayPayload>;
-
 /// The single source of truth for what has focus.
 #[derive(Debug, Clone)]
 pub struct FocusManager {
@@ -245,10 +243,8 @@ impl FocusManager {
             _ => {}
         }
 
-        if let Some(intent) = intent.to_tui() {
-            self.inner.apply_focus_intent(intent);
-            self.sync_picker_selection_from_modal_index();
-        }
+        self.inner.apply_focus_intent(intent.to_tui());
+        self.sync_picker_selection_from_modal_index();
     }
 
     /// Check if currently inside a section (navigating items within a pane)

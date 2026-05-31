@@ -5,10 +5,10 @@ use crate::action_engine::canvas_action::KeybindActionCommand;
 use crate::action_engine::canvas_action::KeybindActionPane;
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::canvas_action::ResolvedAction;
-use crate::input_pipeline::KeyChord;
 use canvas::CanvasAction;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
+use tui_pages::KeyChord;
 use tui_pages::parse_binding;
 use tracing::{info, warn};
 

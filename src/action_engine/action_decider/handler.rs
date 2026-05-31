@@ -1,9 +1,8 @@
 // src/action_engine/action_decider/handler.rs
 use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::focus_manager::FocusTarget;
-use crate::input_pipeline::KeyChord;
-use crate::input_pipeline::InputHint;
 use canvas::CanvasAction;
+use tui_pages::{InputHint, KeyChord};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
     Intro,
@@ -34,7 +33,7 @@ pub enum ActionResolution {
     /// Raw key passthrough
     Type(KeyChord),
     /// Discovery hints (“Which‑Key” style)
-    Wait(Vec<InputHint>),
+    Wait(Vec<InputHint<ResolvedAction>>),
     /// No target found
     Unresolved,
 }

@@ -33,7 +33,7 @@ pub enum FocusTarget {
     FindFilePalette,
 }
 
-pub type TuiFocusTarget = tui_pages::FocusTarget<OverlayKind>;
+type TuiFocusTarget = tui_pages::FocusTarget<OverlayKind>;
 
 /// Keybinding modes - matches config/binds/config.rs ModeKeybindings
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,22 +155,6 @@ impl FocusTarget {
         )
     }
 
-    /// Alias for is_overlay (backward compat)
-    pub fn is_global(&self) -> bool {
-        self.is_overlay()
-    }
-
-    /// Convert FocusTarget to OverlayFocus if applicable
-    /// Returns None if target is not an overlay type
-    pub fn to_overlay(&self) -> Option<OverlayKind> {
-        match self {
-            FocusTarget::CommandBar => Some(OverlayKind::CommandBar),
-            FocusTarget::SearchPalette => Some(OverlayKind::SearchPalette),
-            FocusTarget::FindFilePalette => Some(OverlayKind::FindFilePalette),
-            FocusTarget::Sidebar => Some(OverlayKind::Sidebar),
-            _ => None,
-        }
-    }
 }
 
 /// Overlay types - used internally by FocusManager

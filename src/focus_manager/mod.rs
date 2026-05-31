@@ -11,6 +11,6 @@ pub mod target;
 pub use builder::PageFocusBuilder;
 pub use focusable::Focusable;
 pub use intent::*;
-pub use manager::{FocusManager, OverlayFocus};
+pub use manager::FocusManager;
 pub use query::*;
 pub use target::{FocusTarget, KeyMode, ModeHint, OverlayKind};

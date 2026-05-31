@@ -2,9 +2,8 @@
 //!
 //! Contract tests for ActionDecider::resolve routing behavior.
 //!
-//! These tests freeze the current routing contract before replacing it
-//! with TuiActionHandler::handle_action. The goal is to preserve behavior
-//! during the tui-pages migration.
+//! These tests freeze the current routing contract around tui-pages input
+//! responses.
 
 use client::action_engine::action_decider::handler::{ActionDecider, ActionResolution, PageIdentifier};
 use client::action_engine::canvas_action::{

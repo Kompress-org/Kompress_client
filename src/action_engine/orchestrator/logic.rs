@@ -5,17 +5,14 @@ use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::action_engine::action_decider::handler::PageIdentifier;
 use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::action_engine::orchestrator::context::CurrentContext;
-use crate::command_pipeline::CommandResponse;
-use crate::command_pipeline::CommandResolver;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};
-use crate::input_pipeline::InputPipeline;
-use crate::input_pipeline::PipelineResponse;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
 use canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tui_pages::{CommandResolver, CommandResponse, InputPipeline, PipelineResponse};
 use tracing::debug;
 
 pub struct InputOrchestrator {
@@ -130,8 +127,8 @@ impl InputOrchestrator {
         &mut self,
         event: KeyEvent,
         state: &AppState,
-        input_pipeline: &mut InputPipeline,
-        command_pipeline: &mut CommandResolver,
+        input_pipeline: &mut InputPipeline<ResolvedAction>,
+        command_pipeline: &mut CommandResolver<ResolvedAction>,
         dispatcher: &ActionDispatcher,
         router: &Router,
     ) -> ActionResolution {
@@ -177,10 +174,10 @@ impl InputOrchestrator {
     /// Intercepts CommandExecute and resolves the command via CommandPipeline
     fn map_canvas_text_input(
         &self,
-        response: PipelineResponse,
+        response: PipelineResponse<ResolvedAction>,
         event: KeyEvent,
         accepts_text_input: bool,
-    ) -> PipelineResponse {
+    ) -> PipelineResponse<ResolvedAction> {
         if !accepts_text_input
             || !matches!(response, PipelineResponse::Type(_))
             || !matches!(
@@ -203,9 +200,9 @@ impl InputOrchestrator {
     /// Intercepts CommandExecute and resolves the command via CommandPipeline
     fn maybe_resolve_command(
         &self,
-        response: &PipelineResponse,
+        response: &PipelineResponse<ResolvedAction>,
         state: &AppState,
-        command_pipeline: &mut CommandResolver,
+        command_pipeline: &mut CommandResolver<ResolvedAction>,
     ) -> Option<ResolvedAction> {
         if matches!(
             self.focus_manager.current(),

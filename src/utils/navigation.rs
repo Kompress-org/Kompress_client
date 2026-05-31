@@ -6,7 +6,7 @@ pub enum NavDir {
     Backward,
 }
 
-/// Generic focus mover - keeps the logic you liked from src/movement/lib.rs
+/// Generic focus mover for local UI state that is not handled by tui-pages.
 #[inline]
 pub fn move_focus<T: Copy + Eq>(order: &[T], current: &mut T, dir: NavDir) -> bool {
     if order.is_empty() {

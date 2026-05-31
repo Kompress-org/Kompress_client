@@ -2,8 +2,9 @@
 use crate::action_engine::action_decider::handler::{
     ActionDecider, ActionResolution, PageIdentifier,
 };
+use crate::action_engine::canvas_action::ResolvedAction;
 use crate::focus_manager::FocusTarget;
-use crate::input_pipeline::PipelineResponse;
+use tui_pages::PipelineResponse;
 
 pub struct ActionDispatcher;
 
@@ -14,7 +15,7 @@ impl ActionDispatcher {
 
     pub fn resolve_intent(
         &self,
-        response: PipelineResponse,
+        response: PipelineResponse<ResolvedAction>,
         focus_identity: &FocusTarget,
         current_page: &PageIdentifier,
     ) -> ActionResolution {

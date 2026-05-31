@@ -9,7 +9,6 @@ use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
-use crate::command_pipeline::CommandResolver;
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::state::DialogData;
@@ -38,6 +37,7 @@ use canvas::integration::focus_handoff::{
     HostKeyEventOutcome,
 };
 use canvas::CanvasAction;
+use tui_pages::{CommandResolver, KeyChord};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 
@@ -128,7 +128,7 @@ impl ActionExecutor {
         router: &mut Router,
         buffer: &mut BufferState,
         terminal: &mut TerminalCore,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         config: &Config,
     ) {
@@ -813,12 +813,12 @@ impl ActionExecutor {
     }
 
     fn route_type(
-        chord: crate::input_pipeline::KeyChord,
+        chord: KeyChord,
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,
         grpc: &mut GrpcClient,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) -> Option<FocusIntent> {
         let current_focus = orchestrator.focus().current();
@@ -1038,7 +1038,7 @@ impl ActionExecutor {
         router: &mut Router,
         terminal: &mut TerminalCore,
         grpc: &mut GrpcClient,
-        command_resolver: &mut CommandResolver,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         config: &Config,
         buffer: &mut BufferState,

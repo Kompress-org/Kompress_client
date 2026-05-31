@@ -1,12 +1,15 @@
 // tests/command_pipeline/resolver_contract.rs
 //!
-//! Contract tests for CommandResolver behavior.
-//! These freeze current command resolution semantics for the tui-pages migration.
+//! Contract tests for command resolution through tui-pages.
 
-use client::command_pipeline::{self, CommandResolver};
-use client::command_pipeline::CommandResponse;
+use client::action_engine::canvas_action::ResolvedAction;
+use client::command_pipeline;
 use client::config::binds::config::Config;
 use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
+use tui_pages::{CommandResolver as TuiCommandResolver, CommandResponse as TuiCommandResponse};
+
+type CommandResolver = TuiCommandResolver<ResolvedAction>;
+type CommandResponse = TuiCommandResponse<ResolvedAction>;
 
 /// Helper to create a resolver with minimal config
 fn make_resolver() -> CommandResolver {

@@ -13,7 +13,6 @@ pub mod focus_manager;
 pub mod fullscreen_pane;
 pub mod input_pipeline;
 pub mod modes;
-pub mod movement;
 pub mod navigation;
 pub mod pages;
 pub mod picker;

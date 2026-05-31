@@ -2,9 +2,8 @@
 //!
 //! Contract tests for AppView -> PageIdentifier conversion.
 //!
-//! These tests freeze the current AppView -> PageIdentifier mapping so the
-//! tui-pages migration can prove equivalence when PageIdentifier is replaced
-//! with ActionContext.current_view.
+//! These tests freeze the current AppView -> PageIdentifier mapping used by
+//! action routing.
 //!
 //! Test cases:
 //! - Intro, Login, Register, Admin, NonAdmin

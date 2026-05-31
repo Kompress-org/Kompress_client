@@ -1,7 +1,8 @@
-use crate::command_pipeline::CommandResolver;
+use crate::action_engine::canvas_action::ResolvedAction;
 use crate::focus_manager::FocusTarget;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
+use tui_pages::CommandResolver;
 
 #[derive(Debug, Clone)]
 pub enum OverlayInputResult {
@@ -22,7 +23,7 @@ pub fn route_char(
     target: &FocusTarget,
     c: char,
     state: &mut AppState,
-    command_resolver: &mut CommandResolver,
+    command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
 ) -> OverlayInputResult {
     match target {
@@ -44,7 +45,7 @@ pub fn route_char(
 pub fn route_backspace(
     target: &FocusTarget,
     state: &mut AppState,
-    command_resolver: &mut CommandResolver,
+    command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
 ) -> OverlayInputResult {
     match target {

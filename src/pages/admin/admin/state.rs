@@ -7,7 +7,6 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::movement::MovementAction;
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
@@ -152,126 +151,6 @@ impl AdminState {
         self.selected_column_index = None;
     }
 
-    pub fn handle_movement(
-        &mut self,
-        _app: &AppState,
-        action: MovementAction,
-        current_focus: &Option<crate::focus_manager::FocusTarget>,
-    ) -> Option<AppAction> {
-        // FocusManager is the single source of truth for focus state.
-        // We only handle internal AdminState state here (selected_profile_index, etc.)
-        // All navigation (Up/Down/Left/Right/Select/etc.) goes to FocusManager.
-
-        use crate::focus_manager::FocusTarget;
-        use crate::ui::handlers::context::DialogPurpose;
-        use AdminFocus::*;
-
-        match self.current_focus {
-            // Inside section - handle persistent selection changes
-            InsideProfilesList => {
-                match action {
-                    MovementAction::Esc => {
-                        // Esc exits the section WITHOUT selecting anything
-                        None
-                    }
-                    MovementAction::Select => {
-                        // Select toggles: if same item already selected, deselect; otherwise select it
-                        let item_to_select = current_focus
-                            .as_ref()
-                            .and_then(|f| match f {
-                                FocusTarget::SectionItem { section: 0, item } => Some(*item),
-                                _ => None,
-                            })
-                            .or(self.profile_list_state.selected());
-                        if let Some(idx) = item_to_select {
-                            if self.selected_profile_index == Some(idx) {
-                                // Already selected - deselect
-                                self.selected_profile_index = None;
-                            } else {
-                                // Not selected or different item - select it
-                                self.selected_profile_index = Some(idx);
-                            }
-                        }
-                        None
-                    }
-                    _ => None, // Let FocusManager handle Up/Down/Next/Previous
-                }
-            }
-            InsideTablesList => {
-                match action {
-                    MovementAction::Esc => {
-                        // Esc exits the section WITHOUT selecting anything
-                        None
-                    }
-                    MovementAction::Select => {
-                        // Select toggles: if same item already selected, deselect; otherwise select it
-                        if self.selected_profile_index.is_none() {
-                            // No profile selected - show dialog
-                            self.selected_table_index = None;
-                            return Some(AppAction::ShowDialog {
-                                title: "No Profile Selected".to_string(),
-                                message: "Please select a profile first to select a table."
-                                    .to_string(),
-                                buttons: vec!["OK".to_string()],
-                                purpose: DialogPurpose::AdminAddTableNeedsProfile,
-                            });
-                        }
-                        let item_to_select = current_focus
-                            .as_ref()
-                            .and_then(|f| match f {
-                                FocusTarget::SectionItem { section: 1, item } => Some(*item),
-                                _ => None,
-                            })
-                            .or(self.table_list_state.selected());
-                        if let Some(idx) = item_to_select {
-                            if self.selected_table_index == Some(idx) {
-                                // Already selected - deselect
-                                self.selected_table_index = None;
-                            } else {
-                                // Not selected or different item - select it
-                                self.selected_table_index = Some(idx);
-                            }
-                        }
-                        None
-                    }
-                    _ => None, // Let FocusManager handle Up/Down/Next/Previous
-                }
-            }
-            InsideColumnsList => match action {
-                MovementAction::Esc => None,
-                MovementAction::Select => {
-                    if self.selected_table_index.is_none() {
-                        self.selected_column_index = None;
-                        return Some(AppAction::ShowDialog {
-                            title: "No Table Selected".to_string(),
-                            message: "Please select a table first to select a column.".to_string(),
-                            buttons: vec!["OK".to_string()],
-                            purpose: DialogPurpose::LoginFailed,
-                        });
-                    }
-                    let item_to_select = current_focus
-                        .as_ref()
-                        .and_then(|f| match f {
-                            FocusTarget::SectionItem { section: 2, item } => Some(*item),
-                            _ => None,
-                        })
-                        .or(self.column_list_state.selected());
-                    if let Some(idx) = item_to_select {
-                        if self.selected_column_index == Some(idx) {
-                            self.selected_column_index = None;
-                        } else {
-                            self.selected_column_index = Some(idx);
-                        }
-                    }
-                    None
-                }
-                _ => None,
-            },
-            // Pane/button states - let FocusManager handle everything
-            _ => None,
-        }
-    }
-
     /// Sync list selection based on FocusManager's current focus state.
     /// Call this at the start of rendering to ensure list selection matches focus.
     pub fn sync_from_focus_query(
@@ -346,7 +225,7 @@ impl AdminState {
         }
     }
 
-    /// Get table count using app_state profile_tree (called from handle_movement)
+    /// Get table count using app_state profile_tree.
     pub fn get_table_count(&self, app: &AppState) -> usize {
         let p_idx = self
             .selected_profile_index

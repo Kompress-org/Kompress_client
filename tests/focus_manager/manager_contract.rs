@@ -2,8 +2,8 @@
 //!
 //! Contract tests for FocusManager behavior.
 //!
-//! These tests freeze the focus manager semantics so changes to FocusManager
-//! behavior will be caught as regressions during the tui-pages migration.
+//! These tests freeze the focus manager semantics while the implementation is
+//! backed by tui-pages.
 //!
 //! Test cases:
 //! - register_page resets index and clears entered section, but does not clear overlays

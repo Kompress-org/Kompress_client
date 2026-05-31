@@ -59,8 +59,8 @@ pub enum FocusIntent {
 }
 
 impl FocusIntent {
-    pub fn to_tui(&self) -> Option<tui_pages::FocusIntent<OverlayKind, OverlayPayload>> {
-        Some(match self {
+    pub fn to_tui(&self) -> tui_pages::FocusIntent<OverlayKind, OverlayPayload> {
+        match self {
             FocusIntent::Next => tui_pages::FocusIntent::Next,
             FocusIntent::Prev => tui_pages::FocusIntent::Prev,
             FocusIntent::Set(target) => tui_pages::FocusIntent::Set(target.to_tui()),
@@ -104,6 +104,6 @@ impl FocusIntent {
                 item_count: *item_count,
             },
             FocusIntent::LeaveSection => tui_pages::FocusIntent::LeaveSection,
-        })
+        }
     }
 }

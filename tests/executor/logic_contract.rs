@@ -10,9 +10,10 @@ use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::focus_manager::FocusTarget;
-use client::input_pipeline::KeyChord;
-use client::input_pipeline::InputHint;
 use crossterm::event::{KeyCode, KeyModifiers};
+use tui_pages::{InputHint as TuiInputHint, KeyChord};
+
+type InputHint = TuiInputHint<ResolvedAction>;
 
 fn command_bar_should_close(resolution: &ActionResolution) -> bool {
     match resolution {

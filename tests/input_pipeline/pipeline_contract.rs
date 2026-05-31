@@ -2,16 +2,18 @@
 //!
 //! Contract tests for InputPipeline behavior.
 //!
-//! These tests freeze the mode/text and sequence behavior that must survive
-//! the tui-pages migration.
+//! These tests freeze the mode/text and sequence behavior provided by tui-pages.
 
 use canvas::CanvasAction;
 use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use client::config::binds::config::Config;
-use client::input_pipeline::{self, InputPipeline};
-use client::input_pipeline::PipelineResponse;
+use client::input_pipeline;
 use crate::common::{bind, char_key, config_with_bindings, key_event, shift_key};
 use crossterm::event::{KeyCode, KeyModifiers};
+use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};
+
+type InputPipeline = TuiInputPipeline<ResolvedAction>;
+type PipelineResponse = TuiPipelineResponse<ResolvedAction>;
 
 fn empty_config() -> Config {
     config_with_bindings(|_| {})

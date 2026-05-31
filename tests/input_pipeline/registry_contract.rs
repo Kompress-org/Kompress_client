@@ -1,14 +1,12 @@
 // tests/input_pipeline/registry_contract.rs
 //!
-//! Contract tests for InputRegistry behavior.
-//! These freeze current keybinding resolution semantics for the tui-pages migration.
+//! Contract tests for the app InputRegistry configuration loaded into tui-pages.
 
 use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig};
-use client::input_pipeline::KeyChord;
 use client::input_pipeline::registry;
 use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
-use tui_pages::parse_binding;
+use tui_pages::{KeyChord, parse_binding};
 
 /// Helper to create a KeyChord
 fn key_chord(code: KeyCode, modifiers: KeyModifiers) -> KeyChord {

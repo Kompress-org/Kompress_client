@@ -1,8 +1,8 @@
 // src/state/app/state.rs
 
+use crate::action_engine::canvas_action::ResolvedAction;
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
-use crate::input_pipeline::InputHint;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
@@ -21,6 +21,7 @@ use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
 use tokio::sync::mpsc;
+use tui_pages::InputHint;
 
 pub struct UiState {
     pub show_sidebar: bool,
@@ -79,7 +80,7 @@ pub struct DebugState {
 pub struct InteractionState {
     pub command_input: CommandBarState,
     pub command_message: String,
-    pub input_hints: Vec<InputHint>,
+    pub input_hints: Vec<InputHint<ResolvedAction>>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
     pub save_table_result_sender: mpsc::Sender<Result<String>>,

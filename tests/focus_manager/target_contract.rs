@@ -8,8 +8,7 @@
 //! Test cases:
 //! - FocusTarget::mode_hint() for all variants
 //! - is_canvas(), is_top_level_navigable(), is_button(), is_overlay()
-//! - to_overlay() mapping for CommandBar, SearchPalette, FindFilePalette, Sidebar
-//! - Picker and DialogButton(_) are overlays but return None from to_overlay()
+//! - to_tui() mapping for simple overlays, picker, and dialog buttons
 
 use client::focus_manager::target::{FocusTarget, ModeHint, OverlayKind};
 use client::focus_manager::KeyMode;
@@ -258,132 +257,17 @@ fn is_not_overlay_for_section() {
 }
 
 // =============================================================================
-// to_overlay() mapping
-// =============================================================================
-
-#[test]
-fn to_overlay_command_bar_maps_to_command_bar() {
-    let target = FocusTarget::CommandBar;
-    let overlay = target.to_overlay();
-
-    assert!(matches!(overlay, Some(OverlayKind::CommandBar)));
-}
-
-#[test]
-fn to_overlay_search_palette_maps_to_search_palette() {
-    let target = FocusTarget::SearchPalette;
-    let overlay = target.to_overlay();
-
-    assert!(matches!(overlay, Some(OverlayKind::SearchPalette)));
-}
-
-#[test]
-fn to_overlay_find_file_palette_maps_to_find_file_palette() {
-    let target = FocusTarget::FindFilePalette;
-    let overlay = target.to_overlay();
-
-    assert!(matches!(overlay, Some(OverlayKind::FindFilePalette)));
-}
-
-#[test]
-fn to_overlay_sidebar_maps_to_sidebar() {
-    let target = FocusTarget::Sidebar;
-    let overlay = target.to_overlay();
-
-    assert!(matches!(overlay, Some(OverlayKind::Sidebar)));
-}
-
-// =============================================================================
-// to_overlay() returns None for certain overlays (important distinction!)
-// These are overlays but map differently for tui_pages migration
-// =============================================================================
-
-#[test]
-fn to_overlay_picker_returns_none() {
-    let target = FocusTarget::Picker;
-    let overlay = target.to_overlay();
-
-    // Picker is an overlay (is_overlay() = true)
-    assert!(target.is_overlay());
-    // But to_overlay() returns None
-    assert!(overlay.is_none());
-}
-
-#[test]
-fn to_overlay_dialog_button_returns_none() {
-    let target = FocusTarget::DialogButton(0);
-    let overlay = target.to_overlay();
-
-    // DialogButton is an overlay (is_overlay() = true)
-    assert!(target.is_overlay());
-    // But to_overlay() returns None
-    assert!(overlay.is_none());
-}
-
-#[test]
-fn to_overlay_canvas_field_returns_none() {
-    let target = FocusTarget::CanvasField(0);
-    let overlay = target.to_overlay();
-
-    assert!(overlay.is_none());
-}
-
-#[test]
-fn to_overlay_button_returns_none() {
-    let target = FocusTarget::Button(0);
-    let overlay = target.to_overlay();
-
-    assert!(overlay.is_none());
-}
-
-#[test]
-fn to_overlay_section_returns_none() {
-    let target = FocusTarget::Section(0);
-    let overlay = target.to_overlay();
-
-    assert!(overlay.is_none());
-}
-
-// =============================================================================
-// is_global() is an alias for is_overlay()
-// =============================================================================
-
-#[test]
-fn is_global_is_alias_for_is_overlay() {
-    let targets = [
-        FocusTarget::Sidebar,
-        FocusTarget::CommandBar,
-        FocusTarget::DialogButton(0),
-        FocusTarget::Picker,
-        FocusTarget::SearchPalette,
-        FocusTarget::FindFilePalette,
-    ];
-
-    for target in targets {
-        assert_eq!(
-            target.is_overlay(),
-            target.is_global(),
-            "is_global() should be alias for is_overlay() on {:?}",
-            target
-        );
-    }
-}
-
-// =============================================================================
 // Overlay mapping for tui_pages migration distinction
 // =============================================================================
 
 #[test]
 fn overlay_classification_for_tui_pages_migration() {
-    // This distinction matters when mapping to tui_pages::FocusTarget::Overlay(_)
-    // vs ModalItem(_) in the tui_pages library
-
-    // These map to OverlayKind and thus tui_pages::FocusTarget::Overlay(_)
     let overlay_targets = [
-        (FocusTarget::CommandBar, Some(OverlayKind::CommandBar)),
-        (FocusTarget::SearchPalette, Some(OverlayKind::SearchPalette)),
-        (FocusTarget::FindFilePalette, Some(OverlayKind::FindFilePalette)),
-        (FocusTarget::Sidebar, Some(OverlayKind::Sidebar)),
+        (FocusTarget::CommandBar, OverlayKind::CommandBar),
+        (FocusTarget::SearchPalette, OverlayKind::SearchPalette),
+        (FocusTarget::FindFilePalette, OverlayKind::FindFilePalette),
+        (FocusTarget::Sidebar, OverlayKind::Sidebar),
+        (FocusTarget::Picker, OverlayKind::Picker),
     ];
 
     for (target, expected_overlay) in overlay_targets {
@@ -392,32 +276,16 @@ fn overlay_classification_for_tui_pages_migration() {
             "{:?} should be an overlay",
             target
         );
-        assert_eq!(
-            target.to_overlay(),
-            expected_overlay,
-            "{:?} should map to {:?}",
-            target,
-            expected_overlay
-        );
+        assert!(matches!(
+            target.to_tui(),
+            tui_pages::FocusTarget::Overlay(kind) if kind == expected_overlay
+        ));
     }
 
-    // These are overlays but need to be handled differently in tui_pages
-    // (they may map to ModalItem or similar)
-    let modal_targets = [
-        FocusTarget::Picker,
-        FocusTarget::DialogButton(0),
-    ];
-
-    for target in modal_targets {
-        assert!(
-            target.is_overlay(),
-            "{:?} should be an overlay",
-            target
-        );
-        assert!(
-            target.to_overlay().is_none(),
-            "{:?} should NOT map to OverlayKind (needs special handling)",
-            target
-        );
-    }
+    let dialog_button = FocusTarget::DialogButton(0);
+    assert!(dialog_button.is_overlay());
+    assert!(matches!(
+        dialog_button.to_tui(),
+        tui_pages::FocusTarget::ModalItem(0)
+    ));
 }

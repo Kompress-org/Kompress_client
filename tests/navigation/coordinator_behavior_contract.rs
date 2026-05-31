@@ -1,7 +1,6 @@
 //! Contract tests for NavigationCoordinator behavior.
 //!
-//! These tests freeze the current NavigationCoordinator semantics before
-//! tui-pages migration.
+//! These tests freeze the current NavigationCoordinator semantics.
 //!
 //! Test cases:
 //! - NavigateTo(view) updates buffer, router, and returns RegisterPage for page views

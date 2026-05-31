@@ -5,10 +5,13 @@ use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use client::config::binds::config::Config;
-use client::input_pipeline::{self, InputPipeline};
-use client::input_pipeline::PipelineResponse;
+use client::input_pipeline;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
+use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};
+
+type InputPipeline = TuiInputPipeline<ResolvedAction>;
+type PipelineResponse = TuiPipelineResponse<ResolvedAction>;
 
 // Helper to create a KeyEvent
 fn key_event(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {

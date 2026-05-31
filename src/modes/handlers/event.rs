@@ -1,17 +1,19 @@
 // src/modes/handlers/event.rs
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
-use crate::command_pipeline::{self, CommandResolver};
+use crate::action_engine::canvas_action::ResolvedAction;
+use crate::command_pipeline;
 use crate::config::binds::Config;
-use crate::input_pipeline::{self, InputPipeline};
+use crate::input_pipeline;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::pages::forms::ReferenceSuggestionResult;
 use anyhow::Result;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
+use tui_pages::{CommandResolver, InputPipeline};
 
 pub struct EventHandler {
-    pub pipeline: InputPipeline,
-    pub command_pipeline: CommandResolver,
+    pub pipeline: InputPipeline<ResolvedAction>,
+    pub command_pipeline: CommandResolver<ResolvedAction>,
     pub dispatcher: ActionDispatcher,
     pub navigation_state: NavigationState,
     pub autocomplete_result_sender: mpsc::UnboundedSender<ReferenceSuggestionResult>,
