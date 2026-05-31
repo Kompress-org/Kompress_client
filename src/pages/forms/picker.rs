@@ -269,55 +269,67 @@ pub fn apply_pending_picker_results(
 
     while let Ok(result) = app_state.forms_runtime.picker_result_receiver.try_recv() {
         app_state.forms_runtime.finish_job();
-        let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() else {
-            continue;
-        };
-        let Some(form_picker) = picker.form_mode_mut() else {
-            continue;
-        };
-        if form_picker.path != result.path || form_picker.request_id != result.request_id {
+        let mut clear_overlay = false;
+        let updated = orchestrator.focus_manager.with_picker_mut(|picker| {
+            let Some(form_picker) = picker.form_mode_mut() else {
+                return false;
+            };
+            if form_picker.path != result.path || form_picker.request_id != result.request_id {
+                return false;
+            }
+
+            form_picker.loading = false;
+            let search_scope = form_picker.search_scope;
+            let columns_by_table = build_form_picker_query_context(
+                app_state,
+                &result.path,
+                &form_picker.available_columns,
+            )
+            .columns_by_table;
+            match result.result {
+                Ok(hits) => {
+                    let current_table_name = app_state
+                        .form_state_for_path_ref(&result.path)
+                        .map(|form_state| form_state.table_name.clone());
+                    let entries = current_table_name
+                        .as_deref()
+                        .map(|table_name| {
+                            build_picker_entries(
+                                table_name,
+                                search_scope,
+                                result.target_column.as_deref(),
+                                result.target_id_query,
+                                &result.column_filters,
+                                &columns_by_table,
+                                &hits,
+                            )
+                        })
+                        .unwrap_or_default();
+                    picker.set_entries(entries);
+                    picker.empty_preview = if hits.is_empty() {
+                        "No rows matched this query.".to_string()
+                    } else {
+                        "Select a row to load it into the form.".to_string()
+                    };
+                }
+                Err(error) => {
+                    picker.set_entries(Vec::new());
+                    picker.empty_preview = format!("Search failed: {}", error);
+                    app_state.interaction.command_message =
+                        format!("Picker search failed: {}", error);
+                }
+            }
+
+            clear_overlay = !matches!(router.current, crate::navigation::Page::Form(_));
+            true
+        })
+        .unwrap_or(false);
+
+        if !updated {
             continue;
         }
 
-        form_picker.loading = false;
-        let search_scope = form_picker.search_scope;
-        let columns_by_table =
-            build_form_picker_query_context(app_state, &result.path, &form_picker.available_columns)
-                .columns_by_table;
-        match result.result {
-            Ok(hits) => {
-                let current_table_name = app_state
-                    .form_state_for_path_ref(&result.path)
-                    .map(|form_state| form_state.table_name.clone());
-                let entries = current_table_name
-                    .as_deref()
-                    .map(|table_name| {
-                        build_picker_entries(
-                            table_name,
-                            search_scope,
-                            result.target_column.as_deref(),
-                            result.target_id_query,
-                            &result.column_filters,
-                            &columns_by_table,
-                            &hits,
-                        )
-                    })
-                    .unwrap_or_default();
-                picker.set_entries(entries);
-                picker.empty_preview = if hits.is_empty() {
-                    "No rows matched this query.".to_string()
-                } else {
-                    "Select a row to load it into the form.".to_string()
-                };
-            }
-            Err(error) => {
-                picker.set_entries(Vec::new());
-                picker.empty_preview = format!("Search failed: {}", error);
-                app_state.interaction.command_message = format!("Picker search failed: {}", error);
-            }
-        }
-
-        if !matches!(router.current, crate::navigation::Page::Form(_)) {
+        if clear_overlay {
             orchestrator.apply_focus_intent(crate::focus_manager::FocusIntent::ClearOverlay);
         }
 

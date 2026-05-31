@@ -281,67 +281,42 @@ impl FocusManager {
         }
     }
 
-    pub fn get_picker_data(&self) -> Option<PickerData> {
+    pub fn with_picker<R>(&self, f: impl FnOnce(&PickerData) -> R) -> Option<R> {
         match self.inner.overlay() {
             Some(tui_pages::OverlayFocus::Modal {
                 data: OverlayPayload::Picker(data),
                 ..
-            }) => Some(data.clone()),
+            }) => Some(f(data)),
             _ => None,
         }
     }
 
-    pub fn get_picker_data_ref(&self) -> Option<&PickerData> {
-        match self.inner.overlay() {
-            Some(tui_pages::OverlayFocus::Modal {
-                data: OverlayPayload::Picker(data),
-                ..
-            }) => Some(data),
-            _ => None,
-        }
-    }
-
-    pub fn get_picker_data_mut(&mut self) -> Option<&mut PickerData> {
-        // TODO: Replace direct mutable picker access with tui-pages modal update hooks.
+    pub fn with_picker_mut<R>(&mut self, f: impl FnOnce(&mut PickerData) -> R) -> Option<R> {
         match self.inner.overlay_mut() {
             Some(tui_pages::OverlayFocus::Modal {
                 data: OverlayPayload::Picker(data),
+                index,
+                count,
                 ..
-            }) => Some(data),
+            }) => {
+                let result = f(data);
+                *count = data.filtered_len();
+                *index = data
+                    .selected_filtered_index
+                    .unwrap_or(0)
+                    .min(count.saturating_sub(1));
+                Some(result)
+            }
             _ => None,
         }
     }
 
     pub fn picker_push_char(&mut self, ch: char) -> bool {
-        if let Some(tui_pages::OverlayFocus::Modal {
-            data: OverlayPayload::Picker(data),
-            index,
-            count,
-        }) = self.inner.overlay_mut()
-        {
-            data.push_char(ch);
-            *count = data.filtered_len();
-            *index = data.selected_filtered_index.unwrap_or(0).min(count.saturating_sub(1));
-            return true;
-        }
-
-        false
+        self.with_picker_mut(|data| data.push_char(ch)).is_some()
     }
 
     pub fn picker_pop_char(&mut self) -> bool {
-        if let Some(tui_pages::OverlayFocus::Modal {
-            data: OverlayPayload::Picker(data),
-            index,
-            count,
-        }) = self.inner.overlay_mut()
-        {
-            data.pop_char();
-            *count = data.filtered_len();
-            *index = data.selected_filtered_index.unwrap_or(0).min(count.saturating_sub(1));
-            return true;
-        }
-
-        false
+        self.with_picker_mut(PickerData::pop_char).is_some()
     }
 
     /// Get dialog purpose for handling selection

@@ -642,12 +642,12 @@ fn picker_next_moves_picker_selection() {
     ]));
 
     // Initial state - should be at index 0
-    let picker_before = fm.get_picker_data().unwrap();
+    let picker_before = fm.with_picker(Clone::clone).unwrap();
     let index_before = picker_before.selected_filtered_index;
 
     fm.next(); // Should move picker selection down
 
-    let picker_data = fm.get_picker_data().unwrap();
+    let picker_data = fm.with_picker(Clone::clone).unwrap();
     // Index should have incremented (or moved to next item)
     // The exact behavior depends on picker implementation
     assert_ne!(picker_data.selected_filtered_index, index_before);
@@ -666,7 +666,7 @@ fn picker_prev_moves_picker_selection() {
 
     fm.prev(); // Should move picker selection up
 
-    let picker_data = fm.get_picker_data().unwrap();
+    let picker_data = fm.with_picker(Clone::clone).unwrap();
     assert_eq!(picker_data.selected_filtered_index, Some(0));
 }
 
@@ -862,11 +862,11 @@ fn picker_push_pop_char() {
     assert!(fm.picker_push_char('b'));
     assert!(fm.picker_push_char('c'));
 
-    let picker = fm.get_picker_data().unwrap();
+    let picker = fm.with_picker(Clone::clone).unwrap();
     assert_eq!(picker.input_ref().text(), "abc");
 
     assert!(fm.picker_pop_char());
-    let picker = fm.get_picker_data().unwrap();
+    let picker = fm.with_picker(Clone::clone).unwrap();
     assert_eq!(picker.input_ref().text(), "ab");
 }
 

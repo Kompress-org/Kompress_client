@@ -400,14 +400,14 @@ fn handle_overlay_paste(
                 true
             }
             Some(FocusTarget::Picker) => {
-                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                orchestrator.focus_manager.with_picker_mut(|picker| {
                     let _ = picker.paste(&text);
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         app_state,
                         grpc_client,
                         picker,
                     );
-                }
+                });
                 true
             }
             _ => false,
@@ -454,8 +454,13 @@ fn update_cursor(
                     navigation_state.input().update_cursor_style()?;
                 }
                 Some(FocusTarget::Picker) => {
-                    if let Some(picker) = orchestrator.focus_manager.get_picker_data_ref() {
-                        picker.input_ref().update_cursor_style()?;
+                    if let Some(result) = orchestrator
+                        .focus_manager
+                        .with_picker(|picker| picker.input_ref().update_cursor_style())
+                    {
+                        result?;
+                    } else {
+                        return Ok(());
                     }
                 }
                 _ => {}

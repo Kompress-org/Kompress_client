@@ -315,37 +315,44 @@ pub fn apply_pending_admin_picker_row_results(
     {
         app_state.forms_runtime.finish_job();
 
-        let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() else {
-            continue;
-        };
-        let Some(mode) = picker.admin_object_mode_mut() else {
-            continue;
-        };
-        if mode.profile_name != result.profile_name || mode.request_id != result.request_id {
-            continue;
-        }
-
-        mode.loading = false;
-        mode.showing_rows = true;
-
-        match result.result {
-            Ok(rows) => {
-                let entries = rows
-                    .iter()
-                    .map(build_admin_row_picker_entry)
-                    .collect::<Vec<_>>();
-                picker.set_entries(entries);
-                picker.empty_preview = if rows.is_empty() {
-                    "No rows matched this query.".to_string()
-                } else {
-                    "Select a row to load it into the form.".to_string()
-                };
+        let updated = orchestrator.focus_manager.with_picker_mut(|picker| {
+            let Some(mode) = picker.admin_object_mode_mut() else {
+                return false;
+            };
+            if mode.profile_name != result.profile_name || mode.request_id != result.request_id {
+                return false;
             }
-            Err(error) => {
-                picker.set_entries(Vec::new());
-                picker.empty_preview = format!("Row search failed: {}", error);
-                app_state.interaction.command_message = format!("Row search failed: {}", error);
+
+            mode.loading = false;
+            mode.showing_rows = true;
+
+            match result.result {
+                Ok(rows) => {
+                    let entries = rows
+                        .iter()
+                        .map(build_admin_row_picker_entry)
+                        .collect::<Vec<_>>();
+                    picker.set_entries(entries);
+                    picker.empty_preview = if rows.is_empty() {
+                        "No rows matched this query.".to_string()
+                    } else {
+                        "Select a row to load it into the form.".to_string()
+                    };
+                }
+                Err(error) => {
+                    picker.set_entries(Vec::new());
+                    picker.empty_preview = format!("Row search failed: {}", error);
+                    app_state.interaction.command_message =
+                        format!("Row search failed: {}", error);
+                }
             }
+
+            true
+        })
+        .unwrap_or(false);
+
+        if !updated {
+            continue;
         }
 
         needs_redraw = true;

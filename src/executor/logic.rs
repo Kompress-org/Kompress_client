@@ -41,6 +41,11 @@ use canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 
+enum AdminPickerSelection {
+    Row((String, String, i64)),
+    Table((String, String)),
+}
+
 /// Only routes to handlers, contains no business logic
 pub struct ActionExecutor;
 
@@ -825,7 +830,7 @@ impl ActionExecutor {
         };
 
         if matches!(current_focus, Some(FocusTarget::Picker)) {
-            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+            orchestrator.focus_manager.with_picker_mut(|picker| {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
@@ -839,7 +844,7 @@ impl ActionExecutor {
                         state, grpc, picker,
                     );
                 }
-            }
+            });
             return None;
         }
 
@@ -1096,9 +1101,7 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandBackspace => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                if let Some(picker) =
-                                    orchestrator.focus_manager.get_picker_data_mut()
-                                {
+                                orchestrator.focus_manager.with_picker_mut(|picker| {
                                     let outcome = picker.input_mut().input(KeyEvent {
                                         code: KeyCode::Backspace,
                                         modifiers: crossterm::event::KeyModifiers::empty(),
@@ -1114,7 +1117,7 @@ impl ActionExecutor {
                                             state, grpc, picker,
                                         );
                                     }
-                                }
+                                });
                                 return None;
                             }
 
@@ -1128,9 +1131,7 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandAutocomplete => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                if let Some(picker) =
-                                    orchestrator.focus_manager.get_picker_data_mut()
-                                {
+                                orchestrator.focus_manager.with_picker_mut(|picker| {
                                     let _ = picker.autocomplete_selected();
                                     Self::refresh_add_logic_picker_after_query_change(
                                         state, grpc, router, picker,
@@ -1141,7 +1142,7 @@ impl ActionExecutor {
                                     crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
                                         state, grpc, picker,
                                     );
-                                }
+                                });
                                 return None;
                             }
 
@@ -1260,19 +1261,25 @@ impl ActionExecutor {
                             let current_focus = orchestrator.focus().current();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
-                                if let Some(picker) =
-                                    orchestrator.focus_manager.get_picker_data_mut()
-                                {
-                                    if picker.input_ref().is_suggestions_active() {
-                                        let _ = picker.autocomplete_selected();
-                                        Self::refresh_add_logic_picker_after_query_change(
-                                            state, grpc, router, picker,
-                                        );
-                                        crate::pages::forms::picker::schedule_active_form_picker_search(
-                                            state, grpc, picker,
-                                        );
-                                        return None;
-                                    }
+                                let completed_suggestion = orchestrator
+                                    .focus_manager
+                                    .with_picker_mut(|picker| {
+                                        if picker.input_ref().is_suggestions_active() {
+                                            let _ = picker.autocomplete_selected();
+                                            Self::refresh_add_logic_picker_after_query_change(
+                                                state, grpc, router, picker,
+                                            );
+                                            crate::pages::forms::picker::schedule_active_form_picker_search(
+                                                state, grpc, picker,
+                                            );
+                                            return true;
+                                        }
+                                        false
+                                    })
+                                    .unwrap_or(false);
+
+                                if completed_suggestion {
+                                    return None;
                                 }
 
                                 if matches!(router.current, Page::AddValidation(_)) {
@@ -1389,13 +1396,13 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         let add_logic_reference = orchestrator
             .focus_manager
-            .get_picker_data_ref()
-            .and_then(AddLogicPageState::selected_dependency_reference);
+            .with_picker(AddLogicPageState::selected_dependency_reference)
+            .flatten();
 
         let add_logic_table = orchestrator
             .focus_manager
-            .get_picker_data_ref()
-            .and_then(Self::selected_add_logic_table);
+            .with_picker(Self::selected_add_logic_table)
+            .flatten();
 
         if let Some(table_name) = add_logic_table {
             let columns = if let Page::AddLogic(page) = &mut router.current {
@@ -1448,7 +1455,7 @@ impl ActionExecutor {
                 None
             };
 
-            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+            orchestrator.focus_manager.with_picker_mut(|picker| {
                 picker.input.set_text(format!("%table {} ", table_name));
                 if let Some((columns, column_types)) = columns.as_ref() {
                     AddLogicPageState::rebuild_selected_table_picker_entries(
@@ -1463,7 +1470,7 @@ impl ActionExecutor {
                     }
                     AddLogicPageState::refresh_dependency_picker_entries(picker);
                 }
-            }
+            });
             return None;
         }
 
@@ -1479,11 +1486,31 @@ impl ActionExecutor {
             }
         }
 
-        let picker = orchestrator.focus_manager.get_picker_data_ref()?;
-        let Some(form_picker) = picker.form_mode_ref() else {
-            if let Some((profile_name, table_name, record_id)) =
-                crate::pages::admin::admin::picker::selected_row_target(picker)
-            {
+        let form_picker = orchestrator
+            .focus_manager
+            .with_picker(|picker| {
+                if let Some(form_picker) = picker.form_mode_ref() {
+                    return Some(Ok(form_picker.clone()));
+                }
+
+                if let Some(target) =
+                    crate::pages::admin::admin::picker::selected_row_target(picker)
+                {
+                    return Some(Err(AdminPickerSelection::Row(target)));
+                }
+
+                if let Some(target) =
+                    crate::pages::admin::admin::picker::selected_table_target(picker)
+                {
+                    return Some(Err(AdminPickerSelection::Table(target)));
+                }
+
+                None
+            })??;
+
+        let form_picker = match form_picker {
+            Ok(form_picker) => form_picker,
+            Err(AdminPickerSelection::Row((profile_name, table_name, record_id))) => {
                 let target_path = format!("{}/{}", profile_name, table_name);
                 orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                 crate::pages::forms::picker::set_pending_selection(
@@ -1495,36 +1522,37 @@ impl ActionExecutor {
                     target_path,
                 )));
             }
-
-            if let Some((profile_name, table_name)) =
-                crate::pages::admin::admin::picker::selected_table_target(picker)
-            {
+            Err(AdminPickerSelection::Table((profile_name, table_name))) => {
                 orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                 return Some(AppAction::Navigate(crate::buffer::AppView::Form(format!(
                     "{}/{}",
                     profile_name, table_name
                 ))));
             }
-
-            return None;
         };
         let current_path = form_picker.path.clone();
         let profile_name = form_picker.profile_name.clone();
-        if let Some(target) = crate::pages::forms::picker::selected_target_option(picker) {
-            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+        if let Some(target) = orchestrator
+            .focus_manager
+            .with_picker(crate::pages::forms::picker::selected_target_option)
+            .flatten()
+        {
+            orchestrator.focus_manager.with_picker_mut(|picker| {
                 picker.input_mut().set_text(format!("%target {} ", target));
                 picker.refresh_filter();
                 crate::pages::forms::picker::schedule_active_form_picker_search(
                     state, grpc, picker,
                 );
-            }
+            });
             return None;
         }
 
-        if let Some((target, column)) =
-            crate::pages::forms::picker::selected_target_column_option(picker)
+        if let Some((target, column)) = orchestrator
+            .focus_manager
+            .with_picker(crate::pages::forms::picker::selected_target_column_option)
+            .flatten()
         {
-            if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+            orchestrator.focus_manager.with_picker_mut(|picker| {
                 picker
                     .input_mut()
                     .set_text(format!("%target {} %column {} ", target, column));
@@ -1532,12 +1560,14 @@ impl ActionExecutor {
                 crate::pages::forms::picker::schedule_active_form_picker_search(
                     state, grpc, picker,
                 );
-            }
+            });
             return None;
         }
 
-        if let Some((target_column, record_id, display_label)) =
-            crate::pages::forms::picker::selected_target_row(picker)
+        if let Some((target_column, record_id, display_label)) = orchestrator
+            .focus_manager
+            .with_picker(crate::pages::forms::picker::selected_target_row)
+            .flatten()
         {
             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
 
@@ -1572,7 +1602,10 @@ impl ActionExecutor {
             return None;
         }
 
-        let (table_name, record_id) = crate::pages::forms::picker::selected_hit_target(picker)?;
+        let (table_name, record_id) = orchestrator
+            .focus_manager
+            .with_picker(crate::pages::forms::picker::selected_hit_target)
+            .flatten()?;
         let target_path = format!("{}/{}", profile_name, table_name);
 
         orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
@@ -1702,11 +1735,11 @@ impl ActionExecutor {
                 let picker =
                     crate::pages::forms::picker::build_form_picker(path, &form_state, search_scope);
                 orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
-                if let Some(picker) = orchestrator.focus_manager.get_picker_data_mut() {
+                orchestrator.focus_manager.with_picker_mut(|picker| {
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         state, grpc, picker,
                     );
-                }
+                });
             }
         }
     }
@@ -1867,8 +1900,8 @@ impl ActionExecutor {
             AppAction::SelectAddValidationLibrarySearchResult => {
                 let selected_entry = orchestrator
                     .focus_manager
-                    .get_picker_data_ref()
-                    .and_then(crate::pages::add_validation::state::selected_library_entry_from_picker);
+                    .with_picker(crate::pages::add_validation::state::selected_library_entry_from_picker)
+                    .flatten();
 
                 let Page::AddValidation(page) = &mut router.current else {
                     return None;
@@ -1916,8 +1949,8 @@ impl ActionExecutor {
             AppAction::SelectAddValidationSetLibrarySearchResult => {
                 let selected_entry = orchestrator
                     .focus_manager
-                    .get_picker_data_ref()
-                    .and_then(crate::pages::add_validation_set::state::selected_library_entry_from_picker);
+                    .with_picker(crate::pages::add_validation_set::state::selected_library_entry_from_picker)
+                    .flatten();
 
                 let Page::AddValidationSet(page) = &mut router.current else {
                     return None;
