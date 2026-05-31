@@ -1,7 +1,8 @@
 //! Overlay input and command handler lifecycle contracts.
 
 use client::bottom_panel::handler::CommandHandler;
-use client::command_pipeline::resolver::CommandResolver;
+use client::command_pipeline::{self, CommandResolver};
+use client::config::binds::config::{ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings};
 use client::executor::overlay_input::{
     is_input_overlay, route_backspace, route_char, route_navigation, route_submit,
     NavigationDirection, OverlayInputResult, OverlaySubmission,
@@ -13,7 +14,13 @@ use client::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::common::app_state;
 
 fn command_resolver() -> CommandResolver {
-    CommandResolver::new(1000)
+    let config = Config {
+        keybindings: ModeKeybindings::default(),
+        colors: ColorsConfig::default(),
+        editor: EditorConfig::default(),
+        commands: CommandAliases::default(),
+    };
+    command_pipeline::build_resolver(&config, 1000)
 }
 
 #[test]

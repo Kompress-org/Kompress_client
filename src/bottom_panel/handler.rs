@@ -3,7 +3,7 @@
 use crate::action_engine::canvas_action::KeybindDefaults;
 use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::buffer::AppView;
-use crate::command_pipeline::resolver::CommandResolver;
+use crate::command_pipeline::CommandResolver;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusTarget};

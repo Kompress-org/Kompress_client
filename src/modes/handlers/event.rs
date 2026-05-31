@@ -1,7 +1,8 @@
 // src/modes/handlers/event.rs
 use crate::action_engine::action_decider::dispatcher::ActionDispatcher;
-use crate::command_pipeline::resolver::CommandResolver;
-use crate::input_pipeline::pipeline::InputPipeline;
+use crate::command_pipeline::{self, CommandResolver};
+use crate::config::binds::Config;
+use crate::input_pipeline::{self, InputPipeline};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::pages::forms::ReferenceSuggestionResult;
 use anyhow::Result;
@@ -18,12 +19,12 @@ pub struct EventHandler {
 }
 
 impl EventHandler {
-    pub fn new() -> Result<Self> {
+    pub fn new(config: &Config) -> Result<Self> {
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
         Ok(EventHandler {
             navigation_state: NavigationState::new(),
-            pipeline: InputPipeline::new(400),
-            command_pipeline: CommandResolver::default(),
+            pipeline: input_pipeline::build_pipeline(config, 400),
+            command_pipeline: command_pipeline::build_resolver(config, 400),
             dispatcher: ActionDispatcher::new(),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,

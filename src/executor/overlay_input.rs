@@ -1,4 +1,4 @@
-use crate::command_pipeline::resolver::CommandResolver;
+use crate::command_pipeline::CommandResolver;
 use crate::focus_manager::FocusTarget;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;

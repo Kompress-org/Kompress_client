@@ -7,10 +7,10 @@ use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::action_engine::orchestrator::logic::InputOrchestrator;
-use client::command_pipeline::resolver::CommandResolver;
+use client::command_pipeline;
 use client::config::binds::config::Config;
 use client::focus_manager::FocusTarget;
-use client::input_pipeline::pipeline::InputPipeline;
+use client::input_pipeline;
 use client::navigation::{Page, Router};
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -28,8 +28,8 @@ fn resolve_key(
     config: &Config,
     key: crossterm::event::KeyEvent,
 ) -> ActionResolution {
-    let mut input = InputPipeline::new(1000);
-    let mut command = CommandResolver::new(1000);
+    let mut input = input_pipeline::build_pipeline(config, 1000);
+    let mut command = command_pipeline::build_resolver(config, 1000);
     let dispatcher = ActionDispatcher::new();
 
     orchestrator.determine_intent(
@@ -39,7 +39,6 @@ fn resolve_key(
         &mut command,
         &dispatcher,
         router,
-        config,
     )
 }
 
@@ -133,6 +132,36 @@ fn plain_char_on_canvas_in_insert_mode_becomes_insert_char() {
         resolution,
         ActionResolution::CanvasLogic {
             action: ResolvedAction::Canvas(CanvasAction::InsertChar('x'))
+        }
+    ));
+}
+
+#[test]
+fn shifted_char_on_canvas_in_insert_mode_preserves_original_case() {
+    let config = empty_config();
+    let state = app_state();
+    let mut router = Router::new();
+    router.go_to_login();
+    if let Page::Login(page) = &mut router.current {
+        page.editor.set_mode(AppMode::Edit);
+    }
+    let mut orchestrator = InputOrchestrator::new();
+    orchestrator
+        .focus_manager
+        .register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
+
+    let resolution = resolve_key(
+        &mut orchestrator,
+        &router,
+        &state,
+        &config,
+        key_event(KeyCode::Char('X'), KeyModifiers::SHIFT),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::CanvasLogic {
+            action: ResolvedAction::Canvas(CanvasAction::InsertChar('X'))
         }
     ));
 }

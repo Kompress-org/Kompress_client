@@ -69,7 +69,7 @@ pub async fn run_ui() -> Result<()> {
     let (dialog_focus_sender, mut dialog_focus_receiver) =
         tokio::sync::mpsc::unbounded_channel::<DialogFocusIntent>();
 
-    let mut event_handler = EventHandler::new().context("Failed to create event handler")?;
+    let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;
 
     let event_reader = EventReader::new();
 
@@ -194,7 +194,6 @@ pub async fn run_ui() -> Result<()> {
                     &mut event_handler.command_pipeline,
                     &event_handler.dispatcher,
                     &router,
-                    &config,
                 );
 
                 // 2. Execute (State mutations / Grpc calls)

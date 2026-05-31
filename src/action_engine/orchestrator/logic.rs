@@ -5,17 +5,17 @@ use crate::action_engine::action_decider::handler::ActionResolution;
 use crate::action_engine::action_decider::handler::PageIdentifier;
 use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::action_engine::orchestrator::context::CurrentContext;
-use crate::command_pipeline::resolver::CommandResolver;
 use crate::command_pipeline::CommandResponse;
-use crate::config::binds::config::Config;
+use crate::command_pipeline::CommandResolver;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};
-use crate::input_pipeline::pipeline::InputPipeline;
+use crate::input_pipeline::InputPipeline;
 use crate::input_pipeline::PipelineResponse;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use crossterm::event::KeyEvent;
+use canvas::CanvasAction;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tracing::debug;
 
 pub struct InputOrchestrator {
@@ -134,7 +134,6 @@ impl InputOrchestrator {
         command_pipeline: &mut CommandResolver,
         dispatcher: &ActionDispatcher,
         router: &Router,
-        config: &Config,
     ) -> ActionResolution {
         let context = self.assemble(state, router);
         let current_focus = self.focus_manager.current();
@@ -150,14 +149,15 @@ impl InputOrchestrator {
         // Run through InputPipeline (keybind resolution)
         let pipeline_response = input_pipeline.process(
             event,
-            context.mode_stack.clone(),
+            &context.mode_stack,
             context.accepts_text_input,
-            config,
         );
+        let pipeline_response =
+            self.map_canvas_text_input(pipeline_response, event, context.accepts_text_input);
 
         // Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
         let resolved_action =
-            self.maybe_resolve_command(&pipeline_response, state, command_pipeline, config);
+            self.maybe_resolve_command(&pipeline_response, state, command_pipeline);
 
         // Use the resolved action (either from intercept or original)
         let final_response = match resolved_action {
@@ -175,12 +175,37 @@ impl InputOrchestrator {
     }
 
     /// Intercepts CommandExecute and resolves the command via CommandPipeline
+    fn map_canvas_text_input(
+        &self,
+        response: PipelineResponse,
+        event: KeyEvent,
+        accepts_text_input: bool,
+    ) -> PipelineResponse {
+        if !accepts_text_input
+            || !matches!(response, PipelineResponse::Type(_))
+            || !matches!(
+                self.focus_manager.current(),
+                Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+            )
+        {
+            return response;
+        }
+
+        let is_plain_char = event.modifiers.is_empty() || event.modifiers == KeyModifiers::SHIFT;
+        match event.code {
+            KeyCode::Char(c) if is_plain_char => {
+                PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(c)))
+            }
+            _ => response,
+        }
+    }
+
+    /// Intercepts CommandExecute and resolves the command via CommandPipeline
     fn maybe_resolve_command(
         &self,
         response: &PipelineResponse,
         state: &AppState,
         command_pipeline: &mut CommandResolver,
-        config: &Config,
     ) -> Option<ResolvedAction> {
         if matches!(
             self.focus_manager.current(),
@@ -203,7 +228,7 @@ impl InputOrchestrator {
         let cmd = state.interaction.command_input.text().trim();
         debug!("Intercepted CommandExecute, resolving '{}'", cmd);
 
-        match command_pipeline.process(cmd, config) {
+        match command_pipeline.process(cmd) {
             CommandResponse::Execute(action) => {
                 debug!("Command '{}' resolved to {:?}", cmd, action);
                 Some(action)

@@ -5,7 +5,7 @@ use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use client::config::binds::config::Config;
-use client::input_pipeline::pipeline::InputPipeline;
+use client::input_pipeline::{self, InputPipeline};
 use client::input_pipeline::PipelineResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
@@ -27,7 +27,7 @@ fn test_config() -> Config {
 
 #[fixture]
 fn test_pipeline() -> InputPipeline {
-    InputPipeline::new(1000) // 1 second timeout
+    input_pipeline::build_pipeline(&Config::load().expect("Failed to load config.toml"), 1000)
 }
 
 trait TestProcess {
@@ -45,7 +45,8 @@ impl TestProcess for InputPipeline {
         let accepts_text_input = modes
             .iter()
             .any(|mode| matches!(mode.as_str(), "ins" | "command" | "picker"));
-        InputPipeline::process(self, event, modes, accepts_text_input, config)
+        let _ = config;
+        InputPipeline::process(self, event, &modes, accepts_text_input)
     }
 }
 
@@ -480,7 +481,7 @@ fn test_ins_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline)
 fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string()];
 
-    // Test plain character input - should be converted to InsertChar
+    // Test plain character input
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('a'), KeyModifiers::empty()),
@@ -489,7 +490,7 @@ fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: Inp
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar('a')))
+        PipelineResponse::Type(chord) if chord.code == KeyCode::Char('a')
     ));
 
     // Test another character
@@ -501,7 +502,7 @@ fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: Inp
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar('x')))
+        PipelineResponse::Type(chord) if chord.code == KeyCode::Char('x')
     ));
 }
 

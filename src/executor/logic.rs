@@ -9,7 +9,7 @@ use crate::action_engine::orchestrator::logic::InputOrchestrator;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
-use crate::command_pipeline::resolver::CommandResolver;
+use crate::command_pipeline::CommandResolver;
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::state::DialogData;
