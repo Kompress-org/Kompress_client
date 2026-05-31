@@ -1,0 +1,44 @@
+flowchart TD
+    %% Focus and dialog are already backed by tui-pages, but the client keeps app-specific adapters.
+
+    subgraph AppFocusAPI["client focus API"]
+        FocusTarget["FocusTarget<br/>app target names"]
+        FocusIntent["FocusIntent<br/>app requests"]
+        FocusManager["FocusManager wrapper<br/>section metadata + picker/dialog payload access"]
+        FocusQuery["FocusQuery<br/>read model for rendering"]
+    end
+
+    subgraph TuiFocusAPI["tui-pages focus API"]
+        TuiTarget["tui_pages::FocusTarget"]
+        TuiIntent["tui_pages::FocusIntent"]
+        TuiManager["tui_pages::FocusManager"]
+        Overlay["tui_pages::OverlayFocus"]
+    end
+
+    subgraph DialogAPI["dialog boundary"]
+        DialogData["client DialogData alias<br/>tui_pages::DialogData<DialogPurpose>"]
+        DialogResult["client DialogResult alias<br/>tui_pages::DialogResult<DialogPurpose>"]
+        RenderDialog["dialog/ui.rs<br/>calls tui_pages::render_dialog"]
+    end
+
+    Pages["pages emit FocusIntent and FocusTarget"]
+    Executor["executor applies focus/dialog results"]
+    UI["rendering reads FocusQuery"]
+
+    Pages --> FocusIntent
+    Pages --> FocusTarget
+    FocusTarget --> TuiTarget
+    FocusIntent --> TuiIntent
+    FocusManager --> TuiManager
+    TuiManager --> Overlay
+    FocusManager --> FocusQuery --> UI
+    Executor --> FocusManager
+
+    Executor --> DialogData
+    DialogData --> TuiIntent
+    TuiManager --> DialogResult
+    DialogData --> RenderDialog
+
+    Future["Future cleanup:<br/>replace app FocusTarget/FocusIntent surface<br/>when tui-pages can model canvas-backed focus directly"]
+    FocusTarget -.-> Future
+    FocusIntent -.-> Future

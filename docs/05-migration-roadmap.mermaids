@@ -1,0 +1,61 @@
+flowchart TD
+    %% Roadmap for future tui-pages migration work.
+
+    Start["Current state<br/>client uses tui-pages for input, command, focus core, dialog"]
+
+    subgraph Keep["Keep this ownership"]
+        TuiPagesOwns["tui-pages owns generic primitives:<br/>InputPipeline, CommandResolver, FocusManager,<br/>dialog data/result/rendering"]
+        ClientOwns["client owns app policy:<br/>ResolvedAction, page handlers, page state,<br/>config loading, backend effects"]
+        InteractionOwns["client::interaction owns the app bridge:<br/>actions, input/command registries,<br/>orchestrator, routing"]
+    end
+
+    subgraph DoNot["Do not reintroduce"]
+        NoLegacyInput["No client-owned InputPipeline implementation"]
+        NoLegacyCommand["No client-owned CommandResolver implementation"]
+        NoParallelFocus["No second focus engine beside tui_pages::FocusManager"]
+        NoSvgDocs["No generated SVG docs as source of truth"]
+    end
+
+    subgraph NextClient["Next client cleanup"]
+        ShrinkFocus["Shrink focus_manager adapter<br/>remove app-only APIs when callers can use tui-pages types"]
+        ShrinkIntent["Reduce FocusIntent wrapper<br/>prefer direct tui_pages::FocusIntent where practical"]
+        KeepRegistries["Keep interaction registries<br/>they are app config -> tui-pages, not legacy engines"]
+        KeepActionRouting["Keep routing until tui-pages has a generic action host abstraction"]
+    end
+
+    subgraph FutureTuiPages["Future tui-pages work"]
+        CanvasFeature["Add optional feature = canvas"]
+        CanvasHost["Define CanvasHost trait:<br/>mode, text input, movement, boundary exit"]
+        FocusCanvas["Teach focus policy about canvas-backed targets"]
+        InputCanvas["Teach input policy about nor/ins/sel and insertion"]
+        GenericHost["Optional generic ActionHost/PageHost abstraction"]
+    end
+
+    subgraph Result["Target result"]
+        LessGlue["client deletes most canvas/focus glue"]
+        DirectTypes["client can use more tui-pages focus/input types directly"]
+        AppOnly["client keeps only app actions, page state, config, and side effects"]
+    end
+
+    Start --> TuiPagesOwns
+    Start --> ClientOwns
+    ClientOwns --> InteractionOwns
+
+    TuiPagesOwns --> NoLegacyInput
+    TuiPagesOwns --> NoLegacyCommand
+    TuiPagesOwns --> NoParallelFocus
+    InteractionOwns --> KeepRegistries
+
+    Start --> ShrinkFocus
+    ShrinkFocus --> ShrinkIntent
+    ShrinkIntent --> DirectTypes
+
+    CanvasFeature --> CanvasHost
+    CanvasHost --> FocusCanvas
+    CanvasHost --> InputCanvas
+    FocusCanvas --> LessGlue
+    InputCanvas --> LessGlue
+    GenericHost --> KeepActionRouting
+
+    LessGlue --> AppOnly
+    DirectTypes --> AppOnly

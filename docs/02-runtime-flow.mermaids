@@ -1,0 +1,42 @@
+sequenceDiagram
+    %% Runtime key path for the current system.
+
+    participant Terminal
+    participant UI as ui handler
+    participant EH as EventHandler
+    participant Orch as interaction::orchestrator
+    participant TPInput as tui_pages::InputPipeline
+    participant TPCmd as tui_pages::CommandResolver
+    participant Routing as interaction::routing
+    participant Exec as executor
+    participant Page as current page
+    participant Focus as focus_manager adapter
+    participant Canvas as canvas editor
+
+    Terminal->>UI: KeyEvent
+    UI->>Orch: determine_intent(event, app_state, pipeline, resolver, router)
+    Orch->>Focus: current target + mode hint
+    Focus-->>Orch: focus identity / canvas mode context
+    Orch->>TPInput: process(event, mode_stack, accepts_text_input)
+    TPInput-->>Orch: PipelineResponse<ResolvedAction>
+
+    alt command execute
+        Orch->>TPCmd: process(command text)
+        TPCmd-->>Orch: CommandResponse<ResolvedAction>
+    end
+
+    Orch->>Routing: resolve PipelineResponse for current focus/page
+    Routing-->>UI: ActionResolution
+    UI->>Exec: execute(ActionResolution)
+
+    alt page action
+        Exec->>Page: handle_action / handle_button
+        Page-->>Exec: PageActionResult
+    else canvas action
+        Exec->>Canvas: execute canvas action / text input
+    else global action
+        Exec->>Focus: apply FocusIntent or overlay action
+    end
+
+    Exec->>Focus: apply focus changes when returned
+    Exec-->>UI: state mutated, redraw scheduled

@@ -1,0 +1,48 @@
+flowchart TD
+    %% Current client architecture after tui-pages migration.
+
+    User["Terminal key/event"]
+    UI["ui/handlers/ui.rs"]
+    EventHandler["modes/handlers/event.rs<br/>owns runtime pipeline/resolver"]
+
+    subgraph Interaction["interaction/"]
+        Action["action.rs<br/>ResolvedAction + app keybind actions"]
+        InputRegistry["input_registry.rs<br/>Config -> tui_pages::InputRegistry"]
+        CommandRegistry["command_registry.rs<br/>Config -> tui_pages::CommandRegistry"]
+        Orchestrator["orchestrator/<br/>context + tui-pages input/command processing"]
+        Routing["routing/<br/>PipelineResponse -> ActionResolution"]
+    end
+
+    subgraph TuiPages["tui-pages crate"]
+        TuiInput["InputPipeline"]
+        TuiCommand["CommandResolver"]
+        TuiFocus["FocusManager"]
+        TuiDialog["DialogData / DialogResult / render_dialog"]
+    end
+
+    subgraph ClientAdapters["client adapters still present"]
+        FocusAdapter["focus_manager/<br/>app FocusTarget + FocusIntent -> tui_pages"]
+        DialogAdapter["dialog/<br/>app DialogPurpose + tui_pages dialog types"]
+    end
+
+    subgraph AppDomain["app domain"]
+        Executor["executor/<br/>mutates app state and calls page handlers"]
+        Pages["pages/<br/>page state, focus targets, action handlers"]
+        Navigation["navigation/<br/>router + buffer transitions"]
+        Canvas["canvas crate<br/>editor state, modes, text actions"]
+    end
+
+    User --> UI --> EventHandler
+    EventHandler --> InputRegistry --> TuiInput
+    EventHandler --> CommandRegistry --> TuiCommand
+    UI --> Orchestrator
+    Orchestrator --> TuiInput
+    Orchestrator --> TuiCommand
+    Orchestrator --> Routing
+    Routing --> Executor
+    Executor --> Pages
+    Executor --> Navigation
+    Executor --> Canvas
+    Orchestrator --> FocusAdapter --> TuiFocus
+    Pages --> FocusAdapter
+    Executor --> DialogAdapter --> TuiDialog

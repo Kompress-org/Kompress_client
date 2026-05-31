@@ -1,0 +1,43 @@
+flowchart TD
+    %% Future target: optional canvas support inside tui-pages.
+
+    subgraph Current["current client responsibility"]
+        ModeLookup["orchestrator gets canvas mode<br/>from current page/editor"]
+        TextMap["plain chars in insert mode<br/>mapped to CanvasAction::InsertChar"]
+        NavMap["navigation keys on canvas<br/>mapped to canvas movement"]
+        Boundary["canvas boundary exits<br/>mapped back to focus movement"]
+        FocusAdapter["client FocusTarget/FocusIntent adapter"]
+    end
+
+    subgraph FutureTuiPages["tui-pages with optional canvas feature"]
+        Feature["feature = canvas"]
+        CanvasHost["CanvasHost trait<br/>mode + input + boundary contract"]
+        FocusPolicy["focus policy understands<br/>canvas-backed targets"]
+        InputPolicy["input policy understands<br/>nor/ins/sel + text insertion"]
+    end
+
+    subgraph FutureClient["client after cleanup"]
+        AppActions["app ResolvedAction payloads"]
+        PageTargets["page declares focus targets"]
+        Registries["interaction registries<br/>config -> tui-pages"]
+        Executor["executor handles app side effects"]
+    end
+
+    ModeLookup --> Feature
+    TextMap --> InputPolicy
+    NavMap --> InputPolicy
+    Boundary --> FocusPolicy
+    FocusAdapter --> FocusPolicy
+
+    Feature --> CanvasHost
+    CanvasHost --> FocusPolicy
+    CanvasHost --> InputPolicy
+
+    PageTargets --> FocusPolicy
+    Registries --> InputPolicy
+    AppActions --> Registries
+    InputPolicy --> Executor
+
+    Result["Expected result:<br/>client deletes most canvas/focus glue;<br/>tui-pages owns generic interaction semantics;<br/>client keeps app actions and page state only"]
+    FocusPolicy --> Result
+    InputPolicy --> Result
