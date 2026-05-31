@@ -1,8 +1,8 @@
 // src/action_engine/action_decider/handler.rs
 use crate::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::focus_manager::FocusTarget;
-use crate::input_pipeline::key_chord::KeyChord;
-use crate::input_pipeline::response::InputHint;
+use crate::input_pipeline::KeyChord;
+use crate::input_pipeline::InputHint;
 use canvas::CanvasAction;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {

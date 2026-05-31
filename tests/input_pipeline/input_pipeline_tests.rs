@@ -6,7 +6,7 @@ use client::action_engine::canvas_action::{
 };
 use client::config::binds::config::Config;
 use client::input_pipeline::pipeline::InputPipeline;
-use client::input_pipeline::response::PipelineResponse;
+use client::input_pipeline::PipelineResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
 

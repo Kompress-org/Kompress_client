@@ -2,7 +2,7 @@
 
 use crate::action_engine::canvas_action::ResolvedAction;
 use crate::command_pipeline::registry;
-use crate::command_pipeline::response::CommandResponse;
+use crate::command_pipeline::CommandResponse;
 use crate::config::binds::config::Config;
 use tracing::debug;
 

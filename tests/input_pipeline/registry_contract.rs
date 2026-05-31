@@ -4,7 +4,7 @@
 //! These freeze current keybinding resolution semantics for the tui-pages migration.
 
 use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig};
-use client::input_pipeline::key_chord::KeyChord;
+use client::input_pipeline::KeyChord;
 use client::input_pipeline::registry;
 use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};

@@ -3,7 +3,7 @@ use crate::action_engine::action_decider::handler::{
     ActionDecider, ActionResolution, PageIdentifier,
 };
 use crate::focus_manager::FocusTarget;
-use crate::input_pipeline::response::PipelineResponse;
+use crate::input_pipeline::PipelineResponse;
 
 pub struct ActionDispatcher;
 

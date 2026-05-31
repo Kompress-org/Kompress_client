@@ -4,7 +4,7 @@
 //! These freeze current command resolution semantics for the tui-pages migration.
 
 use client::command_pipeline::resolver::CommandResolver;
-use client::command_pipeline::response::CommandResponse;
+use client::command_pipeline::CommandResponse;
 use client::config::binds::config::Config;
 use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
 

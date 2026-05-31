@@ -1,6 +1,11 @@
 // src/input_pipeline/mod.rs
 
-pub mod key_chord;
 pub mod pipeline;
 pub mod registry;
-pub mod response;
+
+use crate::action_engine::canvas_action::ResolvedAction;
+
+pub use tui_pages::KeyChord;
+
+pub type InputHint = tui_pages::InputHint<ResolvedAction>;
+pub type PipelineResponse = tui_pages::PipelineResponse<ResolvedAction>;

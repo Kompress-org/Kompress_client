@@ -2,7 +2,7 @@
 
 use crate::config::binds::Config;
 use crate::dialog::DialogState;
-use crate::input_pipeline::response::InputHint;
+use crate::input_pipeline::InputHint;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;

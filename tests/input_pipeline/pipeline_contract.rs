@@ -9,7 +9,7 @@ use canvas::CanvasAction;
 use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use client::config::binds::config::Config;
 use client::input_pipeline::pipeline::InputPipeline;
-use client::input_pipeline::response::PipelineResponse;
+use client::input_pipeline::PipelineResponse;
 use crate::common::{bind, char_key, config_with_bindings, key_event, shift_key};
 use crossterm::event::{KeyCode, KeyModifiers};
 

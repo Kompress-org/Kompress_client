@@ -808,7 +808,7 @@ impl ActionExecutor {
     }
 
     fn route_type(
-        chord: crate::input_pipeline::key_chord::KeyChord,
+        chord: crate::input_pipeline::KeyChord,
         state: &mut AppState,
         orchestrator: &mut InputOrchestrator,
         router: &mut Router,

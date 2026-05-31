@@ -17,7 +17,7 @@
 
 use client::action_engine::orchestrator::logic::InputOrchestrator;
 use client::action_engine::canvas_action::{KeybindAction, KeybindActionCommand, ResolvedAction};
-use client::command_pipeline::response::CommandResponse;
+use client::command_pipeline::CommandResponse;
 use client::focus_manager::FocusManager;
 use client::focus_manager::target::FocusTarget;
 use client::navigation::Router;

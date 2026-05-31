@@ -1,8 +1,8 @@
 // src/input_pipeline/pipeline.rs
 use crate::action_engine::canvas_action::ResolvedAction;
-use crate::input_pipeline::key_chord::KeyChord;
+use crate::input_pipeline::KeyChord;
 use crate::input_pipeline::registry;
-use crate::input_pipeline::response::PipelineResponse;
+use crate::input_pipeline::PipelineResponse;
 use canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tracing::debug;

@@ -10,8 +10,8 @@ use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::focus_manager::FocusTarget;
-use client::input_pipeline::key_chord::KeyChord;
-use client::input_pipeline::response::InputHint;
+use client::input_pipeline::KeyChord;
+use client::input_pipeline::InputHint;
 use crossterm::event::{KeyCode, KeyModifiers};
 
 fn command_bar_should_close(resolution: &ActionResolution) -> bool {
