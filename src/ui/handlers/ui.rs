@@ -190,7 +190,7 @@ pub async fn run_ui() -> Result<()> {
                     key_event,
                     &app_state,
                     &mut event_handler.pipeline,
-                    &mut event_handler.command_pipeline,
+                    &mut event_handler.command_resolver,
                     &event_handler.dispatcher,
                     &router,
                 );
@@ -204,7 +204,7 @@ pub async fn run_ui() -> Result<()> {
                     &mut router,
                     &mut buffer_state,
                     &mut terminal,
-                    &mut event_handler.command_pipeline,
+                    &mut event_handler.command_resolver,
                     &mut event_handler.navigation_state,
                     &config,
                 );
@@ -386,7 +386,7 @@ fn handle_overlay_paste(
                     app_state.interaction.command_input.input_mut().paste(&text),
                     TextInputEventOutcome::Handled
                 ) {
-                    event_handler.command_pipeline.touch();
+                    event_handler.command_resolver.touch();
                 }
                 true
             }

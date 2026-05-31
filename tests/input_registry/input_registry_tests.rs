@@ -1,11 +1,11 @@
-// tests/input_pipeline/input_pipeline_tests.rs
+// tests/input_registry/input_registry_tests.rs
 
 use canvas::CanvasAction;
 use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
 use client::config::binds::config::Config;
-use client::input_pipeline;
+use client::input_registry;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
 use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};
@@ -30,7 +30,7 @@ fn test_config() -> Config {
 
 #[fixture]
 fn test_pipeline() -> InputPipeline {
-    input_pipeline::build_pipeline(&Config::load().expect("Failed to load config.toml"), 1000)
+    input_registry::build_pipeline(&Config::load().expect("Failed to load config.toml"), 1000)
 }
 
 trait TestProcess {

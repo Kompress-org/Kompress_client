@@ -2,7 +2,7 @@
 
 use client::bottom_panel::handler::CommandHandler;
 use client::action_engine::canvas_action::ResolvedAction;
-use client::command_pipeline;
+use client::command_registry;
 use client::config::binds::config::{ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings};
 use client::executor::overlay_input::{
     is_input_overlay, route_backspace, route_char, route_navigation, route_submit,
@@ -25,7 +25,7 @@ fn command_resolver() -> CommandResolver {
         editor: EditorConfig::default(),
         commands: CommandAliases::default(),
     };
-    command_pipeline::build_resolver(&config, 1000)
+    command_registry::build_resolver(&config, 1000)
 }
 
 #[test]

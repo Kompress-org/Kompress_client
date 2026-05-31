@@ -7,11 +7,11 @@ use client::action_engine::canvas_action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::action_engine::orchestrator::logic::InputOrchestrator;
-use client::command_pipeline;
+use client::command_registry;
 use client::config::binds::config::Config;
 use client::focus_manager::FocusTarget;
 use crate::common::FocusManagerTestExt;
-use client::input_pipeline;
+use client::input_registry;
 use client::navigation::{Page, Router};
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -29,8 +29,8 @@ fn resolve_key(
     config: &Config,
     key: crossterm::event::KeyEvent,
 ) -> ActionResolution {
-    let mut input = input_pipeline::build_pipeline(config, 1000);
-    let mut command = command_pipeline::build_resolver(config, 1000);
+    let mut input = input_registry::build_pipeline(config, 1000);
+    let mut command = command_registry::build_resolver(config, 1000);
     let dispatcher = ActionDispatcher::new();
 
     orchestrator.determine_intent(

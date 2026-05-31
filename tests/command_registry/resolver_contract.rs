@@ -1,9 +1,9 @@
-// tests/command_pipeline/resolver_contract.rs
+// tests/command_registry/resolver_contract.rs
 //!
 //! Contract tests for command resolution through tui-pages.
 
 use client::action_engine::canvas_action::ResolvedAction;
-use client::command_pipeline;
+use client::command_registry;
 use client::config::binds::config::Config;
 use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
 use tui_pages::{CommandResolver as TuiCommandResolver, CommandResponse as TuiCommandResponse};
@@ -13,7 +13,7 @@ type CommandResponse = TuiCommandResponse<ResolvedAction>;
 
 /// Helper to create a resolver with minimal config
 fn make_resolver() -> CommandResolver {
-    command_pipeline::build_resolver(&make_config(), 400)
+    command_registry::build_resolver(&make_config(), 400)
 }
 
 /// Helper to get a minimal config
@@ -296,7 +296,7 @@ mod idle_feedback {
 
     #[test]
     fn feedback_returns_incomplete_message_after_idle() {
-        let mut resolver = command_pipeline::build_resolver(&make_config(), 10); // 10ms timeout for testing
+        let mut resolver = command_registry::build_resolver(&make_config(), 10); // 10ms timeout for testing
         resolver.touch();
         thread::sleep(Duration::from_millis(20)); // Wait past timeout
         let feedback = resolver.get_feedback("s");
@@ -307,7 +307,7 @@ mod idle_feedback {
 
     #[test]
     fn feedback_returns_unknown_message_for_unknown_command() {
-        let mut resolver = command_pipeline::build_resolver(&make_config(), 10); // 10ms timeout for testing
+        let mut resolver = command_registry::build_resolver(&make_config(), 10); // 10ms timeout for testing
         resolver.touch();
         thread::sleep(Duration::from_millis(20)); // Wait past timeout
         let feedback = resolver.get_feedback("zzz");

@@ -1,6 +1,6 @@
 // src/config/binds/config.rs
 
-use crate::input_pipeline::registry::{self, InputRegistry};
+use crate::input_registry::{self, InputRegistry};
 use anyhow::{Context, Result};
 use canvas::CanvasKeyMap;
 use serde::{Deserialize, Serialize}; // Added Serialize for EditorKeybindingMode if needed elsewhere
@@ -164,6 +164,6 @@ impl Config {
     /// Builds a runtime InputRegistry from this Config.
     // input dsl
     pub fn build_input_registry(&self) -> InputRegistry {
-        registry::load_from_config(self)
+        input_registry::load_from_config(self)
     }
 }

@@ -127,8 +127,8 @@ impl InputOrchestrator {
         &mut self,
         event: KeyEvent,
         state: &AppState,
-        input_pipeline: &mut InputPipeline<ResolvedAction>,
-        command_pipeline: &mut CommandResolver<ResolvedAction>,
+        pipeline: &mut InputPipeline<ResolvedAction>,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
         dispatcher: &ActionDispatcher,
         router: &Router,
     ) -> ActionResolution {
@@ -143,8 +143,7 @@ impl InputOrchestrator {
             debug!("Overlay active: {:?}", current_focus);
         }
 
-        // Run through InputPipeline (keybind resolution)
-        let pipeline_response = input_pipeline.process(
+        let pipeline_response = pipeline.process(
             event,
             &context.mode_stack,
             context.accepts_text_input,
@@ -152,9 +151,9 @@ impl InputOrchestrator {
         let pipeline_response =
             self.map_canvas_text_input(pipeline_response, event, context.accepts_text_input);
 
-        // Check if this is CommandExecute - if so, intercept and resolve via CommandPipeline
+        // Check if this is CommandExecute - if so, intercept and resolve via tui-pages.
         let resolved_action =
-            self.maybe_resolve_command(&pipeline_response, state, command_pipeline);
+            self.maybe_resolve_command(&pipeline_response, state, command_resolver);
 
         // Use the resolved action (either from intercept or original)
         let final_response = match resolved_action {
@@ -202,7 +201,7 @@ impl InputOrchestrator {
         &self,
         response: &PipelineResponse<ResolvedAction>,
         state: &AppState,
-        command_pipeline: &mut CommandResolver<ResolvedAction>,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
     ) -> Option<ResolvedAction> {
         if matches!(
             self.focus_manager.current(),
@@ -225,7 +224,7 @@ impl InputOrchestrator {
         let cmd = state.interaction.command_input.text().trim();
         debug!("Intercepted CommandExecute, resolving '{}'", cmd);
 
-        match command_pipeline.process(cmd) {
+        match command_resolver.process(cmd) {
             CommandResponse::Execute(action) => {
                 debug!("Command '{}' resolved to {:?}", cmd, action);
                 Some(action)

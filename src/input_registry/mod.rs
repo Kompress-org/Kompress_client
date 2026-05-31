@@ -1,4 +1,4 @@
-// src/input_pipeline/registry.rs
+// src/input_registry/mod.rs
 use crate::action_engine::canvas_action::KeybindAction;
 use crate::action_engine::canvas_action::KeybindActionBuffer;
 use crate::action_engine::canvas_action::KeybindActionCommand;
@@ -14,6 +14,10 @@ use tracing::{info, warn};
 
 pub type KeyMap = tui_pages::KeyMap<ResolvedAction>;
 pub type InputRegistry = tui_pages::InputRegistry<ResolvedAction>;
+
+pub fn build_pipeline(config: &crate::config::binds::config::Config, timeout_ms: u64) -> tui_pages::InputPipeline<ResolvedAction> {
+    tui_pages::InputPipeline::new(load_from_config(config), timeout_ms)
+}
 
 pub fn empty() -> InputRegistry {
     tui_pages::InputRegistry::empty()

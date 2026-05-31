@@ -1,3 +1,5 @@
+// src/command_registry/mod.rs
+
 use crate::action_engine::canvas_action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
@@ -5,6 +7,10 @@ use crate::config::binds::config::Config;
 use tracing::info;
 
 pub type CommandRegistry = tui_pages::CommandRegistry<ResolvedAction>;
+
+pub fn build_resolver(config: &Config, timeout_ms: u64) -> tui_pages::CommandResolver<ResolvedAction> {
+    tui_pages::CommandResolver::new(load_from_config(config), timeout_ms)
+}
 
 pub fn load_from_config(config: &Config) -> CommandRegistry {
     let mut registry = system_defaults();

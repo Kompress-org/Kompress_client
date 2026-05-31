@@ -1,4 +1,4 @@
-// tests/input_pipeline/pipeline_contract.rs
+// tests/input_registry/pipeline_contract.rs
 //!
 //! Contract tests for InputPipeline behavior.
 //!
@@ -7,7 +7,7 @@
 use canvas::CanvasAction;
 use client::action_engine::canvas_action::{KeybindAction, ResolvedAction};
 use client::config::binds::config::Config;
-use client::input_pipeline;
+use client::input_registry;
 use crate::common::{bind, char_key, config_with_bindings, key_event, shift_key};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};
@@ -47,7 +47,7 @@ fn assert_cancel(response: PipelineResponse) {
 #[test]
 fn plain_char_in_insert_mode_returns_type_passthrough() {
     let config = empty_config();
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, char_key('a'), &["ins"], true, &config);
 
@@ -62,7 +62,7 @@ fn printable_chars_in_insert_mode_return_type_passthrough() {
     let config = empty_config();
 
     for c in ['x', 'X', '0', '9', ' ', '-', '_'] {
-        let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+        let mut pipeline = input_registry::build_pipeline(&config, 1000);
         let response = pipeline_response(&mut pipeline, char_key(c), &["ins"], true, &config);
 
         assert!(matches!(
@@ -75,7 +75,7 @@ fn printable_chars_in_insert_mode_return_type_passthrough() {
 #[test]
 fn shift_char_in_insert_mode_returns_type_passthrough() {
     let config = empty_config();
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, shift_key('A'), &["ins"], true, &config);
 
@@ -88,7 +88,7 @@ fn shift_char_in_insert_mode_returns_type_passthrough() {
 #[test]
 fn plain_char_in_command_mode_returns_type_passthrough() {
     let config = empty_config();
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, char_key('a'), &["command"], true, &config);
 
@@ -101,7 +101,7 @@ fn plain_char_in_command_mode_returns_type_passthrough() {
 #[test]
 fn plain_char_in_picker_mode_returns_type_passthrough() {
     let config = empty_config();
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, char_key('b'), &["picker"], true, &config);
 
@@ -116,7 +116,7 @@ fn plain_char_ignores_general_binding_when_text_input_is_accepted() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.general, "save", &["j"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(
         &mut pipeline,
@@ -137,7 +137,7 @@ fn same_plain_char_uses_general_binding_when_text_input_is_not_accepted() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.general, "save", &["j"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(
         &mut pipeline,
@@ -158,7 +158,7 @@ fn non_text_keybinding_resolves_while_text_input_is_accepted() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.ins, "exit_edit_mode", &["esc"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(
         &mut pipeline,
@@ -180,7 +180,7 @@ fn first_mode_binding_wins_for_same_key() {
         bind(&mut keybindings.nor, "next_field", &["tab"]);
         bind(&mut keybindings.ins, "suggestion_down", &["tab"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(
         &mut pipeline,
@@ -201,7 +201,7 @@ fn insert_mode_tab_can_resolve_insert_specific_binding() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.ins, "suggestion_down", &["tab"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(
         &mut pipeline,
@@ -222,7 +222,7 @@ fn multi_key_prefix_returns_wait_with_hints() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.nor, "save", &["g g"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, char_key('g'), &["nor"], false, &config);
 
@@ -241,7 +241,7 @@ fn completed_multi_key_sequence_returns_execute() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.nor, "save", &["g g"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let first = pipeline_response(&mut pipeline, char_key('g'), &["nor"], false, &config);
     let second = pipeline_response(&mut pipeline, char_key('g'), &["nor"], false, &config);
@@ -258,7 +258,7 @@ fn invalid_multi_key_continuation_returns_cancel() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.nor, "save", &["g g"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let first = pipeline_response(&mut pipeline, char_key('g'), &["nor"], false, &config);
     let second = pipeline_response(&mut pipeline, char_key('x'), &["nor"], false, &config);
@@ -272,7 +272,7 @@ fn multi_key_sequence_resets_after_completion() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.nor, "save", &["g g"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let _ = pipeline_response(&mut pipeline, char_key('g'), &["nor"], false, &config);
     let completed = pipeline_response(&mut pipeline, char_key('g'), &["nor"], false, &config);
@@ -290,7 +290,7 @@ fn common_mode_in_stack_provides_fallback() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.common, "save", &["ctrl+s"]);
     });
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(
         &mut pipeline,
@@ -309,7 +309,7 @@ fn common_mode_in_stack_provides_fallback() {
 #[test]
 fn empty_mode_list_falls_back_to_type() {
     let config = empty_config();
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, char_key('a'), &[], true, &config);
 
@@ -322,7 +322,7 @@ fn empty_mode_list_falls_back_to_type() {
 #[test]
 fn unknown_mode_falls_back_to_type() {
     let config = empty_config();
-    let mut pipeline = input_pipeline::build_pipeline(&config, 1000);
+    let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
     let response = pipeline_response(&mut pipeline, char_key('j'), &["unknown_mode"], true, &config);
 

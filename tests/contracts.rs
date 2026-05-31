@@ -1,11 +1,11 @@
 pub mod action_engine;
 pub mod buffer;
 pub mod canvas_integration;
-pub mod command_pipeline;
+pub mod command_registry;
 pub mod executor;
 pub mod common;
 pub mod focus_manager;
-pub mod input_pipeline;
+pub mod input_registry;
 pub mod navigation;
 pub mod pages;
 pub mod state;
