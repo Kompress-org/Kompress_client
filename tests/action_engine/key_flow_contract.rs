@@ -10,6 +10,7 @@ use client::action_engine::orchestrator::logic::InputOrchestrator;
 use client::command_pipeline;
 use client::config::binds::config::Config;
 use client::focus_manager::FocusTarget;
+use crate::common::FocusManagerTestExt;
 use client::input_pipeline;
 use client::navigation::{Page, Router};
 use client::state::app::state::AppState;

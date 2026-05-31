@@ -27,6 +27,7 @@ use client::focus_manager::FocusManager;
 use client::focus_manager::target::FocusTarget;
 use client::picker::{PickerData, PickerEntry};
 use client::ui::handlers::context::DialogPurpose;
+use crate::common::FocusManagerTestExt;
 
 // =============================================================================
 // register_page behavior

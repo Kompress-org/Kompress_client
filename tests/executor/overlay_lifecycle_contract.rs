@@ -8,6 +8,7 @@ use client::executor::overlay_input::{
     NavigationDirection, OverlayInputResult, OverlaySubmission,
 };
 use client::focus_manager::FocusTarget;
+use crate::common::FocusManagerTestExt;
 use client::modes::general::command_navigation::NavigationState;
 use client::action_engine::orchestrator::logic::InputOrchestrator;
 

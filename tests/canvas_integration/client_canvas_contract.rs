@@ -5,6 +5,7 @@ use canvas::integration::focus_handoff::{
 };
 use canvas::{AppMode, CanvasAction, FormEditor};
 use client::focus_manager::{FocusManager, FocusTarget, Focusable};
+use crate::common::FocusManagerTestExt;
 use client::pages::add_logic::state::AddLogicPageState;
 use client::pages::forms::{FieldDefinition, FormState};
 

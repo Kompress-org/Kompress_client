@@ -21,6 +21,7 @@ use client::command_pipeline::CommandResponse;
 use client::focus_manager::FocusManager;
 use client::focus_manager::target::FocusTarget;
 use client::navigation::Router;
+use crate::common::FocusManagerTestExt;
 
 // =============================================================================
 // Mode stack resolution

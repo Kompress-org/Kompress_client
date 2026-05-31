@@ -3,6 +3,7 @@
 use client::action_engine::orchestrator::logic::InputOrchestrator;
 use client::buffer::{AppView, BufferState};
 use client::focus_manager::{FocusIntent, FocusTarget};
+use crate::common::FocusManagerTestExt;
 use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 use client::navigation::{Page, Router};
 

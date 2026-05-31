@@ -43,11 +43,6 @@ impl FocusManager {
         this
     }
 
-    fn register_tui_page(&mut self) {
-        self.inner
-            .register_page(self.targets.iter().map(FocusTarget::to_tui).collect());
-    }
-
     fn upsert_section_count(&mut self, section_id: usize, item_count: usize) {
         if let Some((_, count)) = self
             .section_items
@@ -87,30 +82,6 @@ impl FocusManager {
                 ..
             }) => Some(FocusTarget::Picker),
             None => self.inner.current().map(FocusTarget::from_tui),
-        }
-    }
-
-    // PAGE REGISTRATION
-    /// Called by pages on load/activation to declare their focusable elements.
-    pub fn register_page(&mut self, targets: Vec<FocusTarget>) {
-        self.targets = targets;
-        self.section_items.clear();
-        self.register_tui_page();
-    }
-
-    /// Add a single target (useful for dynamic elements)
-    pub fn add_target(&mut self, target: FocusTarget) {
-        if !self.targets.contains(&target) {
-            self.inner.add_target(target.to_tui());
-            self.targets.push(target);
-        }
-    }
-
-    /// Remove a target (useful when element is hidden)
-    pub fn remove_target(&mut self, target: &FocusTarget) {
-        if let Some(pos) = self.targets.iter().position(|t| t == target) {
-            self.targets.remove(pos);
-            self.inner.remove_target(&target.to_tui());
         }
     }
 
@@ -160,91 +131,9 @@ impl FocusManager {
         self.current().map(|t| t.mode_hint()).unwrap_or(backup)
     }
 
-    // NAVIGATION - Move focus
-    /// Move to next focusable target
-    pub fn next(&mut self) {
-        self.inner.next();
-        self.sync_picker_selection_from_modal_index();
-    }
-
-    /// Move to previous focusable target
-    pub fn prev(&mut self) {
-        self.inner.prev();
-        self.sync_picker_selection_from_modal_index();
-    }
-
-    /// Jump to a specific target
-    pub fn set_focus(&mut self, target: FocusTarget) {
-        if let FocusTarget::SectionItem { section, item } = target {
-            let item_count = self
-                .section_items
-                .iter()
-                .find(|(id, _)| *id == section)
-                .map(|(_, count)| *count)
-                .unwrap_or(item.saturating_add(1));
-            self.inner.enter_section_at(section, item_count, item);
-            return;
-        }
-
-        self.inner.set_focus(target.to_tui());
-    }
-
-    /// Focus first canvas field (if any)
-    pub fn focus_canvas(&mut self) {
-        for target in &self.targets {
-            if target.is_canvas() && target.is_top_level_navigable() {
-                self.inner.set_focus(target.to_tui());
-                return;
-            }
-        }
-    }
-
-    /// Focus first button (if any)
-    pub fn focus_buttons(&mut self) {
-        for target in &self.targets {
-            if target.is_button() {
-                self.inner.set_focus(target.to_tui());
-                return;
-            }
-        }
-    }
-
-    // OVERLAY MANAGEMENT - Uniform API
-    /// Open an overlay by FocusTarget
-    /// No-op if target is not an overlay type
-    pub fn open_overlay(&mut self, target: FocusTarget) {
-        self.inner.open_overlay(target.to_tui());
-    }
-
-    /// Close an overlay if it matches the target
-    /// No-op if different overlay is open or target is not an overlay
-    pub fn close_overlay(&mut self, target: FocusTarget) {
-        self.inner.close_overlay(target.to_tui());
-    }
-
-    /// Toggle an overlay
-    pub fn toggle_overlay(&mut self, target: FocusTarget) {
-        if self.is_overlay_open(&target) {
-            self.close_overlay(target);
-        } else {
-            self.open_overlay(target);
-        }
-    }
-
     /// Check if a specific overlay is currently open
     pub fn is_overlay_open(&self, target: &FocusTarget) -> bool {
         self.inner.is_overlay_open(&target.to_tui())
-    }
-
-    /// Show a dialog (special overlay with full content)
-    pub fn show_dialog(&mut self, data: DialogData) {
-        let count = data.buttons.len();
-        self.inner.show_modal(OverlayPayload::Dialog(data), count);
-    }
-
-    pub fn show_picker(&mut self, data: PickerData) {
-        let count = data.filtered_len();
-        self.inner.show_modal(OverlayPayload::Picker(data), count);
     }
 
     /// Check if dialog is visible
@@ -311,14 +200,6 @@ impl FocusManager {
         }
     }
 
-    pub fn picker_push_char(&mut self, ch: char) -> bool {
-        self.with_picker_mut(|data| data.push_char(ch)).is_some()
-    }
-
-    pub fn picker_pop_char(&mut self) -> bool {
-        self.with_picker_mut(PickerData::pop_char).is_some()
-    }
-
     /// Get dialog purpose for handling selection
     pub fn get_dialog_purpose(&self) -> Option<DialogPurpose> {
         match self.inner.overlay() {
@@ -328,69 +209,6 @@ impl FocusManager {
             }) => data.purpose,
             _ => None,
         }
-    }
-
-    /// Hide dialog if one is open
-    pub fn hide_dialog(&mut self) {
-        if self.is_dialog_visible() {
-            self.inner.clear_overlay();
-        }
-    }
-
-    /// Clear any overlay
-    pub fn clear_overlay(&mut self) {
-        self.inner.clear_overlay();
-    }
-
-    // CANVAS BOUNDARY HELPERS
-    /// Called when canvas hits bottom boundary - move focus to first button
-    pub fn exit_canvas_forward(&mut self) {
-        self.inner.exit_canvas_forward();
-    }
-
-    /// Called when canvas hits top boundary
-    pub fn exit_canvas_backward(&mut self) {
-        self.inner.exit_canvas_backward();
-    }
-
-    /// Called when button navigation needs to enter canvas
-    pub fn enter_canvas(&mut self) {
-        for target in &self.targets {
-            if target.is_canvas() && target.is_top_level_navigable() {
-                self.inner.set_focus(target.to_tui());
-                return;
-            }
-        }
-    }
-
-    // SECTION MANAGEMENT
-    /// Enter the currently focused section, beginning navigation within it.
-    /// Call this when user presses Enter on a Section target.
-    pub fn enter_section(&mut self, item_count: usize) {
-        if item_count == 0 {
-            return;
-        }
-
-        if let Some(FocusTarget::Section(section_id)) = self.current() {
-            self.upsert_section_count(section_id, item_count);
-        }
-        self.inner.enter_section(item_count);
-    }
-
-    pub fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize) {
-        if item_count == 0 {
-            return;
-        }
-
-        self.upsert_section_count(section_id, item_count);
-        self.inner
-            .enter_section_at(section_id, item_count, item_index);
-    }
-
-    /// Leave the current section, returning to top-level section navigation.
-    /// Call this when user presses Escape while inside a section.
-    pub fn leave_section(&mut self) {
-        self.inner.leave_section();
     }
 
     pub fn apply_focus_intent(&mut self, intent: crate::focus_manager::FocusIntent) {
@@ -415,10 +233,13 @@ impl FocusManager {
                 }
             }
             crate::focus_manager::FocusIntent::Set(FocusTarget::SectionItem { section, item }) => {
-                self.set_focus(FocusTarget::SectionItem {
-                    section: *section,
-                    item: *item,
-                });
+                let item_count = self
+                    .section_items
+                    .iter()
+                    .find(|(id, _)| *id == *section)
+                    .map(|(_, count)| *count)
+                    .unwrap_or(item.saturating_add(1));
+                self.inner.enter_section_at(*section, item_count, *item);
                 return;
             }
             _ => {}
