@@ -247,42 +247,6 @@ impl FocusManager {
         self.inner.show_modal(OverlayPayload::Picker(data), count);
     }
 
-    /// Show a loading dialog
-    pub fn show_loading(&mut self, title: &str, message: &str) {
-        self.inner.show_modal(
-            OverlayPayload::Dialog(DialogData::loading(title, message)),
-            0,
-        );
-    }
-
-    /// Update dialog content (e.g., after async operation completes)
-    pub fn update_dialog(
-        &mut self,
-        title: &str,
-        message: &str,
-        buttons: Vec<String>,
-        purpose: DialogPurpose,
-    ) {
-        if matches!(
-            self.inner.overlay(),
-            Some(tui_pages::OverlayFocus::Modal {
-                data: OverlayPayload::Dialog(_),
-                ..
-            })
-        ) {
-            self.inner.apply_focus_intent(tui_pages::FocusIntent::UpdateModal {
-                count: buttons.len(),
-                data: OverlayPayload::Dialog(DialogData {
-                    title: title.to_string(),
-                    message: message.to_string(),
-                    buttons,
-                    purpose: Some(purpose),
-                    is_loading: false,
-                }),
-            });
-        }
-    }
-
     /// Check if dialog is visible
     pub fn is_dialog_visible(&self) -> bool {
         matches!(

@@ -6,7 +6,6 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
-use crate::dialog::DialogFocusIntent;
 use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
@@ -67,7 +66,7 @@ pub async fn run_ui() -> Result<()> {
     let (save_form_result_sender, mut save_form_result_receiver) =
         mpsc::channel::<Result<crate::pages::forms::AsyncFormSaveResult>>(1);
     let (dialog_focus_sender, mut dialog_focus_receiver) =
-        tokio::sync::mpsc::unbounded_channel::<DialogFocusIntent>();
+        tokio::sync::mpsc::unbounded_channel::<FocusIntent>();
 
     let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;
 
@@ -272,7 +271,7 @@ pub async fn run_ui() -> Result<()> {
 
         needs_redraw |= process_form_save_result(&mut save_form_result_receiver, &mut app_state);
 
-        process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator, &app_state);
+        process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator);
 
         needs_redraw |= sync_navigation_access(
             &mut router,
@@ -888,23 +887,12 @@ fn process_form_save_result(
 }
 
 fn process_dialog_focus_intent(
-    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<DialogFocusIntent>,
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<FocusIntent>,
     orchestrator: &mut InputOrchestrator,
-    app_state: &AppState,
 ) {
     while let Ok(intent) = receiver.try_recv() {
-        match intent {
-            DialogFocusIntent::Show(_buttons) => {
-                tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Show");
-                if let Some(data) = app_state.ui.dialog.data() {
-                    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data.clone()));
-                }
-            }
-            DialogFocusIntent::Hide => {
-                tracing::info!(target: "ui_focus", "UI: Processing DialogFocusIntent::Hide");
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-            }
-        }
+        tracing::info!(target: "ui_focus", "UI: Processing dialog FocusIntent");
+        orchestrator.apply_focus_intent(intent);
     }
 }
 
