@@ -19,15 +19,20 @@ flowchart TD
     subgraph NextClient["Next client cleanup"]
         ShrinkFocus["Shrink focus_manager adapter<br/>remove app-only APIs when callers can use tui-pages types"]
         ShrinkIntent["Reduce FocusIntent wrapper<br/>prefer direct tui_pages::FocusIntent where practical"]
+        AdoptCanvas["Adopt the existing canvas feature<br/>enable features=[dialog, canvas], delete orchestrator glue"]
         KeepRegistries["Keep interaction registries<br/>they are app config -> tui-pages, not legacy engines"]
         KeepActionRouting["Keep routing until tui-pages has a generic action host abstraction"]
     end
 
-    subgraph FutureTuiPages["Future tui-pages work"]
-        CanvasFeature["Add optional feature = canvas"]
-        CanvasHost["Define CanvasHost trait:<br/>mode, text input, movement, boundary exit"]
-        FocusCanvas["Teach focus policy about canvas-backed targets"]
-        InputCanvas["Teach input policy about nor/ins/sel and insertion"]
+    subgraph AvailableTuiPages["Already available in tui-pages (feature = canvas)"]
+        CanvasFeature["feature = canvas implemented in<br/>tui-pages/src/canvas.rs"]
+        CanvasFns["canvas helpers: mode_for_app_mode, accepts_text_input,<br/>text_chord_to_canvas_action, focus_intent_for_boundary, dispatch_action"]
+        CanvasBuilder["TuiPagesBuilder canvas_* methods<br/>canvas_editor / canvas_keybindingss / canvas_text_input"]
+        FocusCanvas["focus policy already models canvas boundary exits"]
+        InputCanvas["input policy already handles nor/ins/sel + insertion"]
+    end
+
+    subgraph FutureTuiPages["Still future tui-pages work"]
         GenericHost["Optional generic ActionHost/PageHost abstraction"]
     end
 
@@ -50,11 +55,14 @@ flowchart TD
     ShrinkFocus --> ShrinkIntent
     ShrinkIntent --> DirectTypes
 
-    CanvasFeature --> CanvasHost
-    CanvasHost --> FocusCanvas
-    CanvasHost --> InputCanvas
-    FocusCanvas --> LessGlue
-    InputCanvas --> LessGlue
+    Start --> AdoptCanvas
+    CanvasFeature --> CanvasFns
+    CanvasFeature --> CanvasBuilder
+    CanvasFns --> AdoptCanvas
+    CanvasBuilder --> AdoptCanvas
+    FocusCanvas --> AdoptCanvas
+    InputCanvas --> AdoptCanvas
+    AdoptCanvas --> LessGlue
     GenericHost --> KeepActionRouting
 
     LessGlue --> AppOnly

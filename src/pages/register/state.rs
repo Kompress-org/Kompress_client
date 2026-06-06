@@ -266,7 +266,7 @@ impl RegisterFormState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keymap::KeyEventOutcome {
+    ) -> canvas::keybindings::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 

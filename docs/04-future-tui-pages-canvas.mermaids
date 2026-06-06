@@ -1,43 +1,51 @@
 flowchart TD
-    %% Future target: optional canvas support inside tui-pages.
+    %% The tui-pages canvas feature already exists (tui-pages/src/canvas.rs, behind
+    %% feature = "canvas"). The remaining work is the client adopting it instead of
+    %% owning its own canvas glue.
 
-    subgraph Current["current client responsibility"]
-        ModeLookup["orchestrator gets canvas mode<br/>from current page/editor"]
-        TextMap["plain chars in insert mode<br/>mapped to CanvasAction::InsertChar"]
-        NavMap["navigation keys on canvas<br/>mapped to canvas movement"]
-        Boundary["canvas boundary exits<br/>mapped back to focus movement"]
-        FocusAdapter["client FocusTarget/FocusIntent adapter"]
+    subgraph Current["current client glue"]
+        ModeLookup["orchestrator/logic.rs reads canvas mode<br/>via ModeHint::Canvas from page/editor"]
+        TextMap["map_canvas_text_input maps plain chars to<br/>ResolvedAction::Canvas(CanvasAction::InsertChar)"]
+        NavMap["navigation keys on canvas fields<br/>mapped to canvas movement"]
+        Boundary["canvas boundary exits<br/>mapped back to FocusIntent"]
+        CanvasCrate["depends on canvas crate directly<br/>(use canvas::CanvasAction)"]
     end
 
-    subgraph FutureTuiPages["tui-pages with optional canvas feature"]
-        Feature["feature = canvas"]
-        CanvasHost["CanvasHost trait<br/>mode + input + boundary contract"]
-        FocusPolicy["focus policy understands<br/>canvas-backed targets"]
-        InputPolicy["input policy understands<br/>nor/ins/sel + text insertion"]
+    subgraph ExistingTuiPages["tui-pages canvas feature (already implemented, feature = canvas)"]
+        Feature["feature = canvas<br/>tui-pages/src/canvas.rs"]
+        ModeFns["mode_for_app_mode / accepts_text_input"]
+        TextFn["text_chord_to_canvas_action / text_chord_to_action"]
+        BoundaryFn["focus_intent_for_boundary -> FocusIntent"]
+        DispatchFn["dispatch_action -> CanvasDispatchOutcome"]
+        Builder["TuiPagesBuilder canvas_* methods<br/>canvas_editor / canvas_keybindingss / canvas_text_input"]
     end
 
-    subgraph FutureClient["client after cleanup"]
-        AppActions["app ResolvedAction payloads"]
-        PageTargets["page declares focus targets"]
-        Registries["interaction registries<br/>config -> tui-pages"]
-        Executor["executor handles app side effects"]
+    subgraph FutureClient["client after adoption"]
+        EnableFeature["enable tui-pages features = [dialog, canvas]"]
+        DeleteGlue["delete orchestrator canvas glue;<br/>call tui-pages canvas helpers instead"]
+        AppActions["client keeps app ResolvedAction payloads"]
+        PageTargets["pages still declare focus targets"]
     end
 
-    ModeLookup --> Feature
-    TextMap --> InputPolicy
-    NavMap --> InputPolicy
-    Boundary --> FocusPolicy
-    FocusAdapter --> FocusPolicy
+    ModeLookup -. replace with .-> ModeFns
+    TextMap -. replace with .-> TextFn
+    NavMap -. replace with .-> DispatchFn
+    Boundary -. replace with .-> BoundaryFn
+    CanvasCrate -. wrapped by .-> Builder
 
-    Feature --> CanvasHost
-    CanvasHost --> FocusPolicy
-    CanvasHost --> InputPolicy
+    Feature --> ModeFns
+    Feature --> TextFn
+    Feature --> BoundaryFn
+    Feature --> DispatchFn
+    Feature --> Builder
 
-    PageTargets --> FocusPolicy
-    Registries --> InputPolicy
-    AppActions --> Registries
-    InputPolicy --> Executor
+    EnableFeature --> DeleteGlue
+    ModeFns --> DeleteGlue
+    TextFn --> DeleteGlue
+    BoundaryFn --> DeleteGlue
+    DispatchFn --> DeleteGlue
 
-    Result["Expected result:<br/>client deletes most canvas/focus glue;<br/>tui-pages owns generic interaction semantics;<br/>client keeps app actions and page state only"]
-    FocusPolicy --> Result
-    InputPolicy --> Result
+    Result["Expected result:<br/>client deletes most canvas/focus glue;<br/>tui-pages canvas helpers own generic semantics;<br/>client keeps app actions and page state only"]
+    DeleteGlue --> Result
+    AppActions --> Result
+    PageTargets --> Result

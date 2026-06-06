@@ -889,17 +889,17 @@ impl ActionExecutor {
             Page::Register(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keymap::KeyEventOutcome::Pending => {
+                    canvas::keybindings::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keybindings::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -907,17 +907,17 @@ impl ActionExecutor {
             Page::AddTable(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keymap::KeyEventOutcome::Pending => {
+                    canvas::keybindings::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keybindings::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -925,17 +925,17 @@ impl ActionExecutor {
             Page::AddValidation(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keymap::KeyEventOutcome::Pending => {
+                    canvas::keybindings::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keybindings::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -943,17 +943,17 @@ impl ActionExecutor {
             Page::AddValidationSet(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keymap::KeyEventOutcome::Pending => {
+                    canvas::keybindings::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keybindings::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -965,17 +965,17 @@ impl ActionExecutor {
 
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keymap::KeyEventOutcome::Pending => {
+                    canvas::keybindings::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keymap::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keymap::KeyEventOutcome::ExitTop => {
+                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    canvas::keybindings::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keymap::KeyEventOutcome::ExitBottom => {
+                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -987,19 +987,19 @@ impl ActionExecutor {
                 } else {
                     let ke_outcome = s.handle_key_event(ev);
                     match ke_outcome {
-                        canvas::keymap::KeyEventOutcome::Consumed(msg) => {
+                        canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
                             HostKeyEventOutcome::Consumed(msg)
                         }
-                        canvas::keymap::KeyEventOutcome::Pending => {
+                        canvas::keybindings::KeyEventOutcome::Pending => {
                             HostKeyEventOutcome::PendingSequence
                         }
-                        canvas::keymap::KeyEventOutcome::NotMatched => {
+                        canvas::keybindings::KeyEventOutcome::NotMatched => {
                             HostKeyEventOutcome::NotHandled
                         }
-                        canvas::keymap::KeyEventOutcome::ExitTop => {
+                        canvas::keybindings::KeyEventOutcome::ExitTop => {
                             HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                         }
-                        canvas::keymap::KeyEventOutcome::ExitBottom => {
+                        canvas::keybindings::KeyEventOutcome::ExitBottom => {
                             HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                         }
                     }

@@ -132,8 +132,8 @@ impl AddValidationPageState {
     pub fn handle_key_event(
         &mut self,
         _key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keymap::KeyEventOutcome {
-        canvas::keymap::KeyEventOutcome::NotMatched
+    ) -> canvas::keybindings::KeyEventOutcome {
+        canvas::keybindings::KeyEventOutcome::NotMatched
     }
 
     pub fn mode(&self) -> AppMode {

@@ -2,7 +2,7 @@
 
 use crate::interaction::input_registry::{self, InputRegistry};
 use anyhow::{Context, Result};
-use canvas::CanvasKeyMap;
+use canvas::CanvasKeyBindings;
 use serde::{Deserialize, Serialize}; // Added Serialize for EditorKeybindingMode if needed elsewhere
 use std::collections::HashMap;
 use std::path::Path;
@@ -154,11 +154,11 @@ impl Config {
         out
     }
 
-    pub fn build_canvas_keymap(&self) -> CanvasKeyMap {
+    pub fn build_canvas_keybindings(&self) -> CanvasKeyBindings {
         let nor = Self::normalize_for_canvas(&self.keybindings.nor);
         let ins = Self::normalize_for_canvas(&self.keybindings.ins);
         let sel = Self::normalize_for_canvas(&self.keybindings.sel);
-        CanvasKeyMap::from_mode_maps(&nor, &ins, &sel)
+        CanvasKeyBindings::from_mode_maps(&nor, &ins, &sel)
     }
 
     /// Builds a runtime InputRegistry from this Config.
