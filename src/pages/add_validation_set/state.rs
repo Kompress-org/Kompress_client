@@ -11,7 +11,7 @@ use crate::pages::add_validation_set::logic::{
     validate_rule_items_for_save, RuleItemPreviewData, SaveValidationSetDraft,
 };
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
+use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 use ratatui::widgets::ListState;
 use std::collections::BTreeSet;
 
@@ -180,7 +180,7 @@ impl AddValidationSetPageState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
+    ) -> tui_pages::canvas::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 

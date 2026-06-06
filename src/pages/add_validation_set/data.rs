@@ -1,5 +1,5 @@
 use crate::pages::add_validation::data::AddValidationState;
-use canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 use common::proto::komp_ac::table_validation::{
     validation_set_rule_item, ValidationRuleDefinition, ValidationSetDefinition,
     ValidationSetRuleItem,

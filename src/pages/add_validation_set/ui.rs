@@ -11,7 +11,7 @@ use crate::pages::add_validation_set::state::{
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use canvas::render_canvas;
+use tui_pages::canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -470,7 +470,7 @@ fn render_set_details_form(
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
     let active_field_rect = render_canvas(f, area, &state.editor, theme);
-    if state.editor.mode() == canvas::AppMode::Edit && editor_focused {
+    if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,

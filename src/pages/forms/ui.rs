@@ -2,7 +2,7 @@
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use canvas::{render_canvas, FormEditor};
+use tui_pages::canvas::{render_canvas, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::Style,
@@ -65,7 +65,7 @@ pub fn render_form_page(
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
-    if editor.mode() == canvas::AppMode::Edit {
+    if editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: main_layout[1],
             input_rect,

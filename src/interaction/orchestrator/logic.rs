@@ -10,7 +10,7 @@ use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_pages::{CommandResolver, CommandResponse, InputPipeline, PipelineResponse};
 use tracing::debug;
@@ -67,7 +67,7 @@ impl InputOrchestrator {
 
     fn get_editor_mode(&self, app_state: &AppState, router: &Router) -> KeyMode {
         use crate::focus_manager::target::KeyMode;
-        use canvas::AppMode;
+        use tui_pages::canvas::AppMode;
 
         let mode = match &router.current {
             Page::Login(p) => p.editor.mode(),
@@ -80,13 +80,13 @@ impl InputOrchestrator {
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
                 .map(|e| e.mode())
-                .unwrap_or(AppMode::ReadOnly),
-            _ => AppMode::ReadOnly,
+                .unwrap_or(AppMode::Nor),
+            _ => AppMode::Nor,
         };
 
         match mode {
-            AppMode::Edit => KeyMode::Ins,
-            AppMode::Highlight => KeyMode::Sel,
+            AppMode::Ins => KeyMode::Ins,
+            AppMode::Sel => KeyMode::Sel,
             _ => KeyMode::Nor,
         }
     }

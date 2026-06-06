@@ -27,7 +27,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::page_loaders::process_page_loaders;
 use crate::ui::handlers::render::render_ui;
 use anyhow::{Context, Result};
-use canvas::{CursorManager, DataProvider, TextInputEventOutcome};
+use tui_pages::canvas::{CursorManager, DataProvider, TextInputEventOutcome};
 use crossterm::cursor::SetCursorStyle;
 use crossterm::event as crossterm_event;
 use std::time::Instant;
@@ -632,7 +632,7 @@ fn schedule_form_reference_suggestions(
         return;
     };
 
-    if editor.mode() != canvas::AppMode::Edit {
+    if editor.mode() != tui_pages::canvas::AppMode::Ins {
         return;
     }
 

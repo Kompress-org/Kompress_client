@@ -1,4 +1,4 @@
-use canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 use common::proto::komp_ac::table_validation::{
     FieldValidation, ValidationRuleDefinition, ValidationSetDefinition,
 };
@@ -356,7 +356,7 @@ impl DataProvider for AddValidationState {
         field_index: usize,
         _cursor_char: usize,
         suggestion: &SuggestionItem,
-        _query: &canvas::SuggestionQuery,
+        _query: &tui_pages::canvas::SuggestionQuery,
     ) -> usize {
         let value = suggestion.value_to_store.clone();
         self.set_field_value(field_index, value.clone());

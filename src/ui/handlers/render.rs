@@ -31,7 +31,7 @@ use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
 use crate::workspace::{EditorInstanceId, PaneSplit, WorkspacePane};
-use canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
+use tui_pages::canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Margin, Rect},
     style::Style,

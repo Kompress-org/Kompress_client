@@ -10,7 +10,7 @@ use crate::pages::add_validation_rule::logic::{
 };
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
+use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 
 define_buttons!(AddValidationRuleButton {
     SaveInline,
@@ -83,7 +83,7 @@ impl AddValidationRulePageState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
+    ) -> tui_pages::canvas::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 

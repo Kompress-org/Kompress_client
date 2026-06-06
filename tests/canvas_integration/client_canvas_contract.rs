@@ -1,9 +1,9 @@
 //! Client expectations for canvas/editor behavior used by routing code.
 
-use canvas::integration::focus_handoff::{
+use tui_pages::canvas::{
     execute_action_for_host, BoundaryExit, HostActionOutcome,
 };
-use canvas::{AppMode, CanvasAction, FormEditor};
+use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
 use client::focus_manager::{FocusManager, FocusTarget, Focusable};
 use crate::common::FocusManagerTestExt;
 use client::pages::add_logic::state::AddLogicPageState;
@@ -31,7 +31,7 @@ fn editor() -> FormEditor<FormState> {
 
 #[test]
 fn editor_starts_in_read_only_mode() {
-    assert_eq!(editor().mode(), AppMode::ReadOnly);
+    assert_eq!(editor().mode(), AppMode::Nor);
 }
 
 #[test]
@@ -39,10 +39,10 @@ fn enter_and_exit_edit_mode_changes_mode() {
     let mut editor = editor();
 
     let _ = editor.execute(CanvasAction::EnterEditMode);
-    assert_eq!(editor.mode(), AppMode::Edit);
+    assert_eq!(editor.mode(), AppMode::Ins);
 
     let _ = editor.execute(CanvasAction::ExitEditMode);
-    assert_eq!(editor.mode(), AppMode::ReadOnly);
+    assert_eq!(editor.mode(), AppMode::Nor);
 }
 
 #[test]

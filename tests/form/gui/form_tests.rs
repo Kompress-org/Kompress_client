@@ -2,7 +2,6 @@
 use rstest::{fixture, rstest};
 use std::collections::HashMap;
 use client::state::pages::form::{FormState, FieldDefinition};
-use canvas::canvas::CanvasState;
 
 #[fixture]
 fn test_form_state() -> FormState {

@@ -5,7 +5,6 @@ use crate::interaction::action::KeybindActionCommand;
 use crate::interaction::action::KeybindActionPane;
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::ResolvedAction;
-use canvas::CanvasAction;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
 use tui_pages::KeyChord;
@@ -60,9 +59,6 @@ pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputR
 
         merge_mode!("general", &config.keybindings.general);
         merge_mode!("common", &config.keybindings.common);
-        merge_mode!("nor", &config.keybindings.nor);
-        merge_mode!("ins", &config.keybindings.ins);
-        merge_mode!("sel", &config.keybindings.sel);
         merge_mode!("command", &config.keybindings.command);
         merge_mode!("picker", &config.keybindings.picker);
         merge_mode!("global", &config.keybindings.global);
@@ -174,6 +170,14 @@ pub fn system_defaults() -> InputRegistry {
         }
         reg.maps.insert("picker".to_string(), picker);
 
+        let mut normal = reg.maps.remove("nor").unwrap_or_else(|| KeyMap::new("nor"));
+        let mut insert = reg.maps.remove("ins").unwrap_or_else(|| KeyMap::new("ins"));
+        let mut select = reg.maps.remove("sel").unwrap_or_else(|| KeyMap::new("sel"));
+        tui_pages::canvas::bind_default_keymaps(&mut normal, &mut insert, &mut select);
+        reg.maps.insert("nor".to_string(), normal);
+        reg.maps.insert("ins".to_string(), insert);
+        reg.maps.insert("sel".to_string(), select);
+
         reg
     }
 
@@ -220,46 +224,6 @@ fn resolve_action(name: &str) -> Option<ResolvedAction> {
                 )))
             }
             _ => {}
-        }
-
-        // --- Canvas (editor) actions ---
-        let ca = match name {
-            "move_up" | "previous_line" => Some(CanvasAction::MoveUp),
-            "move_down" | "next_line" => Some(CanvasAction::MoveDown),
-            "move_left" => Some(CanvasAction::MoveLeft),
-            "move_right" => Some(CanvasAction::MoveRight),
-            "move_line_start" => Some(CanvasAction::MoveLineStart),
-            "move_line_end" => Some(CanvasAction::MoveLineEnd),
-            "move_word_next" => Some(CanvasAction::MoveWordNext),
-            "move_word_prev" => Some(CanvasAction::MoveWordPrev),
-            "move_word_end" => Some(CanvasAction::MoveWordEnd),
-            "move_word_end_prev" => Some(CanvasAction::MoveWordEndPrev),
-            "move_first_line" => Some(CanvasAction::MoveFirstLine),
-            "move_last_line" => Some(CanvasAction::MoveLastLine),
-
-            "delete_char_forward" | "delete_forward" => Some(CanvasAction::DeleteForward),
-            "delete_char_backward" | "backspace" => Some(CanvasAction::DeleteBackward),
-            "enter_edit_mode_before" => Some(CanvasAction::EnterEditMode),
-            "enter_edit_mode_after" => Some(CanvasAction::EnterEditModeAfter),
-            "exit_edit_mode" | "exit" | "nav_esc" => Some(CanvasAction::ExitEditMode),
-
-            "enter_highlight_mode" => Some(CanvasAction::EnterHighlightMode),
-            "enter_highlight_mode_linewise" => Some(CanvasAction::EnterHighlightModeLinewise),
-            "exit_highlight_mode" => Some(CanvasAction::ExitHighlightMode),
-
-            "next_field" | "nav_next" | "nav_select" | "enter_decider" => {
-                Some(CanvasAction::NextField)
-            }
-            "prev_field" | "nav_prev" => Some(CanvasAction::PrevField),
-
-            // Use variants already existing in CanvasAction
-            "suggestion_up" => Some(CanvasAction::SuggestionUp),
-            "suggestion_down" => Some(CanvasAction::SuggestionDown),
-            _ => None,
-        };
-
-        if let Some(ca) = ca {
-            return Some(ResolvedAction::Canvas(ca));
         }
 
         let kb = match name {

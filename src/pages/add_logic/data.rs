@@ -1,5 +1,5 @@
 use crate::config::binds::config::EditorKeybindingMode;
-use canvas::{
+use tui_pages::canvas::{
     DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger, TextAreaDataProvider,
     TextAreaProvider,
 };

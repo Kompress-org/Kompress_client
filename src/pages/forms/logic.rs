@@ -12,7 +12,7 @@ use crate::state::app::state::AppState;
 use crate::utils::data_converter;
 use crate::workspace::EditorInstanceId;
 use anyhow::{anyhow, Context, Result};
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
@@ -367,7 +367,7 @@ fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut 
 }
 
 fn should_full_refresh_for_canvas_action(
-    editor: &canvas::FormEditor<FormState>,
+    editor: &tui_pages::canvas::FormEditor<FormState>,
     action: &CanvasAction,
 ) -> bool {
     let current_field = editor.current_field();
@@ -407,7 +407,7 @@ fn should_flush_debounced_recompute_for_canvas_action(action: &CanvasAction) -> 
 }
 
 fn should_full_refresh_for_key_event(
-    editor: &canvas::FormEditor<FormState>,
+    editor: &tui_pages::canvas::FormEditor<FormState>,
     event: &KeyEvent,
 ) -> bool {
     let current_field = editor.current_field();

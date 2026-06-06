@@ -4,7 +4,7 @@ use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
 use crate::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use canvas::render_canvas;
+use tui_pages::canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -193,7 +193,7 @@ fn render_input_panel(
     state: &mut AddTablePageState,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let active_field_rect = render_canvas(f, area, &state.editor, theme);
-    if state.editor.mode() == canvas::AppMode::Edit {
+    if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,

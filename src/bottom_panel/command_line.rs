@@ -1,6 +1,6 @@
 use crate::config::colors::themes::Theme;
 use crate::state::app::state::CommandBarState;
-use canvas::TextInput;
+use tui_pages::canvas::TextInput;
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,

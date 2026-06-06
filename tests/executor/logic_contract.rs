@@ -4,7 +4,7 @@
 //! these integration tests freeze the routing policy that feeds the executor
 //! without constructing those side-effectful resources.
 
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use client::interaction::routing::handler::{ActionResolution, PageIdentifier};
 use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,

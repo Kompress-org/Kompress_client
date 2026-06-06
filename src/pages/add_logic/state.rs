@@ -7,7 +7,10 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{AddLogicPickerState, PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, CanvasAction, DataProvider, FormEditor, TextAreaState};
+use tui_pages::canvas::{
+    execute_action_for_host_with_options, AppMode, BoundaryExit, CanvasAction, DataProvider,
+    FormEditor, TextAreaState,
+};
 use crossterm::event::{KeyCode, KeyEvent};
 use std::fmt;
 
@@ -702,7 +705,7 @@ impl AddLogicPageState {
                 self.script_editor.mode()
             }
             Some(FocusTarget::CanvasField(_)) => self.editor.mode(),
-            _ => AppMode::ReadOnly,
+            _ => AppMode::Nor,
         }
     }
 
@@ -740,13 +743,13 @@ impl AddLogicPageState {
 
     pub fn handle_editor_boundary(
         &self,
-        boundary: canvas::integration::focus_handoff::BoundaryExit,
+        boundary: BoundaryExit,
     ) -> FocusIntent {
         match boundary {
-            canvas::integration::focus_handoff::BoundaryExit::Top => {
+            BoundaryExit::Top => {
                 FocusIntent::ExitCanvasBackward
             }
-            canvas::integration::focus_handoff::BoundaryExit::Bottom => {
+            BoundaryExit::Bottom => {
                 FocusIntent::Set(self.preview_focus_target())
             }
         }
@@ -788,7 +791,7 @@ impl AddLogicPageState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
+    ) -> tui_pages::canvas::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 
@@ -800,7 +803,7 @@ impl AddLogicPageState {
         if key_event.code == KeyCode::Esc {
             if self.script_editor.is_suggestions_active() {
                 self.script_editor.dismiss_suggestions();
-            } else if self.script_editor.mode() == AppMode::Edit {
+            } else if self.script_editor.mode() == AppMode::Ins {
                 let _ = self.script_editor.exit_edit_mode();
             } else {
                 self.exit_script_editor();
@@ -809,7 +812,7 @@ impl AddLogicPageState {
             return None;
         }
 
-        if self.script_editor.mode() != AppMode::Edit {
+        if self.script_editor.mode() != AppMode::Ins {
             return None;
         }
 
@@ -839,7 +842,7 @@ impl AddLogicPageState {
             CanvasAction::ExitEditMode | CanvasAction::ExitSuggestions => {
                 if self.script_editor.is_suggestions_active() {
                     self.script_editor.dismiss_suggestions();
-                } else if self.script_editor.mode() == AppMode::Edit {
+                } else if self.script_editor.mode() == AppMode::Ins {
                     let _ = self.script_editor.exit_edit_mode();
                 } else {
                     self.exit_script_editor();
@@ -851,7 +854,7 @@ impl AddLogicPageState {
         }
 
         let before = self.script_editor.text();
-        let _ = canvas::integration::focus_handoff::execute_action_for_host_with_options(
+        let _ = execute_action_for_host_with_options(
             &mut self.script_editor,
             action.clone(),
             false,
@@ -1041,7 +1044,7 @@ mod tests {
 
         assert_eq!(
             page.input_mode(Some(&page.preview_focus_target())),
-            AppMode::ReadOnly
+            AppMode::Nor
         );
     }
 
@@ -1080,13 +1083,13 @@ mod tests {
         assert!(page.script_editor_fullscreen);
         assert_eq!(
             page.input_mode(Some(&page.script_editor_focus_target())),
-            AppMode::ReadOnly
+            AppMode::Nor
         );
 
         page.enter_script_insert_mode();
         assert_eq!(
             page.input_mode(Some(&page.script_editor_focus_target())),
-            AppMode::Edit
+            AppMode::Ins
         );
 
         assert_eq!(
@@ -1095,7 +1098,7 @@ mod tests {
         );
         assert_eq!(
             page.input_mode(Some(&page.script_editor_focus_target())),
-            AppMode::ReadOnly
+            AppMode::Nor
         );
 
         assert_eq!(
@@ -1249,7 +1252,7 @@ mod tests {
 
         let outcome = picker.autocomplete_selected();
 
-        assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
+        assert_eq!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%column amount");
 
         picker.input.set_text("%column amount ".to_string());
@@ -1366,7 +1369,7 @@ mod tests {
 
         let outcome = picker.autocomplete_selected();
 
-        assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
+        assert_eq!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%table department bonus");
 
         picker.input.set_text("%table department bonus ".to_string());
@@ -1381,7 +1384,7 @@ mod tests {
 
         let outcome = picker.autocomplete_selected();
 
-        assert_eq!(outcome, canvas::TextInputEventOutcome::Handled);
+        assert_eq!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%table department bonus %via amount");
         assert_eq!(
             AddLogicPageState::selected_dependency_reference(&picker).as_deref(),

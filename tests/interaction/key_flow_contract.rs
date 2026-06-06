@@ -1,6 +1,6 @@
 //! End-to-end key flow contracts from KeyEvent through InputOrchestrator.
 
-use canvas::{AppMode, CanvasAction};
+use tui_pages::canvas::{AppMode, CanvasAction};
 use client::interaction::routing::dispatcher::ActionDispatcher;
 use client::interaction::routing::handler::ActionResolution;
 use client::interaction::action::{
@@ -120,7 +120,7 @@ fn plain_char_on_canvas_in_insert_mode_becomes_insert_char() {
     let mut router = Router::new();
     router.go_to_login();
     if let Page::Login(page) = &mut router.current {
-        page.editor.set_mode(AppMode::Edit);
+        page.editor.set_mode(AppMode::Ins);
     }
     let mut orchestrator = InputOrchestrator::new();
     orchestrator
@@ -144,7 +144,7 @@ fn shifted_char_on_canvas_in_insert_mode_preserves_original_case() {
     let mut router = Router::new();
     router.go_to_login();
     if let Page::Login(page) = &mut router.current {
-        page.editor.set_mode(AppMode::Edit);
+        page.editor.set_mode(AppMode::Ins);
     }
     let mut orchestrator = InputOrchestrator::new();
     orchestrator

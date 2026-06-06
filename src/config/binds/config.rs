@@ -2,7 +2,7 @@
 
 use crate::interaction::input_registry::{self, InputRegistry};
 use anyhow::{Context, Result};
-use canvas::CanvasKeyBindings;
+use tui_pages::canvas::CanvasKeyBindings;
 use serde::{Deserialize, Serialize}; // Added Serialize for EditorKeybindingMode if needed elsewhere
 use std::collections::HashMap;
 use std::path::Path;

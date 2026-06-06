@@ -1,4 +1,4 @@
-use canvas::{
+use tui_pages::canvas::{
     DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger, TextInputDataProvider,
     TextInputEventOutcome, TextInputState,
 };

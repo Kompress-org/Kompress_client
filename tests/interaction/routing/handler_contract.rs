@@ -10,7 +10,7 @@ use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::focus_manager::FocusTarget;
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 
 fn resolve(
     action: ResolvedAction,

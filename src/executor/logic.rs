@@ -32,11 +32,11 @@ use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
 use crate::workspace::{EditorInstanceId, PaneSplit};
-use canvas::integration::focus_handoff::{
+use tui_pages::canvas::{
     execute_action_for_host, handle_key_event_for_host, BoundaryExit, HostActionOutcome,
     HostKeyEventOutcome,
 };
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use tui_pages::{CommandResolver, KeyChord};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
@@ -494,8 +494,8 @@ impl ActionExecutor {
 
         use crate::focus_manager::FocusIntent;
 
-        fn handle_editor<D: canvas::DataProvider>(
-            editor: &mut canvas::FormEditor<D>,
+        fn handle_editor<D: tui_pages::canvas::DataProvider>(
+            editor: &mut tui_pages::canvas::FormEditor<D>,
             canvas_act: &CanvasAction,
         ) -> Option<FocusIntent> {
             match execute_action_for_host(editor, canvas_act.clone()) {
@@ -832,7 +832,7 @@ impl ActionExecutor {
         if matches!(current_focus, Some(FocusTarget::Picker)) {
             orchestrator.focus_manager.with_picker_mut(|picker| {
                 let outcome = picker.input_mut().input(ev);
-                if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
+                if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
                     Self::refresh_add_logic_picker_after_query_change(
                         state, grpc, router, picker,
@@ -859,7 +859,7 @@ impl ActionExecutor {
 
         if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
             let outcome = navigation_state.handle_input_key(ev);
-            if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
+            if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                 state.interaction.command_message.clear();
             }
             return None;
@@ -889,17 +889,17 @@ impl ActionExecutor {
             Page::Register(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
+                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keybindings::KeyEventOutcome::Pending => {
+                    tui_pages::canvas::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keybindings::KeyEventOutcome::ExitTop => {
+                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
+                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -907,17 +907,17 @@ impl ActionExecutor {
             Page::AddTable(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
+                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keybindings::KeyEventOutcome::Pending => {
+                    tui_pages::canvas::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keybindings::KeyEventOutcome::ExitTop => {
+                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
+                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -925,17 +925,17 @@ impl ActionExecutor {
             Page::AddValidation(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
+                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keybindings::KeyEventOutcome::Pending => {
+                    tui_pages::canvas::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keybindings::KeyEventOutcome::ExitTop => {
+                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
+                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -943,17 +943,17 @@ impl ActionExecutor {
             Page::AddValidationSet(s) => {
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
+                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keybindings::KeyEventOutcome::Pending => {
+                    tui_pages::canvas::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keybindings::KeyEventOutcome::ExitTop => {
+                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
+                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -965,17 +965,17 @@ impl ActionExecutor {
 
                 let ke_outcome = s.handle_key_event(ev);
                 match ke_outcome {
-                    canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
+                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
                         HostKeyEventOutcome::Consumed(msg)
                     }
-                    canvas::keybindings::KeyEventOutcome::Pending => {
+                    tui_pages::canvas::KeyEventOutcome::Pending => {
                         HostKeyEventOutcome::PendingSequence
                     }
-                    canvas::keybindings::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    canvas::keybindings::KeyEventOutcome::ExitTop => {
+                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
+                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                     }
-                    canvas::keybindings::KeyEventOutcome::ExitBottom => {
+                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
                         HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                     }
                 }
@@ -987,19 +987,19 @@ impl ActionExecutor {
                 } else {
                     let ke_outcome = s.handle_key_event(ev);
                     match ke_outcome {
-                        canvas::keybindings::KeyEventOutcome::Consumed(msg) => {
+                        tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
                             HostKeyEventOutcome::Consumed(msg)
                         }
-                        canvas::keybindings::KeyEventOutcome::Pending => {
+                        tui_pages::canvas::KeyEventOutcome::Pending => {
                             HostKeyEventOutcome::PendingSequence
                         }
-                        canvas::keybindings::KeyEventOutcome::NotMatched => {
+                        tui_pages::canvas::KeyEventOutcome::NotMatched => {
                             HostKeyEventOutcome::NotHandled
                         }
-                        canvas::keybindings::KeyEventOutcome::ExitTop => {
+                        tui_pages::canvas::KeyEventOutcome::ExitTop => {
                             HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
                         }
-                        canvas::keybindings::KeyEventOutcome::ExitBottom => {
+                        tui_pages::canvas::KeyEventOutcome::ExitBottom => {
                             HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
                         }
                     }
@@ -1108,7 +1108,7 @@ impl ActionExecutor {
                                         kind: KeyEventKind::Press,
                                         state: crossterm::event::KeyEventState::empty(),
                                     });
-                                    if matches!(outcome, canvas::TextInputEventOutcome::Handled) {
+                                    if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                                         picker.refresh_filter();
                                         crate::pages::forms::picker::schedule_active_form_picker_search(
                                             state, grpc, picker,

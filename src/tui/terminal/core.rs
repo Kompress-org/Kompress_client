@@ -1,7 +1,7 @@
 // src/tui/terminal/core.rs
 
 use anyhow::Result;
-use canvas::integration::crossterm_input::{CrosstermInputOptions, CrosstermInputSession};
+use tui_pages::canvas::{CrosstermInputOptions, CrosstermInputSession};
 use crossterm::ExecutableCommand;
 use crossterm::{
     cursor::{EnableBlinking, Hide, MoveTo, SetCursorStyle, Show},

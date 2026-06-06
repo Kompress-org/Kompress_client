@@ -4,7 +4,7 @@
 //!
 //! These tests freeze the mode/text and sequence behavior provided by tui-pages.
 
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use client::interaction::action::{KeybindAction, ResolvedAction};
 use client::config::binds::config::Config;
 use client::interaction::input_registry;

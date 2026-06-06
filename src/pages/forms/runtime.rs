@@ -170,7 +170,7 @@ impl Default for FormRuntime {
 
 pub async fn refresh_computed_form(
     grpc_client: &mut GrpcClient,
-    editor: &mut canvas::FormEditor<FormState>,
+    editor: &mut tui_pages::canvas::FormEditor<FormState>,
     mark_unsaved: bool,
 ) -> Result<()> {
     if editor.data_provider().table_scripts.is_empty() {

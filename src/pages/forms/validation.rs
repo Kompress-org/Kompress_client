@@ -2,9 +2,9 @@ use super::{FieldDefinition, FormState};
 
 use anyhow::{anyhow, Result};
 
-use canvas::validation::limits::CountMode;
+use tui_pages::canvas::CountMode;
 
-use canvas::{
+use tui_pages::canvas::{
     CharacterFilter, CharacterLimits, DisplayMask, PatternFilters, PositionFilter, PositionRange,
     ValidationConfig, ValidationConfigBuilder,
 };

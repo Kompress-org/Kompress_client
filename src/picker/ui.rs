@@ -2,7 +2,7 @@
 
 use crate::config::colors::themes::Theme;
 use crate::picker::state::PickerData;
-use canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
+use tui_pages::canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Modifier, Style},

@@ -9,7 +9,7 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::register::suggestions::role_suggestions_sync;
 use crate::state::app::state::AppState;
-use canvas::{AppMode, DataProvider, FormEditor};
+use tui_pages::canvas::{AppMode, DataProvider, FormEditor};
 
 define_buttons!(RegisterButton { Register, Return });
 
@@ -23,7 +23,7 @@ pub struct RegisterState {
     pub role: String,
     pub error_message: Option<String>,
     pub has_unsaved_changes: bool,
-    pub app_mode: canvas::AppMode,
+    pub app_mode: tui_pages::canvas::AppMode,
 }
 
 impl Default for RegisterState {
@@ -36,7 +36,7 @@ impl Default for RegisterState {
             role: String::new(),
             error_message: None,
             has_unsaved_changes: false,
-            app_mode: canvas::AppMode::Edit,
+            app_mode: tui_pages::canvas::AppMode::Ins,
         }
     }
 }
@@ -44,7 +44,7 @@ impl Default for RegisterState {
 impl RegisterState {
     pub fn new() -> Self {
         Self {
-            app_mode: canvas::AppMode::Edit,
+            app_mode: tui_pages::canvas::AppMode::Ins,
             ..Default::default()
         }
     }
@@ -127,11 +127,11 @@ impl DataProvider for RegisterState {
         field_index == 4 // only Role field supports suggestions
     }
 
-    fn suggestion_trigger(&self, field_index: usize) -> canvas::SuggestionTrigger {
+    fn suggestion_trigger(&self, field_index: usize) -> tui_pages::canvas::SuggestionTrigger {
         if field_index == 4 {
-            canvas::SuggestionTrigger::WhenFieldStarts
+            tui_pages::canvas::SuggestionTrigger::WhenFieldStarts
         } else {
-            canvas::SuggestionTrigger::None
+            tui_pages::canvas::SuggestionTrigger::None
         }
     }
 
@@ -139,7 +139,7 @@ impl DataProvider for RegisterState {
         &self,
         field_index: usize,
         query: &str,
-    ) -> Vec<canvas::SuggestionItem> {
+    ) -> Vec<tui_pages::canvas::SuggestionItem> {
         if field_index == 4 {
             role_suggestions_sync(query)
         } else {
@@ -256,7 +256,7 @@ impl RegisterFormState {
     }
 
     // === Delegates to FormEditor ===
-    pub fn mode(&self) -> canvas::AppMode {
+    pub fn mode(&self) -> tui_pages::canvas::AppMode {
         self.editor.mode()
     }
     pub fn cursor_position(&self) -> usize {
@@ -266,7 +266,7 @@ impl RegisterFormState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
+    ) -> tui_pages::canvas::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 

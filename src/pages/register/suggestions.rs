@@ -1,6 +1,6 @@
 // src/pages/register/suggestions.rs
 
-use canvas::SuggestionItem;
+use tui_pages::canvas::SuggestionItem;
 
 const ROLES: &[&str] = &["admin", "moderator", "accountant", "viewer"];
 

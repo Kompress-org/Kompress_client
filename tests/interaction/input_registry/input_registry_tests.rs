@@ -1,6 +1,6 @@
 // tests/interaction/input_registry/input_registry_tests.rs
 
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };

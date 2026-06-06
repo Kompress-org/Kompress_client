@@ -5,7 +5,7 @@ use crate::pages::register::RegisterButton;
 use crate::pages::register::RegisterFormState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
-use canvas::render_canvas;
+use tui_pages::canvas::render_canvas;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Color, Modifier, Style},
@@ -125,7 +125,7 @@ pub fn render_register(
     );
 
     // Render suggestions dropdown if active (library GUI)
-    if editor.mode() == canvas::AppMode::Edit {
+    if editor.mode() == tui_pages::canvas::AppMode::Ins {
         input_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,

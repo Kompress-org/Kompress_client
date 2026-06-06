@@ -1,7 +1,7 @@
 // src/interaction/action.rs
 
 use crate::focus_manager::FocusIntent;
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use strum_macros::Display;
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
@@ -87,4 +87,10 @@ pub enum ResolvedAction {
     #[strum(serialize = "canvas_{0:?}")]
     Canvas(CanvasAction),
     Focus(FocusIntent),
+}
+
+impl From<CanvasAction> for ResolvedAction {
+    fn from(action: CanvasAction) -> Self {
+        ResolvedAction::Canvas(action)
+    }
 }

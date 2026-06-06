@@ -1,4 +1,4 @@
-use canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 use ratatui::widgets::TableState;
 
 const COLUMN_TYPES: &[&str] = &[

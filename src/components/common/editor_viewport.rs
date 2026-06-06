@@ -1,5 +1,5 @@
 use crate::config::colors::themes::Theme;
-use canvas::{DataProvider, FormEditor};
+use tui_pages::canvas::{DataProvider, FormEditor};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},

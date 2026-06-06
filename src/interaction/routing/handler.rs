@@ -1,7 +1,7 @@
 // src/interaction/routing/handler.rs
 use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::focus_manager::FocusTarget;
-use canvas::CanvasAction;
+use tui_pages::canvas::CanvasAction;
 use tui_pages::{InputHint, KeyChord};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
@@ -170,7 +170,7 @@ mod tests {
         KeybindAction, KeybindDefaults, ResolvedAction,
     };
     use crate::focus_manager::FocusTarget;
-    use canvas::CanvasAction;
+    use tui_pages::canvas::CanvasAction;
 
     #[test]
     fn previous_entry_routes_to_form_page_logic() {

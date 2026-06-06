@@ -1,6 +1,6 @@
 use crate::pages::add_validation::data::AddValidationState;
 use crate::pages::add_validation_rule_picker::data::RuleVisualKind;
-use canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 
 #[derive(Clone, Debug)]
 pub struct AddValidationRuleState {

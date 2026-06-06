@@ -4,7 +4,7 @@ use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::modes::general::command_navigation::TableDependencyGraph;
 use crate::state::app::state::AppState;
-use canvas::TextInput;
+use tui_pages::canvas::TextInput;
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,

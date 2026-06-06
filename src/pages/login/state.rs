@@ -9,8 +9,8 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
-use canvas::FormEditor;
-use canvas::{AppMode, DataProvider};
+use tui_pages::canvas::FormEditor;
+use tui_pages::canvas::{AppMode, DataProvider};
 
 define_buttons!(LoginButton { Login, Return });
 
@@ -32,7 +32,7 @@ impl Default for LoginState {
             error_message: None,
             has_unsaved_changes: false,
             login_request_pending: false,
-            app_mode: canvas::AppMode::Edit,
+            app_mode: tui_pages::canvas::AppMode::Ins,
         }
     }
 }
@@ -40,7 +40,7 @@ impl Default for LoginState {
 impl LoginState {
     pub fn new() -> Self {
         Self {
-            app_mode: canvas::AppMode::Edit,
+            app_mode: tui_pages::canvas::AppMode::Ins,
             ..Default::default()
         }
     }
@@ -171,7 +171,7 @@ impl LoginFormState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
+    ) -> tui_pages::canvas::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 }

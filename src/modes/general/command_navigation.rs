@@ -1,5 +1,5 @@
 // src/modes/general/command_navigation.rs
-use canvas::{TextInputEventOutcome, TextInputState};
+use tui_pages::canvas::{TextInputEventOutcome, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet};

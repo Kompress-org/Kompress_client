@@ -4,8 +4,8 @@ use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::scripts::FormTableScript;
 use crate::services::grpc_client::GrpcClient;
 #[cfg(feature = "validation")]
-use canvas::ValidationConfig;
-use canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
+use tui_pages::canvas::ValidationConfig;
+use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
 use common::proto::komp_ac::search::search_response::Hit;
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
@@ -107,7 +107,7 @@ impl FormState {
             selected_suggestion_index: None,
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
-            app_mode: canvas::AppMode::ReadOnly,
+            app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             table_column_types,
@@ -478,7 +478,7 @@ impl DataProvider for FormState {
         field_index: usize,
         _cursor_char: usize,
         suggestion: &SuggestionItem,
-        _query: &canvas::SuggestionQuery,
+        _query: &tui_pages::canvas::SuggestionQuery,
     ) -> usize {
         let value = suggestion.value_to_store.clone();
         self.set_field_value(field_index, value.clone());
@@ -523,7 +523,7 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{FieldDefinition, FormState};
-    use canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
+    use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
     use common::proto::komp_ac::search::search_response::Hit;
 
     #[test]
@@ -542,7 +542,7 @@ mod tests {
             }],
         );
 
-        assert_eq!(state.current_mode(), AppMode::ReadOnly);
+        assert_eq!(state.current_mode(), AppMode::Nor);
     }
 
     #[test]

@@ -45,9 +45,9 @@ fn current_mode_label(app_state: &AppState, router: &Router) -> &'static str {
     if let Page::Form(path) = &router.current {
         if let Some(editor) = app_state.editor_for_path_ref(path) {
             return match editor.mode() {
-                canvas::AppMode::Edit => "INS",
-                canvas::AppMode::ReadOnly => "NOR",
-                canvas::AppMode::Highlight => "SEL",
+                tui_pages::canvas::AppMode::Ins => "INS",
+                tui_pages::canvas::AppMode::Nor => "NOR",
+                tui_pages::canvas::AppMode::Sel => "SEL",
                 _ => EMPTY_MODE_LABEL,
             };
         }

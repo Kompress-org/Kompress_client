@@ -1,5 +1,5 @@
 // src/config/colors/themes.rs
-use canvas::CanvasTheme;
+use tui_pages::canvas::CanvasTheme;
 use ratatui::style::Color;
 
 #[derive(Debug, Clone)]

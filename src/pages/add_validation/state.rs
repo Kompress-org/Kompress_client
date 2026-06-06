@@ -11,7 +11,7 @@ use crate::pages::add_validation::logic::{
 };
 use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, FormEditor};
+use tui_pages::canvas::{AppMode, FormEditor};
 use common::proto::komp_ac::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
 
@@ -132,12 +132,12 @@ impl AddValidationPageState {
     pub fn handle_key_event(
         &mut self,
         _key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
-        canvas::keybindings::KeyEventOutcome::NotMatched
+    ) -> tui_pages::canvas::KeyEventOutcome {
+        tui_pages::canvas::KeyEventOutcome::NotMatched
     }
 
     pub fn mode(&self) -> AppMode {
-        AppMode::ReadOnly
+        AppMode::Nor
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {

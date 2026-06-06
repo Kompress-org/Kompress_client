@@ -2,7 +2,7 @@ use crate::pages::forms::runtime::AsyncComputedFieldUpdate;
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use anyhow::Result;
-use canvas::computed::{ComputedContext, ComputedProvider};
+use tui_pages::canvas::{ComputedContext, ComputedProvider};
 use common::proto::komp_ac::table_script::{
     GetTableScriptsResponse, ScriptDependency as PbScriptDependency, StoredTableScript,
 };
@@ -466,7 +466,7 @@ pub async fn compute_full_script_update(
     }
 }
 
-pub fn apply_computed_field_registration(editor: &mut canvas::FormEditor<FormState>) {
+pub fn apply_computed_field_registration(editor: &mut tui_pages::canvas::FormEditor<FormState>) {
     let provider = FormComputedProvider::from_form_state(editor.data_provider());
     editor.register_computed_provider(&provider);
 }

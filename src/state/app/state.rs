@@ -12,7 +12,7 @@ use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
 use crate::workspace::EditorInstanceId;
 use anyhow::Result;
-use canvas::{FormEditor, TextInputState};
+use tui_pages::canvas::{FormEditor, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::HashMap;
@@ -184,7 +184,7 @@ impl AppState {
         ) {
             let path = format!("{}/{}", profile, table);
             if let Some(editor) = self.editor_for_path_ref(&path) {
-                return matches!(editor.mode(), canvas::AppMode::Edit);
+                return matches!(editor.mode(), tui_pages::canvas::AppMode::Ins);
             }
         }
         false
@@ -193,7 +193,7 @@ impl AppState {
     pub fn is_canvas_edit_mode_at(&self, path: &str) -> bool {
         self.form_editor
             .get(&self.editor_instance_for_path(path))
-            .map(|e| matches!(e.mode(), canvas::AppMode::Edit))
+            .map(|e| matches!(e.mode(), tui_pages::canvas::AppMode::Ins))
             .unwrap_or(false)
     }
 

@@ -5,7 +5,7 @@ use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use canvas::{render_canvas, TextArea};
+use tui_pages::canvas::{render_canvas, TextArea};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -45,7 +45,7 @@ pub fn render_add_logic(
     );
 
     if state.script_editor_fullscreen && script_editor_focused {
-        let border_style_color = if state.script_editor.mode() == canvas::AppMode::Edit {
+        let border_style_color = if state.script_editor.mode() == tui_pages::canvas::AppMode::Ins {
             theme.highlight
         } else {
             theme.secondary
@@ -53,7 +53,7 @@ pub fn render_add_logic(
 
         let script_title_hint = match state.state.editor_keybinding_mode {
             EditorKeybindingMode::Vim => match state.script_editor.mode() {
-                canvas::AppMode::Edit => {
+                tui_pages::canvas::AppMode::Ins => {
                     "Script  @column  @table.column  @table.column[@id_column]".to_string()
                 }
                 _ => "Script  @column  @table.column  @table.column[@id_column]".to_string(),
@@ -137,7 +137,7 @@ pub fn render_add_logic(
     f.render_widget(profile_text, top_info_area);
 
     let active_field_rect = render_canvas(f, canvas_area, &state.editor, theme);
-    let suggestions_anchor = if state.editor.mode() == canvas::AppMode::Edit {
+    let suggestions_anchor = if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
             input_rect,

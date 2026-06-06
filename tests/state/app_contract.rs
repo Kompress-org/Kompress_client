@@ -1,6 +1,6 @@
 //! AppState editor and interaction contracts.
 
-use canvas::{AppMode, FormEditor};
+use tui_pages::canvas::{AppMode, FormEditor};
 use client::config::binds::config::Config;
 use client::pages::forms::{FieldDefinition, FormState};
 use client::workspace::{EditorInstanceId, PaneId};
@@ -220,7 +220,7 @@ fn canvas_edit_mode_helpers_use_current_view_path() {
     state
         .editor_for_path("profile/table")
         .unwrap()
-        .set_mode(AppMode::Edit);
+        .set_mode(AppMode::Ins);
 
     assert!(state.is_canvas_edit_mode());
     assert!(state.is_canvas_edit_mode_at("profile/table"));

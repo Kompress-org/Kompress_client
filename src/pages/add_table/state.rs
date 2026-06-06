@@ -6,7 +6,7 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
-use canvas::{AppMode, FormEditor};
+use tui_pages::canvas::{AppMode, FormEditor};
 
 define_buttons!(AddTableButton {
     Canvas,
@@ -61,7 +61,7 @@ impl AddTablePageState {
     pub fn handle_key_event(
         &mut self,
         key_event: crossterm::event::KeyEvent,
-    ) -> canvas::keybindings::KeyEventOutcome {
+    ) -> tui_pages::canvas::KeyEventOutcome {
         self.editor.handle_key_event(key_event)
     }
 
@@ -489,7 +489,7 @@ fn parse_decimal_arg(value: &str, label: &str) -> Result<u32, String> {
 mod tests {
     use super::*;
     use crate::executor::action::AppAction;
-    use canvas::DataProvider;
+    use tui_pages::canvas::DataProvider;
 
     #[test]
     fn new_without_profile_requests_new_profile_name() {
