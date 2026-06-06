@@ -277,9 +277,8 @@ mod hints {
     #[test]
     fn get_hints_returns_next_chords() {
         let mut config = make_config();
-        // Add multi-key bindings using VALID action names
-        add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
-        add_binding_to_mode(&mut config.keybindings, "general", "move_down", "g _");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_up", "g+g");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_down", "g _");
 
         let reg = input_registry::load_from_config(&config);
 
@@ -297,9 +296,8 @@ mod hints {
     #[test]
     fn hints_deduplicate() {
         let mut config = make_config();
-        // Add bindings that share the same next key using recognized actions
-        add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
-        add_binding_to_mode(&mut config.keybindings, "common", "move_down", "g+g");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_up", "g+g");
+        add_binding_to_mode(&mut config.keybindings, "common", "nav_down", "g+g");
 
         let reg = input_registry::load_from_config(&config);
 
@@ -313,8 +311,8 @@ mod hints {
     #[test]
     fn hints_respect_mode_order() {
         let mut config = make_config();
-        add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g a");
-        add_binding_to_mode(&mut config.keybindings, "common", "move_down", "g a");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_up", "g a");
+        add_binding_to_mode(&mut config.keybindings, "common", "nav_down", "g a");
 
         let reg = input_registry::load_from_config(&config);
 
@@ -332,8 +330,7 @@ mod sequence_detection {
     #[test]
     fn binding_is_stored_after_config_load() {
         let mut config = make_config();
-        // Add multi-key binding using a VALID action name
-        add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_up", "g+g");
 
         let reg = input_registry::load_from_config(&config);
 
@@ -350,7 +347,7 @@ mod sequence_detection {
     #[test]
     fn starts_sequence_returns_true_when_partial_match() {
         let mut config = make_config();
-        add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_up", "g+g");
 
         let reg = input_registry::load_from_config(&config);
 
@@ -373,7 +370,7 @@ mod sequence_detection {
     #[test]
     fn is_prefix_returns_true_for_partial_sequence() {
         let mut config = make_config();
-        add_binding_to_mode(&mut config.keybindings, "general", "move_up", "g+g");
+        add_binding_to_mode(&mut config.keybindings, "general", "nav_up", "g+g");
 
         let reg = input_registry::load_from_config(&config);
 

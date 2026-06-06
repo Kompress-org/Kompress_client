@@ -266,29 +266,23 @@ fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipelin
 fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    // Test previous_entry (q)
+    // App-local form entry bindings live in config.nor, which is intentionally
+    // ignored for canvas modes. NOR now contains only canvas default behavior.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('q'), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::PreviousEntry))
-    ));
+    assert!(matches!(response, PipelineResponse::Type(_)));
 
-    // Test next_entry (1)
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('1'), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::NextEntry))
-    ));
+    assert!(matches!(response, PipelineResponse::Type(_)));
 }
 
 #[rstest]
@@ -308,15 +302,14 @@ fn test_nor_sel_mode_entry(test_config: Config, mut test_pipeline: InputPipeline
         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterHighlightMode))
     ));
 
-    // Test enter_highlight_mode_linewise - use shift+v from config
-    // Config has ["shift+v"] which should map to Shift+V (shift modifier + lowercase v)
+    // The canvas crate's default vim preset uses literal "V" for linewise
+    // highlight mode.
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('v'), KeyModifiers::SHIFT),
+        key_event(KeyCode::Char('V'), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    println!("DEBUG Shift+v response = {:?}", response);
     assert!(matches!(
         response,
         PipelineResponse::Execute(ResolvedAction::Canvas(
@@ -398,21 +391,10 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
 fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string()];
 
-    // Test exit (esc or ctrl+e)
+    // Test exit (canvas crate vim default)
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitEditMode))
-    ));
-
-    let response = TestProcess::process(
-        &mut test_pipeline,
-        key_event(KeyCode::Char('e'), KeyModifiers::CONTROL),
         modes.clone(),
         &test_config,
     );
@@ -537,28 +519,28 @@ fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPip
         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveWordNext))
     ));
 
-    // Test move_first_line (Ctrl+Home)
+    // Test move_line_start (Home)
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Home, KeyModifiers::CONTROL),
+        key_event(KeyCode::Home, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveFirstLine))
+        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLineStart))
     ));
 
-    // Test move_last_line (Ctrl+End)
+    // Test move_line_end (End)
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::End, KeyModifiers::CONTROL),
+        key_event(KeyCode::End, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLastLine))
+        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLineEnd))
     ));
 }
 
@@ -819,7 +801,8 @@ fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPip
 fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string(), "common".to_string()];
 
-    // Tab in INS mode should trigger suggestion_down, not common nav_next
+    // Tab in INS mode comes from the canvas crate's default vim preset and
+    // moves to the next field, rather than falling through to common.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
@@ -828,7 +811,7 @@ fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionDown))
+        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::NextField))
     ));
 }
 
@@ -879,10 +862,11 @@ fn test_unmapped_key_in_nor(test_config: Config, mut test_pipeline: InputPipelin
 fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    // Send lowercase 'v' WITH Shift modifier (this is what config expects)
+    // Canvas defaults use literal uppercase V, not the removed app config's
+    // shift+v spelling.
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('v'), KeyModifiers::SHIFT),
+        key_event(KeyCode::Char('V'), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );

@@ -10,8 +10,7 @@ use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManager, FocusTarget};
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use tui_pages::canvas::CanvasAction;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyEvent;
 use tui_pages::{CommandResolver, CommandResponse, InputPipeline, PipelineResponse};
 use tracing::debug;
 
@@ -149,7 +148,7 @@ impl InputOrchestrator {
             context.accepts_text_input,
         );
         let pipeline_response =
-            self.map_canvas_text_input(pipeline_response, event, context.accepts_text_input);
+            self.map_canvas_text_input(pipeline_response, context.accepts_text_input);
 
         // Check if this is CommandExecute - if so, intercept and resolve via tui-pages.
         let resolved_action =
@@ -174,7 +173,6 @@ impl InputOrchestrator {
     fn map_canvas_text_input(
         &self,
         response: PipelineResponse<ResolvedAction>,
-        event: KeyEvent,
         accepts_text_input: bool,
     ) -> PipelineResponse<ResolvedAction> {
         if !accepts_text_input
@@ -187,12 +185,11 @@ impl InputOrchestrator {
             return response;
         }
 
-        let is_plain_char = event.modifiers.is_empty() || event.modifiers == KeyModifiers::SHIFT;
-        match event.code {
-            KeyCode::Char(c) if is_plain_char => {
-                PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::InsertChar(c)))
-            }
-            _ => response,
+        match response {
+            PipelineResponse::Type(chord) => tui_pages::canvas::text_chord_to_action(chord)
+                .map(PipelineResponse::Execute)
+                .unwrap_or(PipelineResponse::Type(chord)),
+            response => response,
         }
     }
 

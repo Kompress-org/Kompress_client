@@ -2,7 +2,6 @@
 
 use crate::interaction::input_registry::{self, InputRegistry};
 use anyhow::{Context, Result};
-use tui_pages::canvas::CanvasKeyBindings;
 use serde::{Deserialize, Serialize}; // Added Serialize for EditorKeybindingMode if needed elsewhere
 use std::collections::HashMap;
 use std::path::Path;
@@ -122,43 +121,6 @@ impl Config {
         let config: Config = toml::from_str(&config_str)
             .with_context(|| format!("Failed to parse config file: {}. Check for syntax errors or missing fields like an empty [editor] section if you added it.", config_str))?; // Enhanced error message
         Ok(config)
-    }
-
-    // Normalize bindings for canvas consumption:
-    // - "shift+<char>" -> also add "<CHAR>"
-    // - "shift+tab" -> also add "backtab"
-    // This keeps your config human-friendly while making the canvas happy.
-    fn normalize_for_canvas(map: &HashMap<String, Vec<String>>) -> HashMap<String, Vec<String>> {
-        let mut out: HashMap<String, Vec<String>> = HashMap::new();
-        for (action, bindings) in map {
-            let mut new_list: Vec<String> = Vec::new();
-            for b in bindings {
-                new_list.push(b.clone());
-                let blc = b.to_lowercase();
-                if blc.starts_with("shift+") {
-                    let parts: Vec<&str> = b.split('+').collect();
-                    if parts.len() == 2 && parts[1].chars().count() == 1 {
-                        let ch = parts[1].chars().next().unwrap();
-                        new_list.push(ch.to_ascii_uppercase().to_string());
-                    }
-                    if blc == "shift+tab" {
-                        new_list.push("backtab".to_string());
-                    }
-                }
-                if blc == "shift+tab" {
-                    new_list.push("backtab".to_string());
-                }
-            }
-            out.insert(action.clone(), new_list);
-        }
-        out
-    }
-
-    pub fn build_canvas_keybindings(&self) -> CanvasKeyBindings {
-        let nor = Self::normalize_for_canvas(&self.keybindings.nor);
-        let ins = Self::normalize_for_canvas(&self.keybindings.ins);
-        let sel = Self::normalize_for_canvas(&self.keybindings.sel);
-        CanvasKeyBindings::from_mode_maps(&nor, &ins, &sel)
     }
 
     /// Builds a runtime InputRegistry from this Config.
