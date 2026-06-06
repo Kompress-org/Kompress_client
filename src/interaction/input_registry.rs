@@ -99,6 +99,12 @@ pub fn system_defaults() -> InputRegistry {
                 resolved,
             );
         }
+        if let Some(resolved) = resolve_action("nav_esc") {
+            common.bindings.insert(
+                vec![KeyChord::new(KeyCode::Esc, KeyModifiers::empty())],
+                resolved,
+            );
+        }
         reg.maps.insert("common".to_string(), common);
 
         // --- Command Mode Defaults ---

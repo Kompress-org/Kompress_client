@@ -101,6 +101,19 @@ impl ActionDecider {
 
                 if matches!(
                     kb,
+                    KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Escape)
+                ) && matches!(
+                    focus,
+                    FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
+                ) {
+                    return ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: ResolvedAction::Keybind(kb.clone()),
+                    };
+                }
+
+                if matches!(
+                    kb,
                     KeybindAction::Navigation(
                         crate::interaction::action::KeybindDefaults::Select
                     )

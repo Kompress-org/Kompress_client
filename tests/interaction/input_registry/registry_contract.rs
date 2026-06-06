@@ -81,13 +81,16 @@ mod system_defaults {
     }
 
     #[test]
-    fn system_defaults_common_has_force_quit() {
+    fn system_defaults_common_has_shared_navigation() {
         let reg = input_registry::system_defaults();
         let common = reg.maps.get("common").unwrap();
 
         // Ctrl+C should be mapped to force_quit
         let ctrl_c_seq = vec![key_chord(KeyCode::Char('c'), KeyModifiers::CONTROL)];
         assert!(common.bindings.contains_key(&ctrl_c_seq), "Ctrl+C should be bound");
+
+        let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
+        assert!(common.bindings.contains_key(&esc_seq), "Esc should be bound");
     }
 
     #[test]

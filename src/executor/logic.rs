@@ -14,6 +14,7 @@ use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
 use crate::executor::action::AppAction;
+use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::executor::overlay_input;
@@ -33,8 +34,7 @@ use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
 use crate::workspace::{EditorInstanceId, PaneSplit};
 use tui_pages::canvas::{
-    execute_action_for_host, handle_key_event_for_host, BoundaryExit, HostActionOutcome,
-    HostKeyEventOutcome,
+    BoundaryExit, CanvasDispatchOutcome, CanvasWidgetState,
 };
 use tui_pages::canvas::CanvasAction;
 use tui_pages::{CommandResolver, KeyChord};
@@ -492,63 +492,74 @@ impl ActionExecutor {
             return None;
         };
 
-        use crate::focus_manager::FocusIntent;
-
-        fn handle_editor<D: tui_pages::canvas::DataProvider>(
-            editor: &mut tui_pages::canvas::FormEditor<D>,
-            canvas_act: &CanvasAction,
-        ) -> Option<FocusIntent> {
-            match execute_action_for_host(editor, canvas_act.clone()) {
-                HostActionOutcome::ExitCanvas(BoundaryExit::Bottom) => {
+        fn focus_intent_from_canvas_dispatch(outcome: CanvasDispatchOutcome) -> Option<FocusIntent> {
+            match outcome {
+                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
                     tracing::info!("Canvas boundary hit: bottom (Next)");
                     Some(FocusIntent::ExitCanvasForward)
                 }
-                HostActionOutcome::ExitCanvas(BoundaryExit::Top) => {
+                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasBackward) => {
                     tracing::info!("Canvas boundary hit: top (Prev)");
                     Some(FocusIntent::ExitCanvasBackward)
                 }
-                HostActionOutcome::Applied(_) => None,
+                CanvasDispatchOutcome::Applied(_) | CanvasDispatchOutcome::Focus(_) => None,
             }
         }
 
-        match &mut router.current {
-            Page::Login(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::Register(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddTable(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddValidation(_) => None,
-            Page::AddValidationSet(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddValidationRule(p) => handle_editor(&mut p.editor, &canvas_act),
-            Page::AddLogic(p) => {
-                let current_focus = orchestrator.focus().current();
-                if p.is_script_editor_focus(current_focus.as_ref()) {
-                    p.handle_script_canvas_action(&canvas_act)
-                } else {
-                    match execute_action_for_host(&mut p.editor, canvas_act.clone()) {
-                        HostActionOutcome::ExitCanvas(boundary) => {
-                            Some(p.handle_editor_boundary(boundary))
-                        }
-                        HostActionOutcome::Applied(_) => None,
+        let current_focus = orchestrator.focus().current();
+        if let Page::AddLogic(page) = &mut router.current {
+            if page.is_script_editor_focus(current_focus.as_ref()) {
+                return page.handle_script_canvas_action(&canvas_act);
+            }
+        }
+
+        let form_path = match &router.current {
+            Page::Form(path) => Some(path.clone()),
+            _ => None,
+        };
+        let add_logic_form = matches!(
+            &router.current,
+            Page::AddLogic(page) if !page.is_script_editor_focus(current_focus.as_ref())
+        );
+
+        let outcome = {
+            let mut widgets = ActiveCanvasWidgets::new(state, router, current_focus);
+            let Some(editor) = widgets.canvas_form_editor(0) else {
+                return None;
+            };
+            editor.dispatch_canvas_action(canvas_act.clone())
+        };
+
+        if let Some(path) = form_path {
+            crate::pages::forms::logic::handle_canvas_side_effects(
+                state,
+                grpc,
+                &path,
+                &canvas_act,
+            );
+        }
+
+        if add_logic_form {
+            return match outcome {
+                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
+                    if let Page::AddLogic(page) = &mut router.current {
+                        Some(page.handle_editor_boundary(BoundaryExit::Bottom))
+                    } else {
+                        Some(FocusIntent::ExitCanvasForward)
                     }
                 }
-            }
-            Page::Form(path) => {
-                let path = path.clone();
-                let outcome = if let Some(editor) = state.editor_for_path(&path) {
-                    handle_editor(editor, &canvas_act)
-                } else {
-                    return None;
-                };
-                crate::pages::forms::logic::handle_canvas_side_effects(
-                    state,
-                    grpc,
-                    &path,
-                    &canvas_act,
-                );
-
-                outcome
-            }
-            _ => None,
+                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasBackward) => {
+                    if let Page::AddLogic(page) = &mut router.current {
+                        Some(page.handle_editor_boundary(BoundaryExit::Top))
+                    } else {
+                        Some(FocusIntent::ExitCanvasBackward)
+                    }
+                }
+                outcome => focus_intent_from_canvas_dispatch(outcome),
+            };
         }
+
+        focus_intent_from_canvas_dispatch(outcome)
     }
 
     fn route_page(
@@ -883,151 +894,14 @@ impl ActionExecutor {
             }
         }
 
-        // Otherwise, route to editor
-        let outcome = match &mut router.current {
-            Page::Login(s) => handle_key_event_for_host(&mut s.editor, ev),
-            Page::Register(s) => {
-                let ke_outcome = s.handle_key_event(ev);
-                match ke_outcome {
-                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
-                        HostKeyEventOutcome::Consumed(msg)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::Pending => {
-                        HostKeyEventOutcome::PendingSequence
-                    }
-                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
-                    }
-                }
-            }
-            Page::AddTable(s) => {
-                let ke_outcome = s.handle_key_event(ev);
-                match ke_outcome {
-                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
-                        HostKeyEventOutcome::Consumed(msg)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::Pending => {
-                        HostKeyEventOutcome::PendingSequence
-                    }
-                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
-                    }
-                }
-            }
-            Page::AddValidation(s) => {
-                let ke_outcome = s.handle_key_event(ev);
-                match ke_outcome {
-                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
-                        HostKeyEventOutcome::Consumed(msg)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::Pending => {
-                        HostKeyEventOutcome::PendingSequence
-                    }
-                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
-                    }
-                }
-            }
-            Page::AddValidationSet(s) => {
-                let ke_outcome = s.handle_key_event(ev);
-                match ke_outcome {
-                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
-                        HostKeyEventOutcome::Consumed(msg)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::Pending => {
-                        HostKeyEventOutcome::PendingSequence
-                    }
-                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
-                    }
-                }
-            }
-            Page::AddValidationRule(s) => {
-                if matches!(ev.code, KeyCode::Esc) && s.rule_type_confirmed {
-                    return Some(s.request_return_to_rule_type_picker());
-                }
-
-                let ke_outcome = s.handle_key_event(ev);
-                match ke_outcome {
-                    tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
-                        HostKeyEventOutcome::Consumed(msg)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::Pending => {
-                        HostKeyEventOutcome::PendingSequence
-                    }
-                    tui_pages::canvas::KeyEventOutcome::NotMatched => HostKeyEventOutcome::NotHandled,
-                    tui_pages::canvas::KeyEventOutcome::ExitTop => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
-                    }
-                    tui_pages::canvas::KeyEventOutcome::ExitBottom => {
-                        HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
-                    }
-                }
-            }
-            Page::AddLogic(s) => {
-                let current_focus = orchestrator.focus().current();
-                if s.is_script_editor_focus(current_focus.as_ref()) {
-                    return s.handle_script_key_event(ev);
-                } else {
-                    let ke_outcome = s.handle_key_event(ev);
-                    match ke_outcome {
-                        tui_pages::canvas::KeyEventOutcome::Consumed(msg) => {
-                            HostKeyEventOutcome::Consumed(msg)
-                        }
-                        tui_pages::canvas::KeyEventOutcome::Pending => {
-                            HostKeyEventOutcome::PendingSequence
-                        }
-                        tui_pages::canvas::KeyEventOutcome::NotMatched => {
-                            HostKeyEventOutcome::NotHandled
-                        }
-                        tui_pages::canvas::KeyEventOutcome::ExitTop => {
-                            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top)
-                        }
-                        tui_pages::canvas::KeyEventOutcome::ExitBottom => {
-                            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom)
-                        }
-                    }
-                }
-            }
-            Page::Form(path) => {
-                let path = path.clone();
-                let outcome = if let Some(editor) = state.editor_for_path(&path) {
-                    handle_key_event_for_host(editor, ev)
-                } else {
-                    return None;
-                };
-                crate::pages::forms::logic::handle_key_side_effects(state, grpc, &path, &ev);
-
-                outcome
-            }
-            _ => return None,
-        };
-
-        match outcome {
-            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Bottom) => {
-                Some(FocusIntent::ExitCanvasForward)
-            }
-            HostKeyEventOutcome::ExitCanvas(BoundaryExit::Top) => {
-                Some(FocusIntent::ExitCanvasBackward)
-            }
-            _ => None,
+        if matches!(
+            current_focus,
+            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+        ) {
+            return None;
         }
+
+        None
     }
 
     #[allow(clippy::too_many_arguments)]

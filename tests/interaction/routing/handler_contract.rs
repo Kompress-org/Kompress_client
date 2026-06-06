@@ -176,6 +176,23 @@ fn prev_on_canvas_field_becomes_canvas_logic() {
 }
 
 #[test]
+fn escape_on_canvas_field_becomes_page_logic() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+        FocusTarget::CanvasField(0),
+        PageIdentifier::AddValidationRule,
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::PageLogic {
+            page_id: PageIdentifier::AddValidationRule,
+            action: ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))
+        }
+    ));
+}
+
+#[test]
 fn up_on_internal_canvas_field_becomes_canvas_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)),

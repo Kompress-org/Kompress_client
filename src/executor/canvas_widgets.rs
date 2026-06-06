@@ -1,0 +1,58 @@
+use crate::focus_manager::FocusTarget;
+use crate::navigation::{Page, Router};
+use crate::state::app::state::AppState;
+use tui_pages::canvas::{CanvasFormEditorHost, CanvasWidgetState};
+
+pub struct ActiveCanvasWidgets<'a> {
+    pub state: &'a mut AppState,
+    pub router: &'a mut Router,
+    pub focus: Option<FocusTarget>,
+}
+
+impl<'a> ActiveCanvasWidgets<'a> {
+    pub fn new(
+        state: &'a mut AppState,
+        router: &'a mut Router,
+        focus: Option<FocusTarget>,
+    ) -> Self {
+        Self {
+            state,
+            router,
+            focus,
+        }
+    }
+}
+
+impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
+    fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
+        if id != 0 {
+            return None;
+        }
+
+        if !matches!(
+            self.focus,
+            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+        ) {
+            return None;
+        }
+
+        match &mut self.router.current {
+            Page::Login(page) => Some(&mut page.editor),
+            Page::Register(page) => Some(&mut page.editor),
+            Page::AddTable(page) => Some(&mut page.editor),
+            Page::AddValidation(page) => Some(&mut page.editor),
+            Page::AddValidationSet(page) => Some(&mut page.editor),
+            Page::AddValidationRule(page) => Some(&mut page.editor),
+            Page::AddLogic(page)
+                if !page.is_script_editor_focus(self.focus.as_ref()) =>
+            {
+                Some(&mut page.editor)
+            }
+            Page::Form(path) => self
+                .state
+                .editor_for_path(path)
+                .map(|editor| editor as &mut dyn CanvasFormEditorHost),
+            _ => None,
+        }
+    }
+}
