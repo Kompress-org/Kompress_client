@@ -8,10 +8,9 @@ use client::executor::overlay_input::{
     is_input_overlay, route_backspace, route_char, route_navigation, route_submit,
     NavigationDirection, OverlayInputResult, OverlaySubmission,
 };
-use client::focus_manager::FocusTarget;
+use client::focus_manager::{FocusManagerExt, FocusTarget};
 use crate::common::FocusManagerTestExt;
 use client::modes::general::command_navigation::NavigationState;
-use client::interaction::orchestrator::logic::InputOrchestrator;
 use tui_pages::CommandResolver as TuiCommandResolver;
 
 use crate::common::app_state;
@@ -31,7 +30,7 @@ fn command_resolver() -> CommandResolver {
 #[test]
 fn command_bar_open_clears_text_message_and_focuses_overlay() {
     let mut state = app_state();
-    let mut orchestrator = InputOrchestrator::new();
+    let mut orchestrator = crate::common::input_orchestrator();
     let mut resolver = command_resolver();
     state.interaction.command_input.push_char('x');
     state.interaction.command_message = "message".to_string();
@@ -41,7 +40,7 @@ fn command_bar_open_clears_text_message_and_focuses_overlay() {
     assert_eq!(state.interaction.command_input.text(), "");
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
-        orchestrator.focus_manager.current(),
+        orchestrator.focus_manager.current_target(),
         Some(FocusTarget::CommandBar)
     ));
 }
@@ -49,18 +48,18 @@ fn command_bar_open_clears_text_message_and_focuses_overlay() {
 #[test]
 fn command_bar_close_clears_input_message_and_restores_page_focus() {
     let mut state = app_state();
-    let mut orchestrator = InputOrchestrator::new();
+    let mut orchestrator = crate::common::input_orchestrator();
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
     orchestrator
         .focus_manager
-        .register_page(vec![FocusTarget::Button(0)]);
+        .register_client_page(vec![FocusTarget::Button(0)]);
     CommandHandler::open(&mut state, &mut orchestrator, &mut resolver);
     state.interaction.command_input.push_char('w');
     state.interaction.command_message = "message".to_string();
 
     CommandHandler::close(
-        orchestrator.focus().current().as_ref(),
+        orchestrator.focus().current_target().as_ref(),
         &mut state,
         &mut orchestrator,
         &mut resolver,
@@ -70,7 +69,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     assert_eq!(state.interaction.command_input.text(), "");
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
-        orchestrator.focus_manager.current(),
+        orchestrator.focus_manager.current_target(),
         Some(FocusTarget::Button(0))
     ));
 }
@@ -78,16 +77,16 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
 #[test]
 fn find_file_close_deactivates_navigation_state() {
     let mut state = app_state();
-    let mut orchestrator = InputOrchestrator::new();
+    let mut orchestrator = crate::common::input_orchestrator();
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
     navigation.activate_find_file(vec!["profile/table".to_string()]);
     orchestrator
         .focus_manager
-        .open_overlay(FocusTarget::FindFilePalette);
+        .open_client_overlay(FocusTarget::FindFilePalette);
 
     CommandHandler::close(
-        orchestrator.focus().current().as_ref(),
+        orchestrator.focus().current_target().as_ref(),
         &mut state,
         &mut orchestrator,
         &mut resolver,
@@ -97,7 +96,7 @@ fn find_file_close_deactivates_navigation_state() {
     assert!(!navigation.active);
     assert!(navigation.filtered_options.is_empty());
     assert!(!matches!(
-        orchestrator.focus_manager.current(),
+        orchestrator.focus_manager.current_target(),
         Some(FocusTarget::FindFilePalette)
     ));
 }

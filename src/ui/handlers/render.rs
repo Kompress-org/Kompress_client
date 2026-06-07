@@ -6,7 +6,7 @@ use crate::buffer::state::{AppView, BufferState};
 use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
-use crate::focus_manager::FocusManager;
+use crate::focus_manager::{FocusManagerExt, OverlayKind, OverlayPayload};
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
@@ -72,14 +72,14 @@ pub fn render_ui(
     router: &mut Router,
     buffer_state: &BufferState,
     theme: &Theme,
-    focus_manager: &mut FocusManager,
+    focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
     navigation_state: &mut NavigationState,
     current_dir: &str,
     current_fps: f64,
     app_state: &mut AppState,
 ) {
     render_background(f, f.area(), theme);
-    let focus_query = focus_manager.query();
+    let focus_query = focus_manager.query_target();
 
     // Layout: optional buffer list + main content + bottom panel
     let mut main_layout_constraints = vec![Constraint::Min(1)];

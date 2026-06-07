@@ -1,32 +1,24 @@
 // src/interaction/orchestrator/logic.rs
 
-use crate::interaction::routing::dispatcher::ActionDispatcher;
-use crate::interaction::routing::handler::ActionResolution;
 use crate::interaction::routing::handler::PageIdentifier;
-use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::interaction::orchestrator::context::CurrentContext;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::KeyMode;
-use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use crossterm::event::KeyEvent;
-use tui_pages::{CommandResolver, CommandResponse, InputPipeline, PipelineResponse};
-use tracing::debug;
 
-pub struct InputOrchestrator {
-    pub focus_manager: FocusManager,
+pub struct InputOrchestrator<'a> {
+    pub focus_manager: &'a mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
 }
 
-impl InputOrchestrator {
-    pub fn new() -> Self {
-        Self {
-            focus_manager: FocusManager::new(),
-        }
+impl<'a> InputOrchestrator<'a> {
+    pub fn new(focus_manager: &'a mut tui_pages::FocusManager<OverlayKind, OverlayPayload>) -> Self {
+        Self { focus_manager }
     }
 
     pub fn assemble(&self, app_state: &AppState, router: &Router) -> CurrentContext {
-        let focus = match self.focus_manager.current() {
+        let focus = match self.focus_manager.current_target() {
             Some(FocusTarget::CommandBar) => PageIdentifier::Admin,
             Some(FocusTarget::SearchPalette) => PageIdentifier::Admin,
             Some(FocusTarget::DialogButton(_)) => self.page_identifier_from_router(router),
@@ -47,7 +39,7 @@ impl InputOrchestrator {
 
         let hint = self
             .focus_manager
-            .current()
+            .current_target()
             .map(|t| t.mode_hint())
             .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
 
@@ -75,7 +67,7 @@ impl InputOrchestrator {
             Page::AddValidation(p) => p.editor.mode(),
             Page::AddValidationSet(p) => p.editor.mode(),
             Page::AddValidationRule(p) => p.editor.mode(),
-            Page::AddLogic(p) => p.input_mode(self.focus_manager.current().as_ref()),
+            Page::AddLogic(p) => p.input_mode(self.focus_manager.current_target().as_ref()),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
                 .map(|e| e.mode())
@@ -91,7 +83,7 @@ impl InputOrchestrator {
     }
 
     fn accepts_text_input(&self, app_state: &AppState, router: &Router) -> bool {
-        match self.focus_manager.current() {
+        match self.focus_manager.current_target() {
             Some(FocusTarget::CommandBar)
             | Some(FocusTarget::FindFilePalette)
             | Some(FocusTarget::Picker)
@@ -120,145 +112,11 @@ impl InputOrchestrator {
         }
     }
 
-    /// Main entry point - determines intent from keyboard input
-    #[allow(clippy::too_many_arguments)]
-    pub fn determine_intent(
-        &mut self,
-        event: KeyEvent,
-        state: &AppState,
-        pipeline: &mut InputPipeline<ResolvedAction>,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
-        dispatcher: &ActionDispatcher,
-        router: &Router,
-    ) -> ActionResolution {
-        let context = self.assemble(state, router);
-        let current_focus = self.focus_manager.current();
-        tracing::info!(target: "ui_focus", "ORCHESTRATOR: Entry focus: {:?}", current_focus);
-
-        if matches!(
-            current_focus,
-            Some(FocusTarget::CommandBar) | Some(FocusTarget::SearchPalette)
-        ) {
-            debug!("Overlay active: {:?}", current_focus);
-        }
-
-        let pipeline_response = pipeline.process(
-            event,
-            &context.mode_stack,
-            context.accepts_text_input,
-        );
-        let pipeline_response =
-            self.map_canvas_text_input(pipeline_response, context.accepts_text_input);
-
-        // Check if this is CommandExecute - if so, intercept and resolve via tui-pages.
-        let resolved_action =
-            self.maybe_resolve_command(&pipeline_response, state, command_resolver);
-
-        // Use the resolved action (either from intercept or original)
-        let final_response = match resolved_action {
-            Some(action) => PipelineResponse::Execute(action),
-            None => pipeline_response,
-        };
-
-        // Route through ActionDecider
-        let fallback = FocusTarget::Button(0);
-        let focus_identity = self.focus_manager.current().unwrap_or(fallback);
-
-        let res = dispatcher.resolve_intent(final_response, &focus_identity, &context.focus);
-        tracing::info!(target: "ui_focus", "ORCHESTRATOR: Resolved to: {:?}", res);
-        res
-    }
-
-    /// Intercepts CommandExecute and resolves the command via CommandPipeline
-    fn map_canvas_text_input(
-        &self,
-        response: PipelineResponse<ResolvedAction>,
-        accepts_text_input: bool,
-    ) -> PipelineResponse<ResolvedAction> {
-        if !accepts_text_input
-            || !matches!(response, PipelineResponse::Type(_))
-            || !matches!(
-                self.focus_manager.current(),
-                Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
-            )
-        {
-            return response;
-        }
-
-        match response {
-            PipelineResponse::Type(chord) => tui_pages::canvas::text_chord_to_action(chord)
-                .map(PipelineResponse::Execute)
-                .unwrap_or(PipelineResponse::Type(chord)),
-            response => response,
-        }
-    }
-
-    /// Intercepts CommandExecute and resolves the command via CommandPipeline
-    fn maybe_resolve_command(
-        &self,
-        response: &PipelineResponse<ResolvedAction>,
-        state: &AppState,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
-    ) -> Option<ResolvedAction> {
-        if matches!(
-            self.focus_manager.current(),
-            Some(FocusTarget::FindFilePalette)
-        ) {
-            return None;
-        }
-
-        let is_command_execute = matches!(
-            response,
-            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::CommandExecute
-            )))
-        );
-
-        if !is_command_execute {
-            return None;
-        }
-
-        let cmd = state.interaction.command_input.text().trim();
-        debug!("Intercepted CommandExecute, resolving '{}'", cmd);
-
-        match command_resolver.process(cmd) {
-            CommandResponse::Execute(action) => {
-                debug!("Command '{}' resolved to {:?}", cmd, action);
-                Some(action)
-            }
-            CommandResponse::Incomplete(hints) => {
-                debug!("Command '{}' is incomplete, {} hints", cmd, hints.len());
-                Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::CommandIncomplete,
-                )))
-            }
-            CommandResponse::Unknown => {
-                debug!("Command '{}' is unknown", cmd);
-                Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::CommandUnknown,
-                )))
-            }
-            CommandResponse::Empty => {
-                debug!("Command is empty, just close");
-                Some(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::ExitCommandMode,
-                )))
-            }
-        }
-    }
-
-    /// The ONLY place FocusManager is mutated
     pub fn apply_focus_intent(&mut self, intent: FocusIntent) {
-        self.focus_manager.apply_focus_intent(intent);
+        self.focus_manager.apply_client_focus_intent(intent);
     }
 
-    pub fn focus(&self) -> &FocusManager {
+    pub fn focus(&self) -> &tui_pages::FocusManager<OverlayKind, OverlayPayload> {
         &self.focus_manager
-    }
-}
-
-impl Default for InputOrchestrator {
-    fn default() -> Self {
-        Self::new()
     }
 }

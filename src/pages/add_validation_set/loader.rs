@@ -9,7 +9,7 @@ use crate::state::app::state::AppState;
 
 pub async fn refresh_active_validation_set_rules(
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     router: &mut Router,
     grpc_client: &mut GrpcClient,
     command_message: &mut String,

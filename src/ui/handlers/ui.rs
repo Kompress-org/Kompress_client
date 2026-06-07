@@ -6,10 +6,9 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
-use crate::executor::logic::ActionExecutor;
-use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
-use crate::modes::handlers::event::EventHandler;
+use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
 use crate::pages::login;
@@ -84,8 +83,6 @@ pub async fn run_ui() -> Result<()> {
         save_form_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
-    let mut orchestrator = InputOrchestrator::new();
-
     app_state.ui.dialog.set_focus_sender(dialog_focus_sender);
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -127,7 +124,7 @@ pub async fn run_ui() -> Result<()> {
         &mut buffer_state,
     );
     if let Some(intent) = focus_intent {
-        orchestrator.apply_focus_intent(intent);
+        event_handler.tui.focus.apply_client_focus_intent(intent);
     }
 
     if auto_logged_in {
@@ -176,38 +173,33 @@ pub async fn run_ui() -> Result<()> {
                 .context("Failed to read terminal event")?;
             event_processed = true;
 
+            let mut orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
             if handle_overlay_paste(
                 event.clone(),
                 &mut app_state,
                 &mut orchestrator,
-                &mut event_handler,
+                &mut event_handler.tui.commands,
+                &mut event_handler.navigation_state,
                 &grpc_client,
             ) {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
-                // 1. Determine Intent (Pipeline + Decider)
-                let resolution = orchestrator.determine_intent(
-                    key_event,
-                    &app_state,
-                    &mut event_handler.pipeline,
-                    &mut event_handler.command_resolver,
-                    &event_handler.dispatcher,
-                    &router,
-                );
-
-                // 2. Execute (State mutations / Grpc calls)
-                ActionExecutor::execute(
-                    resolution,
+                event_handler.tui.buffer.update_history(router.current_as_view());
+                let mut tui_state = ClientTuiState::new(
                     &mut app_state,
-                    &mut orchestrator,
-                    &mut grpc_client,
                     &mut router,
                     &mut buffer_state,
                     &mut terminal,
-                    &mut event_handler.command_resolver,
+                    &mut grpc_client,
                     &mut event_handler.navigation_state,
+                    &mut event_handler.tui.commands,
+                    &mut event_handler.tui.focus,
                     &config,
                 );
+                let _ = event_handler
+                    .tui
+                    .handle_key(key_event, &mut tui_state)
+                    .map_err(|error| anyhow::anyhow!(error.to_string()))?;
                 schedule_form_reference_suggestions(
                     key_event,
                     &router,
@@ -242,56 +234,66 @@ pub async fn run_ui() -> Result<()> {
         // ASYNC RESULT RECEIVERS
         // ───────────────────────────────────────────────────────────────────
 
-        needs_redraw |= process_login_result(
-            &mut login_result_receiver,
-            &mut router,
-            &mut app_state,
-            &mut grpc_client,
-            &mut orchestrator,
-        );
+        let page_loader_outcome = {
+            let mut orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
 
-        needs_redraw |= process_register_result(
-            &mut register_result_receiver,
-            &mut app_state,
-            &mut router,
-            &mut orchestrator,
-        );
+            needs_redraw |= process_login_result(
+                &mut login_result_receiver,
+                &mut router,
+                &mut app_state,
+                &mut grpc_client,
+                &mut orchestrator,
+            );
 
-        needs_redraw |=
-            process_save_table_result(&mut save_table_result_receiver, &mut router, &mut app_state);
+            needs_redraw |= process_register_result(
+                &mut register_result_receiver,
+                &mut app_state,
+                &mut router,
+                &mut orchestrator,
+            );
 
-        needs_redraw |=
-            process_save_logic_result(&mut save_logic_result_receiver, &mut router, &mut app_state);
+            needs_redraw |= process_save_table_result(
+                &mut save_table_result_receiver,
+                &mut router,
+                &mut app_state,
+            );
 
-        needs_redraw |= process_save_validation_result(
-            &mut save_validation_result_receiver,
-            &mut router,
-            &mut app_state,
-        );
+            needs_redraw |= process_save_logic_result(
+                &mut save_logic_result_receiver,
+                &mut router,
+                &mut app_state,
+            );
 
-        needs_redraw |= process_form_save_result(&mut save_form_result_receiver, &mut app_state);
+            needs_redraw |= process_save_validation_result(
+                &mut save_validation_result_receiver,
+                &mut router,
+                &mut app_state,
+            );
 
-        process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator);
+            needs_redraw |= process_form_save_result(&mut save_form_result_receiver, &mut app_state);
 
-        needs_redraw |= sync_navigation_access(
-            &mut router,
-            &mut buffer_state,
-            &mut orchestrator,
-            app_state.auth_state.role.as_ref(),
-        );
+            process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator);
 
-        let page_loader_outcome = process_page_loaders(
-            &mut grpc_client,
-            &mut app_state,
-            &config,
-            &mut orchestrator,
-            &mut router,
-            &mut buffer_state,
-            &mut prev_view_profile_name,
-            &mut prev_view_table_name,
-            position_before_event,
-        )
-        .await?;
+            needs_redraw |= sync_navigation_access(
+                &mut router,
+                &mut buffer_state,
+                &mut orchestrator,
+                app_state.auth_state.role.as_ref(),
+            );
+
+            process_page_loaders(
+                &mut grpc_client,
+                &mut app_state,
+                &config,
+                &mut orchestrator,
+                &mut router,
+                &mut buffer_state,
+                &mut prev_view_profile_name,
+                &mut prev_view_table_name,
+                position_before_event,
+            )
+            .await?
+        };
         let position_changed = page_loader_outcome.position_changed;
         needs_redraw |= page_loader_outcome.needs_redraw;
 
@@ -326,6 +328,7 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
 
         if event_processed || needs_redraw || position_changed {
+            let orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
             update_cursor(
                 &orchestrator,
                 &router,
@@ -342,7 +345,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut router,
                         &buffer_state,
                         &theme,
-                        &mut orchestrator.focus_manager,
+                        orchestrator.focus_manager,
                         &mut event_handler.navigation_state,
                         &current_dir,
                         current_fps,
@@ -371,8 +374,9 @@ pub async fn run_ui() -> Result<()> {
 fn handle_overlay_paste(
     event: crossterm_event::Event,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator,
-    event_handler: &mut EventHandler,
+    orchestrator: &mut InputOrchestrator<'_>,
+    command_resolver: &mut tui_pages::CommandResolver<crate::interaction::action::ResolvedAction>,
+    navigation_state: &mut NavigationState,
     grpc_client: &GrpcClient,
 ) -> bool {
     match event {
@@ -380,19 +384,19 @@ fn handle_overlay_paste(
         // bracketed paste arrives from crossterm as Event::Paste(String), not KeyEvent.
         // The documented architecture is KeyEvent-based, so paste is handled here at the
         // terminal boundary and then applied to the Canvas-backed command input directly.
-        crossterm_event::Event::Paste(text) => match orchestrator.focus().current() {
+        crossterm_event::Event::Paste(text) => match orchestrator.focus().current_target() {
             Some(FocusTarget::CommandBar) => {
                 if matches!(
                     app_state.interaction.command_input.input_mut().paste(&text),
                     TextInputEventOutcome::Handled
                 ) {
-                    event_handler.command_resolver.touch();
+                    command_resolver.touch();
                 }
                 true
             }
             Some(FocusTarget::FindFilePalette) => {
                 if matches!(
-                    event_handler.navigation_state.paste(&text),
+                    navigation_state.paste(&text),
                     TextInputEventOutcome::Handled
                 ) {
                     app_state.interaction.command_message.clear();
@@ -429,13 +433,13 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
 
 /// Update cursor style based on current focus (NEW SYSTEM - uses FocusTarget directly)
 fn update_cursor(
-    orchestrator: &InputOrchestrator,
+    orchestrator: &InputOrchestrator<'_>,
     router: &Router,
     app_state: &mut AppState,
     navigation_state: &NavigationState,
     terminal: &mut TerminalCore,
 ) -> Result<()> {
-    let focus = orchestrator.focus_manager.current();
+    let focus = orchestrator.focus_manager.current_target();
     // tracing::debug!("update_cursor: focus = {:?}, page = {:?}", focus, std::mem::discriminant(&router.current));
 
     match focus {
@@ -686,7 +690,7 @@ fn process_login_result(
     router: &mut Router,
     app_state: &mut AppState,
     grpc_client: &mut GrpcClient,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
         // Drain the channel to prevent stale results
@@ -712,7 +716,7 @@ fn process_register_result(
     receiver: &mut mpsc::Receiver<RegisterResult>,
     app_state: &mut AppState,
     router: &mut Router,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     // Only process if we're on the Register page
     let Page::Register(register_state) = &mut router.current else {
@@ -893,7 +897,7 @@ fn process_form_save_result(
 
 fn process_dialog_focus_intent(
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<FocusIntent>,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) {
     while let Ok(intent) = receiver.try_recv() {
         tracing::info!(target: "ui_focus", "UI: Processing dialog FocusIntent");
@@ -904,7 +908,7 @@ fn process_dialog_focus_intent(
 fn sync_navigation_access(
     router: &mut Router,
     buffer_state: &mut BufferState,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     role: Option<&UserRole>,
 ) -> bool {
     let history_changed = buffer_state.sanitize_for_role(role);

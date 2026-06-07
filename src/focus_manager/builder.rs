@@ -72,7 +72,7 @@ impl PageFocusBuilder {
         self.targets
     }
 
-    pub fn register(self, orchestrator: &mut InputOrchestrator) {
+    pub fn register(self, orchestrator: &mut InputOrchestrator<'_>) {
         orchestrator.apply_focus_intent(FocusIntent::RegisterPage(self.targets));
     }
 }

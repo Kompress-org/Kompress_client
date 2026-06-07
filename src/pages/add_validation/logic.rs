@@ -940,7 +940,7 @@ pub fn handle_save_side_effect(
     draft: AddValidationState,
     state: &mut AppState,
     grpc: &mut GrpcClient,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) {
     orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
         title: "Saving".to_string(),

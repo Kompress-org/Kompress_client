@@ -3,7 +3,7 @@
 use crate::bottom_panel::find_file_palette;
 use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line};
 use crate::config::colors::themes::Theme;
-use crate::focus_manager::{FocusManager, FocusTarget};
+use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::Router;
 use crate::state::app::state::AppState;
@@ -13,7 +13,7 @@ use ratatui::{layout::Constraint, layout::Rect, Frame};
 pub fn bottom_panel_constraints(
     _app_state: &AppState,
     navigation_state: &NavigationState,
-    focus_manager: &FocusManager,
+    focus_manager: &tui_pages::FocusManager<OverlayKind, OverlayPayload>,
 ) -> Vec<Constraint> {
     #[cfg(feature = "ui-debug")]
     let mut status_line_height = 1;
@@ -31,7 +31,7 @@ pub fn bottom_panel_constraints(
     const PALETTE_OPTIONS_HEIGHT_FOR_LAYOUT: u16 = 15;
     let command_palette_area_height = if navigation_state.active {
         1 + PALETTE_OPTIONS_HEIGHT_FOR_LAYOUT
-    } else if matches!(focus_manager.current(), Some(FocusTarget::CommandBar)) {
+    } else if matches!(focus_manager.current_target(), Some(FocusTarget::CommandBar)) {
         1
     } else {
         0
@@ -56,7 +56,7 @@ pub fn render_bottom_panel(
     app_state: &mut AppState,
     router: &Router,
     navigation_state: &mut NavigationState,
-    focus_manager: &FocusManager,
+    focus_manager: &tui_pages::FocusManager<OverlayKind, OverlayPayload>,
 ) {
     // Status line area
     let status_line_area = root_chunks[*chunk_idx];
@@ -92,7 +92,7 @@ pub fn render_bottom_panel(
                 navigation_state,
                 &app_state.interaction.command_message,
             );
-        } else if matches!(focus_manager.current(), Some(FocusTarget::CommandBar)) {
+        } else if matches!(focus_manager.current_target(), Some(FocusTarget::CommandBar)) {
             render_command_line(
                 f,
                 area,

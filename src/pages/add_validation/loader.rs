@@ -143,7 +143,7 @@ pub async fn process_pending_validation_fetch(
 
 pub async fn refresh_active_validation_page_context(
     router: &mut Router,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     grpc_client: &mut GrpcClient,
     command_message: &mut String,
 ) -> Result<bool> {

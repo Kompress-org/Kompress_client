@@ -24,7 +24,7 @@ pub fn handle_registration_result(
     result: RegisterResult,
     _app_state: &mut AppState,
     register_state: &mut RegisterFormState,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
 ) -> bool {
     match result {
         RegisterResult::Success(response) => {
@@ -68,7 +68,7 @@ pub fn handle_register_side_effect(
     r: String,
     state: &mut AppState,
     grpc: &mut GrpcClient,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
 ) {
     orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
         title: "Registering".to_string(),

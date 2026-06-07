@@ -4,8 +4,8 @@ use tui_pages::canvas::{
     execute_action_for_host, BoundaryExit, HostActionOutcome,
 };
 use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
-use client::focus_manager::{FocusManager, FocusTarget, Focusable};
-use crate::common::FocusManagerTestExt;
+use client::focus_manager::{FocusManagerExt, FocusTarget, Focusable};
+use crate::common::{FocusManager, FocusManagerTestExt};
 use client::pages::add_logic::state::AddLogicPageState;
 use client::pages::forms::{FieldDefinition, FormState};
 
@@ -108,22 +108,22 @@ fn boundary_exit_top_maps_to_host_outcome() {
 #[test]
 fn focus_manager_exits_canvas_forward_to_next_button() {
     let mut focus = FocusManager::new();
-    focus.register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
+    focus.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
 
     focus.exit_canvas_forward();
 
-    assert_eq!(focus.current(), Some(FocusTarget::Button(0)));
+    assert_eq!(focus.current_target(), Some(FocusTarget::Button(0)));
 }
 
 #[test]
 fn focus_manager_exits_canvas_backward_to_previous_button() {
     let mut focus = FocusManager::new();
-    focus.register_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
-    focus.set_focus(FocusTarget::CanvasField(0));
+    focus.register_client_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
+    focus.set_client_focus(FocusTarget::CanvasField(0));
 
     focus.exit_canvas_backward();
 
-    assert_eq!(focus.current(), Some(FocusTarget::Button(0)));
+    assert_eq!(focus.current_target(), Some(FocusTarget::Button(0)));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
-use crate::focus_manager::FocusIntent;
+use crate::focus_manager::{FocusIntent, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
 use crate::pages::forms;
@@ -23,7 +23,7 @@ pub async fn process_page_loaders(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     router: &mut Router,
     buffer_state: &mut BufferState,
     prev_view_profile_name: &mut Option<String>,
@@ -161,7 +161,7 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
 async fn refresh_admin_page(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     router: &mut Router,
     buffer_state: &mut BufferState,
 ) -> bool {
@@ -179,7 +179,7 @@ async fn refresh_admin_page(
 async fn refresh_non_admin_page(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     router: &mut Router,
     buffer_state: &mut BufferState,
 ) -> bool {
@@ -208,7 +208,7 @@ async fn refresh_non_admin_page(
 
 fn navigate_to_view(
     view: AppView,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     router: &mut Router,
     buffer_state: &mut BufferState,
 ) -> bool {
@@ -224,7 +224,7 @@ async fn handle_table_switch(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     prev_profile: &mut Option<String>,
     prev_table: &mut Option<String>,
 ) -> (bool, bool) {

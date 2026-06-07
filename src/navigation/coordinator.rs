@@ -6,7 +6,7 @@
 //! AFTER:  Buffer and Router updated atomically; FocusIntent returned to caller
 //!
 //! The coordinator is now a "pure" decision-maker. It returns a FocusIntent
-//! instead of applying changes itself. The InputOrchestrator is the sole mutation point.
+//! instead of applying changes itself. The caller applies them to the tui-pages focus runtime.
 //!
 
 use crate::buffer::{AppView, BufferState};

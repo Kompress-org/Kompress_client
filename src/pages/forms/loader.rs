@@ -14,7 +14,7 @@ pub async fn ensure_form_loaded_and_count(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
     profile: &str,
     table: &str,
 ) -> Result<()> {
@@ -84,7 +84,7 @@ pub async fn ensure_form_loaded_and_count(
 pub fn process_pending_form_updates(
     app_state: &mut AppState,
     router: &Router,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     let mut needs_redraw = runtime::process_pending_updates(app_state);
     needs_redraw |=

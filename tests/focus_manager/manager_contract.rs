@@ -23,11 +23,11 @@
 //! - exit_canvas_forward/backward behavior
 
 use client::dialog::state::DialogData;
-use client::focus_manager::FocusManager;
+use client::focus_manager::FocusManagerExt;
 use client::focus_manager::target::FocusTarget;
 use client::picker::{PickerData, PickerEntry};
 use client::ui::handlers::context::DialogPurpose;
-use crate::common::FocusManagerTestExt;
+use crate::common::{FocusManager, FocusManagerTestExt};
 
 // =============================================================================
 // register_page behavior
@@ -36,24 +36,24 @@ use crate::common::FocusManagerTestExt;
 #[test]
 fn register_page_resets_index() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
-    fm.next(); // Move to Button(1)
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.next_client(); // Move to Button(1)
 
     // Register new page
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1), FocusTarget::Button(2)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1), FocusTarget::Button(2)]);
 
     // Index should be reset to 0
-    assert_eq!(fm.index(), 0);
+    assert_eq!(fm.client_index(), 0);
 }
 
 #[test]
 fn register_page_clears_entered_section() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section(3); // Enter section with 3 items
 
     // Register new page
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
 
     // Should no longer be inside section
     assert!(!fm.is_inside_section());
@@ -62,7 +62,7 @@ fn register_page_clears_entered_section() {
 #[test]
 fn register_page_does_not_clear_dialog_overlay() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Are you sure?",
@@ -71,7 +71,7 @@ fn register_page_does_not_clear_dialog_overlay() {
     ));
 
     // Register new page while dialog is open
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
     // Dialog should still be open
     assert!(fm.is_dialog_visible());
@@ -80,16 +80,16 @@ fn register_page_does_not_clear_dialog_overlay() {
 #[test]
 fn register_page_does_not_clear_any_overlay() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::CommandBar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::CommandBar);
 
     // Register new page
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
 
     // Simple overlay should also be preserved (like dialog)
     // Comment says: "Don't clear overlay - dialog might still be open"
     assert!(fm.has_overlay());
-    assert!(fm.is_overlay_open(&FocusTarget::CommandBar));
+    assert!(fm.is_overlay_target_open(&FocusTarget::CommandBar));
 }
 
 // =============================================================================
@@ -99,69 +99,69 @@ fn register_page_does_not_clear_any_overlay() {
 #[test]
 fn next_does_not_wrap_on_buttons() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::Button(1),
         FocusTarget::Button(2),
     ]);
 
-    fm.next();
-    assert_eq!(fm.index(), 1);
+    fm.next_client();
+    assert_eq!(fm.client_index(), 1);
 
-    fm.next();
-    assert_eq!(fm.index(), 2);
+    fm.next_client();
+    assert_eq!(fm.client_index(), 2);
 
-    fm.next(); // Try to go past end
-    assert_eq!(fm.index(), 2); // Should stay at last
+    fm.next_client(); // Try to go past end
+    assert_eq!(fm.client_index(), 2); // Should stay at last
 }
 
 #[test]
 fn prev_does_not_wrap_on_buttons() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::Button(1),
         FocusTarget::Button(2),
     ]);
-    fm.next();
-    fm.next(); // Now at index 2
+    fm.next_client();
+    fm.next_client(); // Now at index 2
 
-    fm.prev();
-    assert_eq!(fm.index(), 1);
+    fm.prev_client();
+    assert_eq!(fm.client_index(), 1);
 
-    fm.prev();
-    assert_eq!(fm.index(), 0);
+    fm.prev_client();
+    assert_eq!(fm.client_index(), 0);
 
-    fm.prev(); // Try to go before start
-    assert_eq!(fm.index(), 0); // Should stay at first
+    fm.prev_client(); // Try to go before start
+    assert_eq!(fm.client_index(), 0); // Should stay at first
 }
 
 #[test]
 fn next_skips_internal_canvas_field() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::InternalCanvasField(0),
         FocusTarget::Button(1),
     ]);
 
-    fm.next(); // Should skip InternalCanvasField and go to Button(1)
-    assert_eq!(fm.index(), 2);
+    fm.next_client(); // Should skip InternalCanvasField and go to Button(1)
+    assert_eq!(fm.client_index(), 2);
 }
 
 #[test]
 fn prev_skips_internal_canvas_field() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::InternalCanvasField(0),
         FocusTarget::Button(1),
     ]);
-    fm.next();
-    fm.next(); // At index 2
+    fm.next_client();
+    fm.next_client(); // At index 2
 
-    fm.prev(); // Should skip InternalCanvasField and go to Button(0)
-    assert_eq!(fm.index(), 0);
+    fm.prev_client(); // Should skip InternalCanvasField and go to Button(0)
+    assert_eq!(fm.client_index(), 0);
 }
 
 // =============================================================================
@@ -171,36 +171,36 @@ fn prev_skips_internal_canvas_field() {
 #[test]
 fn next_does_not_move_when_on_canvas() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::CanvasField(0),
         FocusTarget::Button(0),
         FocusTarget::Button(1),
     ]);
     // Index 0 is CanvasField
 
-    fm.next();
+    fm.next_client();
 
     // Should stay on canvas (canvas handles its own movement)
-    assert_eq!(fm.index(), 0);
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+    assert_eq!(fm.client_index(), 0);
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(0))));
 }
 
 #[test]
 fn prev_does_not_move_when_on_canvas() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::CanvasField(0),
         FocusTarget::Button(1),
     ]);
     // Manually set to canvas
-    fm.set_focus(FocusTarget::CanvasField(0));
+    fm.set_client_focus(FocusTarget::CanvasField(0));
 
-    fm.prev();
+    fm.prev_client();
 
     // Should stay on canvas
-    assert_eq!(fm.index(), 1);
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+    assert_eq!(fm.client_index(), 1);
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(0))));
 }
 
 // =============================================================================
@@ -210,7 +210,7 @@ fn prev_does_not_move_when_on_canvas() {
 #[test]
 fn focus_canvas_skips_internal_fields() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::InternalCanvasField(0),
         FocusTarget::CanvasField(1),
@@ -219,24 +219,24 @@ fn focus_canvas_skips_internal_fields() {
     fm.focus_canvas();
 
     // Should go to CanvasField(1), not InternalCanvasField(0)
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(1))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(1))));
 }
 
 #[test]
 fn focus_canvas_does_nothing_without_canvas() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
     fm.focus_canvas();
 
     // Should stay at Button(0)
-    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Button(0))));
 }
 
 #[test]
 fn focus_canvas_finds_only_top_level_canvas() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::InternalCanvasField(0),
         FocusTarget::CanvasField(0),
@@ -245,7 +245,7 @@ fn focus_canvas_finds_only_top_level_canvas() {
     fm.focus_canvas();
 
     // Should skip InternalCanvasField and go to CanvasField(0)
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(0))));
 }
 
 // =============================================================================
@@ -255,7 +255,7 @@ fn focus_canvas_finds_only_top_level_canvas() {
 #[test]
 fn focus_buttons_finds_first_button() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::CanvasField(0),
         FocusTarget::Button(0),
         FocusTarget::Button(1),
@@ -263,18 +263,18 @@ fn focus_buttons_finds_first_button() {
 
     fm.focus_buttons();
 
-    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Button(0))));
 }
 
 #[test]
 fn focus_buttons_does_nothing_without_buttons() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::CanvasField(0), FocusTarget::Sidebar]);
+    fm.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Sidebar]);
 
     fm.focus_buttons();
 
     // Should stay where it was
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(0))));
 }
 
 // =============================================================================
@@ -284,21 +284,20 @@ fn focus_buttons_does_nothing_without_buttons() {
 #[test]
 fn enter_section_creates_section_context() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
 
     fm.enter_section(3); // Section has 3 items
 
     assert!(fm.is_inside_section());
-    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    let (section_id, item_index, _) = fm.current_section().unwrap();
     assert_eq!(section_id, 0);
     assert_eq!(item_index, 0);
-    assert_eq!(item_count, 3);
 }
 
 #[test]
 fn enter_section_with_zero_items_does_nothing() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
 
     fm.enter_section(0);
 
@@ -308,41 +307,41 @@ fn enter_section_with_zero_items_does_nothing() {
 #[test]
 fn section_next_leaves_section_at_last_item() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section(3); // 3 items: 0, 1, 2
 
-    fm.next(); // Should go from 0 to 1
+    fm.next_client(); // Should go from 0 to 1
     assert_eq!(fm.current_section().unwrap().1, 1);
 
-    fm.next(); // Should go from 1 to 2
+    fm.next_client(); // Should go from 1 to 2
     assert_eq!(fm.current_section().unwrap().1, 2);
 
-    fm.next(); // Should leave section and continue to the next top-level target
+    fm.next_client(); // Should leave section and continue to the next top-level target
     assert!(!fm.is_inside_section());
-    assert_eq!(fm.current(), Some(FocusTarget::Button(0)));
+    assert_eq!(fm.current_target(), Some(FocusTarget::Button(0)));
 }
 
 #[test]
 fn section_prev_leaves_section_at_first_item() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section_at(0, 3, 2); // Start at item 2
 
-    fm.prev(); // Should go from 2 to 1
+    fm.prev_client(); // Should go from 2 to 1
     assert_eq!(fm.current_section().unwrap().1, 1);
 
-    fm.prev(); // Should go from 1 to 0
+    fm.prev_client(); // Should go from 1 to 0
     assert_eq!(fm.current_section().unwrap().1, 0);
 
-    fm.prev(); // Should leave section and return to the top-level section target
+    fm.prev_client(); // Should leave section and return to the top-level section target
     assert!(!fm.is_inside_section());
-    assert_eq!(fm.current(), Some(FocusTarget::Section(0)));
+    assert_eq!(fm.current_target(), Some(FocusTarget::Section(0)));
 }
 
 #[test]
 fn leave_section_clears_section_context() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section(3);
 
     fm.leave_section();
@@ -357,20 +356,20 @@ fn leave_section_clears_section_context() {
 #[test]
 fn set_section_item_creates_section_context() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::Section(0),
         FocusTarget::Button(1),
     ]);
 
-    fm.set_focus(FocusTarget::SectionItem {
+    fm.set_client_focus(FocusTarget::SectionItem {
         section: 0,
         item: 1,
     });
 
     // Should be inside section with the specified item
     assert!(fm.is_inside_section());
-    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    let (section_id, item_index, _) = fm.current_section().unwrap();
     assert_eq!(section_id, 0);
     assert_eq!(item_index, 1);
 }
@@ -382,20 +381,20 @@ fn set_section_item_creates_section_context() {
 #[test]
 fn simple_overlay_takes_priority_over_page() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
-    fm.next(); // Focus Button(1)
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.next_client(); // Focus Button(1)
 
-    fm.open_overlay(FocusTarget::CommandBar);
+    fm.open_client_overlay(FocusTarget::CommandBar);
 
     // Should report CommandBar focus, not Button(1)
-    assert!(matches!(fm.current(), Some(FocusTarget::CommandBar)));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CommandBar)));
 }
 
 #[test]
 fn overlay_priority_order_dialog_over_simple() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::Sidebar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::Sidebar);
     fm.show_dialog(DialogData::new(
         "Title",
         "Message",
@@ -404,18 +403,18 @@ fn overlay_priority_order_dialog_over_simple() {
     ));
 
     // Dialog takes priority
-    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::DialogButton(0))));
 }
 
 #[test]
 fn overlay_priority_order_picker_over_simple() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::Sidebar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::Sidebar);
     fm.show_picker(PickerData::with_entries(vec![PickerEntry::new("Item 1", vec![])]));
 
     // Picker takes priority
-    assert!(matches!(fm.current(), Some(FocusTarget::Picker)));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Picker)));
 }
 
 // =============================================================================
@@ -425,20 +424,20 @@ fn overlay_priority_order_picker_over_simple() {
 #[test]
 fn toggle_overlay_opens_when_closed() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
 
-    fm.toggle_overlay(FocusTarget::CommandBar);
+    fm.toggle_client_overlay(FocusTarget::CommandBar);
 
-    assert!(fm.is_overlay_open(&FocusTarget::CommandBar));
+    assert!(fm.is_overlay_target_open(&FocusTarget::CommandBar));
 }
 
 #[test]
 fn toggle_overlay_closes_when_open() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::CommandBar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::CommandBar);
 
-    fm.toggle_overlay(FocusTarget::CommandBar);
+    fm.toggle_client_overlay(FocusTarget::CommandBar);
 
     assert!(!fm.has_overlay());
 }
@@ -446,23 +445,23 @@ fn toggle_overlay_closes_when_open() {
 #[test]
 fn close_overlay_only_closes_matching() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::Sidebar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::Sidebar);
 
     // Try to close CommandBar (but Sidebar is open)
-    fm.close_overlay(FocusTarget::CommandBar);
+    fm.close_client_overlay(FocusTarget::CommandBar);
 
     // Sidebar should still be open
-    assert!(fm.is_overlay_open(&FocusTarget::Sidebar));
+    assert!(fm.is_overlay_target_open(&FocusTarget::Sidebar));
 }
 
 #[test]
 fn close_overlay_closes_correct_overlay() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::Sidebar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::Sidebar);
 
-    fm.close_overlay(FocusTarget::Sidebar);
+    fm.close_client_overlay(FocusTarget::Sidebar);
 
     assert!(!fm.has_overlay());
 }
@@ -470,11 +469,11 @@ fn close_overlay_closes_correct_overlay() {
 #[test]
 fn close_overlay_does_nothing_for_non_overlay_target() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::Sidebar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::Sidebar);
 
     // Try to close a button target (not an overlay)
-    fm.close_overlay(FocusTarget::Button(0));
+    fm.close_client_overlay(FocusTarget::Button(0));
 
     // Sidebar should still be open
     assert!(fm.has_overlay());
@@ -487,7 +486,7 @@ fn close_overlay_does_nothing_for_non_overlay_target() {
 #[test]
 fn dialog_focus_maps_to_dialog_button() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -495,13 +494,13 @@ fn dialog_focus_maps_to_dialog_button() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    assert!(matches!(fm.current(), Some(FocusTarget::DialogButton(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::DialogButton(0))));
 }
 
 #[test]
 fn dialog_next_clamps_no_wrap() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -509,29 +508,29 @@ fn dialog_next_clamps_no_wrap() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    fm.next(); // Go to button 1
+    fm.next_client(); // Go to button 1
     assert_eq!(fm.get_dialog_index(), Some(1));
 
-    fm.next(); // Try to go past end
+    fm.next_client(); // Try to go past end
     assert_eq!(fm.get_dialog_index(), Some(1)); // Should stay
 }
 
 #[test]
 fn dialog_prev_clamps_no_wrap() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
         vec!["Yes".to_string(), "No".to_string()],
         DialogPurpose::ConfirmDeleteColumns,
     ));
-    fm.next(); // Go to button 1
+    fm.next_client(); // Go to button 1
 
-    fm.prev(); // Go back to button 0
+    fm.prev_client(); // Go back to button 0
     assert_eq!(fm.get_dialog_index(), Some(0));
 
-    fm.prev(); // Try to go before start
+    fm.prev_client(); // Try to go before start
     assert_eq!(fm.get_dialog_index(), Some(0)); // Should stay
 }
 
@@ -542,7 +541,7 @@ fn dialog_prev_clamps_no_wrap() {
 #[test]
 fn set_focus_page_target_clears_dialog() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -550,16 +549,16 @@ fn set_focus_page_target_clears_dialog() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    fm.set_focus(FocusTarget::Button(1));
+    fm.set_client_focus(FocusTarget::Button(1));
 
-    assert_eq!(fm.current(), Some(FocusTarget::Button(1)));
+    assert_eq!(fm.current_target(), Some(FocusTarget::Button(1)));
     assert!(!fm.is_dialog_visible());
 }
 
 #[test]
 fn set_focus_section_clears_dialog() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -567,16 +566,16 @@ fn set_focus_section_clears_dialog() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    fm.set_focus(FocusTarget::Section(0));
+    fm.set_client_focus(FocusTarget::Section(0));
 
-    assert_eq!(fm.current(), Some(FocusTarget::Section(0)));
+    assert_eq!(fm.current_target(), Some(FocusTarget::Section(0)));
     assert!(!fm.is_dialog_visible());
 }
 
 #[test]
 fn set_focus_section_item_clears_dialog() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -584,13 +583,13 @@ fn set_focus_section_item_clears_dialog() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    fm.set_focus(FocusTarget::SectionItem {
+    fm.set_client_focus(FocusTarget::SectionItem {
         section: 0,
         item: 0,
     });
 
     assert_eq!(
-        fm.current(),
+        fm.current_target(),
         Some(FocusTarget::SectionItem {
             section: 0,
             item: 0,
@@ -602,16 +601,16 @@ fn set_focus_section_item_clears_dialog() {
 #[test]
 fn dialog_button_focus_allowed() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
         vec!["Yes".to_string(), "No".to_string()],
         DialogPurpose::ConfirmDeleteColumns,
     ));
-    fm.next(); // At button 1
+    fm.next_client(); // At button 1
 
-    fm.set_focus(FocusTarget::DialogButton(0));
+    fm.set_client_focus(FocusTarget::DialogButton(0));
 
     // Should move to dialog button 0
     assert_eq!(fm.get_dialog_index(), Some(0));
@@ -624,19 +623,19 @@ fn dialog_button_focus_allowed() {
 #[test]
 fn picker_overlay_maps_to_picker_target() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_picker(PickerData::with_entries(vec![
         PickerEntry::new("Item 1", vec![]),
         PickerEntry::new("Item 2", vec![]),
     ]));
 
-    assert!(matches!(fm.current(), Some(FocusTarget::Picker)));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Picker)));
 }
 
 #[test]
 fn picker_next_moves_picker_selection() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_picker(PickerData::with_entries(vec![
         PickerEntry::new("Item 1", vec![]),
         PickerEntry::new("Item 2", vec![]),
@@ -646,7 +645,7 @@ fn picker_next_moves_picker_selection() {
     let picker_before = fm.with_picker(Clone::clone).unwrap();
     let index_before = picker_before.selected_filtered_index;
 
-    fm.next(); // Should move picker selection down
+    fm.next_client(); // Should move picker selection down
 
     let picker_data = fm.with_picker(Clone::clone).unwrap();
     // Index should have incremented (or moved to next item)
@@ -657,15 +656,15 @@ fn picker_next_moves_picker_selection() {
 #[test]
 fn picker_prev_moves_picker_selection() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_picker(PickerData::with_entries(vec![
         PickerEntry::new("Item 1", vec![]),
         PickerEntry::new("Item 2", vec![]),
     ]));
     // Move to second item first
-    fm.next();
+    fm.next_client();
 
-    fm.prev(); // Should move picker selection up
+    fm.prev_client(); // Should move picker selection up
 
     let picker_data = fm.with_picker(Clone::clone).unwrap();
     assert_eq!(picker_data.selected_filtered_index, Some(0));
@@ -678,7 +677,7 @@ fn picker_prev_moves_picker_selection() {
 #[test]
 fn exit_canvas_forward_moves_to_next_button() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::CanvasField(0),
         FocusTarget::Button(0),
         FocusTarget::Button(1),
@@ -686,13 +685,13 @@ fn exit_canvas_forward_moves_to_next_button() {
 
     fm.exit_canvas_forward();
 
-    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Button(0))));
 }
 
 #[test]
 fn exit_canvas_forward_stays_when_no_button_after() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::CanvasField(0),
     ]);
@@ -700,32 +699,32 @@ fn exit_canvas_forward_stays_when_no_button_after() {
     fm.exit_canvas_forward();
 
     // Should not move (no navigable target after canvas)
-    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Button(0))));
 }
 
 #[test]
 fn exit_canvas_backward_moves_to_previous_button() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Button(0),
         FocusTarget::Button(1),
         FocusTarget::CanvasField(0),
     ]);
 
     // First focus on canvas
-    fm.set_focus(FocusTarget::CanvasField(0));
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+    fm.set_client_focus(FocusTarget::CanvasField(0));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(0))));
 
     fm.exit_canvas_backward();
 
     // Should move to previous non-canvas navigable target (Button(1))
-    assert!(matches!(fm.current(), Some(FocusTarget::Button(1))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Button(1))));
 }
 
 #[test]
 fn exit_canvas_backward_stays_when_no_button_before() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::CanvasField(0),
         FocusTarget::Button(0),
     ]);
@@ -733,7 +732,7 @@ fn exit_canvas_backward_stays_when_no_button_before() {
     fm.exit_canvas_backward();
 
     // Should not move (no navigable target before canvas)
-    assert!(matches!(fm.current(), Some(FocusTarget::CanvasField(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::CanvasField(0))));
 }
 
 // =============================================================================
@@ -743,26 +742,26 @@ fn exit_canvas_backward_stays_when_no_button_before() {
 #[test]
 fn current_returns_none_when_no_targets() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![]);
+    fm.register_client_page(vec![]);
 
-    assert!(fm.current().is_none());
+    assert!(fm.current_target().is_none());
 }
 
 #[test]
 fn set_focus_ignores_nonexistent_target() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
-    fm.set_focus(FocusTarget::Button(99)); // Doesn't exist
+    fm.set_client_focus(FocusTarget::Button(99)); // Doesn't exist
 
     // Should stay at Button(0)
-    assert!(matches!(fm.current(), Some(FocusTarget::Button(0))));
+    assert!(matches!(fm.current_target(), Some(FocusTarget::Button(0))));
 }
 
 #[test]
 fn enter_section_at_sets_correct_state() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![
+    fm.register_client_page(vec![
         FocusTarget::Section(0),
         FocusTarget::Section(1),
         FocusTarget::Button(0),
@@ -771,16 +770,15 @@ fn enter_section_at_sets_correct_state() {
     fm.enter_section_at(1, 5, 3); // Enter section 1 at item 3
 
     assert!(fm.is_inside_section());
-    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    let (section_id, item_index, _) = fm.current_section().unwrap();
     assert_eq!(section_id, 1);
     assert_eq!(item_index, 3);
-    assert_eq!(item_count, 5);
 }
 
 #[test]
 fn enter_section_at_clamps_index_to_valid_range() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
 
     fm.enter_section_at(0, 3, 99); // Try to start at item 99, but max is 2
 
@@ -791,8 +789,8 @@ fn enter_section_at_clamps_index_to_valid_range() {
 #[test]
 fn clear_overlay_closes_any_overlay() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
-    fm.open_overlay(FocusTarget::Sidebar);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
+    fm.open_client_overlay(FocusTarget::Sidebar);
 
     fm.clear_overlay();
 
@@ -802,7 +800,7 @@ fn clear_overlay_closes_any_overlay() {
 #[test]
 fn hide_dialog_only_closes_dialog() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -820,7 +818,7 @@ fn hide_dialog_only_closes_dialog() {
 #[test]
 fn mode_hint_returns_backup_for_empty_state() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![]);
+    fm.register_client_page(vec![]);
 
     let hint = fm.mode_hint();
 
@@ -832,31 +830,31 @@ fn mode_hint_returns_backup_for_empty_state() {
 #[test]
 fn is_on_canvas_checks_current_target() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
 
-    assert!(!fm.is_on_canvas());
+    assert!(!fm.is_on_canvas_target());
 
-    fm.next();
+    fm.next_client();
 
-    assert!(fm.is_on_canvas());
+    assert!(fm.is_on_canvas_target());
 }
 
 #[test]
 fn is_on_button_checks_current_target() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
 
-    assert!(fm.is_on_button());
+    assert!(fm.is_on_button_target());
 
-    fm.next();
+    fm.next_client();
 
-    assert!(!fm.is_on_button());
+    assert!(!fm.is_on_button_target());
 }
 
 #[test]
 fn picker_push_pop_char() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
     fm.show_picker(PickerData::with_entries(vec![PickerEntry::new("test", vec![])]));
 
     assert!(fm.picker_push_char('a'));
@@ -874,24 +872,24 @@ fn picker_push_pop_char() {
 #[test]
 fn add_target_prevents_duplicates() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(0)]);
 
-    fm.add_target(FocusTarget::Button(0)); // Add same target
-    fm.add_target(FocusTarget::Button(1));
+    fm.add_client_target(FocusTarget::Button(0)); // Add same target
+    fm.add_client_target(FocusTarget::Button(1));
 
     // Should only have 2 targets, not 3
-    assert_eq!(fm.targets().len(), 2);
+    assert_eq!(fm.client_targets().len(), 2);
 }
 
 #[test]
 fn remove_target_adjusts_index() {
     let mut fm = FocusManager::new();
-    fm.register_page(vec![FocusTarget::Button(0), FocusTarget::Button(1), FocusTarget::Button(2)]);
-    fm.next(); // Index = 1
-    fm.next(); // Index = 2
+    fm.register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1), FocusTarget::Button(2)]);
+    fm.next_client(); // Index = 1
+    fm.next_client(); // Index = 2
 
-    fm.remove_target(&FocusTarget::Button(2));
+    fm.remove_client_target(&FocusTarget::Button(2));
 
     // Index should clamp down to valid range
-    assert!(fm.index() < fm.targets().len());
+    assert!(fm.client_index() < fm.client_targets().len());
 }

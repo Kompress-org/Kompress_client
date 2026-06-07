@@ -8,7 +8,7 @@ pub fn handle_continue_selected_profile(
     state: &mut AppState,
     grpc: &mut GrpcClient,
     config: &Config,
-    orchestrator: &mut InputOrchestrator,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> AppAction {
     let Some(profile_name) = state.selected_profile.clone() else {
         return AppAction::ShowDialog {

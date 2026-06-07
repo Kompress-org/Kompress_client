@@ -3,6 +3,7 @@
 use crate::buffer::state::{AppView, BufferState};
 use crate::executor::action::AppAction;
 use crate::executor::logic::ActionExecutor;
+use crate::focus_manager::FocusManagerExt;
 use crate::navigation::Page;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::{
@@ -17,7 +18,7 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: Option<&mut crate::interaction::orchestrator::logic::InputOrchestrator>,
+        orchestrator: Option<&mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>>,
     ) -> Option<AppAction> {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),

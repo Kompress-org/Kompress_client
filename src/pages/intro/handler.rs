@@ -4,13 +4,13 @@ use crate::interaction::action::KeybindDefaults;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
-use crate::focus_manager::FocusTarget;
+use crate::focus_manager::{FocusManagerExt, FocusTarget};
 use crate::navigation::{Page, Router};
 
 /// Returns Some(action) if handled, None to fall through to default
 pub fn handle_intro_nav(
     nav: &KeybindDefaults,
-    orchestrator: &InputOrchestrator,
+    orchestrator: &InputOrchestrator<'_>,
     router: &mut Router,
 ) -> Option<Option<AppAction>> {
     // Only handle when on Intro page
@@ -19,7 +19,7 @@ pub fn handle_intro_nav(
     };
 
     // Only handle when a button is focused
-    let Some(FocusTarget::Button(index)) = orchestrator.focus().current() else {
+    let Some(FocusTarget::Button(index)) = orchestrator.focus().current_target() else {
         return None;
     };
 

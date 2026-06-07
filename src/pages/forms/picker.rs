@@ -1,5 +1,6 @@
 use crate::pages::forms::runtime;
 use crate::pages::forms::FormState;
+use crate::focus_manager::FocusManagerExt;
 use crate::picker::{
     FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField, PickerScope,
 };
@@ -263,7 +264,7 @@ pub fn schedule_active_form_picker_search(
 pub fn apply_pending_picker_results(
     app_state: &mut AppState,
     router: &crate::navigation::Router,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator,
+    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
 ) -> bool {
     let mut needs_redraw = false;
 
