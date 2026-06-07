@@ -58,7 +58,10 @@ pub fn render_add_logic(
                 }
                 _ => "Script  @column  @table.column  @table.column[@id_column]".to_string(),
             },
-            EditorKeybindingMode::Emacs | EditorKeybindingMode::Default => {
+            EditorKeybindingMode::Helix
+            | EditorKeybindingMode::Emacs
+            | EditorKeybindingMode::Vscode
+            | EditorKeybindingMode::Default => {
                 "Script  @column  @table.column  @table.column[@id_column]".to_string()
             }
         };

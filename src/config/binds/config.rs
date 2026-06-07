@@ -14,8 +14,12 @@ pub enum EditorKeybindingMode {
     Default,
     #[serde(rename = "vim")]
     Vim,
+    #[serde(rename = "helix")]
+    Helix,
     #[serde(rename = "emacs")]
     Emacs,
+    #[serde(rename = "vscode")]
+    Vscode,
 }
 
 // NEW: Editor Configuration Struct

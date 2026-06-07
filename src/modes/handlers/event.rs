@@ -195,6 +195,7 @@ impl CanvasWidgetState for ClientTuiState {
             Page::AddLogic(page) if !page.is_script_editor_focus(focus.as_ref()) => {
                 Some(&mut page.editor)
             }
+            Page::ImportExport(page) => Some(&mut page.editor),
             Page::Form(path) => app_state
                 .editor_for_path(path)
                 .map(|editor| editor as &mut dyn CanvasFormEditorHost),
@@ -396,6 +397,7 @@ fn editor_key_mode(
         Page::AddValidationSet(page) => page.editor.mode(),
         Page::AddValidationRule(page) => page.editor.mode(),
         Page::AddLogic(page) => page.input_mode(focus),
+        Page::ImportExport(page) => page.editor.mode(),
         Page::Form(path) => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor.mode())

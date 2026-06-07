@@ -2,7 +2,7 @@ use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::data::ImportExportState;
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, FormEditor};
@@ -23,7 +23,8 @@ pub struct ImportExportPageState {
 impl ImportExportPageState {
     pub fn new(target_profile: String, target_table: String) -> Self {
         let state = ImportExportState::new(target_profile, target_table);
-        let editor = FormEditor::new(state.clone());
+        let mut editor = FormEditor::new(state.clone());
+        editor.enter_edit_mode();
         Self { state, editor }
     }
 
@@ -43,7 +44,8 @@ impl ImportExportPageState {
 impl Default for ImportExportPageState {
     fn default() -> Self {
         let state = ImportExportState::default();
-        let editor = FormEditor::new(state.clone());
+        let mut editor = FormEditor::new(state.clone());
+        editor.enter_edit_mode();
         Self { state, editor }
     }
 }
@@ -67,12 +69,8 @@ impl ActionHandler for ImportExportPageState {
         _focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
-        match action {
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
-                Ok(PageActionResult::app(AppAction::Navigate(crate::buffer::AppView::Admin)))
-            }
-            _ => Ok(PageActionResult::none()),
-        }
+        let _ = action;
+        Ok(PageActionResult::none())
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {

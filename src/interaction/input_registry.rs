@@ -5,8 +5,10 @@ use crate::interaction::action::KeybindActionCommand;
 use crate::interaction::action::KeybindActionPane;
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::ResolvedAction;
+use crate::config::binds::config::EditorKeybindingMode;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
+use tui_pages::canvas::BuiltinCanvasKeybindingPreset;
 use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::CanvasKeyAction;
 use tui_pages::KeyChord;
@@ -26,7 +28,7 @@ pub fn empty() -> InputRegistry {
 
 pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputRegistry {
         info!("Loading input registry from config...");
-        let mut reg = system_defaults();
+        let mut reg = system_defaults_for_keybinding_mode(&config.editor.keybinding_mode);
 
         macro_rules! merge_mode {
             ($name:literal, $map:expr, $resolver:expr) => {{
@@ -73,6 +75,10 @@ pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputR
 
     /// Built‑in universal bindings that always work even without a config.
 pub fn system_defaults() -> InputRegistry {
+        system_defaults_for_keybinding_mode(&EditorKeybindingMode::default())
+    }
+
+pub fn system_defaults_for_keybinding_mode(mode: &EditorKeybindingMode) -> InputRegistry {
         let mut reg = empty();
 
         // --- General Navigation Defaults ---
@@ -184,13 +190,45 @@ pub fn system_defaults() -> InputRegistry {
         let mut normal = reg.maps.remove("nor").unwrap_or_else(|| KeyMap::new("nor"));
         let mut insert = reg.maps.remove("ins").unwrap_or_else(|| KeyMap::new("ins"));
         let mut select = reg.maps.remove("sel").unwrap_or_else(|| KeyMap::new("sel"));
-        tui_pages::canvas::bind_default_keymaps(&mut normal, &mut insert, &mut select);
+        bind_canvas_preset_defaults(mode, &mut normal, &mut insert, &mut select);
         reg.maps.insert("nor".to_string(), normal);
         reg.maps.insert("ins".to_string(), insert);
         reg.maps.insert("sel".to_string(), select);
 
         reg
     }
+
+fn bind_canvas_preset_defaults(
+    mode: &EditorKeybindingMode,
+    normal: &mut KeyMap,
+    insert: &mut KeyMap,
+    select: &mut KeyMap,
+) {
+        let preset = match mode {
+            EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {
+                BuiltinCanvasKeybindingPreset::Vim
+            }
+            EditorKeybindingMode::Helix => BuiltinCanvasKeybindingPreset::Helix,
+            EditorKeybindingMode::Emacs => BuiltinCanvasKeybindingPreset::Emacs,
+            EditorKeybindingMode::Vscode => BuiltinCanvasKeybindingPreset::Vscode,
+        };
+
+        for binding in tui_pages::canvas::default_builtin_action_bindings(preset) {
+            let sequence = binding
+                .sequence
+                .into_iter()
+                .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
+                .collect::<Vec<_>>();
+            let action = ResolvedAction::Canvas(binding.action);
+
+            match binding.mode {
+                tui_pages::canvas::AppMode::Nor => normal.bind(sequence, action),
+                tui_pages::canvas::AppMode::Ins => insert.bind(sequence, action),
+                tui_pages::canvas::AppMode::Sel => select.bind(sequence, action),
+                _ => {}
+            }
+        }
+}
 
 fn resolve_canvas_mode_action(name: &str) -> Option<ResolvedAction> {
         resolve_canvas_action(name).or_else(|| resolve_action(name))

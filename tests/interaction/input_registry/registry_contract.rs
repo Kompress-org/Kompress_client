@@ -2,10 +2,11 @@
 //!
 //! Contract tests for the app InputRegistry configuration loaded into tui-pages.
 
-use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig};
+use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig, EditorKeybindingMode};
 use client::interaction::input_registry;
 use client::interaction::action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
+use tui_pages::canvas::CanvasAction;
 use tui_pages::{KeyChord, parse_binding};
 
 /// Helper to create a KeyChord
@@ -117,6 +118,41 @@ mod system_defaults {
         let down_seq = vec![key_chord(KeyCode::Down, KeyModifiers::empty())];
         assert!(picker.bindings.contains_key(&up_seq), "Up should navigate picker");
         assert!(picker.bindings.contains_key(&down_seq), "Down should navigate picker");
+    }
+
+    #[test]
+    fn configured_editor_keybinding_mode_selects_canvas_preset() {
+        let mut config = make_config();
+        config.editor.keybinding_mode = EditorKeybindingMode::Emacs;
+
+        let reg = input_registry::load_from_config(&config);
+        let insert = reg.maps.get("ins").unwrap();
+        let ctrl_f_seq = vec![key_chord(KeyCode::Char('f'), KeyModifiers::CONTROL)];
+
+        assert_eq!(
+            insert.bindings.get(&ctrl_f_seq),
+            Some(&ResolvedAction::Canvas(CanvasAction::MoveRight))
+        );
+    }
+
+    #[test]
+    fn all_tui_pages_canvas_presets_are_configurable() {
+        for mode in [
+            EditorKeybindingMode::Default,
+            EditorKeybindingMode::Vim,
+            EditorKeybindingMode::Helix,
+            EditorKeybindingMode::Emacs,
+            EditorKeybindingMode::Vscode,
+        ] {
+            let mut config = make_config();
+            config.editor.keybinding_mode = mode;
+
+            let reg = input_registry::load_from_config(&config);
+
+            assert!(!reg.maps.get("nor").unwrap().bindings.is_empty());
+            assert!(!reg.maps.get("ins").unwrap().bindings.is_empty());
+            assert!(!reg.maps.get("sel").unwrap().bindings.is_empty());
+        }
     }
 }
 

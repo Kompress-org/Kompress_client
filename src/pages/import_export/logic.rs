@@ -375,7 +375,12 @@ fn exportable_columns(schema: &TableStructureResponse) -> Vec<String> {
     schema
         .columns
         .iter()
-        .filter(|column| column.name != "deleted")
+        .filter(|column| {
+            !column.is_primary_key
+                && column.name != "id"
+                && column.name != "deleted"
+                && column.name != "created_at"
+        })
         .map(|column| column.name.clone())
         .collect()
 }
