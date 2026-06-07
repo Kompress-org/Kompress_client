@@ -2,7 +2,6 @@
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::storage::delete_auth_data;
 use crate::state::app::state::AppState;
-use crate::ui::handlers::context::DialogPurpose;
 use tracing::{error, info};
 
 pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> String {
@@ -20,17 +19,6 @@ pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> Strin
     // Navigate to intro screen
     buffer_state.history = vec![AppView::Intro];
     buffer_state.active_index = 0;
-
-    // Hide any open dialogs
-    app_state.ui.dialog.hide();
-
-    // Show logout confirmation dialog
-    app_state.ui.dialog.show(
-        "Logged Out",
-        "You have been successfully logged out.",
-        vec!["OK".to_string()],
-        DialogPurpose::LogoutSuccess,
-    );
 
     info!("User logged out successfully.");
     "Logged out successfully".to_string()

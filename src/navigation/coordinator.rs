@@ -2,11 +2,8 @@
 //!
 //! NavigationCoordinator - The SINGLE place where Buffer and Router sync.
 //!
-//! BEFORE: Buffer, Router, FocusManager updated separately → desync bugs
-//! AFTER:  Buffer and Router updated atomically; FocusIntent returned to caller
-//!
-//! The coordinator is now a "pure" decision-maker. It returns a FocusIntent
-//! instead of applying changes itself. The caller applies them to the tui-pages focus runtime.
+//! Buffer and Router are updated atomically here. Focus changes are returned
+//! as FocusIntent values and applied by the tui-pages focus runtime.
 //!
 
 use crate::buffer::{AppView, BufferState};
@@ -36,12 +33,11 @@ pub enum NavigationResult {
     NoChange,
 }
 
-/// Coordinates navigation between Buffer, Router, and FocusManager.
-/// This ensures all three stay in sync.
+/// Coordinates navigation between Buffer, Router, and tui-pages focus intents.
 pub struct NavigationCoordinator;
 
 impl NavigationCoordinator {
-    /// Main entry point - processes navigation and syncs all systems
+    /// Processes navigation and returns the focus intent for tui-pages.
     pub fn navigate(
         event: NavigationEvent,
         router: &mut Router,

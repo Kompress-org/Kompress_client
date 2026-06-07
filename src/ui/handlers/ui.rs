@@ -6,7 +6,8 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
-use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
+use crate::dialog::{hide_dialog, show_dialog};
+use crate::focus_manager::{FocusManagerExt, FocusTarget};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
@@ -21,7 +22,7 @@ use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::state::pages::auth::UserRole;
-use crate::tui::terminal::{EventReader, TerminalCore};
+use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::context::DialogPurpose;
 use crate::ui::handlers::page_loaders::process_page_loaders;
 use crate::ui::handlers::render::render_ui;
@@ -64,12 +65,8 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<Result<String>>(1);
     let (save_form_result_sender, mut save_form_result_receiver) =
         mpsc::channel::<Result<crate::pages::forms::AsyncFormSaveResult>>(1);
-    let (dialog_focus_sender, mut dialog_focus_receiver) =
-        tokio::sync::mpsc::unbounded_channel::<FocusIntent>();
 
     let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;
-
-    let event_reader = EventReader::new();
 
     // Core state
     let mut router = Router::new();
@@ -83,7 +80,6 @@ pub async fn run_ui() -> Result<()> {
         save_form_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
-    app_state.ui.dialog.set_focus_sender(dialog_focus_sender);
 
     // ═══════════════════════════════════════════════════════════════════════
     // AUTO-LOGIN CHECK
@@ -164,11 +160,11 @@ pub async fn run_ui() -> Result<()> {
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
 
         // ───────────────────────────────────────────────────────────────────
-        // INPUT EVENT HANDLING (NEW SYSTEM)
+        // INPUT EVENT HANDLING
         // ───────────────────────────────────────────────────────────────────
 
-        if crossterm_event::poll(std::time::Duration::from_millis(1))? {
-            let event = event_reader
+        if terminal.poll_event(std::time::Duration::from_millis(1))? {
+            let event = terminal
                 .read_event()
                 .context("Failed to read terminal event")?;
             event_processed = true;
@@ -256,23 +252,28 @@ pub async fn run_ui() -> Result<()> {
                 &mut save_table_result_receiver,
                 &mut router,
                 &mut app_state,
+                &mut orchestrator,
             );
 
             needs_redraw |= process_save_logic_result(
                 &mut save_logic_result_receiver,
                 &mut router,
                 &mut app_state,
+                &mut orchestrator,
             );
 
             needs_redraw |= process_save_validation_result(
                 &mut save_validation_result_receiver,
                 &mut router,
                 &mut app_state,
+                &mut orchestrator,
             );
 
-            needs_redraw |= process_form_save_result(&mut save_form_result_receiver, &mut app_state);
-
-            process_dialog_focus_intent(&mut dialog_focus_receiver, &mut orchestrator);
+            needs_redraw |= process_form_save_result(
+                &mut save_form_result_receiver,
+                &mut app_state,
+                &mut orchestrator,
+            );
 
             needs_redraw |= sync_navigation_access(
                 &mut router,
@@ -297,7 +298,14 @@ pub async fn run_ui() -> Result<()> {
         let position_changed = page_loader_outcome.position_changed;
         needs_redraw |= page_loader_outcome.needs_redraw;
 
-        if app_state.ui.dialog.is_loading() || app_state.forms_runtime.has_pending_work() {
+        if event_handler
+            .tui
+            .focus
+            .get_dialog_data()
+            .map(|dialog| dialog.is_loading)
+            .unwrap_or(false)
+            || app_state.forms_runtime.has_pending_work()
+        {
             needs_redraw = true;
         }
 
@@ -380,7 +388,7 @@ fn handle_overlay_paste(
     grpc_client: &GrpcClient,
 ) -> bool {
     match event {
-        // Deliberate exception to the normal InputPipeline/InputOrchestrator key path:
+        // Deliberate exception to the normal tui-pages key path:
         // bracketed paste arrives from crossterm as Event::Paste(String), not KeyEvent.
         // The documented architecture is KeyEvent-based, so paste is handled here at the
         // terminal boundary and then applied to the Canvas-backed command input directly.
@@ -431,7 +439,7 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
     }
 }
 
-/// Update cursor style based on current focus (NEW SYSTEM - uses FocusTarget directly)
+/// Update cursor style based on current tui-pages focus.
 fn update_cursor(
     orchestrator: &InputOrchestrator<'_>,
     router: &Router,
@@ -742,13 +750,15 @@ fn process_save_table_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
-            app_state.ui.dialog.hide();
+            hide_dialog(orchestrator);
             match result {
                 Ok(ref success_message) => {
-                    app_state.ui.dialog.show(
+                    show_dialog(
+                        orchestrator,
                         "Save Successful",
                         success_message,
                         vec!["OK".to_string()],
@@ -762,7 +772,8 @@ fn process_save_table_result(
                 Err(e) => {
                     // Surface the failure in a dialog so it can be read and
                     // fixed; OK just dismisses and keeps the page intact.
-                    app_state.ui.dialog.show(
+                    show_dialog(
+                        orchestrator,
                         "Save Failed",
                         &format!("{:#}", e),
                         vec!["OK".to_string()],
@@ -785,13 +796,15 @@ fn process_save_logic_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
-            app_state.ui.dialog.hide();
+            hide_dialog(orchestrator);
             match result {
                 Ok(ref success_message) => {
-                    app_state.ui.dialog.show(
+                    show_dialog(
+                        orchestrator,
                         "Save Successful",
                         success_message,
                         vec!["OK".to_string()],
@@ -820,13 +833,15 @@ fn process_save_validation_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
-            app_state.ui.dialog.hide();
+            hide_dialog(orchestrator);
             match result {
                 Ok(ref success_message) => {
-                    app_state.ui.dialog.show(
+                    show_dialog(
+                        orchestrator,
                         "Save Successful",
                         success_message,
                         vec!["OK".to_string()],
@@ -846,7 +861,8 @@ fn process_save_validation_result(
                 }
                 Err(e) => {
                     app_state.interaction.command_message = format!("Save failed: {}", e);
-                    app_state.ui.dialog.show(
+                    show_dialog(
+                        orchestrator,
                         "Save Error",
                         &e.to_string(),
                         vec!["OK".to_string()],
@@ -867,6 +883,7 @@ fn process_save_validation_result(
 fn process_form_save_result(
     receiver: &mut mpsc::Receiver<Result<crate::pages::forms::AsyncFormSaveResult>>,
     app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
@@ -877,7 +894,8 @@ fn process_form_save_result(
                 }
                 Err(e) => {
                     app_state.interaction.command_message = format!("Save failed: {}", e);
-                    app_state.ui.dialog.show(
+                    show_dialog(
+                        orchestrator,
                         "Save failed",
                         &format!("{:#}", e),
                         vec!["OK".to_string()],
@@ -892,16 +910,6 @@ fn process_form_save_result(
             error!("Save form result channel disconnected unexpectedly.");
             false
         }
-    }
-}
-
-fn process_dialog_focus_intent(
-    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<FocusIntent>,
-    orchestrator: &mut InputOrchestrator<'_>,
-) {
-    while let Ok(intent) = receiver.try_recv() {
-        tracing::info!(target: "ui_focus", "UI: Processing dialog FocusIntent");
-        orchestrator.apply_focus_intent(intent);
     }
 }
 

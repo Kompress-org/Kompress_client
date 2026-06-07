@@ -2,7 +2,6 @@
 
 use crate::interaction::action::ResolvedAction;
 use crate::config::binds::Config;
-use crate::dialog::DialogState;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
@@ -26,7 +25,6 @@ use tui_pages::InputHint;
 pub struct UiState {
     pub show_sidebar: bool,
     pub show_buffer_list: bool,
-    pub dialog: DialogState,
 }
 
 pub struct CommandBarState {
@@ -315,7 +313,6 @@ impl Default for UiState {
         Self {
             show_sidebar: false,
             show_buffer_list: true,
-            dialog: DialogState::default(),
         }
     }
 }

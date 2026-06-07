@@ -1,6 +1,7 @@
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
+use crate::dialog::{hide_dialog, show_loading_dialog, update_dialog};
 use crate::focus_manager::{FocusIntent, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
@@ -240,7 +241,8 @@ async fn handle_table_switch(
         return (false, false);
     };
 
-    app_state.ui.dialog.show_loading(
+    show_loading_dialog(
+        orchestrator,
         "Loading Table",
         &format!("Fetching data for {}.{}...", prof_name, tbl_name),
     );
@@ -256,14 +258,15 @@ async fn handle_table_switch(
     .await
     {
         Ok(()) => {
-            app_state.ui.dialog.hide();
+            hide_dialog(orchestrator);
             *prev_profile = current_profile;
             *prev_table = current_table;
 
             (true, true)
         }
         Err(e) => {
-            app_state.ui.dialog.update_content(
+            update_dialog(
+                orchestrator,
                 &format!("Error loading table: {}", e),
                 vec!["OK".to_string()],
                 DialogPurpose::LoginFailed,

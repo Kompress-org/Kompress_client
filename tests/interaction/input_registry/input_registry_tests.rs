@@ -302,8 +302,7 @@ fn test_nor_sel_mode_entry(test_config: Config, mut test_pipeline: InputPipeline
         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterHighlightMode))
     ));
 
-    // The canvas crate's default vim preset uses literal "V" for linewise
-    // highlight mode.
+    // The tui-pages canvas vim preset uses literal "V" for linewise highlight mode.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('V'), KeyModifiers::empty()),
@@ -391,7 +390,7 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
 fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string()];
 
-    // Test exit (canvas crate vim default)
+    // Test exit from the tui-pages canvas vim preset.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
@@ -724,7 +723,7 @@ fn test_sequence_previous_buffer(test_config: Config, mut test_pipeline: InputPi
 #[rstest]
 fn test_sequence_close_buffer(test_config: Config, mut test_pipeline: InputPipeline) {
     // Test sequence handling - buffer bindings are in top-level [keybindings]
-    let modes = vec!["nor".to_string()];
+    let modes = vec!["nor".to_string(), "global".to_string()];
 
     let response = TestProcess::process(
         &mut test_pipeline,
@@ -732,8 +731,28 @@ fn test_sequence_close_buffer(test_config: Config, mut test_pipeline: InputPipel
         modes.clone(),
         &test_config,
     );
-    // Space produces some response
-    assert!(matches!(response, PipelineResponse::Wait(_) | PipelineResponse::Cancel | PipelineResponse::Execute(_) | PipelineResponse::Type(_)));
+    assert!(matches!(response, PipelineResponse::Wait(_)));
+
+    let response = TestProcess::process(
+        &mut test_pipeline,
+        key_event(KeyCode::Char('b'), KeyModifiers::empty()),
+        modes.clone(),
+        &test_config,
+    );
+    assert!(matches!(response, PipelineResponse::Wait(_)));
+
+    let response = TestProcess::process(
+        &mut test_pipeline,
+        key_event(KeyCode::Char('d'), KeyModifiers::empty()),
+        modes.clone(),
+        &test_config,
+    );
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Buffer(
+            KeybindActionBuffer::CloseBuffer
+        )))
+    ));
 }
 
 #[rstest]
@@ -801,8 +820,8 @@ fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPip
 fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string(), "common".to_string()];
 
-    // Tab in INS mode comes from the canvas crate's default vim preset and
-    // moves to the next field, rather than falling through to common.
+    // Tab in INS mode comes from the tui-pages canvas vim preset and moves to
+    // the next field, rather than falling through to common.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),

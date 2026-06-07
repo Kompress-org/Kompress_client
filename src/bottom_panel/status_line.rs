@@ -79,6 +79,7 @@ pub fn render_status_line(
     current_fps: f64,
     app_state: &AppState,
     router: &Router,
+    dialog_is_loading: bool,
 ) {
     #[cfg(feature = "ui-debug")]
     {
@@ -110,8 +111,7 @@ pub fn render_status_line(
     #[cfg(not(feature = "ui-debug"))]
     {
         // --- The normal status line rendering logic (unchanged) ---
-        let show_spinner =
-            app_state.ui.dialog.is_loading() || app_state.forms_runtime.has_pending_work();
+        let show_spinner = dialog_is_loading || app_state.forms_runtime.has_pending_work();
         let spinner_text = if show_spinner {
             current_spinner_frame()
         } else {

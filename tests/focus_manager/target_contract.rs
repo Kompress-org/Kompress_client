@@ -2,8 +2,8 @@
 //!
 //! Contract tests for FocusTarget behavior.
 //!
-//! These tests freeze the old focus/overlay interpretation so the tui-pages
-//! migration can prove equivalence.
+//! These tests freeze the client focus/overlay vocabulary exposed through
+//! tui-pages.
 //!
 //! Test cases:
 //! - FocusTarget::mode_hint() for all variants

@@ -61,6 +61,10 @@ pub fn render_bottom_panel(
     // Status line area
     let status_line_area = root_chunks[*chunk_idx];
     *chunk_idx += 1;
+    let dialog_is_loading = focus_manager
+        .get_dialog_data()
+        .map(|dialog| dialog.is_loading)
+        .unwrap_or(false);
 
     // Command line / palette area
     let command_render_area = if root_chunks.len() > *chunk_idx {
@@ -80,6 +84,7 @@ pub fn render_bottom_panel(
         current_fps,
         app_state,
         router,
+        dialog_is_loading,
     );
 
     // Render command line or palette

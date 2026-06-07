@@ -242,10 +242,10 @@ impl TuiActionHandler<AppView, ResolvedAction, ClientTuiState, OverlayKind, Over
 fn client_page_spec(
     _view: &AppView,
     state: &ClientTuiState,
-    focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+    _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
 ) -> PageSpec<OverlayKind> {
     let targets = page_focus_targets(state.router(), state.app_state());
-    let focus = focus.cloned().map(FocusTarget::from_tui);
+    let focus = state.current_focus();
     PageSpec::new()
         .focus(tui_focus_builder(targets, state.router(), state.app_state()))
         .modes(mode_stack_for_focus(focus.as_ref(), state.router(), state.app_state()))

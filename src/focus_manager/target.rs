@@ -157,8 +157,7 @@ impl FocusTarget {
 
 }
 
-/// Overlay types - used internally by FocusManager
-/// Dialog is special because it carries state (buttons)
+/// Overlay types registered with tui-pages focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OverlayKind {
     CommandBar,

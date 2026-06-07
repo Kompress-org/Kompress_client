@@ -2,7 +2,7 @@
 
 ## Problem
 
-The main UI loop in `client/src/ui/handlers/ui.rs` uses `crossterm_event::poll` with a short timeout to remain responsive to both user input and asynchronous operations (like login results arriving via channels). However, calling `terminal.draw()` unconditionally in every loop iteration caused constant UI refreshes and high CPU usage, even when idle.
+The main UI loop in `client/src/ui/handlers/ui.rs` uses the terminal input session with a short timeout to remain responsive to both user input and asynchronous operations (like login results arriving via channels). However, calling `terminal.draw()` unconditionally in every loop iteration caused constant UI refreshes and high CPU usage, even when idle.
 
 ## Solution
 
@@ -19,8 +19,8 @@ A boolean flag, `needs_redraw`, was introduced in the main loop scope to control
 
 To ensure the UI stays up-to-date without unnecessary refreshes, `needs_redraw = true;` **must** be set in the following situations:
 
-1.  **After Handling User Input:** When `crossterm_event::poll` returns `true`, indicating a keyboard/mouse event was received and processed by `event_handler.handle_event`.
-2.  **During Active Loading States:** If an asynchronous operation is in progress and a visual indicator (like a loading dialog) is active (e.g., checking `if app_state.ui.dialog.is_loading()`). This keeps the loading state visible while waiting for the result.
+1.  **After Handling User Input:** When the terminal input session returns an event and it is processed by tui-pages.
+2.  **During Active Loading States:** If an asynchronous operation is in progress and a visual indicator (like a loading dialog in tui-pages focus state) is active. This keeps the loading state visible while waiting for the result.
 3.  **After Processing Async Results:** When the result of an asynchronous operation (e.g., received from an `mpsc::channel` like `login_result_receiver`) is processed and the application state is updated (e.g., dialog content changed, data updated).
 4.  **After Internal State Changes:** If any logic *outside* the direct event handling block modifies state that needs to be visually reflected (e.g., the position change logic loading new data into the form).
 

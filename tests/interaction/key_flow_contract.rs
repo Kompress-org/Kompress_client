@@ -311,6 +311,30 @@ fn picker_typing_remains_type() {
 }
 
 #[test]
+fn tab_in_picker_routes_to_autocomplete() {
+    let config = empty_config();
+    let state = app_state();
+    let router = Router::new();
+    let mut orchestrator = crate::common::input_orchestrator();
+    orchestrator.focus_manager.set_client_focus(FocusTarget::Picker);
+
+    let resolution = resolve_key(
+        &mut orchestrator,
+        &router,
+        &state,
+        &config,
+        key_event(KeyCode::Tab, KeyModifiers::empty()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::CommandAutocomplete
+        )))
+    ));
+}
+
+#[test]
 fn search_palette_typing_remains_type() {
     let config = empty_config();
     let state = app_state();

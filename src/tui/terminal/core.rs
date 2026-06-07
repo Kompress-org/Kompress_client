@@ -2,13 +2,14 @@
 
 use anyhow::Result;
 use tui_pages::canvas::{CrosstermInputOptions, CrosstermInputSession};
-use crossterm::ExecutableCommand;
 use crossterm::{
     cursor::{EnableBlinking, Hide, MoveTo, SetCursorStyle, Show},
+    event::Event,
     execute,
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io::{self, stdout, Write};
+use std::time::Duration;
 
 pub struct TerminalCore {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
@@ -36,6 +37,14 @@ impl TerminalCore {
     {
         self.terminal.draw(f)?;
         Ok(())
+    }
+
+    pub fn poll_event(&self, timeout: Duration) -> Result<bool> {
+        Ok(self.input_session.poll_event(timeout)?)
+    }
+
+    pub fn read_event(&self) -> Result<Event> {
+        Ok(self.input_session.read_event()?)
     }
 
     pub fn cleanup(&mut self) -> Result<()> {
@@ -66,11 +75,6 @@ impl TerminalCore {
         Ok(())
     }
 
-    /// Move the cursor to a specific (x, y) position on screen.
-    pub fn set_cursor_position(&mut self, x: u16, y: u16) -> io::Result<()> {
-        self.terminal.backend_mut().execute(MoveTo(x, y))?;
-        Ok(())
-    }
 }
 
 impl Drop for TerminalCore {

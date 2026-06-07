@@ -9,7 +9,7 @@ pub enum AppMode {
 }
 
 impl AppMode {
-    /// Derive mode from FocusManager (single source of truth)
+    /// Derive mode from tui-pages focus.
     pub fn from_focus(
         focus_manager: &tui_pages::FocusManager<OverlayKind, OverlayPayload>,
     ) -> Self {

@@ -141,6 +141,8 @@ impl ActionDecider {
                 match kb {
                     KeybindAction::ToggleSidebar
                     | KeybindAction::ToggleBufferList
+                    | KeybindAction::Buffer(_)
+                    | KeybindAction::Pane(_)
                     | KeybindAction::ForceQuit => {
                         ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
                     }
@@ -180,7 +182,7 @@ impl ActionDecider {
 mod tests {
     use super::{ActionDecider, ActionResolution, PageIdentifier};
     use crate::interaction::action::{
-        KeybindAction, KeybindDefaults, ResolvedAction,
+        KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction,
     };
     use crate::focus_manager::FocusTarget;
     use tui_pages::canvas::CanvasAction;
@@ -229,6 +231,24 @@ mod tests {
             ActionResolution::CanvasLogic {
                 action: ResolvedAction::Canvas(CanvasAction::MoveDown),
             }
+        ));
+    }
+
+    #[test]
+    fn buffer_actions_route_to_global_logic() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::Buffer(
+                KeybindActionBuffer::CloseBuffer,
+            )),
+            &FocusTarget::Button(0),
+            &PageIdentifier::Admin,
+        );
+
+        assert!(matches!(
+            resolution,
+            ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Buffer(
+                KeybindActionBuffer::CloseBuffer
+            )))
         ));
     }
 }
