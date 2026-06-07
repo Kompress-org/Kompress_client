@@ -7,6 +7,8 @@ use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::ResolvedAction;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
+use tui_pages::canvas::CanvasAction;
+use tui_pages::canvas::CanvasKeyAction;
 use tui_pages::KeyChord;
 use tui_pages::parse_binding;
 use tracing::{info, warn};
@@ -27,7 +29,7 @@ pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputR
         let mut reg = system_defaults();
 
         macro_rules! merge_mode {
-            ($name:literal, $map:expr) => {{
+            ($name:literal, $map:expr, $resolver:expr) => {{
                 let keymap = reg
                     .maps
                     .entry($name.to_string())
@@ -41,7 +43,7 @@ pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputR
                             continue;
                         }
 
-                        if let Some(resolved) = resolve_action(action) {
+                        if let Some(resolved) = $resolver(action) {
                             keymap.bindings.insert(seq, resolved);
                         } else {
                             warn!("Unknown action '{}'", action);
@@ -57,11 +59,14 @@ pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputR
             }};
         }
 
-        merge_mode!("general", &config.keybindings.general);
-        merge_mode!("common", &config.keybindings.common);
-        merge_mode!("command", &config.keybindings.command);
-        merge_mode!("picker", &config.keybindings.picker);
-        merge_mode!("global", &config.keybindings.global);
+        merge_mode!("general", &config.keybindings.general, resolve_action);
+        merge_mode!("nor", &config.keybindings.nor, resolve_canvas_mode_action);
+        merge_mode!("ins", &config.keybindings.ins, resolve_canvas_mode_action);
+        merge_mode!("sel", &config.keybindings.sel, resolve_canvas_mode_action);
+        merge_mode!("common", &config.keybindings.common, resolve_action);
+        merge_mode!("command", &config.keybindings.command, resolve_action);
+        merge_mode!("picker", &config.keybindings.picker, resolve_action);
+        merge_mode!("global", &config.keybindings.global, resolve_action);
 
         reg
     }
@@ -186,6 +191,22 @@ pub fn system_defaults() -> InputRegistry {
 
         reg
     }
+
+fn resolve_canvas_mode_action(name: &str) -> Option<ResolvedAction> {
+        resolve_canvas_action(name).or_else(|| resolve_action(name))
+}
+
+fn resolve_canvas_action(name: &str) -> Option<ResolvedAction> {
+        let action = CanvasKeyAction::from_name(name);
+        match action {
+            CanvasKeyAction::Unknown(_) => None,
+            CanvasKeyAction::Exit => Some(ResolvedAction::Canvas(CanvasAction::ExitEditMode)),
+            CanvasKeyAction::EnterDecider => {
+                Some(ResolvedAction::Canvas(CanvasAction::SelectSuggestion))
+            }
+            other => other.to_canvas_action().map(ResolvedAction::Canvas),
+        }
+}
 
 fn resolve_action(name: &str) -> Option<ResolvedAction> {
         match name {

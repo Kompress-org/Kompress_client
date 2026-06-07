@@ -266,15 +266,18 @@ fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipelin
 fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    // App-local form entry bindings live in config.nor, which is intentionally
-    // ignored for canvas modes. NOR now contains only canvas default behavior.
+    // App-local form entry bindings live in config.nor and should be merged
+    // into the tui-pages input registry alongside canvas actions.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('q'), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(response, PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::PreviousEntry))
+    ));
 
     let response = TestProcess::process(
         &mut test_pipeline,
@@ -282,7 +285,10 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(response, PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::NextEntry))
+    ));
 }
 
 #[rstest]
@@ -401,6 +407,17 @@ fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
         response,
         PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitEditMode))
     ));
+
+    let response = TestProcess::process(
+        &mut test_pipeline,
+        key_event(KeyCode::Char('e'), KeyModifiers::CONTROL),
+        modes.clone(),
+        &test_config,
+    );
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitEditMode))
+    ));
 }
 
 #[rstest]
@@ -411,6 +428,17 @@ fn test_ins_mode_suggestions(test_config: Config, mut test_pipeline: InputPipeli
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('n'), KeyModifiers::CONTROL),
+        modes.clone(),
+        &test_config,
+    );
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionDown))
+    ));
+
+    let response = TestProcess::process(
+        &mut test_pipeline,
+        key_event(KeyCode::Tab, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
@@ -820,8 +848,7 @@ fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPip
 fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["ins".to_string(), "common".to_string()];
 
-    // Tab in INS mode comes from the tui-pages canvas vim preset and moves to
-    // the next field, rather than falling through to common.
+    // Tab in INS mode uses the config override before falling through to common.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
@@ -830,7 +857,7 @@ fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::NextField))
+        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionDown))
     ));
 }
 
