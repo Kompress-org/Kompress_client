@@ -84,6 +84,13 @@ pub enum AppAction {
         table_name: String,
         target_column: String,
     },
+    OpenImportExport {
+        profile_name: String,
+        table_name: String,
+    },
+    PreviewCsvImport,
+    RunCsvImport,
+    RunCsvExport,
     TriggerSaveTable {
         draft: AddTableState,
     },

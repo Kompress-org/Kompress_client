@@ -208,6 +208,14 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
+        Page::ImportExport(state) => crate::pages::import_export::ui::render_import_export(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            &focus_query,
+        ),
         Page::Form(path) => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);

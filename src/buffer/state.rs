@@ -38,6 +38,10 @@ pub enum AppView {
         table_name: String,
         target_column: String,
     },
+    ImportExport {
+        profile_name: String,
+        table_name: String,
+    },
     Form(String),
     Scratch,
 }
@@ -58,6 +62,7 @@ impl AppView {
             AppView::AddValidationRulePicker { .. } => "Add_Rule",
             AppView::AddTable { .. } => "Add_Table",
             AppView::AddLogic { .. } => "Add_Logic",
+            AppView::ImportExport { .. } => "Import_Export",
             AppView::Form(_) => "Form",
             AppView::Scratch => "*scratch*",
         }

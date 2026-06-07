@@ -287,6 +287,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::AddValidationRulePicker(state) => state.focus_targets(),
         Page::AddLogic(state) => state.focus_targets(),
         Page::AddTable(state) => state.focus_targets(),
+        Page::ImportExport(state) => state.focus_targets(),
         Page::Form(path) => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor.data_provider().focus_targets())

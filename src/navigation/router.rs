@@ -8,6 +8,7 @@ use crate::pages::add_validation_rule_picker::state::AddValidationRulePickerPage
 use crate::pages::add_validation_set::state::AddValidationSetPageState;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
+use crate::pages::import_export::ImportExportPageState;
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
@@ -25,6 +26,7 @@ pub enum Page {
     AddValidationRulePicker(AddValidationRulePickerPageState),
     AddLogic(AddLogicPageState),
     AddTable(AddTablePageState),
+    ImportExport(ImportExportPageState),
     Form(String),
 }
 
@@ -137,6 +139,10 @@ impl Router {
         ));
     }
 
+    pub fn go_to_import_export(&mut self, profile_name: String, table_name: String) {
+        self.current = Page::ImportExport(ImportExportPageState::new(profile_name, table_name));
+    }
+
     /// Navigate to a Form page by path
     pub fn go_to_form(&mut self, path: &str) {
         // Check if already on this exact form
@@ -185,6 +191,10 @@ impl Router {
                 table_id: page.state.selected_table_id.unwrap_or_default(),
                 table_name: page.state.selected_table_name.clone().unwrap_or_default(),
                 target_column: page.state.target_column.clone(),
+            },
+            Page::ImportExport(page) => AppView::ImportExport {
+                profile_name: page.state.target_profile.clone(),
+                table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }

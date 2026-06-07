@@ -29,8 +29,8 @@ use common::proto::komp_ac::table_validation::{
 use common::proto::komp_ac::tables_data::{
     tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,
     GetTableDataByPositionRequest, GetTableDataCountRequest, GetTableDataRequest,
-    GetTableDataResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
-    PutTableDataResponse,
+    GetTableDataResponse, PostTableDataBulkRequest, PostTableDataBulkResponse,
+    PostTableDataRequest, PostTableDataResponse, PutTableDataRequest, PutTableDataResponse,
 };
 use prost_types::Value;
 use std::collections::HashMap;
@@ -424,6 +424,19 @@ impl GrpcClient {
             .post_table_data(request)
             .await
             .context("gRPC PostTableData call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn post_table_data_bulk(
+        &mut self,
+        request: PostTableDataBulkRequest,
+    ) -> Result<PostTableDataBulkResponse> {
+        let request = self.tables_data_request(request)?;
+        let response = self
+            .tables_data_client
+            .post_table_data_bulk(request)
+            .await
+            .context("gRPC PostTableDataBulk call failed")?;
         Ok(response.into_inner())
     }
 

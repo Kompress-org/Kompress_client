@@ -48,6 +48,7 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             {
                 Some(&mut page.editor)
             }
+            Page::ImportExport(page) => Some(&mut page.editor),
             Page::Form(path) => self
                 .state
                 .editor_for_path(path)

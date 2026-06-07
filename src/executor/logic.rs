@@ -337,6 +337,22 @@ impl ActionExecutor {
                 }
                 Self::sync_active_editor_instance(state, buffer);
             }
+            AppAction::OpenImportExport {
+                profile_name,
+                table_name,
+            } => {
+                Self::navigate_to_view(
+                    AppView::ImportExport {
+                        profile_name,
+                        table_name,
+                    },
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+                Self::sync_active_editor_instance(state, buffer);
+            }
             AppAction::CloseCurrentBuffer => {
                 Self::navigate_buffer(
                     NavigationEvent::CloseBuffer,
@@ -590,6 +606,7 @@ impl ActionExecutor {
                 Page::AddValidationRulePicker(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable(page) => page.handle_button(button_name),
+                Page::ImportExport(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(PageActionResult::none()),
@@ -611,6 +628,7 @@ impl ActionExecutor {
                             | AppAction::OpenAddValidationRuleForSet { .. }
                             | AppAction::OpenAddTable { .. }
                             | AppAction::OpenAddLogic { .. }
+                            | AppAction::OpenImportExport { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
                             | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -730,6 +748,11 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
+            Page::ImportExport(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::Admin(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
@@ -789,6 +812,7 @@ impl ActionExecutor {
                         | AppAction::OpenAddValidationRuleForSet { .. }
                         | AppAction::OpenAddTable { .. }
                         | AppAction::OpenAddLogic { .. }
+                        | AppAction::OpenImportExport { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -1709,7 +1733,8 @@ impl ActionExecutor {
             | AppAction::OpenAddValidationRule { .. }
             | AppAction::OpenAddValidationRuleForSet { .. }
             | AppAction::OpenAddTable { .. }
-            | AppAction::OpenAddLogic { .. } => Some(action),
+            | AppAction::OpenAddLogic { .. }
+            | AppAction::OpenImportExport { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
                 // Any valid profile name is accepted: an existing one adds the
                 // table to that profile, a new one creates the profile.
@@ -1755,6 +1780,66 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                 );
+                None
+            }
+            AppAction::PreviewCsvImport => {
+                let Page::ImportExport(page) = &mut router.current else {
+                    return None;
+                };
+                page.sync_from_editor();
+                let result = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::pages::import_export::logic::preview_csv(&mut page.state, grpc),
+                    )
+                });
+                match result {
+                    Ok(message) => state.interaction.command_message = message,
+                    Err(error) => {
+                        page.state.status_message = format!("Preview failed: {}", error);
+                        state.interaction.command_message = page.state.status_message.clone();
+                    }
+                }
+                page.sync_editor_from_state();
+                None
+            }
+            AppAction::RunCsvImport => {
+                let Page::ImportExport(page) = &mut router.current else {
+                    return None;
+                };
+                page.sync_from_editor();
+                let result = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::pages::import_export::logic::import_csv(&mut page.state, grpc),
+                    )
+                });
+                match result {
+                    Ok(message) => state.interaction.command_message = message,
+                    Err(error) => {
+                        page.state.status_message = format!("Import failed: {}", error);
+                        state.interaction.command_message = page.state.status_message.clone();
+                    }
+                }
+                page.sync_editor_from_state();
+                None
+            }
+            AppAction::RunCsvExport => {
+                let Page::ImportExport(page) = &mut router.current else {
+                    return None;
+                };
+                page.sync_from_editor();
+                let result = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::pages::import_export::logic::export_csv(&mut page.state, grpc),
+                    )
+                });
+                match result {
+                    Ok(message) => state.interaction.command_message = message,
+                    Err(error) => {
+                        page.state.status_message = format!("Export failed: {}", error);
+                        state.interaction.command_message = page.state.status_message.clone();
+                    }
+                }
+                page.sync_editor_from_state();
                 None
             }
             AppAction::ToggleAddValidationLibrarySearch => {

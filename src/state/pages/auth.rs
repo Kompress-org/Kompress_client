@@ -70,7 +70,8 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
         | AppView::AddValidationRule { .. }
         | AppView::AddValidationRulePicker { .. }
         | AppView::AddTable { .. }
-        | AppView::AddLogic { .. } => match role {
+        | AppView::AddLogic { .. }
+        | AppView::ImportExport { .. } => match role {
             Some(role) if role.is_admin() => view.clone(),
             Some(_) => AppView::NonAdmin,
             None => AppView::Login,
