@@ -8,7 +8,6 @@ use crate::interaction::action::ResolvedAction;
 use crate::config::binds::config::EditorKeybindingMode;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
-use tui_pages::canvas::BuiltinCanvasKeybindingPreset;
 use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::CanvasKeyAction;
 use tui_pages::KeyChord;
@@ -204,14 +203,7 @@ fn bind_canvas_preset_defaults(
     insert: &mut KeyMap,
     select: &mut KeyMap,
 ) {
-        let preset = match mode {
-            EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {
-                BuiltinCanvasKeybindingPreset::Vim
-            }
-            EditorKeybindingMode::Helix => BuiltinCanvasKeybindingPreset::Helix,
-            EditorKeybindingMode::Emacs => BuiltinCanvasKeybindingPreset::Emacs,
-            EditorKeybindingMode::Vscode => BuiltinCanvasKeybindingPreset::Vscode,
-        };
+        let preset = mode.canvas_preset();
 
         for binding in tui_pages::canvas::default_builtin_action_bindings(preset) {
             let sequence = binding

@@ -17,7 +17,10 @@ use anyhow::Result;
 use std::ptr::NonNull;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
-use tui_pages::canvas::{CanvasFormEditorHost, CanvasWidgetState};
+use tui_pages::canvas::{
+    BuiltinCanvasKeybindingPreset, CanvasFormEditorHost, CanvasWidgetState, DataProvider,
+    FormEditor,
+};
 use tui_pages::{
     ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, ModeId, PageSpec,
     TuiActionHandler, TuiApp, TuiPages,
@@ -40,7 +43,7 @@ impl EventHandler {
             .page_fn(client_page_spec)
             .handler(ClientTuiActionHandler)
             .canvas_defaults()
-            .canvas_form_editor(0)
+            .canvas_form_editor_with_preset(0, config.editor.keybinding_mode.canvas_preset())
             .build();
         tui.input = input_registry::build_pipeline(config, 400);
         tui.commands = command_registry::build_resolver(config, 400);
@@ -169,6 +172,25 @@ impl ClientTuiState {
     }
 }
 
+/// Ensure a form editor uses the configured editing paradigm (vim/helix/…).
+///
+/// The key→action pipeline already honours `keybinding_mode`, but each
+/// `FormEditor` carries its own behavioural paradigm that defaults to Vim. We
+/// install the configured preset once per editor instance (`has_keybindings`
+/// guards against re-applying it, which would reset selection state).
+fn ensure_form_editor_preset<D>(
+    editor: &mut FormEditor<D>,
+    preset: BuiltinCanvasKeybindingPreset,
+) -> &mut FormEditor<D>
+where
+    D: DataProvider,
+{
+    if !editor.has_keybindings() {
+        editor.set_keybinding_preset(preset);
+    }
+    editor
+}
+
 impl CanvasWidgetState for ClientTuiState {
     fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
         if id != 0 {
@@ -183,22 +205,36 @@ impl CanvasWidgetState for ClientTuiState {
             return None;
         }
 
+        let preset = unsafe { &*self.config }.editor.keybinding_mode.canvas_preset();
         let router = unsafe { self.router.as_mut() };
         let app_state = unsafe { self.app_state.as_mut() };
         match &mut router.current {
-            Page::Login(page) => Some(&mut page.editor),
-            Page::Register(page) => Some(&mut page.editor),
-            Page::AddTable(page) => Some(&mut page.editor),
-            Page::AddValidation(page) => Some(&mut page.editor),
-            Page::AddValidationSet(page) => Some(&mut page.editor),
-            Page::AddValidationRule(page) => Some(&mut page.editor),
-            Page::AddLogic(page) if !page.is_script_editor_focus(focus.as_ref()) => {
-                Some(&mut page.editor)
+            Page::Login(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::Register(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::AddTable(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::AddValidation(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::AddValidationSet(page) => {
+                Some(ensure_form_editor_preset(&mut page.editor, preset))
             }
-            Page::ImportExport(page) => Some(&mut page.editor),
-            Page::Form(path) => app_state
-                .editor_for_path(path)
-                .map(|editor| editor as &mut dyn CanvasFormEditorHost),
+            Page::AddValidationRule(page) => {
+                Some(ensure_form_editor_preset(&mut page.editor, preset))
+            }
+            Page::AddLogic(page) => {
+                // The script editor is a separate TextAreaState reached via a
+                // different dispatch path; install its paradigm here too.
+                if !page.script_editor.editor().has_keybindings() {
+                    page.script_editor.use_keybinding_preset(preset);
+                }
+                if page.is_script_editor_focus(focus.as_ref()) {
+                    None
+                } else {
+                    Some(ensure_form_editor_preset(&mut page.editor, preset))
+                }
+            }
+            Page::ImportExport(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::Form(path) => app_state.editor_for_path(path).map(|editor| {
+                ensure_form_editor_preset(editor, preset) as &mut dyn CanvasFormEditorHost
+            }),
             _ => None,
         }
     }

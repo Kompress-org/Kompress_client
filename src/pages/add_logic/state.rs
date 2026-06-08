@@ -8,8 +8,7 @@ use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{AddLogicPickerState, PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{
-    execute_action_for_host_with_options, AppMode, BoundaryExit, CanvasAction, DataProvider,
-    FormEditor, TextAreaState,
+    AppMode, BoundaryExit, CanvasAction, DataProvider, FormEditor, TextAreaState,
 };
 use crossterm::event::{KeyCode, KeyEvent};
 use std::fmt;
@@ -854,11 +853,7 @@ impl AddLogicPageState {
         }
 
         let before = self.script_editor.text();
-        let _ = execute_action_for_host_with_options(
-            &mut self.script_editor,
-            action.clone(),
-            false,
-        );
+        let _ = self.script_editor.core_mut().execute(action.clone());
         if self.script_editor.text() != before {
             self.mark_script_changed();
         }

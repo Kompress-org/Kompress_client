@@ -4,7 +4,7 @@ use tui_pages::canvas::CanvasAction;
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
-use client::config::binds::config::Config;
+use client::config::binds::config::{Config, EditorKeybindingMode};
 use client::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
@@ -23,14 +23,23 @@ fn key_event(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
     }
 }
 
+// These tests assert the built-in **Vim** canvas defaults, so they pin the
+// keybinding mode explicitly rather than depending on whatever `config.toml`
+// currently selects (the live file may be set to helix/emacs/etc.).
+fn vim_config() -> Config {
+    let mut config = Config::load().expect("Failed to load config.toml");
+    config.editor.keybinding_mode = EditorKeybindingMode::Vim;
+    config
+}
+
 #[fixture]
 fn test_config() -> Config {
-    Config::load().expect("Failed to load config.toml")
+    vim_config()
 }
 
 #[fixture]
 fn test_pipeline() -> InputPipeline {
-    input_registry::build_pipeline(&Config::load().expect("Failed to load config.toml"), 1000)
+    input_registry::build_pipeline(&vim_config(), 1000)
 }
 
 trait TestProcess {

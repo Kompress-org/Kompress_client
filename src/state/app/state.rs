@@ -281,13 +281,14 @@ impl AppState {
         let mut editor = FormEditor::new(form_state);
         crate::pages::forms::apply_computed_field_registration(&mut editor);
         #[cfg(feature = "validation")]
-        editor.set_validation_enabled(
-            editor
+        {
+            let validation_enabled = editor
                 .data_provider()
                 .field_validations
                 .iter()
-                .any(Option::is_some),
-        );
+                .any(Option::is_some);
+            editor.set_validation_enabled(validation_enabled);
+        }
         self.form_editor.insert(destination.clone(), editor);
         true
     }

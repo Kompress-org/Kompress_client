@@ -22,6 +22,19 @@ pub enum EditorKeybindingMode {
     Vscode,
 }
 
+impl EditorKeybindingMode {
+    pub fn canvas_preset(&self) -> tui_pages::canvas::BuiltinCanvasKeybindingPreset {
+        match self {
+            EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {
+                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Vim
+            }
+            EditorKeybindingMode::Helix => tui_pages::canvas::BuiltinCanvasKeybindingPreset::Helix,
+            EditorKeybindingMode::Emacs => tui_pages::canvas::BuiltinCanvasKeybindingPreset::Emacs,
+            EditorKeybindingMode::Vscode => tui_pages::canvas::BuiltinCanvasKeybindingPreset::Vscode,
+        }
+    }
+}
+
 // NEW: Editor Configuration Struct
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EditorConfig {
