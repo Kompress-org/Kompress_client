@@ -523,11 +523,6 @@ impl ActionExecutor {
         }
 
         let current_focus = orchestrator.focus().current_target();
-        if let Page::AddLogic(page) = &mut router.current {
-            if page.is_script_editor_focus(current_focus.as_ref()) {
-                return page.handle_script_canvas_action(&canvas_act);
-            }
-        }
 
         let form_path = match &router.current {
             Page::Form(path) => Some(path.clone()),

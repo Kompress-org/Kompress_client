@@ -7,15 +7,12 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{AddLogicPickerState, PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
-use tui_pages::canvas::{
-    AppMode, BoundaryExit, CanvasAction, DataProvider, FormEditor, TextAreaState,
-};
-use crossterm::event::{KeyCode, KeyEvent};
+use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAreaState};
 use std::fmt;
 
 define_buttons!(AddLogicButton { Save, Cancel });
 
-const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
+pub(crate) const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 pub const ADD_LOGIC_PICKER_KIND: &str = "add_logic_reference";
 pub const ADD_LOGIC_PICKER_TABLE_KIND: &str = "add_logic_table";
 pub const ADD_LOGIC_PICKER_REFERENCE_FIELD: &str = "reference";
@@ -794,73 +791,6 @@ impl AddLogicPageState {
         self.editor.handle_key_event(key_event)
     }
 
-    pub fn handle_script_key_event(&mut self, key_event: KeyEvent) -> Option<FocusIntent> {
-        if !self.script_editor_fullscreen {
-            return None;
-        }
-
-        if key_event.code == KeyCode::Esc {
-            if self.script_editor.is_suggestions_active() {
-                self.script_editor.dismiss_suggestions();
-            } else if self.script_editor.mode() == AppMode::Ins {
-                let _ = self.script_editor.exit_edit_mode();
-            } else {
-                self.exit_script_editor();
-                return Some(FocusIntent::Set(self.preview_focus_target()));
-            }
-            return None;
-        }
-
-        if self.script_editor.mode() != AppMode::Ins {
-            return None;
-        }
-
-        let before = self.script_editor.text();
-        self.script_editor.input(key_event);
-        if self.script_editor.text() != before {
-            self.mark_script_changed();
-        }
-
-        None
-    }
-
-    pub fn handle_script_canvas_action(&mut self, action: &CanvasAction) -> Option<FocusIntent> {
-        if !self.script_editor_fullscreen {
-            return None;
-        }
-
-        match action {
-            CanvasAction::EnterEditMode => {
-                self.enter_script_insert_mode();
-                return None;
-            }
-            CanvasAction::EnterEditModeAfter => {
-                self.enter_script_append_mode();
-                return None;
-            }
-            CanvasAction::ExitEditMode | CanvasAction::ExitSuggestions => {
-                if self.script_editor.is_suggestions_active() {
-                    self.script_editor.dismiss_suggestions();
-                } else if self.script_editor.mode() == AppMode::Ins {
-                    let _ = self.script_editor.exit_edit_mode();
-                } else {
-                    self.exit_script_editor();
-                    return Some(FocusIntent::Set(self.preview_focus_target()));
-                }
-                return None;
-            }
-            _ => {}
-        }
-
-        let before = self.script_editor.text();
-        let _ = self.script_editor.core_mut().execute(action.clone());
-        if self.script_editor.text() != before {
-            self.mark_script_changed();
-        }
-
-        None
-    }
-
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
         self.state.has_unsaved_changes = changed;
     }
@@ -991,17 +921,6 @@ impl Focusable for AddLogicPageState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyEventKind, KeyEventState, KeyModifiers};
-
-    fn script_key_event(code: KeyCode) -> KeyEvent {
-        KeyEvent {
-            code,
-            modifiers: KeyModifiers::empty(),
-            kind: KeyEventKind::Press,
-            state: KeyEventState::empty(),
-        }
-    }
-
     fn make_page() -> AddLogicPageState {
         let mut page = AddLogicPageState::new(
             "finance".to_string(),
@@ -1066,7 +985,7 @@ mod tests {
     }
 
     #[test]
-    fn script_editor_enters_normal_mode_first_and_escape_returns_to_preview() {
+    fn script_editor_enters_normal_mode_first_and_tracks_exit_state() {
         let mut page = AddLogicPageState::new(
             "finance".to_string(),
             1,
@@ -1087,20 +1006,18 @@ mod tests {
             AppMode::Ins
         );
 
-        assert_eq!(
-            page.handle_script_key_event(script_key_event(KeyCode::Esc)),
-            None
-        );
+        let _ = page.script_editor.exit_edit_mode();
         assert_eq!(
             page.input_mode(Some(&page.script_editor_focus_target())),
             AppMode::Nor
         );
 
-        assert_eq!(
-            page.handle_script_key_event(script_key_event(KeyCode::Esc)),
-            Some(FocusIntent::Set(page.preview_focus_target()))
-        );
+        page.exit_script_editor();
         assert!(!page.script_editor_fullscreen);
+        assert_eq!(
+            page.input_mode(Some(&page.preview_focus_target())),
+            AppMode::Nor
+        );
     }
 
     #[test]

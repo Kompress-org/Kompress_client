@@ -1,7 +1,7 @@
 use crate::focus_manager::FocusTarget;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use tui_pages::canvas::{CanvasFormEditorHost, CanvasWidgetState};
+use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
 
 pub struct ActiveCanvasWidgets<'a> {
     pub state: &'a mut AppState,
@@ -53,6 +53,33 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
                 .state
                 .editor_for_path(path)
                 .map(|editor| editor as &mut dyn CanvasFormEditorHost),
+            _ => None,
+        }
+    }
+
+    fn canvas_textarea(
+        &mut self,
+        focus_index: usize,
+    ) -> Option<&mut dyn CanvasTextAreaHost> {
+        match &mut self.router.current {
+            Page::AddLogic(page)
+                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
+                    && page.is_script_editor_focus(self.focus.as_ref()) =>
+            {
+                Some(&mut page.script_editor)
+            }
+            _ => None,
+        }
+    }
+
+    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+        match &mut self.router.current {
+            Page::AddLogic(page)
+                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
+                    && page.is_script_editor_focus(self.focus.as_ref()) =>
+            {
+                Some(&mut page.script_editor_fullscreen)
+            }
             _ => None,
         }
     }

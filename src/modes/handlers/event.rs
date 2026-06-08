@@ -18,8 +18,8 @@ use std::ptr::NonNull;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{
-    BuiltinCanvasKeybindingPreset, CanvasFormEditorHost, CanvasWidgetState, DataProvider,
-    FormEditor,
+    BuiltinCanvasKeybindingPreset, CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState,
+    DataProvider, FormEditor,
 };
 use tui_pages::{
     ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, ModeId, PageSpec,
@@ -44,6 +44,10 @@ impl EventHandler {
             .handler(ClientTuiActionHandler)
             .canvas_defaults()
             .canvas_form_editor_with_preset(0, config.editor.keybinding_mode.canvas_preset())
+            .canvas_textarea_widget_with_preset(
+                crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX,
+                config.editor.keybinding_mode.canvas_preset(),
+            )
             .build();
         tui.input = input_registry::build_pipeline(config, 400);
         tui.commands = command_registry::build_resolver(config, 400);
@@ -235,6 +239,41 @@ impl CanvasWidgetState for ClientTuiState {
             Page::Form(path) => app_state.editor_for_path(path).map(|editor| {
                 ensure_form_editor_preset(editor, preset) as &mut dyn CanvasFormEditorHost
             }),
+            _ => None,
+        }
+    }
+
+    fn canvas_textarea(
+        &mut self,
+        focus_index: usize,
+    ) -> Option<&mut dyn CanvasTextAreaHost> {
+        let focus = self.current_focus();
+        let preset = unsafe { &*self.config }.editor.keybinding_mode.canvas_preset();
+        let router = unsafe { self.router.as_mut() };
+        match &mut router.current {
+            Page::AddLogic(page)
+                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
+                    && page.is_script_editor_focus(focus.as_ref()) =>
+            {
+                if !page.script_editor.editor().has_keybindings() {
+                    page.script_editor.use_keybinding_preset(preset);
+                }
+                Some(&mut page.script_editor)
+            }
+            _ => None,
+        }
+    }
+
+    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+        let focus = self.current_focus();
+        let router = unsafe { self.router.as_mut() };
+        match &mut router.current {
+            Page::AddLogic(page)
+                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
+                    && page.is_script_editor_focus(focus.as_ref()) =>
+            {
+                Some(&mut page.script_editor_fullscreen)
+            }
             _ => None,
         }
     }
