@@ -910,10 +910,10 @@ impl Focusable for AddLogicPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(AddLogicState::INPUT_FIELD_COUNT)
+            .internal_canvas_field(SCRIPT_PREVIEW_FIELD_INDEX)
             .section(AddLogicSection::ScriptPreview as usize)
             .button(AddLogicButton::Save.index())
             .button(AddLogicButton::Cancel.index())
-            .internal_canvas_field(SCRIPT_PREVIEW_FIELD_INDEX)
             .build()
     }
 }
@@ -976,10 +976,10 @@ mod tests {
             vec![
                 FocusTarget::CanvasField(0),
                 FocusTarget::CanvasField(1),
+                FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX),
                 FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
                 FocusTarget::Button(AddLogicButton::Save.index()),
                 FocusTarget::Button(AddLogicButton::Cancel.index()),
-                FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX),
             ]
         );
     }
