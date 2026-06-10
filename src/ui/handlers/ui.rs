@@ -169,16 +169,42 @@ pub async fn run_ui() -> Result<()> {
                 .context("Failed to read terminal event")?;
             event_processed = true;
 
-            let mut orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
-            if handle_overlay_paste(
-                event.clone(),
-                &mut app_state,
-                &mut orchestrator,
-                &mut event_handler.tui.commands,
-                &mut event_handler.navigation_state,
-                &grpc_client,
-            ) {
+            // Manual overlays (CommandBar, FindFilePalette, Picker) are
+            // checked first. Canvas paste is handled automatically by the
+            // tui-pages KeyHook system via handle_paste below.
+            let handled_by_manual = {
+                let mut orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
+                handle_manual_overlay_paste(
+                    event.clone(),
+                    &mut app_state,
+                    &mut orchestrator,
+                    &mut event_handler.tui.commands,
+                    &mut event_handler.navigation_state,
+                    &grpc_client,
+                )
+            };
+            if handled_by_manual {
                 needs_redraw = true;
+            } else if let crossterm_event::Event::Paste(text) = event {
+                // Canvas widgets registered as KeyHooks (forms, textareas,
+                // textinputs) handle paste automatically through the focus-aware
+                // hook dispatch in tui-pages.
+                let mut tui_state = ClientTuiState::new(
+                    &mut app_state,
+                    &mut router,
+                    &mut buffer_state,
+                    &mut terminal,
+                    &mut grpc_client,
+                    &mut event_handler.navigation_state,
+                    &mut event_handler.tui.commands,
+                    &mut event_handler.tui.focus,
+                    &config,
+                );
+                let output = event_handler
+                    .tui
+                    .handle_paste(&text, &mut tui_state)
+                    .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+                needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
             } else if let crossterm_event::Event::Key(key_event) = event {
                 event_handler.tui.buffer.update_history(router.current_as_view());
                 let mut tui_state = ClientTuiState::new(
@@ -379,7 +405,12 @@ pub async fn run_ui() -> Result<()> {
 // HELPER FUNCTIONS
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn handle_overlay_paste(
+/// Paste handler for app-specific overlays that are NOT managed by tui-pages KeyHooks.
+///
+/// KeyHooks registered via `canvas_form_editor_with_preset`, `canvas_textarea_widget_with_preset`,
+/// `canvas_textinput_widget_with_preset` are handled automatically by `TuiApp::handle_paste`.
+/// This function covers the remaining overlays: CommandBar, FindFilePalette, and Picker.
+fn handle_manual_overlay_paste(
     event: crossterm_event::Event,
     app_state: &mut AppState,
     orchestrator: &mut InputOrchestrator<'_>,
@@ -388,10 +419,6 @@ fn handle_overlay_paste(
     grpc_client: &GrpcClient,
 ) -> bool {
     match event {
-        // Deliberate exception to the normal tui-pages key path:
-        // bracketed paste arrives from crossterm as Event::Paste(String), not KeyEvent.
-        // The documented architecture is KeyEvent-based, so paste is handled here at the
-        // terminal boundary and then applied to the Canvas-backed command input directly.
         crossterm_event::Event::Paste(text) => match orchestrator.focus().current_target() {
             Some(FocusTarget::CommandBar) => {
                 if matches!(
