@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-tui-pages = { version = "0.8.2", features = ["dialog", "canvas"] }
+tui-pages = { version = "0.8.3", features = ["dialog", "canvas"] }
 anyhow = { workspace = true }
 async-trait = "0.1.89"
 common = { path = "../common" }

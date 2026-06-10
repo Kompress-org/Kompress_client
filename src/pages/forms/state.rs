@@ -40,6 +40,10 @@ pub struct FormState {
     pub current_position: u64,
     pub fields: Vec<FieldDefinition>,
     pub values: Vec<String>,
+    /// Snapshot of `values` as of the last load/save. The unsaved marker is
+    /// derived by comparing `values` against this, so reverting an edit back
+    /// to its original value correctly clears the marker.
+    pub baseline_values: Vec<String>,
     pub has_unsaved_changes: bool,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
@@ -100,6 +104,7 @@ impl FormState {
             total_count: 0,
             current_position: 1,
             fields,
+            baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
             autocomplete_active: false,
@@ -182,15 +187,32 @@ impl FormState {
         self.edit_version = self.edit_version.wrapping_add(1);
     }
 
+    /// Snapshot the current values as the saved baseline and clear the unsaved
+    /// marker. Call this after a successful load or save.
+    pub fn sync_baseline(&mut self) {
+        self.baseline_values = self.values.clone();
+        self.has_unsaved_changes = false;
+    }
+
+    /// Derive the unsaved marker by comparing current values against the saved
+    /// baseline, so reverting an edit clears the marker.
+    pub fn recompute_unsaved_changes(&mut self) {
+        self.has_unsaved_changes = self.values != self.baseline_values;
+    }
+
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
-        if let Some(current) = self.values.get_mut(index) {
-            if *current != value {
+        let changed = match self.values.get_mut(index) {
+            Some(current) if *current != value => {
                 *current = value;
-                if mark_unsaved {
-                    self.bump_edit_version();
-                    self.has_unsaved_changes = true;
-                }
+                true
             }
+            _ => false,
+        };
+        if changed {
+            if mark_unsaved {
+                self.bump_edit_version();
+            }
+            self.recompute_unsaved_changes();
         }
     }
 
@@ -272,7 +294,7 @@ impl FormState {
         self.id = 0;
         self.values.iter_mut().for_each(|v| v.clear());
         self.bump_edit_version();
-        self.has_unsaved_changes = false;
+        self.sync_baseline();
         if self.total_count > 0 {
             self.current_position = self.total_count + 1;
         } else {
@@ -319,7 +341,7 @@ impl FormState {
         }
 
         self.current_position = record.position;
-        self.has_unsaved_changes = false;
+        self.sync_baseline();
         self.deactivate_autocomplete();
         self.link_display_map.clear();
     }
@@ -440,13 +462,17 @@ impl DataProvider for FormState {
         {
             return;
         }
-        if let Some(v) = self.values.get_mut(index) {
-            if *v != value {
+        let changed = match self.values.get_mut(index) {
+            Some(v) if *v != value => {
                 *v = value;
-                self.link_display_map.remove(&index);
-                self.bump_edit_version();
-                self.has_unsaved_changes = true;
+                true
             }
+            _ => false,
+        };
+        if changed {
+            self.link_display_map.remove(&index);
+            self.bump_edit_version();
+            self.recompute_unsaved_changes();
         }
     }
 
@@ -543,6 +569,36 @@ mod tests {
         );
 
         assert_eq!(state.current_mode(), AppMode::Nor);
+    }
+
+    #[test]
+    fn reverting_edit_to_baseline_clears_unsaved_marker() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Name".to_string(),
+                display_name: "Name".to_string(),
+                data_key: "name".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        // Load a record so "Alice" becomes the saved baseline.
+        state.values[0] = "Alice".to_string();
+        state.sync_baseline();
+        assert!(!state.has_unsaved_changes());
+
+        // Editing away from the baseline shows the marker.
+        state.set_field_value(0, "Bob".to_string());
+        assert!(state.has_unsaved_changes());
+
+        // Reverting back to the baseline clears it again.
+        state.set_field_value(0, "Alice".to_string());
+        assert!(!state.has_unsaved_changes());
     }
 
     #[test]

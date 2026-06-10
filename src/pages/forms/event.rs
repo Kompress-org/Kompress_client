@@ -93,7 +93,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.values = result.values;
             form_state.related_row_cache = result.related_row_cache;
             form_state.table_column_types = result.table_column_types;
-            form_state.has_unsaved_changes = false;
+            form_state.sync_baseline();
             saved_values = Some((
                 form_state.id,
                 form_state.total_count,
@@ -136,6 +136,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.values = values.clone();
             form_state.related_row_cache = related_row_cache.clone();
             form_state.table_column_types = table_column_types.clone();
+            form_state.sync_baseline();
         }
     }
 
