@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 anyhow = { workspace = true }
-async-trait = "0.1.88"
+async-trait = "0.1.89"
 common = { path = "../common" }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
@@ -16,20 +16,20 @@ dirs = "6.0.0"
 dotenvy = "0.15.7"
 lazy_static = "1.5.0"
 prost = "0.13.5"
-serde_json = "1.0.140"
-time = "0.3.41"
-tokio = { version = "1.44.2", features = ["full", "macros"] }
+serde_json = "1.0.150"
+time = "0.3.47"
+tokio = { version = "1.52.3", features = ["full", "macros"] }
 toml = { workspace = true }
-tonic = "0.13.0"
-tracing = "0.1.41"
-tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
-unicode-segmentation = "1.12.0"
+tonic = "0.13.1"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+unicode-segmentation = "1.13.3"
 unicode-width.workspace = true
 strum = "0.27.2"
 strum_macros = "0.27.2"
 regex = { workspace = true }
 steel-core = { version = "0.7.0", features = ["anyhow", "dylibs", "sync"] }
-steel-decimal = "1.0.0"
+steel-decimal = "1.0.1"
 nucleo = "0.5.0"
 tui-pages = { path = "../tui-pages", features = ["dialog", "canvas"] }
 
@@ -40,6 +40,6 @@ validation = []
 
 [dev-dependencies]
 rstest = "0.25.0"
-tokio-test = "0.4.4"
-uuid = { version = "1.17.0", features = ["v4"] }
-futures = "0.3.31"
+tokio-test = "0.4.5"
+uuid = { version = "1.23.3", features = ["v4"] }
+futures = "0.3.32"
