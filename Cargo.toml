@@ -15,20 +15,20 @@ serde  = { workspace = true }
 dirs = "6.0.0"
 dotenvy = "0.15.7"
 lazy_static = "1.5.0"
-prost = "0.13.5"
+prost = "0.14.4"
 serde_json = "1.0.150"
 time = "0.3.47"
 tokio = { version = "1.52.3", features = ["full", "macros"] }
 toml = { workspace = true }
-tonic = "0.13.1"
+tonic = "0.14.6"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 unicode-segmentation = "1.13.3"
 unicode-width.workspace = true
-strum = "0.27.2"
-strum_macros = "0.27.2"
+strum = "0.28.0"
+strum_macros = "0.28.0"
 regex = { workspace = true }
-steel-core = { version = "0.7.0", features = ["anyhow", "dylibs", "sync"] }
+steel-core = { version = "0.8.2", features = ["anyhow", "dylibs", "sync"] }
 steel-decimal = "1.0.1"
 nucleo = "0.5.0"
 tui-pages = { path = "../tui-pages", features = ["dialog", "canvas"] }
@@ -39,7 +39,7 @@ ui-debug = []
 validation = []
 
 [dev-dependencies]
-rstest = "0.25.0"
+rstest = "0.26.1"
 tokio-test = "0.4.5"
 uuid = { version = "1.23.3", features = ["v4"] }
 futures = "0.3.32"
