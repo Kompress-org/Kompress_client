@@ -9,8 +9,11 @@ use crate::config::binds::config::EditorKeybindingMode;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
 use std::collections::HashMap;
+use tui_pages::canvas::AppMode;
 use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::CanvasKeyAction;
+use tui_pages::canvas::CanvasKeyBindings;
+use tui_pages::canvas::CanvasKeybindingProfile;
 use tui_pages::KeyChord;
 use tui_pages::parse_binding;
 use tui_pages::{
@@ -47,29 +50,45 @@ pub fn load_from_config_with_catalog(
         // Everything installed so far is a built-in default.
         let mut catalog = BindingCatalog::from_registry(&reg, BindingSource::Builtin);
 
-        merge_mode(&mut reg, &mut catalog, "general", &config.keybindings.general, resolve_action);
-        merge_mode(&mut reg, &mut catalog, "nor", &config.keybindings.nor, resolve_canvas_mode_action);
-        merge_mode(&mut reg, &mut catalog, "ins", &config.keybindings.ins, resolve_canvas_mode_action);
-        merge_mode(&mut reg, &mut catalog, "sel", &config.keybindings.sel, resolve_canvas_mode_action);
-        merge_mode(&mut reg, &mut catalog, "common", &config.keybindings.common, resolve_action);
-        merge_mode(&mut reg, &mut catalog, "command", &config.keybindings.command, resolve_action);
-        merge_mode(&mut reg, &mut catalog, "picker", &config.keybindings.picker, resolve_action);
-        merge_mode(&mut reg, &mut catalog, "global", &config.keybindings.global, resolve_action);
+        merge_mode(&mut reg, &mut catalog, "general", &config.keybindings.general, resolve_action, false);
+        // The `nor`/`ins`/`sel` sections are split: canvas modal actions are
+        // handled by the canvas engine (see `build_canvas_keybindings`) and are
+        // *not* mirrored into the keymap, so they keep their full modal
+        // semantics (counts/operators). Only non-canvas actions land here.
+        merge_mode(&mut reg, &mut catalog, "nor", &config.keybindings.nor, resolve_canvas_mode_action, true);
+        merge_mode(&mut reg, &mut catalog, "ins", &config.keybindings.ins, resolve_canvas_mode_action, true);
+        merge_mode(&mut reg, &mut catalog, "sel", &config.keybindings.sel, resolve_canvas_mode_action, true);
+        merge_mode(&mut reg, &mut catalog, "common", &config.keybindings.common, resolve_action, false);
+        merge_mode(&mut reg, &mut catalog, "command", &config.keybindings.command, resolve_action, false);
+        merge_mode(&mut reg, &mut catalog, "picker", &config.keybindings.picker, resolve_action, false);
+        merge_mode(&mut reg, &mut catalog, "global", &config.keybindings.global, resolve_action, false);
 
         (reg, catalog)
     }
 
 /// Merge one config `[keybindings.<mode>]` section into the registry, recording
 /// every binding in the catalog as [`BindingSource::Config`].
+///
+/// When `canvas_layer` is set (the `nor`/`ins`/`sel` sections), names that
+/// resolve to a canvas modal action are skipped silently — they are owned by
+/// the canvas engine, not the keymap.
 fn merge_mode(
     registry: &mut InputRegistry,
     catalog: &mut BindingCatalog<ResolvedAction>,
     name: &str,
     map: &HashMap<String, Vec<String>>,
     resolver: fn(&str) -> Option<ResolvedAction>,
+    canvas_layer: bool,
 ) {
         let count_before = registry.map_mut(name).bindings.len();
         for (action, seqs) in map {
+            // Canvas modal actions are owned by the canvas engine, not the
+            // keymap — skip them here so they keep counts/operators. Canvas
+            // actions with no modal equivalent (e.g. exit_suggestions) fall
+            // through to the keymap resolver below.
+            if canvas_layer && config_name_to_canvas_key_action(action).is_some() {
+                continue;
+            }
             for seq_str in seqs {
                 match resolver(action) {
                     Some(resolved) => {
@@ -294,6 +313,54 @@ pub fn system_defaults_for_keybinding_mode(_mode: &EditorKeybindingMode) -> Inpu
 
 fn resolve_canvas_mode_action(name: &str) -> Option<ResolvedAction> {
         resolve_canvas_action(name).or_else(|| resolve_action(name))
+}
+
+/// Map a config action name to a canvas *modal-engine* action, or `None` if the
+/// name isn't owned by the canvas engine. Only these are routed to the engine
+/// (and excluded from the keymap) by [`build_canvas_keybindings`] /
+/// [`merge_mode`]. Names without a modal equivalent (e.g. `exit_suggestions`)
+/// return `None` and remain keymap bindings.
+pub fn config_name_to_canvas_key_action(name: &str) -> Option<CanvasKeyAction> {
+        match CanvasKeyAction::from_name(name) {
+            CanvasKeyAction::Unknown(_) => match name {
+                // Client-side aliases the canvas preset parser doesn't know.
+                "trigger_suggestions" => Some(CanvasKeyAction::OpenSuggestions),
+                "select_suggestion" => Some(CanvasKeyAction::ApplySuggestion),
+                _ => None,
+            },
+            // `exit`/`enter_decider` are dispatched specially in the keymap, not
+            // by the modal engine.
+            CanvasKeyAction::Exit | CanvasKeyAction::EnterDecider => None,
+            action => Some(action),
+        }
+}
+
+/// Build the canvas modal keybindings: the configured preset's defaults plus the
+/// canvas-action overrides from `[keybindings.nor/ins/sel]`. Each override
+/// *replaces* that action's default keys (an empty list disables it). Overrides
+/// that conflict with another default are logged and skipped. The result is
+/// installed on canvas widgets via `set_keybindings`.
+pub fn build_canvas_keybindings(config: &crate::config::binds::config::Config) -> CanvasKeyBindings {
+        let preset = config.editor.keybinding_mode.canvas_preset();
+        let mut profile = CanvasKeybindingProfile::new(preset);
+        for (mode, map) in [
+            (AppMode::Nor, &config.keybindings.nor),
+            (AppMode::Ins, &config.keybindings.ins),
+            (AppMode::Sel, &config.keybindings.sel),
+        ] {
+            for (name, keys) in map {
+                let Some(action) = config_name_to_canvas_key_action(name) else {
+                    continue;
+                };
+                if let Err(err) = profile.remap_action(mode, action, keys.clone()) {
+                    warn!(
+                        "Canvas keybinding override for '{}' in {:?} rejected: {:?}",
+                        name, mode, err
+                    );
+                }
+            }
+        }
+        profile.current().clone()
 }
 
 fn resolve_canvas_action(name: &str) -> Option<ResolvedAction> {

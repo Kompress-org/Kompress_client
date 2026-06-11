@@ -18,7 +18,7 @@ use std::ptr::NonNull;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{
-    BuiltinCanvasKeybindingPreset, CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState,
+    CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState,
     DataProvider, FormEditor,
 };
 use tui_pages::{
@@ -180,18 +180,19 @@ impl ClientTuiState {
 /// Ensure a form editor uses the configured editing paradigm (vim/helix/…).
 ///
 /// The key→action pipeline already honours `keybinding_mode`, but each
-/// `FormEditor` carries its own behavioural paradigm that defaults to Vim. We
-/// install the configured preset once per editor instance (`has_keybindings`
-/// guards against re-applying it, which would reset selection state).
-fn ensure_form_editor_preset<D>(
-    editor: &mut FormEditor<D>,
-    preset: BuiltinCanvasKeybindingPreset,
-) -> &mut FormEditor<D>
+/// `FormEditor` carries its own modal keybinding engine. We install the
+/// configured preset *plus the user's `[keybindings.nor/ins/sel]` overrides*
+/// once per editor instance (`has_keybindings` guards against re-applying it,
+/// which would reset selection state).
+fn ensure_form_editor_preset<'a, D>(
+    editor: &'a mut FormEditor<D>,
+    config: &Config,
+) -> &'a mut FormEditor<D>
 where
     D: DataProvider,
 {
     if !editor.has_keybindings() {
-        editor.set_keybinding_preset(preset);
+        editor.set_keybindings(input_registry::build_canvas_keybindings(config));
     }
     editor
 }
@@ -243,35 +244,36 @@ impl CanvasWidgetState for ClientTuiState {
             return None;
         }
 
-        let preset = unsafe { &*self.config }.editor.keybinding_mode.canvas_preset();
+        let config = unsafe { &*self.config };
         let router = unsafe { self.router.as_mut() };
         let app_state = unsafe { self.app_state.as_mut() };
         match &mut router.current {
-            Page::Login(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
-            Page::Register(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
-            Page::AddTable(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
-            Page::AddValidation(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::Login(page) => Some(ensure_form_editor_preset(&mut page.editor, config)),
+            Page::Register(page) => Some(ensure_form_editor_preset(&mut page.editor, config)),
+            Page::AddTable(page) => Some(ensure_form_editor_preset(&mut page.editor, config)),
+            Page::AddValidation(page) => Some(ensure_form_editor_preset(&mut page.editor, config)),
             Page::AddValidationSet(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, preset))
+                Some(ensure_form_editor_preset(&mut page.editor, config))
             }
             Page::AddValidationRule(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, preset))
+                Some(ensure_form_editor_preset(&mut page.editor, config))
             }
             Page::AddLogic(page) => {
                 // The script editor is a separate TextAreaState reached via a
-                // different dispatch path; install its paradigm here too.
+                // different dispatch path; install its keybindings here too.
                 if !page.script_editor.editor().has_keybindings() {
-                    page.script_editor.use_keybinding_preset(preset);
+                    page.script_editor
+                        .set_keybindings(input_registry::build_canvas_keybindings(config));
                 }
                 if page.is_script_editor_focus(focus.as_ref()) {
                     None
                 } else {
-                    Some(ensure_form_editor_preset(&mut page.editor, preset))
+                    Some(ensure_form_editor_preset(&mut page.editor, config))
                 }
             }
-            Page::ImportExport(page) => Some(ensure_form_editor_preset(&mut page.editor, preset)),
+            Page::ImportExport(page) => Some(ensure_form_editor_preset(&mut page.editor, config)),
             Page::Form(path) => app_state.editor_for_path(path).map(|editor| {
-                ensure_form_editor_preset(editor, preset) as &mut dyn CanvasFormEditorHost
+                ensure_form_editor_preset(editor, config) as &mut dyn CanvasFormEditorHost
             }),
             _ => None,
         }
@@ -299,7 +301,7 @@ impl CanvasWidgetState for ClientTuiState {
         focus_index: usize,
     ) -> Option<&mut dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
-        let preset = unsafe { &*self.config }.editor.keybinding_mode.canvas_preset();
+        let config = unsafe { &*self.config };
         let router = unsafe { self.router.as_mut() };
         match &mut router.current {
             Page::AddLogic(page)
@@ -307,7 +309,8 @@ impl CanvasWidgetState for ClientTuiState {
                     && page.is_script_editor_focus(focus.as_ref()) =>
             {
                 if !page.script_editor.editor().has_keybindings() {
-                    page.script_editor.use_keybinding_preset(preset);
+                    page.script_editor
+                        .set_keybindings(input_registry::build_canvas_keybindings(config));
                 }
                 Some(&mut page.script_editor)
             }
