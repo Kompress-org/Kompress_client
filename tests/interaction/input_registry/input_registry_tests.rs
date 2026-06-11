@@ -1,6 +1,5 @@
 // tests/interaction/input_registry/input_registry_tests.rs
 
-use tui_pages::canvas::CanvasAction;
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
@@ -60,6 +59,30 @@ impl TestProcess for InputPipeline {
         let _ = config;
         InputPipeline::process(self, event, &modes, accepts_text_input)
     }
+}
+
+/// Assert the global pipeline does NOT claim `key` in `modes` — it passes it
+/// through as text (`Type`).
+///
+/// The canvas preset's editing commands (`$`, `w`, `i`, `gg`, ins-mode `ctrl`
+/// shortcuts, …) are deliberately NOT mirrored into the global keymap: the
+/// canvas widget's own keybinding engine owns them, and tui-pages delegates any
+/// key the keymap doesn't claim. These tests pin that boundary so a future
+/// change can't silently re-mirror canvas bindings into the global registry.
+fn assert_delegated(
+    pipeline: &mut InputPipeline,
+    config: &Config,
+    modes: &[&str],
+    key: KeyEvent,
+) {
+    let modes: Vec<String> = modes.iter().map(|m| m.to_string()).collect();
+    let response = TestProcess::process(pipeline, key, modes, config);
+    assert!(
+        matches!(response, PipelineResponse::Type(_)),
+        "expected the global pipeline to delegate {:?} to the canvas engine, got {:?}",
+        key.code,
+        response
+    );
 }
 
 // =============================================================================
@@ -244,31 +267,20 @@ fn test_common_toggle_actions(test_config: Config, mut test_pipeline: InputPipel
 
 #[rstest]
 fn test_nor_edit_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["nor".to_string()];
-
-    // Test enter_edit_mode_before (i)
-    let response = TestProcess::process(
+    // Entering edit mode (`i`/`a`) is a canvas command; the global pipeline
+    // delegates rather than claiming it.
+    assert_delegated(
         &mut test_pipeline,
+        &test_config,
+        &["nor"],
         key_event(KeyCode::Char('i'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterEditMode))
-    ));
-
-    // Test enter_edit_mode_after (a)
-    let response = TestProcess::process(
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Char('a'), KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
+        &["nor"],
+        key_event(KeyCode::Char('a'), KeyModifiers::empty()),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterEditModeAfter))
-    ));
 }
 
 #[rstest]
@@ -302,99 +314,35 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
 
 #[rstest]
 fn test_nor_sel_mode_entry(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["nor".to_string()];
-
-    // Test enter_highlight_mode (v)
-    let response = TestProcess::process(
+    // Entering highlight/select mode (`v`/`V`) is a canvas command; the global
+    // pipeline delegates it.
+    assert_delegated(
         &mut test_pipeline,
+        &test_config,
+        &["nor"],
         key_event(KeyCode::Char('v'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
     );
-    println!("DEBUG v response = {:?}", response);
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::EnterHighlightMode))
-    ));
-
-    // The tui-pages canvas vim preset uses literal "V" for linewise highlight mode.
-    let response = TestProcess::process(
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Char('V'), KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
+        &["nor"],
+        key_event(KeyCode::Char('V'), KeyModifiers::empty()),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(
-            CanvasAction::EnterHighlightModeLinewise
-        ))
-    ));
 }
 
 #[rstest]
 fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["nor".to_string()];
-
-    // Test move_line_end ($)
-    let response = TestProcess::process(
-        &mut test_pipeline,
+    // Vim movement commands are owned by the canvas engine; the global keymap
+    // does not claim them.
+    for key in [
         key_event(KeyCode::Char('$'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLineEnd))
-    ));
-
-    // Test move_line_start (0)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Char('0'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLineStart))
-    ));
-
-    // Test move_word_next (w)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Char('w'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveWordNext))
-    ));
-
-    // Test move_word_prev (b)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Char('b'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveWordPrev))
-    ));
-
-    // Test move_word_end (e)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Char('e'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveWordEnd))
-    ));
+    ] {
+        assert_delegated(&mut test_pipeline, &test_config, &["nor"], key);
+    }
 }
 
 // =============================================================================
@@ -403,99 +351,51 @@ fn test_nor_vim_movements(test_config: Config, mut test_pipeline: InputPipeline)
 
 #[rstest]
 fn test_ins_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["ins".to_string()];
-
-    // Test exit from the tui-pages canvas vim preset.
-    let response = TestProcess::process(
+    // Exiting insert mode (`Esc`, `ctrl+e`) is a canvas command; the global
+    // pipeline delegates it to the focused widget.
+    assert_delegated(
         &mut test_pipeline,
+        &test_config,
+        &["ins"],
         key_event(KeyCode::Esc, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitEditMode))
-    ));
-
-    let response = TestProcess::process(
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Char('e'), KeyModifiers::CONTROL),
-        modes.clone(),
         &test_config,
+        &["ins"],
+        key_event(KeyCode::Char('e'), KeyModifiers::CONTROL),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitEditMode))
-    ));
 }
 
 #[rstest]
 fn test_ins_mode_suggestions(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["ins".to_string()];
-
-    // Test suggestion_down (ctrl+n or tab)
-    let response = TestProcess::process(
-        &mut test_pipeline,
+    // Suggestion navigation (`ctrl+n`/`ctrl+p`/`tab`) is owned by the canvas
+    // engine; the global pipeline delegates these keys.
+    for key in [
         key_event(KeyCode::Char('n'), KeyModifiers::CONTROL),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionDown))
-    ));
-
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionDown))
-    ));
-
-    // Test suggestion_up (ctrl+p or shift+tab)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Char('p'), KeyModifiers::CONTROL),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionUp))
-    ));
+    ] {
+        assert_delegated(&mut test_pipeline, &test_config, &["ins"], key);
+    }
 }
 
 #[rstest]
 fn test_ins_mode_deletion(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["ins".to_string()];
-
-    // Test delete_char_backward (Backspace)
-    let response = TestProcess::process(
+    // Deletion (`Backspace`/`Delete`) is handled by the canvas widget; the
+    // global pipeline delegates these keys.
+    assert_delegated(
         &mut test_pipeline,
+        &test_config,
+        &["ins"],
         key_event(KeyCode::Backspace, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::DeleteBackward))
-    ));
-
-    // Test delete_char_forward (Delete)
-    let response = TestProcess::process(
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Delete, KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
+        &["ins"],
+        key_event(KeyCode::Delete, KeyModifiers::empty()),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::DeleteForward))
-    ));
 }
 
 #[rstest]
@@ -529,55 +429,16 @@ fn test_ins_mode_character_insertion(test_config: Config, mut test_pipeline: Inp
 
 #[rstest]
 fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["ins".to_string()];
-
-    // Test move_word_prev (Ctrl+Left)
-    let response = TestProcess::process(
-        &mut test_pipeline,
+    // In-field cursor movement (`ctrl+Left/Right`, `Home`, `End`) is handled by
+    // the canvas widget; the global pipeline delegates these keys.
+    for key in [
         key_event(KeyCode::Left, KeyModifiers::CONTROL),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveWordPrev))
-    ));
-
-    // Test move_word_next (Ctrl+Right)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Right, KeyModifiers::CONTROL),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveWordNext))
-    ));
-
-    // Test move_line_start (Home)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::Home, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLineStart))
-    ));
-
-    // Test move_line_end (End)
-    let response = TestProcess::process(
-        &mut test_pipeline,
         key_event(KeyCode::End, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveLineEnd))
-    ));
+    ] {
+        assert_delegated(&mut test_pipeline, &test_config, &["ins"], key);
+    }
 }
 
 // =============================================================================
@@ -586,48 +447,32 @@ fn test_ins_mode_ctrl_movements(test_config: Config, mut test_pipeline: InputPip
 
 #[rstest]
 fn test_sel_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["sel".to_string()];
-
-    // Test exit_highlight_mode (esc)
-    let response = TestProcess::process(
+    // Leaving highlight mode (`Esc`) is a canvas command; the global pipeline
+    // delegates it.
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Esc, KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
+        &["sel"],
+        key_event(KeyCode::Esc, KeyModifiers::empty()),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::ExitHighlightMode))
-    ));
 }
 
 #[rstest]
 fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["sel".to_string()];
-
-    // Test move_right (Right)
-    let response = TestProcess::process(
+    // Selection-extending movement is owned by the canvas engine; the global
+    // pipeline delegates these keys.
+    assert_delegated(
         &mut test_pipeline,
+        &test_config,
+        &["sel"],
         key_event(KeyCode::Right, KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveRight))
-    ));
-
-    // Test move_up (Up)
-    let response = TestProcess::process(
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Up, KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
+        &["sel"],
+        key_event(KeyCode::Up, KeyModifiers::empty()),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveUp))
-    ));
 }
 
 // =============================================================================
@@ -808,27 +653,16 @@ fn test_sequence_revert(test_config: Config, mut test_pipeline: InputPipeline) {
 
 #[rstest]
 fn test_sequence_gg(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["nor".to_string()];
-
-    // Test g+g sequence (move_first_line)
-    let response = TestProcess::process(
+    // `gg` is a canvas multi-key sequence handled by the canvas engine, not the
+    // global pipeline: the keymap delegates the first `g` instead of starting a
+    // sequence of its own. (The global pipeline's own multi-key sequences are
+    // the leaders, covered by `test_invalid_sequence_cancellation`.)
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Char('g'), KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
-    );
-    assert!(matches!(response, PipelineResponse::Wait(_)));
-
-    let response = TestProcess::process(
-        &mut test_pipeline,
+        &["nor"],
         key_event(KeyCode::Char('g'), KeyModifiers::empty()),
-        modes.clone(),
-        &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::MoveFirstLine))
-    ));
 }
 
 // =============================================================================
@@ -855,19 +689,15 @@ fn test_mode_fallback_to_common(test_config: Config, mut test_pipeline: InputPip
 
 #[rstest]
 fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["ins".to_string(), "common".to_string()];
-
-    // Tab in INS mode uses the config override before falling through to common.
-    let response = TestProcess::process(
+    // `Tab` is a canvas command (suggestion navigation); neither the `ins` nor
+    // `common` map claims it, so the pipeline delegates it to the canvas engine
+    // rather than resolving it itself.
+    assert_delegated(
         &mut test_pipeline,
-        key_event(KeyCode::Tab, KeyModifiers::empty()),
-        modes.clone(),
         &test_config,
+        &["ins", "common"],
+        key_event(KeyCode::Tab, KeyModifiers::empty()),
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(CanvasAction::SuggestionDown))
-    ));
 }
 
 // =============================================================================
@@ -876,26 +706,26 @@ fn test_mode_fallback_priority(test_config: Config, mut test_pipeline: InputPipe
 
 #[rstest]
 fn test_invalid_sequence_cancellation(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["nor".to_string()]; // nor mode has g+g sequence for testing
+    // Multi-key sequences in the global pipeline are the leaders (`space …`).
+    // `global` carries them, so include it in the mode stack.
+    let modes = vec!["nor".to_string(), "global".to_string()];
 
-    // Start a valid sequence with 'g'
+    // `space` begins a leader sequence (`space b n`, `space p`, `space f`, …).
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('g'), KeyModifiers::empty()),
+        key_event(KeyCode::Char(' '), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    // g is a prefix for g+g sequence
-    assert!(matches!(response, PipelineResponse::Wait(_) | PipelineResponse::Execute(_)));
+    assert!(matches!(response, PipelineResponse::Wait(_)));
 
-    // Follow with a key that doesn't continue the g+g sequence - should cancel
+    // A key that doesn't continue any leader sequence cancels it.
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('x'), KeyModifiers::empty()),
+        key_event(KeyCode::Char('z'), KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    // An invalid continuation after a prefix returns Cancel
     assert!(matches!(response, PipelineResponse::Cancel));
 }
 
@@ -917,8 +747,9 @@ fn test_unmapped_key_in_nor(test_config: Config, mut test_pipeline: InputPipelin
 fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["nor".to_string()];
 
-    // Canvas defaults use literal uppercase V, not the removed app config's
-    // shift+v spelling.
+    // Uppercase `V` is delivered as a plain char. It is a canvas command
+    // (linewise highlight), which the global pipeline does not claim — so it
+    // passes through unchanged, preserving the literal `V`.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('V'), KeyModifiers::empty()),
@@ -927,9 +758,7 @@ fn test_shift_key_handling(test_config: Config, mut test_pipeline: InputPipeline
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Canvas(
-            CanvasAction::EnterHighlightModeLinewise
-        ))
+        PipelineResponse::Type(chord) if chord.code == KeyCode::Char('V')
     ));
 }
 

@@ -6,7 +6,6 @@ use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKe
 use client::interaction::input_registry;
 use client::interaction::action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
-use tui_pages::canvas::CanvasAction;
 use tui_pages::{KeyChord, parse_binding};
 
 /// Helper to create a KeyChord
@@ -121,7 +120,11 @@ mod system_defaults {
     }
 
     #[test]
-    fn configured_editor_keybinding_mode_selects_canvas_preset() {
+    fn canvas_preset_is_not_mirrored_into_global_registry() {
+        // The canvas keybinding mode configures the canvas widget's own engine,
+        // NOT the global keymap. Selecting it must not inject canvas editing
+        // commands (here: emacs `ctrl+f` = move-right) into the global maps —
+        // the canvas widget owns modal editing, and tui-pages delegates to it.
         let mut config = make_config();
         config.editor.keybinding_mode = EditorKeybindingMode::Emacs;
 
@@ -129,14 +132,17 @@ mod system_defaults {
         let insert = reg.maps.get("ins").unwrap();
         let ctrl_f_seq = vec![key_chord(KeyCode::Char('f'), KeyModifiers::CONTROL)];
 
-        assert_eq!(
-            insert.bindings.get(&ctrl_f_seq),
-            Some(&ResolvedAction::Canvas(CanvasAction::MoveRight))
+        assert!(
+            insert.bindings.get(&ctrl_f_seq).is_none(),
+            "canvas editing commands must not be mirrored into the global ins map"
         );
     }
 
     #[test]
-    fn all_tui_pages_canvas_presets_are_configurable() {
+    fn global_registry_is_independent_of_canvas_preset() {
+        // The global nor/ins/sel maps hold only what the config declares — never
+        // the canvas preset defaults — so changing the keybinding mode does not
+        // change them. With an empty config, ins/sel stay empty regardless.
         for mode in [
             EditorKeybindingMode::Default,
             EditorKeybindingMode::Vim,
@@ -149,9 +155,14 @@ mod system_defaults {
 
             let reg = input_registry::load_from_config(&config);
 
-            assert!(!reg.maps.get("nor").unwrap().bindings.is_empty());
-            assert!(!reg.maps.get("ins").unwrap().bindings.is_empty());
-            assert!(!reg.maps.get("sel").unwrap().bindings.is_empty());
+            assert!(
+                reg.maps.get("ins").unwrap().bindings.is_empty(),
+                "ins map must not carry canvas preset defaults"
+            );
+            assert!(
+                reg.maps.get("sel").unwrap().bindings.is_empty(),
+                "sel map must not carry canvas preset defaults"
+            );
         }
     }
 }

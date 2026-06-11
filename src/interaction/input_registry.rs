@@ -77,7 +77,7 @@ pub fn system_defaults() -> InputRegistry {
         system_defaults_for_keybinding_mode(&EditorKeybindingMode::default())
     }
 
-pub fn system_defaults_for_keybinding_mode(mode: &EditorKeybindingMode) -> InputRegistry {
+pub fn system_defaults_for_keybinding_mode(_mode: &EditorKeybindingMode) -> InputRegistry {
         let mut reg = empty();
 
         // --- General Navigation Defaults ---
@@ -186,41 +186,28 @@ pub fn system_defaults_for_keybinding_mode(mode: &EditorKeybindingMode) -> Input
         }
         reg.maps.insert("picker".to_string(), picker);
 
-        let mut normal = reg.maps.remove("nor").unwrap_or_else(|| KeyMap::new("nor"));
-        let mut insert = reg.maps.remove("ins").unwrap_or_else(|| KeyMap::new("ins"));
-        let mut select = reg.maps.remove("sel").unwrap_or_else(|| KeyMap::new("sel"));
-        bind_canvas_preset_defaults(mode, &mut normal, &mut insert, &mut select);
-        reg.maps.insert("nor".to_string(), normal);
-        reg.maps.insert("ins".to_string(), insert);
-        reg.maps.insert("sel".to_string(), select);
+        // The canvas widgets own their modal editing through their own
+        // keybinding engine (`dispatch_canvas_key_hook`), and tui-pages routes
+        // command-context keys to the keymap FIRST. So the built-in canvas
+        // editing commands are deliberately NOT mirrored into the global
+        // nor/ins/sel maps: mirroring them would let the keymap match `p`/`d`/`$`
+        // itself — statelessly, losing counts/operators/find-char — and shadow
+        // leader sequences whose second stroke is also a canvas command
+        // (`space p`). These maps still hold whatever the user binds in the
+        // `[keybindings.nor]`/`ins`/`sel` config sections (merged above via
+        // `resolve_canvas_mode_action`), which the keymap claims at app level.
+        reg.maps
+            .entry("nor".to_string())
+            .or_insert_with(|| KeyMap::new("nor"));
+        reg.maps
+            .entry("ins".to_string())
+            .or_insert_with(|| KeyMap::new("ins"));
+        reg.maps
+            .entry("sel".to_string())
+            .or_insert_with(|| KeyMap::new("sel"));
 
         reg
     }
-
-fn bind_canvas_preset_defaults(
-    mode: &EditorKeybindingMode,
-    normal: &mut KeyMap,
-    insert: &mut KeyMap,
-    select: &mut KeyMap,
-) {
-        let preset = mode.canvas_preset();
-
-        for binding in tui_pages::canvas::default_builtin_action_bindings(preset) {
-            let sequence = binding
-                .sequence
-                .into_iter()
-                .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
-                .collect::<Vec<_>>();
-            let action = ResolvedAction::Canvas(binding.action);
-
-            match binding.mode {
-                tui_pages::canvas::AppMode::Nor => normal.bind(sequence, action),
-                tui_pages::canvas::AppMode::Ins => insert.bind(sequence, action),
-                tui_pages::canvas::AppMode::Sel => select.bind(sequence, action),
-                _ => {}
-            }
-        }
-}
 
 fn resolve_canvas_mode_action(name: &str) -> Option<ResolvedAction> {
         resolve_canvas_action(name).or_else(|| resolve_action(name))
