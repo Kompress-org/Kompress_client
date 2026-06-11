@@ -51,6 +51,7 @@ impl EventHandler {
             .build();
         tui.input = input_registry::build_pipeline(config, 400);
         tui.commands = command_registry::build_resolver(config, 400);
+        input_registry::log_binding_conflicts(config);
         Ok(EventHandler {
             tui,
             navigation_state: NavigationState::new(),

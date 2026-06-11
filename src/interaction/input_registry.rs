@@ -8,10 +8,15 @@ use crate::interaction::action::ResolvedAction;
 use crate::config::binds::config::EditorKeybindingMode;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
+use std::collections::HashMap;
 use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::CanvasKeyAction;
 use tui_pages::KeyChord;
 use tui_pages::parse_binding;
+use tui_pages::{
+    analyze_keymap_bindings, BindingCatalog, BindingConflict, BindingInfo, BindingLayer,
+    BindingSource,
+};
 use tracing::{info, warn};
 
 pub type KeyMap = tui_pages::KeyMap<ResolvedAction>;
@@ -26,51 +31,129 @@ pub fn empty() -> InputRegistry {
 }
 
 pub fn load_from_config(config: &crate::config::binds::config::Config) -> InputRegistry {
+        load_from_config_with_catalog(config).0
+}
+
+/// Build the runtime registry *and* a source-tagged [`BindingCatalog`] beside
+/// it. The registry stays the lookup-fast structure the input pipeline uses;
+/// the catalog records where each binding came from (built-in default vs the
+/// user's config) so diagnostics can explain conflicts. See
+/// [`log_binding_conflicts`].
+pub fn load_from_config_with_catalog(
+    config: &crate::config::binds::config::Config,
+) -> (InputRegistry, BindingCatalog<ResolvedAction>) {
         info!("Loading input registry from config...");
         let mut reg = system_defaults_for_keybinding_mode(&config.editor.keybinding_mode);
+        // Everything installed so far is a built-in default.
+        let mut catalog = BindingCatalog::from_registry(&reg, BindingSource::Builtin);
 
-        macro_rules! merge_mode {
-            ($name:literal, $map:expr, $resolver:expr) => {{
-                let keymap = reg
-                    .maps
-                    .entry($name.to_string())
-                    .or_insert_with(|| KeyMap::new($name));
-                let count_before = keymap.bindings.len();
+        merge_mode(&mut reg, &mut catalog, "general", &config.keybindings.general, resolve_action);
+        merge_mode(&mut reg, &mut catalog, "nor", &config.keybindings.nor, resolve_canvas_mode_action);
+        merge_mode(&mut reg, &mut catalog, "ins", &config.keybindings.ins, resolve_canvas_mode_action);
+        merge_mode(&mut reg, &mut catalog, "sel", &config.keybindings.sel, resolve_canvas_mode_action);
+        merge_mode(&mut reg, &mut catalog, "common", &config.keybindings.common, resolve_action);
+        merge_mode(&mut reg, &mut catalog, "command", &config.keybindings.command, resolve_action);
+        merge_mode(&mut reg, &mut catalog, "picker", &config.keybindings.picker, resolve_action);
+        merge_mode(&mut reg, &mut catalog, "global", &config.keybindings.global, resolve_action);
 
-                for (action, seqs) in $map {
-                    for seq_str in seqs {
-                        let seq: Vec<KeyChord> = parse_binding(seq_str);
-                        if seq.is_empty() {
-                            continue;
-                        }
+        (reg, catalog)
+    }
 
-                        if let Some(resolved) = $resolver(action) {
-                            keymap.bindings.insert(seq, resolved);
-                        } else {
-                            warn!("Unknown action '{}'", action);
-                        }
+/// Merge one config `[keybindings.<mode>]` section into the registry, recording
+/// every binding in the catalog as [`BindingSource::Config`].
+fn merge_mode(
+    registry: &mut InputRegistry,
+    catalog: &mut BindingCatalog<ResolvedAction>,
+    name: &str,
+    map: &HashMap<String, Vec<String>>,
+    resolver: fn(&str) -> Option<ResolvedAction>,
+) {
+        let count_before = registry.map_mut(name).bindings.len();
+        for (action, seqs) in map {
+            for seq_str in seqs {
+                match resolver(action) {
+                    Some(resolved) => {
+                        add_config_binding(registry, catalog, name, action, seq_str, resolved)
                     }
+                    None => warn!("Unknown action '{}'", action),
                 }
-                info!(
-                    "Mode '{}' initialized: {} bindings ({} from config)",
-                    $name,
-                    keymap.bindings.len(),
-                    keymap.bindings.len() - count_before
-                );
-            }};
+            }
+        }
+        let after = registry.map_mut(name).bindings.len();
+        info!(
+            "Mode '{}' initialized: {} bindings ({} from config)",
+            name,
+            after,
+            after - count_before
+        );
+}
+
+/// Install a single config-sourced binding into both the runtime registry and
+/// the provenance catalog. Empty/unparsable sequences are skipped.
+fn add_config_binding(
+    registry: &mut InputRegistry,
+    catalog: &mut BindingCatalog<ResolvedAction>,
+    mode: &str,
+    action_name: &str,
+    sequence: &str,
+    action: ResolvedAction,
+) {
+        let seq: Vec<KeyChord> = parse_binding(sequence);
+        if seq.is_empty() {
+            warn!("Empty/unparsable binding '{}' for action '{}'", sequence, action_name);
+            return;
+        }
+        catalog.push(BindingInfo {
+            layer: BindingLayer::Keymap,
+            mode: mode.to_string(),
+            sequence: seq.clone(),
+            action: action.clone(),
+            source: BindingSource::Config,
+        });
+        registry.map_mut(mode).bindings.insert(seq, action);
+}
+
+/// Representative simultaneously-active mode stacks, in priority order. Used to
+/// surface active-mode shadowing at startup. Mirrors the runtime's
+/// `modes_for_app_mode` plus the client's overlay modes.
+const ACTIVE_MODE_STACKS: &[&[&str]] = &[
+    &["general", "global"],
+    &["nor", "common", "global"],
+    &["ins", "common", "global"],
+    &["sel", "common", "global"],
+    &["command"],
+    &["picker", "global"],
+];
+
+/// Build the binding catalog and log every detected conflict as a warning. Run
+/// once at startup so misconfigured keybindings are visible without a panel.
+pub fn log_binding_conflicts(config: &crate::config::binds::config::Config) {
+        let (_, catalog) = load_from_config_with_catalog(config);
+        let mut reported = 0usize;
+
+        // Same-mode duplicates are independent of which modes are active, so
+        // report them once with an empty active stack (which yields no shadows).
+        let no_modes: &[&str] = &[];
+        for conflict in &analyze_keymap_bindings(&catalog, no_modes).conflicts {
+            warn!(?conflict, "keybinding conflict");
+            reported += 1;
         }
 
-        merge_mode!("general", &config.keybindings.general, resolve_action);
-        merge_mode!("nor", &config.keybindings.nor, resolve_canvas_mode_action);
-        merge_mode!("ins", &config.keybindings.ins, resolve_canvas_mode_action);
-        merge_mode!("sel", &config.keybindings.sel, resolve_canvas_mode_action);
-        merge_mode!("common", &config.keybindings.common, resolve_action);
-        merge_mode!("command", &config.keybindings.command, resolve_action);
-        merge_mode!("picker", &config.keybindings.picker, resolve_action);
-        merge_mode!("global", &config.keybindings.global, resolve_action);
+        // Active-mode shadowing depends on the active stack, so check each
+        // realistic stack and report only the shadowing conflicts.
+        for stack in ACTIVE_MODE_STACKS {
+            for conflict in &analyze_keymap_bindings(&catalog, stack).conflicts {
+                if matches!(conflict, BindingConflict::ActiveModeShadow { .. }) {
+                    warn!(?stack, ?conflict, "keybinding conflict");
+                    reported += 1;
+                }
+            }
+        }
 
-        reg
-    }
+        if reported == 0 {
+            info!("No keybinding conflicts detected");
+        }
+}
 
     /// Built‑in universal bindings that always work even without a config.
 pub fn system_defaults() -> InputRegistry {
@@ -214,6 +297,22 @@ fn resolve_canvas_mode_action(name: &str) -> Option<ResolvedAction> {
 }
 
 fn resolve_canvas_action(name: &str) -> Option<ResolvedAction> {
+        // Accept the CanvasAction-native suggestion names (as recommended for
+        // `[keybindings.ins]`/`[keybindings.sel]`) alongside the CanvasKeyAction
+        // names. These map straight onto the canvas suggestion actions.
+        match name {
+            "trigger_suggestions" => {
+                return Some(ResolvedAction::Canvas(CanvasAction::TriggerSuggestions))
+            }
+            "select_suggestion" => {
+                return Some(ResolvedAction::Canvas(CanvasAction::SelectSuggestion))
+            }
+            "exit_suggestions" => {
+                return Some(ResolvedAction::Canvas(CanvasAction::ExitSuggestions))
+            }
+            _ => {}
+        }
+
         let action = CanvasKeyAction::from_name(name);
         match action {
             CanvasKeyAction::Unknown(_) => None,
