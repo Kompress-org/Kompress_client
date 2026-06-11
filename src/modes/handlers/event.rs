@@ -196,6 +196,39 @@ where
 }
 
 impl CanvasWidgetState for ClientTuiState {
+    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
+        if id != 0 {
+            return None;
+        }
+
+        let focus = self.current_focus();
+        if !matches!(
+            focus,
+            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+        ) {
+            return None;
+        }
+
+        let router = unsafe { self.router.as_ref() };
+        let app_state = unsafe { self.app_state.as_ref() };
+        match &router.current {
+            Page::Login(page) => Some(&page.editor),
+            Page::Register(page) => Some(&page.editor),
+            Page::AddTable(page) => Some(&page.editor),
+            Page::AddValidation(page) => Some(&page.editor),
+            Page::AddValidationSet(page) => Some(&page.editor),
+            Page::AddValidationRule(page) => Some(&page.editor),
+            Page::AddLogic(page) if !page.is_script_editor_focus(focus.as_ref()) => {
+                Some(&page.editor)
+            }
+            Page::ImportExport(page) => Some(&page.editor),
+            Page::Form(path) => app_state
+                .editor_for_path_ref(path)
+                .map(|editor| editor as &dyn CanvasFormEditorHost),
+            _ => None,
+        }
+    }
+
     fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
         if id != 0 {
             return None;
@@ -243,6 +276,23 @@ impl CanvasWidgetState for ClientTuiState {
         }
     }
 
+    fn canvas_textarea_ref(
+        &self,
+        focus_index: usize,
+    ) -> Option<&dyn CanvasTextAreaHost> {
+        let focus = self.current_focus();
+        let router = unsafe { self.router.as_ref() };
+        match &router.current {
+            Page::AddLogic(page)
+                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
+                    && page.is_script_editor_focus(focus.as_ref()) =>
+            {
+                Some(&page.script_editor)
+            }
+            _ => None,
+        }
+    }
+
     fn canvas_textarea(
         &mut self,
         focus_index: usize,
@@ -259,6 +309,20 @@ impl CanvasWidgetState for ClientTuiState {
                     page.script_editor.use_keybinding_preset(preset);
                 }
                 Some(&mut page.script_editor)
+            }
+            _ => None,
+        }
+    }
+
+    fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+        let focus = self.current_focus();
+        let router = unsafe { self.router.as_ref() };
+        match &router.current {
+            Page::AddLogic(page)
+                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
+                    && page.is_script_editor_focus(focus.as_ref()) =>
+            {
+                Some(&page.script_editor_fullscreen)
             }
             _ => None,
         }
