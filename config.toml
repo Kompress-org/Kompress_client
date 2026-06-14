@@ -15,6 +15,8 @@ focus_prev_pane = ["space+w+p"]
 revert = ["space+b+r"]
 picker_toggle = ["space+f"]
 picker_toggle_current = ["space+p"]
+toggle_sidebar = ["ctrl+t"]
+toggle_buffer_list = ["ctrl+b"]
 
 [keybindings.general]
 nav_up = ["Up", "k"]
@@ -28,11 +30,8 @@ nav_esc = ["esc"]
 
 [keybindings.common]
 save = ["ctrl+s"]
-quit = ["ctrl+q"]
-force_quit = ["ctrl+shift+q"]
+command_execute = ["enter"]
 save_and_quit = ["ctrl+shift+s"]
-toggle_sidebar = ["ctrl+t"]
-toggle_buffer_list = ["ctrl+b"]
 
 # MODE SPECIFIC
 # NOR MODE
