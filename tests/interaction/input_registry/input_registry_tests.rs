@@ -480,22 +480,19 @@ fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipelin
 // =============================================================================
 
 #[rstest]
-fn test_command_mode_execute(test_config: Config, mut test_pipeline: InputPipeline) {
+fn test_command_mode_execute_is_not_direct_builtin(
+    test_config: Config,
+    mut test_pipeline: InputPipeline,
+) {
     let modes = vec!["command".to_string()];
 
-    // Test command_execute (enter)
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Enter, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-            KeybindActionCommand::CommandExecute
-        )))
-    ));
+    assert!(matches!(response, PipelineResponse::Type(_)));
 }
 
 #[rstest]

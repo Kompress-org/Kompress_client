@@ -239,7 +239,6 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "common", "esc", nav(KeybindDefaults::Escape));
 
     // Command mode.
-    bind(&mut reg, "command", "enter", cmd(KeybindActionCommand::CommandExecute));
     bind(&mut reg, "command", "esc", cmd(KeybindActionCommand::ExitCommandMode));
     bind(&mut reg, "command", "backspace", cmd(KeybindActionCommand::CommandBackspace));
 

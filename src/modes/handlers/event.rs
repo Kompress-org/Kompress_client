@@ -2,7 +2,9 @@ use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
 use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::{FocusManagerExt, FocusTarget, Focusable, OverlayKind, OverlayPayload};
-use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use crate::interaction::action::{
+    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+};
 use crate::interaction::actions;
 use crate::interaction::command_registry;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
@@ -65,6 +67,14 @@ impl EventHandler {
             // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())
+            .inherit_keybinding(
+                tui_pages::modes::COMMAND,
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CommandExecute,
+                )),
+                tui_pages::modes::GENERAL,
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
             .keybindings_toml(&kb_toml)
             .map_err(|err| anyhow::anyhow!(err.to_string()))?
             .build();

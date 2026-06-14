@@ -94,13 +94,15 @@ mod system_defaults {
     }
 
     #[test]
-    fn system_defaults_command_has_execute_and_exit() {
+    fn system_defaults_command_has_exit_without_execute() {
         let reg = input_registry::system_defaults();
         let command = reg.maps.get("command").unwrap();
 
-        // Enter should execute
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
-        assert!(command.bindings.contains_key(&enter_seq), "Enter should execute command");
+        assert!(
+            !command.bindings.contains_key(&enter_seq),
+            "Enter should be inherited from general nav_select"
+        );
 
         // Esc should exit command mode
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];

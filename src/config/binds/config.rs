@@ -124,6 +124,8 @@ pub struct ModeKeybindings {
     pub picker: HashMap<String, Vec<String>>,
     #[serde(default)]
     pub common: HashMap<String, Vec<String>>,
+    #[serde(flatten)]
+    pub extra: HashMap<String, HashMap<String, Vec<String>>>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Default)]
@@ -140,6 +142,22 @@ pub struct Config {
 
 fn keys_to_value(keys: &[String]) -> Value {
     Value::Array(keys.iter().cloned().map(Value::String).collect())
+}
+
+fn insert_keybinding_section(
+    keymap: &mut Map<String, Value>,
+    mode: &str,
+    bindings: &HashMap<String, Vec<String>>,
+) {
+    if bindings.is_empty() {
+        return;
+    }
+
+    let mut section = Map::new();
+    for (action, keys) in bindings {
+        section.insert(action.clone(), keys_to_value(keys));
+    }
+    keymap.insert(mode.to_string(), Value::Table(section));
 }
 
 impl Config {
@@ -174,25 +192,16 @@ impl Config {
     pub fn library_keybinding_toml(&self) -> Result<String> {
         let kb = &self.keybindings;
         let mut keymap = Map::new();
-
-        for (mode, map) in [
-            ("global", &kb.global),
-            ("general", &kb.general),
-            ("common", &kb.common),
-            ("command", &kb.command),
-            ("picker", &kb.picker),
-            ("nor", &kb.nor),
-            ("ins", &kb.ins),
-            ("sel", &kb.sel),
-        ] {
-            if map.is_empty() {
-                continue;
-            }
-            let mut section = Map::new();
-            for (action, keys) in map {
-                section.insert(action.clone(), keys_to_value(keys));
-            }
-            keymap.insert(mode.to_string(), Value::Table(section));
+        insert_keybinding_section(&mut keymap, "global", &kb.global);
+        insert_keybinding_section(&mut keymap, "general", &kb.general);
+        insert_keybinding_section(&mut keymap, "common", &kb.common);
+        insert_keybinding_section(&mut keymap, "command", &kb.command);
+        insert_keybinding_section(&mut keymap, "picker", &kb.picker);
+        insert_keybinding_section(&mut keymap, "nor", &kb.nor);
+        insert_keybinding_section(&mut keymap, "ins", &kb.ins);
+        insert_keybinding_section(&mut keymap, "sel", &kb.sel);
+        for (mode, bindings) in &kb.extra {
+            insert_keybinding_section(&mut keymap, mode, bindings);
         }
 
         let mut root = Map::new();
@@ -283,5 +292,22 @@ keybinding_mode = "vim"
         // tui-pages must accept what we emit, including the canvas preset.
         let parsed = tui_pages::KeybindingConfig::from_toml(&toml_out).unwrap();
         assert!(parsed.canvas_profile().is_ok());
+    }
+
+    #[test]
+    fn unknown_keybinding_modes_are_preserved() {
+        let config = config_from(
+            r#"
+[keybindings.custom_mode]
+custom_action = ["ctrl+x"]
+"#,
+        );
+        let toml_out = config.library_keybinding_toml().unwrap();
+        let value: Value = toml::from_str(&toml_out).unwrap();
+
+        assert_eq!(
+            value["keymap"]["custom_mode"]["custom_action"],
+            Value::Array(vec![Value::String("ctrl+x".into())])
+        );
     }
 }

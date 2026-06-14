@@ -30,7 +30,6 @@ nav_esc = ["esc"]
 
 [keybindings.common]
 save = ["ctrl+s"]
-command_execute = ["enter"]
 save_and_quit = ["ctrl+shift+s"]
 
 # MODE SPECIFIC
@@ -41,7 +40,6 @@ next_entry = ["1"]
 
 [keybindings.command]
 exit_command_mode = ["ctrl+g", "esc"]
-command_execute = ["enter"]
 command_backspace = ["backspace"]
 
 [keybindings.picker]
