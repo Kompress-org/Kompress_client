@@ -1,7 +1,9 @@
 // src/config/binds/config.rs
 
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use serde::de::Error as DeError;
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use toml::{map::Map, Value};
@@ -103,29 +105,103 @@ pub struct CommandAliases {
 /// `config.toml`. The user binds action names to keys here without caring which
 /// engine ultimately owns each action; [`Config::library_keybinding_toml`] does
 /// that split when feeding tui-pages.
-#[derive(Debug, Deserialize, Serialize, Default)]
+#[derive(Debug, Default)]
 pub struct ModeKeybindings {
     // `global` is flattened into the top-level `[keybindings]` table, so its
     // entries are bare arrays. TOML requires values before sub-tables, so it must
     // serialize first — keep it as the first field.
-    #[serde(flatten)]
     pub global: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub general: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub nor: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub ins: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub sel: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub command: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub picker: HashMap<String, Vec<String>>,
-    #[serde(default)]
     pub common: HashMap<String, Vec<String>>,
-    #[serde(flatten)]
-    pub extra: HashMap<String, HashMap<String, Vec<String>>>,
+}
+
+impl<'de> Deserialize<'de> for ModeKeybindings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = HashMap::<String, toml::Value>::deserialize(deserializer)?;
+        let mut keybindings = ModeKeybindings::default();
+
+        for (key, value) in raw {
+            match (key.as_str(), value) {
+                ("general", value) => keybindings.general = mode_table("general", value)?,
+                ("nor", value) => keybindings.nor = mode_table("nor", value)?,
+                ("ins", value) => keybindings.ins = mode_table("ins", value)?,
+                ("sel", value) => keybindings.sel = mode_table("sel", value)?,
+                ("command", value) => keybindings.command = mode_table("command", value)?,
+                ("picker", value) => keybindings.picker = mode_table("picker", value)?,
+                ("common", value) => keybindings.common = mode_table("common", value)?,
+                (mode, value) if value.is_table() => {
+                    return Err(D::Error::custom(format!(
+                        "unknown keybindings mode {mode:?}"
+                    )));
+                }
+                (action, value) => {
+                    keybindings
+                        .global
+                        .insert(action.to_string(), key_list(action, value)?);
+                }
+            }
+        }
+
+        Ok(keybindings)
+    }
+}
+
+impl Serialize for ModeKeybindings {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let known_modes = [
+            ("general", &self.general),
+            ("nor", &self.nor),
+            ("ins", &self.ins),
+            ("sel", &self.sel),
+            ("command", &self.command),
+            ("picker", &self.picker),
+            ("common", &self.common),
+        ];
+        let mode_count = known_modes
+            .iter()
+            .filter(|(_, bindings)| !bindings.is_empty())
+            .count();
+
+        let mut map = serializer.serialize_map(Some(self.global.len() + mode_count))?;
+        for (action, keys) in &self.global {
+            map.serialize_entry(action, keys)?;
+        }
+        for (mode, bindings) in known_modes {
+            if !bindings.is_empty() {
+                map.serialize_entry(mode, bindings)?;
+            }
+        }
+        map.end()
+    }
+}
+
+fn mode_table<E>(mode: &str, value: toml::Value) -> Result<HashMap<String, Vec<String>>, E>
+where
+    E: DeError,
+{
+    value
+        .try_into()
+        .map_err(|err| E::custom(format!("invalid keybindings.{mode} table: {err}")))
+}
+
+fn key_list<E>(action: &str, value: toml::Value) -> Result<Vec<String>, E>
+where
+    E: DeError,
+{
+    value
+        .try_into()
+        .map_err(|err| E::custom(format!("invalid keybindings.{action} binding list: {err}")))
 }
 
 #[derive(Debug, Deserialize, Serialize, Default)]
@@ -200,9 +276,6 @@ impl Config {
         insert_keybinding_section(&mut keymap, "nor", &kb.nor);
         insert_keybinding_section(&mut keymap, "ins", &kb.ins);
         insert_keybinding_section(&mut keymap, "sel", &kb.sel);
-        for (mode, bindings) in &kb.extra {
-            insert_keybinding_section(&mut keymap, mode, bindings);
-        }
 
         let mut root = Map::new();
         if !keymap.is_empty() {
@@ -295,19 +368,15 @@ keybinding_mode = "vim"
     }
 
     #[test]
-    fn unknown_keybinding_modes_are_preserved() {
-        let config = config_from(
+    fn unknown_keybinding_modes_are_rejected() {
+        let err = toml::from_str::<Config>(
             r#"
 [keybindings.custom_mode]
 custom_action = ["ctrl+x"]
 "#,
-        );
-        let toml_out = config.library_keybinding_toml().unwrap();
-        let value: Value = toml::from_str(&toml_out).unwrap();
+        )
+        .unwrap_err();
 
-        assert_eq!(
-            value["keymap"]["custom_mode"]["custom_action"],
-            Value::Array(vec![Value::String("ctrl+x".into())])
-        );
+        assert!(err.to_string().contains("unknown keybindings mode"));
     }
 }
