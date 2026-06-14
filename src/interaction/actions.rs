@@ -236,10 +236,8 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
 
     // Common / global.
     bind(&mut reg, "common", "ctrl+c", ResolvedAction::Keybind(K::ForceQuit));
-    bind(&mut reg, "common", "esc", nav(KeybindDefaults::Escape));
 
     // Command mode.
-    bind(&mut reg, "command", "esc", cmd(KeybindActionCommand::ExitCommandMode));
     bind(&mut reg, "command", "backspace", cmd(KeybindActionCommand::CommandBackspace));
 
     // Palette overlay.
@@ -251,7 +249,6 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "picker", "up", nav(KeybindDefaults::Up));
     bind(&mut reg, "picker", "down", nav(KeybindDefaults::Down));
     bind(&mut reg, "picker", "enter", nav(KeybindDefaults::Select));
-    bind(&mut reg, "picker", "esc", nav(KeybindDefaults::Escape));
     bind(&mut reg, "picker", "tab", cmd(KeybindActionCommand::CommandAutocomplete));
 
     // Canvas modal maps exist but stay empty: the canvas engine owns them.

@@ -39,13 +39,12 @@ previous_entry = ["q"]
 next_entry = ["1"]
 
 [keybindings.command]
-exit_command_mode = ["ctrl+g", "esc"]
+exit_command_mode = ["ctrl+g"]
 command_backspace = ["backspace"]
 
 [keybindings.picker]
 nav_up = ["Up", "ctrl+p"]
 nav_down = ["Down", "ctrl+n"]
-nav_esc = ["esc"]
 command_autocomplete = ["tab"]
 
 # Command-line aliases (the words typed after `:`), not keybindings.

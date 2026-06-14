@@ -1,7 +1,9 @@
 use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
 use crate::executor::logic::ActionExecutor;
-use crate::focus_manager::{FocusManagerExt, FocusTarget, Focusable, OverlayKind, OverlayPayload};
+use crate::focus_manager::{
+    FocusManagerExt, FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload,
+};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
@@ -68,12 +70,32 @@ impl EventHandler {
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())
             .inherit_keybinding(
-                tui_pages::modes::COMMAND,
+                key_mode_id(KeyMode::Command),
                 ResolvedAction::Keybind(KeybindAction::CommandLine(
                     KeybindActionCommand::CommandExecute,
                 )),
-                tui_pages::modes::GENERAL,
+                key_mode_id(KeyMode::General),
                 ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
+            .inherit_keybinding(
+                key_mode_id(KeyMode::Command),
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::ExitCommandMode,
+                )),
+                key_mode_id(KeyMode::General),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+            )
+            .inherit_keybinding(
+                key_mode_id(KeyMode::Common),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+                key_mode_id(KeyMode::General),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+            )
+            .inherit_keybinding(
+                key_mode_id(KeyMode::Picker),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+                key_mode_id(KeyMode::General),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
             )
             .keybindings_toml(&kb_toml)
             .map_err(|err| anyhow::anyhow!(err.to_string()))?
@@ -96,6 +118,10 @@ impl EventHandler {
             autocomplete_result_receiver: autocomplete_rx,
         })
     }
+}
+
+fn key_mode_id(mode: KeyMode) -> ModeId {
+    ModeId::borrowed(mode.as_str())
 }
 
 pub struct ClientTuiState {

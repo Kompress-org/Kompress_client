@@ -90,7 +90,10 @@ mod system_defaults {
         assert!(common.bindings.contains_key(&ctrl_c_seq), "Ctrl+C should be bound");
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
-        assert!(common.bindings.contains_key(&esc_seq), "Esc should be bound");
+        assert!(
+            !common.bindings.contains_key(&esc_seq),
+            "Esc should be inherited from general nav_esc"
+        );
     }
 
     #[test]
@@ -104,9 +107,11 @@ mod system_defaults {
             "Enter should be inherited from general nav_select"
         );
 
-        // Esc should exit command mode
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
-        assert!(command.bindings.contains_key(&esc_seq), "Esc should exit command mode");
+        assert!(
+            !command.bindings.contains_key(&esc_seq),
+            "Esc should be inherited from general nav_esc"
+        );
     }
 
     #[test]

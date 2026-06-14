@@ -499,19 +499,14 @@ fn test_command_mode_execute_is_not_direct_builtin(
 fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["command".to_string()];
 
-    // Test exit_command_mode (ctrl+g or esc)
+    // Esc is inherited from general nav_esc at runtime, not directly bound here.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-            KeybindActionCommand::ExitCommandMode
-        )))
-    ));
+    assert!(matches!(response, PipelineResponse::Type(_)));
 
     let response = TestProcess::process(
         &mut test_pipeline,
