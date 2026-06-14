@@ -189,6 +189,7 @@ pub async fn run_ui() -> Result<()> {
                 // Canvas widgets registered as KeyHooks (forms, textareas,
                 // textinputs) handle paste automatically through the focus-aware
                 // hook dispatch in tui-pages.
+                let canvas_keybindings = event_handler.canvas_keybindings.clone();
                 let mut tui_state = ClientTuiState::new(
                     &mut app_state,
                     &mut router,
@@ -199,6 +200,7 @@ pub async fn run_ui() -> Result<()> {
                     &mut event_handler.tui.commands,
                     &mut event_handler.tui.focus,
                     &config,
+                    canvas_keybindings,
                 );
                 let output = event_handler
                     .tui
@@ -207,6 +209,7 @@ pub async fn run_ui() -> Result<()> {
                 needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
             } else if let crossterm_event::Event::Key(key_event) = event {
                 event_handler.tui.buffer.update_history(router.current_as_view());
+                let canvas_keybindings = event_handler.canvas_keybindings.clone();
                 let mut tui_state = ClientTuiState::new(
                     &mut app_state,
                     &mut router,
@@ -217,6 +220,7 @@ pub async fn run_ui() -> Result<()> {
                     &mut event_handler.tui.commands,
                     &mut event_handler.tui.focus,
                     &config,
+                    canvas_keybindings,
                 );
                 let _ = event_handler
                     .tui

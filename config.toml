@@ -1,9 +1,11 @@
 # config.toml
-[keybindings]
 
+# Global keybindings: active in every mode. Bare arrays live directly under
+# [keybindings]; mode-specific bindings go in the [keybindings.<mode>] tables.
+[keybindings]
 enter_command_mode = [":", "ctrl+;"]
 next_buffer = ["space+b+n"]
-previous_buffer = ["space+b+p"] 
+previous_buffer = ["space+b+p"]
 close_buffer = ["space+b+d"]
 split_vertical = ["space+w+v"]
 split_horizontal = ["space+w+s"]
@@ -27,7 +29,6 @@ nav_esc = ["esc"]
 [keybindings.common]
 save = ["ctrl+s"]
 quit = ["ctrl+q"]
-
 force_quit = ["ctrl+shift+q"]
 save_and_quit = ["ctrl+shift+s"]
 toggle_sidebar = ["ctrl+t"]
@@ -50,7 +51,8 @@ nav_down = ["Down", "ctrl+n"]
 nav_esc = ["esc"]
 command_autocomplete = ["tab"]
 
-[command]
+# Command-line aliases (the words typed after `:`), not keybindings.
+[commands]
 save = ["w"]
 quit = ["q"]
 force_quit = ["q!"]
@@ -62,5 +64,5 @@ find_file_palette_toggle = ["ff"]
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
 
 [colors]
-theme = "dark" 
+theme = "dark"
 # Options: "light", "dark", "high_contrast"

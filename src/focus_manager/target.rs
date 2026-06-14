@@ -35,7 +35,7 @@ pub enum FocusTarget {
 
 type TuiFocusTarget = tui_pages::FocusTarget<OverlayKind>;
 
-/// Keybinding modes - matches config/binds/config.rs ModeKeybindings
+/// Keybinding modes — the `[keymap.<mode>]` section names in config.toml.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyMode {
     General,
