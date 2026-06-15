@@ -3,6 +3,7 @@
 #![allow(clippy::uninlined_format_args)]
 pub mod bottom_panel;
 pub mod buffer;
+pub mod command_palette;
 pub mod components;
 pub mod config;
 pub mod dialog;

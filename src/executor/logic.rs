@@ -842,6 +842,20 @@ impl ActionExecutor {
         ) && matches!(focus, Some(FocusTarget::Button(_)))
     }
 
+    fn show_keybindings_picker(
+        state: &mut AppState,
+        orchestrator: &mut InputOrchestrator<'_>,
+        config: &Config,
+    ) {
+        match crate::command_palette::keybindings::build_picker(config) {
+            Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
+            Err(error) => {
+                state.interaction.command_message =
+                    format!("Failed to open keybindings picker: {}", error);
+            }
+        }
+    }
+
     fn route_type(
         chord: KeyChord,
         state: &mut AppState,
@@ -1081,6 +1095,10 @@ impl ActionExecutor {
                             None
                         }
                         KeybindActionCommand::PickerToggle => None,
+                        KeybindActionCommand::KeybindingsPicker => {
+                            Self::show_keybindings_picker(state, orchestrator, config);
+                            None
+                        }
                         _ => None,
                     }
                 }

@@ -15,6 +15,7 @@ focus_prev_pane = ["space+w+p"]
 revert = ["space+b+r"]
 picker_toggle = ["space+f"]
 picker_toggle_current = ["space+p"]
+keybindings_picker = ["space+?"]
 toggle_sidebar = ["ctrl+t"]
 toggle_buffer_list = ["ctrl+b"]
 

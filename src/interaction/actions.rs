@@ -130,6 +130,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Toggle the picker on the current item",
         ),
         BindableActionInfo::new(
+            cmd(KeybindActionCommand::KeybindingsPicker),
+            "keybindings_picker",
+            "Show keybindings",
+        ),
+        BindableActionInfo::new(
             cmd(KeybindActionCommand::EnterCommandMode),
             "enter_command_mode",
             "Enter command mode",

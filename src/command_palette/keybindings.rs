@@ -1,0 +1,128 @@
+use crate::config::binds::Config;
+use crate::interaction::action::ResolvedAction;
+use crate::picker::{PickerData, PickerEntry, PickerField};
+use crossterm::event::{KeyCode, KeyModifiers};
+use tui_pages::KeyChord;
+
+pub fn build_picker(config: &Config) -> Result<PickerData, String> {
+    let keybinding_toml = config
+        .library_keybinding_toml()
+        .map_err(|error| error.to_string())?;
+    let keybinding_config = tui_pages::KeybindingConfig::from_toml(&keybinding_toml)
+        .map_err(|error| error.to_string())?;
+    let action_registry = crate::interaction::actions::action_registry();
+    let (_store, effective_registry, _report) = tui_pages::BindingStore::with_user_config(
+        &crate::interaction::actions::builtin_defaults(),
+        &keybinding_config,
+        &action_registry,
+    )
+    .map_err(|error| error.to_string())?;
+
+    let mut seen_actions = Vec::<ResolvedAction>::new();
+    let mut entries = Vec::new();
+
+    for info in action_registry.entries() {
+        if seen_actions.iter().any(|action| action == &info.action) {
+            continue;
+        }
+        seen_actions.push(info.action.clone());
+
+        let bindings = keybindings_for_action(&effective_registry, &info.action);
+        if bindings.is_empty() {
+            continue;
+        }
+
+        let binding_text = bindings
+            .iter()
+            .map(|(_, sequence)| sequence.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mode_text = bindings
+            .iter()
+            .map(|(mode, sequence)| format!("{mode}: {sequence}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let declared_modes = info.modes.join(", ");
+        let label = format!("{binding_text}  {}", info.name);
+
+        entries.push(
+            PickerEntry::new(
+                label,
+                vec![
+                    format!("Action: {}", info.name),
+                    format!("Description: {}", info.description),
+                    format!("Modes: {}", declared_modes),
+                    format!("Bindings: {}", mode_text),
+                ],
+            )
+            .with_fields(vec![
+                PickerField::new("action", info.name),
+                PickerField::new("description", info.description),
+                PickerField::new("modes", declared_modes),
+                PickerField::new("bindings", binding_text),
+            ]),
+        );
+    }
+
+    entries.sort_by(|a, b| a.label.cmp(&b.label));
+
+    let mut picker = PickerData::with_entries(entries);
+    picker.title = Some("Keybindings".to_string());
+    picker.query_placeholder = "Search keybindings".to_string();
+    picker.empty_preview = "No keybindings match this query.".to_string();
+    Ok(picker)
+}
+
+fn keybindings_for_action(
+    registry: &tui_pages::InputRegistry<ResolvedAction>,
+    action: &ResolvedAction,
+) -> Vec<(String, String)> {
+    let mut bindings = Vec::new();
+    for map in registry.maps.values() {
+        for (sequence, bound_action) in &map.bindings {
+            if bound_action == action {
+                bindings.push((map.id.clone(), format_key_sequence(sequence)));
+            }
+        }
+    }
+    bindings.sort();
+    bindings
+}
+
+fn format_key_sequence(sequence: &[KeyChord]) -> String {
+    sequence
+        .iter()
+        .map(format_key_chord)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn format_key_chord(chord: &KeyChord) -> String {
+    let mut out = String::new();
+    if chord.modifiers.contains(KeyModifiers::CONTROL) {
+        out.push_str("Ctrl+");
+    }
+    if chord.modifiers.contains(KeyModifiers::ALT) {
+        out.push_str("Alt+");
+    }
+    if chord.modifiers.contains(KeyModifiers::SHIFT) {
+        out.push_str("Shift+");
+    }
+
+    match chord.code {
+        KeyCode::Char(' ') => out.push_str("Space"),
+        KeyCode::Char(c) => out.push(c),
+        KeyCode::Enter => out.push_str("Enter"),
+        KeyCode::Tab => out.push_str("Tab"),
+        KeyCode::BackTab => out.push_str("BackTab"),
+        KeyCode::Backspace => out.push_str("Backspace"),
+        KeyCode::Esc => out.push_str("Esc"),
+        KeyCode::Up => out.push_str("Up"),
+        KeyCode::Down => out.push_str("Down"),
+        KeyCode::Left => out.push_str("Left"),
+        KeyCode::Right => out.push_str("Right"),
+        other => out.push_str(&format!("{other:?}")),
+    }
+
+    out
+}
