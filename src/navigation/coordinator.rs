@@ -291,7 +291,8 @@ impl NavigationCoordinator {
             AppView::ImportExport {
                 profile_name,
                 table_name,
-            } => router.go_to_import_export(profile_name.clone(), table_name.clone()),
+                mode,
+            } => router.go_to_import_export(profile_name.clone(), table_name.clone(), *mode),
             AppView::Form(path) => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -334,6 +335,7 @@ impl NavigationCoordinator {
             Page::ImportExport(page) => AppView::ImportExport {
                 profile_name: page.state.target_profile.clone(),
                 table_name: page.state.target_table.clone(),
+                mode: page.mode,
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }

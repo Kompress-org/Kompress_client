@@ -15,7 +15,8 @@ define_buttons!(AdminButton {
     AddValidation,
     AddRule,
     AddTable,
-    ImportExport,
+    Import,
+    Export,
     Logout
 });
 
@@ -43,6 +44,7 @@ pub enum AdminFocus {
     Button4,
     Button5,
     Button6,
+    Button7,
 }
 
 /// Full admin panel state (for logged-in admins)
@@ -228,6 +230,9 @@ impl AdminState {
             Some(FocusTarget::Button(5)) => {
                 self.current_focus = AdminFocus::Button6;
             }
+            Some(FocusTarget::Button(6)) => {
+                self.current_focus = AdminFocus::Button7;
+            }
             _ => {
                 // Not inside a section - list selection stays as is
             }
@@ -272,6 +277,42 @@ impl AdminState {
             .map(|table| table.name.clone())
             .collect()
     }
+
+    /// Build the OpenImportExport action for the given mode, validating that a
+    /// profile and at least one table are selected.
+    fn open_import_export(
+        &self,
+        mode: crate::pages::import_export::ImportExportMode,
+    ) -> anyhow::Result<PageActionResult> {
+        let Some(profile_name) = self
+            .selected_profile_index
+            .and_then(|index| self.profiles.get(index))
+            .cloned()
+        else {
+            return Ok(PageActionResult::app(AppAction::ShowDialog {
+                title: "No Profile Selected".to_string(),
+                message: "Please select a profile first to import or export data.".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
+            }));
+        };
+
+        let table_names = self.selected_table_names();
+        if table_names.is_empty() {
+            return Ok(PageActionResult::app(AppAction::ShowDialog {
+                title: "No Table Selected".to_string(),
+                message: "Please select a table first to import or export data.".to_string(),
+                buttons: vec!["OK".to_string()],
+                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+            }));
+        }
+
+        Ok(PageActionResult::app(AppAction::OpenImportExport {
+            profile_name,
+            table_name: table_names.join(", "),
+            mode,
+        }))
+    }
 }
 
 impl Focusable for AdminState {
@@ -284,7 +325,8 @@ impl Focusable for AdminState {
             .button(AdminButton::AddValidation.index())
             .button(AdminButton::AddRule.index())
             .button(AdminButton::AddTable.index())
-            .button(AdminButton::ImportExport.index())
+            .button(AdminButton::Import.index())
+            .button(AdminButton::Export.index())
             .button(AdminButton::Logout.index())
             .build()
     }
@@ -543,38 +585,12 @@ impl ActionHandler for AdminState {
                     }))
                 }
             }
-            AdminButton::ImportExport => {
-                let Some(profile_name) = self
-                    .selected_profile_index
-                    .and_then(|index| self.profiles.get(index))
-                    .cloned()
-                else {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Profile Selected".to_string(),
-                        message: "Please select a profile first to import or export data."
-                            .to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose:
-                            crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
-                    }));
-                };
-
-                let table_names = self.selected_table_names();
-                if table_names.is_empty() {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Table Selected".to_string(),
-                        message: "Please select a table first to import or export data."
-                            .to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                    }));
-                }
-
-                Ok(PageActionResult::app(AppAction::OpenImportExport {
-                    profile_name,
-                    table_name: table_names.join(", "),
-                }))
-            }
+            AdminButton::Import => self.open_import_export(
+                crate::pages::import_export::ImportExportMode::Import,
+            ),
+            AdminButton::Export => self.open_import_export(
+                crate::pages::import_export::ImportExportMode::Export,
+            ),
             AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,
             ))),
@@ -697,20 +713,21 @@ mod tests {
 
     #[test]
     fn import_export_uses_all_selected_tables() {
+        use crate::pages::import_export::ImportExportMode;
         let mut state = make_state();
         state.selected_table_indices = vec![0, 1];
 
-        let result = state
-            .handle_button(AdminButton::ImportExport.index())
-            .unwrap();
+        let result = state.handle_button(AdminButton::Export.index()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenImportExport {
                 profile_name,
                 table_name,
+                mode,
             }) => {
                 assert_eq!(profile_name, "finance");
                 assert_eq!(table_name, "invoice, customer");
+                assert_eq!(mode, ImportExportMode::Export);
             }
             other => panic!("expected open-import-export action, got {:?}", other),
         }

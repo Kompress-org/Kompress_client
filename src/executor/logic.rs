@@ -342,11 +342,13 @@ impl ActionExecutor {
             AppAction::OpenImportExport {
                 profile_name,
                 table_name,
+                mode,
             } => {
                 Self::navigate_to_view(
                     AppView::ImportExport {
                         profile_name,
                         table_name,
+                        mode,
                     },
                     role,
                     buffer,

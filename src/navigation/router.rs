@@ -8,7 +8,7 @@ use crate::pages::add_validation_rule_picker::state::AddValidationRulePickerPage
 use crate::pages::add_validation_set::state::AddValidationSetPageState;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
-use crate::pages::import_export::ImportExportPageState;
+use crate::pages::import_export::{ImportExportMode, ImportExportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
@@ -139,8 +139,14 @@ impl Router {
         ));
     }
 
-    pub fn go_to_import_export(&mut self, profile_name: String, table_name: String) {
-        self.current = Page::ImportExport(ImportExportPageState::new(profile_name, table_name));
+    pub fn go_to_import_export(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        mode: ImportExportMode,
+    ) {
+        self.current =
+            Page::ImportExport(ImportExportPageState::new(profile_name, table_name, mode));
     }
 
     /// Navigate to a Form page by path
@@ -195,6 +201,7 @@ impl Router {
             Page::ImportExport(page) => AppView::ImportExport {
                 profile_name: page.state.target_profile.clone(),
                 table_name: page.state.target_table.clone(),
+                mode: page.mode,
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }

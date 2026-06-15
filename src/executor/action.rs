@@ -87,6 +87,7 @@ pub enum AppAction {
     OpenImportExport {
         profile_name: String,
         table_name: String,
+        mode: crate::pages::import_export::ImportExportMode,
     },
     PreviewCsvImport,
     RunCsvImport,

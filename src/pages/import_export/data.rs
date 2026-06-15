@@ -1,6 +1,31 @@
 use serde::{Deserialize, Serialize};
 use tui_pages::canvas::DataProvider;
 
+/// Whether the page is operating as an Import flow or an Export flow.
+/// The two modes share state but are presented as separate pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ImportExportMode {
+    #[default]
+    Import,
+    Export,
+}
+
+impl ImportExportMode {
+    pub fn title(self) -> &'static str {
+        match self {
+            ImportExportMode::Import => " Import ",
+            ImportExportMode::Export => " Export ",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            ImportExportMode::Import => "Import",
+            ImportExportMode::Export => "Export",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CsvPreview {
     pub headers: Vec<String>,
