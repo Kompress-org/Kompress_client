@@ -12,6 +12,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::PathBuf;
 
 const PREVIEW_ROW_LIMIT: usize = 10;
+const MAX_EXPORT_POSITION: u64 = i32::MAX as u64;
 
 pub async fn preview_csv(state: &mut ImportExportState, grpc: &mut GrpcClient) -> Result<String> {
     validate_required_inputs(state)?;
@@ -169,6 +170,13 @@ pub async fn export_csv(state: &mut ImportExportState, grpc: &mut GrpcClient) ->
         .get_table_data_count(state.target_profile.clone(), state.target_table.clone())
         .await
         .context("Failed to load table row count")?;
+    if count > MAX_EXPORT_POSITION {
+        bail!(
+            "Cannot export {} rows because row positions are limited to {}",
+            count,
+            MAX_EXPORT_POSITION
+        );
+    }
     let export_path = if state.export_path.trim().is_empty() {
         state.default_export_path()
     } else {
@@ -180,11 +188,13 @@ pub async fn export_csv(state: &mut ImportExportState, grpc: &mut GrpcClient) ->
     let mut writer = BufWriter::new(file);
     write_csv_record(&mut writer, &columns)?;
     for position in 1..=count {
+        let position = i32::try_from(position)
+            .with_context(|| format!("Row position {} exceeds supported range", position))?;
         let response = grpc
             .get_table_data_by_position(
                 state.target_profile.clone(),
                 state.target_table.clone(),
-                position as i32,
+                position,
             )
             .await
             .with_context(|| format!("Failed to fetch row at position {}", position))?;

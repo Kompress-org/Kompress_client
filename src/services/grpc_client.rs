@@ -342,7 +342,9 @@ impl GrpcClient {
             .get_table_data_count(request)
             .await
             .context("gRPC GetTableDataCount call failed")?;
-        Ok(response.into_inner().count as u64)
+        let count = response.into_inner().count;
+        u64::try_from(count)
+            .with_context(|| format!("gRPC GetTableDataCount returned negative count {count}"))
     }
 
     pub async fn get_table_data_by_position(
