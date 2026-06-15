@@ -1,9 +1,11 @@
 // src/buffer/state/buffer.rs
 
+use crate::editor_instance::EditorInstanceId;
 use crate::state::pages::auth::{normalize_view_for_role, UserRole};
-use crate::workspace::{
-    EditorInstanceId, PaneId, PaneSession, PaneSplit, WorkspacePane, WorkspaceState,
-};
+use tui_pages::{PaneId, PaneSession, PaneSplit, WorkspaceState as TuiWorkspaceState};
+
+type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
+type WorkspaceState = TuiWorkspaceState<AppView, Option<EditorInstanceId>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
@@ -98,7 +100,7 @@ impl Default for BufferState {
         Self {
             history: vec![initial_view.clone()],
             active_index: 0,
-            workspace: WorkspaceState::new(initial_view),
+            workspace: WorkspaceState::new_with_pane_state(initial_view, None),
         }
     }
 }
@@ -152,10 +154,10 @@ impl BufferState {
         let insert_at = self.workspace.active_pane + 1;
         self.workspace.panes.insert(
             insert_at,
-            PaneSession {
+            WorkspacePane {
                 pane_id,
                 view: view.clone(),
-                editor_instance,
+                state: editor_instance,
             },
         );
         self.workspace.active_pane = insert_at;
@@ -222,7 +224,14 @@ impl BufferState {
         self.workspace
             .panes
             .get(self.workspace.active_pane)
-            .and_then(|pane| pane.editor_instance.as_ref())
+            .and_then(|pane| pane.state.as_ref())
+    }
+
+    pub fn editor_instance_for_pane<'a>(
+        &self,
+        pane: &'a WorkspacePane,
+    ) -> Option<&'a EditorInstanceId> {
+        pane.state.as_ref()
     }
 
     pub fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool {
@@ -253,6 +262,7 @@ impl BufferState {
         self.active_index = new_active_index;
         for pane in &mut self.workspace.panes {
             pane.view = normalize_view_for_role(&pane.view, role);
+            Self::sync_pane_editor_instance(pane);
         }
         self.sync_active_history_to_active_pane();
         self.history != old_history
@@ -321,10 +331,10 @@ impl BufferState {
                 AppView::Form(path) => Some(EditorInstanceId::canonical(path.clone())),
                 _ => None,
             };
-            self.workspace.panes.push(PaneSession {
+            self.workspace.panes.push(WorkspacePane {
                 pane_id,
                 view,
-                editor_instance,
+                state: editor_instance,
             });
             self.workspace.active_pane = 0;
             self.workspace.split = None;
@@ -377,20 +387,20 @@ impl BufferState {
         }
     }
 
-    fn sync_pane_editor_instance(pane: &mut PaneSession) {
+    fn sync_pane_editor_instance(pane: &mut WorkspacePane) {
         match &pane.view {
             AppView::Form(path) => {
                 let instance_matches_path = pane
-                    .editor_instance
+                    .state
                     .as_ref()
                     .map(|instance| instance.path() == path)
                     .unwrap_or(false);
                 if !instance_matches_path {
-                    pane.editor_instance = Some(EditorInstanceId::canonical(path.clone()));
+                    pane.state = Some(EditorInstanceId::canonical(path.clone()));
                 }
             }
             _ => {
-                pane.editor_instance = None;
+                pane.state = None;
             }
         }
     }

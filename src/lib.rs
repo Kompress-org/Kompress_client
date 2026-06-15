@@ -7,6 +7,7 @@ pub mod command_palette;
 pub mod components;
 pub mod config;
 pub mod dialog;
+pub mod editor_instance;
 pub mod executor;
 pub mod focus_manager;
 pub mod fullscreen_pane;
@@ -23,6 +24,5 @@ pub mod steel;
 pub mod tui;
 pub mod ui;
 pub mod utils;
-pub mod workspace;
 
 pub use ui::run_ui;

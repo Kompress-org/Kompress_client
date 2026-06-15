@@ -30,7 +30,10 @@ use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
-use crate::workspace::{EditorInstanceId, PaneSplit, WorkspacePane};
+use crate::editor_instance::EditorInstanceId;
+use tui_pages::{PaneSession, PaneSplit};
+
+type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
 use tui_pages::canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Margin, Rect},
@@ -262,14 +265,29 @@ pub fn render_ui(
                         continue;
                     }
                     let area_index = split_pane_area_index(direction, index);
-                    render_split_pane(f, pane_areas[area_index], app_state, theme, pane, false);
+                    render_split_pane(
+                        f,
+                        pane_areas[area_index],
+                        app_state,
+                        theme,
+                        pane,
+                        buffer_state.editor_instance_for_pane(pane),
+                        false,
+                    );
                 }
 
                 if let Some(pane) = buffer_state.panes().get(buffer_state.active_pane_index()) {
                     let area_index =
                         split_pane_area_index(direction, buffer_state.active_pane_index());
-                    active_anchor =
-                        render_split_pane(f, pane_areas[area_index], app_state, theme, pane, true);
+                    active_anchor = render_split_pane(
+                        f,
+                        pane_areas[area_index],
+                        app_state,
+                        theme,
+                        pane,
+                        buffer_state.editor_instance_for_pane(pane),
+                        true,
+                    );
                 }
 
                 active_anchor
@@ -357,18 +375,13 @@ fn render_split_pane(
     app_state: &AppState,
     theme: &Theme,
     pane: &WorkspacePane,
+    editor_instance: Option<&EditorInstanceId>,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     match &pane.view {
-        AppView::Form(path) => render_form_buffer(
-            f,
-            area,
-            app_state,
-            path,
-            pane.editor_instance.as_ref(),
-            theme,
-            focused,
-        ),
+        AppView::Form(path) => {
+            render_form_buffer(f, area, app_state, path, editor_instance, theme, focused)
+        }
         view => {
             render_unsupported_split_pane(
                 f,

@@ -6,7 +6,7 @@ use crate::pages::forms::scripts::{
 use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::workspace::EditorInstanceId;
+use crate::editor_instance::EditorInstanceId;
 use anyhow::Result;
 use common::proto::komp_ac::table_structure::GetTableStructureResponse;
 use std::collections::{HashMap, HashSet};

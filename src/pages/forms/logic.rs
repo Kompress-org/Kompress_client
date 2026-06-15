@@ -10,7 +10,7 @@ use crate::pages::forms::{FormState, LoadedFormRecord};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
-use crate::workspace::EditorInstanceId;
+use crate::editor_instance::EditorInstanceId;
 use anyhow::{anyhow, Context, Result};
 use tui_pages::canvas::CanvasAction;
 use common::proto::komp_ac::table_structure::TableStructureResponse;

@@ -49,7 +49,7 @@ pub async fn ensure_form_loaded_and_count(
     let _ = config;
     app_state.replace_form_editor(&path, form_state);
 
-    let editor_instance = crate::workspace::EditorInstanceId::canonical(path.clone());
+    let editor_instance = crate::editor_instance::EditorInstanceId::canonical(path.clone());
     if let Some(editor) = app_state.editor_for_instance(&editor_instance) {
         crate::pages::forms::apply_computed_field_registration(editor);
         #[cfg(feature = "validation")]

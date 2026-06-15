@@ -9,7 +9,7 @@ use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
-use crate::workspace::EditorInstanceId;
+use crate::editor_instance::EditorInstanceId;
 use anyhow::Result;
 use tui_pages::canvas::{FormEditor, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;

@@ -33,7 +33,8 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
-use crate::workspace::{EditorInstanceId, PaneSplit};
+use crate::editor_instance::EditorInstanceId;
+use tui_pages::PaneSplit;
 use tui_pages::canvas::{
     BoundaryExit, CanvasDispatchOutcome, CanvasWidgetState,
 };
