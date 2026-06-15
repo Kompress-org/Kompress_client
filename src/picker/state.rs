@@ -136,6 +136,72 @@ pub enum PickerLayout {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerHead {
+    pub columns: Vec<PickerHeadColumn>,
+}
+
+impl PickerHead {
+    pub fn new() -> Self {
+        Self {
+            columns: Vec::new(),
+        }
+    }
+
+    pub fn with_columns(columns: Vec<PickerHeadColumn>) -> Self {
+        Self { columns }
+    }
+
+    pub fn field<L: Into<String>, K: Into<String>>(
+        self,
+        label: L,
+        field_key: K,
+    ) -> PickerHeadColumnBuilder {
+        PickerHeadColumnBuilder {
+            head: self,
+            label: label.into(),
+            field_key: field_key.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerHeadColumnBuilder {
+    head: PickerHead,
+    label: String,
+    field_key: String,
+}
+
+impl PickerHeadColumnBuilder {
+    pub fn width(mut self, width: usize) -> PickerHead {
+        self.head
+            .columns
+            .push(PickerHeadColumn::new(self.label, self.field_key, width));
+        self.head
+    }
+
+    pub fn flex(self) -> PickerHead {
+        self.width(0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerHeadColumn {
+    pub label: String,
+    pub field_key: String,
+    pub width: usize,
+}
+
+impl PickerHeadColumn {
+    pub fn new<L: Into<String>, K: Into<String>>(label: L, field_key: K, width: usize) -> Self {
+        Self {
+            label: label.into(),
+            field_key: field_key.into(),
+            width,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddLogicPickerState {
     pub current_column_entries: Vec<PickerEntry>,
     pub table_entries: Vec<PickerEntry>,
@@ -236,6 +302,7 @@ pub struct PickerData {
     pub scopes: Vec<PickerScope>,
     pub mode: PickerMode,
     pub layout: PickerLayout,
+    pub head: Option<PickerHead>,
     implicit_scopes: Vec<PickerImplicitScope>,
     search_cache: Vec<PickerEntrySearchCache>,
     matcher: Matcher,
@@ -422,6 +489,19 @@ impl PickerData {
 
     pub fn set_layout(&mut self, layout: PickerLayout) {
         self.layout = layout;
+    }
+
+    pub fn with_head(mut self, head: PickerHead) -> Self {
+        self.head = Some(head);
+        self
+    }
+
+    pub fn set_head(&mut self, head: PickerHead) {
+        self.head = Some(head);
+    }
+
+    pub fn clear_head(&mut self) {
+        self.head = None;
     }
 
     pub fn set_entries(&mut self, entries: Vec<PickerEntry>) {
@@ -801,6 +881,7 @@ impl Default for PickerData {
             scopes: Vec::new(),
             mode: PickerMode::Generic,
             layout: PickerLayout::Responsive,
+            head: None,
             implicit_scopes: Vec::new(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
@@ -827,6 +908,7 @@ impl Clone for PickerData {
             scopes: self.scopes.clone(),
             mode: self.mode.clone(),
             layout: self.layout,
+            head: self.head.clone(),
             implicit_scopes: self.implicit_scopes.clone(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
@@ -849,6 +931,7 @@ impl PartialEq for PickerData {
             && self.scopes == other.scopes
             && self.mode == other.mode
             && self.layout == other.layout
+            && self.head == other.head
             && self.implicit_scopes == other.implicit_scopes
     }
 }
@@ -868,6 +951,7 @@ impl std::fmt::Debug for PickerData {
             .field("scopes", &self.scopes)
             .field("mode", &self.mode)
             .field("layout", &self.layout)
+            .field("head", &self.head)
             .field("implicit_scopes", &self.implicit_scopes)
             .finish()
     }

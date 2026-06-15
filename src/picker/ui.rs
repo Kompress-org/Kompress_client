@@ -1,7 +1,7 @@
 // src/picker/ui.rs
 
 use crate::config::colors::themes::Theme;
-use crate::picker::state::{PickerData, PickerLayout};
+use crate::picker::state::{PickerData, PickerEntry, PickerHead, PickerHeadColumn, PickerLayout};
 use tui_pages::canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
@@ -10,6 +10,10 @@ use ratatui::{
     widgets::{Block, Borders, Clear, List, ListItem, ListState, Padding, Paragraph, Wrap},
     Frame,
 };
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+const PICKER_ROW_MARKER_WIDTH: usize = 2;
+const TRUNCATION_PREFIX: &str = "...";
 
 pub fn centered_picker_area(area: Rect) -> Rect {
     let width = (area.width.saturating_mul(88) / 100)
@@ -215,7 +219,7 @@ fn render_query_line(f: &mut Frame, area: Rect, theme: &Theme, picker: &mut Pick
 }
 
 fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &PickerData) {
-    let list_inner = area.inner(Margin {
+    let mut list_inner = area.inner(Margin {
         horizontal: 1,
         vertical: 1,
     });
@@ -223,24 +227,52 @@ fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &Picker
         return;
     }
 
+    let head_widths = picker
+        .head
+        .as_ref()
+        .map(|head| resolve_head_widths(head, list_inner.width as usize));
+
+    if let (Some(head), Some(widths)) = (picker.head.as_ref(), head_widths.as_deref()) {
+        let header_area = Rect {
+            height: 1,
+            ..list_inner
+        };
+        let header_style = Style::default().fg(theme.fg).bg(theme.bg);
+        f.render_widget(
+            Paragraph::new(Line::from(picker_head_spans(head, widths, header_style))),
+            header_area,
+        );
+        list_inner.y = list_inner.y.saturating_add(1);
+        list_inner.height = list_inner.height.saturating_sub(1);
+        if list_inner.height == 0 {
+            return;
+        }
+    }
+
     let items: Vec<ListItem<'_>> = picker
         .visible_entries()
         .map(|(filtered_index, entry)| {
             let is_selected = picker.selected_filtered_index == Some(filtered_index);
             let style = if is_selected {
-                Style::default()
-                    .fg(theme.secondary)
-                    .bg(theme.bg)
-                    .add_modifier(Modifier::UNDERLINED)
+                Style::default().fg(theme.secondary).bg(theme.bg)
             } else {
                 Style::default().fg(theme.fg).bg(theme.bg)
             };
+            let marker = if is_selected { "> " } else { "  " };
 
-            ListItem::new(Line::from(vec![
-                Span::raw(" "),
-                kind_label_span(entry, style),
-                Span::styled(entry.label.as_str(), style),
-            ]))
+            let spans = if let (Some(head), Some(widths)) =
+                (picker.head.as_ref(), head_widths.as_deref())
+            {
+                picker_head_entry_spans(head, widths, entry, marker, style)
+            } else {
+                vec![
+                    Span::styled(marker, style),
+                    kind_label_span(entry, style),
+                    Span::styled(entry.label.as_str(), style),
+                ]
+            };
+
+            ListItem::new(Line::from(spans))
         })
         .collect();
 
@@ -250,6 +282,128 @@ fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &Picker
         .highlight_style(Style::default().bg(theme.bg))
         .style(Style::default().bg(theme.bg));
     f.render_stateful_widget(list, list_inner, &mut list_state);
+}
+
+fn picker_head_spans(head: &PickerHead, widths: &[usize], style: Style) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::styled("  ".to_string(), style)];
+    let header_style = style.add_modifier(Modifier::UNDERLINED);
+    for (column, width) in head.columns.iter().zip(widths.iter().copied()) {
+        spans.push(Span::styled(
+            truncate_right_with_ellipsis(&column.label, width),
+            header_style,
+        ));
+        let label_width = UnicodeWidthStr::width(column.label.as_str()).min(width);
+        if label_width < width {
+            spans.push(Span::styled(" ".repeat(width - label_width), style));
+        }
+    }
+    spans
+}
+
+fn picker_head_entry_spans(
+    head: &PickerHead,
+    widths: &[usize],
+    entry: &PickerEntry,
+    marker: &'static str,
+    style: Style,
+) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::styled(marker.to_string(), style)];
+    spans.extend(head.columns.iter().zip(widths.iter().copied()).map(
+        |(column, width)| {
+            Span::styled(format_head_cell(entry_head_value(entry, column), width), style)
+        },
+    ));
+    spans
+}
+
+fn resolve_head_widths(head: &PickerHead, row_width: usize) -> Vec<usize> {
+    let mut remaining = row_width.saturating_sub(PICKER_ROW_MARKER_WIDTH);
+    let mut widths = Vec::with_capacity(head.columns.len());
+    let mut flex_indices = Vec::new();
+
+    for (index, column) in head.columns.iter().enumerate() {
+        if column.width == 0 {
+            widths.push(0);
+            flex_indices.push(index);
+            continue;
+        }
+
+        let width = column.width.min(remaining);
+        widths.push(width);
+        remaining = remaining.saturating_sub(width);
+    }
+
+    if flex_indices.is_empty() {
+        return widths;
+    }
+
+    let base = remaining / flex_indices.len();
+    let mut extra = remaining % flex_indices.len();
+    for index in flex_indices {
+        let add = usize::from(extra > 0);
+        if extra > 0 {
+            extra -= 1;
+        }
+        widths[index] = base + add;
+    }
+
+    widths
+}
+
+fn entry_head_value<'a>(entry: &'a PickerEntry, column: &PickerHeadColumn) -> &'a str {
+    if column.field_key == "label" {
+        return entry.label.as_str();
+    }
+
+    entry
+        .fields
+        .iter()
+        .find(|field| field.key == column.field_key)
+        .map(|field| field.value.as_str())
+        .unwrap_or("")
+}
+
+fn format_head_cell(value: &str, width: usize) -> String {
+    let mut cell = truncate_right_with_ellipsis(value, width);
+    let cell_width = UnicodeWidthStr::width(cell.as_str());
+    if cell_width < width {
+        cell.push_str(&" ".repeat(width - cell_width));
+    }
+    cell
+}
+
+fn truncate_right_with_ellipsis(value: &str, width: usize) -> String {
+    if width == 0 {
+        return String::new();
+    }
+
+    if UnicodeWidthStr::width(value) <= width {
+        return value.to_string();
+    }
+
+    let ellipsis_width = UnicodeWidthStr::width(TRUNCATION_PREFIX);
+    if width <= ellipsis_width {
+        return rightmost_width(value, width);
+    }
+
+    let suffix = rightmost_width(value, width - ellipsis_width);
+    format!("{TRUNCATION_PREFIX}{suffix}")
+}
+
+fn rightmost_width(value: &str, width: usize) -> String {
+    let mut result = String::new();
+    let mut current_width = 0;
+
+    for ch in value.chars().rev() {
+        let char_width = ch.width().unwrap_or(0);
+        if current_width + char_width > width {
+            break;
+        }
+        result.insert(0, ch);
+        current_width += char_width;
+    }
+
+    result
 }
 
 fn kind_label_span<'a>(entry: &crate::picker::state::PickerEntry, style: Style) -> Span<'a> {

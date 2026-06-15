@@ -1,8 +1,11 @@
 use crate::config::binds::Config;
 use crate::interaction::action::ResolvedAction;
-use crate::picker::{PickerData, PickerEntry, PickerField};
+use crate::picker::{PickerData, PickerEntry, PickerField, PickerHead};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::KeyChord;
+
+const NAME_COLUMN_WIDTH: usize = 30;
+const BINDINGS_COLUMN_WIDTH: usize = 18;
 
 pub fn build_picker(config: &Config) -> Result<PickerData, String> {
     let keybinding_toml = config
@@ -43,11 +46,9 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
             .collect::<Vec<_>>()
             .join(", ");
         let declared_modes = info.modes.join(", ");
-        let label = format!("{binding_text}  {}", info.name);
-
         entries.push(
             PickerEntry::new(
-                label,
+                info.name,
                 vec![
                     format!("Action: {}", info.name),
                     format!("Description: {}", info.description),
@@ -68,6 +69,15 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
 
     let mut picker = PickerData::with_entries(entries).single_pane();
     picker.title = Some("Keybindings".to_string());
+    picker.set_head(
+        PickerHead::new()
+            .field("name", "action")
+            .width(NAME_COLUMN_WIDTH)
+            .field("bindings", "bindings")
+            .width(BINDINGS_COLUMN_WIDTH)
+            .field("doc", "description")
+            .flex(),
+    );
     picker.query_placeholder = "Search keybindings".to_string();
     picker.empty_preview = "No keybindings match this query.".to_string();
     Ok(picker)
