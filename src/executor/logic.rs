@@ -1193,6 +1193,26 @@ impl ActionExecutor {
                                     return None;
                                 }
 
+                                if let Some(selected_action) = orchestrator
+                                    .focus_manager
+                                    .with_picker(crate::command_palette::keybindings::selected_action)
+                                    .flatten()
+                                {
+                                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                                    return Self::route_global(
+                                        selected_action,
+                                        state,
+                                        orchestrator,
+                                        router,
+                                        terminal,
+                                        grpc,
+                                        command_resolver,
+                                        navigation_state,
+                                        config,
+                                        buffer,
+                                    );
+                                }
+
                                 if matches!(router.current, Page::AddValidation(_)) {
                                     return Self::handle_app_action(
                                         AppAction::SelectAddValidationLibrarySearchResult,

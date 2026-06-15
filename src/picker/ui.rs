@@ -13,6 +13,7 @@ use ratatui::{
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const PICKER_ROW_MARKER_WIDTH: usize = 2;
+const PICKER_HEAD_COLUMN_GAP_WIDTH: usize = 1;
 const TRUNCATION_PREFIX: &str = "...";
 
 pub fn centered_picker_area(area: Rect) -> Rect {
@@ -287,7 +288,12 @@ fn render_results_list(f: &mut Frame, area: Rect, theme: &Theme, picker: &Picker
 fn picker_head_spans(head: &PickerHead, widths: &[usize], style: Style) -> Vec<Span<'static>> {
     let mut spans = vec![Span::styled("  ".to_string(), style)];
     let header_style = style.add_modifier(Modifier::UNDERLINED);
-    for (column, width) in head.columns.iter().zip(widths.iter().copied()) {
+    for (index, (column, width)) in head
+        .columns
+        .iter()
+        .zip(widths.iter().copied())
+        .enumerate()
+    {
         spans.push(Span::styled(
             truncate_right_with_ellipsis(&column.label, width),
             header_style,
@@ -295,6 +301,12 @@ fn picker_head_spans(head: &PickerHead, widths: &[usize], style: Style) -> Vec<S
         let label_width = UnicodeWidthStr::width(column.label.as_str()).min(width);
         if label_width < width {
             spans.push(Span::styled(" ".repeat(width - label_width), style));
+        }
+        if index + 1 < head.columns.len() {
+            spans.push(Span::styled(
+                " ".repeat(PICKER_HEAD_COLUMN_GAP_WIDTH),
+                style,
+            ));
         }
     }
     spans
@@ -308,16 +320,35 @@ fn picker_head_entry_spans(
     style: Style,
 ) -> Vec<Span<'static>> {
     let mut spans = vec![Span::styled(marker.to_string(), style)];
-    spans.extend(head.columns.iter().zip(widths.iter().copied()).map(
-        |(column, width)| {
-            Span::styled(format_head_cell(entry_head_value(entry, column), width), style)
-        },
-    ));
+    for (index, (column, width)) in head
+        .columns
+        .iter()
+        .zip(widths.iter().copied())
+        .enumerate()
+    {
+        spans.push(Span::styled(
+            format_head_cell(entry_head_value(entry, column), width),
+            style,
+        ));
+        if index + 1 < head.columns.len() {
+            spans.push(Span::styled(
+                " ".repeat(PICKER_HEAD_COLUMN_GAP_WIDTH),
+                style,
+            ));
+        }
+    }
     spans
 }
 
 fn resolve_head_widths(head: &PickerHead, row_width: usize) -> Vec<usize> {
-    let mut remaining = row_width.saturating_sub(PICKER_ROW_MARKER_WIDTH);
+    let gap_width = head
+        .columns
+        .len()
+        .saturating_sub(1)
+        .saturating_mul(PICKER_HEAD_COLUMN_GAP_WIDTH);
+    let mut remaining = row_width
+        .saturating_sub(PICKER_ROW_MARKER_WIDTH)
+        .saturating_sub(gap_width);
     let mut widths = Vec::with_capacity(head.columns.len());
     let mut flex_indices = Vec::new();
 

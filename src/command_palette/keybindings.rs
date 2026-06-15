@@ -4,8 +4,8 @@ use crate::picker::{PickerData, PickerEntry, PickerField, PickerHead};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::KeyChord;
 
-const NAME_COLUMN_WIDTH: usize = 30;
-const BINDINGS_COLUMN_WIDTH: usize = 18;
+const NAME_COLUMN_WIDTH: usize = 28;
+const BINDINGS_COLUMN_WIDTH: usize = 24;
 
 pub fn build_picker(config: &Config) -> Result<PickerData, String> {
     let keybinding_toml = config
@@ -81,6 +81,17 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
     picker.query_placeholder = "Search keybindings".to_string();
     picker.empty_preview = "No keybindings match this query.".to_string();
     Ok(picker)
+}
+
+pub fn selected_action(picker: &PickerData) -> Option<ResolvedAction> {
+    let action_name = picker
+        .selected_entry()?
+        .fields
+        .iter()
+        .find(|field| field.key == "action")
+        .map(|field| field.value.as_str())?;
+
+    crate::interaction::actions::action_registry().resolve(action_name)
 }
 
 fn keybindings_for_action(
