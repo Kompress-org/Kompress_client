@@ -34,9 +34,13 @@ pub fn render_admin_panel_admin(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
+    let button_area_height = if inner_area.width < 80 { 2 } else { 1 };
+
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Min(0), Constraint::Length(1)].as_ref())
+        .constraints(
+            [Constraint::Min(0), Constraint::Length(button_area_height)].as_ref(),
+        )
         .split(inner_area);
     let panes_area = main_chunks[0];
     let buttons_area = main_chunks[1];
@@ -322,21 +326,7 @@ pub fn render_admin_panel_admin(
         &mut admin_state.column_list_state,
     );
 
-    // --- Buttons Row ---
-    let button_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints(
-            [
-                Constraint::Percentage(17),
-                Constraint::Percentage(17),
-                Constraint::Percentage(17),
-                Constraint::Percentage(16),
-                Constraint::Percentage(17),
-                Constraint::Percentage(16),
-            ]
-            .as_ref(),
-        )
-        .split(buttons_area);
+    // --- Buttons ---
     let btn_base_style = Style::default().fg(theme.secondary);
     let is_on_button = matches!(
         admin_state.current_focus,
@@ -354,30 +344,104 @@ pub fn render_admin_panel_admin(
             btn_base_style
         }
     };
-    let btn1 = Paragraph::new("Add Logic")
-        .style(get_btn_style(AdminFocus::Button1, 0))
-        .alignment(Alignment::Center);
-    let btn2 = Paragraph::new("Add Validation")
-        .style(get_btn_style(AdminFocus::Button2, 1))
-        .alignment(Alignment::Center);
-    let btn3 = Paragraph::new("Add Rules")
-        .style(get_btn_style(AdminFocus::Button3, 2))
-        .alignment(Alignment::Center);
-    let btn4 = Paragraph::new("Add Table")
-        .style(get_btn_style(AdminFocus::Button4, 3))
-        .alignment(Alignment::Center);
-    let btn5 = Paragraph::new("Import/Export")
-        .style(get_btn_style(AdminFocus::Button5, 4))
-        .alignment(Alignment::Center);
-    let btn6 = Paragraph::new("Cancel")
-        .style(get_btn_style(AdminFocus::Button6, 5))
-        .alignment(Alignment::Center);
-    f.render_widget(btn1, button_chunks[0]);
-    f.render_widget(btn2, button_chunks[1]);
-    f.render_widget(btn3, button_chunks[2]);
-    f.render_widget(btn4, button_chunks[3]);
-    f.render_widget(btn5, button_chunks[4]);
-    f.render_widget(btn6, button_chunks[5]);
+
+    if inner_area.width < 80 {
+        // Two rows of 3 buttons each
+        let button_rows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(1), Constraint::Length(1)].as_ref())
+            .split(buttons_area);
+
+        // Row 1: Add Logic, Add Validation, Add Rules
+        let row1 = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints(
+                [
+                    Constraint::Percentage(34),
+                    Constraint::Percentage(33),
+                    Constraint::Percentage(33),
+                ]
+                .as_ref(),
+            )
+            .split(button_rows[0]);
+        let btn1 = Paragraph::new("Add Logic")
+            .style(get_btn_style(AdminFocus::Button1, 0))
+            .alignment(Alignment::Center);
+        let btn2 = Paragraph::new("Add Validation")
+            .style(get_btn_style(AdminFocus::Button2, 1))
+            .alignment(Alignment::Center);
+        let btn3 = Paragraph::new("Add Rules")
+            .style(get_btn_style(AdminFocus::Button3, 2))
+            .alignment(Alignment::Center);
+        f.render_widget(btn1, row1[0]);
+        f.render_widget(btn2, row1[1]);
+        f.render_widget(btn3, row1[2]);
+
+        // Row 2: Add Table, Import/Export, Cancel
+        let row2 = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints(
+                [
+                    Constraint::Percentage(34),
+                    Constraint::Percentage(33),
+                    Constraint::Percentage(33),
+                ]
+                .as_ref(),
+            )
+            .split(button_rows[1]);
+        let btn4 = Paragraph::new("Add Table")
+            .style(get_btn_style(AdminFocus::Button4, 3))
+            .alignment(Alignment::Center);
+        let btn5 = Paragraph::new("Import/Export")
+            .style(get_btn_style(AdminFocus::Button5, 4))
+            .alignment(Alignment::Center);
+        let btn6 = Paragraph::new("Cancel")
+            .style(get_btn_style(AdminFocus::Button6, 5))
+            .alignment(Alignment::Center);
+        f.render_widget(btn4, row2[0]);
+        f.render_widget(btn5, row2[1]);
+        f.render_widget(btn6, row2[2]);
+    } else {
+        // Single row of 6 buttons
+        let button_chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints(
+                [
+                    Constraint::Percentage(17),
+                    Constraint::Percentage(17),
+                    Constraint::Percentage(17),
+                    Constraint::Percentage(16),
+                    Constraint::Percentage(17),
+                    Constraint::Percentage(16),
+                ]
+                .as_ref(),
+            )
+            .split(buttons_area);
+        let btn1 = Paragraph::new("Add Logic")
+            .style(get_btn_style(AdminFocus::Button1, 0))
+            .alignment(Alignment::Center);
+        let btn2 = Paragraph::new("Add Validation")
+            .style(get_btn_style(AdminFocus::Button2, 1))
+            .alignment(Alignment::Center);
+        let btn3 = Paragraph::new("Add Rules")
+            .style(get_btn_style(AdminFocus::Button3, 2))
+            .alignment(Alignment::Center);
+        let btn4 = Paragraph::new("Add Table")
+            .style(get_btn_style(AdminFocus::Button4, 3))
+            .alignment(Alignment::Center);
+        let btn5 = Paragraph::new("Import/Export")
+            .style(get_btn_style(AdminFocus::Button5, 4))
+            .alignment(Alignment::Center);
+        let btn6 = Paragraph::new("Cancel")
+            .style(get_btn_style(AdminFocus::Button6, 5))
+            .alignment(Alignment::Center);
+        f.render_widget(btn1, button_chunks[0]);
+        f.render_widget(btn2, button_chunks[1]);
+        f.render_widget(btn3, button_chunks[2]);
+        f.render_widget(btn4, button_chunks[3]);
+        f.render_widget(btn5, button_chunks[4]);
+        f.render_widget(btn6, button_chunks[5]);
+    }
 }
 
 fn admin_section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
