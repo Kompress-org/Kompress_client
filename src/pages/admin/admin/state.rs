@@ -1,12 +1,12 @@
 // src/pages/admin/admin/state.rs
-use crate::interaction::action::{
-    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
-};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::interaction::action::{
+    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
@@ -278,18 +278,16 @@ impl AdminState {
             .collect()
     }
 
-    /// Build the OpenImportExport action for the given mode, validating that a
-    /// profile and at least one table are selected.
-    fn open_import_export(
-        &self,
-        mode: crate::pages::import_export::ImportExportMode,
-    ) -> anyhow::Result<PageActionResult> {
+    /// Validate that a profile and at least one table are selected for an
+    /// import/export flow. On success returns `(profile_name, "table_a, table_b")`;
+    /// on failure returns the dialog [`PageActionResult`] to surface to the user.
+    fn import_export_target(&self) -> Result<(String, String), PageActionResult> {
         let Some(profile_name) = self
             .selected_profile_index
             .and_then(|index| self.profiles.get(index))
             .cloned()
         else {
-            return Ok(PageActionResult::app(AppAction::ShowDialog {
+            return Err(PageActionResult::app(AppAction::ShowDialog {
                 title: "No Profile Selected".to_string(),
                 message: "Please select a profile first to import or export data.".to_string(),
                 buttons: vec!["OK".to_string()],
@@ -299,7 +297,7 @@ impl AdminState {
 
         let table_names = self.selected_table_names();
         if table_names.is_empty() {
-            return Ok(PageActionResult::app(AppAction::ShowDialog {
+            return Err(PageActionResult::app(AppAction::ShowDialog {
                 title: "No Table Selected".to_string(),
                 message: "Please select a table first to import or export data.".to_string(),
                 buttons: vec!["OK".to_string()],
@@ -307,11 +305,7 @@ impl AdminState {
             }));
         }
 
-        Ok(PageActionResult::app(AppAction::OpenImportExport {
-            profile_name,
-            table_name: table_names.join(", "),
-            mode,
-        }))
+        Ok((profile_name, table_names.join(", ")))
     }
 }
 
@@ -408,8 +402,10 @@ impl ActionHandler for AdminState {
                         }
                         let item_to_select = self.table_list_state.selected();
                         if let Some(idx) = item_to_select {
-                            if let Some(position) =
-                                self.selected_table_indices.iter().position(|index| *index == idx)
+                            if let Some(position) = self
+                                .selected_table_indices
+                                .iter()
+                                .position(|index| *index == idx)
                             {
                                 self.selected_table_indices.remove(position);
                                 if self.selected_table_index == Some(idx) {
@@ -565,11 +561,9 @@ impl ActionHandler for AdminState {
                         .unwrap_or_default(),
                 }))
             }
-            AdminButton::AddRule => {
-                Ok(PageActionResult::app(AppAction::OpenAddValidationSet {
-                    profile_name: String::new(),
-                }))
-            }
+            AdminButton::AddRule => Ok(PageActionResult::app(AppAction::OpenAddValidationSet {
+                profile_name: String::new(),
+            })),
             AdminButton::AddTable => {
                 if let Some(profile_name) = self
                     .selected_profile_index
@@ -585,12 +579,20 @@ impl ActionHandler for AdminState {
                     }))
                 }
             }
-            AdminButton::Import => self.open_import_export(
-                crate::pages::import_export::ImportExportMode::Import,
-            ),
-            AdminButton::Export => self.open_import_export(
-                crate::pages::import_export::ImportExportMode::Export,
-            ),
+            AdminButton::Import => Ok(match self.import_export_target() {
+                Ok((profile_name, table_name)) => PageActionResult::app(AppAction::OpenImport {
+                    profile_name,
+                    table_name,
+                }),
+                Err(dialog) => dialog,
+            }),
+            AdminButton::Export => Ok(match self.import_export_target() {
+                Ok((profile_name, table_name)) => PageActionResult::app(AppAction::OpenExport {
+                    profile_name,
+                    table_name,
+                }),
+                Err(dialog) => dialog,
+            }),
             AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,
             ))),
@@ -712,24 +714,40 @@ mod tests {
     }
 
     #[test]
-    fn import_export_uses_all_selected_tables() {
-        use crate::pages::import_export::ImportExportMode;
+    fn export_uses_all_selected_tables() {
         let mut state = make_state();
         state.selected_table_indices = vec![0, 1];
 
         let result = state.handle_button(AdminButton::Export.index()).unwrap();
 
         match result.app_action {
-            Some(AppAction::OpenImportExport {
+            Some(AppAction::OpenExport {
                 profile_name,
                 table_name,
-                mode,
             }) => {
                 assert_eq!(profile_name, "finance");
                 assert_eq!(table_name, "invoice, customer");
-                assert_eq!(mode, ImportExportMode::Export);
             }
-            other => panic!("expected open-import-export action, got {:?}", other),
+            other => panic!("expected open-export action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn import_uses_all_selected_tables() {
+        let mut state = make_state();
+        state.selected_table_indices = vec![0, 1];
+
+        let result = state.handle_button(AdminButton::Import.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenImport {
+                profile_name,
+                table_name,
+            }) => {
+                assert_eq!(profile_name, "finance");
+                assert_eq!(table_name, "invoice, customer");
+            }
+            other => panic!("expected open-import action, got {:?}", other),
         }
     }
 
@@ -762,9 +780,7 @@ mod tests {
     fn add_rule_opens_rules_page_for_selected_profile() {
         let mut state = make_state();
 
-        let result = state
-            .handle_button(AdminButton::AddRule.index())
-            .unwrap();
+        let result = state.handle_button(AdminButton::AddRule.index()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {

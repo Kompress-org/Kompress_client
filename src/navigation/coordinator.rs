@@ -268,11 +268,7 @@ impl NavigationCoordinator {
                 profile_name,
                 set_local,
                 return_to_set,
-            } => router.go_to_add_validation_rule(
-                profile_name.clone(),
-                *set_local,
-                *return_to_set,
-            ),
+            } => router.go_to_add_validation_rule(profile_name.clone(), *set_local, *return_to_set),
             AppView::AddValidationRulePicker { profile_name } => {
                 router.go_to_add_validation_rule_picker(profile_name.clone())
             }
@@ -288,11 +284,14 @@ impl NavigationCoordinator {
                 table_name.clone(),
                 target_column.clone(),
             ),
-            AppView::ImportExport {
+            AppView::Import {
                 profile_name,
                 table_name,
-                mode,
-            } => router.go_to_import_export(profile_name.clone(), table_name.clone(), *mode),
+            } => router.go_to_import(profile_name.clone(), table_name.clone()),
+            AppView::Export {
+                profile_name,
+                table_name,
+            } => router.go_to_export(profile_name.clone(), table_name.clone()),
             AppView::Form(path) => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -332,10 +331,13 @@ impl NavigationCoordinator {
                 table_name: page.state.selected_table_name.clone().unwrap_or_default(),
                 target_column: page.state.target_column.clone(),
             },
-            Page::ImportExport(page) => AppView::ImportExport {
+            Page::Import(page) => AppView::Import {
                 profile_name: page.state.target_profile.clone(),
                 table_name: page.state.target_table.clone(),
-                mode: page.mode,
+            },
+            Page::Export(page) => AppView::Export {
+                profile_name: page.state.target_profile.clone(),
+                table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }
@@ -356,7 +358,8 @@ impl NavigationCoordinator {
             Page::AddValidationRulePicker(state) => state.focus_targets(),
             Page::AddLogic(state) => state.focus_targets(),
             Page::AddTable(state) => state.focus_targets(),
-            Page::ImportExport(state) => state.focus_targets(),
+            Page::Import(state) => state.focus_targets(),
+            Page::Export(state) => state.focus_targets(),
             Page::Form(_) => vec![], // Form focus handled separately via loader.rs
         }
     }
@@ -382,7 +385,8 @@ impl From<&AppView> for PageIdentifier {
             AppView::AddValidationRulePicker { .. } => PageIdentifier::AddValidationRulePicker,
             AppView::AddTable { .. } => PageIdentifier::AddTable,
             AppView::AddLogic { .. } => PageIdentifier::AddLogic,
-            AppView::ImportExport { .. } => PageIdentifier::Admin,
+            AppView::Import { .. } => PageIdentifier::Admin,
+            AppView::Export { .. } => PageIdentifier::Admin,
             AppView::Form(path) => PageIdentifier::Form(path.clone()),
             AppView::Scratch => PageIdentifier::Admin, // fallback
         }

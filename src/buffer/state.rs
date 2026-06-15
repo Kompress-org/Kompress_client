@@ -1,8 +1,7 @@
 // src/buffer/state/buffer.rs
 
 use crate::editor_instance::EditorInstanceId;
-use crate::pages::import_export::ImportExportMode;
-use crate::state::pages::auth::{normalize_view_for_role, UserRole};
+use crate::state::pages::auth::{UserRole, normalize_view_for_role};
 use tui_pages::{PaneId, PaneSession, PaneSplit, WorkspaceState as TuiWorkspaceState};
 
 type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
@@ -41,10 +40,13 @@ pub enum AppView {
         table_name: String,
         target_column: String,
     },
-    ImportExport {
+    Import {
         profile_name: String,
         table_name: String,
-        mode: ImportExportMode,
+    },
+    Export {
+        profile_name: String,
+        table_name: String,
     },
     Form(String),
     Scratch,
@@ -66,7 +68,8 @@ impl AppView {
             AppView::AddValidationRulePicker { .. } => "Add_Rule",
             AppView::AddTable { .. } => "Add_Table",
             AppView::AddLogic { .. } => "Add_Logic",
-            AppView::ImportExport { mode, .. } => mode.display_name(),
+            AppView::Import { .. } => "Import",
+            AppView::Export { .. } => "Export",
             AppView::Form(_) => "Form",
             AppView::Scratch => "*scratch*",
         }

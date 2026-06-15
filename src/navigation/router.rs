@@ -6,9 +6,9 @@ use crate::pages::add_validation::state::AddValidationPageState;
 use crate::pages::add_validation_rule::state::AddValidationRulePageState;
 use crate::pages::add_validation_rule_picker::state::AddValidationRulePickerPageState;
 use crate::pages::add_validation_set::state::AddValidationSetPageState;
-use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::AdminState;
-use crate::pages::import_export::{ImportExportMode, ImportExportPageState};
+use crate::pages::admin::main::NonAdminState;
+use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::register::RegisterFormState;
@@ -26,7 +26,8 @@ pub enum Page {
     AddValidationRulePicker(AddValidationRulePickerPageState),
     AddLogic(AddLogicPageState),
     AddTable(AddTablePageState),
-    ImportExport(ImportExportPageState),
+    Import(ImportPageState),
+    Export(ExportPageState),
     Form(String),
 }
 
@@ -139,14 +140,12 @@ impl Router {
         ));
     }
 
-    pub fn go_to_import_export(
-        &mut self,
-        profile_name: String,
-        table_name: String,
-        mode: ImportExportMode,
-    ) {
-        self.current =
-            Page::ImportExport(ImportExportPageState::new(profile_name, table_name, mode));
+    pub fn go_to_import(&mut self, profile_name: String, table_name: String) {
+        self.current = Page::Import(ImportPageState::new(profile_name, table_name));
+    }
+
+    pub fn go_to_export(&mut self, profile_name: String, table_name: String) {
+        self.current = Page::Export(ExportPageState::new(profile_name, table_name));
     }
 
     /// Navigate to a Form page by path
@@ -198,10 +197,13 @@ impl Router {
                 table_name: page.state.selected_table_name.clone().unwrap_or_default(),
                 target_column: page.state.target_column.clone(),
             },
-            Page::ImportExport(page) => AppView::ImportExport {
+            Page::Import(page) => AppView::Import {
                 profile_name: page.state.target_profile.clone(),
                 table_name: page.state.target_table.clone(),
-                mode: page.mode,
+            },
+            Page::Export(page) => AppView::Export {
+                profile_name: page.state.target_profile.clone(),
+                table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
         }

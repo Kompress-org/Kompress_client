@@ -16,7 +16,8 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::AddValidationRulePicker { .. }
         | AppView::AddTable { .. }
         | AppView::AddLogic { .. }
-        | AppView::ImportExport { .. }
+        | AppView::Import { .. }
+        | AppView::Export { .. }
         | AppView::Scratch => 2,
         AppView::Form(_) => 3,
     }

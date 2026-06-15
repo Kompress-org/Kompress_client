@@ -46,7 +46,8 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             Page::AddLogic(page) if !page.is_script_editor_focus(self.focus.as_ref()) => {
                 Some(&page.editor)
             }
-            Page::ImportExport(page) => Some(&page.editor),
+            Page::Import(page) => Some(&page.editor),
+            Page::Export(page) => Some(&page.editor),
             Page::Form(path) => self
                 .state
                 .editor_for_path_ref(path)
@@ -74,12 +75,11 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             Page::AddValidation(page) => Some(&mut page.editor),
             Page::AddValidationSet(page) => Some(&mut page.editor),
             Page::AddValidationRule(page) => Some(&mut page.editor),
-            Page::AddLogic(page)
-                if !page.is_script_editor_focus(self.focus.as_ref()) =>
-            {
+            Page::AddLogic(page) if !page.is_script_editor_focus(self.focus.as_ref()) => {
                 Some(&mut page.editor)
             }
-            Page::ImportExport(page) => Some(&mut page.editor),
+            Page::Import(page) => Some(&mut page.editor),
+            Page::Export(page) => Some(&mut page.editor),
             Page::Form(path) => self
                 .state
                 .editor_for_path(path)
@@ -88,10 +88,7 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
         }
     }
 
-    fn canvas_textarea_ref(
-        &self,
-        focus_index: usize,
-    ) -> Option<&dyn CanvasTextAreaHost> {
+    fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
         match &self.router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
@@ -103,10 +100,7 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
         }
     }
 
-    fn canvas_textarea(
-        &mut self,
-        focus_index: usize,
-    ) -> Option<&mut dyn CanvasTextAreaHost> {
+    fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
         match &mut self.router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX

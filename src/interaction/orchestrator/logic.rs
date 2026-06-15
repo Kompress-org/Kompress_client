@@ -1,10 +1,10 @@
 // src/interaction/orchestrator/logic.rs
 
-use crate::interaction::routing::handler::PageIdentifier;
-use crate::interaction::orchestrator::context::CurrentContext;
 use crate::focus_manager::FocusIntent;
 use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
+use crate::interaction::orchestrator::context::CurrentContext;
+use crate::interaction::routing::handler::PageIdentifier;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
 
@@ -13,7 +13,9 @@ pub struct InputOrchestrator<'a> {
 }
 
 impl<'a> InputOrchestrator<'a> {
-    pub fn new(focus_manager: &'a mut tui_pages::FocusManager<OverlayKind, OverlayPayload>) -> Self {
+    pub fn new(
+        focus_manager: &'a mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+    ) -> Self {
         Self { focus_manager }
     }
 
@@ -68,7 +70,8 @@ impl<'a> InputOrchestrator<'a> {
             Page::AddValidationSet(p) => p.editor.mode(),
             Page::AddValidationRule(p) => p.editor.mode(),
             Page::AddLogic(p) => p.input_mode(self.focus_manager.current_target().as_ref()),
-            Page::ImportExport(p) => p.editor.mode(),
+            Page::Import(p) => p.editor.mode(),
+            Page::Export(p) => p.editor.mode(),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
                 .map(|e| e.mode())
@@ -109,7 +112,8 @@ impl<'a> InputOrchestrator<'a> {
             Page::AddValidationRulePicker(_) => PageIdentifier::AddValidationRulePicker,
             Page::AddLogic(_) => PageIdentifier::AddLogic,
             Page::AddTable(_) => PageIdentifier::AddTable,
-            Page::ImportExport(_) => PageIdentifier::Admin,
+            Page::Import(_) => PageIdentifier::Admin,
+            Page::Export(_) => PageIdentifier::Admin,
             Page::Form(path) => PageIdentifier::Form(path.clone()),
         }
     }

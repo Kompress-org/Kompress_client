@@ -22,16 +22,22 @@ use std::ptr::NonNull;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{
-    CanvasFormEditorHost, CanvasKeyBindings, CanvasTextAreaHost, CanvasWidgetState,
-    DataProvider, FormEditor,
+    CanvasFormEditorHost, CanvasKeyBindings, CanvasTextAreaHost, CanvasWidgetState, DataProvider,
+    FormEditor,
 };
 use tui_pages::{
-    ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeybindingConfig, KeyChord,
+    ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, KeybindingConfig,
     ModeId, PageSpec, TuiActionHandler, TuiApp, TuiPages,
 };
 
-pub type ClientTuiPages =
-    TuiApp<AppView, ResolvedAction, ClientTuiState, ClientTuiActionHandler, OverlayKind, OverlayPayload>;
+pub type ClientTuiPages = TuiApp<
+    AppView,
+    ResolvedAction,
+    ClientTuiState,
+    ClientTuiActionHandler,
+    OverlayKind,
+    OverlayPayload,
+>;
 
 pub struct EventHandler {
     pub tui: ClientTuiPages,
@@ -289,7 +295,8 @@ impl CanvasWidgetState for ClientTuiState {
             Page::AddLogic(page) if !page.is_script_editor_focus(focus.as_ref()) => {
                 Some(&page.editor)
             }
-            Page::ImportExport(page) => Some(&page.editor),
+            Page::Import(page) => Some(&page.editor),
+            Page::Export(page) => Some(&page.editor),
             Page::Form(path) => app_state
                 .editor_for_path_ref(path)
                 .map(|editor| editor as &dyn CanvasFormEditorHost),
@@ -314,22 +321,30 @@ impl CanvasWidgetState for ClientTuiState {
         let router = unsafe { self.router.as_mut() };
         let app_state = unsafe { self.app_state.as_mut() };
         match &mut router.current {
-            Page::Login(page) => Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings)),
-            Page::Register(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
-            }
-            Page::AddTable(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
-            }
-            Page::AddValidation(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
-            }
-            Page::AddValidationSet(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
-            }
-            Page::AddValidationRule(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
-            }
+            Page::Login(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
+            Page::Register(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
+            Page::AddTable(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
+            Page::AddValidation(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
+            Page::AddValidationSet(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
+            Page::AddValidationRule(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
             Page::AddLogic(page) => {
                 // The script editor is a separate TextAreaState reached via a
                 // different dispatch path; install its keybindings here too.
@@ -340,23 +355,29 @@ impl CanvasWidgetState for ClientTuiState {
                 if page.is_script_editor_focus(focus.as_ref()) {
                     None
                 } else {
-                    Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
+                    Some(ensure_form_editor_preset(
+                        &mut page.editor,
+                        canvas_keybindings,
+                    ))
                 }
             }
-            Page::ImportExport(page) => {
-                Some(ensure_form_editor_preset(&mut page.editor, canvas_keybindings))
-            }
+            Page::Import(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
+            Page::Export(page) => Some(ensure_form_editor_preset(
+                &mut page.editor,
+                canvas_keybindings,
+            )),
             Page::Form(path) => app_state.editor_for_path(path).map(|editor| {
-                ensure_form_editor_preset(editor, canvas_keybindings) as &mut dyn CanvasFormEditorHost
+                ensure_form_editor_preset(editor, canvas_keybindings)
+                    as &mut dyn CanvasFormEditorHost
             }),
             _ => None,
         }
     }
 
-    fn canvas_textarea_ref(
-        &self,
-        focus_index: usize,
-    ) -> Option<&dyn CanvasTextAreaHost> {
+    fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
         let router = unsafe { self.router.as_ref() };
         match &router.current {
@@ -370,10 +391,7 @@ impl CanvasWidgetState for ClientTuiState {
         }
     }
 
-    fn canvas_textarea(
-        &mut self,
-        focus_index: usize,
-    ) -> Option<&mut dyn CanvasTextAreaHost> {
+    fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
         let canvas_keybindings = &self.canvas_keybindings;
         let router = unsafe { self.router.as_mut() };
@@ -465,9 +483,21 @@ fn client_page_spec(
     let targets = page_focus_targets(state.router(), state.app_state());
     let focus = state.current_focus();
     PageSpec::new()
-        .focus(tui_focus_builder(targets, state.router(), state.app_state()))
-        .modes(mode_stack_for_focus(focus.as_ref(), state.router(), state.app_state()))
-        .accepts_text_input(accepts_text_input(focus.as_ref(), state.router(), state.app_state()))
+        .focus(tui_focus_builder(
+            targets,
+            state.router(),
+            state.app_state(),
+        ))
+        .modes(mode_stack_for_focus(
+            focus.as_ref(),
+            state.router(),
+            state.app_state(),
+        ))
+        .accepts_text_input(accepts_text_input(
+            focus.as_ref(),
+            state.router(),
+            state.app_state(),
+        ))
 }
 
 fn tui_focus_builder(
@@ -505,7 +535,8 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::AddValidationRulePicker(state) => state.focus_targets(),
         Page::AddLogic(state) => state.focus_targets(),
         Page::AddTable(state) => state.focus_targets(),
-        Page::ImportExport(state) => state.focus_targets(),
+        Page::Import(state) => state.focus_targets(),
+        Page::Export(state) => state.focus_targets(),
         Page::Form(path) => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor.data_provider().focus_targets())
@@ -614,7 +645,8 @@ fn editor_key_mode(
         Page::AddValidationSet(page) => page.editor.mode(),
         Page::AddValidationRule(page) => page.editor.mode(),
         Page::AddLogic(page) => page.input_mode(focus),
-        Page::ImportExport(page) => page.editor.mode(),
+        Page::Import(page) => page.editor.mode(),
+        Page::Export(page) => page.editor.mode(),
         Page::Form(path) => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor.mode())

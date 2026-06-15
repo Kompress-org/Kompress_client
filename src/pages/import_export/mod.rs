@@ -1,7 +1,6 @@
-pub mod data;
-pub mod logic;
-pub mod state;
-pub mod ui;
+pub mod common;
+pub mod export;
+pub mod import;
 
-pub use data::ImportExportMode;
-pub use state::ImportExportPageState;
+pub use export::ExportPageState;
+pub use import::ImportPageState;

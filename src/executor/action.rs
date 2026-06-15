@@ -84,10 +84,13 @@ pub enum AppAction {
         table_name: String,
         target_column: String,
     },
-    OpenImportExport {
+    OpenImport {
         profile_name: String,
         table_name: String,
-        mode: crate::pages::import_export::ImportExportMode,
+    },
+    OpenExport {
+        profile_name: String,
+        table_name: String,
     },
     PreviewCsvImport,
     RunCsvImport,

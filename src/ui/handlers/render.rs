@@ -6,6 +6,7 @@ use crate::buffer::state::{AppView, BufferState};
 use crate::components::render_background;
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
+use crate::editor_instance::EditorInstanceId;
 use crate::focus_manager::{FocusManagerExt, OverlayKind, OverlayPayload};
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
@@ -30,17 +31,16 @@ use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
-use crate::editor_instance::EditorInstanceId;
 use tui_pages::{PaneSession, PaneSplit};
 
 type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
-use tui_pages::canvas::{render_suggestions_dropdown, DefaultCanvasTheme};
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Margin, Rect},
     style::Style,
     widgets::{Block, Borders, Paragraph},
-    Frame,
 };
+use tui_pages::canvas::{DefaultCanvasTheme, render_suggestions_dropdown};
 
 fn form_title_path(app_state: &AppState, path: &str) -> String {
     let Some((profile_name, table_name)) = path.split_once('/') else {
@@ -117,22 +117,12 @@ pub fn render_ui(
             render_intro(f, state, main_content_area, theme, &focus_query);
             None
         }
-        Page::Login(page) => render_login(
-            f,
-            main_content_area,
-            theme,
-            page,
-            app_state,
-            &focus_query,
-        ),
-        Page::Register(state) => render_register(
-            f,
-            main_content_area,
-            theme,
-            state,
-            app_state,
-            &focus_query,
-        ),
+        Page::Login(page) => {
+            render_login(f, main_content_area, theme, page, app_state, &focus_query)
+        }
+        Page::Register(state) => {
+            render_register(f, main_content_area, theme, state, app_state, &focus_query)
+        }
         Page::Admin(state) => {
             crate::pages::admin::admin::ui::render_admin_panel_admin(
                 f,
@@ -156,34 +146,20 @@ pub fn render_ui(
             None
         }
         Page::AddValidation(state) => {
-            render_add_validation(
-                f,
-                main_content_area,
-                theme,
-                app_state,
-                state,
-                &focus_query,
-            )
+            render_add_validation(f, main_content_area, theme, app_state, state, &focus_query)
         }
-        Page::AddValidationSet(state) => {
-            render_add_validation_set(
-                f,
-                main_content_area,
-                theme,
-                app_state,
-                state,
-                None,
-                &focus_query,
-            )
-        }
-        Page::AddValidationRule(state) => render_add_validation_rule(
+        Page::AddValidationSet(state) => render_add_validation_set(
             f,
             main_content_area,
             theme,
             app_state,
             state,
+            None,
             &focus_query,
         ),
+        Page::AddValidationRule(state) => {
+            render_add_validation_rule(f, main_content_area, theme, app_state, state, &focus_query)
+        }
         Page::AddValidationRulePicker(state) => {
             render_add_validation_rule_picker(
                 f,
@@ -195,7 +171,13 @@ pub fn render_ui(
             );
             None
         }
-        Page::AddLogic(state) => render_add_logic(
+        Page::AddLogic(state) => {
+            render_add_logic(f, main_content_area, theme, app_state, state, &focus_query)
+        }
+        Page::AddTable(state) => {
+            render_add_table(f, main_content_area, theme, app_state, state, &focus_query)
+        }
+        Page::Import(state) => crate::pages::import_export::import::ui::render_import(
             f,
             main_content_area,
             theme,
@@ -203,15 +185,7 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
-        Page::AddTable(state) => render_add_table(
-            f,
-            main_content_area,
-            theme,
-            app_state,
-            state,
-            &focus_query,
-        ),
-        Page::ImportExport(state) => crate::pages::import_export::ui::render_import_export(
+        Page::Export(state) => crate::pages::import_export::export::ui::render_export(
             f,
             main_content_area,
             theme,

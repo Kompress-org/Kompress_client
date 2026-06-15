@@ -7,11 +7,11 @@ use crate::pages::admin::admin::state::AdminSection;
 use crate::pages::admin::{AdminFocus, AdminState};
 use crate::state::app::state::AppState;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
-    Frame,
 };
 
 pub fn render_admin_panel_admin(
@@ -39,9 +39,7 @@ pub fn render_admin_panel_admin(
 
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints(
-            [Constraint::Min(0), Constraint::Length(button_area_height)].as_ref(),
-        )
+        .constraints([Constraint::Min(0), Constraint::Length(button_area_height)].as_ref())
         .split(inner_area);
     let panes_area = main_chunks[0];
     let buttons_area = main_chunks[1];
@@ -67,11 +65,7 @@ pub fn render_admin_panel_admin(
         admin_section_has_focus(focus_query, AdminSection::Profiles as usize);
     let profile_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Profiles as usize);
-    let profile_border_style = pane_style(
-        theme,
-        profile_pane_has_focus,
-        profile_pane_is_selected,
-    );
+    let profile_border_style = pane_style(theme, profile_pane_has_focus, profile_pane_is_selected);
     let profile_title_style = if profile_pane_is_selected {
         Style::default().fg(theme.accent)
     } else if profile_pane_has_focus {
@@ -129,8 +123,7 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Tables Pane (Middle) ---
-    let table_pane_has_focus =
-        admin_section_has_focus(focus_query, AdminSection::Tables as usize);
+    let table_pane_has_focus = admin_section_has_focus(focus_query, AdminSection::Tables as usize);
     let table_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Tables as usize);
     let table_border_style = pane_style(theme, table_pane_has_focus, table_pane_is_selected);
@@ -249,11 +242,7 @@ pub fn render_admin_panel_admin(
         admin_section_has_focus(focus_query, AdminSection::Columns as usize);
     let columns_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Columns as usize);
-    let columns_border_style = pane_style(
-        theme,
-        columns_pane_has_focus,
-        columns_pane_is_selected,
-    );
+    let columns_border_style = pane_style(theme, columns_pane_has_focus, columns_pane_is_selected);
     let columns_title_style = if columns_pane_is_selected {
         Style::default().fg(theme.accent)
     } else if columns_pane_has_focus {

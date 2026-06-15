@@ -1,25 +1,25 @@
 // src/executor/logic.rs
 
-use crate::interaction::routing::handler::ActionResolution;
-use crate::interaction::action::KeybindDefaults;
-use crate::interaction::action::{
-    KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
-};
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
-use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
-use crate::picker::ClientPickerExt;
+use crate::dialog::state::DialogData;
+use crate::editor_instance::EditorInstanceId;
 use crate::executor::action::AppAction;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::executor::overlay_input;
 use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::action::{
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
+};
+use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::interaction::routing::handler::ActionResolution;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;
@@ -27,21 +27,19 @@ use crate::navigation::{Page, Router};
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_validation::state::ADD_VALIDATION_LIBRARY_SECTION;
 use crate::pages::add_validation_set::state::{
-    AddValidationSetLibraryEntryKind, ADD_VALIDATION_SET_SETS_SECTION,
+    ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetLibraryEntryKind,
 };
+use crate::picker::ClientPickerExt;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
-use crate::editor_instance::EditorInstanceId;
-use tui_pages::PaneSplit;
-use tui_pages::canvas::{
-    BoundaryExit, CanvasDispatchOutcome, CanvasWidgetState,
-};
-use tui_pages::canvas::CanvasAction;
-use tui_pages::{CommandResolver, KeyChord};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
+use tui_pages::PaneSplit;
+use tui_pages::canvas::CanvasAction;
+use tui_pages::canvas::{BoundaryExit, CanvasDispatchOutcome, CanvasWidgetState};
+use tui_pages::{CommandResolver, KeyChord};
 
 enum AdminPickerSelection {
     Row((String, String, i64)),
@@ -339,16 +337,30 @@ impl ActionExecutor {
                 }
                 Self::sync_active_editor_instance(state, buffer);
             }
-            AppAction::OpenImportExport {
+            AppAction::OpenImport {
                 profile_name,
                 table_name,
-                mode,
             } => {
                 Self::navigate_to_view(
-                    AppView::ImportExport {
+                    AppView::Import {
                         profile_name,
                         table_name,
-                        mode,
+                    },
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+                Self::sync_active_editor_instance(state, buffer);
+            }
+            AppAction::OpenExport {
+                profile_name,
+                table_name,
+            } => {
+                Self::navigate_to_view(
+                    AppView::Export {
+                        profile_name,
+                        table_name,
                     },
                     role,
                     buffer,
@@ -512,7 +524,9 @@ impl ActionExecutor {
             return None;
         };
 
-        fn focus_intent_from_canvas_dispatch(outcome: CanvasDispatchOutcome) -> Option<FocusIntent> {
+        fn focus_intent_from_canvas_dispatch(
+            outcome: CanvasDispatchOutcome,
+        ) -> Option<FocusIntent> {
             match outcome {
                 CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
                     tracing::info!("Canvas boundary hit: bottom (Next)");
@@ -546,12 +560,7 @@ impl ActionExecutor {
         };
 
         if let Some(path) = form_path {
-            crate::pages::forms::logic::handle_canvas_side_effects(
-                state,
-                grpc,
-                &path,
-                &canvas_act,
-            );
+            crate::pages::forms::logic::handle_canvas_side_effects(state, grpc, &path, &canvas_act);
         }
 
         if add_logic_form {
@@ -605,7 +614,8 @@ impl ActionExecutor {
                 Page::AddValidationRulePicker(page) => page.handle_button(button_name),
                 Page::AddLogic(page) => page.handle_button(button_name),
                 Page::AddTable(page) => page.handle_button(button_name),
-                Page::ImportExport(page) => page.handle_button(button_name),
+                Page::Import(page) => page.handle_button(button_name),
+                Page::Export(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(PageActionResult::none()),
@@ -627,7 +637,8 @@ impl ActionExecutor {
                             | AppAction::OpenAddValidationRuleForSet { .. }
                             | AppAction::OpenAddTable { .. }
                             | AppAction::OpenAddLogic { .. }
-                            | AppAction::OpenImportExport { .. }
+                            | AppAction::OpenImport { .. }
+                            | AppAction::OpenExport { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
                             | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -747,7 +758,12 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
-            Page::ImportExport(page) => page.handle_action(
+            Page::Import(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Export(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
@@ -767,16 +783,14 @@ impl ActionExecutor {
                     action,
                     ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
                 ) {
-                    let applied_suggestion = state
-                        .editor_for_path(path)
-                        .is_some_and(|editor| {
-                            if editor.is_suggestions_active() {
-                                let _ = editor.apply_suggestion();
-                                true
-                            } else {
-                                false
-                            }
-                        });
+                    let applied_suggestion = state.editor_for_path(path).is_some_and(|editor| {
+                        if editor.is_suggestions_active() {
+                            let _ = editor.apply_suggestion();
+                            true
+                        } else {
+                            false
+                        }
+                    });
 
                     if applied_suggestion {
                         crate::pages::forms::logic::handle_canvas_side_effects(
@@ -787,10 +801,14 @@ impl ActionExecutor {
                         );
                         Ok(PageActionResult::none())
                     } else {
-                        Ok(crate::pages::forms::logic::handle_form_action(&action, path))
+                        Ok(crate::pages::forms::logic::handle_form_action(
+                            &action, path,
+                        ))
                     }
                 } else {
-                    Ok(crate::pages::forms::logic::handle_form_action(&action, path))
+                    Ok(crate::pages::forms::logic::handle_form_action(
+                        &action, path,
+                    ))
                 }
             }
             _ => Ok(PageActionResult::none()),
@@ -811,7 +829,8 @@ impl ActionExecutor {
                         | AppAction::OpenAddValidationRuleForSet { .. }
                         | AppAction::OpenAddTable { .. }
                         | AppAction::OpenAddLogic { .. }
-                        | AppAction::OpenImportExport { .. }
+                        | AppAction::OpenImport { .. }
+                        | AppAction::OpenExport { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
                         | AppAction::CloseCurrentBuffer => Some(app_action),
@@ -882,9 +901,7 @@ impl ActionExecutor {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
-                    Self::refresh_add_logic_picker_after_query_change(
-                        state, grpc, router, picker,
-                    );
+                    Self::refresh_add_logic_picker_after_query_change(state, grpc, router, picker);
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         state, grpc, picker,
                     );
@@ -1199,7 +1216,9 @@ impl ActionExecutor {
 
                                 if let Some(selected_action) = orchestrator
                                     .focus_manager
-                                    .with_picker(crate::command_palette::keybindings::selected_action)
+                                    .with_picker(
+                                        crate::command_palette::keybindings::selected_action,
+                                    )
                                     .flatten()
                                 {
                                     orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
@@ -1304,7 +1323,10 @@ impl ActionExecutor {
         }
     }
 
-    fn apply_navigation_fallback(action: &ResolvedAction, orchestrator: &mut InputOrchestrator<'_>) {
+    fn apply_navigation_fallback(
+        action: &ResolvedAction,
+        orchestrator: &mut InputOrchestrator<'_>,
+    ) {
         if orchestrator.focus().has_overlay() {
             tracing::info!(target: "ui_focus", "Fallback BLOCKED, overlay is active");
             return;
@@ -1341,8 +1363,7 @@ impl ActionExecutor {
 
         if let Some(table_name) = add_logic_table {
             let columns = if let Page::AddLogic(page) = &mut router.current {
-                if let Some(columns) = page.state.table_columns_by_table.get(&table_name).cloned()
-                {
+                if let Some(columns) = page.state.table_columns_by_table.get(&table_name).cloned() {
                     let column_types = page
                         .state
                         .table_column_types_by_table
@@ -1421,27 +1442,22 @@ impl ActionExecutor {
             }
         }
 
-        let form_picker = orchestrator
-            .focus_manager
-            .with_picker(|picker| {
-                if let Some(form_picker) = picker.form_mode_ref() {
-                    return Some(Ok(form_picker.clone()));
-                }
+        let form_picker = orchestrator.focus_manager.with_picker(|picker| {
+            if let Some(form_picker) = picker.form_mode_ref() {
+                return Some(Ok(form_picker.clone()));
+            }
 
-                if let Some(target) =
-                    crate::pages::admin::admin::picker::selected_row_target(picker)
-                {
-                    return Some(Err(AdminPickerSelection::Row(target)));
-                }
+            if let Some(target) = crate::pages::admin::admin::picker::selected_row_target(picker) {
+                return Some(Err(AdminPickerSelection::Row(target)));
+            }
 
-                if let Some(target) =
-                    crate::pages::admin::admin::picker::selected_table_target(picker)
-                {
-                    return Some(Err(AdminPickerSelection::Table(target)));
-                }
+            if let Some(target) = crate::pages::admin::admin::picker::selected_table_target(picker)
+            {
+                return Some(Err(AdminPickerSelection::Table(target)));
+            }
 
-                None
-            })??;
+            None
+        })??;
 
         let form_picker = match form_picker {
             Ok(form_picker) => form_picker,
@@ -1516,7 +1532,9 @@ impl ActionExecutor {
                 {
                     let form_state = editor.data_provider_mut();
                     form_state.set_field_value_with_mode(field_index, record_id.to_string(), true);
-                    form_state.link_display_map.insert(field_index, display_label.clone());
+                    form_state
+                        .link_display_map
+                        .insert(field_index, display_label.clone());
                     crate::pages::forms::scripts::clear_dependent_script_fields(
                         form_state,
                         field_index,
@@ -1529,8 +1547,10 @@ impl ActionExecutor {
                     state.interaction.command_message =
                         format!("Set {} to {}", target_column, display_label);
                 } else {
-                    state.interaction.command_message =
-                        format!("Target column '{}' not found in current form.", target_column);
+                    state.interaction.command_message = format!(
+                        "Target column '{}' not found in current form.",
+                        target_column
+                    );
                 }
             }
 
@@ -1603,7 +1623,10 @@ impl ActionExecutor {
         orchestrator: &mut InputOrchestrator<'_>,
         page: &mut AddLogicPageState,
     ) {
-        if matches!(orchestrator.focus().current_target(), Some(FocusTarget::Picker)) {
+        if matches!(
+            orchestrator.focus().current_target(),
+            Some(FocusTarget::Picker)
+        ) {
             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
             return;
         }
@@ -1629,7 +1652,10 @@ impl ActionExecutor {
         path: &str,
         search_scope: crate::picker::FormPickerSearchScope,
     ) {
-        if matches!(orchestrator.focus().current_target(), Some(FocusTarget::Picker)) {
+        if matches!(
+            orchestrator.focus().current_target(),
+            Some(FocusTarget::Picker)
+        ) {
             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
             return;
         }
@@ -1771,7 +1797,8 @@ impl ActionExecutor {
             | AppAction::OpenAddValidationRuleForSet { .. }
             | AppAction::OpenAddTable { .. }
             | AppAction::OpenAddLogic { .. }
-            | AppAction::OpenImportExport { .. } => Some(action),
+            | AppAction::OpenImport { .. }
+            | AppAction::OpenExport { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
                 // Any valid profile name is accepted: an existing one adds the
                 // table to that profile, a new one creates the profile.
@@ -1820,13 +1847,16 @@ impl ActionExecutor {
                 None
             }
             AppAction::PreviewCsvImport => {
-                let Page::ImportExport(page) = &mut router.current else {
+                let Page::Import(page) = &mut router.current else {
                     return None;
                 };
                 page.sync_from_editor();
                 let result = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
-                        crate::pages::import_export::logic::preview_csv(&mut page.state, grpc),
+                        crate::pages::import_export::import::logic::preview_csv(
+                            &mut page.state,
+                            grpc,
+                        ),
                     )
                 });
                 match result {
@@ -1840,13 +1870,16 @@ impl ActionExecutor {
                 None
             }
             AppAction::RunCsvImport => {
-                let Page::ImportExport(page) = &mut router.current else {
+                let Page::Import(page) = &mut router.current else {
                     return None;
                 };
                 page.sync_from_editor();
                 let result = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
-                        crate::pages::import_export::logic::import_csv(&mut page.state, grpc),
+                        crate::pages::import_export::import::logic::import_csv(
+                            &mut page.state,
+                            grpc,
+                        ),
                     )
                 });
                 match result {
@@ -1860,13 +1893,16 @@ impl ActionExecutor {
                 None
             }
             AppAction::RunCsvExport => {
-                let Page::ImportExport(page) = &mut router.current else {
+                let Page::Export(page) = &mut router.current else {
                     return None;
                 };
                 page.sync_from_editor();
                 let result = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
-                        crate::pages::import_export::logic::export_csv(&mut page.state, grpc),
+                        crate::pages::import_export::export::logic::export_csv(
+                            &mut page.state,
+                            grpc,
+                        ),
                     )
                 });
                 match result {
@@ -1884,7 +1920,10 @@ impl ActionExecutor {
                     return None;
                 };
 
-                if matches!(orchestrator.focus().current_target(), Some(FocusTarget::Picker)) {
+                if matches!(
+                    orchestrator.focus().current_target(),
+                    Some(FocusTarget::Picker)
+                ) {
                     orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                     return None;
                 }
@@ -1896,7 +1935,9 @@ impl ActionExecutor {
             AppAction::SelectAddValidationLibrarySearchResult => {
                 let selected_entry = orchestrator
                     .focus_manager
-                    .with_picker(crate::pages::add_validation::state::selected_library_entry_from_picker)
+                    .with_picker(
+                        crate::pages::add_validation::state::selected_library_entry_from_picker,
+                    )
                     .flatten();
 
                 let Page::AddValidation(page) = &mut router.current else {
@@ -1919,7 +1960,9 @@ impl ActionExecutor {
                     item,
                 });
                 if !applied {
-                    state.interaction.command_message = if page.selected_column_has_stored_validation() {
+                    state.interaction.command_message = if page
+                        .selected_column_has_stored_validation()
+                    {
                         "Remove the stored validation before assigning a different set or rule."
                             .to_string()
                     } else {
@@ -1933,7 +1976,10 @@ impl ActionExecutor {
                     return None;
                 };
 
-                if matches!(orchestrator.focus().current_target(), Some(FocusTarget::Picker)) {
+                if matches!(
+                    orchestrator.focus().current_target(),
+                    Some(FocusTarget::Picker)
+                ) {
                     orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
                     return None;
                 }
@@ -1945,7 +1991,9 @@ impl ActionExecutor {
             AppAction::SelectAddValidationSetLibrarySearchResult => {
                 let selected_entry = orchestrator
                     .focus_manager
-                    .with_picker(crate::pages::add_validation_set::state::selected_library_entry_from_picker)
+                    .with_picker(
+                        crate::pages::add_validation_set::state::selected_library_entry_from_picker,
+                    )
                     .flatten();
 
                 let Page::AddValidationSet(page) = &mut router.current else {
@@ -1997,7 +2045,9 @@ impl ActionExecutor {
                         set_draft.append_rule_item(item);
                         let profile_name = set_draft.profile_name.clone();
                         state.pending_validation_set_draft = Some(set_draft);
-                        Some(AppAction::Navigate(AppView::AddValidationSet { profile_name }))
+                        Some(AppAction::Navigate(AppView::AddValidationSet {
+                            profile_name,
+                        }))
                     }
                     Err(error) => {
                         state.interaction.command_message =
