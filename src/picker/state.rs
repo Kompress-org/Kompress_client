@@ -128,6 +128,13 @@ pub enum PickerMode {
     AddLogicReferences(AddLogicPickerState),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PickerLayout {
+    #[default]
+    Responsive,
+    SinglePane,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddLogicPickerState {
     pub current_column_entries: Vec<PickerEntry>,
@@ -228,6 +235,7 @@ pub struct PickerData {
     pub empty_preview: String,
     pub scopes: Vec<PickerScope>,
     pub mode: PickerMode,
+    pub layout: PickerLayout,
     implicit_scopes: Vec<PickerImplicitScope>,
     search_cache: Vec<PickerEntrySearchCache>,
     matcher: Matcher,
@@ -400,6 +408,20 @@ impl PickerData {
         picker.rebuild_search_cache();
         picker.refresh_filter();
         picker
+    }
+
+    pub fn with_layout(mut self, layout: PickerLayout) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    pub fn single_pane(mut self) -> Self {
+        self.layout = PickerLayout::SinglePane;
+        self
+    }
+
+    pub fn set_layout(&mut self, layout: PickerLayout) {
+        self.layout = layout;
     }
 
     pub fn set_entries(&mut self, entries: Vec<PickerEntry>) {
@@ -778,6 +800,7 @@ impl Default for PickerData {
             empty_preview: String::new(),
             scopes: Vec::new(),
             mode: PickerMode::Generic,
+            layout: PickerLayout::Responsive,
             implicit_scopes: Vec::new(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
@@ -803,6 +826,7 @@ impl Clone for PickerData {
             empty_preview: self.empty_preview.clone(),
             scopes: self.scopes.clone(),
             mode: self.mode.clone(),
+            layout: self.layout,
             implicit_scopes: self.implicit_scopes.clone(),
             search_cache: Vec::new(),
             matcher: build_picker_matcher(),
@@ -824,6 +848,7 @@ impl PartialEq for PickerData {
             && self.empty_preview == other.empty_preview
             && self.scopes == other.scopes
             && self.mode == other.mode
+            && self.layout == other.layout
             && self.implicit_scopes == other.implicit_scopes
     }
 }
@@ -842,6 +867,7 @@ impl std::fmt::Debug for PickerData {
             .field("empty_preview", &self.empty_preview)
             .field("scopes", &self.scopes)
             .field("mode", &self.mode)
+            .field("layout", &self.layout)
             .field("implicit_scopes", &self.implicit_scopes)
             .finish()
     }

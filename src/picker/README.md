@@ -1,5 +1,12 @@
 # Picker Notes
 
+## Layout
+
+Pickers default to responsive layout: wide areas show results and preview panes,
+while narrow areas show only the results pane. Use `PickerData::single_pane()`
+or `picker.set_layout(PickerLayout::SinglePane)` to force that compact results
+pane layout even when the available area is wide.
+
 ## Add Logic via references
 
 The Add Logic picker supports dynamic foreign-row references through current-table id columns:

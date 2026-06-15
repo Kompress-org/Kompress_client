@@ -1,7 +1,7 @@
 // src/picker/ui.rs
 
 use crate::config::colors::themes::Theme;
-use crate::picker::state::PickerData;
+use crate::picker::state::{PickerData, PickerLayout};
 use tui_pages::canvas::{render_suggestions_dropdown, DefaultCanvasTheme, TextInput};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
@@ -46,7 +46,7 @@ pub fn render_picker(
         Style::default().fg(theme.border).bg(theme.bg)
     };
 
-    if should_render_single_pane(area) {
+    if should_render_single_pane(area, picker.layout) {
         render_results_pane(f, area, theme, picker, border_style);
         return;
     }
@@ -99,7 +99,7 @@ pub fn render_picker_with_custom_preview<F>(
         Style::default().fg(theme.border).bg(theme.bg)
     };
 
-    if should_render_single_pane(area) {
+    if should_render_single_pane(area, picker.layout) {
         render_results_pane(f, area, theme, picker, border_style);
         return;
     }
@@ -126,8 +126,8 @@ pub fn render_picker_with_custom_preview<F>(
     render_custom_preview(f, right_area, theme, picker);
 }
 
-fn should_render_single_pane(area: Rect) -> bool {
-    area.width < 84
+fn should_render_single_pane(area: Rect, layout: PickerLayout) -> bool {
+    matches!(layout, PickerLayout::SinglePane) || area.width < 84
 }
 
 fn render_results_pane(

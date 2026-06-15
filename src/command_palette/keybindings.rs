@@ -66,7 +66,7 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
 
     entries.sort_by(|a, b| a.label.cmp(&b.label));
 
-    let mut picker = PickerData::with_entries(entries);
+    let mut picker = PickerData::with_entries(entries).single_pane();
     picker.title = Some("Keybindings".to_string());
     picker.query_placeholder = "Search keybindings".to_string();
     picker.empty_preview = "No keybindings match this query.".to_string();
