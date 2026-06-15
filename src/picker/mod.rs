@@ -1,9 +1,44 @@
-pub mod state;
-pub mod ui;
+// src/picker/mod.rs
+//
+// The picker is a consumer of `tui_pages::picker`. The generic search engine,
+// data model, input provider, and renderer live in the library; this module
+// only adds the client's domain pieces: the mode payloads ([`ClientPickerMode`]
+// and friends), the typed accessor trait ([`ClientPickerExt`]), theme-adapting
+// render shims, and the client's field-weight table.
 
-pub use state::{
-    AddLogicPickerState, AdminObjectPickerState, FormPickerSearchScope, FormPickerState,
-    PickerData, PickerEntry, PickerField, PickerHead, PickerHeadColumn, PickerHeadColumnBuilder,
-    PickerLayout, PickerScope,
+mod ext;
+mod modes;
+mod ui;
+
+pub use tui_pages::picker::{
+    centered_picker_area, PickerEntry, PickerField, PickerFieldWeights, PickerHead,
+    PickerHeadColumn, PickerHeadColumnBuilder, PickerLayout, PickerScope, PickerTheme,
 };
-pub use ui::{centered_picker_area, render_picker, render_picker_with_custom_preview};
+
+pub use ext::ClientPickerExt;
+pub use modes::{
+    AddLogicPickerState, AdminObjectPickerState, ClientPickerMode, FormPickerSearchScope,
+    FormPickerState,
+};
+pub use ui::{render_picker, render_picker_with_custom_preview};
+
+/// The client's picker: a [`tui_pages::picker::PickerData`] specialized to the
+/// client's [`ClientPickerMode`] payload.
+pub type PickerData = tui_pages::picker::PickerData<ClientPickerMode>;
+
+/// Field-scoring weights tuned for the client's entry vocabulary. Higher
+/// weights make matches in that field outrank matches elsewhere; apply via
+/// [`tui_pages::picker::PickerData::with_field_weights`].
+pub fn client_field_weights() -> PickerFieldWeights {
+    PickerFieldWeights::default()
+        .with_default(10)
+        .with_override("label", 16)
+        .with_override("table", 15)
+        .with_override("profile", 14)
+        .with_override("column", 13)
+        .with_override("dependency", 13)
+        .with_override("script", 12)
+        .with_override("description", 11)
+        .with_override("kind", 10)
+        .with_override("code", 8)
+}

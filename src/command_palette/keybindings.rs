@@ -1,6 +1,6 @@
 use crate::config::binds::Config;
 use crate::interaction::action::ResolvedAction;
-use crate::picker::{PickerData, PickerEntry, PickerField, PickerHead};
+use crate::picker::{client_field_weights, PickerData, PickerEntry, PickerField, PickerHead};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::KeyChord;
 
@@ -67,7 +67,9 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
 
     entries.sort_by(|a, b| a.label.cmp(&b.label));
 
-    let mut picker = PickerData::with_entries(entries).single_pane();
+    let mut picker = PickerData::with_entries(entries)
+        .with_field_weights(client_field_weights())
+        .single_pane();
     picker.title = Some("Keybindings".to_string());
     picker.set_head(
         PickerHead::new()

@@ -4,7 +4,7 @@ use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
-use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
+use crate::picker::{client_field_weights, PickerData, PickerEntry, PickerField, PickerScope};
 use crate::pages::add_validation_set::data::{private_rule_key, AddValidationSetState};
 use crate::pages::add_validation_set::logic::{
     build_rule_item_preview_data, format_rule_item_preview_text, format_set_preview_text,
@@ -898,7 +898,8 @@ impl AddValidationSetPageState {
     }
 
     pub fn build_library_picker(&self) -> PickerData {
-        let mut picker = PickerData::with_entries(self.current_library_picker_entries());
+        let mut picker = PickerData::with_entries(self.current_library_picker_entries())
+            .with_field_weights(client_field_weights());
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
         if self.new_set_draft_active {
             picker.query_placeholder = "Search global rules".to_string();

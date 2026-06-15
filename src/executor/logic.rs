@@ -13,6 +13,7 @@ use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::state::DialogData;
 use crate::dialog::DialogResult;
+use crate::picker::ClientPickerExt;
 use crate::executor::action::AppAction;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::executor::global_handlers;

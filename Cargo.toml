@@ -5,8 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# tui-pages = { version = "0.8.3", features = ["dialog", "canvas"] }
-tui-pages = { version = "0.8.5", path = "../tui-pages", features = ["dialog", "canvas"] }
+tui-pages = { version = "0.8.5", path = "../tui-pages", features = ["canvas", "tui"] }
 anyhow = { workspace = true }
 async-trait = "0.1.89"
 common = { path = "../common" }
@@ -32,7 +31,6 @@ strum_macros = "0.28.0"
 regex = { workspace = true }
 steel-core = { version = "0.8.2", features = ["anyhow", "dylibs", "sync"] }
 steel-decimal = "1.0.3"
-nucleo = "0.5.0"
 
 [features]
 default = ["validation"]

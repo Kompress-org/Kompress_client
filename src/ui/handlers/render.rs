@@ -296,7 +296,7 @@ pub fn render_ui(
                         theme,
                         picker_data,
                         true,
-                        |f, area, theme, picker| {
+                        |f, area, picker| {
                             render_add_validation_picker_preview(f, area, theme, page, picker);
                         },
                     );
@@ -311,7 +311,7 @@ pub fn render_ui(
                         theme,
                         picker_data,
                         true,
-                        |f, area, theme, picker| {
+                        |f, area, picker| {
                             render_add_validation_set_picker_preview(f, area, theme, page, picker);
                         },
                     );

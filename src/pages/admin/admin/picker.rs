@@ -13,7 +13,10 @@
 use crate::pages::admin::admin::state::{AdminState, AdminTableEntry};
 use crate::focus_manager::FocusManagerExt;
 use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
-use crate::picker::{AdminObjectPickerState, PickerData, PickerEntry, PickerField, PickerScope};
+use crate::picker::{
+    client_field_weights, AdminObjectPickerState, ClientPickerExt, PickerData, PickerEntry,
+    PickerField, PickerScope,
+};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::is_system_column;
@@ -57,7 +60,7 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
         }
     }
 
-    let mut picker = PickerData::with_entries(entries);
+    let mut picker = PickerData::with_entries(entries).with_field_weights(client_field_weights());
     picker.title = Some("admin objects".to_string());
     picker.query_placeholder =
         "search tables or use %profile, %table, %dependency, %column, %script".to_string();

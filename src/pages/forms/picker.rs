@@ -2,7 +2,8 @@ use crate::pages::forms::runtime;
 use crate::pages::forms::FormState;
 use crate::focus_manager::FocusManagerExt;
 use crate::picker::{
-    FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField, PickerScope,
+    client_field_weights, ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData,
+    PickerEntry, PickerField, PickerScope,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection};
@@ -65,7 +66,7 @@ pub fn build_form_picker(
         .map(|field| field.data_key.clone())
         .collect::<Vec<_>>();
 
-    let mut picker = PickerData::with_entries(Vec::new());
+    let mut picker = PickerData::with_entries(Vec::new()).with_field_weights(client_field_weights());
     picker.title = Some(match search_scope {
         FormPickerSearchScope::CurrentTable => format!("{} rows", form_state.table_name),
         FormPickerSearchScope::ProfileWide => format!("{} profile rows", form_state.profile_name),
@@ -102,7 +103,8 @@ fn form_picker_scopes(
         form_picker_column_scope(),
         PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
         PickerScope::new("target", "Target", vec!["target".to_string()])
-            .with_completion_key("target"),
+            .with_completion_key("target")
+            .with_suppressed_value_completion(),
     ];
     if matches!(search_scope, FormPickerSearchScope::ProfileWide) {
         scopes.push(

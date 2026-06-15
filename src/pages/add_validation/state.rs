@@ -9,7 +9,7 @@ use crate::pages::add_validation::data::{
 use crate::pages::add_validation::logic::{
     build_rule_preview_data_for_assignment_rule, build_rule_preview_data_for_set_item,
 };
-use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope};
+use crate::picker::{client_field_weights, PickerData, PickerEntry, PickerField, PickerScope};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, FormEditor};
 use common::proto::komp_ac::table_validation::FieldValidation;
@@ -740,7 +740,8 @@ impl AddValidationPageState {
     }
 
     pub fn build_library_picker(&self) -> PickerData {
-        let mut picker = PickerData::with_entries(self.library_picker_entries());
+        let mut picker = PickerData::with_entries(self.library_picker_entries())
+            .with_field_weights(client_field_weights());
         picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
         picker.query_placeholder = "Search sets and global rules".to_string();
         picker.empty_preview = "No sets or global rules match this query.".to_string();

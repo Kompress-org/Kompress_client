@@ -5,7 +5,10 @@ use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
-use crate::picker::{AddLogicPickerState, PickerData, PickerEntry, PickerField, PickerScope};
+use crate::picker::{
+    client_field_weights, AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry,
+    PickerField, PickerScope,
+};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAreaState};
 use std::fmt;
@@ -251,7 +254,8 @@ impl AddLogicPageState {
             }
         }
 
-        let mut picker = PickerData::with_entries(current_column_entries.clone());
+        let mut picker = PickerData::with_entries(current_column_entries.clone())
+            .with_field_weights(client_field_weights());
         picker.title = Some("logic references".to_string());
         picker.query_placeholder =
             "search columns or use %table, %column, %via, %kind".to_string();
