@@ -57,6 +57,7 @@ pub struct AdminState {
     pub column_list_state: ListState,
     pub selected_profile_index: Option<usize>,
     pub selected_table_index: Option<usize>,
+    pub selected_table_indices: Vec<usize>,
     pub selected_column_index: Option<usize>,
     pub current_focus: AdminFocus,
     pub focused_button_index: usize,
@@ -109,6 +110,7 @@ impl AdminState {
         if self.current_tables.is_empty() {
             self.table_list_state.select(None);
             self.selected_table_index = None;
+            self.selected_table_indices.clear();
             self.clear_current_columns();
         } else if self
             .selected_table_index
@@ -117,6 +119,8 @@ impl AdminState {
             self.selected_table_index = None;
             self.clear_current_columns();
         }
+        self.selected_table_indices
+            .retain(|index| *index < self.current_tables.len());
     }
 
     pub fn set_current_columns(&mut self, table_id: i64, new_columns: Vec<String>) {
@@ -254,6 +258,20 @@ impl AdminState {
     pub fn get_column_count(&self) -> usize {
         self.current_columns.len()
     }
+
+    pub fn selected_table_names(&self) -> Vec<String> {
+        let selected_indices = if self.selected_table_indices.is_empty() {
+            self.selected_table_index.into_iter().collect::<Vec<_>>()
+        } else {
+            self.selected_table_indices.clone()
+        };
+
+        selected_indices
+            .iter()
+            .filter_map(|index| self.current_tables.get(*index))
+            .map(|table| table.name.clone())
+            .collect()
+    }
 }
 
 impl Focusable for AdminState {
@@ -329,6 +347,10 @@ impl ActionHandler for AdminState {
                             } else {
                                 self.selected_profile_index = Some(idx);
                             }
+                            self.selected_table_index = None;
+                            self.selected_table_indices.clear();
+                            self.selected_column_index = None;
+                            self.clear_current_columns();
                         }
                         Ok(PageActionResult::none())
                     }
@@ -344,10 +366,21 @@ impl ActionHandler for AdminState {
                         }
                         let item_to_select = self.table_list_state.selected();
                         if let Some(idx) = item_to_select {
-                            if self.selected_table_index == Some(idx) {
-                                self.selected_table_index = None;
+                            if let Some(position) =
+                                self.selected_table_indices.iter().position(|index| *index == idx)
+                            {
+                                self.selected_table_indices.remove(position);
+                                if self.selected_table_index == Some(idx) {
+                                    self.selected_table_index =
+                                        self.selected_table_indices.last().copied();
+                                    self.selected_column_index = None;
+                                    self.clear_current_columns();
+                                }
                             } else {
+                                self.selected_table_indices.push(idx);
                                 self.selected_table_index = Some(idx);
+                                self.selected_column_index = None;
+                                self.clear_current_columns();
                             }
                         }
                         Ok(PageActionResult::none())
@@ -526,7 +559,8 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
-                let Some(table_index) = self.selected_table_index else {
+                let table_names = self.selected_table_names();
+                if table_names.is_empty() {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: "No Table Selected".to_string(),
                         message: "Please select a table first to import or export data."
@@ -534,20 +568,11 @@ impl ActionHandler for AdminState {
                         buttons: vec!["OK".to_string()],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
-                };
-
-                let Some(table) = self.current_tables.get(table_index).cloned() else {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Table Selected".to_string(),
-                        message: "The selected table is no longer available.".to_string(),
-                        buttons: vec!["OK".to_string()],
-                        purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                    }));
-                };
+                }
 
                 Ok(PageActionResult::app(AppAction::OpenImportExport {
                     profile_name,
-                    table_name: table.name,
+                    table_name: table_names.join(", "),
                 }))
             }
             AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
@@ -565,10 +590,16 @@ mod tests {
     fn make_state() -> AdminState {
         AdminState {
             profiles: vec!["finance".to_string()],
-            current_tables: vec![AdminTableEntry {
-                id: 7,
-                name: "invoice".to_string(),
-            }],
+            current_tables: vec![
+                AdminTableEntry {
+                    id: 7,
+                    name: "invoice".to_string(),
+                },
+                AdminTableEntry {
+                    id: 8,
+                    name: "customer".to_string(),
+                },
+            ],
             current_columns: vec!["total".to_string(), "tax".to_string()],
             selected_profile_index: Some(0),
             selected_table_index: Some(0),
@@ -629,6 +660,59 @@ mod tests {
                 assert_eq!(target_column, "tax");
             }
             other => panic!("expected open-add-logic action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn selecting_tables_keeps_active_table_single_but_tracks_multiple() {
+        let mut state = make_state();
+        let app_state = make_app_state().expect("app state should build");
+
+        state.table_list_state.select(Some(0));
+        let _ = state
+            .handle_action(
+                &app_state,
+                &FocusTarget::SectionItem {
+                    section: AdminSection::Tables as usize,
+                    item: 0,
+                },
+                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
+            .unwrap();
+        state.table_list_state.select(Some(1));
+        let _ = state
+            .handle_action(
+                &app_state,
+                &FocusTarget::SectionItem {
+                    section: AdminSection::Tables as usize,
+                    item: 1,
+                },
+                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            )
+            .unwrap();
+
+        assert_eq!(state.selected_table_index, Some(1));
+        assert_eq!(state.selected_table_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn import_export_uses_all_selected_tables() {
+        let mut state = make_state();
+        state.selected_table_indices = vec![0, 1];
+
+        let result = state
+            .handle_button(AdminButton::ImportExport.index())
+            .unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenImportExport {
+                profile_name,
+                table_name,
+            }) => {
+                assert_eq!(profile_name, "finance");
+                assert_eq!(table_name, "invoice, customer");
+            }
+            other => panic!("expected open-import-export action, got {:?}", other),
         }
     }
 

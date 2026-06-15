@@ -206,7 +206,9 @@ pub fn render_admin_panel_admin(
             // since table_idx values repeat across different profiles
             let is_table_persistently_selected = admin_state.selected_profile_index
                 == Some(item.profile_idx)
-                && admin_state.selected_table_index == Some(item.table_idx);
+                && (admin_state.selected_table_indices.contains(&item.table_idx)
+                    || (admin_state.selected_table_indices.is_empty()
+                        && admin_state.selected_table_index == Some(item.table_idx)));
             let is_table_nav_highlighted = tables_section_item == Some(flat_idx);
 
             let prefix = if is_table_persistently_selected {
