@@ -28,6 +28,11 @@ pub fn handle_export_csv_action(
     match result {
         Ok(message) => {
             state.interaction.command_message = message.clone();
+            if let Ok(export_path) = resolve_export_path(&page.state) {
+                if let Some(parent) = export_path.parent() {
+                    state.last_export_path = parent.to_string_lossy().to_string();
+                }
+            }
             orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
                 "Export successful",
                 &message,

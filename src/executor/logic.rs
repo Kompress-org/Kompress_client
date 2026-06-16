@@ -289,6 +289,10 @@ impl ActionExecutor {
                 );
 
                 if matches!(target_view, AppView::Export { .. }) {
+                    if let Page::Export(page) = &mut router.current {
+                        page.state.export_directory = state.last_export_path.clone();
+                        page.sync_editor_from_state();
+                    }
                     state.pending_export_preview_fetch = Some((profile_name, table_name));
                 }
                 Self::sync_active_editor_instance(state, buffer);

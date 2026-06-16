@@ -97,6 +97,7 @@ pub struct PendingFormPickerSelection {
 pub struct AppState {
     // Core editor state
     pub current_dir: String,
+    pub last_export_path: String,
     pub profile_tree: ProfileTreeResponse,
     pub selected_profile: Option<String>,
     pub current_view_profile_name: Option<String>,
@@ -135,8 +136,10 @@ impl AppState {
         save_form_tx: mpsc::Sender<Result<AsyncFormSaveResult>>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
+        let last_export_path = current_dir.clone();
         Ok(AppState {
             current_dir,
+            last_export_path,
             profile_tree: ProfileTreeResponse::default(),
             selected_profile: None,
             current_view_profile_name: None,
