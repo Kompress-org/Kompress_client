@@ -41,6 +41,34 @@ use crate::utils::debug_logger::pop_next_debug_message;
 #[cfg(feature = "ui-debug")]
 use std::time::Duration;
 
+/// Installs a panic hook that restores the terminal out of raw / alternate
+/// mode and records the panic to `client_panic.log` before delegating to the
+/// default hook. Without this, a panic while the alternate screen is active
+/// leaves the message hidden and looks like an unexplained crash.
+fn install_panic_hook() {
+    use std::io::Write;
+
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = crossterm::terminal::disable_raw_mode();
+        let _ = crossterm::execute!(
+            std::io::stdout(),
+            crossterm::terminal::LeaveAlternateScreen,
+            crossterm::cursor::Show
+        );
+
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("client_panic.log")
+        {
+            let _ = writeln!(file, "--- panic ---\n{info}\n{:?}", std::backtrace::Backtrace::force_capture());
+        }
+
+        default_hook(info);
+    }));
+}
+
 pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // INITIALIZATION
@@ -49,6 +77,7 @@ pub async fn run_ui() -> Result<()> {
     let config = Config::load().context("Failed to load configuration")?;
     crate::steel::warm_client_runtime();
     let theme = Theme::from_str(&config.colors.theme);
+    install_panic_hook();
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new()
         .await

@@ -3,7 +3,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::ResolvedAction;
-use crate::pages::import_export::export::data::ExportData;
+use crate::pages::import_export::export::data::{ExportData, ExportPreview};
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, FormEditor};
 
@@ -13,6 +13,8 @@ define_buttons!(ExportButton { Export, Cancel });
 pub struct ExportPageState {
     pub state: ExportData,
     pub editor: FormEditor<ExportData>,
+    /// Spreadsheet preview of the data being exported, loaded lazily on entry.
+    pub preview: ExportPreview,
 }
 
 impl ExportPageState {
@@ -20,7 +22,11 @@ impl ExportPageState {
         let state = ExportData::new(target_profile, target_table);
         let mut editor = FormEditor::new(state.clone());
         editor.enter_edit_mode();
-        Self { state, editor }
+        Self {
+            state,
+            editor,
+            preview: ExportPreview::default(),
+        }
     }
 
     pub fn sync_from_editor(&mut self) {
@@ -41,7 +47,11 @@ impl Default for ExportPageState {
         let state = ExportData::default();
         let mut editor = FormEditor::new(state.clone());
         editor.enter_edit_mode();
-        Self { state, editor }
+        Self {
+            state,
+            editor,
+            preview: ExportPreview::default(),
+        }
     }
 }
 

@@ -1,5 +1,26 @@
 use tui_pages::canvas::DataProvider;
 
+/// A preview of the rows that the export will write, shown on the Export page
+/// as a spreadsheet so the user can see what data is being exported.
+#[derive(Debug, Clone, Default)]
+pub struct ExportPreview {
+    /// Whether a load has been attempted yet (success or failure).
+    pub loaded: bool,
+    /// Exported column names, in export order.
+    pub columns: Vec<String>,
+    /// Sample rows (capped at [`ExportPreview::MAX_ROWS`]), each aligned to `columns`.
+    pub rows: Vec<Vec<String>>,
+    /// Total number of rows the export would write.
+    pub total_rows: u64,
+    /// Populated when the preview could not be loaded.
+    pub error: Option<String>,
+}
+
+impl ExportPreview {
+    /// Upper bound on rows fetched for the on-screen preview.
+    pub const MAX_ROWS: usize = 100;
+}
+
 #[derive(Debug, Clone)]
 pub struct ExportData {
     pub export_path: String,
