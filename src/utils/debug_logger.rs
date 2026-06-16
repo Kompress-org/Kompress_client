@@ -45,19 +45,6 @@ impl io::Write for UiDebugWriter {
     }
 }
 
-/// Appends a line to `client_export.log` synchronously. Used to trace the
-/// Export flow step-by-step so the last logged line pinpoints where a crash
-/// happens, even when no tracing subscriber is installed.
-pub fn export_log(message: &str) {
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("client_export.log")
-    {
-        let _ = writeln!(file, "{message}");
-    }
-}
-
 // A public function to pop the next message from the front of the queue.
 pub fn pop_next_debug_message() -> Option<(String, bool)> {
     UI_DEBUG_BUFFER.lock().unwrap().pop_front()

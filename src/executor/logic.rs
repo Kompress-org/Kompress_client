@@ -1893,15 +1893,10 @@ impl ActionExecutor {
                 None
             }
             AppAction::RunCsvExport => {
-                crate::utils::debug_logger::export_log("RunCsvExport: button pressed");
                 let Page::Export(page) = &mut router.current else {
-                    crate::utils::debug_logger::export_log(
-                        "RunCsvExport: not on Export page, ignoring",
-                    );
                     return None;
                 };
                 page.sync_from_editor();
-                crate::utils::debug_logger::export_log("RunCsvExport: synced editor, entering export_csv");
                 let result = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
                         crate::pages::import_export::export::logic::export_csv(
@@ -1912,23 +1907,14 @@ impl ActionExecutor {
                 });
                 match result {
                     Ok(message) => {
-                        crate::utils::debug_logger::export_log(&format!(
-                            "RunCsvExport: success — {}",
-                            message
-                        ));
                         state.interaction.command_message = message;
                     }
                     Err(error) => {
-                        crate::utils::debug_logger::export_log(&format!(
-                            "RunCsvExport: error — {:#}",
-                            error
-                        ));
                         page.state.status_message = format!("Export failed: {}", error);
                         state.interaction.command_message = page.state.status_message.clone();
                     }
                 }
                 page.sync_editor_from_state();
-                crate::utils::debug_logger::export_log("RunCsvExport: handler returning");
                 None
             }
             AppAction::ToggleAddValidationLibrarySearch => {
