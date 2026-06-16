@@ -1,5 +1,7 @@
 use crate::interaction::orchestrator::logic::InputOrchestrator;
-use crate::focus_manager::FocusIntent;
+use crate::buffer::AppView;
+use crate::executor::action::AppAction;
+use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
 use crate::pages::add_validation::logic::{
     build_field_validation, load_state_from_field_validation,
 };
@@ -9,6 +11,10 @@ use crate::pages::add_validation_rule_picker::data::{
     rule_template_for_visual_kind, RuleTemplate, RuleVisualKind,
 };
 use crate::pages::add_validation_set::data::AddValidationSetState;
+use crate::pages::add_validation_set::state::{
+    selected_library_entry_from_picker, AddValidationSetLibraryEntryKind,
+    AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{anyhow, Result};
@@ -30,6 +36,91 @@ pub struct SaveValidationSetDraft {
 pub struct RuleItemPreviewData {
     pub template: &'static RuleTemplate,
     pub draft: AddValidationRuleState,
+}
+
+pub fn toggle_library_search(
+    page: &mut AddValidationSetPageState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) {
+    if matches!(
+        orchestrator.focus().current_target(),
+        Some(FocusTarget::Picker)
+    ) {
+        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        return;
+    }
+
+    let picker = page.build_library_picker();
+    orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+}
+
+pub fn select_library_search_result(
+    page: &mut AddValidationSetPageState,
+    state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) {
+    let selected_entry = orchestrator
+        .focus_manager
+        .with_picker(selected_library_entry_from_picker)
+        .flatten();
+
+    let Some(entry) = selected_entry else {
+        state.interaction.command_message =
+            "Nothing selected in the validation set library search.".to_string();
+        return;
+    };
+
+    if page.new_set_draft_active {
+        if matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
+            let item = page.focus_draft_global_rule_entry(entry).unwrap_or(0);
+            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
+                targets: page.focus_targets(),
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                item_count: page.draft_rule_item_count(),
+                item,
+            });
+        }
+    } else {
+        page.toggle_library_entry(entry);
+        let item = page.focus_library_entry(entry).unwrap_or(0);
+        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
+            targets: page.focus_targets(),
+            section: ADD_VALIDATION_SET_SETS_SECTION,
+            item_count: page.library_item_count(),
+            item,
+        });
+    }
+}
+
+pub fn return_inline_validation_rule_to_set(
+    state: &mut AppState,
+    draft: AddValidationRuleState,
+) -> Option<AppAction> {
+    let Some(mut set_draft) = state.pending_validation_set_draft.take() else {
+        state.interaction.command_message =
+            "No validation set draft is waiting for this private rule.".to_string();
+        return None;
+    };
+
+    match crate::pages::add_validation_rule::logic::build_inline_rule_item(
+        &draft,
+        set_draft.rule_items.len(),
+    ) {
+        Ok(item) => {
+            set_draft.append_rule_item(item);
+            let profile_name = set_draft.profile_name.clone();
+            state.pending_validation_set_draft = Some(set_draft);
+            Some(AppAction::Navigate(AppView::AddValidationSet {
+                profile_name,
+            }))
+        }
+        Err(error) => {
+            state.interaction.command_message = format!("Failed to add private rule: {}", error);
+            None
+        }
+    }
 }
 
 impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {

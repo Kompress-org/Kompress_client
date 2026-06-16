@@ -1,11 +1,13 @@
 use crate::interaction::orchestrator::logic::InputOrchestrator;
-use crate::focus_manager::FocusIntent;
+use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::pages::add_logic::data::AddLogicState;
+use crate::pages::add_logic::state::AddLogicPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::steel::expand_script_reference_shorthand;
 use anyhow::{anyhow, Result};
 use common::proto::komp_ac::table_script::PostTableScriptRequest;
+use tui_pages::canvas::{BoundaryExit, CanvasDispatchOutcome};
 
 #[derive(Debug, Clone)]
 pub struct SaveLogicDraft {
@@ -14,6 +16,42 @@ pub struct SaveLogicDraft {
     pub target_column: String,
     pub script: String,
     pub description: String,
+}
+
+pub fn focus_intent_from_canvas_dispatch(
+    page: &mut AddLogicPageState,
+    current_focus: Option<&FocusTarget>,
+    outcome: CanvasDispatchOutcome,
+) -> Option<FocusIntent> {
+    if page.is_script_editor_focus(current_focus) {
+        return default_focus_intent_from_canvas_dispatch(outcome);
+    }
+
+    match outcome {
+        CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
+            Some(page.handle_editor_boundary(BoundaryExit::Bottom))
+        }
+        CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasBackward) => {
+            Some(page.handle_editor_boundary(BoundaryExit::Top))
+        }
+        outcome => default_focus_intent_from_canvas_dispatch(outcome),
+    }
+}
+
+pub fn default_focus_intent_from_canvas_dispatch(
+    outcome: CanvasDispatchOutcome,
+) -> Option<FocusIntent> {
+    match outcome {
+        CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
+            tracing::info!("Canvas boundary hit: bottom (Next)");
+            Some(FocusIntent::ExitCanvasForward)
+        }
+        CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasBackward) => {
+            tracing::info!("Canvas boundary hit: top (Prev)");
+            Some(FocusIntent::ExitCanvasBackward)
+        }
+        CanvasDispatchOutcome::Applied(_) | CanvasDispatchOutcome::Focus(_) => None,
+    }
 }
 
 impl TryFrom<&AddLogicState> for SaveLogicDraft {

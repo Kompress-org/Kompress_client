@@ -1,7 +1,12 @@
 use crate::pages::import_export::common::csv::write_csv_record;
 use crate::pages::import_export::common::schema::exportable_columns;
 use crate::pages::import_export::export::data::ExportData;
+use crate::pages::import_export::export::state::ExportPageState;
+use crate::dialog::state::DialogData;
+use crate::focus_manager::FocusIntent;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
 use anyhow::{Context, Result, bail};
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -9,6 +14,34 @@ use std::path::PathBuf;
 
 const MAX_EXPORT_POSITION: u64 = i32::MAX as u64;
 const PREVIEW_ROW_LIMIT: u64 = 20;
+
+pub fn handle_export_csv_action(
+    page: &mut ExportPageState,
+    state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+    grpc: &mut GrpcClient,
+) {
+    page.sync_from_editor();
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(export_csv(&mut page.state, grpc))
+    });
+    match result {
+        Ok(message) => {
+            state.interaction.command_message = message;
+        }
+        Err(error) => {
+            page.state.status_message = format!("Export failed: {}", error);
+            state.interaction.command_message = page.state.status_message.clone();
+            orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
+                "Export failed",
+                &page.state.status_message,
+                vec!["OK".to_string()],
+                crate::ui::handlers::context::DialogPurpose::ExportFailed,
+            )));
+        }
+    }
+    page.sync_editor_from_state();
+}
 
 fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
     let filename = state.export_filename();

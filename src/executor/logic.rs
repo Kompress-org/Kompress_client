@@ -13,7 +13,7 @@ use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::executor::overlay_input;
-use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
+use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
@@ -24,10 +24,6 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;
 use crate::navigation::{Page, Router};
-use crate::pages::add_validation::state::ADD_VALIDATION_LIBRARY_SECTION;
-use crate::pages::add_validation_set::state::{
-    ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetLibraryEntryKind,
-};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
@@ -36,7 +32,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 use tui_pages::PaneSplit;
 use tui_pages::canvas::CanvasAction;
-use tui_pages::canvas::{BoundaryExit, CanvasDispatchOutcome, CanvasWidgetState};
+use tui_pages::canvas::CanvasWidgetState;
 use tui_pages::{CommandResolver, KeyChord};
 
 /// Only routes to handlers, contains no business logic
@@ -452,66 +448,32 @@ impl ActionExecutor {
             return None;
         };
 
-        fn focus_intent_from_canvas_dispatch(
-            outcome: CanvasDispatchOutcome,
-        ) -> Option<FocusIntent> {
-            match outcome {
-                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
-                    tracing::info!("Canvas boundary hit: bottom (Next)");
-                    Some(FocusIntent::ExitCanvasForward)
-                }
-                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasBackward) => {
-                    tracing::info!("Canvas boundary hit: top (Prev)");
-                    Some(FocusIntent::ExitCanvasBackward)
-                }
-                CanvasDispatchOutcome::Applied(_) | CanvasDispatchOutcome::Focus(_) => None,
-            }
-        }
-
         let current_focus = orchestrator.focus().current_target();
 
-        let form_path = match &router.current {
-            Page::Form(path) => Some(path.clone()),
-            _ => None,
-        };
-        let add_logic_form = matches!(
-            &router.current,
-            Page::AddLogic(page) if !page.is_script_editor_focus(current_focus.as_ref())
-        );
-
         let outcome = {
-            let mut widgets = ActiveCanvasWidgets::new(state, router, current_focus);
+            let mut widgets = ActiveCanvasWidgets::new(state, router, current_focus.clone());
             let Some(editor) = widgets.canvas_form_editor(0) else {
                 return None;
             };
             editor.dispatch_canvas_action(canvas_act.clone())
         };
 
-        if let Some(path) = form_path {
-            crate::pages::forms::logic::handle_canvas_side_effects(state, grpc, &path, &canvas_act);
+        crate::pages::forms::logic::handle_canvas_side_effects_for_page(
+            state,
+            grpc,
+            &router.current,
+            &canvas_act,
+        );
+
+        if let Page::AddLogic(page) = &mut router.current {
+            return crate::pages::add_logic::logic::focus_intent_from_canvas_dispatch(
+                page,
+                current_focus.as_ref(),
+                outcome,
+            );
         }
 
-        if add_logic_form {
-            return match outcome {
-                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
-                    if let Page::AddLogic(page) = &mut router.current {
-                        Some(page.handle_editor_boundary(BoundaryExit::Bottom))
-                    } else {
-                        Some(FocusIntent::ExitCanvasForward)
-                    }
-                }
-                CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasBackward) => {
-                    if let Page::AddLogic(page) = &mut router.current {
-                        Some(page.handle_editor_boundary(BoundaryExit::Top))
-                    } else {
-                        Some(FocusIntent::ExitCanvasBackward)
-                    }
-                }
-                outcome => focus_intent_from_canvas_dispatch(outcome),
-            };
-        }
-
-        focus_intent_from_canvas_dispatch(outcome)
+        crate::pages::add_logic::logic::default_focus_intent_from_canvas_dispatch(outcome)
     }
 
     fn route_page(
@@ -1344,29 +1306,12 @@ impl ActionExecutor {
                 None
             }
             AppAction::OpenAdminPicker => {
-                let Page::Admin(admin_state) = &mut router.current else {
-                    return None;
-                };
-
-                let picker_result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::admin::admin::loader::build_admin_picker_with_server_data(
-                            grpc,
-                            state,
-                            admin_state,
-                        ),
-                    )
-                });
-
-                match picker_result {
-                    Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
-                    Err(error) => {
-                        tracing::error!("Failed to prepare admin picker data: {}", error);
-                        state.interaction.command_message =
-                            format!("Failed to prepare picker data: {}", error);
-                    }
-                }
-
+                crate::pages::admin::admin::logic::handle_open_admin_picker(
+                    state,
+                    orchestrator,
+                    grpc,
+                    router,
+                );
                 None
             }
             AppAction::OpenAddValidation { .. }
@@ -1425,222 +1370,75 @@ impl ActionExecutor {
                 None
             }
             AppAction::PreviewCsvImport => {
-                let Page::Import(page) = &mut router.current else {
-                    return None;
-                };
-                page.sync_from_editor();
-                let result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::import_export::import::logic::preview_csv(
-                            &mut page.state,
-                            grpc,
-                        ),
-                    )
-                });
-                match result {
-                    Ok(message) => state.interaction.command_message = message,
-                    Err(error) => {
-                        page.state.status_message = format!("Preview failed: {}", error);
-                        state.interaction.command_message = page.state.status_message.clone();
-                    }
+                if let Page::Import(page) = &mut router.current {
+                    crate::pages::import_export::import::logic::handle_preview_csv_action(
+                        page, state, grpc,
+                    );
                 }
-                page.sync_editor_from_state();
                 None
             }
             AppAction::RunCsvImport => {
-                let Page::Import(page) = &mut router.current else {
-                    return None;
-                };
-                page.sync_from_editor();
-                let result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::import_export::import::logic::import_csv(
-                            &mut page.state,
-                            grpc,
-                        ),
-                    )
-                });
-                match result {
-                    Ok(message) => state.interaction.command_message = message,
-                    Err(error) => {
-                        page.state.status_message = format!("Import failed: {}", error);
-                        state.interaction.command_message = page.state.status_message.clone();
-                    }
+                if let Page::Import(page) = &mut router.current {
+                    crate::pages::import_export::import::logic::handle_import_csv_action(
+                        page, state, grpc,
+                    );
                 }
-                page.sync_editor_from_state();
                 None
             }
             AppAction::RunCsvExport => {
-                let Page::Export(page) = &mut router.current else {
-                    return None;
-                };
-                page.sync_from_editor();
-                let result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::import_export::export::logic::export_csv(
-                            &mut page.state,
-                            grpc,
-                        ),
-                    )
-                });
-                match result {
-                    Ok(message) => {
-                        state.interaction.command_message = message;
-                    }
-                    Err(error) => {
-                        page.state.status_message = format!("Export failed: {}", error);
-                        state.interaction.command_message = page.state.status_message.clone();
-                        orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
-                            "Export failed",
-                            &page.state.status_message,
-                            vec!["OK".to_string()],
-                            crate::ui::handlers::context::DialogPurpose::ExportFailed,
-                        )));
-                    }
+                if let Page::Export(page) = &mut router.current {
+                    crate::pages::import_export::export::logic::handle_export_csv_action(
+                        page,
+                        state,
+                        orchestrator,
+                        grpc,
+                    );
                 }
-                page.sync_editor_from_state();
                 None
             }
             AppAction::ToggleAddValidationLibrarySearch => {
-                let Page::AddValidation(page) = &mut router.current else {
-                    return None;
-                };
-
-                if matches!(
-                    orchestrator.focus().current_target(),
-                    Some(FocusTarget::Picker)
-                ) {
-                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                    return None;
+                if let Page::AddValidation(page) = &mut router.current {
+                    crate::pages::add_validation::logic::toggle_library_search(
+                        page,
+                        orchestrator,
+                    );
                 }
-
-                let picker = page.build_library_picker();
-                orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
                 None
             }
             AppAction::SelectAddValidationLibrarySearchResult => {
-                let selected_entry = orchestrator
-                    .focus_manager
-                    .with_picker(
-                        crate::pages::add_validation::state::selected_library_entry_from_picker,
-                    )
-                    .flatten();
-
-                let Page::AddValidation(page) = &mut router.current else {
-                    return None;
-                };
-
-                let Some(entry) = selected_entry else {
-                    state.interaction.command_message =
-                        "Nothing selected in the validation assignment search.".to_string();
-                    return None;
-                };
-
-                let applied = page.apply_library_entry(entry);
-                let item = page.focus_library_entry(entry).unwrap_or(0);
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
-                    targets: page.focus_targets(),
-                    section: ADD_VALIDATION_LIBRARY_SECTION,
-                    item_count: page.library_item_count(),
-                    item,
-                });
-                if !applied {
-                    state.interaction.command_message = if page
-                        .selected_column_has_stored_validation()
-                    {
-                        "Remove the stored validation before assigning a different set or rule."
-                            .to_string()
-                    } else {
-                        "Select a column before assigning a validation library item.".to_string()
-                    };
+                if let Page::AddValidation(page) = &mut router.current {
+                    crate::pages::add_validation::logic::select_library_search_result(
+                        page,
+                        state,
+                        orchestrator,
+                    );
                 }
                 None
             }
             AppAction::ToggleAddValidationSetLibrarySearch => {
-                let Page::AddValidationSet(page) = &mut router.current else {
-                    return None;
-                };
-
-                if matches!(
-                    orchestrator.focus().current_target(),
-                    Some(FocusTarget::Picker)
-                ) {
-                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                    return None;
+                if let Page::AddValidationSet(page) = &mut router.current {
+                    crate::pages::add_validation_set::logic::toggle_library_search(
+                        page,
+                        orchestrator,
+                    );
                 }
-
-                let picker = page.build_library_picker();
-                orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
                 None
             }
             AppAction::SelectAddValidationSetLibrarySearchResult => {
-                let selected_entry = orchestrator
-                    .focus_manager
-                    .with_picker(
-                        crate::pages::add_validation_set::state::selected_library_entry_from_picker,
-                    )
-                    .flatten();
-
-                let Page::AddValidationSet(page) = &mut router.current else {
-                    return None;
-                };
-
-                let Some(entry) = selected_entry else {
-                    state.interaction.command_message =
-                        "Nothing selected in the validation set library search.".to_string();
-                    return None;
-                };
-
-                if page.new_set_draft_active {
-                    if matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
-                        let item = page.focus_draft_global_rule_entry(entry).unwrap_or(0);
-                        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                        orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
-                            targets: page.focus_targets(),
-                            section: ADD_VALIDATION_SET_SETS_SECTION,
-                            item_count: page.draft_rule_item_count(),
-                            item,
-                        });
-                    }
-                } else {
-                    page.toggle_library_entry(entry);
-                    let item = page.focus_library_entry(entry).unwrap_or(0);
-                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                    orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
-                        targets: page.focus_targets(),
-                        section: ADD_VALIDATION_SET_SETS_SECTION,
-                        item_count: page.library_item_count(),
-                        item,
-                    });
+                if let Page::AddValidationSet(page) = &mut router.current {
+                    crate::pages::add_validation_set::logic::select_library_search_result(
+                        page,
+                        state,
+                        orchestrator,
+                    );
                 }
                 None
             }
             AppAction::ReturnInlineValidationRuleToSet { draft } => {
-                let Some(mut set_draft) = state.pending_validation_set_draft.take() else {
-                    state.interaction.command_message =
-                        "No validation set draft is waiting for this private rule.".to_string();
-                    return None;
-                };
-
-                match crate::pages::add_validation_rule::logic::build_inline_rule_item(
-                    &draft,
-                    set_draft.rule_items.len(),
-                ) {
-                    Ok(item) => {
-                        set_draft.append_rule_item(item);
-                        let profile_name = set_draft.profile_name.clone();
-                        state.pending_validation_set_draft = Some(set_draft);
-                        Some(AppAction::Navigate(AppView::AddValidationSet {
-                            profile_name,
-                        }))
-                    }
-                    Err(error) => {
-                        state.interaction.command_message =
-                            format!("Failed to add private rule: {}", error);
-                        None
-                    }
-                }
+                crate::pages::add_validation_set::logic::return_inline_validation_rule_to_set(
+                    state,
+                    draft,
+                )
             }
             AppAction::ShowDialog {
                 title,

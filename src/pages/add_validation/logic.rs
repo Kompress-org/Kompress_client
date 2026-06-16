@@ -1,7 +1,10 @@
 use crate::interaction::orchestrator::logic::InputOrchestrator;
-use crate::focus_manager::FocusIntent;
+use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
 use crate::pages::add_validation::data::{
     AddValidationState, ColumnValidationAssignmentSource,
+};
+use crate::pages::add_validation::state::{
+    selected_library_entry_from_picker, AddValidationPageState, ADD_VALIDATION_LIBRARY_SECTION,
 };
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule_picker::data::{
@@ -49,6 +52,56 @@ pub enum ColumnValidationSaveDraft {
 pub struct AssignmentRulePreviewData {
     pub template: &'static RuleTemplate,
     pub draft: AddValidationRuleState,
+}
+
+pub fn toggle_library_search(
+    page: &mut AddValidationPageState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) {
+    if matches!(
+        orchestrator.focus().current_target(),
+        Some(FocusTarget::Picker)
+    ) {
+        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        return;
+    }
+
+    let picker = page.build_library_picker();
+    orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+}
+
+pub fn select_library_search_result(
+    page: &mut AddValidationPageState,
+    state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) {
+    let selected_entry = orchestrator
+        .focus_manager
+        .with_picker(selected_library_entry_from_picker)
+        .flatten();
+
+    let Some(entry) = selected_entry else {
+        state.interaction.command_message =
+            "Nothing selected in the validation assignment search.".to_string();
+        return;
+    };
+
+    let applied = page.apply_library_entry(entry);
+    let item = page.focus_library_entry(entry).unwrap_or(0);
+    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+    orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
+        targets: page.focus_targets(),
+        section: ADD_VALIDATION_LIBRARY_SECTION,
+        item_count: page.library_item_count(),
+        item,
+    });
+    if !applied {
+        state.interaction.command_message = if page.selected_column_has_stored_validation() {
+            "Remove the stored validation before assigning a different set or rule.".to_string()
+        } else {
+            "Select a column before assigning a validation library item.".to_string()
+        };
+    }
 }
 
 impl TryFrom<&AddValidationState> for SaveValidationDraft {

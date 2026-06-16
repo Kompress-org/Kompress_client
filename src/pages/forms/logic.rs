@@ -9,6 +9,7 @@ use crate::pages::forms::validation::validate_form_before_save;
 use crate::pages::forms::{FormState, LoadedFormRecord};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::navigation::Page;
 use crate::utils::data_converter;
 use crate::editor_instance::EditorInstanceId;
 use anyhow::{anyhow, Context, Result};
@@ -479,6 +480,17 @@ pub fn handle_canvas_side_effects(
             snapshot,
             version,
         );
+    }
+}
+
+pub fn handle_canvas_side_effects_for_page(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    page: &Page,
+    action: &CanvasAction,
+) {
+    if let Page::Form(path) = page {
+        handle_canvas_side_effects(state, grpc, path, action);
     }
 }
 

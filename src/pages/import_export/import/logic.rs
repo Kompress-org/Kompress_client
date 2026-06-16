@@ -3,7 +3,9 @@ use crate::pages::import_export::common::schema::{
     column_type_map, csv_value_to_proto, importable_columns,
 };
 use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportProgress};
+use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::tables_data::{PostTableDataBulkRequest, PostTableDataBulkRow};
 use prost_types::Value;
@@ -13,6 +15,44 @@ use std::io::BufReader;
 use std::path::PathBuf;
 
 const PREVIEW_ROW_LIMIT: usize = 10;
+
+pub fn handle_preview_csv_action(
+    page: &mut ImportPageState,
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+) {
+    page.sync_from_editor();
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(preview_csv(&mut page.state, grpc))
+    });
+    match result {
+        Ok(message) => state.interaction.command_message = message,
+        Err(error) => {
+            page.state.status_message = format!("Preview failed: {}", error);
+            state.interaction.command_message = page.state.status_message.clone();
+        }
+    }
+    page.sync_editor_from_state();
+}
+
+pub fn handle_import_csv_action(
+    page: &mut ImportPageState,
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+) {
+    page.sync_from_editor();
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(import_csv(&mut page.state, grpc))
+    });
+    match result {
+        Ok(message) => state.interaction.command_message = message,
+        Err(error) => {
+            page.state.status_message = format!("Import failed: {}", error);
+            state.interaction.command_message = page.state.status_message.clone();
+        }
+    }
+    page.sync_editor_from_state();
+}
 
 pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result<String> {
     validate_required_inputs(state)?;
