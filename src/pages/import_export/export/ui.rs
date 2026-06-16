@@ -10,6 +10,7 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
 use tui_pages::canvas::render_canvas;
+use unicode_width::UnicodeWidthStr;
 
 pub fn render_export(
     f: &mut Frame,
@@ -93,16 +94,59 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
             )
         })
         .collect::<Vec<_>>();
-    let widths = preview
-        .columns
-        .iter()
-        .map(|_| Constraint::Min(12))
-        .collect::<Vec<_>>();
+    let widths = export_table_widths(&preview.columns, &preview.rows, inner.width);
 
     let table = Table::new(rows, widths)
         .header(header)
         .style(Style::default().fg(theme.fg));
     f.render_widget(table, inner);
+}
+
+fn export_table_widths(columns: &[String], rows: &[Vec<String>], available_width: u16) -> Vec<Constraint> {
+    const MIN_CELL_WIDTH: u16 = 8;
+    const MAX_CELL_WIDTH: u16 = 32;
+    const CELL_PADDING: u16 = 2;
+
+    if columns.is_empty() {
+        return Vec::new();
+    }
+
+    let mut widths = columns
+        .iter()
+        .enumerate()
+        .map(|(column_index, column)| {
+            let content_width = rows
+                .iter()
+                .filter_map(|row| row.get(column_index))
+                .map(|value| UnicodeWidthStr::width(value.as_str()) as u16)
+                .chain(std::iter::once(UnicodeWidthStr::width(column.as_str()) as u16))
+                .max()
+                .unwrap_or(MIN_CELL_WIDTH);
+
+            content_width
+                .saturating_add(CELL_PADDING)
+                .clamp(MIN_CELL_WIDTH, MAX_CELL_WIDTH)
+        })
+        .collect::<Vec<_>>();
+
+    let total_width = widths.iter().copied().sum::<u16>();
+    if total_width > available_width {
+        let minimum_total = MIN_CELL_WIDTH.saturating_mul(widths.len() as u16);
+        if available_width <= minimum_total {
+            widths.fill(MIN_CELL_WIDTH);
+        } else {
+            let shrinkable_total = total_width.saturating_sub(minimum_total);
+            let target_shrink = total_width.saturating_sub(available_width);
+            for width in &mut widths {
+                let shrinkable = width.saturating_sub(MIN_CELL_WIDTH);
+                let shrink = ((shrinkable as u32 * target_shrink as u32)
+                    / shrinkable_total.max(1) as u32) as u16;
+                *width = width.saturating_sub(shrink).max(MIN_CELL_WIDTH);
+            }
+        }
+    }
+
+    widths.into_iter().map(Constraint::Length).collect()
 }
 
 fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQuery) {
