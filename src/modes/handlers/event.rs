@@ -24,7 +24,7 @@ use tui_pages::canvas::{
 };
 use tui_pages::{
     ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, KeybindingConfig,
-    ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
+    CanvasHooks, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
 };
 
 pub type ClientTuiPages = TuiPages<
@@ -34,6 +34,7 @@ pub type ClientTuiPages = TuiPages<
     ClientTuiActionHandler,
     OverlayKind,
     OverlayPayload,
+    CanvasHooks,
 >;
 
 pub struct EventHandler {
