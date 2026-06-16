@@ -2,10 +2,10 @@
 //!
 //! Contract tests for command resolution through tui-pages.
 
-use client::interaction::action::ResolvedAction;
-use client::interaction::command_registry;
 use client::config::binds::config::Config;
 use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
+use client::interaction::action::ResolvedAction;
+use client::interaction::command_registry;
 use tui_pages::{CommandResolver as TuiCommandResolver, CommandResponse as TuiCommandResponse};
 
 type CommandResolver = TuiCommandResolver<ResolvedAction>;
@@ -186,9 +186,7 @@ mod exact_alias {
 
 mod prefix_matching {
     use super::*;
-    use client::interaction::action::{
-        KeybindAction, ResolvedAction,
-    };
+    use client::interaction::action::{KeybindAction, ResolvedAction};
 
     #[test]
     fn partial_command_returns_incomplete_with_hints() {
@@ -239,9 +237,7 @@ mod prefix_matching {
 
 mod trimming {
     use super::*;
-    use client::interaction::action::{
-        KeybindAction, ResolvedAction,
-    };
+    use client::interaction::action::{KeybindAction, ResolvedAction};
 
     #[test]
     fn leading_whitespace_is_trimmed() {
@@ -311,7 +307,10 @@ mod idle_feedback {
         resolver.touch();
         thread::sleep(Duration::from_millis(20)); // Wait past timeout
         let feedback = resolver.get_feedback("zzz");
-        assert!(feedback.is_some(), "Should return feedback for unknown command");
+        assert!(
+            feedback.is_some(),
+            "Should return feedback for unknown command"
+        );
         let feedback_str = feedback.unwrap();
         assert!(feedback_str.contains("Unknown") || !feedback_str.is_empty());
     }

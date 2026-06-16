@@ -1,12 +1,12 @@
 // src/pages/login/state.rs
 
-use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::buffer::AppView;
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
 use tui_pages::canvas::FormEditor;

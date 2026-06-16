@@ -2,23 +2,22 @@ use crate::components::rule_preview::render_rule_preview_panel;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
+    ADD_VALIDATION_SET_PREVIEW_SECTION, ADD_VALIDATION_SET_SETS_SECTION,
+    AddValidationSetDraftRuleEntry, AddValidationSetLibraryEntryKind, AddValidationSetPageState,
     is_add_validation_set_library_picker, library_entry_from_picker_entry,
-    selected_library_entry_from_picker, AddValidationSetDraftRuleEntry,
-    AddValidationSetLibraryEntryKind,
-    AddValidationSetPageState, ADD_VALIDATION_SET_PREVIEW_SECTION,
-    ADD_VALIDATION_SET_SETS_SECTION,
+    selected_library_entry_from_picker,
 };
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use tui_pages::canvas::render_canvas;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
-    Frame,
 };
+use tui_pages::canvas::render_canvas;
 
 pub fn render_add_validation_set(
     f: &mut Frame,
@@ -60,10 +59,7 @@ pub fn render_add_validation_set(
     } else {
         Layout::default()
             .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(18),
-                Constraint::Min(18),
-            ])
+            .constraints([Constraint::Length(18), Constraint::Min(18)])
             .split(main_chunks[1])
     };
 
@@ -158,7 +154,9 @@ fn render_picker_set_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview."),
+        Ok(None) => {
+            render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview.")
+        }
         Err(error) => render_preview_message(
             f,
             chunks[1],
@@ -381,7 +379,11 @@ fn render_library_items(
         };
         let mut list_state = ratatui::widgets::ListState::default();
         list_state.select(picker.selected_filtered_index);
-        f.render_stateful_widget(List::new(items).highlight_symbol(""), inner, &mut list_state);
+        f.render_stateful_widget(
+            List::new(items).highlight_symbol(""),
+            inner,
+            &mut list_state,
+        );
         return;
     }
 
@@ -535,11 +537,7 @@ fn render_existing_set_preview(
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let selected = state
-                .preview_rule_list_state
-                .selected()
-                .or(Some(0))
-                == Some(index);
+            let selected = state.preview_rule_list_state.selected().or(Some(0)) == Some(index);
             let style = list_item_style(theme, selected);
             let name = item
                 .name
@@ -564,7 +562,9 @@ fn render_existing_set_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview."),
+        Ok(None) => {
+            render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview.")
+        }
         Err(error) => render_preview_message(
             f,
             chunks[1],
@@ -583,14 +583,7 @@ fn render_draft_rule_preview(
 ) {
     match state.selected_rule_preview_data() {
         Ok(Some(preview)) => {
-            render_rule_preview_panel(
-                f,
-                area,
-                theme,
-                preview.template,
-                &preview.draft,
-                false,
-            );
+            render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
         }
         Ok(None) => render_preview_message(
             f,
@@ -609,13 +602,7 @@ fn render_draft_rule_preview(
     }
 }
 
-fn render_preview_message(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    title: &str,
-    message: &str,
-) {
+fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str, message: &str) {
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
@@ -642,8 +629,8 @@ fn render_buttons(
         .iter()
         .map(|button| {
             Constraint::Length(
-                AddValidationSetPageState::button_label(*button, state.new_set_draft_active)
-                    .len() as u16
+                AddValidationSetPageState::button_label(*button, state.new_set_draft_active).len()
+                    as u16
                     + 4,
             )
         })

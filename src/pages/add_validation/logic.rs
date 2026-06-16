@@ -1,18 +1,16 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
-use crate::pages::add_validation::data::{
-    AddValidationState, ColumnValidationAssignmentSource,
-};
+use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::pages::add_validation::data::{AddValidationState, ColumnValidationAssignmentSource};
 use crate::pages::add_validation::state::{
-    selected_library_entry_from_picker, AddValidationPageState, ADD_VALIDATION_LIBRARY_SECTION,
+    ADD_VALIDATION_LIBRARY_SECTION, AddValidationPageState, selected_library_entry_from_picker,
 };
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule_picker::data::{
-    rule_template_for_visual_kind, RuleTemplate, RuleVisualKind,
+    RuleTemplate, RuleVisualKind, rule_template_for_visual_kind,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
     CountMode, DisplayMask, FieldValidation, PatternPosition, PatternPositionKind, PatternRule,
@@ -162,13 +160,17 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
         {
             let target_column = assignment.column.trim();
             if target_column.is_empty() {
-                return Err(anyhow!("A pending validation assignment has no target column."));
+                return Err(anyhow!(
+                    "A pending validation assignment has no target column."
+                ));
             }
 
-            let source = assignment
-                .pending_source
-                .as_ref()
-                .ok_or_else(|| anyhow!("Column '{}' has no validation source selected.", target_column))?;
+            let source = assignment.pending_source.as_ref().ok_or_else(|| {
+                anyhow!(
+                    "Column '{}' has no validation source selected.",
+                    target_column
+                )
+            })?;
 
             match source {
                 ColumnValidationAssignmentSource::ValidationSet { name, index } => {
@@ -176,7 +178,9 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
                         .validation_sets
                         .get(*index)
                         .filter(|set| set.name == *name)
-                        .ok_or_else(|| anyhow!("Validation set '{}' is no longer available.", name))?;
+                        .ok_or_else(|| {
+                            anyhow!("Validation set '{}' is no longer available.", name)
+                        })?;
 
                     assignments.push(ColumnValidationSaveDraft::Set {
                         target_column: target_column.to_string(),
@@ -188,13 +192,15 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
                         .validation_rules
                         .get(*index)
                         .filter(|rule| rule.name == *name)
-                        .ok_or_else(|| anyhow!("Global validation rule '{}' is no longer available.", name))?;
-                    let mut validation = rule
-                        .validation
-                        .clone()
                         .ok_or_else(|| {
-                            anyhow!("Selected global rule '{}' has no validation payload.", rule.name)
+                            anyhow!("Global validation rule '{}' is no longer available.", name)
                         })?;
+                    let mut validation = rule.validation.clone().ok_or_else(|| {
+                        anyhow!(
+                            "Selected global rule '{}' has no validation payload.",
+                            rule.name
+                        )
+                    })?;
                     validation.data_key = target_column.to_string();
 
                     assignments.push(ColumnValidationSaveDraft::GlobalRule {
@@ -207,7 +213,9 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
         }
 
         if assignments.is_empty() {
-            return Err(anyhow!("Assign a validation set or global rule to at least one column."));
+            return Err(anyhow!(
+                "Assign a validation set or global rule to at least one column."
+            ));
         }
 
         Ok(Self::Assignments {
@@ -633,9 +641,7 @@ pub fn build_rule_preview_data_for_set_item(
         .filter(|value| !value.trim().is_empty())
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| match item.source.as_ref() {
-            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
-                rule_name.clone()
-            }
+            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => rule_name.clone(),
             Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => rule_id.to_string(),
             _ => "(unnamed)".to_string(),
         });
@@ -906,7 +912,10 @@ pub async fn handle_save_validation_action(
             if assignment_count == 1 {
                 Ok("Saved 1 validation assignment.".to_string())
             } else {
-                Ok(format!("Saved {} validation assignments.", assignment_count))
+                Ok(format!(
+                    "Saved {} validation assignments.",
+                    assignment_count
+                ))
             }
         }
         SaveValidationDraft::RemoveStored {
@@ -962,7 +971,10 @@ pub fn format_assignment_preview_text(state: &AddValidationState) -> String {
             if let Some(resolved) = &set.resolved_validation {
                 lines.push(String::new());
                 lines.push("Resolved validation".to_string());
-                lines.push(format_stored_validation_text(Some(&state.target_column), Some(resolved)));
+                lines.push(format_stored_validation_text(
+                    Some(&state.target_column),
+                    Some(resolved),
+                ));
             }
         } else {
             lines.push("Selected set: none".to_string());

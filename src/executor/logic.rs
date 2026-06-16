@@ -1151,13 +1151,12 @@ impl ActionExecutor {
                                         config,
                                     );
                                 }
-                                let selection_action =
-                                    crate::picker::logic::select_picker_entry(
-                                        state,
-                                        orchestrator,
-                                        grpc,
-                                        router,
-                                    );
+                                let selection_action = crate::picker::logic::select_picker_entry(
+                                    state,
+                                    orchestrator,
+                                    grpc,
+                                    router,
+                                );
                                 return selection_action;
                             }
 
@@ -1398,10 +1397,7 @@ impl ActionExecutor {
             }
             AppAction::ToggleAddValidationLibrarySearch => {
                 if let Page::AddValidation(page) = &mut router.current {
-                    crate::pages::add_validation::logic::toggle_library_search(
-                        page,
-                        orchestrator,
-                    );
+                    crate::pages::add_validation::logic::toggle_library_search(page, orchestrator);
                 }
                 None
             }
@@ -1436,8 +1432,7 @@ impl ActionExecutor {
             }
             AppAction::ReturnInlineValidationRuleToSet { draft } => {
                 crate::pages::add_validation_set::logic::return_inline_validation_rule_to_set(
-                    state,
-                    draft,
+                    state, draft,
                 )
             }
             AppAction::ShowDialog {

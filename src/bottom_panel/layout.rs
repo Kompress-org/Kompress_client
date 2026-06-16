@@ -7,7 +7,7 @@ use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPay
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::Router;
 use crate::state::app::state::AppState;
-use ratatui::{layout::Constraint, layout::Rect, Frame};
+use ratatui::{Frame, layout::Constraint, layout::Rect};
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).
 pub fn bottom_panel_constraints(
@@ -31,7 +31,10 @@ pub fn bottom_panel_constraints(
     const PALETTE_OPTIONS_HEIGHT_FOR_LAYOUT: u16 = 15;
     let command_palette_area_height = if navigation_state.active {
         1 + PALETTE_OPTIONS_HEIGHT_FOR_LAYOUT
-    } else if matches!(focus_manager.current_target(), Some(FocusTarget::CommandBar)) {
+    } else if matches!(
+        focus_manager.current_target(),
+        Some(FocusTarget::CommandBar)
+    ) {
         1
     } else {
         0
@@ -97,7 +100,10 @@ pub fn render_bottom_panel(
                 navigation_state,
                 &app_state.interaction.command_message,
             );
-        } else if matches!(focus_manager.current_target(), Some(FocusTarget::CommandBar)) {
+        } else if matches!(
+            focus_manager.current_target(),
+            Some(FocusTarget::CommandBar)
+        ) {
             render_command_line(
                 f,
                 area,

@@ -6,7 +6,7 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use toml::{map::Map, Value};
+use toml::{Value, map::Map};
 
 /// Editor paradigm. A single, editor-wide setting (`[editor] keybinding_mode`)
 /// that drives both the navigation keymap and the modal text-editing engine —
@@ -346,7 +346,12 @@ keybinding_mode = "helix"
             value["keymap"]["nor"]["undo"],
             Value::Array(vec![Value::String("ctrl+z".into())])
         );
-        assert!(value.get("canvas").and_then(|c| c.get("bindings")).is_none());
+        assert!(
+            value
+                .get("canvas")
+                .and_then(|c| c.get("bindings"))
+                .is_none()
+        );
         assert_eq!(value["canvas"]["preset"], Value::String("helix".into()));
     }
 

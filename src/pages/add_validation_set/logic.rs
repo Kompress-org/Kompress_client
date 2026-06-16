@@ -1,26 +1,26 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::add_validation::logic::{
     build_field_validation, load_state_from_field_validation,
 };
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::format_rule_preview_text;
 use crate::pages::add_validation_rule_picker::data::{
-    rule_template_for_visual_kind, RuleTemplate, RuleVisualKind,
+    RuleTemplate, RuleVisualKind, rule_template_for_visual_kind,
 };
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::add_validation_set::state::{
-    selected_library_entry_from_picker, AddValidationSetLibraryEntryKind,
-    AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+    ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetLibraryEntryKind, AddValidationSetPageState,
+    selected_library_entry_from_picker,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_validation::{
-    validation_set_rule_item, UpsertValidationSetRequest, ValidationSetDefinition,
-    ValidationRuleDefinition, ValidationSetRuleItem,
+    UpsertValidationSetRequest, ValidationRuleDefinition, ValidationSetDefinition,
+    ValidationSetRuleItem, validation_set_rule_item,
 };
 use std::collections::HashSet;
 
@@ -139,7 +139,9 @@ impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {
         }
 
         if rule_items.is_empty() {
-            return Err(anyhow!("Validation set must contain at least one rule item."));
+            return Err(anyhow!(
+                "Validation set must contain at least one rule item."
+            ));
         }
 
         for (position, item) in rule_items.iter_mut().enumerate() {
@@ -187,9 +189,7 @@ pub fn validate_rule_items_for_save(
             }
             Some(validation_set_rule_item::Source::InlineValidation(validation)) => validation,
             None => {
-                return Err(anyhow!(
-                    "Validation set item must provide a rule source."
-                ));
+                return Err(anyhow!("Validation set item must provide a rule source."));
             }
         };
 
@@ -261,7 +261,9 @@ pub fn build_current_rule_item(
         "" | "global" | "global_rule" | "global reusable rule" => {
             let rule_name = state.global_rule_name_input.trim();
             if rule_name.is_empty() {
-                return Err(anyhow!("Global Rule Name is required for global rule items."));
+                return Err(anyhow!(
+                    "Global Rule Name is required for global rule items."
+                ));
             }
             validation_set_rule_item::Source::GlobalRuleName(rule_name.to_string())
         }
@@ -415,9 +417,7 @@ fn preview_rule_name(item: &ValidationSetRuleItem) -> String {
         .filter(|value| !value.trim().is_empty())
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| match item.source.as_ref() {
-            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
-                rule_name.clone()
-            }
+            Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => rule_name.clone(),
             Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => rule_id.to_string(),
             Some(validation_set_rule_item::Source::InlineValidation(_)) => "(unnamed)".to_string(),
             None => "(unnamed)".to_string(),

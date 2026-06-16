@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use common::proto::komp_ac::search::{
-    searcher_client::SearcherClient, ColumnConstraint, SearchRequest, SearchResponse,
+    ColumnConstraint, SearchRequest, SearchResponse, searcher_client::SearcherClient,
 };
 use tonic::transport::Channel;
 

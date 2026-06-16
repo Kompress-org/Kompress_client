@@ -1,6 +1,6 @@
 // src/interaction/routing/handler.rs
-use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::focus_manager::FocusTarget;
+use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use tui_pages::canvas::CanvasAction;
 use tui_pages::{InputHint, KeyChord};
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,9 +114,7 @@ impl ActionDecider {
 
                 if matches!(
                     kb,
-                    KeybindAction::Navigation(
-                        crate::interaction::action::KeybindDefaults::Select
-                    )
+                    KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Select)
                 ) {
                     if matches!(
                         focus,
@@ -181,10 +179,10 @@ impl ActionDecider {
 #[cfg(test)]
 mod tests {
     use super::{ActionDecider, ActionResolution, PageIdentifier};
+    use crate::focus_manager::FocusTarget;
     use crate::interaction::action::{
         KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction,
     };
-    use crate::focus_manager::FocusTarget;
     use tui_pages::canvas::CanvasAction;
 
     #[test]
@@ -237,9 +235,7 @@ mod tests {
     #[test]
     fn buffer_actions_route_to_global_logic() {
         let resolution = ActionDecider::resolve(
-            &ResolvedAction::Keybind(KeybindAction::Buffer(
-                KeybindActionBuffer::CloseBuffer,
-            )),
+            &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
             &FocusTarget::Button(0),
             &PageIdentifier::Admin,
         );

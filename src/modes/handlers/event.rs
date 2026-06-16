@@ -496,7 +496,11 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        state.execute(ActionResolution::Type(chord), runtime.focus, runtime.commands);
+        state.execute(
+            ActionResolution::Type(chord),
+            runtime.focus,
+            runtime.commands,
+        );
         Ok(ActionOutcome::none())
     }
 }

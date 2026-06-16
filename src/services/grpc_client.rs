@@ -1,43 +1,43 @@
 // src/services/grpc_client.rs
 
 use crate::search::SearchGrpc;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
 use common::proto::komp_ac::table_definition::{
-    table_definition_client::TableDefinitionClient, PostTableDefinitionRequest,
-    ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
-    TableDefinitionResponse,
+    PostTableDefinitionRequest, ProfileTreeResponse, RenameColumnAliasRequest,
+    RenameColumnAliasResponse, TableDefinitionResponse,
+    table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
-    table_script_client::TableScriptClient, GetTableScriptsRequest, GetTableScriptsResponse,
-    PostTableScriptRequest, TableScriptResponse,
+    GetTableScriptsRequest, GetTableScriptsResponse, PostTableScriptRequest, TableScriptResponse,
+    table_script_client::TableScriptClient,
 };
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
 use common::proto::komp_ac::table_structure::{
     GetTableStructureRequest, GetTableStructureResponse, TableStructureResponse,
 };
 use common::proto::komp_ac::table_validation::{
-    table_validation_service_client::TableValidationServiceClient, FieldValidation,
-    ApplyValidationSetRequest, ApplyValidationSetResponse, GetTableValidationRequest,
-    ListValidationRulesRequest, ListValidationRulesResponse, ListValidationSetsRequest,
-    ListValidationSetsResponse, ReplaceTableValidationRequest, ReplaceTableValidationResponse,
-    TableValidationResponse, UpdateFieldValidationRequest, UpdateFieldValidationResponse,
-    UpsertValidationRuleRequest, UpsertValidationRuleResponse, UpsertValidationSetRequest,
-    UpsertValidationSetResponse,
+    ApplyValidationSetRequest, ApplyValidationSetResponse, FieldValidation,
+    GetTableValidationRequest, ListValidationRulesRequest, ListValidationRulesResponse,
+    ListValidationSetsRequest, ListValidationSetsResponse, ReplaceTableValidationRequest,
+    ReplaceTableValidationResponse, TableValidationResponse, UpdateFieldValidationRequest,
+    UpdateFieldValidationResponse, UpsertValidationRuleRequest, UpsertValidationRuleResponse,
+    UpsertValidationSetRequest, UpsertValidationSetResponse,
+    table_validation_service_client::TableValidationServiceClient,
 };
 use common::proto::komp_ac::tables_data::{
-    tables_data_client::TablesDataClient, DeleteTableDataRequest, DeleteTableDataResponse,
-    GetTableDataByPositionRequest, GetTableDataCountRequest, GetTableDataRequest,
-    GetTableDataResponse, PostTableDataBulkRequest, PostTableDataBulkResponse,
-    PostTableDataRequest, PostTableDataResponse, PutTableDataRequest, PutTableDataResponse,
+    DeleteTableDataRequest, DeleteTableDataResponse, GetTableDataByPositionRequest,
+    GetTableDataCountRequest, GetTableDataRequest, GetTableDataResponse, PostTableDataBulkRequest,
+    PostTableDataBulkResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
+    PutTableDataResponse, tables_data_client::TablesDataClient,
 };
 use prost_types::Value;
 use std::collections::HashMap;
 use std::time::Duration;
+use tonic::Request;
 use tonic::metadata::MetadataValue;
 use tonic::transport::{Channel, Endpoint};
-use tonic::Request;
 
 #[derive(Clone)]
 pub struct GrpcClient {

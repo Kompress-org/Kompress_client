@@ -1,21 +1,25 @@
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_validation::data::{
     AddValidationState, ColumnValidationAssignment, ColumnValidationAssignmentSource,
 };
 use crate::pages::add_validation::logic::{
     build_rule_preview_data_for_assignment_rule, build_rule_preview_data_for_set_item,
 };
-use crate::picker::{client_field_weights, PickerData, PickerEntry, PickerField, PickerScope};
+use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope, client_field_weights};
 use crate::ui::handlers::context::DialogPurpose;
-use tui_pages::canvas::{AppMode, FormEditor};
 use common::proto::komp_ac::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
+use tui_pages::canvas::{AppMode, FormEditor};
 
-define_buttons!(AddValidationButton { Save, Remove, Cancel });
+define_buttons!(AddValidationButton {
+    Save,
+    Remove,
+    Cancel
+});
 
 pub const ADD_VALIDATION_COLUMNS_SECTION: usize = 0;
 pub const ADD_VALIDATION_LIBRARY_SECTION: usize = 1;
@@ -70,7 +74,9 @@ pub fn is_add_validation_library_picker(picker: &PickerData) -> bool {
     picker.title.as_deref() == Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE)
 }
 
-pub fn selected_library_entry_from_picker(picker: &PickerData) -> Option<AddValidationLibraryEntry> {
+pub fn selected_library_entry_from_picker(
+    picker: &PickerData,
+) -> Option<AddValidationLibraryEntry> {
     if !is_add_validation_library_picker(picker) {
         return None;
     }
@@ -270,11 +276,12 @@ impl AddValidationPageState {
             })
             .collect();
 
-        if !self.state.target_column.trim().is_empty() && !self
-            .state
-            .table_columns
-            .iter()
-            .any(|column| column == &self.state.target_column)
+        if !self.state.target_column.trim().is_empty()
+            && !self
+                .state
+                .table_columns
+                .iter()
+                .any(|column| column == &self.state.target_column)
         {
             self.state.target_column.clear();
         }
@@ -375,7 +382,8 @@ impl AddValidationPageState {
         self.state.target_column = column;
         self.column_list_state.select(Some(index));
         if let Some(entry) = self.applied_library_entry() {
-            self.library_list_state.select(self.library_entry_position(entry));
+            self.library_list_state
+                .select(self.library_entry_position(entry));
             self.sync_selected_assignment_fields(entry);
             self.normalize_preview_rule_selection();
         } else {
@@ -465,15 +473,17 @@ impl AddValidationPageState {
         }
 
         if let Some(entry) = self.applied_library_entry() {
-            self.library_list_state.select(self.library_entry_position(entry));
+            self.library_list_state
+                .select(self.library_entry_position(entry));
             self.sync_selected_assignment_fields(entry);
             self.normalize_preview_rule_selection();
         }
     }
 
     pub fn library_entries(&self) -> Vec<AddValidationLibraryEntry> {
-        let mut entries =
-            Vec::with_capacity(self.state.validation_sets.len() + self.state.validation_rules.len());
+        let mut entries = Vec::with_capacity(
+            self.state.validation_sets.len() + self.state.validation_rules.len(),
+        );
         entries.extend(
             self.state
                 .validation_sets
@@ -579,7 +589,8 @@ impl AddValidationPageState {
             return false;
         }
 
-        self.library_list_state.select(self.library_entry_position(entry));
+        self.library_list_state
+            .select(self.library_entry_position(entry));
         let Some(source) = self.assignment_source_for_entry(entry) else {
             return false;
         };
@@ -604,11 +615,13 @@ impl AddValidationPageState {
             assignment.pending_source = Some(source);
             assignment.dirty = true;
         } else {
-            self.state.column_assignments.push(ColumnValidationAssignment {
-                column,
-                pending_source: Some(source),
-                dirty: true,
-            });
+            self.state
+                .column_assignments
+                .push(ColumnValidationAssignment {
+                    column,
+                    pending_source: Some(source),
+                    dirty: true,
+                });
         }
 
         self.sync_selected_assignment_fields(entry);
@@ -702,7 +715,8 @@ impl AddValidationPageState {
 
     pub fn existing_selection_preview_data(
         &self,
-    ) -> anyhow::Result<Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>> {
+    ) -> anyhow::Result<Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>>
+    {
         let Some(entry) = self.selected_library_entry() else {
             return Ok(None);
         };
@@ -713,7 +727,8 @@ impl AddValidationPageState {
     pub fn preview_data_for_library_entry(
         &self,
         entry: AddValidationLibraryEntry,
-    ) -> anyhow::Result<Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>> {
+    ) -> anyhow::Result<Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>>
+    {
         match entry.kind {
             AddValidationLibraryEntryKind::ValidationSet => {
                 let Some(set) = self.state.validation_sets.get(entry.index) else {
@@ -864,7 +879,9 @@ impl AddValidationPageState {
             }));
         }
 
-        if let Err(error) = crate::pages::add_validation::logic::SaveValidationDraft::try_from(&self.state) {
+        if let Err(error) =
+            crate::pages::add_validation::logic::SaveValidationDraft::try_from(&self.state)
+        {
             return Ok(Some(AppAction::ShowDialog {
                 title: "Save Error".to_string(),
                 message: error.to_string(),
@@ -1077,8 +1094,8 @@ impl Focusable for AddValidationPageState {
 mod tests {
     use super::*;
     use common::proto::komp_ac::table_validation::{
-        validation_set_rule_item, FieldValidation, ValidationRuleDefinition,
-        ValidationSetDefinition, ValidationSetRuleItem,
+        FieldValidation, ValidationRuleDefinition, ValidationSetDefinition, ValidationSetRuleItem,
+        validation_set_rule_item,
     };
 
     fn sample_rule(name: &str) -> ValidationRuleDefinition {
@@ -1158,10 +1175,13 @@ mod tests {
             }),
         });
 
-        assert_eq!(page.focused_library_entry(), Some(AddValidationLibraryEntry {
-            kind: AddValidationLibraryEntryKind::ValidationSet,
-            index: 0,
-        }));
+        assert_eq!(
+            page.focused_library_entry(),
+            Some(AddValidationLibraryEntry {
+                kind: AddValidationLibraryEntryKind::ValidationSet,
+                index: 0,
+            })
+        );
         assert_eq!(page.applied_library_entry(), None);
     }
 
@@ -1197,10 +1217,13 @@ mod tests {
         );
 
         let _ = page.select_column(0);
-        assert_eq!(page.applied_library_entry(), Some(AddValidationLibraryEntry {
-            kind: AddValidationLibraryEntryKind::GlobalRule,
-            index: 0,
-        }));
+        assert_eq!(
+            page.applied_library_entry(),
+            Some(AddValidationLibraryEntry {
+                kind: AddValidationLibraryEntryKind::GlobalRule,
+                index: 0,
+            })
+        );
 
         let draft = crate::pages::add_validation::logic::SaveValidationDraft::try_from(&page.state)
             .expect("dirty assignments should build a save draft");
@@ -1267,9 +1290,10 @@ mod tests {
         });
 
         assert_eq!(page.selected_preview_rule_item_count(), 0);
-        assert!(page
-            .focus_targets()
-            .contains(&FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION)));
+        assert!(
+            page.focus_targets()
+                .contains(&FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION))
+        );
     }
 
     #[test]
@@ -1476,19 +1500,24 @@ mod tests {
         page.mark_assignments_saved();
 
         assert_eq!(page.state.table_validations.len(), 2);
-        assert!(page
-            .state
-            .table_validations
-            .iter()
-            .any(|validation| validation.data_key == "first"));
-        assert!(page
-            .state
-            .table_validations
-            .iter()
-            .any(|validation| validation.data_key == "second"));
-        assert!(page.state.column_assignments.iter().all(|assignment| {
-            !assignment.dirty && assignment.pending_source.is_none()
-        }));
+        assert!(
+            page.state
+                .table_validations
+                .iter()
+                .any(|validation| validation.data_key == "first")
+        );
+        assert!(
+            page.state
+                .table_validations
+                .iter()
+                .any(|validation| validation.data_key == "second")
+        );
+        assert!(
+            page.state
+                .column_assignments
+                .iter()
+                .all(|assignment| { !assignment.dirty && assignment.pending_source.is_none() })
+        );
     }
 
     #[test]

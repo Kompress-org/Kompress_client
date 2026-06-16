@@ -1,5 +1,5 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::{FocusIntent, Focusable};
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use anyhow::Result;
 use tracing::{error, info, warn};
 
@@ -85,31 +85,26 @@ pub async fn process_pending_validation_fetch(
                     profile_name, table_name
                 );
 
-                let fetch_message = match fetch_table_context(
-                    grpc_client,
-                    &profile_name,
-                    &table_name,
-                )
-                .await
-                {
-                    Ok((response, columns)) => {
-                        let validation_count = response.fields.len();
-                        let load_warning = page.set_table_context(columns, response.fields);
-                        loaded_context_message(
-                            page.state.table_columns.len(),
-                            validation_count,
-                            &page.state.target_column,
-                            load_warning,
-                        )
-                    }
-                    Err(e) => {
-                        error!(
-                            "Error fetching validation page context for {}.{}: {}",
-                            profile_name, table_name, e
-                        );
-                        format!("Error fetching validation page context: {}", e)
-                    }
-                };
+                let fetch_message =
+                    match fetch_table_context(grpc_client, &profile_name, &table_name).await {
+                        Ok((response, columns)) => {
+                            let validation_count = response.fields.len();
+                            let load_warning = page.set_table_context(columns, response.fields);
+                            loaded_context_message(
+                                page.state.table_columns.len(),
+                                validation_count,
+                                &page.state.target_column,
+                                load_warning,
+                            )
+                        }
+                        Err(e) => {
+                            error!(
+                                "Error fetching validation page context for {}.{}: {}",
+                                profile_name, table_name, e
+                            );
+                            format!("Error fetching validation page context: {}", e)
+                        }
+                    };
 
                 if !fetch_message.contains("Error") {
                     info!("{}", fetch_message);
@@ -190,7 +185,10 @@ pub async fn refresh_active_validation_page_context(
     }
 
     if page.state.needs_assignment_options_fetch() {
-        info!("Refreshing validation assignment options for {}", profile_name);
+        info!(
+            "Refreshing validation assignment options for {}",
+            profile_name
+        );
 
         match fetch_assignment_options(grpc_client, &profile_name).await {
             Ok((rules, sets)) => {
@@ -204,7 +202,8 @@ pub async fn refresh_active_validation_page_context(
                     "Error refreshing validation assignment options for {}: {}",
                     profile_name, error
                 );
-                *command_message = format!("Error fetching validation assignment options: {}", error);
+                *command_message =
+                    format!("Error fetching validation assignment options: {}", error);
                 needs_redraw = true;
             }
         }

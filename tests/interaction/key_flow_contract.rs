@@ -1,20 +1,20 @@
 //! End-to-end key flow contracts from KeyEvent through InputOrchestrator.
 
-use tui_pages::canvas::{AppMode, CanvasAction};
-use tui_pages::{CommandResponse, PipelineResponse};
-use client::interaction::routing::handler::{ActionDecider, ActionResolution};
+use crate::common::FocusManagerTestExt;
+use client::config::binds::config::Config;
+use client::focus_manager::{FocusManagerExt, FocusTarget};
 use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
-use client::interaction::orchestrator::logic::InputOrchestrator;
 use client::interaction::command_registry;
-use client::config::binds::config::Config;
-use client::focus_manager::{FocusManagerExt, FocusTarget};
-use crate::common::FocusManagerTestExt;
 use client::interaction::input_registry;
+use client::interaction::orchestrator::logic::InputOrchestrator;
+use client::interaction::routing::handler::{ActionDecider, ActionResolution};
 use client::navigation::{Page, Router};
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyModifiers};
+use tui_pages::canvas::{AppMode, CanvasAction};
+use tui_pages::{CommandResponse, PipelineResponse};
 
 use crate::common::{app_state, bind, char_key, config_with_bindings, key_event};
 
@@ -53,18 +53,23 @@ fn resolve_key(
         ))) if matches!(
             orchestrator.focus_manager.current_target(),
             Some(FocusTarget::CommandBar)
-        ) => match command.process(state.interaction.command_input.text().trim()) {
-            CommandResponse::Execute(action) => PipelineResponse::Execute(action),
-            CommandResponse::Incomplete(_) => PipelineResponse::Execute(ResolvedAction::Keybind(
-                KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),
-            )),
-            CommandResponse::Unknown => PipelineResponse::Execute(ResolvedAction::Keybind(
-                KeybindAction::CommandLine(KeybindActionCommand::CommandUnknown),
-            )),
-            CommandResponse::Empty => PipelineResponse::Execute(ResolvedAction::Keybind(
-                KeybindAction::CommandLine(KeybindActionCommand::ExitCommandMode),
-            )),
-        },
+        ) =>
+        {
+            match command.process(state.interaction.command_input.text().trim()) {
+                CommandResponse::Execute(action) => PipelineResponse::Execute(action),
+                CommandResponse::Incomplete(_) => {
+                    PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                        KeybindActionCommand::CommandIncomplete,
+                    )))
+                }
+                CommandResponse::Unknown => PipelineResponse::Execute(ResolvedAction::Keybind(
+                    KeybindAction::CommandLine(KeybindActionCommand::CommandUnknown),
+                )),
+                CommandResponse::Empty => PipelineResponse::Execute(ResolvedAction::Keybind(
+                    KeybindAction::CommandLine(KeybindActionCommand::ExitCommandMode),
+                )),
+            }
+        }
         response => response,
     };
 
@@ -212,7 +217,9 @@ fn plain_char_in_command_bar_becomes_type() {
     let state = app_state();
     let router = Router::new();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.focus_manager.open_client_overlay(FocusTarget::CommandBar);
+    orchestrator
+        .focus_manager
+        .open_client_overlay(FocusTarget::CommandBar);
 
     let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('w'));
 
@@ -229,7 +236,9 @@ fn enter_in_command_bar_resolves_command() {
     state.interaction.command_input.push_char('w');
     let router = Router::new();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.focus_manager.open_client_overlay(FocusTarget::CommandBar);
+    orchestrator
+        .focus_manager
+        .open_client_overlay(FocusTarget::CommandBar);
 
     let resolution = resolve_key(
         &mut orchestrator,
@@ -254,7 +263,9 @@ fn esc_in_command_bar_exits_command_mode() {
     let state = app_state();
     let router = Router::new();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.focus_manager.open_client_overlay(FocusTarget::CommandBar);
+    orchestrator
+        .focus_manager
+        .open_client_overlay(FocusTarget::CommandBar);
 
     let resolution = resolve_key(
         &mut orchestrator,
@@ -300,7 +311,9 @@ fn picker_typing_remains_type() {
     let state = app_state();
     let router = Router::new();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.focus_manager.set_client_focus(FocusTarget::Picker);
+    orchestrator
+        .focus_manager
+        .set_client_focus(FocusTarget::Picker);
 
     let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('a'));
 
@@ -316,7 +329,9 @@ fn tab_in_picker_routes_to_autocomplete() {
     let state = app_state();
     let router = Router::new();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.focus_manager.set_client_focus(FocusTarget::Picker);
+    orchestrator
+        .focus_manager
+        .set_client_focus(FocusTarget::Picker);
 
     let resolution = resolve_key(
         &mut orchestrator,
@@ -340,7 +355,9 @@ fn search_palette_typing_remains_type() {
     let state = app_state();
     let router = Router::new();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.focus_manager.set_client_focus(FocusTarget::SearchPalette);
+    orchestrator
+        .focus_manager
+        .set_client_focus(FocusTarget::SearchPalette);
 
     let resolution = resolve_key(&mut orchestrator, &router, &state, &config, char_key('s'));
 

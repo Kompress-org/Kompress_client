@@ -1,13 +1,13 @@
 use crate::config::colors::themes::Theme;
 use crate::state::app::state::CommandBarState;
-use tui_pages::canvas::TextInput;
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     text::Line,
     widgets::{Block, Paragraph},
-    Frame,
 };
+use tui_pages::canvas::TextInput;
 use unicode_width::UnicodeWidthStr;
 
 pub fn render_command_line(

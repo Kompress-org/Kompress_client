@@ -5,11 +5,11 @@ use crate::buffer::state::BufferState;
 use crate::config::colors::themes::Theme;
 use crate::state::app::state::AppState; // Add this import
 use ratatui::{
+    Frame,
     layout::{Alignment, Rect},
     style::Style,
     text::{Line, Span},
     widgets::Paragraph,
-    Frame,
 };
 use unicode_width::UnicodeWidthStr;
 

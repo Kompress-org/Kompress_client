@@ -1,16 +1,16 @@
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::add_validation_rule_picker::data::{rule_templates, RuleVisualKind};
+use crate::pages::add_validation_rule_picker::data::{RuleVisualKind, rule_templates};
 use crate::pages::add_validation_rule_picker::state::{
     AddValidationRulePickerButton, AddValidationRulePickerPageState, RULE_MENU_SECTION,
 };
 use crate::state::app::state::AppState;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
-    Frame,
 };
 
 pub fn render_add_validation_rule_picker(
@@ -35,7 +35,11 @@ pub fn render_add_validation_rule_picker(
 
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(2), Constraint::Min(12), Constraint::Length(3)])
+        .constraints([
+            Constraint::Length(2),
+            Constraint::Min(12),
+            Constraint::Length(3),
+        ])
         .split(inner_area);
 
     let header = Paragraph::new(Line::from(Span::styled(
@@ -162,10 +166,7 @@ fn render_live_form(
         ])
     }));
 
-    f.render_widget(
-        Paragraph::new(lines).wrap(Wrap { trim: false }),
-        chunks[0],
-    );
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), chunks[0]);
 
     render_graphic_preview(f, chunks[1], theme, rule.visual_kind);
 
@@ -176,7 +177,10 @@ fn render_live_form(
         .iter()
         .map(|example| {
             Line::from(vec![
-                Span::styled(format!("{}  ", example.label), Style::default().fg(theme.accent)),
+                Span::styled(
+                    format!("{}  ", example.label),
+                    Style::default().fg(theme.accent),
+                ),
                 Span::styled(example.input, Style::default().fg(theme.fg)),
                 Span::styled(" -> ", Style::default().fg(theme.secondary)),
                 Span::styled(example.result, Style::default().fg(mask_pink)),
@@ -185,14 +189,14 @@ fn render_live_form(
         .collect::<Vec<_>>();
 
     let examples = Paragraph::new(example_lines)
-    .wrap(Wrap { trim: false })
-    .block(
-        Block::default()
-            .title(" Examples ")
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.secondary)),
-    );
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(" Examples ")
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.secondary)),
+        );
 
     f.render_widget(examples, chunks[2]);
 }
@@ -232,7 +236,10 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
                     piece(" REQUIRED ", mask_style),
                     piece("░", mask_style),
                 ],
-                vec![piece("███", input_style), piece(" value present", text_style)],
+                vec![
+                    piece("███", input_style),
+                    piece(" value present", text_style),
+                ],
             ],
         ),
         RuleVisualKind::Length => (
@@ -263,7 +270,12 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
         ),
         RuleVisualKind::Mask => (
             14,
-            vec![mask_graphic_pieces("(###) ###-####", '#', input_style, mask_style)],
+            vec![mask_graphic_pieces(
+                "(###) ###-####",
+                '#',
+                input_style,
+                mask_style,
+            )],
         ),
         RuleVisualKind::External => (
             18,
@@ -288,7 +300,11 @@ fn piece(text: &str, style: Style) -> GraphicPiece {
     }
 }
 
-fn boxed_lines(width: usize, rows: Vec<Vec<GraphicPiece>>, border_style: Style) -> Vec<Line<'static>> {
+fn boxed_lines(
+    width: usize,
+    rows: Vec<Vec<GraphicPiece>>,
+    border_style: Style,
+) -> Vec<Line<'static>> {
     let border_line = "─".repeat(width);
     let mut lines = vec![Line::from(Span::styled(
         format!("╭{}╮", border_line),
@@ -297,7 +313,10 @@ fn boxed_lines(width: usize, rows: Vec<Vec<GraphicPiece>>, border_style: Style) 
 
     for row in rows {
         let mut spans = vec![Span::styled("│", border_style)];
-        let row_width = row.iter().map(|piece| piece.text.chars().count()).sum::<usize>();
+        let row_width = row
+            .iter()
+            .map(|piece| piece.text.chars().count())
+            .sum::<usize>();
         spans.extend(
             row.into_iter()
                 .map(|piece| Span::styled(piece.text, piece.style)),
@@ -346,8 +365,9 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
         .constraints([Constraint::Length(12), Constraint::Min(0)])
         .split(area);
 
-    let focused =
-        focus_query.is_focused(&FocusTarget::Button(AddValidationRulePickerButton::Back.index()));
+    let focused = focus_query.is_focused(&FocusTarget::Button(
+        AddValidationRulePickerButton::Back.index(),
+    ));
     let border_style = if focused {
         Style::default().fg(theme.highlight)
     } else {

@@ -1,9 +1,9 @@
 // tests/interaction/input_registry/input_registry_tests.rs
 
+use client::config::binds::config::{Config, EditorKeybindingMode};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
-use client::config::binds::config::{Config, EditorKeybindingMode};
 use client::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
@@ -43,7 +43,7 @@ fn test_pipeline() -> InputPipeline {
 
 trait TestProcess {
     fn process(&mut self, event: KeyEvent, modes: Vec<String>, config: &Config)
-        -> PipelineResponse;
+    -> PipelineResponse;
 }
 
 impl TestProcess for InputPipeline {
@@ -69,12 +69,7 @@ impl TestProcess for InputPipeline {
 /// canvas widget's own keybinding engine owns them, and tui-pages delegates any
 /// key the keymap doesn't claim. These tests pin that boundary so a future
 /// change can't silently re-mirror canvas bindings into the global registry.
-fn assert_delegated(
-    pipeline: &mut InputPipeline,
-    config: &Config,
-    modes: &[&str],
-    key: KeyEvent,
-) {
+fn assert_delegated(pipeline: &mut InputPipeline, config: &Config, modes: &[&str], key: KeyEvent) {
     let modes: Vec<String> = modes.iter().map(|m| m.to_string()).collect();
     let response = TestProcess::process(pipeline, key, modes, config);
     assert!(
@@ -116,7 +111,10 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     );
     // j is bound in [keybindings.nor] not [keybindings.general], so it won't match in general mode
     // With text input allowed, it becomes Type
-    assert!(matches!(response, PipelineResponse::Type(_) | PipelineResponse::Execute(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Type(_) | PipelineResponse::Execute(_)
+    ));
 
     // Test nav_select (Enter)
     let response = TestProcess::process(
@@ -591,7 +589,13 @@ fn test_sequence_previous_buffer(test_config: Config, mut test_pipeline: InputPi
         &test_config,
     );
     // Space produces some response
-    assert!(matches!(response, PipelineResponse::Wait(_) | PipelineResponse::Cancel | PipelineResponse::Execute(_) | PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Wait(_)
+            | PipelineResponse::Cancel
+            | PipelineResponse::Execute(_)
+            | PipelineResponse::Type(_)
+    ));
 }
 
 #[rstest]
@@ -640,7 +644,13 @@ fn test_sequence_revert(test_config: Config, mut test_pipeline: InputPipeline) {
         &test_config,
     );
     // Space produces some response
-    assert!(matches!(response, PipelineResponse::Wait(_) | PipelineResponse::Cancel | PipelineResponse::Execute(_) | PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Wait(_)
+            | PipelineResponse::Cancel
+            | PipelineResponse::Execute(_)
+            | PipelineResponse::Type(_)
+    ));
 }
 
 #[rstest]
@@ -764,5 +774,8 @@ fn test_colon_command_mode_entry(test_config: Config, mut test_pipeline: InputPi
         &test_config,
     );
     // ctrl+; should produce some pipeline response
-    assert!(matches!(response, PipelineResponse::Execute(_) | PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(_) | PipelineResponse::Type(_)
+    ));
 }

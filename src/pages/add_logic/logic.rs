@@ -1,11 +1,11 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::steel::expand_script_reference_shorthand;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_script::PostTableScriptRequest;
 use tui_pages::canvas::{BoundaryExit, CanvasDispatchOutcome};
 

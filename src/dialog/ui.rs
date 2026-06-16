@@ -5,7 +5,7 @@ use crate::{
     dialog::state::DialogData,
     focus_manager::{FocusQuery, FocusTarget},
 };
-use ratatui::{layout::Rect, Frame};
+use ratatui::{Frame, layout::Rect};
 use tui_pages::DialogTheme;
 
 pub fn render_dialog(

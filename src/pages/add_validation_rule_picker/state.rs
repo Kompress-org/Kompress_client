@@ -1,8 +1,8 @@
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 
 pub const RULE_MENU_SECTION: usize = 0;

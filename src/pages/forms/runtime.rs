@@ -1,12 +1,12 @@
+use crate::editor_instance::EditorInstanceId;
 use crate::pages::admin::admin::picker::AsyncAdminObjectPickerRowsResult;
+use crate::pages::forms::FormState;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
     apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
 };
-use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::editor_instance::EditorInstanceId;
 use anyhow::Result;
 use common::proto::komp_ac::table_structure::GetTableStructureResponse;
 use std::collections::{HashMap, HashSet};
@@ -46,12 +46,9 @@ pub struct FormRuntime {
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
     pub picker_result_sender: mpsc::UnboundedSender<AsyncFormPickerResult>,
     pub picker_result_receiver: mpsc::UnboundedReceiver<AsyncFormPickerResult>,
-    pub admin_picker_row_result_sender:
-        mpsc::UnboundedSender<AsyncAdminObjectPickerRowsResult>,
-    pub admin_picker_row_result_receiver:
-        mpsc::UnboundedReceiver<AsyncAdminObjectPickerRowsResult>,
-    pub schema_hydration_result_sender:
-        mpsc::UnboundedSender<AsyncProfileSchemaHydrationResult>,
+    pub admin_picker_row_result_sender: mpsc::UnboundedSender<AsyncAdminObjectPickerRowsResult>,
+    pub admin_picker_row_result_receiver: mpsc::UnboundedReceiver<AsyncAdminObjectPickerRowsResult>,
+    pub schema_hydration_result_sender: mpsc::UnboundedSender<AsyncProfileSchemaHydrationResult>,
     pub schema_hydration_result_receiver:
         mpsc::UnboundedReceiver<AsyncProfileSchemaHydrationResult>,
     pub pending_jobs: usize,
@@ -264,14 +261,14 @@ pub fn schedule_profile_schema_hydration(
         return false;
     }
 
-    if !app_state
-        .forms_runtime
-        .begin_schema_hydration(profile_name)
-    {
+    if !app_state.forms_runtime.begin_schema_hydration(profile_name) {
         return false;
     }
 
-    let sender = app_state.forms_runtime.schema_hydration_result_sender.clone();
+    let sender = app_state
+        .forms_runtime
+        .schema_hydration_result_sender
+        .clone();
     let mut grpc_client = grpc_client.clone();
     let profile_name = profile_name.to_string();
     app_state.forms_runtime.begin_job();
@@ -312,7 +309,7 @@ pub fn schedule_profile_schema_hydration(
                 }
             }
         }
-            .map_err(|error| error.to_string());
+        .map_err(|error| error.to_string());
 
         let _ = sender.send(AsyncProfileSchemaHydrationResult {
             profile_name,
@@ -526,7 +523,9 @@ mod tests {
             Duration::ZERO,
         );
 
-        assert!(!runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("other/table")));
+        assert!(
+            !runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("other/table"))
+        );
         assert!(runtime.has_pending_work());
         assert!(
             runtime.clear_pending_local_recompute(&EditorInstanceId::canonical("profile/table"))

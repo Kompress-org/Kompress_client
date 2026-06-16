@@ -16,8 +16,8 @@
 //! - Form(path) preserves the path
 //! - Scratch maps to PageIdentifier::Admin
 
-use client::interaction::routing::handler::PageIdentifier;
 use client::buffer::AppView;
+use client::interaction::routing::handler::PageIdentifier;
 
 // =============================================================================
 // Simple view mappings

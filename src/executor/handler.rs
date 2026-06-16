@@ -1,7 +1,7 @@
 // src/executor/handler.rs
-use crate::interaction::action::ResolvedAction;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusTarget};
+use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use anyhow;
 

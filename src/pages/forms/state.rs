@@ -3,13 +3,13 @@
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::scripts::FormTableScript;
 use crate::services::grpc_client::GrpcClient;
-#[cfg(feature = "validation")]
-use tui_pages::canvas::ValidationConfig;
-use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
 use common::proto::komp_ac::search::search_response::Hit;
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
 use std::collections::HashMap;
+#[cfg(feature = "validation")]
+use tui_pages::canvas::ValidationConfig;
+use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
     match value {
@@ -514,7 +514,9 @@ impl DataProvider for FormState {
     }
 
     fn display_value(&self, index: usize) -> Option<&str> {
-        self.link_display_map.get(&index).map(|value| value.as_str())
+        self.link_display_map
+            .get(&index)
+            .map(|value| value.as_str())
     }
 
     // Provide the per-field canvas validation config derived from the
@@ -549,8 +551,8 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{FieldDefinition, FormState};
-    use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
     use common::proto::komp_ac::search::search_response::Hit;
+    use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
 
     #[test]
     fn forms_start_in_normal_mode() {

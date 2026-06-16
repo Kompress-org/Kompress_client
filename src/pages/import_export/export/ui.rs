@@ -102,7 +102,11 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
     f.render_widget(table, inner);
 }
 
-fn export_table_widths(columns: &[String], rows: &[Vec<String>], available_width: u16) -> Vec<Constraint> {
+fn export_table_widths(
+    columns: &[String],
+    rows: &[Vec<String>],
+    available_width: u16,
+) -> Vec<Constraint> {
     const MIN_CELL_WIDTH: u16 = 8;
     const MAX_CELL_WIDTH: u16 = 32;
     const CELL_PADDING: u16 = 2;
@@ -119,7 +123,9 @@ fn export_table_widths(columns: &[String], rows: &[Vec<String>], available_width
                 .iter()
                 .filter_map(|row| row.get(column_index))
                 .map(|value| UnicodeWidthStr::width(value.as_str()) as u16)
-                .chain(std::iter::once(UnicodeWidthStr::width(column.as_str()) as u16))
+                .chain(std::iter::once(
+                    UnicodeWidthStr::width(column.as_str()) as u16
+                ))
                 .max()
                 .unwrap_or(MIN_CELL_WIDTH);
 

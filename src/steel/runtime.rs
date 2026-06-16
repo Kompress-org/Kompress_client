@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use steel::rvals::SteelVal;
 use steel::steel_vm::engine::{Engine, GlobalCheckpoint};
 use steel::steel_vm::register_fn::RegisterFn;
-use steel_decimal::registry::FunctionRegistry;
 use steel_decimal::SteelDecimal;
+use steel_decimal::registry::FunctionRegistry;
 
 const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
 type SharedClientSteelContext = Arc<RwLock<ClientSteelContext>>;
@@ -87,10 +87,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
             index_end += 1;
         }
 
-        if !has_at_prefix
-            && index_end > index_start
-            && chars.get(index_end) == Some(&']')
-        {
+        if !has_at_prefix && index_end > index_start && chars.get(index_end) == Some(&']') {
             let index = chars[index_start..index_end].iter().collect::<String>();
             return Some((index, index_end + 1));
         }
@@ -186,9 +183,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
         let mut first_index = None;
         let mut cursor = end;
 
-        if let Some((index, next_cursor)) =
-            parse_index_expression(&chars, cursor, current_table)
-        {
+        if let Some((index, next_cursor)) = parse_index_expression(&chars, cursor, current_table) {
             first_index = Some(index);
             cursor = next_cursor;
         }

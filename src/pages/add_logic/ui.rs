@@ -5,14 +5,14 @@ use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use tui_pages::canvas::{render_canvas, TextArea};
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
-    Frame,
 };
+use tui_pages::canvas::{TextArea, render_canvas};
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 

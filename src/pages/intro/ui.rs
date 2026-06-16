@@ -5,12 +5,12 @@ use crate::focus_manager::FocusTarget;
 use crate::pages::intro::IntroButton;
 use crate::pages::intro::IntroState;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     prelude::Margin,
     style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
-    Frame,
 };
 
 pub fn render_intro(

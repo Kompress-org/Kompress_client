@@ -6,7 +6,7 @@
 
 use crate::config::colors::themes::Theme;
 use crate::picker::PickerData;
-use ratatui::{layout::Rect, Frame};
+use ratatui::{Frame, layout::Rect};
 use tui_pages::picker::PickerTheme;
 
 fn picker_theme(theme: &Theme) -> PickerTheme {

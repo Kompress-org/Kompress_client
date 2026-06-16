@@ -1,9 +1,9 @@
 // src/focus_manager/intent.rs
 
+use super::manager::OverlayPayload;
 use crate::dialog::state::DialogData;
 use crate::focus_manager::{FocusTarget, OverlayKind};
 use crate::picker::PickerData;
-use super::manager::OverlayPayload;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusIntent {
@@ -67,9 +67,9 @@ impl FocusIntent {
             FocusIntent::Open(target) => tui_pages::FocusIntent::Open(target.to_tui()),
             FocusIntent::Close(target) => tui_pages::FocusIntent::Close(target.to_tui()),
             FocusIntent::Toggle(target) => tui_pages::FocusIntent::Toggle(target.to_tui()),
-            FocusIntent::RegisterPage(targets) => {
-                tui_pages::FocusIntent::RegisterPage(targets.iter().map(FocusTarget::to_tui).collect())
-            }
+            FocusIntent::RegisterPage(targets) => tui_pages::FocusIntent::RegisterPage(
+                targets.iter().map(FocusTarget::to_tui).collect(),
+            ),
             FocusIntent::RegisterPageAndEnterSection {
                 targets,
                 section,

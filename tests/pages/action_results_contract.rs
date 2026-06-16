@@ -1,10 +1,10 @@
 //! Page action result contracts for navigation and side-effect AppAction values.
 
-use client::interaction::action::{KeybindAction, ResolvedAction};
 use client::buffer::AppView;
 use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
 use client::focus_manager::FocusTarget;
+use client::interaction::action::{KeybindAction, ResolvedAction};
 use client::pages::add_logic::state::{AddLogicButton, AddLogicPageState};
 use client::pages::add_table::state::{AddTableButton, AddTablePageState};
 use client::pages::add_validation::state::{AddValidationButton, AddValidationPageState};
@@ -14,8 +14,8 @@ use client::pages::add_validation_rule::state::{
 use client::pages::add_validation_rule_picker::state::{
     AddValidationRulePickerButton, AddValidationRulePickerPageState,
 };
-use client::pages::admin::admin::state::AdminButton;
 use client::pages::admin::AdminState;
+use client::pages::admin::admin::state::AdminButton;
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
 use client::pages::register::{RegisterButton, RegisterFormState};
@@ -145,7 +145,10 @@ fn add_validation_cancel_closes_current_buffer() {
     );
 
     assert!(matches!(
-        app_action(page.handle_button(AddValidationButton::Cancel.index()).unwrap()),
+        app_action(
+            page.handle_button(AddValidationButton::Cancel.index())
+                .unwrap()
+        ),
         Some(AppAction::CloseCurrentBuffer)
     ));
 }
@@ -155,7 +158,10 @@ fn add_validation_rule_cancel_closes_current_buffer() {
     let mut page = AddValidationRulePageState::new("profile".to_string(), false, false);
 
     assert!(matches!(
-        app_action(page.handle_button(AddValidationRuleButton::Cancel.index()).unwrap()),
+        app_action(
+            page.handle_button(AddValidationRuleButton::Cancel.index())
+                .unwrap()
+        ),
         Some(AppAction::CloseCurrentBuffer)
     ));
 }

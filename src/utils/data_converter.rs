@@ -1,7 +1,7 @@
 // src/utils/data_converter.rs
 
 use common::proto::komp_ac::table_structure::TableStructureResponse;
-use prost_types::{value::Kind, NullValue, Value};
+use prost_types::{NullValue, Value, value::Kind};
 use std::collections::HashMap;
 
 pub fn convert_and_validate_data(
@@ -30,7 +30,7 @@ pub fn convert_and_validate_data(
                             return Err(format!(
                                 "Invalid boolean for '{}': must be 'true' or 'false'",
                                 key
-                            ))
+                            ));
                         }
                     },
                     "INT8" | "INT4" | "INT2" | "SERIAL" | "BIGSERIAL" => {
@@ -40,14 +40,14 @@ pub fn convert_and_validate_data(
                                 return Err(format!(
                                     "Invalid number for '{}': must be a whole number",
                                     key
-                                ))
+                                ));
                             }
                         }
                     }
                     "NUMERIC" | "FLOAT4" | "FLOAT8" => match str_value.parse::<f64>() {
                         Ok(v) => Kind::NumberValue(v),
                         Err(_) => {
-                            return Err(format!("Invalid decimal for '{}': must be a number", key))
+                            return Err(format!("Invalid decimal for '{}': must be a number", key));
                         }
                     },
                     "TIMESTAMPTZ" | "DATE" | "TIME" | "TEXT" | "VARCHAR" | "UUID" => {

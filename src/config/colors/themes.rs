@@ -1,6 +1,6 @@
 // src/config/colors/themes.rs
-use tui_pages::canvas::CanvasTheme;
 use ratatui::style::Color;
+use tui_pages::canvas::CanvasTheme;
 
 #[derive(Debug, Clone)]
 pub struct Theme {

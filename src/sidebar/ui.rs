@@ -4,10 +4,10 @@ use crate::config::colors::themes::Theme;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::text::{Line, Span};
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     widgets::{Block, List, ListItem},
-    Frame,
 };
 
 // Reduced sidebar width

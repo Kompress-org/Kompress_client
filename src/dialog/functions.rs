@@ -15,14 +15,8 @@ pub fn show_dialog(
     )));
 }
 
-pub fn show_loading_dialog(
-    orchestrator: &mut InputOrchestrator<'_>,
-    title: &str,
-    message: &str,
-) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::loading(
-        title, message,
-    )));
+pub fn show_loading_dialog(orchestrator: &mut InputOrchestrator<'_>, title: &str, message: &str) {
+    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::loading(title, message)));
 }
 
 pub fn update_dialog(

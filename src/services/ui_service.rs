@@ -2,14 +2,14 @@
 
 use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::forms::logic::SaveOutcome;
-use crate::pages::forms::scripts::{form_scripts_from_response, FormTableScript};
+use crate::pages::forms::scripts::{FormTableScript, form_scripts_from_response};
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::{FieldDefinition, FormState, LoadedFormRecord};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::is_system_column;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::sync::Arc;
 
 pub struct UiService;
@@ -160,10 +160,7 @@ impl UiService {
                     .iter()
                     .map(|table| table.name.clone())
                     .filter(|table_name| {
-                        add_logic_state
-                            .selected_table_name
-                            .as_deref()
-                            != Some(table_name.as_str())
+                        add_logic_state.selected_table_name.as_deref() != Some(table_name.as_str())
                     })
                     .collect()
             })

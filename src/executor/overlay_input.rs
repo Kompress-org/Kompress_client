@@ -1,5 +1,5 @@
-use crate::interaction::action::ResolvedAction;
 use crate::focus_manager::FocusTarget;
+use crate::interaction::action::ResolvedAction;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::state::app::state::AppState;
 use tui_pages::CommandResolver;

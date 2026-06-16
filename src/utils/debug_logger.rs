@@ -54,18 +54,20 @@ pub fn pop_next_debug_message() -> Option<(String, bool)> {
 /// and writes messages into ui_debug.log continuously
 pub fn spawn_file_logger() {
     let _ = std::fs::File::create("ui_debug.log");
-    thread::spawn(|| loop {
-        // pop one message if present
-        if let Some((msg, _)) = pop_next_debug_message() {
-            if let Ok(mut file) = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("ui_debug.log")
-            {
-                let _ = writeln!(file, "{msg}");
+    thread::spawn(|| {
+        loop {
+            // pop one message if present
+            if let Some((msg, _)) = pop_next_debug_message() {
+                if let Ok(mut file) = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open("ui_debug.log")
+                {
+                    let _ = writeln!(file, "{msg}");
+                }
             }
+            // small sleep to avoid burning CPU
+            thread::sleep(Duration::from_millis(50));
         }
-        // small sleep to avoid burning CPU
-        thread::sleep(Duration::from_millis(50));
     });
 }

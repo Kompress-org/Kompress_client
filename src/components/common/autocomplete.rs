@@ -4,10 +4,10 @@ use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
 use common::proto::komp_ac::search::search_response::Hit;
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Color, Modifier, Style},
     widgets::{Block, List, ListItem, ListState},
-    Frame,
 };
 use unicode_width::UnicodeWidthStr;
 

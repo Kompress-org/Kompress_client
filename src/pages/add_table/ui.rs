@@ -4,14 +4,14 @@ use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
 use crate::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use tui_pages::canvas::render_canvas;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
-    Frame,
 };
+use tui_pages::canvas::render_canvas;
 
 pub fn render_add_table(
     f: &mut Frame,
@@ -178,7 +178,11 @@ fn render_options_step(
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(48), Constraint::Length(1), Constraint::Percentage(52)])
+        .constraints([
+            Constraint::Percentage(48),
+            Constraint::Length(1),
+            Constraint::Percentage(52),
+        ])
         .split(area);
 
     render_user_columns(f, chunks[0], theme, state, focus_query, true);
@@ -238,8 +242,12 @@ fn render_user_columns(
         .collect::<Vec<_>>();
     if rows.is_empty() {
         rows.push(
-            Row::new(vec![Cell::from(""), Cell::from("No columns"), Cell::from("")])
-                .style(Style::default().fg(theme.secondary)),
+            Row::new(vec![
+                Cell::from(""),
+                Cell::from("No columns"),
+                Cell::from(""),
+            ])
+            .style(Style::default().fg(theme.secondary)),
         );
     }
 
@@ -295,13 +303,10 @@ fn render_relations(
         );
     }
 
-    let table = Table::new(
-        rows,
-        [Constraint::Length(10), Constraint::Percentage(100)],
-    )
-    .header(table_header(["Mode", "Table"], theme))
-    .row_highlight_style(row_highlight_style(theme))
-    .highlight_symbol("");
+    let table = Table::new(rows, [Constraint::Length(10), Constraint::Percentage(100)])
+        .header(table_header(["Mode", "Table"], theme))
+        .row_highlight_style(row_highlight_style(theme))
+        .highlight_symbol("");
     f.render_stateful_widget(table, inner, &mut state.state.link_table_state);
 }
 

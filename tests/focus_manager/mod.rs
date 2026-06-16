@@ -1,2 +1,2 @@
-mod target_contract;
 mod manager_contract;
+mod target_contract;

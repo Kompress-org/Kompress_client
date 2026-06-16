@@ -154,7 +154,6 @@ impl FocusTarget {
                 | FocusTarget::FindFilePalette
         )
     }
-
 }
 
 /// Overlay types registered with tui-pages focus.

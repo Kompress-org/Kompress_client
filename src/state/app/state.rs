@@ -1,17 +1,16 @@
 // src/state/app/state.rs
 
-use crate::interaction::action::ResolvedAction;
 use crate::config::binds::Config;
+use crate::editor_instance::EditorInstanceId;
+use crate::interaction::action::ResolvedAction;
+use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
-use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
-use crate::editor_instance::EditorInstanceId;
 use anyhow::Result;
-use tui_pages::canvas::{FormEditor, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::HashMap;
@@ -21,6 +20,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tui_pages::InputHint;
+use tui_pages::canvas::{FormEditor, TextInputState};
 
 pub struct UiState {
     pub show_sidebar: bool,

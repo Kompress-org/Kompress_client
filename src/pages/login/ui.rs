@@ -4,13 +4,13 @@ use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
-use tui_pages::canvas::{render_canvas, DefaultCanvasTheme};
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::{Color, Modifier, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
-    Frame,
 };
+use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
 
 pub fn render_login(
     f: &mut Frame,

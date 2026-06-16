@@ -2,7 +2,6 @@
 // Test helpers for contract tests.
 // Keep these test-local so the main codebase stays clean.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use client::config::binds::config::{
     ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings,
 };
@@ -13,6 +12,7 @@ use client::focus_manager::{
 use client::interaction::orchestrator::logic::InputOrchestrator;
 use client::picker::PickerData;
 use client::state::app::state::AppState;
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use std::collections::HashMap;
 
 pub type FocusManager = tui_pages::FocusManager<OverlayKind, OverlayPayload>;
@@ -206,7 +206,8 @@ impl FocusManagerTestExt for FocusManager {
     }
 
     fn picker_push_char(&mut self, ch: char) -> bool {
-        self.with_picker_mut(|picker| picker.push_char(ch)).is_some()
+        self.with_picker_mut(|picker| picker.push_char(ch))
+            .is_some()
     }
 
     fn picker_pop_char(&mut self) -> bool {

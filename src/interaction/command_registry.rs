@@ -1,14 +1,17 @@
 // src/interaction/command_registry.rs
 
+use crate::config::binds::config::Config;
 use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
-use crate::config::binds::config::Config;
 use tracing::info;
 
 pub type CommandRegistry = tui_pages::CommandRegistry<ResolvedAction>;
 
-pub fn build_resolver(config: &Config, timeout_ms: u64) -> tui_pages::CommandResolver<ResolvedAction> {
+pub fn build_resolver(
+    config: &Config,
+    timeout_ms: u64,
+) -> tui_pages::CommandResolver<ResolvedAction> {
     tui_pages::CommandResolver::new(load_from_config(config), timeout_ms)
 }
 
@@ -110,9 +113,7 @@ pub fn system_defaults() -> CommandRegistry {
         (
             "previous_buffer",
             "bp",
-            ResolvedAction::Keybind(KeybindAction::Buffer(
-                KeybindActionBuffer::PreviousBuffer,
-            )),
+            ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),
         ),
         (
             "close_buffer",

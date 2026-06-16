@@ -1,17 +1,17 @@
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{
-    client_field_weights, AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry,
-    PickerField, PickerScope,
+    AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
+    client_field_weights,
 };
 use crate::ui::handlers::context::DialogPurpose;
-use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAreaState};
 use std::fmt;
+use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAreaState};
 
 define_buttons!(AddLogicButton { Save, Cancel });
 
@@ -257,8 +257,7 @@ impl AddLogicPageState {
         let mut picker = PickerData::with_entries(current_column_entries.clone())
             .with_field_weights(client_field_weights());
         picker.title = Some("logic references".to_string());
-        picker.query_placeholder =
-            "search columns or use %table, %column, %via, %kind".to_string();
+        picker.query_placeholder = "search columns or use %table, %column, %via, %kind".to_string();
         picker.empty_preview = "No script references match this query.".to_string();
         picker.set_scopes(vec![
             PickerScope::new("table", "Table", vec!["table".to_string()])
@@ -275,11 +274,8 @@ impl AddLogicPageState {
                 .with_completion_key("reference_kind")
                 .with_value_token_limit(1),
         ]);
-        let mut add_logic_mode = AddLogicPickerState::new(
-            current_column_entries,
-            table_entries,
-            linked_column_entries,
-        );
+        let mut add_logic_mode =
+            AddLogicPickerState::new(current_column_entries, table_entries, linked_column_entries);
         add_logic_mode.via_column_entries = self.build_via_column_picker_entries();
         picker.set_add_logic_mode(add_logic_mode);
         picker
@@ -353,12 +349,9 @@ impl AddLogicPageState {
                 .filter(|entry| Self::entry_table_matches(entry, table_name))
                 .filter(|entry| {
                     has_kind_scope
-                        || entry
-                            .fields
-                            .iter()
-                            .any(|field| {
-                                field.key == "reference_kind" && field.value == "linked column"
-                            })
+                        || entry.fields.iter().any(|field| {
+                            field.key == "reference_kind" && field.value == "linked column"
+                        })
                 })
                 .cloned()
                 .collect()
@@ -482,7 +475,8 @@ impl AddLogicPageState {
                 mode.selected_table = None;
                 mode.selected_column = None;
                 mode.current_column_entries.clone()
-            } else if let Some(selected_table) = scoped_table.or_else(|| mode.selected_table.clone())
+            } else if let Some(selected_table) =
+                scoped_table.or_else(|| mode.selected_table.clone())
             {
                 mode.selected_table = Some(selected_table.clone());
                 let column_entries = mode
@@ -496,13 +490,9 @@ impl AddLogicPageState {
                     })
                     .filter(|entry| {
                         has_kind_scope
-                            || entry
-                                .fields
-                                .iter()
-                                .any(|field| {
-                                    field.key == "reference_kind"
-                                        && field.value == "linked column"
-                                })
+                            || entry.fields.iter().any(|field| {
+                                field.key == "reference_kind" && field.value == "linked column"
+                            })
                     })
                     .cloned()
                     .collect::<Vec<_>>();
@@ -604,7 +594,10 @@ impl AddLogicPageState {
         Some(reference)
     }
 
-    fn reference_column_context_value(query: &str, entries: &[PickerEntry]) -> Option<(String, String)> {
+    fn reference_column_context_value(
+        query: &str,
+        entries: &[PickerEntry],
+    ) -> Option<(String, String)> {
         let column_name = Self::completed_reference_column_query_value(query)?;
         entries
             .iter()
@@ -676,9 +669,8 @@ impl AddLogicPageState {
             }
 
             let table_name = *tokens.get(index + 1)?;
-            let table_value_is_complete =
-                tokens.get(index + 2).is_some()
-                    || query.chars().last().is_some_and(char::is_whitespace);
+            let table_value_is_complete = tokens.get(index + 2).is_some()
+                || query.chars().last().is_some_and(char::is_whitespace);
             if !table_value_is_complete {
                 return None;
             }
@@ -741,17 +733,10 @@ impl AddLogicPageState {
         FocusTarget::CanvasField(SCRIPT_PREVIEW_FIELD_INDEX.saturating_sub(1))
     }
 
-    pub fn handle_editor_boundary(
-        &self,
-        boundary: BoundaryExit,
-    ) -> FocusIntent {
+    pub fn handle_editor_boundary(&self, boundary: BoundaryExit) -> FocusIntent {
         match boundary {
-            BoundaryExit::Top => {
-                FocusIntent::ExitCanvasBackward
-            }
-            BoundaryExit::Bottom => {
-                FocusIntent::Set(self.preview_focus_target())
-            }
+            BoundaryExit::Top => FocusIntent::ExitCanvasBackward,
+            BoundaryExit::Bottom => FocusIntent::Set(self.preview_focus_target()),
         }
     }
 
@@ -941,10 +926,8 @@ mod tests {
         );
         page.state
             .set_linked_table_names(vec!["department".to_string()]);
-        page.state.set_available_table_names(vec![
-            "department".to_string(),
-            "project".to_string(),
-        ]);
+        page.state
+            .set_available_table_names(vec!["department".to_string(), "project".to_string()]);
         page.sync_script_editor_context_from_state();
         page.enter_script_editor();
         page.enter_script_insert_mode();
@@ -1043,16 +1026,18 @@ mod tests {
         page.script_editor.check_suggestion_trigger();
 
         assert!(page.script_editor.is_suggestions_active());
-        assert!(page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store == "@amount"));
-        assert!(page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store == "@department."));
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "@amount")
+        );
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "@department.")
+        );
     }
 
     #[test]
@@ -1071,16 +1056,19 @@ mod tests {
 
         page.script_editor.check_suggestion_trigger();
 
-        assert!(page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store == "@department.bonus"));
-        assert!(!page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store.contains("[0]")));
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "@department.bonus")
+        );
+        assert!(
+            !page
+                .script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store.contains("[0]"))
+        );
     }
 
     #[test]
@@ -1146,10 +1134,12 @@ mod tests {
             })
             .expect("amount reference entry");
         assert_eq!(amount_entry.label, "amount");
-        assert!(amount_entry
-            .preview_lines
-            .iter()
-            .any(|line| line == "type      numeric"));
+        assert!(
+            amount_entry
+                .preview_lines
+                .iter()
+                .any(|line| line == "type      numeric")
+        );
     }
 
     #[test]
@@ -1191,25 +1181,30 @@ mod tests {
         picker.input.set_text("%table ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
 
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "department"));
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "project"));
+        assert!(
+            picker
+                .source_entries
+                .iter()
+                .any(|entry| entry.label == "department")
+        );
+        assert!(
+            picker
+                .source_entries
+                .iter()
+                .any(|entry| entry.label == "project")
+        );
 
         picker.input.set_text("%table department".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
-        assert!(picker
-            .source_entries
-            .iter()
-            .any(|entry| entry.label == "department"));
+        assert!(
+            picker
+                .source_entries
+                .iter()
+                .any(|entry| entry.label == "department")
+        );
         assert!(!picker.source_entries.iter().any(|entry| {
             entry.fields.iter().any(|field| {
-                field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD
-                    && field.value == "@department.bonus"
+                field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD && field.value == "@department.bonus"
             })
         }));
 
@@ -1244,16 +1239,23 @@ mod tests {
             })
             .expect("department bonus reference entry");
         assert_eq!(bonus_entry.label, "bonus");
-        assert!(bonus_entry
-            .preview_lines
-            .iter()
-            .any(|line| line == "type      integer"));
+        assert!(
+            bonus_entry
+                .preview_lines
+                .iter()
+                .any(|line| line == "type      integer")
+        );
 
-        picker.input.set_text("%table department bonus ".to_string());
+        picker
+            .input
+            .set_text("%table department bonus ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
         assert!(picker.source_entries.is_empty());
         assert_eq!(picker.input.suggestion_suffix(), None);
-        assert_eq!(AddLogicPageState::selected_dependency_reference(&picker), None);
+        assert_eq!(
+            AddLogicPageState::selected_dependency_reference(&picker),
+            None
+        );
     }
 
     #[test]
@@ -1288,12 +1290,19 @@ mod tests {
         assert_eq!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled);
         assert_eq!(picker.input.text(), "%table department bonus");
 
-        picker.input.set_text("%table department bonus ".to_string());
+        picker
+            .input
+            .set_text("%table department bonus ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
         assert!(picker.source_entries.is_empty());
-        assert_eq!(AddLogicPageState::selected_dependency_reference(&picker), None);
+        assert_eq!(
+            AddLogicPageState::selected_dependency_reference(&picker),
+            None
+        );
 
-        picker.input.set_text("%table department bonus %via ".to_string());
+        picker
+            .input
+            .set_text("%table department bonus %via ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
         picker.refresh_filter();
         assert_eq!(picker.input.suggestion_suffix(), Some("amount"));
@@ -1345,12 +1354,12 @@ mod tests {
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
         picker.refresh_filter();
 
-        assert!(picker
-            .source_entries
-            .iter()
-            .all(|entry| entry.fields.iter().any(|field| {
-                field.key == "reference_kind" && field.value == "via column"
-            })));
+        assert!(picker.source_entries.iter().all(|entry| {
+            entry
+                .fields
+                .iter()
+                .any(|field| field.key == "reference_kind" && field.value == "via column")
+        }));
     }
 
     #[test]

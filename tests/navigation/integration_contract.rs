@@ -1,9 +1,9 @@
 //! Combined navigation, buffer, router, and focus registration contracts.
 
-use client::interaction::orchestrator::logic::InputOrchestrator;
+use crate::common::FocusManagerTestExt;
 use client::buffer::{AppView, BufferState};
 use client::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
-use crate::common::FocusManagerTestExt;
+use client::interaction::orchestrator::logic::InputOrchestrator;
 use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 use client::navigation::{Page, Router};
 
@@ -26,7 +26,10 @@ fn navigate_to_page_updates_buffer_router_and_focus_together() {
     );
     apply_intent(&mut orchestrator, intent);
 
-    assert!(matches!(result, NavigationResult::Navigated { to: AppView::Login }));
+    assert!(matches!(
+        result,
+        NavigationResult::Navigated { to: AppView::Login }
+    ));
     assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(

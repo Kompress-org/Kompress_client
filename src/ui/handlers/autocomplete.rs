@@ -124,7 +124,11 @@ pub fn schedule_form_reference_suggestions(
         (
             form_state.profile_name.clone(),
             target_table,
-            form_state.values.get(field_index).cloned().unwrap_or_default(),
+            form_state
+                .values
+                .get(field_index)
+                .cloned()
+                .unwrap_or_default(),
         )
     };
 
@@ -135,7 +139,13 @@ pub fn schedule_form_reference_suggestions(
     let path = path.clone();
     tokio::spawn(async move {
         let result = grpc_client
-            .search(profile_name, Some(table_name), query.clone(), Vec::new(), Some(25))
+            .search(
+                profile_name,
+                Some(table_name),
+                query.clone(),
+                Vec::new(),
+                Some(25),
+            )
             .await
             .map(|response| response.hits)
             .map_err(|error| error.to_string());

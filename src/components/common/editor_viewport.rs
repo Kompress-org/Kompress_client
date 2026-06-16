@@ -1,12 +1,12 @@
 use crate::config::colors::themes::Theme;
-use tui_pages::canvas::{DataProvider, FormEditor};
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
-    Frame,
 };
+use tui_pages::canvas::{DataProvider, FormEditor};
 
 pub fn render_editor_viewport<D: DataProvider>(
     f: &mut Frame,
@@ -107,7 +107,10 @@ pub fn render_editor_viewport<D: DataProvider>(
         );
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                clipped_value(&editor.display_text_for_field(field_index), input_rows[row].width),
+                clipped_value(
+                    &editor.display_text_for_field(field_index),
+                    input_rows[row].width,
+                ),
                 input_style,
             )))
             .alignment(Alignment::Left),

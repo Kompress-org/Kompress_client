@@ -3,19 +3,19 @@ use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation::logic::build_rule_preview_data_for_stored_validation;
 use crate::pages::add_validation::state::{
-    selected_library_entry_from_picker, AddValidationButton, AddValidationLibraryEntryKind,
-    AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION, ADD_VALIDATION_LIBRARY_SECTION,
-    ADD_VALIDATION_PREVIEW_SECTION,
+    ADD_VALIDATION_COLUMNS_SECTION, ADD_VALIDATION_LIBRARY_SECTION, ADD_VALIDATION_PREVIEW_SECTION,
+    AddValidationButton, AddValidationLibraryEntryKind, AddValidationPageState,
+    selected_library_entry_from_picker,
 };
 use crate::picker::PickerData;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
-    Frame,
 };
 
 pub fn render_add_validation(
@@ -207,7 +207,9 @@ fn render_columns(
                     Span::styled(marker, style),
                     Span::styled(column.clone(), style),
                 ];
-                if let Some(source) = assignment.and_then(|assignment| assignment.pending_source.as_ref()) {
+                if let Some(source) =
+                    assignment.and_then(|assignment| assignment.pending_source.as_ref())
+                {
                     spans.push(Span::styled(format!("  {}", source.label()), style));
                 } else if let Some(label) = state.stored_validation_label_for_column(column) {
                     spans.push(Span::styled(format!("  {}", label), style));
@@ -346,9 +348,18 @@ fn render_preview(
 
             match state.preview_data_for_library_entry(entry) {
                 Ok(Some(preview)) => {
-                    render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
+                    render_rule_preview_panel(
+                        f,
+                        area,
+                        theme,
+                        preview.template,
+                        &preview.draft,
+                        false,
+                    );
                 }
-                Ok(None) => render_preview_message(f, area, theme, " Preview ", "No rules to preview."),
+                Ok(None) => {
+                    render_preview_message(f, area, theme, " Preview ", "No rules to preview.")
+                }
                 Err(error) => render_preview_message(
                     f,
                     area,
@@ -428,7 +439,8 @@ fn render_existing_set_preview(
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let selected = section_item_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION) == Some(index);
+            let selected =
+                section_item_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION) == Some(index);
             let style = list_item_style(theme, selected);
             let name = item
                 .name
@@ -453,7 +465,9 @@ fn render_existing_set_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview."),
+        Ok(None) => {
+            render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview.")
+        }
         Err(error) => render_preview_message(
             f,
             chunks[1],
@@ -464,13 +478,7 @@ fn render_existing_set_preview(
     }
 }
 
-fn render_preview_message(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    title: &str,
-    message: &str,
-) {
+fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str, message: &str) {
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)

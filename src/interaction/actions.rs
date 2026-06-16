@@ -23,7 +23,7 @@ use crate::interaction::action::{
 };
 use tui_pages::canvas::CanvasAction;
 use tui_pages::keybindings::NavigationAction;
-use tui_pages::{parse_binding, BindableActionInfo, InputRegistry, KeyChord};
+use tui_pages::{BindableActionInfo, InputRegistry, KeyChord, parse_binding};
 
 /// Bridge the library's built-in [`NavigationAction`] vocabulary onto the
 /// client's [`ResolvedAction`]. Required by the `keybindings_toml` builder bound;
@@ -73,13 +73,22 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         BindableActionInfo::new(nav(KeybindDefaults::Left), "nav_left", "Move left").modes(GENERAL),
         BindableActionInfo::new(nav(KeybindDefaults::Right), "nav_right", "Move right")
             .modes(GENERAL),
-        BindableActionInfo::new(nav(KeybindDefaults::Select), "nav_select", "Activate / select")
+        BindableActionInfo::new(
+            nav(KeybindDefaults::Select),
+            "nav_select",
+            "Activate / select",
+        )
+        .modes(GENERAL),
+        BindableActionInfo::new(nav(KeybindDefaults::Next), "nav_next", "Focus next")
             .modes(GENERAL),
-        BindableActionInfo::new(nav(KeybindDefaults::Next), "nav_next", "Focus next").modes(GENERAL),
         BindableActionInfo::new(nav(KeybindDefaults::Prev), "nav_prev", "Focus previous")
             .modes(GENERAL),
-        BindableActionInfo::new(nav(KeybindDefaults::Escape), "nav_esc", "Cancel / leave section")
-            .modes(GENERAL),
+        BindableActionInfo::new(
+            nav(KeybindDefaults::Escape),
+            "nav_esc",
+            "Cancel / leave section",
+        )
+        .modes(GENERAL),
         // --- Global app actions ---
         BindableActionInfo::new(
             ResolvedAction::Keybind(K::ToggleSidebar),
@@ -104,15 +113,23 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "save_and_quit",
             "Save and quit",
         ),
-        BindableActionInfo::new(ResolvedAction::Keybind(K::Revert), "revert", "Revert changes"),
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::Revert),
+            "revert",
+            "Revert changes",
+        ),
         BindableActionInfo::new(
             ResolvedAction::Keybind(K::PreviousEntry),
             "previous_entry",
             "Previous entry",
         )
         .modes(NOR),
-        BindableActionInfo::new(ResolvedAction::Keybind(K::NextEntry), "next_entry", "Next entry")
-            .modes(NOR),
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::NextEntry),
+            "next_entry",
+            "Next entry",
+        )
+        .modes(NOR),
         // --- Command line / overlays ---
         BindableActionInfo::new(
             cmd(KeybindActionCommand::FindFilePaletteToggle),
@@ -163,13 +180,21 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Autocomplete in command mode / pickers",
         ),
         // --- Buffers ---
-        BindableActionInfo::new(buf(KeybindActionBuffer::NextBuffer), "next_buffer", "Next buffer"),
+        BindableActionInfo::new(
+            buf(KeybindActionBuffer::NextBuffer),
+            "next_buffer",
+            "Next buffer",
+        ),
         BindableActionInfo::new(
             buf(KeybindActionBuffer::PreviousBuffer),
             "previous_buffer",
             "Previous buffer",
         ),
-        BindableActionInfo::new(buf(KeybindActionBuffer::CloseBuffer), "close_buffer", "Close buffer"),
+        BindableActionInfo::new(
+            buf(KeybindActionBuffer::CloseBuffer),
+            "close_buffer",
+            "Close buffer",
+        ),
         // --- Panes ---
         BindableActionInfo::new(
             pane(KeybindActionPane::SplitVertical),
@@ -181,7 +206,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "split_horizontal",
             "Split the pane horizontally",
         ),
-        BindableActionInfo::new(pane(KeybindActionPane::ClosePane), "close_pane", "Close the pane"),
+        BindableActionInfo::new(
+            pane(KeybindActionPane::ClosePane),
+            "close_pane",
+            "Close the pane",
+        ),
         BindableActionInfo::new(
             pane(KeybindActionPane::FocusNextPane),
             "focus_next_pane",
@@ -212,7 +241,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     tui_pages::ActionRegistry::from_entries(entries)
 }
 
-fn bind(registry: &mut InputRegistry<ResolvedAction>, mode: &str, keys: &str, action: ResolvedAction) {
+fn bind(
+    registry: &mut InputRegistry<ResolvedAction>,
+    mode: &str,
+    keys: &str,
+    action: ResolvedAction,
+) {
     let seq: Vec<KeyChord> = parse_binding(keys);
     if !seq.is_empty() {
         registry.map_mut(mode).bind(seq, action);
@@ -240,13 +274,28 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "general", "shift+tab", nav(KeybindDefaults::Prev));
 
     // Common / global.
-    bind(&mut reg, "common", "ctrl+c", ResolvedAction::Keybind(K::ForceQuit));
+    bind(
+        &mut reg,
+        "common",
+        "ctrl+c",
+        ResolvedAction::Keybind(K::ForceQuit),
+    );
 
     // Command mode.
-    bind(&mut reg, "command", "backspace", cmd(KeybindActionCommand::CommandBackspace));
+    bind(
+        &mut reg,
+        "command",
+        "backspace",
+        cmd(KeybindActionCommand::CommandBackspace),
+    );
 
     // Palette overlay.
-    bind(&mut reg, "palette", "tab", cmd(KeybindActionCommand::CommandAutocomplete));
+    bind(
+        &mut reg,
+        "palette",
+        "tab",
+        cmd(KeybindActionCommand::CommandAutocomplete),
+    );
     bind(&mut reg, "palette", "up", nav(KeybindDefaults::Up));
     bind(&mut reg, "palette", "down", nav(KeybindDefaults::Down));
 
@@ -254,7 +303,12 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "picker", "up", nav(KeybindDefaults::Up));
     bind(&mut reg, "picker", "down", nav(KeybindDefaults::Down));
     bind(&mut reg, "picker", "enter", nav(KeybindDefaults::Select));
-    bind(&mut reg, "picker", "tab", cmd(KeybindActionCommand::CommandAutocomplete));
+    bind(
+        &mut reg,
+        "picker",
+        "tab",
+        cmd(KeybindActionCommand::CommandAutocomplete),
+    );
 
     // Canvas modal maps exist but stay empty: the canvas engine owns them.
     reg.map_mut("nor");

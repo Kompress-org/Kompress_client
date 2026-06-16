@@ -275,8 +275,10 @@ pub fn select_picker_entry(
                 state.interaction.command_message =
                     format!("Set {} to {}", target_column, display_label);
             } else {
-                state.interaction.command_message =
-                    format!("Target column '{}' not found in current form.", target_column);
+                state.interaction.command_message = format!(
+                    "Target column '{}' not found in current form.",
+                    target_column
+                );
             }
         }
 
@@ -297,12 +299,14 @@ pub fn select_picker_entry(
     }
 
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(crate::pages::forms::picker::load_selected_record(
-            state,
-            grpc,
-            &current_path,
-            record_id,
-        ))
+        tokio::runtime::Handle::current().block_on(
+            crate::pages::forms::picker::load_selected_record(
+                state,
+                grpc,
+                &current_path,
+                record_id,
+            ),
+        )
     });
     match result {
         Ok(message) => {
@@ -310,7 +314,8 @@ pub fn select_picker_entry(
             None
         }
         Err(error) => {
-            state.interaction.command_message = format!("Failed to load picker selection: {}", error);
+            state.interaction.command_message =
+                format!("Failed to load picker selection: {}", error);
             None
         }
     }
@@ -413,7 +418,9 @@ pub fn toggle_form_picker(
                 crate::pages::forms::picker::build_form_picker(path, &form_state, search_scope);
             orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
             orchestrator.focus_manager.with_picker_mut(|picker| {
-                crate::pages::forms::picker::schedule_active_form_picker_search(state, grpc, picker);
+                crate::pages::forms::picker::schedule_active_form_picker_search(
+                    state, grpc, picker,
+                );
             });
         }
     }

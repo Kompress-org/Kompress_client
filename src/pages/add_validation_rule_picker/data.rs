@@ -238,7 +238,9 @@ impl AddValidationRulePickerState {
     }
 
     pub fn selected_rule(&self) -> &'static RuleTemplate {
-        &rule_templates()[self.selected_rule_index.min(self.rule_count().saturating_sub(1))]
+        &rule_templates()[self
+            .selected_rule_index
+            .min(self.rule_count().saturating_sub(1))]
     }
 }
 

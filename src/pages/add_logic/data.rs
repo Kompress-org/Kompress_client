@@ -1,10 +1,10 @@
 use crate::config::binds::config::EditorKeybindingMode;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use tui_pages::canvas::{
     DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger, TextAreaDataProvider,
     TextAreaProvider,
 };
-use std::cell::RefCell;
-use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
 pub struct AddLogicState {
@@ -263,7 +263,6 @@ impl AddLogicScriptProvider {
                 format!("Linked table: {}", prefix),
                 prefix,
             ));
-
         }
 
         suggestions

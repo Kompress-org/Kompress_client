@@ -1,5 +1,5 @@
-use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 use ratatui::widgets::TableState;
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 
 const COLUMN_TYPES: &[&str] = &[
     "text",
@@ -157,11 +157,7 @@ impl AddTableState {
     const COLUMN_TYPE_FIELD_INDEX: usize = 2;
 
     pub fn input_field_count(&self) -> usize {
-        if self.creating_new_profile {
-            4
-        } else {
-            3
-        }
+        if self.creating_new_profile { 4 } else { 3 }
     }
 
     fn field_index(&self, index: usize) -> Option<usize> {
@@ -215,11 +211,7 @@ impl AddTableState {
     /// Returns `Ok` with a summary message, or `Err` with a hint when no
     /// column is currently marked.
     pub fn delete_selected_columns(&mut self) -> Result<String, String> {
-        let selected_count = self
-            .columns
-            .iter()
-            .filter(|column| column.selected)
-            .count();
+        let selected_count = self.columns.iter().filter(|column| column.selected).count();
         if selected_count == 0 {
             return Err("No columns marked. Select columns with [*] to delete them.".to_string());
         }

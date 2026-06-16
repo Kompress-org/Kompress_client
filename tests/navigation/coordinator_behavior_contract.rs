@@ -16,8 +16,8 @@
 
 use client::buffer::BufferState;
 use client::focus_manager::FocusIntent;
-use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 use client::navigation::Router;
+use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 
 // =============================================================================
 // NavigateTo behavior
@@ -46,7 +46,9 @@ mod navigate_to {
             &mut buffer,
         );
 
-        assert!(matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Admin)));
+        assert!(
+            matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Admin))
+        );
         assert!(buffer.history.contains(&view));
     }
 
@@ -114,7 +116,9 @@ mod navigate_to {
             &mut buffer,
         );
 
-        assert!(matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Intro)));
+        assert!(
+            matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Intro))
+        );
     }
 
     #[test]
@@ -128,7 +132,9 @@ mod navigate_to {
             &mut buffer,
         );
 
-        assert!(matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Login)));
+        assert!(
+            matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Login))
+        );
     }
 
     #[test]
@@ -142,7 +148,9 @@ mod navigate_to {
             &mut buffer,
         );
 
-        assert!(matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Register)));
+        assert!(
+            matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Register))
+        );
     }
 }
 
@@ -162,11 +170,8 @@ mod buffer_switching {
         let mut router = make_router();
         let mut buffer = BufferState::default();
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::NextBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
 
         assert!(matches!(result, NavigationResult::NoChange));
     }
@@ -195,11 +200,8 @@ mod buffer_switching {
         buffer.update_history(client::buffer::AppView::Login);
         buffer.update_history(client::buffer::AppView::Admin);
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::NextBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
 
         // Should switch to the next buffer
         assert!(matches!(result, NavigationResult::Switched { .. }));
@@ -226,7 +228,10 @@ mod buffer_switching {
         }
 
         // Should eventually complete a cycle and return to same or NoChange
-        assert!(matches!(last_result, NavigationResult::NoChange | NavigationResult::Switched { .. }));
+        assert!(matches!(
+            last_result,
+            NavigationResult::NoChange | NavigationResult::Switched { .. }
+        ));
     }
 
     #[test]
@@ -240,11 +245,8 @@ mod buffer_switching {
         buffer.update_history(client::buffer::AppView::Form("path1".to_string()));
 
         // Switch forward - should stay in non-workspace group
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::NextBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
 
         // The switch should not land on a Form
         if let NavigationResult::Switched { to, .. } = result {
@@ -273,11 +275,8 @@ mod close_buffer {
         buffer.history.clear();
         buffer.active_index = 0;
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::CloseBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
 
         // Empty history should return NoChange
         assert!(matches!(result, NavigationResult::NoChange));
@@ -292,11 +291,8 @@ mod close_buffer {
         let active_view = buffer.get_active_view();
         assert!(matches!(active_view, Some(client::buffer::AppView::Intro)));
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::CloseBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
 
         // With only Intro, closing should keep Intro
         if let NavigationResult::Closed { now_on, .. } = result {
@@ -318,13 +314,11 @@ mod close_buffer {
             NavigationEvent::NavigateTo(client::buffer::AppView::Admin),
             &mut router,
             &mut buffer,
-        ).0;
+        )
+        .0;
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::CloseBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
 
         // Should fall back to previous or last view
         assert!(matches!(result, NavigationResult::Closed { .. }));
@@ -343,11 +337,8 @@ mod close_buffer {
         };
         buffer.update_history(rule_view);
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::CloseBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
 
         // Should navigate to AddValidationSet
         if let NavigationResult::Closed { now_on, .. } = result {
@@ -371,11 +362,8 @@ mod close_buffer {
         };
         buffer.update_history(rule_view);
 
-        let (result, _) = NavigationCoordinator::navigate(
-            NavigationEvent::CloseBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (result, _) =
+            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
 
         // Should navigate to Admin
         if let NavigationResult::Closed { now_on, .. } = result {
@@ -408,8 +396,13 @@ mod replace_workspace_view {
         let panes = buffer.panes();
         assert!(!panes.is_empty(), "Should have at least one pane");
         // Find the pane that was updated
-        let admin_pane_exists = panes.iter().any(|p| matches!(p.view, client::buffer::AppView::Admin));
-        assert!(admin_pane_exists, "Should have at least one pane with Admin view");
+        let admin_pane_exists = panes
+            .iter()
+            .any(|p| matches!(p.view, client::buffer::AppView::Admin));
+        assert!(
+            admin_pane_exists,
+            "Should have at least one pane with Admin view"
+        );
     }
 }
 
@@ -445,16 +438,10 @@ mod focus_intent_returned {
         buffer.update_history(client::buffer::AppView::Intro);
         buffer.update_history(client::buffer::AppView::Admin);
 
-        let (_, maybe_intent) = NavigationCoordinator::navigate(
-            NavigationEvent::NextBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (_, maybe_intent) =
+            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
 
-        assert!(matches!(
-            maybe_intent,
-            Some(FocusIntent::RegisterPage(_))
-        ));
+        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPage(_))));
     }
 
     #[test]
@@ -465,15 +452,9 @@ mod focus_intent_returned {
         buffer.update_history(client::buffer::AppView::Intro);
         buffer.update_history(client::buffer::AppView::Admin);
 
-        let (_, maybe_intent) = NavigationCoordinator::navigate(
-            NavigationEvent::CloseBuffer,
-            &mut router,
-            &mut buffer,
-        );
+        let (_, maybe_intent) =
+            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
 
-        assert!(matches!(
-            maybe_intent,
-            Some(FocusIntent::RegisterPage(_))
-        ));
+        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPage(_))));
     }
 }

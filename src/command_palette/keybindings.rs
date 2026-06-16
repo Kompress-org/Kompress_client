@@ -1,6 +1,6 @@
 use crate::config::binds::Config;
 use crate::interaction::action::ResolvedAction;
-use crate::picker::{client_field_weights, PickerData, PickerEntry, PickerField, PickerHead};
+use crate::picker::{PickerData, PickerEntry, PickerField, PickerHead, client_field_weights};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::KeyChord;
 

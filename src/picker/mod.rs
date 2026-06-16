@@ -12,8 +12,8 @@ mod modes;
 mod ui;
 
 pub use tui_pages::picker::{
-    centered_picker_area, PickerEntry, PickerField, PickerFieldWeights, PickerHead,
-    PickerHeadColumn, PickerHeadColumnBuilder, PickerLayout, PickerScope, PickerTheme,
+    PickerEntry, PickerField, PickerFieldWeights, PickerHead, PickerHeadColumn,
+    PickerHeadColumnBuilder, PickerLayout, PickerScope, PickerTheme, centered_picker_area,
 };
 
 pub use ext::ClientPickerExt;

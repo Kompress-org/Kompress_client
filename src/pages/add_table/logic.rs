@@ -1,9 +1,9 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::FocusIntent;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::add_table::data::AddTableState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_definition::{
     ColumnDefinition as ProtoColumnDefinition, PostTableDefinitionRequest,
     TableLink as ProtoTableLink,

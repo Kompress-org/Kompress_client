@@ -1,8 +1,8 @@
 // src/modes/general/command_navigation.rs
-use tui_pages::canvas::{TextInputEventOutcome, TextInputState};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet};
+use tui_pages::canvas::{TextInputEventOutcome, TextInputState};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum NavigationType {

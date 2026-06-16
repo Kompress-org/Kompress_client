@@ -4,14 +4,14 @@ use crate::config::colors::themes::Theme;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::modes::general::command_navigation::TableDependencyGraph;
 use crate::state::app::state::AppState;
-use tui_pages::canvas::TextInput;
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     widgets::{Block, List, ListItem, Paragraph},
-    Frame,
 };
 use tracing::debug;
+use tui_pages::canvas::TextInput;
 use unicode_width::UnicodeWidthStr;
 
 const PALETTE_MAX_VISIBLE_OPTIONS: usize = 15;

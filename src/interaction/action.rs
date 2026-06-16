@@ -1,8 +1,8 @@
 // src/interaction/action.rs
 
 use crate::focus_manager::FocusIntent;
-use tui_pages::canvas::CanvasAction;
 use strum_macros::Display;
+use tui_pages::canvas::CanvasAction;
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindActionCommand {

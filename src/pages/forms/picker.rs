@@ -1,14 +1,14 @@
-use crate::pages::forms::runtime;
-use crate::pages::forms::FormState;
 use crate::focus_manager::FocusManagerExt;
+use crate::pages::forms::FormState;
+use crate::pages::forms::runtime;
 use crate::picker::{
-    client_field_weights, ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData,
-    PickerEntry, PickerField, PickerScope,
+    ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField,
+    PickerScope, client_field_weights,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection};
 use anyhow::{Context, Result};
-use common::proto::komp_ac::search::{search_response::Hit, ColumnConstraint, MatchMode};
+use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
@@ -66,7 +66,8 @@ pub fn build_form_picker(
         .map(|field| field.data_key.clone())
         .collect::<Vec<_>>();
 
-    let mut picker = PickerData::with_entries(Vec::new()).with_field_weights(client_field_weights());
+    let mut picker =
+        PickerData::with_entries(Vec::new()).with_field_weights(client_field_weights());
     picker.title = Some(match search_scope {
         FormPickerSearchScope::CurrentTable => format!("{} rows", form_state.table_name),
         FormPickerSearchScope::ProfileWide => format!("{} profile rows", form_state.profile_name),
@@ -195,7 +196,8 @@ pub fn schedule_active_form_picker_search(
         if target_columns.is_empty()
             || target_schema_is_missing(app_state, &profile_name, &query, &query_context)
         {
-            let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile_name);
+            let _ =
+                runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile_name);
         }
         if let Some(form_picker) = picker.form_mode_mut() {
             form_picker.last_dispatched_query = query;
@@ -209,10 +211,13 @@ pub fn schedule_active_form_picker_search(
         return;
     }
 
-    let effective_table_filter = parsed_query.table_filter.clone().or_else(|| match search_scope {
-        FormPickerSearchScope::CurrentTable => Some(current_table_name.clone()),
-        FormPickerSearchScope::ProfileWide => None,
-    });
+    let effective_table_filter = parsed_query
+        .table_filter
+        .clone()
+        .or_else(|| match search_scope {
+            FormPickerSearchScope::CurrentTable => Some(current_table_name.clone()),
+            FormPickerSearchScope::ProfileWide => None,
+        });
     let should_query = !parsed_query.free_query.trim().is_empty()
         || !parsed_query.must.is_empty()
         || effective_table_filter.is_some();
@@ -273,60 +278,62 @@ pub fn apply_pending_picker_results(
     while let Ok(result) = app_state.forms_runtime.picker_result_receiver.try_recv() {
         app_state.forms_runtime.finish_job();
         let mut clear_overlay = false;
-        let updated = orchestrator.focus_manager.with_picker_mut(|picker| {
-            let Some(form_picker) = picker.form_mode_mut() else {
-                return false;
-            };
-            if form_picker.path != result.path || form_picker.request_id != result.request_id {
-                return false;
-            }
-
-            form_picker.loading = false;
-            let search_scope = form_picker.search_scope;
-            let columns_by_table = build_form_picker_query_context(
-                app_state,
-                &result.path,
-                &form_picker.available_columns,
-            )
-            .columns_by_table;
-            match result.result {
-                Ok(hits) => {
-                    let current_table_name = app_state
-                        .form_state_for_path_ref(&result.path)
-                        .map(|form_state| form_state.table_name.clone());
-                    let entries = current_table_name
-                        .as_deref()
-                        .map(|table_name| {
-                            build_picker_entries(
-                                table_name,
-                                search_scope,
-                                result.target_column.as_deref(),
-                                result.target_id_query,
-                                &result.column_filters,
-                                &columns_by_table,
-                                &hits,
-                            )
-                        })
-                        .unwrap_or_default();
-                    picker.set_entries(entries);
-                    picker.empty_preview = if hits.is_empty() {
-                        "No rows matched this query.".to_string()
-                    } else {
-                        "Select a row to load it into the form.".to_string()
-                    };
+        let updated = orchestrator
+            .focus_manager
+            .with_picker_mut(|picker| {
+                let Some(form_picker) = picker.form_mode_mut() else {
+                    return false;
+                };
+                if form_picker.path != result.path || form_picker.request_id != result.request_id {
+                    return false;
                 }
-                Err(error) => {
-                    picker.set_entries(Vec::new());
-                    picker.empty_preview = format!("Search failed: {}", error);
-                    app_state.interaction.command_message =
-                        format!("Picker search failed: {}", error);
-                }
-            }
 
-            clear_overlay = !matches!(router.current, crate::navigation::Page::Form(_));
-            true
-        })
-        .unwrap_or(false);
+                form_picker.loading = false;
+                let search_scope = form_picker.search_scope;
+                let columns_by_table = build_form_picker_query_context(
+                    app_state,
+                    &result.path,
+                    &form_picker.available_columns,
+                )
+                .columns_by_table;
+                match result.result {
+                    Ok(hits) => {
+                        let current_table_name = app_state
+                            .form_state_for_path_ref(&result.path)
+                            .map(|form_state| form_state.table_name.clone());
+                        let entries = current_table_name
+                            .as_deref()
+                            .map(|table_name| {
+                                build_picker_entries(
+                                    table_name,
+                                    search_scope,
+                                    result.target_column.as_deref(),
+                                    result.target_id_query,
+                                    &result.column_filters,
+                                    &columns_by_table,
+                                    &hits,
+                                )
+                            })
+                            .unwrap_or_default();
+                        picker.set_entries(entries);
+                        picker.empty_preview = if hits.is_empty() {
+                            "No rows matched this query.".to_string()
+                        } else {
+                            "Select a row to load it into the form.".to_string()
+                        };
+                    }
+                    Err(error) => {
+                        picker.set_entries(Vec::new());
+                        picker.empty_preview = format!("Search failed: {}", error);
+                        app_state.interaction.command_message =
+                            format!("Picker search failed: {}", error);
+                    }
+                }
+
+                clear_overlay = !matches!(router.current, crate::navigation::Page::Form(_));
+                true
+            })
+            .unwrap_or(false);
 
         if !updated {
             continue;
@@ -588,7 +595,10 @@ fn build_target_picker_entries(context: &FormPickerQueryContext) -> Vec<PickerEn
                 PickerField::new("kind", "target_option"),
                 PickerField::new("target", &link.column_name),
                 PickerField::new("table", &link.target_table),
-                PickerField::new("data", format!("{} {}", link.column_name, link.target_table)),
+                PickerField::new(
+                    "data",
+                    format!("{} {}", link.column_name, link.target_table),
+                ),
             ])
         })
         .collect()
@@ -693,7 +703,10 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
 
         if let Some(dynamic_column) = token.strip_prefix('%') {
             if !dynamic_column.is_empty()
-                && !matches!(dynamic_column, "column" | "col" | "data" | "table" | "target")
+                && !matches!(
+                    dynamic_column,
+                    "column" | "col" | "data" | "table" | "target"
+                )
             {
                 index += 1;
                 let mut value_tokens = Vec::new();
@@ -708,8 +721,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                         dynamic_column,
                         table_filter.as_deref(),
                         context,
-                    )
-                    else {
+                    ) else {
                         default_tokens.push(token.to_string());
                         default_tokens.extend(value_tokens.into_iter().map(str::to_string));
                         continue;
@@ -875,7 +887,10 @@ fn build_form_picker_query_context(
     for link in &target_links {
         let cache_key = format!("{}.{}", form_state.profile_name, link.target_table);
         if let Some(schema) = app_state.schema_cache.get(&cache_key) {
-            columns_by_table.insert(link.target_table.clone(), column_options_from_schema(schema));
+            columns_by_table.insert(
+                link.target_table.clone(),
+                column_options_from_schema(schema),
+            );
         } else if let Some(column_types) = form_state.table_column_types.get(&link.target_table) {
             let mut columns = column_types.keys().cloned().collect::<Vec<_>>();
             columns.retain(|column| {
@@ -1197,8 +1212,7 @@ mod tests {
 
     #[test]
     fn target_column_scope_builds_backend_constraint() {
-        let parsed =
-            parse_form_picker_query("%target customer_id %name acme", &query_context());
+        let parsed = parse_form_picker_query("%target customer_id %name acme", &query_context());
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert_eq!(parsed.must.len(), 1);
@@ -1225,8 +1239,7 @@ mod tests {
 
     #[test]
     fn target_mode_data_scope_searches_target_table_free_text() {
-        let parsed =
-            parse_form_picker_query("%target customer_id %data acme", &query_context());
+        let parsed = parse_form_picker_query("%target customer_id %data acme", &query_context());
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert!(parsed.must.is_empty());
@@ -1244,8 +1257,12 @@ mod tests {
 
     #[test]
     fn target_column_scope_requests_options_before_search_value() {
-        assert!(target_column_scope_needs_options("%target customer_id %column"));
-        assert!(target_column_scope_needs_options("%target customer_id %column name"));
+        assert!(target_column_scope_needs_options(
+            "%target customer_id %column"
+        ));
+        assert!(target_column_scope_needs_options(
+            "%target customer_id %column name"
+        ));
         assert!(!target_column_scope_needs_options(
             "%target customer_id %column name "
         ));
@@ -1256,8 +1273,7 @@ mod tests {
 
     #[test]
     fn target_column_scope_after_column_space_is_row_search() {
-        let parsed =
-            parse_form_picker_query("%target customer_id %column city ", &query_context());
+        let parsed = parse_form_picker_query("%target customer_id %column city ", &query_context());
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert!(parsed.must.is_empty());
@@ -1298,18 +1314,24 @@ mod tests {
             &hit,
         );
 
-        assert!(entry
-            .fields
-            .iter()
-            .any(|field| field.key == "target" && field.value == "customer_id"));
-        assert!(entry
-            .fields
-            .iter()
-            .any(|field| field.key == "column" && field.value == "city"));
-        assert!(entry
-            .fields
-            .iter()
-            .any(|field| field.key == "name" && field.value == "Acme"));
+        assert!(
+            entry
+                .fields
+                .iter()
+                .any(|field| field.key == "target" && field.value == "customer_id")
+        );
+        assert!(
+            entry
+                .fields
+                .iter()
+                .any(|field| field.key == "column" && field.value == "city")
+        );
+        assert!(
+            entry
+                .fields
+                .iter()
+                .any(|field| field.key == "name" && field.value == "Acme")
+        );
     }
 
     #[test]
@@ -1331,14 +1353,18 @@ mod tests {
             &hit,
         );
 
-        assert!(entry
-            .fields
-            .iter()
-            .any(|field| field.key == "name" && field.value == "Acme"));
-        assert!(entry
-            .preview_lines
-            .iter()
-            .any(|line| line == "  city : Bratislava"));
+        assert!(
+            entry
+                .fields
+                .iter()
+                .any(|field| field.key == "name" && field.value == "Acme")
+        );
+        assert!(
+            entry
+                .preview_lines
+                .iter()
+                .any(|line| line == "  city : Bratislava")
+        );
         assert!(!entry.fields.iter().any(|field| field.key == "1"));
     }
 
@@ -1395,7 +1421,10 @@ mod tests {
             picker.selected_entry().map(|entry| entry.label.as_str()),
             Some("customer_id -> customer")
         );
-        assert_eq!(selected_target_option(&picker).as_deref(), Some("customer_id"));
+        assert_eq!(
+            selected_target_option(&picker).as_deref(),
+            Some("customer_id")
+        );
     }
 
     #[test]
@@ -1438,7 +1467,9 @@ mod tests {
 
         assert_eq!(selected_target_row(&picker), None);
 
-        picker.input_mut().set_text("%target customer_id acme".to_string());
+        picker
+            .input_mut()
+            .set_text("%target customer_id acme".to_string());
 
         assert_eq!(
             selected_target_row(&picker),

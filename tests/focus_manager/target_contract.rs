@@ -10,8 +10,8 @@
 //! - is_canvas(), is_top_level_navigable(), is_button(), is_overlay()
 //! - to_tui() mapping for simple overlays, picker, and dialog buttons
 
-use client::focus_manager::target::{FocusTarget, ModeHint, OverlayKind};
 use client::focus_manager::KeyMode;
+use client::focus_manager::target::{FocusTarget, ModeHint, OverlayKind};
 
 // =============================================================================
 // mode_hint() for all FocusTarget variants
@@ -71,7 +71,11 @@ mod mode_hint_tests {
     #[test]
     fn section_item_mode_hint_is_general() {
         assert_eq!(
-            FocusTarget::SectionItem { section: 0, item: 0 }.mode_hint(),
+            FocusTarget::SectionItem {
+                section: 0,
+                item: 0
+            }
+            .mode_hint(),
             ModeHint::Stack(&[KeyMode::General, KeyMode::Global])
         );
     }
@@ -271,11 +275,7 @@ fn overlay_classification_for_tui_pages_migration() {
     ];
 
     for (target, expected_overlay) in overlay_targets {
-        assert!(
-            target.is_overlay(),
-            "{:?} should be an overlay",
-            target
-        );
+        assert!(target.is_overlay(), "{:?} should be an overlay", target);
         assert!(matches!(
             target.to_tui(),
             tui_pages::FocusTarget::Overlay(kind) if kind == expected_overlay

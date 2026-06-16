@@ -1,13 +1,11 @@
 //! Client expectations for canvas/editor behavior used by routing code.
 
-use tui_pages::canvas::{
-    execute_action_for_host, BoundaryExit, HostActionOutcome,
-};
-use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
-use client::focus_manager::{FocusManagerExt, FocusTarget, Focusable};
 use crate::common::{FocusManager, FocusManagerTestExt};
+use client::focus_manager::{FocusManagerExt, FocusTarget, Focusable};
 use client::pages::add_logic::state::AddLogicPageState;
 use client::pages::forms::{FieldDefinition, FormState};
+use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
+use tui_pages::canvas::{BoundaryExit, HostActionOutcome, execute_action_for_host};
 
 fn field(name: &str) -> FieldDefinition {
     FieldDefinition {
@@ -136,9 +134,14 @@ fn add_logic_preview_focus_is_section_and_script_editor_is_internal_canvas() {
     );
     let targets = page.focus_targets();
 
-    assert!(targets
-        .iter()
-        .any(|target| matches!(target, FocusTarget::Section(_))));
-    assert!(matches!(targets.last(), Some(FocusTarget::InternalCanvasField(_))));
+    assert!(
+        targets
+            .iter()
+            .any(|target| matches!(target, FocusTarget::Section(_)))
+    );
+    assert!(matches!(
+        targets.last(),
+        Some(FocusTarget::InternalCanvasField(_))
+    ));
     assert!(!targets.last().unwrap().is_top_level_navigable());
 }

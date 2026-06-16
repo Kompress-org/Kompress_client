@@ -5,11 +5,11 @@
 //! These tests freeze the current routing contract around tui-pages input
 //! responses.
 
-use client::interaction::routing::handler::{ActionDecider, ActionResolution, PageIdentifier};
+use client::focus_manager::FocusTarget;
 use client::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
-use client::focus_manager::FocusTarget;
+use client::interaction::routing::handler::{ActionDecider, ActionResolution, PageIdentifier};
 use tui_pages::canvas::CanvasAction;
 
 fn resolve(
@@ -35,7 +35,10 @@ fn focus_intent_always_becomes_global_logic_on_canvas_field() {
     );
 
     assert!(
-        matches!(resolution, ActionResolution::GlobalLogic(ResolvedAction::Focus(_))),
+        matches!(
+            resolution,
+            ActionResolution::GlobalLogic(ResolvedAction::Focus(_))
+        ),
         "Focus intent on CanvasField should be GlobalLogic, got {:?}",
         resolution
     );
@@ -52,7 +55,10 @@ fn focus_intent_always_becomes_global_logic_on_button() {
     );
 
     assert!(
-        matches!(resolution, ActionResolution::GlobalLogic(ResolvedAction::Focus(_))),
+        matches!(
+            resolution,
+            ActionResolution::GlobalLogic(ResolvedAction::Focus(_))
+        ),
         "Focus intent on Button should be GlobalLogic, got {:?}",
         resolution
     );
@@ -69,7 +75,10 @@ fn focus_intent_always_becomes_global_logic_on_sidebar() {
     );
 
     assert!(
-        matches!(resolution, ActionResolution::GlobalLogic(ResolvedAction::Focus(_))),
+        matches!(
+            resolution,
+            ActionResolution::GlobalLogic(ResolvedAction::Focus(_))
+        ),
         "Focus intent on Sidebar should be GlobalLogic, got {:?}",
         resolution
     );
@@ -377,7 +386,10 @@ fn select_on_section_becomes_page_logic() {
 fn select_on_section_item_becomes_page_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
-        FocusTarget::SectionItem { section: 0, item: 0 },
+        FocusTarget::SectionItem {
+            section: 0,
+            item: 0,
+        },
         PageIdentifier::Admin,
     );
 
@@ -394,9 +406,9 @@ fn select_on_dialog_button_becomes_global_logic() {
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(
-            KeybindAction::Navigation(KeybindDefaults::Select)
-        ))
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Navigation(
+            KeybindDefaults::Select
+        )))
     ));
 }
 
@@ -414,9 +426,7 @@ fn toggle_sidebar_becomes_global_logic() {
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(
-            KeybindAction::ToggleSidebar
-        ))
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::ToggleSidebar))
     ));
 }
 
@@ -430,9 +440,7 @@ fn toggle_buffer_list_becomes_global_logic() {
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(
-            KeybindAction::ToggleBufferList
-        ))
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::ToggleBufferList))
     ));
 }
 
@@ -446,9 +454,7 @@ fn force_quit_becomes_global_logic() {
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(
-            KeybindAction::ForceQuit
-        ))
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::ForceQuit))
     ));
 }
 
@@ -555,9 +561,7 @@ fn previous_entry_on_admin_becomes_global_logic() {
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(
-            KeybindAction::PreviousEntry
-        ))
+        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::PreviousEntry))
     ));
 }
 

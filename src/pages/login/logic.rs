@@ -1,6 +1,6 @@
 // src/pages/login/logic.rs
 
-use crate::config::storage::storage::{save_auth_data, StoredAuthData};
+use crate::config::storage::storage::{StoredAuthData, save_auth_data};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusIntent;
 use crate::pages::login::LoginFormState;

@@ -1,22 +1,22 @@
 //! Page runtime action matrix contracts.
 
-use client::interaction::action::{
-    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
-};
 use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
 use client::focus_manager::{FocusIntent, FocusTarget};
-use client::pages::add_table::data::ColumnDefinition;
+use client::interaction::action::{
+    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+};
 use client::pages::add_logic::state::{AddLogicPageState, AddLogicSection};
+use client::pages::add_table::data::ColumnDefinition;
 use client::pages::add_table::state::{AddTablePageState, AddTableSection};
 use client::pages::add_validation::state::{
-    AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION,
+    ADD_VALIDATION_COLUMNS_SECTION, AddValidationPageState,
 };
 use client::pages::add_validation_rule::state::{
-    AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
+    ADD_RULE_GUIDE_SECTION, AddValidationRulePageState,
 };
 use client::pages::add_validation_set::state::{
-    AddValidationSetButton, AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+    ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::forms::logic::handle_form_action;
 
@@ -185,7 +185,10 @@ fn add_validation_escape_from_column_item_leaves_section() {
         )
         .unwrap();
 
-    assert!(matches!(result.focus_intent, Some(FocusIntent::LeaveSection)));
+    assert!(matches!(
+        result.focus_intent,
+        Some(FocusIntent::LeaveSection)
+    ));
 }
 
 #[test]
@@ -241,8 +244,7 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
         .unwrap();
     assert!(matches!(
         new_set.focus_intent,
-        Some(FocusIntent::RegisterPageAndEnterSection { .. })
-            | Some(FocusIntent::RegisterPage(_))
+        Some(FocusIntent::RegisterPageAndEnterSection { .. }) | Some(FocusIntent::RegisterPage(_))
     ));
 
     let cancel = page

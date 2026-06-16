@@ -1,10 +1,10 @@
 // src/pages/intro/handler.rs
 
-use crate::interaction::action::KeybindDefaults;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
 use crate::focus_manager::{FocusManagerExt, FocusTarget};
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::navigation::{Page, Router};
 
 /// Returns Some(action) if handled, None to fall through to default

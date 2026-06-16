@@ -118,8 +118,7 @@ impl ActionExecutor {
                         }
                     }
                 } else {
-                    state.interaction.command_message =
-                        "Rule changes kept.".to_string();
+                    state.interaction.command_message = "Rule changes kept.".to_string();
                 }
             }
 
@@ -133,8 +132,7 @@ impl ActionExecutor {
                         }
                     }
                 } else {
-                    state.interaction.command_message =
-                        "New set draft kept.".to_string();
+                    state.interaction.command_message = "New set draft kept.".to_string();
                 }
             }
 

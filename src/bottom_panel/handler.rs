@@ -1,17 +1,17 @@
 // src/bottom_panel/handler.rs
 
-use crate::interaction::action::ResolvedAction;
-use crate::interaction::action::KeybindDefaults;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::AppView;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
+use crate::interaction::action::KeybindDefaults;
+use crate::interaction::action::ResolvedAction;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::services::GrpcClient;
 use crate::state::app::state::AppState;
-use tui_pages::CommandResolver;
 use tracing::debug;
+use tui_pages::CommandResolver;
 
 pub struct CommandHandler;
 

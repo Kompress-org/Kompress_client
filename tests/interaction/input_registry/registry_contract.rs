@@ -2,9 +2,11 @@
 //!
 //! Contract tests for the app InputRegistry configuration loaded into tui-pages.
 
-use client::config::binds::config::{ColorsConfig, CommandAliases, Config, ModeKeybindings, EditorConfig, EditorKeybindingMode};
-use client::interaction::input_registry;
+use client::config::binds::config::{
+    ColorsConfig, CommandAliases, Config, EditorConfig, EditorKeybindingMode, ModeKeybindings,
+};
 use client::interaction::action::{KeybindAction, ResolvedAction};
+use client::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{KeyChord, parse_binding};
 
@@ -69,15 +71,24 @@ mod system_defaults {
 
         // Up arrow should be mapped
         let up_seq = vec![key_chord(KeyCode::Up, KeyModifiers::empty())];
-        assert!(general.bindings.contains_key(&up_seq), "Up arrow should be bound");
+        assert!(
+            general.bindings.contains_key(&up_seq),
+            "Up arrow should be bound"
+        );
 
         // Tab should be mapped (nav_next)
         let tab_seq = vec![key_chord(KeyCode::Tab, KeyModifiers::empty())];
-        assert!(general.bindings.contains_key(&tab_seq), "Tab should be bound");
+        assert!(
+            general.bindings.contains_key(&tab_seq),
+            "Tab should be bound"
+        );
 
         // Enter should be mapped (nav_select)
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
-        assert!(general.bindings.contains_key(&enter_seq), "Enter should be bound");
+        assert!(
+            general.bindings.contains_key(&enter_seq),
+            "Enter should be bound"
+        );
     }
 
     #[test]
@@ -87,7 +98,10 @@ mod system_defaults {
 
         // Ctrl+C should be mapped to force_quit
         let ctrl_c_seq = vec![key_chord(KeyCode::Char('c'), KeyModifiers::CONTROL)];
-        assert!(common.bindings.contains_key(&ctrl_c_seq), "Ctrl+C should be bound");
+        assert!(
+            common.bindings.contains_key(&ctrl_c_seq),
+            "Ctrl+C should be bound"
+        );
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
         assert!(
@@ -122,8 +136,14 @@ mod system_defaults {
         // Up/Down should navigate
         let up_seq = vec![key_chord(KeyCode::Up, KeyModifiers::empty())];
         let down_seq = vec![key_chord(KeyCode::Down, KeyModifiers::empty())];
-        assert!(picker.bindings.contains_key(&up_seq), "Up should navigate picker");
-        assert!(picker.bindings.contains_key(&down_seq), "Down should navigate picker");
+        assert!(
+            picker.bindings.contains_key(&up_seq),
+            "Up should navigate picker"
+        );
+        assert!(
+            picker.bindings.contains_key(&down_seq),
+            "Down should navigate picker"
+        );
     }
 
     #[test]
@@ -193,7 +213,12 @@ mod config_override {
     #[test]
     fn unknown_action_names_are_ignored() {
         let mut config = make_config();
-        add_binding_to_mode(&mut config.keybindings, "general", "nonexistent_action", "Ctrl+X");
+        add_binding_to_mode(
+            &mut config.keybindings,
+            "general",
+            "nonexistent_action",
+            "Ctrl+X",
+        );
 
         let reg = input_registry::load_from_config(&config);
 
@@ -207,7 +232,12 @@ mod config_override {
     fn config_bindings_override_defaults() {
         let mut config = make_config();
         // Override Enter to do something else
-        add_binding_to_mode(&mut config.keybindings, "general", "toggle_sidebar", "Enter");
+        add_binding_to_mode(
+            &mut config.keybindings,
+            "general",
+            "toggle_sidebar",
+            "Enter",
+        );
 
         let reg = input_registry::load_from_config(&config);
 
@@ -216,7 +246,10 @@ mod config_override {
 
         // Should be bound to toggle_sidebar
         if let Some(action) = general.bindings.get(&enter_seq) {
-            assert!(matches!(action, ResolvedAction::Keybind(KeybindAction::ToggleSidebar)));
+            assert!(matches!(
+                action,
+                ResolvedAction::Keybind(KeybindAction::ToggleSidebar)
+            ));
         }
     }
 }
@@ -279,7 +312,12 @@ mod mode_priority {
         let mut config = make_config();
         // Add different actions in different modes
         add_binding_to_mode(&mut config.keybindings, "general", "save", "Ctrl+S");
-        add_binding_to_mode(&mut config.keybindings, "common", "toggle_sidebar", "Ctrl+S");
+        add_binding_to_mode(
+            &mut config.keybindings,
+            "common",
+            "toggle_sidebar",
+            "Ctrl+S",
+        );
 
         let reg = input_registry::load_from_config(&config);
 
@@ -289,7 +327,10 @@ mod mode_priority {
         let result = reg.match_action(&seq, &["general", "common"]);
         assert!(result.is_some());
         if let Some(action) = result {
-            assert!(matches!(action, ResolvedAction::Keybind(KeybindAction::Save)));
+            assert!(matches!(
+                action,
+                ResolvedAction::Keybind(KeybindAction::Save)
+            ));
         }
     }
 
@@ -297,7 +338,12 @@ mod mode_priority {
     fn match_action_falls_back_to_second_mode() {
         let mut config = make_config();
         // Only add in common mode
-        add_binding_to_mode(&mut config.keybindings, "common", "toggle_sidebar", "Ctrl+S");
+        add_binding_to_mode(
+            &mut config.keybindings,
+            "common",
+            "toggle_sidebar",
+            "Ctrl+S",
+        );
 
         let reg = input_registry::load_from_config(&config);
 
@@ -398,7 +444,11 @@ mod sequence_detection {
             key_chord(KeyCode::Char('g'), KeyModifiers::empty()),
         ];
         let has_gg = general.bindings.contains_key(&gg_seq);
-        assert!(has_gg, "g+g binding should be stored after config load. Found bindings: {:?}", general.bindings.keys().collect::<Vec<_>>());
+        assert!(
+            has_gg,
+            "g+g binding should be stored after config load. Found bindings: {:?}",
+            general.bindings.keys().collect::<Vec<_>>()
+        );
     }
 
     #[test]

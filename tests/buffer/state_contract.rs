@@ -18,7 +18,7 @@
 //! - display_name_with_context behavior
 
 use client::buffer::{AppView, BufferState};
-use client::state::pages::auth::{normalize_view_for_role, UserRole};
+use client::state::pages::auth::{UserRole, normalize_view_for_role};
 use client::workspace::{EditorInstanceId, PaneId, PaneSplit};
 
 // =============================================================================
@@ -308,8 +308,8 @@ fn multiple_splits_create_multiple_panes() {
     let mut state = BufferState::default();
 
     state.split_active_pane(PaneSplit::Horizontal); // 2 panes
-    state.split_active_pane(PaneSplit::Vertical);     // 3 panes
-    state.split_active_pane(PaneSplit::Horizontal);   // 4 panes
+    state.split_active_pane(PaneSplit::Vertical); // 3 panes
+    state.split_active_pane(PaneSplit::Horizontal); // 4 panes
 
     assert_eq!(state.panes().len(), 4);
 }
@@ -633,11 +633,9 @@ fn sanitize_for_role_add_validation_set_normalizes_to_role() {
     // As admin
     let result_admin = state.sanitize_for_role(Some(&UserRole::Admin));
     assert!(!result_admin);
-    assert!(state
-        .history
-        .contains(&AppView::AddValidationSet {
-            profile_name: "test".to_string(),
-        }));
+    assert!(state.history.contains(&AppView::AddValidationSet {
+        profile_name: "test".to_string(),
+    }));
 
     // Reset and try as viewer
     state.update_history(AppView::Admin);
@@ -714,10 +712,7 @@ fn display_name_form() {
 fn display_name_with_context_extracts_table_from_path() {
     // "profile/table" should extract "table"
     let view = AppView::Form("profile/table".to_string());
-    assert_eq!(
-        view.display_name_with_context(None),
-        "table"
-    );
+    assert_eq!(view.display_name_with_context(None), "table");
 }
 
 #[test]
@@ -734,10 +729,7 @@ fn display_name_with_context_single_segment_returns_fallback() {
 fn display_name_with_context_deeply_nested_uses_second_segment() {
     // "a/b/c" should extract "b"
     let view = AppView::Form("a/b/c".to_string());
-    assert_eq!(
-        view.display_name_with_context(None),
-        "b"
-    );
+    assert_eq!(view.display_name_with_context(None), "b");
 }
 
 #[test]

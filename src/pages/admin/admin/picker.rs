@@ -10,17 +10,17 @@
 //!
 //! Multiple scopes can be combined: `inv %profile finance %dep customer`
 
-use crate::pages::admin::admin::state::{AdminState, AdminTableEntry};
 use crate::focus_manager::FocusManagerExt;
+use crate::pages::admin::admin::state::{AdminState, AdminTableEntry};
 use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
 use crate::picker::{
-    client_field_weights, AdminObjectPickerState, ClientPickerExt, PickerData, PickerEntry,
-    PickerField, PickerScope,
+    AdminObjectPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
+    client_field_weights,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::is_system_column;
-use common::proto::komp_ac::search::{search_response::Hit, ColumnConstraint, MatchMode};
+use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
 use std::collections::{HashMap, HashSet};
 
 const ADMIN_PICKER_ROW_RESULT_LIMIT: u32 = 25;
@@ -256,11 +256,8 @@ pub fn schedule_admin_object_picker_row_search(
         return;
     }
 
-    let targets = resolve_column_search_targets(
-        app_state,
-        &profile_name,
-        row_query.column_query.as_deref(),
-    );
+    let targets =
+        resolve_column_search_targets(app_state, &profile_name, row_query.column_query.as_deref());
     if row_query.column_query.is_some() && targets.is_empty() {
         if let Some(mode) = picker.admin_object_mode_mut() {
             mode.loading = false;
@@ -289,14 +286,10 @@ pub fn schedule_admin_object_picker_row_search(
     app_state.forms_runtime.begin_job();
 
     tokio::spawn(async move {
-        let result = perform_admin_row_search(
-            &mut grpc_client,
-            profile_name.clone(),
-            row_query,
-            targets,
-        )
-        .await
-        .map_err(|error| error.to_string());
+        let result =
+            perform_admin_row_search(&mut grpc_client, profile_name.clone(), row_query, targets)
+                .await
+                .map_err(|error| error.to_string());
 
         let _ = sender.send(AsyncAdminObjectPickerRowsResult {
             profile_name,
@@ -319,41 +312,44 @@ pub fn apply_pending_admin_picker_row_results(
     {
         app_state.forms_runtime.finish_job();
 
-        let updated = orchestrator.focus_manager.with_picker_mut(|picker| {
-            let Some(mode) = picker.admin_object_mode_mut() else {
-                return false;
-            };
-            if mode.profile_name != result.profile_name || mode.request_id != result.request_id {
-                return false;
-            }
-
-            mode.loading = false;
-            mode.showing_rows = true;
-
-            match result.result {
-                Ok(rows) => {
-                    let entries = rows
-                        .iter()
-                        .map(build_admin_row_picker_entry)
-                        .collect::<Vec<_>>();
-                    picker.set_entries(entries);
-                    picker.empty_preview = if rows.is_empty() {
-                        "No rows matched this query.".to_string()
-                    } else {
-                        "Select a row to load it into the form.".to_string()
-                    };
+        let updated = orchestrator
+            .focus_manager
+            .with_picker_mut(|picker| {
+                let Some(mode) = picker.admin_object_mode_mut() else {
+                    return false;
+                };
+                if mode.profile_name != result.profile_name || mode.request_id != result.request_id
+                {
+                    return false;
                 }
-                Err(error) => {
-                    picker.set_entries(Vec::new());
-                    picker.empty_preview = format!("Row search failed: {}", error);
-                    app_state.interaction.command_message =
-                        format!("Row search failed: {}", error);
-                }
-            }
 
-            true
-        })
-        .unwrap_or(false);
+                mode.loading = false;
+                mode.showing_rows = true;
+
+                match result.result {
+                    Ok(rows) => {
+                        let entries = rows
+                            .iter()
+                            .map(build_admin_row_picker_entry)
+                            .collect::<Vec<_>>();
+                        picker.set_entries(entries);
+                        picker.empty_preview = if rows.is_empty() {
+                            "No rows matched this query.".to_string()
+                        } else {
+                            "Select a row to load it into the form.".to_string()
+                        };
+                    }
+                    Err(error) => {
+                        picker.set_entries(Vec::new());
+                        picker.empty_preview = format!("Row search failed: {}", error);
+                        app_state.interaction.command_message =
+                            format!("Row search failed: {}", error);
+                    }
+                }
+
+                true
+            })
+            .unwrap_or(false);
 
         if !updated {
             continue;
@@ -830,8 +826,8 @@ fn find_selected_table_entry_source_index(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_definition::profile_tree_response::{Profile, Table};
     use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+    use common::proto::komp_ac::table_definition::profile_tree_response::{Profile, Table};
     use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
     use std::sync::Arc;
 
@@ -906,16 +902,28 @@ mod tests {
 
         assert_eq!(picker.title.as_deref(), Some("admin objects"));
         assert!(picker.source_entries.iter().any(|entry| {
-            entry.fields.iter().any(|f| f.key == "profile" && f.value == "finance")
+            entry
+                .fields
+                .iter()
+                .any(|f| f.key == "profile" && f.value == "finance")
         }));
         assert!(picker.source_entries.iter().any(|entry| {
-            entry.fields.iter().any(|f| f.key == "table" && f.value == "invoice")
+            entry
+                .fields
+                .iter()
+                .any(|f| f.key == "table" && f.value == "invoice")
         }));
         assert!(picker.source_entries.iter().any(|entry| {
-            entry.fields.iter().any(|f| f.key == "dependency" && f.value.contains("customer"))
+            entry
+                .fields
+                .iter()
+                .any(|f| f.key == "dependency" && f.value.contains("customer"))
         }));
         assert!(picker.source_entries.iter().any(|entry| {
-            entry.fields.iter().any(|f| f.key == "column" && f.value.contains("amount"))
+            entry
+                .fields
+                .iter()
+                .any(|f| f.key == "column" && f.value.contains("amount"))
         }));
     }
 }

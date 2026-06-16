@@ -15,11 +15,11 @@
 //! - Page::Form(path) produces PageIdentifier::Form(path)
 //! - command execute interception behavior documented
 
-use client::interaction::orchestrator::logic::InputOrchestrator;
+use crate::common::{FocusManager, FocusManagerTestExt};
 use client::focus_manager::FocusManagerExt;
 use client::focus_manager::target::FocusTarget;
+use client::interaction::orchestrator::logic::InputOrchestrator;
 use client::navigation::Router;
-use crate::common::{FocusManager, FocusManagerTestExt};
 
 // =============================================================================
 // Mode stack resolution
@@ -153,7 +153,11 @@ mod mode_stack_resolution {
         let ctx = orchestrator.assemble(&make_dummy_state(), &make_dummy_router());
 
         // Buttons use general/global mode
-        assert!(ctx.mode_stack.iter().any(|m| m == "general" || m == "global"));
+        assert!(
+            ctx.mode_stack
+                .iter()
+                .any(|m| m == "general" || m == "global")
+        );
     }
 
     #[test]
@@ -170,7 +174,11 @@ mod mode_stack_resolution {
         let ctx = orchestrator.assemble(&make_dummy_state(), &make_dummy_router());
 
         // Sections use general mode
-        assert!(ctx.mode_stack.iter().any(|m| m == "general" || m == "global"));
+        assert!(
+            ctx.mode_stack
+                .iter()
+                .any(|m| m == "general" || m == "global")
+        );
     }
 
     #[test]
@@ -182,7 +190,11 @@ mod mode_stack_resolution {
         let ctx = orchestrator.assemble(&make_dummy_state(), &make_dummy_router());
 
         // Section items use general mode
-        assert!(ctx.mode_stack.iter().any(|m| m == "general" || m == "global"));
+        assert!(
+            ctx.mode_stack
+                .iter()
+                .any(|m| m == "general" || m == "global")
+        );
     }
 
     #[test]
@@ -199,7 +211,11 @@ mod mode_stack_resolution {
         let ctx = orchestrator.assemble(&make_dummy_state(), &make_dummy_router());
 
         // Sidebar uses general mode
-        assert!(ctx.mode_stack.iter().any(|m| m == "general" || m == "global"));
+        assert!(
+            ctx.mode_stack
+                .iter()
+                .any(|m| m == "general" || m == "global")
+        );
     }
 
     #[test]
@@ -216,7 +232,11 @@ mod mode_stack_resolution {
         let ctx = orchestrator.assemble(&make_dummy_state(), &make_dummy_router());
 
         // Dialog buttons use general/global mode
-        assert!(ctx.mode_stack.iter().any(|m| m == "general" || m == "global"));
+        assert!(
+            ctx.mode_stack
+                .iter()
+                .any(|m| m == "general" || m == "global")
+        );
     }
 
     #[test]
@@ -304,7 +324,9 @@ mod page_identifier_mapping {
     #[test]
     fn command_bar_focus_overrides_page_to_admin() {
         let orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.open_client_overlay(FocusTarget::CommandBar);
+        orchestrator
+            .focus_manager
+            .open_client_overlay(FocusTarget::CommandBar);
         let router = Router::new();
         let ctx = orchestrator.assemble(&make_dummy_state(), &router);
 
@@ -315,7 +337,9 @@ mod page_identifier_mapping {
     #[test]
     fn search_palette_focus_overrides_page_to_admin() {
         let orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.open_client_overlay(FocusTarget::SearchPalette);
+        orchestrator
+            .focus_manager
+            .open_client_overlay(FocusTarget::SearchPalette);
         let router = Router::new();
         let ctx = orchestrator.assemble(&make_dummy_state(), &router);
 
@@ -334,10 +358,9 @@ mod focus_intent_application {
     #[test]
     fn next_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![
-            FocusTarget::Button(0),
-            FocusTarget::Button(1),
-        ]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Next);
 
@@ -350,10 +373,9 @@ mod focus_intent_application {
     #[test]
     fn prev_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![
-            FocusTarget::Button(0),
-            FocusTarget::Button(1),
-        ]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Next);
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Prev);
@@ -367,10 +389,9 @@ mod focus_intent_application {
     #[test]
     fn set_focus_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![
-            FocusTarget::Button(0),
-            FocusTarget::Button(1),
-        ]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Set(
             FocusTarget::Button(1),
@@ -385,19 +406,27 @@ mod focus_intent_application {
     #[test]
     fn open_overlay_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![FocusTarget::Button(0)]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0)]);
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Open(
             FocusTarget::CommandBar,
         ));
 
-        assert!(orchestrator.focus_manager.is_overlay_target_open(&FocusTarget::CommandBar));
+        assert!(
+            orchestrator
+                .focus_manager
+                .is_overlay_target_open(&FocusTarget::CommandBar)
+        );
     }
 
     #[test]
     fn close_overlay_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![FocusTarget::Button(0)]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0)]);
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Open(
             FocusTarget::CommandBar,
         ));
@@ -430,7 +459,9 @@ mod focus_intent_application {
     fn show_dialog_applies_to_focus_manager() {
         use client::dialog::state::DialogData;
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![FocusTarget::Button(0)]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0)]);
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::ShowDialog(
             DialogData::new(
@@ -447,7 +478,9 @@ mod focus_intent_application {
     #[test]
     fn clear_overlay_clears_any_overlay() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![FocusTarget::Button(0)]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0)]);
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Open(
             FocusTarget::CommandBar,
         ));
@@ -460,10 +493,9 @@ mod focus_intent_application {
     #[test]
     fn exit_canvas_forward_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![
-            FocusTarget::CanvasField(0),
-            FocusTarget::Button(0),
-        ]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(0)]);
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::ExitCanvasForward);
 
@@ -476,10 +508,9 @@ mod focus_intent_application {
     #[test]
     fn exit_canvas_backward_applies_to_focus_manager() {
         let mut orchestrator = crate::common::input_orchestrator();
-        orchestrator.focus_manager.register_client_page(vec![
-            FocusTarget::Button(0),
-            FocusTarget::CanvasField(0),
-        ]);
+        orchestrator
+            .focus_manager
+            .register_client_page(vec![FocusTarget::Button(0), FocusTarget::CanvasField(0)]);
         orchestrator
             .focus_manager
             .set_client_focus(FocusTarget::CanvasField(0));
@@ -499,9 +530,8 @@ mod focus_intent_application {
             .focus_manager
             .register_client_page(vec![FocusTarget::Section(0)]);
 
-        orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::EnterSection {
-            item_count: 5,
-        });
+        orchestrator
+            .apply_focus_intent(client::focus_manager::FocusIntent::EnterSection { item_count: 5 });
 
         assert!(orchestrator.focus_manager.is_inside_section());
     }
@@ -512,9 +542,8 @@ mod focus_intent_application {
         orchestrator
             .focus_manager
             .register_client_page(vec![FocusTarget::Section(0)]);
-        orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::EnterSection {
-            item_count: 5,
-        });
+        orchestrator
+            .apply_focus_intent(client::focus_manager::FocusIntent::EnterSection { item_count: 5 });
 
         orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::LeaveSection);
 
@@ -549,7 +578,10 @@ mod focus_manager_delegation {
 
         // Focus manager should reflect changes
         let focus = orchestrator.focus();
-        assert!(matches!(focus.current_target(), Some(FocusTarget::Button(1))));
+        assert!(matches!(
+            focus.current_target(),
+            Some(FocusTarget::Button(1))
+        ));
     }
 
     #[test]

@@ -1,7 +1,7 @@
-use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 use common::proto::komp_ac::table_validation::{
     FieldValidation, ValidationRuleDefinition, ValidationSetDefinition,
 };
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 
 const BOOLEAN_SUGGESTIONS: &[(&str, &str)] = &[("Yes", "yes"), ("No", "no")];
 const COUNT_MODE_SUGGESTIONS: &[(&str, &str)] = &[

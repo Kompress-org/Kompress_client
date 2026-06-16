@@ -2,11 +2,11 @@
 
 use crate::config::colors::themes::Theme;
 use ratatui::{
+    Frame,
     layout::{Alignment, Margin},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem},
-    Frame,
 };
 
 pub fn render_fullscreen_pane<T>(

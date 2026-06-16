@@ -1,15 +1,17 @@
 //! Overlay input and command handler lifecycle contracts.
 
+use crate::common::FocusManagerTestExt;
 use client::bottom_panel::handler::CommandHandler;
-use client::interaction::action::ResolvedAction;
-use client::interaction::command_registry;
-use client::config::binds::config::{ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings};
+use client::config::binds::config::{
+    ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings,
+};
 use client::executor::overlay_input::{
-    is_input_overlay, route_backspace, route_char, route_navigation, route_submit,
-    NavigationDirection, OverlayInputResult, OverlaySubmission,
+    NavigationDirection, OverlayInputResult, OverlaySubmission, is_input_overlay, route_backspace,
+    route_char, route_navigation, route_submit,
 };
 use client::focus_manager::{FocusManagerExt, FocusTarget};
-use crate::common::FocusManagerTestExt;
+use client::interaction::action::ResolvedAction;
+use client::interaction::command_registry;
 use client::modes::general::command_navigation::NavigationState;
 use tui_pages::CommandResolver as TuiCommandResolver;
 
@@ -168,7 +170,10 @@ fn find_file_route_char_navigation_backspace_and_submit_use_navigation_state() {
         ),
         OverlayInputResult::Consumed
     ));
-    assert_eq!(navigation.get_selected_path().as_deref(), Some("profile/invoices"));
+    assert_eq!(
+        navigation.get_selected_path().as_deref(),
+        Some("profile/invoices")
+    );
 
     assert!(matches!(
         route_submit(&FocusTarget::FindFilePalette, &mut state, &mut navigation),

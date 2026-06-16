@@ -1,6 +1,6 @@
 use super::{FieldDefinition, FormState};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 use tui_pages::canvas::CountMode;
 
@@ -450,7 +450,7 @@ fn position_matches(index: usize, position: &PatternPosition) -> Result<bool> {
             PatternPositionKind::Unspecified => {
                 return Err(anyhow!(
                     "Stored validation pattern has unspecified position kind"
-                ))
+                ));
             }
             PatternPositionKind::PatternPositionSingle => index == position.single as usize,
             PatternPositionKind::PatternPositionRange => {
@@ -472,7 +472,7 @@ fn constraint_accepts(ch: char, constraint: &CharacterConstraint) -> Result<bool
             CharacterConstraintKind::Unspecified => {
                 return Err(anyhow!(
                     "Stored validation pattern has unspecified character constraint"
-                ))
+                ));
             }
             CharacterConstraintKind::CharacterConstraintAlphabetic => ch.is_alphabetic(),
             CharacterConstraintKind::CharacterConstraintNumeric => ch.is_ascii_digit(),

@@ -6,7 +6,7 @@ use crate::navigation::Router;
 use crate::state::app::state::AppState;
 #[cfg(not(feature = "ui-debug"))]
 use ratatui::text::{Line, Span};
-use ratatui::{layout::Rect, style::Style, widgets::Paragraph, Frame};
+use ratatui::{Frame, layout::Rect, style::Style, widgets::Paragraph};
 #[cfg(feature = "ui-debug")]
 use ratatui::{text::Text, widgets::Wrap};
 #[cfg(not(feature = "ui-debug"))]

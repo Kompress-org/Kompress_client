@@ -1,12 +1,12 @@
 // src/ui/handlers/ui.rs
 
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
 use crate::focus_manager::FocusManagerExt;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
@@ -15,8 +15,8 @@ use crate::pages::register::RegisterResult;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::normalize_view_for_role;
 use crate::state::pages::auth::UserRole;
+use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::async_results::{
     process_form_save_result, process_login_result, process_register_result,
@@ -63,7 +63,11 @@ fn install_panic_hook() {
             .append(true)
             .open("client_panic.log")
         {
-            let _ = writeln!(file, "--- panic ---\n{info}\n{:?}", std::backtrace::Backtrace::force_capture());
+            let _ = writeln!(
+                file,
+                "--- panic ---\n{info}\n{:?}",
+                std::backtrace::Backtrace::force_capture()
+            );
         }
 
         default_hook(info);
@@ -237,7 +241,10 @@ pub async fn run_ui() -> Result<()> {
                     .map_err(|error| anyhow::anyhow!(error.to_string()))?;
                 needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
             } else if let crossterm_event::Event::Key(key_event) = event {
-                event_handler.tui.buffer.update_history(router.current_as_view());
+                event_handler
+                    .tui
+                    .buffer
+                    .update_history(router.current_as_view());
                 let canvas_keybindings = event_handler.canvas_keybindings.clone();
                 let mut tui_state = ClientTuiState::new(
                     &mut app_state,

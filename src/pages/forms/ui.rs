@@ -2,13 +2,13 @@
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use tui_pages::canvas::{render_canvas, FormEditor};
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     style::Style,
     widgets::{Block, Borders, Paragraph},
-    Frame,
 };
+use tui_pages::canvas::{FormEditor, render_canvas};
 
 pub fn render_form_page(
     f: &mut Frame,

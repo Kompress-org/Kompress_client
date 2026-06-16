@@ -5,21 +5,21 @@ use client::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogi
 use client::pages::add_table::data::AddTableStep;
 use client::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
 use client::pages::add_validation::state::{
-    AddValidationButton, AddValidationPageState, ADD_VALIDATION_COLUMNS_SECTION,
-    ADD_VALIDATION_LIBRARY_SECTION, ADD_VALIDATION_PREVIEW_SECTION,
+    ADD_VALIDATION_COLUMNS_SECTION, ADD_VALIDATION_LIBRARY_SECTION, ADD_VALIDATION_PREVIEW_SECTION,
+    AddValidationButton, AddValidationPageState,
 };
 use client::pages::add_validation_rule::state::{
-    AddValidationRuleButton, AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
+    ADD_RULE_GUIDE_SECTION, AddValidationRuleButton, AddValidationRulePageState,
 };
 use client::pages::add_validation_rule_picker::state::{
     AddValidationRulePickerButton, AddValidationRulePickerPageState, RULE_MENU_SECTION,
 };
 use client::pages::add_validation_set::state::{
-    AddValidationSetButton, AddValidationSetPageState, ADD_VALIDATION_SET_SETS_SECTION,
+    ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::admin::admin::state::{AdminButton, AdminSection};
-use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::admin::main::state::NonAdminSection;
+use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
 use client::pages::register::{RegisterButton, RegisterFormState};

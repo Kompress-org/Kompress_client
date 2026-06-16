@@ -1,9 +1,9 @@
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, FormEditor};
@@ -370,7 +370,10 @@ fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) ->
         return Some(format!("{} cannot be empty", label));
     }
     if value != value.trim() {
-        return Some(format!("{} cannot have leading or trailing whitespace", label));
+        return Some(format!(
+            "{} cannot have leading or trailing whitespace",
+            label
+        ));
     }
     if value.starts_with('_') {
         return Some(format!("{} cannot start with underscore", label));
@@ -507,12 +510,14 @@ mod tests {
     fn save_requires_profile_name_when_creating_new_profile() {
         let mut page = AddTablePageState::new(String::new());
         page.state.table_name = "invoice".to_string();
-        page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
-            name: "total".to_string(),
-            data_type: "integer".to_string(),
-            indexed: false,
-            selected: false,
-        });
+        page.state
+            .columns
+            .push(crate::pages::add_table::data::ColumnDefinition {
+                name: "total".to_string(),
+                data_type: "integer".to_string(),
+                indexed: false,
+                selected: false,
+            });
         page.sync_editor_from_state();
 
         let result = page.try_save().unwrap();
@@ -531,12 +536,14 @@ mod tests {
         let mut page = AddTablePageState::new(String::new());
         page.state.profile_name_input = "billing".to_string();
         page.state.table_name = "invoice".to_string();
-        page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
-            name: "total".to_string(),
-            data_type: "integer".to_string(),
-            indexed: false,
-            selected: false,
-        });
+        page.state
+            .columns
+            .push(crate::pages::add_table::data::ColumnDefinition {
+                name: "total".to_string(),
+                data_type: "integer".to_string(),
+                indexed: false,
+                selected: false,
+            });
         page.sync_editor_from_state();
 
         let result = page.try_save().unwrap();
@@ -555,12 +562,14 @@ mod tests {
         let mut page = AddTablePageState::new("billing".to_string());
         page.state.table_name = "invoice".to_string();
         page.state.existing_profile_tables = vec!["invoice".to_string()];
-        page.state.columns.push(crate::pages::add_table::data::ColumnDefinition {
-            name: "total".to_string(),
-            data_type: "integer".to_string(),
-            indexed: false,
-            selected: false,
-        });
+        page.state
+            .columns
+            .push(crate::pages::add_table::data::ColumnDefinition {
+                name: "total".to_string(),
+                data_type: "integer".to_string(),
+                indexed: false,
+                selected: false,
+            });
         page.sync_editor_from_state();
 
         let result = page.continue_to_options().unwrap();

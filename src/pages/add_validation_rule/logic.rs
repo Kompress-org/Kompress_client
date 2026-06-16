@@ -1,15 +1,15 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusIntent;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::add_validation::logic::build_field_validation;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_validation::{
-    validation_set_rule_item, FieldValidation, UpsertValidationRuleRequest,
-    ValidationRuleDefinition, ValidationSetRuleItem,
+    FieldValidation, UpsertValidationRuleRequest, ValidationRuleDefinition, ValidationSetRuleItem,
+    validation_set_rule_item,
 };
 
 #[derive(Debug, Clone)]
@@ -67,7 +67,14 @@ pub fn format_rule_preview_text(state: &AddValidationRuleState) -> String {
     };
     let mut lines = vec![
         format!("Profile: {}", profile_label),
-        format!("Scope: {}", if state.set_local { "set only" } else { "global" }),
+        format!(
+            "Scope: {}",
+            if state.set_local {
+                "set only"
+            } else {
+                "global"
+            }
+        ),
         format!("Rule name: {}", state.rule_name_input.trim()),
     ];
 
@@ -139,7 +146,10 @@ pub async fn handle_save_validation_rule_action(
     } else {
         let message = response.message.trim();
         if message.is_empty() {
-            Err(anyhow!("Validation rule '{}' could not be saved.", draft.name))
+            Err(anyhow!(
+                "Validation rule '{}' could not be saved.",
+                draft.name
+            ))
         } else {
             Err(anyhow!(response.message))
         }

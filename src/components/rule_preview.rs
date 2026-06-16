@@ -2,11 +2,11 @@ use crate::config::colors::themes::Theme;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule_picker::data::{RuleTemplate, RuleVisualKind};
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
-    Frame,
 };
 
 pub fn render_rule_preview_panel(
@@ -52,10 +52,7 @@ pub fn render_rule_preview_panel(
         ])
     }));
 
-    f.render_widget(
-        Paragraph::new(lines).wrap(Wrap { trim: false }),
-        chunks[0],
-    );
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), chunks[0]);
 
     render_graphic_preview(
         f,
@@ -128,15 +125,16 @@ fn render_graphic_preview(
             mask_bar_style,
             show_placeholders,
         ),
-        RuleVisualKind::Length => length_graphic(
+        RuleVisualKind::Length => {
+            length_graphic(draft, input_bar_style, error_bar_style, show_placeholders)
+        }
+        RuleVisualKind::Character => character_graphic(
             draft,
-            input_bar_style,
-            error_bar_style,
+            input_style,
+            mask_style,
+            error_style,
             show_placeholders,
         ),
-        RuleVisualKind::Character => {
-            character_graphic(draft, input_style, mask_style, error_style, show_placeholders)
-        }
         RuleVisualKind::AllowedValues => {
             allowed_values_graphic(draft, input_style, mask_style, show_placeholders)
         }
@@ -196,11 +194,7 @@ fn required_graphic(
     } else {
         yesish(&draft.validation.required_input)
     };
-    let label = if required {
-        " REQUIRED "
-    } else {
-        " OPTIONAL "
-    };
+    let label = if required { " REQUIRED " } else { " OPTIONAL " };
 
     (
         30,
@@ -372,11 +366,7 @@ fn dynamic_examples(
                 },
             )];
             if let Some(min) = min {
-                result.push((
-                    "At min".to_string(),
-                    sample_text(min),
-                    "passes".to_string(),
-                ));
+                result.push(("At min".to_string(), sample_text(min), "passes".to_string()));
             }
             result
         }
@@ -401,11 +391,7 @@ fn dynamic_examples(
                     sample_text(fail_len),
                     format!("fails below {}{}", min, unit),
                 ));
-                result.push((
-                    "At min".to_string(),
-                    sample_text(min),
-                    "passes".to_string(),
-                ));
+                result.push(("At min".to_string(), sample_text(min), "passes".to_string()));
                 result.push((
                     "Above min".to_string(),
                     sample_text(min.saturating_add(1)),
@@ -414,11 +400,7 @@ fn dynamic_examples(
             }
             if let Some(max) = max {
                 if Some(max) != min {
-                    result.push((
-                        "At max".to_string(),
-                        sample_text(max),
-                        "passes".to_string(),
-                    ));
+                    result.push(("At max".to_string(), sample_text(max), "passes".to_string()));
                 }
                 result.push((
                     "Too long".to_string(),
@@ -461,7 +443,11 @@ fn dynamic_examples(
                 "blocked: not allowed".to_string(),
             ));
             if yesish(&draft.validation.allow_empty_input) {
-                result.push(("Empty".to_string(), "<empty>".to_string(), "passes".to_string()));
+                result.push((
+                    "Empty".to_string(),
+                    "<empty>".to_string(),
+                    "passes".to_string(),
+                ));
             } else {
                 result.push((
                     "Empty".to_string(),
@@ -485,10 +471,18 @@ fn dynamic_examples(
                 .collect::<String>();
             let overflow = format!("{}9", sample);
             vec![
-                ("Mask".to_string(), pattern, format!("slot '{}'", input_char)),
+                (
+                    "Mask".to_string(),
+                    pattern,
+                    format!("slot '{}'", input_char),
+                ),
                 ("Fits".to_string(), sample, rendered),
                 ("Short".to_string(), short, "incomplete display".to_string()),
-                ("Overflow".to_string(), overflow, "extra input ignored".to_string()),
+                (
+                    "Overflow".to_string(),
+                    overflow,
+                    "extra input ignored".to_string(),
+                ),
             ]
         }
         RuleVisualKind::External => {
@@ -564,7 +558,11 @@ fn pieces_width(rows: &[Vec<GraphicPiece>]) -> usize {
         .unwrap_or(0)
 }
 
-fn boxed_lines(width: usize, rows: Vec<Vec<GraphicPiece>>, border_style: Style) -> Vec<Line<'static>> {
+fn boxed_lines(
+    width: usize,
+    rows: Vec<Vec<GraphicPiece>>,
+    border_style: Style,
+) -> Vec<Line<'static>> {
     let border_line = "─".repeat(width);
     let mut lines = vec![Line::from(Span::styled(
         format!("╭{}╮", border_line),
@@ -573,8 +571,14 @@ fn boxed_lines(width: usize, rows: Vec<Vec<GraphicPiece>>, border_style: Style) 
 
     for row in rows {
         let mut spans = vec![Span::styled("│", border_style)];
-        let row_width = row.iter().map(|piece| piece.text.chars().count()).sum::<usize>();
-        spans.extend(row.into_iter().map(|piece| Span::styled(piece.text, piece.style)));
+        let row_width = row
+            .iter()
+            .map(|piece| piece.text.chars().count())
+            .sum::<usize>();
+        spans.extend(
+            row.into_iter()
+                .map(|piece| Span::styled(piece.text, piece.style)),
+        );
         if row_width < width {
             spans.push(Span::styled(" ".repeat(width - row_width), border_style));
         }
@@ -609,8 +613,14 @@ fn boxed_lines_with_title(
 
     for row in rows {
         let mut spans = vec![Span::styled("│", border_style)];
-        let row_width = row.iter().map(|piece| piece.text.chars().count()).sum::<usize>();
-        spans.extend(row.into_iter().map(|piece| Span::styled(piece.text, piece.style)));
+        let row_width = row
+            .iter()
+            .map(|piece| piece.text.chars().count())
+            .sum::<usize>();
+        spans.extend(
+            row.into_iter()
+                .map(|piece| Span::styled(piece.text, piece.style)),
+        );
         if row_width < width {
             spans.push(Span::styled(" ".repeat(width - row_width), border_style));
         }
@@ -677,7 +687,11 @@ fn count_mode_suffix(value: &str) -> String {
 }
 
 fn parse_limit(value: &str) -> Option<usize> {
-    value.trim().parse::<usize>().ok().filter(|limit| *limit > 0)
+    value
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|limit| *limit > 0)
 }
 
 fn length_range_bar(
@@ -783,22 +797,54 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
     let value = value.trim();
     match rule {
         "numeric" => vec![
-            ("Pass".to_string(), "12345".to_string(), "all digits".to_string()),
-            ("Fail".to_string(), "123A5".to_string(), "A is blocked".to_string()),
+            (
+                "Pass".to_string(),
+                "12345".to_string(),
+                "all digits".to_string(),
+            ),
+            (
+                "Fail".to_string(),
+                "123A5".to_string(),
+                "A is blocked".to_string(),
+            ),
         ],
         "alphabetic" => vec![
-            ("Pass".to_string(), "Invoice".to_string(), "letters only".to_string()),
-            ("Fail".to_string(), "Invoice7".to_string(), "7 is blocked".to_string()),
+            (
+                "Pass".to_string(),
+                "Invoice".to_string(),
+                "letters only".to_string(),
+            ),
+            (
+                "Fail".to_string(),
+                "Invoice7".to_string(),
+                "7 is blocked".to_string(),
+            ),
         ],
         "alphanumeric" => vec![
-            ("Pass".to_string(), "A123".to_string(), "letters and digits".to_string()),
-            ("Fail".to_string(), "A-123".to_string(), "- is blocked".to_string()),
+            (
+                "Pass".to_string(),
+                "A123".to_string(),
+                "letters and digits".to_string(),
+            ),
+            (
+                "Fail".to_string(),
+                "A-123".to_string(),
+                "- is blocked".to_string(),
+            ),
         ],
         "exact" => {
             let exact = value.chars().next().unwrap_or('X');
             vec![
-                ("Pass".to_string(), exact.to_string(), "exact match".to_string()),
-                ("Fail".to_string(), "A".to_string(), format!("needs {}", exact)),
+                (
+                    "Pass".to_string(),
+                    exact.to_string(),
+                    "exact match".to_string(),
+                ),
+                (
+                    "Fail".to_string(),
+                    "A".to_string(),
+                    format!("needs {}", exact),
+                ),
             ]
         }
         "one_of" => {
@@ -808,20 +854,44 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
                 .find(|item| !item.is_empty())
                 .unwrap_or("A");
             vec![
-                ("Pass".to_string(), allowed.to_string(), "listed value".to_string()),
-                ("Fail".to_string(), "Z".to_string(), "not listed".to_string()),
+                (
+                    "Pass".to_string(),
+                    allowed.to_string(),
+                    "listed value".to_string(),
+                ),
+                (
+                    "Fail".to_string(),
+                    "Z".to_string(),
+                    "not listed".to_string(),
+                ),
             ]
         }
         "regex" => {
             let pattern = if value.is_empty() { "^[A-Z]+$" } else { value };
             vec![
-                ("Pass".to_string(), "ABC".to_string(), format!("matches {}", pattern)),
-                ("Fail".to_string(), "abc".to_string(), "outside pattern".to_string()),
+                (
+                    "Pass".to_string(),
+                    "ABC".to_string(),
+                    format!("matches {}", pattern),
+                ),
+                (
+                    "Fail".to_string(),
+                    "abc".to_string(),
+                    "outside pattern".to_string(),
+                ),
             ]
         }
         _ => vec![
-            ("Pass".to_string(), "12345".to_string(), format!("checked at {}", scope)),
-            ("Fail".to_string(), "12A45".to_string(), "outside rule".to_string()),
+            (
+                "Pass".to_string(),
+                "12345".to_string(),
+                format!("checked at {}", scope),
+            ),
+            (
+                "Fail".to_string(),
+                "12A45".to_string(),
+                "outside rule".to_string(),
+            ),
         ],
     }
 }

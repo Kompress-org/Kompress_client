@@ -93,11 +93,7 @@ pub async fn maybe_fetch_columns_for_awaiting_table(
                     .set_table_columns_with_types(&table_name, columns_with_types);
                 page.sync_script_editor_context_from_state();
                 page.script_editor.check_suggestion_trigger();
-                info!(
-                    "Loaded {} columns for table '{}'",
-                    column_count,
-                    table_name
-                );
+                info!("Loaded {} columns for table '{}'", column_count, table_name);
                 *command_message = format!("Columns for '{}' loaded. Select a column.", table_name);
             }
             Err(e) => {

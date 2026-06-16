@@ -2,19 +2,19 @@ use crate::components::rule_preview::render_rule_preview_panel;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule::state::{
-    AddValidationRulePageState, ADD_RULE_GUIDE_SECTION,
+    ADD_RULE_GUIDE_SECTION, AddValidationRulePageState,
 };
 use crate::pages::add_validation_rule_picker::data::rule_templates;
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
-use tui_pages::canvas::render_canvas;
 use ratatui::{
+    Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
-    Frame,
 };
+use tui_pages::canvas::render_canvas;
 
 pub fn render_add_validation_rule(
     f: &mut Frame,
@@ -174,12 +174,7 @@ fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usi
     }
 }
 
-fn render_preview(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    state: &AddValidationRulePageState,
-) {
+fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidationRulePageState) {
     render_rule_preview_panel(
         f,
         area,
@@ -199,15 +194,16 @@ fn render_rule_editor(
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
     let active_field_rect = render_canvas(f, area, &state.editor, theme);
-    let suggestions_anchor = if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
-        active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
-            frame_area: f.area(),
-            input_rect,
-            target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
-        })
-    } else {
-        None
-    };
+    let suggestions_anchor =
+        if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
+            active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
+                frame_area: f.area(),
+                input_rect,
+                target: CanvasSuggestionsOverlayTarget::PrimaryEditor,
+            })
+        } else {
+            None
+        };
 
     suggestions_anchor
 }

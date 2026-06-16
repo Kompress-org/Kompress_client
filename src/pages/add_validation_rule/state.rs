@@ -1,12 +1,12 @@
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
-    build_inline_rule_item, format_rule_preview_text, SaveValidationRuleDraft,
+    SaveValidationRuleDraft, build_inline_rule_item, format_rule_preview_text,
 };
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use crate::ui::handlers::context::DialogPurpose;
@@ -175,7 +175,8 @@ impl AddValidationRulePageState {
             self.state.set_local,
             self.state.return_to_set,
         );
-        self.state.set_visual_kind(self.guide.selected_rule().visual_kind);
+        self.state
+            .set_visual_kind(self.guide.selected_rule().visual_kind);
         Self::clear_builder_inputs(&mut self.state);
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
@@ -200,8 +201,9 @@ impl AddValidationRulePageState {
 
         FocusIntent::ShowDialog(DialogData {
             title: "Discard Rule Changes".to_string(),
-            message: "Discard changes for this selected rule type and return to rule type selection?"
-                .to_string(),
+            message:
+                "Discard changes for this selected rule type and return to rule type selection?"
+                    .to_string(),
             buttons: vec!["Discard".to_string(), "Cancel".to_string()],
             purpose: Some(DialogPurpose::DiscardValidationRuleDraft),
             is_loading: false,
@@ -265,7 +267,9 @@ impl ActionHandler for AddValidationRulePageState {
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
                 if self.rule_type_confirmed {
-                    Ok(PageActionResult::focus(self.request_return_to_rule_type_picker()))
+                    Ok(PageActionResult::focus(
+                        self.request_return_to_rule_type_picker(),
+                    ))
                 } else {
                     Ok(PageActionResult::none())
                 }

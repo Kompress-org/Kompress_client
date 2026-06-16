@@ -1,9 +1,9 @@
 //! AppState editor and interaction contracts.
 
-use tui_pages::canvas::{AppMode, FormEditor};
 use client::config::binds::config::Config;
 use client::pages::forms::{FieldDefinition, FormState};
 use client::workspace::{EditorInstanceId, PaneId};
+use tui_pages::canvas::{AppMode, FormEditor};
 
 use crate::common::{app_state, config_with_bindings};
 
@@ -195,10 +195,7 @@ fn pending_fields_are_settable_and_clearable() {
         state.pending_table_structure_fetch.as_ref().unwrap().1,
         "table"
     );
-    assert_eq!(
-        state.pending_validation_fetch.as_ref().unwrap().2,
-        "column"
-    );
+    assert_eq!(state.pending_validation_fetch.as_ref().unwrap().2, "column");
     assert!(state.interaction.should_exit);
 
     state.pending_table_structure_fetch = None;

@@ -1,19 +1,19 @@
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::define_buttons;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
-use crate::picker::{client_field_weights, PickerData, PickerEntry, PickerField, PickerScope};
-use crate::pages::add_validation_set::data::{private_rule_key, AddValidationSetState};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::pages::add_validation_set::data::{AddValidationSetState, private_rule_key};
 use crate::pages::add_validation_set::logic::{
-    build_rule_item_preview_data, format_rule_item_preview_text, format_set_preview_text,
-    validate_rule_items_for_save, RuleItemPreviewData, SaveValidationSetDraft,
+    RuleItemPreviewData, SaveValidationSetDraft, build_rule_item_preview_data,
+    format_rule_item_preview_text, format_set_preview_text, validate_rule_items_for_save,
 };
+use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope, client_field_weights};
 use crate::ui::handlers::context::DialogPurpose;
-use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 use ratatui::widgets::ListState;
 use std::collections::BTreeSet;
+use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
 
 define_buttons!(AddValidationSetButton {
     NewSet,
@@ -441,10 +441,12 @@ impl AddValidationSetPageState {
     fn state_for_save(&self) -> AddValidationSetState {
         let mut state = self.state.clone();
         let deselected_private_rule_keys = state.deselected_private_rule_keys.clone();
-        state.rule_items.retain(|item| match private_rule_key(item) {
-            Some(key) => !deselected_private_rule_keys.contains(&key),
-            None => true,
-        });
+        state
+            .rule_items
+            .retain(|item| match private_rule_key(item) {
+                Some(key) => !deselected_private_rule_keys.contains(&key),
+                None => true,
+            });
         for (position, item) in state.rule_items.iter_mut().enumerate() {
             item.position = position as i32;
         }
@@ -712,23 +714,18 @@ impl AddValidationSetPageState {
         self.set_has_unsaved_changes(true);
         self.sync_editor_from_state();
 
-        self.draft_rule_entries()
-            .iter()
-            .position(|draft_entry| {
-                *draft_entry == AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index }
-            })
+        self.draft_rule_entries().iter().position(|draft_entry| {
+            *draft_entry == AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index }
+        })
     }
 
     pub fn focus_draft_global_rule_entry(
         &mut self,
         entry: AddValidationSetLibraryEntry,
     ) -> Option<usize> {
-        let position = self
-            .draft_rule_entries()
-            .iter()
-            .position(|draft_entry| {
-                *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
-            })?;
+        let position = self.draft_rule_entries().iter().position(|draft_entry| {
+            *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
+        })?;
 
         self.draft_rule_list_state.select(Some(position));
         self.selected_draft_rule_index = None;
@@ -793,7 +790,10 @@ impl AddValidationSetPageState {
         })
     }
 
-    pub fn add_global_rule_to_draft(&mut self, entry: AddValidationSetLibraryEntry) -> Option<usize> {
+    pub fn add_global_rule_to_draft(
+        &mut self,
+        entry: AddValidationSetLibraryEntry,
+    ) -> Option<usize> {
         if !matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
             return None;
         }
@@ -875,11 +875,9 @@ impl AddValidationSetPageState {
         self.set_has_unsaved_changes(true);
         self.sync_editor_from_state();
 
-        self.draft_rule_entries()
-            .iter()
-            .position(|draft_entry| {
-                *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
-            })
+        self.draft_rule_entries().iter().position(|draft_entry| {
+            *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
+        })
     }
 
     pub fn is_library_entry_selected(&self, entry: AddValidationSetLibraryEntry) -> bool {
@@ -894,7 +892,10 @@ impl AddValidationSetPageState {
             return None;
         }
 
-        self.state.validation_sets.get(entry.index).map(|set| set.name.as_str())
+        self.state
+            .validation_sets
+            .get(entry.index)
+            .map(|set| set.name.as_str())
     }
 
     pub fn build_library_picker(&self) -> PickerData {
@@ -1057,22 +1058,22 @@ impl AddValidationSetPageState {
         entry: AddValidationSetLibraryEntry,
     ) -> Option<AddValidationSetLibrarySelection> {
         match entry.kind {
-            AddValidationSetLibraryEntryKind::ValidationSet => self
-                .state
-                .validation_sets
-                .get(entry.index)
-                .map(|set| AddValidationSetLibrarySelection {
-                    kind: entry.kind,
-                    name: set.name.clone(),
-                }),
-            AddValidationSetLibraryEntryKind::GlobalRule => self
-                .state
-                .reusable_rules
-                .get(entry.index)
-                .map(|rule| AddValidationSetLibrarySelection {
-                    kind: entry.kind,
-                    name: rule.name.clone(),
-                }),
+            AddValidationSetLibraryEntryKind::ValidationSet => {
+                self.state.validation_sets.get(entry.index).map(|set| {
+                    AddValidationSetLibrarySelection {
+                        kind: entry.kind,
+                        name: set.name.clone(),
+                    }
+                })
+            }
+            AddValidationSetLibraryEntryKind::GlobalRule => {
+                self.state.reusable_rules.get(entry.index).map(|rule| {
+                    AddValidationSetLibrarySelection {
+                        kind: entry.kind,
+                        name: rule.name.clone(),
+                    }
+                })
+            }
         }
     }
 
@@ -1247,11 +1248,9 @@ impl ActionHandler for AddValidationSetPageState {
         match action {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
                 crate::interaction::action::KeybindActionCommand::PickerToggle,
-            )) => {
-                Ok(PageActionResult::app(
-                    AppAction::ToggleAddValidationSetLibrarySearch,
-                ))
-            }
+            )) => Ok(PageActionResult::app(
+                AppAction::ToggleAddValidationSetLibrarySearch,
+            )),
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
@@ -1361,13 +1360,13 @@ impl ActionHandler for AddValidationSetPageState {
                 }
             }
             AddValidationSetButton::PrivateRule => self.open_private_rule().map(Into::into),
-            AddValidationSetButton::GlobalRule => Ok(PageActionResult::app(
-                AppAction::OpenAddValidationRule {
+            AddValidationSetButton::GlobalRule => {
+                Ok(PageActionResult::app(AppAction::OpenAddValidationRule {
                     profile_name: self.state.profile_name.clone(),
                     set_local: false,
                     return_to_set: true,
-                },
-            )),
+                }))
+            }
             AddValidationSetButton::Cancel => {
                 if self.new_set_draft_active {
                     Ok(PageActionResult::focus(
@@ -1403,7 +1402,9 @@ impl Focusable for AddValidationSetPageState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_validation::{ValidationRuleDefinition, ValidationSetDefinition};
+    use common::proto::komp_ac::table_validation::{
+        ValidationRuleDefinition, ValidationSetDefinition,
+    };
 
     fn build_app_state() -> crate::state::app::state::AppState {
         let (login_tx, _) = tokio::sync::mpsc::channel(1);
@@ -1426,18 +1427,20 @@ mod tests {
     #[test]
     fn library_entries_list_sets_before_rules() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_validation_sets(vec![ValidationSetDefinition {
-            name: "base".to_string(),
-            description: None,
-            rule_items: Vec::new(),
-            resolved_validation: None,
-        }]);
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_validation_sets(vec![ValidationSetDefinition {
+                name: "base".to_string(),
+                description: None,
+                rule_items: Vec::new(),
+                resolved_validation: None,
+            }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
 
         assert_eq!(
             page.library_entries(),
@@ -1457,12 +1460,13 @@ mod tests {
     #[test]
     fn selected_library_entry_from_picker_recovers_entry_metadata() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
 
         let mut picker = page.build_library_picker();
         picker.input_mut().set_text("required");
@@ -1480,18 +1484,20 @@ mod tests {
     #[test]
     fn library_picker_supports_bare_set_scope() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_validation_sets(vec![ValidationSetDefinition {
-            name: "base".to_string(),
-            description: None,
-            rule_items: Vec::new(),
-            resolved_validation: None,
-        }]);
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_validation_sets(vec![ValidationSetDefinition {
+                name: "base".to_string(),
+                description: None,
+                rule_items: Vec::new(),
+                resolved_validation: None,
+            }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
 
         let mut picker = page.build_library_picker();
         picker.input_mut().set_text("%set");
@@ -1508,12 +1514,13 @@ mod tests {
     #[test]
     fn toggled_global_rule_is_seeded_into_new_set() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
 
         page.toggle_library_entry(AddValidationSetLibraryEntry {
             kind: AddValidationSetLibraryEntryKind::GlobalRule,
@@ -1528,12 +1535,13 @@ mod tests {
     #[test]
     fn selecting_library_section_does_not_start_new_set() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
         page.toggle_library_entry(AddValidationSetLibraryEntry {
             kind: AddValidationSetLibraryEntryKind::GlobalRule,
             index: 0,
@@ -1557,18 +1565,20 @@ mod tests {
     #[test]
     fn library_entry_can_be_focused_from_picker_selection() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_validation_sets(vec![ValidationSetDefinition {
-            name: "base".to_string(),
-            description: None,
-            rule_items: Vec::new(),
-            resolved_validation: None,
-        }]);
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_validation_sets(vec![ValidationSetDefinition {
+                name: "base".to_string(),
+                description: None,
+                rule_items: Vec::new(),
+                resolved_validation: None,
+            }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
 
         let position = page
             .focus_library_entry(AddValidationSetLibraryEntry {
@@ -1629,9 +1639,10 @@ mod tests {
             index: 0,
         });
 
-        assert!(page
-            .focus_targets()
-            .contains(&FocusTarget::Section(ADD_VALIDATION_SET_PREVIEW_SECTION)));
+        assert!(
+            page.focus_targets()
+                .contains(&FocusTarget::Section(ADD_VALIDATION_SET_PREVIEW_SECTION))
+        );
         assert_eq!(page.preview_rule_list_state.selected(), Some(0));
     }
 
@@ -1712,12 +1723,13 @@ mod tests {
     #[test]
     fn remove_rule_button_is_hidden_in_draft_mode() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
         page.toggle_library_entry(AddValidationSetLibraryEntry {
             kind: AddValidationSetLibraryEntryKind::GlobalRule,
             index: 0,
@@ -1749,21 +1761,22 @@ mod tests {
     fn draft_preview_uses_selected_rule_preview_text() {
         let mut page = AddValidationSetPageState::default();
         page.new_set_draft_active = true;
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: Some(common::proto::komp_ac::table_validation::FieldValidation {
-                data_key: String::new(),
-                limits: None,
-                pattern: None,
-                allowed_values: None,
-                external_validation_enabled: false,
-                mask: None,
-                required: true,
-                locked: false,
-            }),
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: Some(common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: String::new(),
+                    limits: None,
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: None,
+                    required: true,
+                    locked: false,
+                }),
+            }]);
         page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("required".to_string()),
@@ -1787,12 +1800,13 @@ mod tests {
     #[test]
     fn selecting_draft_global_rule_adds_and_marks_it() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
         page.new_set_draft_active = true;
         page.draft_rule_list_state.select(Some(0));
 
@@ -1809,10 +1823,12 @@ mod tests {
 
         assert_eq!(page.state.rule_items.len(), 1);
         assert_eq!(page.state.rule_items[0].name.as_deref(), Some("required"));
-        assert!(page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
-            kind: AddValidationSetLibraryEntryKind::GlobalRule,
-            index: 0,
-        }));
+        assert!(
+            page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index: 0,
+            })
+        );
         assert_eq!(
             result.focus_intent,
             Some(FocusIntent::RegisterPageAndEnterSection {
@@ -1875,18 +1891,20 @@ mod tests {
     #[test]
     fn draft_picker_contains_only_global_rules() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_validation_sets(vec![ValidationSetDefinition {
-            name: "base".to_string(),
-            description: None,
-            rule_items: Vec::new(),
-            resolved_validation: None,
-        }]);
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "required".to_string(),
-            description: Some("must exist".to_string()),
-            validation: None,
-        }]);
+        page.state
+            .set_validation_sets(vec![ValidationSetDefinition {
+                name: "base".to_string(),
+                description: None,
+                rule_items: Vec::new(),
+                resolved_validation: None,
+            }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: Some("must exist".to_string()),
+                validation: None,
+            }]);
         page.start_new_set();
 
         let mut picker = page.build_library_picker();
@@ -1941,10 +1959,12 @@ mod tests {
                 },
             ]
         );
-        assert!(page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
-            kind: AddValidationSetLibraryEntryKind::GlobalRule,
-            index: 1,
-        }));
+        assert!(
+            page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index: 1,
+            })
+        );
     }
 
     #[test]
@@ -2015,10 +2035,12 @@ mod tests {
             .expect("selecting selected global rule should succeed");
 
         assert!(page.state.rule_items.is_empty());
-        assert!(!page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
-            kind: AddValidationSetLibraryEntryKind::GlobalRule,
-            index: 0,
-        }));
+        assert!(
+            !page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
+                kind: AddValidationSetLibraryEntryKind::GlobalRule,
+                index: 0,
+            })
+        );
         assert_eq!(
             page.draft_global_rule_entries(),
             vec![
@@ -2046,12 +2068,13 @@ mod tests {
     #[test]
     fn private_rules_are_listed_before_global_rules_in_draft() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![ValidationRuleDefinition {
-            id: Some(0),
-            name: "global-required".to_string(),
-            description: None,
-            validation: None,
-        }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "global-required".to_string(),
+                description: None,
+                validation: None,
+            }]);
         page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("private-required".to_string()),
@@ -2197,7 +2220,9 @@ mod tests {
         )
         .expect("deselecting private rule should succeed");
 
-        let result = page.validate_for_save().expect("save validation should succeed");
+        let result = page
+            .validate_for_save()
+            .expect("save validation should succeed");
         let Some(AppAction::TriggerSaveValidationSet { draft }) = result else {
             panic!("expected save action");
         };
@@ -2334,7 +2359,9 @@ mod tests {
         ];
         page.sync_editor_from_state();
 
-        let result = page.validate_for_save().expect("save validation should succeed");
+        let result = page
+            .validate_for_save()
+            .expect("save validation should succeed");
         let Some(AppAction::ShowDialog { message, .. }) = result else {
             panic!("expected save collision dialog");
         };

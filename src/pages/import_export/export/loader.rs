@@ -16,7 +16,10 @@ pub async fn process_pending_export_preview_fetch(
     if let Some((profile_name, table_name)) = app_state.pending_export_preview_fetch.take() {
         if let Page::Export(page) = &mut router.current {
             if page.state.target_profile == profile_name && page.state.target_table == table_name {
-                info!("Fetching export preview for {}.{}", profile_name, table_name);
+                info!(
+                    "Fetching export preview for {}.{}",
+                    profile_name, table_name
+                );
 
                 let fetch_message =
                     match crate::pages::import_export::export::logic::load_export_preview(

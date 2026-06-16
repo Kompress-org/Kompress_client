@@ -1,15 +1,15 @@
 // src/tui/terminal/core.rs
 
 use anyhow::Result;
-use tui_pages::canvas::{CrosstermInputOptions, CrosstermInputSession};
 use crossterm::{
     cursor::{EnableBlinking, Hide, MoveTo, SetCursorStyle, Show},
     event::Event,
     execute,
 };
-use ratatui::{backend::CrosstermBackend, Terminal};
-use std::io::{self, stdout, Write};
+use ratatui::{Terminal, backend::CrosstermBackend};
+use std::io::{self, Write, stdout};
 use std::time::Duration;
+use tui_pages::canvas::{CrosstermInputOptions, CrosstermInputSession};
 
 pub struct TerminalCore {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
@@ -74,7 +74,6 @@ impl TerminalCore {
         execute!(self.terminal.backend_mut(), Hide)?;
         Ok(())
     }
-
 }
 
 impl Drop for TerminalCore {

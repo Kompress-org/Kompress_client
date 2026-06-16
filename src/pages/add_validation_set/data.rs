@@ -1,10 +1,10 @@
 use crate::pages::add_validation::data::AddValidationState;
-use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 use common::proto::komp_ac::table_validation::{
-    validation_set_rule_item, ValidationRuleDefinition, ValidationSetDefinition,
-    ValidationSetRuleItem,
+    ValidationRuleDefinition, ValidationSetDefinition, ValidationSetRuleItem,
+    validation_set_rule_item,
 };
 use std::collections::BTreeSet;
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 
 pub(crate) fn private_rule_key(item: &ValidationSetRuleItem) -> Option<String> {
     let source = item.source.as_ref()?;
@@ -277,7 +277,7 @@ impl DataProvider for AddValidationSetState {
                 .iter()
                 .filter(|name| query.is_empty() || name.to_lowercase().contains(&query))
                 .map(|name| SuggestionItem::new(name.clone(), name.clone()))
-            .collect();
+                .collect();
         }
 
         Vec::new()

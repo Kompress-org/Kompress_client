@@ -1,5 +1,5 @@
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::focus_manager::Focusable;
+use crate::interaction::orchestrator::logic::InputOrchestrator;
 use anyhow::Result;
 use tracing::{error, info};
 
@@ -39,7 +39,10 @@ pub async fn refresh_active_validation_set_rules(
     if page.editor.data_provider().needs_reusable_rules_fetch() {
         info!("Fetching reusable validation rules for {}", profile_name);
 
-        match grpc_client.list_validation_rules(profile_name.clone()).await {
+        match grpc_client
+            .list_validation_rules(profile_name.clone())
+            .await
+        {
             Ok(response) => {
                 let rules = response.rules;
                 page.state.set_reusable_rules(rules.clone());

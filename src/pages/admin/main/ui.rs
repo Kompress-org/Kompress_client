@@ -5,11 +5,11 @@ use crate::pages::admin::main::NonAdminState;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     text::{Line, Span, Text},
     widgets::{Block, List, ListItem, Paragraph, Wrap},
-    Frame,
 };
 
 pub fn render_non_admin_panel(

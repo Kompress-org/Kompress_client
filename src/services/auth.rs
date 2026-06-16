@@ -1,8 +1,8 @@
 // src/services/auth.rs
 use anyhow::{Context, Result};
 use common::proto::komp_ac::auth::{
-    auth_service_client::AuthServiceClient, AuthResponse, LoginRequest, LoginResponse,
-    RegisterRequest,
+    AuthResponse, LoginRequest, LoginResponse, RegisterRequest,
+    auth_service_client::AuthServiceClient,
 };
 use tonic::transport::Channel;
 
