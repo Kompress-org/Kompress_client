@@ -1,0 +1,227 @@
+use crate::dialog::{hide_dialog, show_dialog};
+use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::navigation::{Page, Router};
+use crate::pages::login;
+use crate::pages::login::LoginResult;
+use crate::pages::register;
+use crate::pages::register::RegisterResult;
+use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
+use crate::ui::handlers::context::DialogPurpose;
+use anyhow::Result;
+use tokio::sync::mpsc;
+use tracing::error;
+
+pub fn process_login_result(
+    receiver: &mut mpsc::Receiver<LoginResult>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    grpc_client: &mut GrpcClient,
+    orchestrator: &mut InputOrchestrator<'_>,
+) -> bool {
+    let Page::Login(page) = &mut router.current else {
+        let _ = receiver.try_recv();
+        return false;
+    };
+
+    match receiver.try_recv() {
+        Ok(result) => {
+            let needs_redraw = login::handle_login_result(result, app_state, page, orchestrator);
+            grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
+            needs_redraw
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Login result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_register_result(
+    receiver: &mut mpsc::Receiver<RegisterResult>,
+    app_state: &mut AppState,
+    router: &mut Router,
+    orchestrator: &mut InputOrchestrator<'_>,
+) -> bool {
+    let Page::Register(register_state) = &mut router.current else {
+        let _ = receiver.try_recv();
+        return false;
+    };
+
+    match receiver.try_recv() {
+        Ok(result) => {
+            register::handle_registration_result(result, app_state, register_state, orchestrator)
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Register result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_save_table_result(
+    receiver: &mut mpsc::Receiver<Result<String>>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            hide_dialog(orchestrator);
+            match result {
+                Ok(ref success_message) => {
+                    show_dialog(
+                        orchestrator,
+                        "Save Successful",
+                        success_message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveTableSuccess,
+                    );
+                    if let Page::AddTable(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    }
+                }
+                Err(e) => {
+                    show_dialog(
+                        orchestrator,
+                        "Save Failed",
+                        &format!("{:#}", e),
+                        vec!["OK".to_string()],
+                        DialogPurpose::LoginFailed,
+                    );
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save table result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_save_logic_result(
+    receiver: &mut mpsc::Receiver<Result<String>>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            hide_dialog(orchestrator);
+            match result {
+                Ok(ref success_message) => {
+                    show_dialog(
+                        orchestrator,
+                        "Save Successful",
+                        success_message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveLogicSuccess,
+                    );
+                    if let Page::AddLogic(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    }
+                }
+                Err(e) => {
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save logic result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_save_validation_result(
+    receiver: &mut mpsc::Receiver<Result<String>>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            hide_dialog(orchestrator);
+            match result {
+                Ok(ref success_message) => {
+                    show_dialog(
+                        orchestrator,
+                        "Save Successful",
+                        success_message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveValidationSuccess,
+                    );
+                    if let Page::AddValidation(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                        page.mark_assignments_saved();
+                    } else if let Page::AddValidationRule(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    } else if let Page::AddValidationSet(page) = &mut router.current {
+                        page.set_has_unsaved_changes(false);
+                        page.sync_editor_from_state();
+                    }
+                }
+                Err(e) => {
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    show_dialog(
+                        orchestrator,
+                        "Save Error",
+                        &e.to_string(),
+                        vec!["OK".to_string()],
+                        DialogPurpose::LoginFailed,
+                    );
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save validation result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_form_save_result(
+    receiver: &mut mpsc::Receiver<Result<crate::pages::forms::AsyncFormSaveResult>>,
+    app_state: &mut AppState,
+    orchestrator: &mut InputOrchestrator<'_>,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(result) => {
+            app_state.forms_runtime.finish_job();
+            match result {
+                Ok(save_result) => {
+                    crate::pages::forms::apply_async_save_result(app_state, save_result)
+                }
+                Err(e) => {
+                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    show_dialog(
+                        orchestrator,
+                        "Save failed",
+                        &format!("{:#}", e),
+                        vec!["OK".to_string()],
+                        DialogPurpose::SaveFormFailed,
+                    );
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Save form result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
