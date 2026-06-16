@@ -1,9 +1,7 @@
 use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
 use crate::executor::logic::ActionExecutor;
-use crate::focus_manager::{
-    FocusManagerExt, FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload,
-};
+use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
@@ -18,7 +16,6 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::TerminalCore;
 use anyhow::Result;
-use std::ptr::NonNull;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{
@@ -27,13 +24,14 @@ use tui_pages::canvas::{
 };
 use tui_pages::{
     ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, KeybindingConfig,
-    ModeId, PageSpec, TuiActionHandler, TuiApp, TuiPages,
+    ModeId, PageProvider, PageSpec, TuiActionHandler, TuiPages,
 };
 
-pub type ClientTuiPages = TuiApp<
+pub type ClientTuiPages = TuiPages<
     AppView,
     ResolvedAction,
-    ClientTuiState,
+    (),
+    ClientPageProvider,
     ClientTuiActionHandler,
     OverlayKind,
     OverlayPayload,
@@ -65,8 +63,8 @@ impl EventHandler {
             .current()
             .clone();
 
-        let mut tui = TuiPages::builder(AppView::Intro)
-            .page_fn(client_page_spec)
+        let mut tui: ClientTuiPages = TuiPages::builder(AppView::Intro)
+            .pages(ClientPageProvider)
             .handler(ClientTuiActionHandler)
             .canvas_defaults()
             .canvas_form_editor(0)
@@ -130,86 +128,112 @@ fn key_mode_id(mode: KeyMode) -> ModeId {
     ModeId::borrowed(mode.as_str())
 }
 
-pub struct ClientTuiState {
-    app_state: NonNull<AppState>,
-    router: NonNull<Router>,
-    buffer: NonNull<BufferState>,
-    terminal: NonNull<TerminalCore>,
-    grpc: NonNull<GrpcClient>,
-    navigation_state: NonNull<NavigationState>,
-    commands: NonNull<CommandResolver<ResolvedAction>>,
-    focus: NonNull<tui_pages::FocusManager<OverlayKind, OverlayPayload>>,
-    config: *const Config,
-    canvas_keybindings: CanvasKeyBindings,
-}
-
-impl ClientTuiState {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        app_state: &mut AppState,
-        router: &mut Router,
-        buffer: &mut BufferState,
-        terminal: &mut TerminalCore,
-        grpc: &mut GrpcClient,
-        navigation_state: &mut NavigationState,
-        commands: &mut CommandResolver<ResolvedAction>,
+pub trait ClientTuiRuntimeState: CanvasWidgetState {
+    fn app_state(&self) -> &AppState;
+    fn router(&self) -> &Router;
+    fn current_focus(&self) -> Option<FocusTarget>;
+    fn execute(
+        &mut self,
+        resolution: ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
-        config: &Config,
-        canvas_keybindings: CanvasKeyBindings,
-    ) -> Self {
-        Self {
-            app_state: NonNull::from(app_state),
-            router: NonNull::from(router),
-            buffer: NonNull::from(buffer),
-            terminal: NonNull::from(terminal),
-            grpc: NonNull::from(grpc),
-            navigation_state: NonNull::from(navigation_state),
-            commands: NonNull::from(commands),
-            focus: NonNull::from(focus),
-            config,
-            canvas_keybindings,
-        }
-    }
-
-    fn app_state(&self) -> &AppState {
-        unsafe { self.app_state.as_ref() }
-    }
-
-    fn router(&self) -> &Router {
-        unsafe { self.router.as_ref() }
-    }
-
-    fn current_focus(&self) -> Option<FocusTarget> {
-        unsafe { self.focus.as_ref().current_target() }
-    }
+        commands: &mut CommandResolver<ResolvedAction>,
+    );
+    fn resolve_command_action(
+        &mut self,
+        action: ResolvedAction,
+        ctx: &ActionContext<AppView, OverlayKind>,
+        commands: &CommandResolver<ResolvedAction>,
+    ) -> ResolvedAction;
 
     fn current_page_id(&self) -> PageIdentifier {
         PageIdentifier::from(&self.router().current_as_view())
     }
+}
 
-    fn execute(&mut self, resolution: ActionResolution) {
-        let app_state = unsafe { self.app_state.as_mut() };
-        let router = unsafe { self.router.as_mut() };
-        let buffer = unsafe { self.buffer.as_mut() };
-        let terminal = unsafe { self.terminal.as_mut() };
-        let grpc = unsafe { self.grpc.as_mut() };
-        let navigation_state = unsafe { self.navigation_state.as_mut() };
-        let commands = unsafe { self.commands.as_mut() };
-        let focus = unsafe { self.focus.as_mut() };
-        let config = unsafe { &*self.config };
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ClientPageProvider;
 
-        let mut orchestrator = InputOrchestrator::new(focus);
-        ActionExecutor::execute(
-            resolution,
+impl<'a> PageProvider<AppView, ClientTuiState<'a>, OverlayKind> for ClientPageProvider {
+    fn page_spec(
+        &self,
+        view: &AppView,
+        state: &ClientTuiState<'a>,
+        focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+    ) -> PageSpec<OverlayKind> {
+        client_page_spec(view, state, focus)
+    }
+}
+
+pub struct ClientTuiState<'a> {
+    app_state: &'a mut AppState,
+    router: &'a mut Router,
+    buffer: &'a mut BufferState,
+    terminal: &'a mut TerminalCore,
+    grpc: &'a mut GrpcClient,
+    navigation_state: &'a mut NavigationState,
+    config: &'a Config,
+    current_focus: Option<FocusTarget>,
+    canvas_keybindings: CanvasKeyBindings,
+}
+
+impl<'a> ClientTuiState<'a> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        app_state: &'a mut AppState,
+        router: &'a mut Router,
+        buffer: &'a mut BufferState,
+        terminal: &'a mut TerminalCore,
+        grpc: &'a mut GrpcClient,
+        navigation_state: &'a mut NavigationState,
+        config: &'a Config,
+        current_focus: Option<FocusTarget>,
+        canvas_keybindings: CanvasKeyBindings,
+    ) -> Self {
+        Self {
             app_state,
-            &mut orchestrator,
-            grpc,
             router,
             buffer,
             terminal,
-            commands,
+            grpc,
             navigation_state,
             config,
+            current_focus,
+            canvas_keybindings,
+        }
+    }
+}
+
+impl ClientTuiRuntimeState for ClientTuiState<'_> {
+    fn app_state(&self) -> &AppState {
+        self.app_state
+    }
+
+    fn router(&self) -> &Router {
+        self.router
+    }
+
+    fn current_focus(&self) -> Option<FocusTarget> {
+        self.current_focus.clone()
+    }
+
+    fn execute(
+        &mut self,
+        resolution: ActionResolution,
+        focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        commands: &mut CommandResolver<ResolvedAction>,
+    ) {
+        let mut orchestrator = InputOrchestrator::new(focus);
+        ActionExecutor::execute(
+            resolution,
+            self.app_state,
+            &mut orchestrator,
+            self.grpc,
+            self.router,
+            self.buffer,
+            self.terminal,
+            commands,
+            self.navigation_state,
+            self.config,
         );
     }
 
@@ -217,6 +241,7 @@ impl ClientTuiState {
         &mut self,
         action: ResolvedAction,
         ctx: &ActionContext<AppView, OverlayKind>,
+        commands: &CommandResolver<ResolvedAction>,
     ) -> ResolvedAction {
         let is_command_execute = matches!(
             action,
@@ -233,7 +258,7 @@ impl ClientTuiState {
         }
 
         let cmd = self.app_state().interaction.command_input.text().trim();
-        match unsafe { self.commands.as_ref() }.process(cmd) {
+        match commands.process(cmd) {
             CommandResponse::Execute(action) => action,
             CommandResponse::Incomplete(_) => ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::CommandIncomplete,
@@ -269,7 +294,7 @@ where
     editor
 }
 
-impl CanvasWidgetState for ClientTuiState {
+impl CanvasWidgetState for ClientTuiState<'_> {
     fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
         if id != 0 {
             return None;
@@ -283,8 +308,8 @@ impl CanvasWidgetState for ClientTuiState {
             return None;
         }
 
-        let router = unsafe { self.router.as_ref() };
-        let app_state = unsafe { self.app_state.as_ref() };
+        let router = &*self.router;
+        let app_state = &*self.app_state;
         match &router.current {
             Page::Login(page) => Some(&page.editor),
             Page::Register(page) => Some(&page.editor),
@@ -318,8 +343,8 @@ impl CanvasWidgetState for ClientTuiState {
         }
 
         let canvas_keybindings = &self.canvas_keybindings;
-        let router = unsafe { self.router.as_mut() };
-        let app_state = unsafe { self.app_state.as_mut() };
+        let router = &mut *self.router;
+        let app_state = &mut *self.app_state;
         match &mut router.current {
             Page::Login(page) => Some(ensure_form_editor_preset(
                 &mut page.editor,
@@ -379,7 +404,7 @@ impl CanvasWidgetState for ClientTuiState {
 
     fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
-        let router = unsafe { self.router.as_ref() };
+        let router = &*self.router;
         match &router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
@@ -394,7 +419,7 @@ impl CanvasWidgetState for ClientTuiState {
     fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
         let canvas_keybindings = &self.canvas_keybindings;
-        let router = unsafe { self.router.as_mut() };
+        let router = &mut *self.router;
         match &mut router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
@@ -412,7 +437,7 @@ impl CanvasWidgetState for ClientTuiState {
 
     fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
         let focus = self.current_focus();
-        let router = unsafe { self.router.as_ref() };
+        let router = &*self.router;
         match &router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
@@ -426,7 +451,7 @@ impl CanvasWidgetState for ClientTuiState {
 
     fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
         let focus = self.current_focus();
-        let router = unsafe { self.router.as_mut() };
+        let router = &mut *self.router;
         match &mut router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
@@ -442,7 +467,7 @@ impl CanvasWidgetState for ClientTuiState {
 #[derive(Debug, Default)]
 pub struct ClientTuiActionHandler;
 
-impl TuiActionHandler<AppView, ResolvedAction, ClientTuiState, OverlayKind, OverlayPayload>
+impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKind, OverlayPayload>
     for ClientTuiActionHandler
 {
     type Error = anyhow::Error;
@@ -451,16 +476,18 @@ impl TuiActionHandler<AppView, ResolvedAction, ClientTuiState, OverlayKind, Over
         &mut self,
         action: ResolvedAction,
         ctx: ActionContext<AppView, OverlayKind>,
-        state: &mut ClientTuiState,
+        state: &mut ClientTuiState<'a>,
+        focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        commands: &mut CommandResolver<ResolvedAction>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        let action = state.resolve_command_action(action, &ctx);
+        let action = state.resolve_command_action(action, &ctx, commands);
         let focus = ctx
             .focus
             .map(FocusTarget::from_tui)
             .or_else(|| state.current_focus())
             .unwrap_or(FocusTarget::Button(0));
         let resolution = ActionDecider::resolve(&action, &focus, &state.current_page_id());
-        state.execute(resolution);
+        state.execute(resolution, focus_manager, commands);
         Ok(ActionOutcome::none())
     }
 
@@ -468,16 +495,18 @@ impl TuiActionHandler<AppView, ResolvedAction, ClientTuiState, OverlayKind, Over
         &mut self,
         chord: KeyChord,
         _ctx: ActionContext<AppView, OverlayKind>,
-        state: &mut ClientTuiState,
+        state: &mut ClientTuiState<'a>,
+        focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        commands: &mut CommandResolver<ResolvedAction>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        state.execute(ActionResolution::Type(chord));
+        state.execute(ActionResolution::Type(chord), focus_manager, commands);
         Ok(ActionOutcome::none())
     }
 }
 
 fn client_page_spec(
     _view: &AppView,
-    state: &ClientTuiState,
+    state: &dyn ClientTuiRuntimeState,
     _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
 ) -> PageSpec<OverlayKind> {
     let targets = page_focus_targets(state.router(), state.app_state());

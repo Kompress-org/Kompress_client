@@ -227,14 +227,13 @@ pub async fn run_ui() -> Result<()> {
                     &mut terminal,
                     &mut grpc_client,
                     &mut event_handler.navigation_state,
-                    &mut event_handler.tui.commands,
-                    &mut event_handler.tui.focus,
                     &config,
+                    event_handler.tui.focus.current_target(),
                     canvas_keybindings,
                 );
                 let output = event_handler
                     .tui
-                    .handle_paste(&text, &mut tui_state)
+                    .handle_paste_with_state(&text, &mut tui_state)
                     .map_err(|error| anyhow::anyhow!(error.to_string()))?;
                 needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
             } else if let crossterm_event::Event::Key(key_event) = event {
@@ -247,14 +246,13 @@ pub async fn run_ui() -> Result<()> {
                     &mut terminal,
                     &mut grpc_client,
                     &mut event_handler.navigation_state,
-                    &mut event_handler.tui.commands,
-                    &mut event_handler.tui.focus,
                     &config,
+                    event_handler.tui.focus.current_target(),
                     canvas_keybindings,
                 );
                 let _ = event_handler
                     .tui
-                    .handle_key(key_event, &mut tui_state)
+                    .handle_key_with_state(key_event, &mut tui_state)
                     .map_err(|error| anyhow::anyhow!(error.to_string()))?;
                 schedule_form_reference_suggestions(
                     key_event,
