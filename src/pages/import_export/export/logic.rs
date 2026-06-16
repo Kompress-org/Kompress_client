@@ -27,7 +27,13 @@ pub fn handle_export_csv_action(
     });
     match result {
         Ok(message) => {
-            state.interaction.command_message = message;
+            state.interaction.command_message = message.clone();
+            orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
+                "Export successful",
+                &message,
+                vec!["OK".to_string()],
+                crate::ui::handlers::context::DialogPurpose::ExportSuccess,
+            )));
         }
         Err(error) => {
             page.state.status_message = format!("Export failed: {}", error);

@@ -13,6 +13,7 @@ pub enum DialogPurpose {
     SaveValidationSuccess,
     SaveFormFailed,
     ExportFailed,
+    ExportSuccess,
     AdminAddTableNeedsProfile,
     DiscardValidationRuleDraft,
     DiscardValidationSetDraft,
