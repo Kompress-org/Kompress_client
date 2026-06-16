@@ -218,37 +218,6 @@ impl ActionExecutor {
         if let Some(e) = event {
             Self::apply_action(e, state, buffer, router, orchestrator);
         }
-
-        // Lazily load the Export page's data preview once we are on it.
-        Self::ensure_export_preview(router, grpc);
-    }
-
-    /// Loads the spreadsheet preview for the Export page the first time it is
-    /// shown. Subsequent calls are no-ops because the preview is marked loaded.
-    fn ensure_export_preview(router: &mut Router, grpc: &mut GrpcClient) {
-        let Page::Export(page) = &mut router.current else {
-            return;
-        };
-        if page.preview.loaded {
-            return;
-        }
-        page.sync_from_editor();
-        let result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(
-                crate::pages::import_export::export::logic::load_export_preview(
-                    &page.state,
-                    grpc,
-                ),
-            )
-        });
-        page.preview = match result {
-            Ok(preview) => preview,
-            Err(error) => crate::pages::import_export::export::data::ExportPreview {
-                loaded: true,
-                error: Some(format!("{:#}", error)),
-                ..Default::default()
-            },
-        };
     }
 
     fn apply_action(
