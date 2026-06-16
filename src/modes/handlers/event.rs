@@ -18,13 +18,10 @@ use crate::tui::terminal::TerminalCore;
 use anyhow::Result;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
-use tui_pages::canvas::{
-    CanvasFormEditorHost, CanvasKeyBindings, CanvasTextAreaHost, CanvasWidgetState, DataProvider,
-    FormEditor,
-};
+use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
 use tui_pages::{
-    ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, KeybindingConfig,
-    CanvasHooks, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
+    ActionContext, ActionOutcome, CanvasHooks, CommandResolver, CommandResponse, KeyChord, ModeId,
+    PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
 };
 
 pub type ClientTuiPages = TuiPages<
@@ -39,9 +36,6 @@ pub type ClientTuiPages = TuiPages<
 
 pub struct EventHandler {
     pub tui: ClientTuiPages,
-    /// The live canvas modal keybindings (from the `[canvas]` config section),
-    /// installed lazily on each form editor — see [`ensure_form_editor_preset`].
-    pub canvas_keybindings: CanvasKeyBindings,
     pub navigation_state: NavigationState,
     pub autocomplete_result_sender: mpsc::UnboundedSender<ReferenceSuggestionResult>,
     pub autocomplete_result_receiver: mpsc::UnboundedReceiver<ReferenceSuggestionResult>,
@@ -53,15 +47,8 @@ impl EventHandler {
 
         // The client's unified `[keybindings.*]` / `[editor]` config is translated
         // into the `[keymap.*]` + `[canvas]` schema tui-pages understands (see
-        // `Config::library_keybinding_toml`). We feed that to tui-pages and also
-        // derive the canvas modal keybindings from it to install on form editors
-        // as they appear.
+        // `Config::library_keybinding_toml`).
         let kb_toml = config.library_keybinding_toml()?;
-        let canvas_keybindings = KeybindingConfig::from_toml(&kb_toml)
-            .and_then(|kb| kb.canvas_profile())
-            .map_err(|err| anyhow::anyhow!(err.to_string()))?
-            .current()
-            .clone();
 
         let mut tui: ClientTuiPages = TuiPages::builder(AppView::Intro)
             .pages(ClientPageProvider)
@@ -116,7 +103,6 @@ impl EventHandler {
 
         Ok(EventHandler {
             tui,
-            canvas_keybindings,
             navigation_state: NavigationState::new(),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,
@@ -173,7 +159,6 @@ pub struct ClientTuiState<'a> {
     navigation_state: &'a mut NavigationState,
     config: &'a Config,
     current_focus: Option<FocusTarget>,
-    canvas_keybindings: CanvasKeyBindings,
 }
 
 impl<'a> ClientTuiState<'a> {
@@ -187,7 +172,6 @@ impl<'a> ClientTuiState<'a> {
         navigation_state: &'a mut NavigationState,
         config: &'a Config,
         current_focus: Option<FocusTarget>,
-        canvas_keybindings: CanvasKeyBindings,
     ) -> Self {
         Self {
             app_state,
@@ -198,7 +182,6 @@ impl<'a> ClientTuiState<'a> {
             navigation_state,
             config,
             current_focus,
-            canvas_keybindings,
         }
     }
 }
@@ -273,27 +256,6 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
     }
 }
 
-/// Ensure a form editor uses the configured editing paradigm (vim/helix/…).
-///
-/// The key→action pipeline already honours the canvas preset, but each
-/// `FormEditor` carries its own modal keybinding engine. We install the
-/// `[canvas]` preset plus the user's `[canvas.bindings]` overrides — resolved
-/// once by tui-pages and handed to us as [`CanvasKeyBindings`] — the first time
-/// an editor is touched (`has_keybindings` guards against re-applying it, which
-/// would reset selection state).
-fn ensure_form_editor_preset<'a, D>(
-    editor: &'a mut FormEditor<D>,
-    canvas_keybindings: &CanvasKeyBindings,
-) -> &'a mut FormEditor<D>
-where
-    D: DataProvider,
-{
-    if !editor.has_keybindings() {
-        editor.set_keybindings(canvas_keybindings.clone());
-    }
-    editor
-}
-
 impl CanvasWidgetState for ClientTuiState<'_> {
     fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
         if id != 0 {
@@ -342,62 +304,27 @@ impl CanvasWidgetState for ClientTuiState<'_> {
             return None;
         }
 
-        let canvas_keybindings = &self.canvas_keybindings;
         let router = &mut *self.router;
         let app_state = &mut *self.app_state;
         match &mut router.current {
-            Page::Login(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::Register(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::AddTable(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::AddValidation(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::AddValidationSet(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::AddValidationRule(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
+            Page::Login(page) => Some(&mut page.editor),
+            Page::Register(page) => Some(&mut page.editor),
+            Page::AddTable(page) => Some(&mut page.editor),
+            Page::AddValidation(page) => Some(&mut page.editor),
+            Page::AddValidationSet(page) => Some(&mut page.editor),
+            Page::AddValidationRule(page) => Some(&mut page.editor),
             Page::AddLogic(page) => {
-                // The script editor is a separate TextAreaState reached via a
-                // different dispatch path; install its keybindings here too.
-                if !page.script_editor.editor().has_keybindings() {
-                    page.script_editor
-                        .set_keybindings(canvas_keybindings.clone());
-                }
                 if page.is_script_editor_focus(focus.as_ref()) {
                     None
                 } else {
-                    Some(ensure_form_editor_preset(
-                        &mut page.editor,
-                        canvas_keybindings,
-                    ))
+                    Some(&mut page.editor)
                 }
             }
-            Page::Import(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::Export(page) => Some(ensure_form_editor_preset(
-                &mut page.editor,
-                canvas_keybindings,
-            )),
-            Page::Form(path) => app_state.editor_for_path(path).map(|editor| {
-                ensure_form_editor_preset(editor, canvas_keybindings)
-                    as &mut dyn CanvasFormEditorHost
-            }),
+            Page::Import(page) => Some(&mut page.editor),
+            Page::Export(page) => Some(&mut page.editor),
+            Page::Form(path) => app_state
+                .editor_for_path(path)
+                .map(|editor| editor as &mut dyn CanvasFormEditorHost),
             _ => None,
         }
     }
@@ -418,17 +345,12 @@ impl CanvasWidgetState for ClientTuiState<'_> {
 
     fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
-        let canvas_keybindings = &self.canvas_keybindings;
         let router = &mut *self.router;
         match &mut router.current {
             Page::AddLogic(page)
                 if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
                     && page.is_script_editor_focus(focus.as_ref()) =>
             {
-                if !page.script_editor.editor().has_keybindings() {
-                    page.script_editor
-                        .set_keybindings(canvas_keybindings.clone());
-                }
                 Some(&mut page.script_editor)
             }
             _ => None,
