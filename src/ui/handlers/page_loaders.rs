@@ -80,6 +80,15 @@ pub async fn process_page_loaders(
         .await
         .unwrap_or(false);
         needs_redraw |=
+            crate::pages::import_export::export::loader::process_pending_export_preview_fetch(
+                app_state,
+                router,
+                grpc_client,
+                &mut command_message,
+            )
+            .await
+            .unwrap_or(false);
+        needs_redraw |=
             crate::pages::add_validation::loader::refresh_active_validation_page_context(
                 router,
                 orchestrator,

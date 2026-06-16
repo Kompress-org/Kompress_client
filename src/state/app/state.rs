@@ -107,6 +107,7 @@ pub struct AppState {
 
     pub pending_table_structure_fetch: Option<(String, String)>,
     pub pending_validation_fetch: Option<(String, String, String)>,
+    pub pending_export_preview_fetch: Option<(String, String)>,
     pub pending_validation_set_draft: Option<AddValidationSetState>,
 
     // UI preferences
@@ -143,6 +144,7 @@ impl AppState {
             schema_cache: HashMap::new(), // NEW: Initialize the cache
             pending_table_structure_fetch: None,
             pending_validation_fetch: None,
+            pending_export_preview_fetch: None,
             pending_validation_set_draft: None,
             ui: UiState::default(),
             interaction: InteractionState {

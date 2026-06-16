@@ -7,7 +7,7 @@ use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
-    widgets::{Block, BorderType, Borders, Paragraph},
+    widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
 use tui_pages::canvas::render_canvas;
 
@@ -45,9 +45,8 @@ pub fn render_export(
     None
 }
 
-/// Draws an Excel-like spreadsheet grid in place of the old status box,
-/// showing the export target (profile, table and destination file).
 fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState) {
+    let preview = &page.state.preview;
     let block = Block::default()
         .title(" Data ")
         .borders(Borders::ALL)
@@ -60,84 +59,50 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
         return;
     }
 
-    // The rows we are exporting: a key/value preview of the export target.
-    let filename = page.state.export_filename();
-    let path = if page.state.export_directory.trim().is_empty() {
-        dirs::download_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("komp_ac_exports")
-            .display()
-            .to_string()
-    } else {
-        page.state.export_directory.trim().to_string()
-    };
-    let data_rows: [[String; 2]; 4] = [
-        ["Profile".to_string(), page.state.target_profile.clone()],
-        ["Table".to_string(), page.state.target_table.clone()],
-        ["Path".to_string(), path],
-        ["Filename".to_string(), filename],
-    ];
-    let column_letters = ["A", "B"];
-
-    let header_style = Style::default()
-        .fg(theme.fg)
-        .bg(theme.highlight_bg)
-        .add_modifier(Modifier::BOLD);
-    let cell_style = Style::default().fg(theme.fg);
-    let border_style = Style::default().fg(theme.border);
-
-    // Row-number gutter, then one column per exported field.
-    let column_constraints = [
-        Constraint::Length(5),
-        Constraint::Length(18),
-        Constraint::Min(8),
-    ];
-
-    // Header row + data rows, padded with blank rows to fill the panel.
-    let row_height = 2u16;
-    let total_rows = (inner.height / row_height).max(1) as usize;
-    let row_constraints = vec![Constraint::Length(row_height); total_rows];
-    let row_areas = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints(row_constraints)
-        .split(inner);
-
-    for (r, row_area) in row_areas.iter().enumerate() {
-        let cell_areas = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints(column_constraints)
-            .split(*row_area);
-
-        for (c, cell_area) in cell_areas.iter().enumerate() {
-            // Single internal gridlines; the outer block supplies the perimeter.
-            let mut borders = Borders::NONE;
-            if r > 0 {
-                borders |= Borders::TOP;
-            }
-            if c > 0 {
-                borders |= Borders::LEFT;
-            }
-
-            let (text, style) = if r == 0 && c == 0 {
-                (String::new(), header_style)
-            } else if r == 0 {
-                (column_letters[c - 1].to_string(), header_style)
-            } else if c == 0 {
-                (r.to_string(), header_style)
-            } else if r - 1 < data_rows.len() {
-                (data_rows[r - 1][c - 1].clone(), cell_style)
-            } else {
-                (String::new(), cell_style)
-            };
-
-            let cell = Paragraph::new(text).style(style).block(
-                Block::default()
-                    .borders(borders)
-                    .border_style(border_style),
-            );
-            f.render_widget(cell, *cell_area);
-        }
+    if preview.columns.is_empty() {
+        f.render_widget(
+            Paragraph::new("No export data loaded.")
+                .style(Style::default().fg(theme.secondary))
+                .alignment(Alignment::Center),
+            inner,
+        );
+        return;
     }
+
+    let header = Row::new(
+        preview
+            .columns
+            .iter()
+            .map(|column| Cell::from(column.clone()))
+            .collect::<Vec<_>>(),
+    )
+    .style(
+        Style::default()
+            .fg(theme.fg)
+            .bg(theme.highlight_bg)
+            .add_modifier(Modifier::BOLD),
+    );
+    let rows = preview
+        .rows
+        .iter()
+        .map(|row| {
+            Row::new(
+                row.iter()
+                    .map(|value| Cell::from(value.clone()))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let widths = preview
+        .columns
+        .iter()
+        .map(|_| Constraint::Min(12))
+        .collect::<Vec<_>>();
+
+    let table = Table::new(rows, widths)
+        .header(header)
+        .style(Style::default().fg(theme.fg));
+    f.render_widget(table, inner);
 }
 
 fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQuery) {

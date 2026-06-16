@@ -8,6 +8,7 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
 const MAX_EXPORT_POSITION: u64 = i32::MAX as u64;
+const PREVIEW_ROW_LIMIT: u64 = 20;
 
 fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
     let filename = state.export_filename();
@@ -86,6 +87,53 @@ pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result
     writer.flush()?;
 
     let message = format!("Exported {} row(s) to {}", count, export_path.display());
+    state.status_message = message.clone();
+    Ok(message)
+}
+
+pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
+    if state.target_profile.trim().is_empty() || state.target_table.trim().is_empty() {
+        bail!("Target profile and table are required for export preview");
+    }
+
+    let schema = grpc
+        .get_table_structure(state.target_profile.clone(), state.target_table.clone())
+        .await
+        .context("Failed to load target table structure")?;
+    let columns = exportable_columns(&schema);
+    let count = grpc
+        .get_table_data_count(state.target_profile.clone(), state.target_table.clone())
+        .await
+        .context("Failed to load table row count")?;
+
+    let mut rows = Vec::new();
+    for position in 1..=count.min(PREVIEW_ROW_LIMIT) {
+        let response = grpc
+            .get_table_data_by_position(
+                state.target_profile.clone(),
+                state.target_table.clone(),
+                position as i32,
+            )
+            .await
+            .with_context(|| format!("Failed to fetch row at position {}", position))?;
+        rows.push(
+            columns
+                .iter()
+                .map(|column| response.data.get(column).cloned().unwrap_or_default())
+                .collect(),
+        );
+    }
+
+    state.preview = crate::pages::import_export::export::data::ExportPreview {
+        columns,
+        rows,
+        total_rows: count,
+    };
+    let message = format!(
+        "Loaded export preview: {} of {} row(s)",
+        state.preview.rows.len(),
+        state.preview.total_rows
+    );
     state.status_message = message.clone();
     Ok(message)
 }

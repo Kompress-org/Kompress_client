@@ -1,11 +1,19 @@
 use tui_pages::canvas::DataProvider;
 
+#[derive(Debug, Clone, Default)]
+pub struct ExportPreview {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    pub total_rows: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct ExportData {
     pub filename: String,
     pub export_directory: String,
     pub target_profile: String,
     pub target_table: String,
+    pub preview: ExportPreview,
     pub status_message: String,
     pub has_unsaved_changes: bool,
 }
@@ -41,6 +49,7 @@ impl Default for ExportData {
             export_directory: String::new(),
             target_profile: String::new(),
             target_table: String::new(),
+            preview: ExportPreview::default(),
             status_message: "Set an export path and filename, then export.".to_string(),
             has_unsaved_changes: false,
         }

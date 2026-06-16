@@ -357,16 +357,20 @@ impl ActionExecutor {
                 profile_name,
                 table_name,
             } => {
-                Self::navigate_to_view(
+                let target_view = Self::navigate_to_view(
                     AppView::Export {
-                        profile_name,
-                        table_name,
+                        profile_name: profile_name.clone(),
+                        table_name: table_name.clone(),
                     },
                     role,
                     buffer,
                     router,
                     orchestrator,
                 );
+
+                if matches!(target_view, AppView::Export { .. }) {
+                    state.pending_export_preview_fetch = Some((profile_name, table_name));
+                }
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::CloseCurrentBuffer => {
