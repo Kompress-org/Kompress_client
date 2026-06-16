@@ -7,6 +7,7 @@
 // render shims, and the client's field-weight table.
 
 mod ext;
+pub mod logic;
 mod modes;
 mod ui;
 

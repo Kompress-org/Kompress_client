@@ -24,12 +24,10 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;
 use crate::navigation::{Page, Router};
-use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_validation::state::ADD_VALIDATION_LIBRARY_SECTION;
 use crate::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetLibraryEntryKind,
 };
-use crate::picker::ClientPickerExt;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
@@ -41,84 +39,10 @@ use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::{BoundaryExit, CanvasDispatchOutcome, CanvasWidgetState};
 use tui_pages::{CommandResolver, KeyChord};
 
-enum AdminPickerSelection {
-    Row((String, String, i64)),
-    Table((String, String)),
-}
-
 /// Only routes to handlers, contains no business logic
 pub struct ActionExecutor;
 
 impl ActionExecutor {
-    fn refresh_add_logic_picker_after_query_change(
-        state: &mut AppState,
-        grpc: &mut GrpcClient,
-        router: &mut Router,
-        picker: &mut crate::picker::PickerData,
-    ) {
-        AddLogicPageState::refresh_dependency_picker_entries(picker);
-
-        let selected_table = picker
-            .add_logic_mode_ref()
-            .and_then(|mode| mode.selected_table.clone());
-        let Some(table_name) = selected_table else {
-            return;
-        };
-
-        let Some((columns, column_types)) = (match &mut router.current {
-            Page::AddLogic(page) => {
-                if !page.state.table_columns_by_table.contains_key(&table_name) {
-                    let profile_name = page.state.profile_name.clone();
-                    match tokio::task::block_in_place(|| {
-                        tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::fetch_columns_with_types_for_table(
-                                grpc,
-                                &profile_name,
-                                &table_name,
-                            ),
-                        )
-                    }) {
-                        Ok(columns_with_types) => {
-                            page.state
-                                .set_table_columns_with_types(&table_name, columns_with_types);
-                            page.sync_script_editor_context_from_state();
-                        }
-                        Err(error) => {
-                            state.interaction.command_message =
-                                format!("Failed to load columns for '{}': {}", table_name, error);
-                            return;
-                        }
-                    }
-                }
-
-                let columns = page
-                    .state
-                    .table_columns_by_table
-                    .get(&table_name)
-                    .cloned()
-                    .unwrap_or_default();
-                let column_types = page
-                    .state
-                    .table_column_types_by_table
-                    .get(&table_name)
-                    .cloned()
-                    .unwrap_or_default();
-                Some((columns, column_types))
-            }
-            _ => None,
-        }) else {
-            return;
-        };
-
-        AddLogicPageState::rebuild_selected_table_picker_entries(
-            picker,
-            &table_name,
-            columns.as_slice(),
-            &column_types,
-        );
-        AddLogicPageState::refresh_dependency_picker_entries(picker);
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn execute(
         resolution: ActionResolution,
@@ -681,12 +605,12 @@ impl ActionExecutor {
             ))
         ) {
             if let Page::AddLogic(page) = &mut router.current {
-                Self::toggle_add_logic_dependency_picker(state, orchestrator, page);
+                crate::picker::logic::toggle_add_logic_dependency_picker(state, orchestrator, page);
                 return None;
             }
 
             if let Page::Form(path) = &router.current {
-                Self::toggle_form_picker(
+                crate::picker::logic::toggle_form_picker(
                     state,
                     orchestrator,
                     grpc,
@@ -704,12 +628,12 @@ impl ActionExecutor {
             ))
         ) {
             if let Page::AddLogic(page) = &mut router.current {
-                Self::toggle_add_logic_dependency_picker(state, orchestrator, page);
+                crate::picker::logic::toggle_add_logic_dependency_picker(state, orchestrator, page);
                 return None;
             }
 
             if let Page::Form(path) = &router.current {
-                Self::toggle_form_picker(
+                crate::picker::logic::toggle_form_picker(
                     state,
                     orchestrator,
                     grpc,
@@ -905,7 +829,9 @@ impl ActionExecutor {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
-                    Self::refresh_add_logic_picker_after_query_change(state, grpc, router, picker);
+                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                        state, grpc, router, picker,
+                    );
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         state, grpc, picker,
                     );
@@ -1042,6 +968,9 @@ impl ActionExecutor {
                                     });
                                     if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                                         picker.refresh_filter();
+                                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                                            state, grpc, router, picker,
+                                        );
                                         crate::pages::forms::picker::schedule_active_form_picker_search(
                                             state, grpc, picker,
                                         );
@@ -1065,7 +994,7 @@ impl ActionExecutor {
                             if matches!(target, Some(FocusTarget::Picker)) {
                                 orchestrator.focus_manager.with_picker_mut(|picker| {
                                     let _ = picker.autocomplete_selected();
-                                    Self::refresh_add_logic_picker_after_query_change(
+                                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
                                         state, grpc, router, picker,
                                     );
                                     crate::pages::forms::picker::schedule_active_form_picker_search(
@@ -1202,7 +1131,7 @@ impl ActionExecutor {
                                     .with_picker_mut(|picker| {
                                         if picker.input_ref().is_suggestions_active() {
                                             let _ = picker.autocomplete_selected();
-                                            Self::refresh_add_logic_picker_after_query_change(
+                                            crate::picker::logic::refresh_add_logic_picker_after_query_change(
                                                 state, grpc, router, picker,
                                             );
                                             crate::pages::forms::picker::schedule_active_form_picker_search(
@@ -1261,7 +1190,12 @@ impl ActionExecutor {
                                     );
                                 }
                                 let selection_action =
-                                    Self::select_picker_entry(state, orchestrator, grpc, router);
+                                    crate::picker::logic::select_picker_entry(
+                                        state,
+                                        orchestrator,
+                                        grpc,
+                                        router,
+                                    );
                                 return selection_action;
                             }
 
@@ -1345,366 +1279,6 @@ impl ActionExecutor {
                     orchestrator.apply_focus_intent(FocusIntent::Prev);
                 }
                 _ => {}
-            }
-        }
-    }
-
-    fn select_picker_entry(
-        state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
-        grpc: &mut GrpcClient,
-        router: &mut Router,
-    ) -> Option<AppAction> {
-        let add_logic_reference = orchestrator
-            .focus_manager
-            .with_picker(AddLogicPageState::selected_dependency_reference)
-            .flatten();
-
-        let add_logic_table = orchestrator
-            .focus_manager
-            .with_picker(Self::selected_add_logic_table)
-            .flatten();
-
-        if let Some(table_name) = add_logic_table {
-            let columns = if let Page::AddLogic(page) = &mut router.current {
-                if let Some(columns) = page.state.table_columns_by_table.get(&table_name).cloned() {
-                    let column_types = page
-                        .state
-                        .table_column_types_by_table
-                        .get(&table_name)
-                        .cloned()
-                        .unwrap_or_default();
-                    Some((columns, column_types))
-                } else {
-                    let profile_name = page.state.profile_name.clone();
-                    match tokio::task::block_in_place(|| {
-                        tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::fetch_columns_with_types_for_table(
-                                grpc,
-                                &profile_name,
-                                &table_name,
-                            ),
-                        )
-                    }) {
-                        Ok(columns_with_types) => {
-                            page.state
-                                .set_table_columns_with_types(&table_name, columns_with_types);
-                            let columns = page
-                                .state
-                                .table_columns_by_table
-                                .get(&table_name)
-                                .cloned()
-                                .unwrap_or_default();
-                            let column_types = page
-                                .state
-                                .table_column_types_by_table
-                                .get(&table_name)
-                                .cloned()
-                                .unwrap_or_default();
-                            page.sync_script_editor_context_from_state();
-                            Some((columns, column_types))
-                        }
-                        Err(error) => {
-                            state.interaction.command_message =
-                                format!("Failed to load columns for '{}': {}", table_name, error);
-                            None
-                        }
-                    }
-                }
-            } else {
-                None
-            };
-
-            orchestrator.focus_manager.with_picker_mut(|picker| {
-                picker.input.set_text(format!("%table {} ", table_name));
-                if let Some((columns, column_types)) = columns.as_ref() {
-                    AddLogicPageState::rebuild_selected_table_picker_entries(
-                        picker,
-                        &table_name,
-                        columns.as_slice(),
-                        column_types,
-                    );
-                } else {
-                    if let Some(mode) = picker.add_logic_mode_mut() {
-                        mode.selected_table = Some(table_name.clone());
-                    }
-                    AddLogicPageState::refresh_dependency_picker_entries(picker);
-                }
-            });
-            return None;
-        }
-
-        if let Some(reference) = add_logic_reference {
-            if let Page::AddLogic(page) = &mut router.current {
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                page.insert_script_reference(&reference);
-                orchestrator
-                    .apply_focus_intent(FocusIntent::Set(page.script_editor_focus_target()));
-                state.interaction.command_message =
-                    format!("Inserted logic reference {}", reference);
-                return None;
-            }
-        }
-
-        let form_picker = orchestrator.focus_manager.with_picker(|picker| {
-            if let Some(form_picker) = picker.form_mode_ref() {
-                return Some(Ok(form_picker.clone()));
-            }
-
-            if let Some(target) = crate::pages::admin::admin::picker::selected_row_target(picker) {
-                return Some(Err(AdminPickerSelection::Row(target)));
-            }
-
-            if let Some(target) = crate::pages::admin::admin::picker::selected_table_target(picker)
-            {
-                return Some(Err(AdminPickerSelection::Table(target)));
-            }
-
-            None
-        })??;
-
-        let form_picker = match form_picker {
-            Ok(form_picker) => form_picker,
-            Err(AdminPickerSelection::Row((profile_name, table_name, record_id))) => {
-                let target_path = format!("{}/{}", profile_name, table_name);
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                crate::pages::forms::picker::set_pending_selection(
-                    state,
-                    target_path.clone(),
-                    record_id,
-                );
-                return Some(AppAction::Navigate(crate::buffer::AppView::Form(
-                    target_path,
-                )));
-            }
-            Err(AdminPickerSelection::Table((profile_name, table_name))) => {
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-                return Some(AppAction::Navigate(crate::buffer::AppView::Form(format!(
-                    "{}/{}",
-                    profile_name, table_name
-                ))));
-            }
-        };
-        let current_path = form_picker.path.clone();
-        let profile_name = form_picker.profile_name.clone();
-        if let Some(target) = orchestrator
-            .focus_manager
-            .with_picker(crate::pages::forms::picker::selected_target_option)
-            .flatten()
-        {
-            orchestrator.focus_manager.with_picker_mut(|picker| {
-                picker.input_mut().set_text(format!("%target {} ", target));
-                picker.refresh_filter();
-                crate::pages::forms::picker::schedule_active_form_picker_search(
-                    state, grpc, picker,
-                );
-            });
-            return None;
-        }
-
-        if let Some((target, column)) = orchestrator
-            .focus_manager
-            .with_picker(crate::pages::forms::picker::selected_target_column_option)
-            .flatten()
-        {
-            orchestrator.focus_manager.with_picker_mut(|picker| {
-                picker
-                    .input_mut()
-                    .set_text(format!("%target {} %column {} ", target, column));
-                picker.refresh_filter();
-                crate::pages::forms::picker::schedule_active_form_picker_search(
-                    state, grpc, picker,
-                );
-            });
-            return None;
-        }
-
-        if let Some((target_column, record_id, display_label)) = orchestrator
-            .focus_manager
-            .with_picker(crate::pages::forms::picker::selected_target_row)
-            .flatten()
-        {
-            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-
-            let editor_instance = state.editor_instance_for_path(&current_path);
-            if let Some(editor) = state.editor_for_instance(&editor_instance) {
-                if let Some(field_index) = editor
-                    .data_provider()
-                    .fields
-                    .iter()
-                    .position(|field| field.data_key == target_column)
-                {
-                    let form_state = editor.data_provider_mut();
-                    form_state.set_field_value_with_mode(field_index, record_id.to_string(), true);
-                    form_state
-                        .link_display_map
-                        .insert(field_index, display_label.clone());
-                    crate::pages::forms::scripts::clear_dependent_script_fields(
-                        form_state,
-                        field_index,
-                    );
-                    let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(
-                        grpc,
-                        state,
-                        &current_path,
-                    );
-                    state.interaction.command_message =
-                        format!("Set {} to {}", target_column, display_label);
-                } else {
-                    state.interaction.command_message = format!(
-                        "Target column '{}' not found in current form.",
-                        target_column
-                    );
-                }
-            }
-
-            return None;
-        }
-
-        let (table_name, record_id) = orchestrator
-            .focus_manager
-            .with_picker(crate::pages::forms::picker::selected_hit_target)
-            .flatten()?;
-        let target_path = format!("{}/{}", profile_name, table_name);
-
-        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-
-        if target_path != current_path {
-            crate::pages::forms::picker::set_pending_selection(
-                state,
-                target_path.clone(),
-                record_id,
-            );
-            return Some(AppAction::Navigate(crate::buffer::AppView::Form(
-                target_path,
-            )));
-        }
-
-        let result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(
-                crate::pages::forms::picker::load_selected_record(
-                    state,
-                    grpc,
-                    &current_path,
-                    record_id,
-                ),
-            )
-        });
-        match result {
-            Ok(message) => {
-                state.interaction.command_message = message;
-                None
-            }
-            Err(error) => {
-                state.interaction.command_message =
-                    format!("Failed to load picker selection: {}", error);
-                None
-            }
-        }
-    }
-
-    fn selected_add_logic_table(picker: &crate::picker::PickerData) -> Option<String> {
-        let entry = picker.selected_entry()?;
-        let kind = entry
-            .fields
-            .iter()
-            .find(|field| field.key == "kind")
-            .map(|field| field.value.as_str())?;
-
-        if kind != crate::pages::add_logic::state::ADD_LOGIC_PICKER_TABLE_KIND {
-            return None;
-        }
-
-        entry
-            .fields
-            .iter()
-            .find(|field| field.key == "table")
-            .map(|field| field.value.clone())
-    }
-
-    fn toggle_add_logic_dependency_picker(
-        state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
-        page: &mut AddLogicPageState,
-    ) {
-        if matches!(
-            orchestrator.focus().current_target(),
-            Some(FocusTarget::Picker)
-        ) {
-            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-            return;
-        }
-
-        let picker = page.build_dependency_picker();
-        if picker.source_entries.is_empty() {
-            state.interaction.command_message =
-                "No logic references are loaded for this table yet.".to_string();
-            return;
-        }
-
-        if !page.is_script_editor_active() {
-            page.enter_script_editor();
-        }
-        orchestrator.apply_focus_intent(FocusIntent::Set(page.script_editor_focus_target()));
-        orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
-    }
-
-    fn toggle_form_picker(
-        state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
-        grpc: &mut GrpcClient,
-        path: &str,
-        search_scope: crate::picker::FormPickerSearchScope,
-    ) {
-        if matches!(
-            orchestrator.focus().current_target(),
-            Some(FocusTarget::Picker)
-        ) {
-            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-            return;
-        }
-
-        let Some(form_state) = state.form_state_for_path_ref(path).cloned() else {
-            state.interaction.command_message =
-                format!("Failed to open picker: form '{}' is not loaded.", path);
-            return;
-        };
-
-        match search_scope {
-            crate::picker::FormPickerSearchScope::ProfileWide => {
-                let picker_result = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::pages::admin::admin::loader::build_profile_object_picker_with_server_data(
-                            grpc,
-                            state,
-                            &form_state.profile_name,
-                            Some(&form_state.table_name),
-                            form_state
-                                .fields
-                                .iter()
-                                .map(|field| field.data_key.clone())
-                                .collect(),
-                        ),
-                    )
-                });
-
-                match picker_result {
-                    Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
-                    Err(error) => {
-                        state.interaction.command_message =
-                            format!("Failed to open picker: {}", error);
-                    }
-                }
-            }
-            crate::picker::FormPickerSearchScope::CurrentTable => {
-                let picker =
-                    crate::pages::forms::picker::build_form_picker(path, &form_state, search_scope);
-                orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
-                orchestrator.focus_manager.with_picker_mut(|picker| {
-                    crate::pages::forms::picker::schedule_active_form_picker_search(
-                        state, grpc, picker,
-                    );
-                });
             }
         }
     }
