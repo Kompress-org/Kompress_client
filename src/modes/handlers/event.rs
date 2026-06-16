@@ -24,13 +24,12 @@ use tui_pages::canvas::{
 };
 use tui_pages::{
     ActionContext, ActionOutcome, CommandResolver, CommandResponse, KeyChord, KeybindingConfig,
-    ModeId, PageProvider, PageSpec, TuiActionHandler, TuiPages,
+    ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
 };
 
 pub type ClientTuiPages = TuiPages<
     AppView,
     ResolvedAction,
-    (),
     ClientPageProvider,
     ClientTuiActionHandler,
     OverlayKind,
@@ -477,17 +476,16 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         action: ResolvedAction,
         ctx: ActionContext<AppView, OverlayKind>,
         state: &mut ClientTuiState<'a>,
-        focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
-        commands: &mut CommandResolver<ResolvedAction>,
+        runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        let action = state.resolve_command_action(action, &ctx, commands);
+        let action = state.resolve_command_action(action, &ctx, runtime.commands);
         let focus = ctx
             .focus
             .map(FocusTarget::from_tui)
             .or_else(|| state.current_focus())
             .unwrap_or(FocusTarget::Button(0));
         let resolution = ActionDecider::resolve(&action, &focus, &state.current_page_id());
-        state.execute(resolution, focus_manager, commands);
+        state.execute(resolution, runtime.focus, runtime.commands);
         Ok(ActionOutcome::none())
     }
 
@@ -496,10 +494,9 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         chord: KeyChord,
         _ctx: ActionContext<AppView, OverlayKind>,
         state: &mut ClientTuiState<'a>,
-        focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
-        commands: &mut CommandResolver<ResolvedAction>,
+        runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        state.execute(ActionResolution::Type(chord), focus_manager, commands);
+        state.execute(ActionResolution::Type(chord), runtime.focus, runtime.commands);
         Ok(ActionOutcome::none())
     }
 }
