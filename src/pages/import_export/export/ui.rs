@@ -32,7 +32,7 @@ pub fn render_export(
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(5),
+            Constraint::Length(6),
             Constraint::Min(3),
             Constraint::Length(3),
         ])
@@ -61,15 +61,21 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
     }
 
     // The rows we are exporting: a key/value preview of the export target.
-    let file = if page.state.export_path.trim().is_empty() {
-        page.state.default_export_path()
+    let filename = page.state.export_filename();
+    let path = if page.state.export_directory.trim().is_empty() {
+        dirs::download_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("komp_ac_exports")
+            .display()
+            .to_string()
     } else {
-        page.state.export_path.trim().to_string()
+        page.state.export_directory.trim().to_string()
     };
-    let data_rows: [[String; 2]; 3] = [
+    let data_rows: [[String; 2]; 4] = [
         ["Profile".to_string(), page.state.target_profile.clone()],
         ["Table".to_string(), page.state.target_table.clone()],
-        ["File".to_string(), file],
+        ["Path".to_string(), path],
+        ["Filename".to_string(), filename],
     ];
     let column_letters = ["A", "B"];
 

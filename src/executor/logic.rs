@@ -1912,6 +1912,12 @@ impl ActionExecutor {
                     Err(error) => {
                         page.state.status_message = format!("Export failed: {}", error);
                         state.interaction.command_message = page.state.status_message.clone();
+                        orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
+                            "Export failed",
+                            &page.state.status_message,
+                            vec!["OK".to_string()],
+                            crate::ui::handlers::context::DialogPurpose::ExportFailed,
+                        )));
                     }
                 }
                 page.sync_editor_from_state();

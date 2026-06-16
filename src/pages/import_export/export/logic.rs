@@ -9,21 +9,26 @@ use std::path::PathBuf;
 
 const MAX_EXPORT_POSITION: u64 = i32::MAX as u64;
 
-fn resolve_export_path(state: &ExportData) -> PathBuf {
-    let raw_path = if state.export_path.trim().is_empty() {
-        state.default_export_path()
-    } else {
-        state.export_path.trim().to_string()
-    };
-    let path = PathBuf::from(raw_path);
+fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
+    let filename = state.export_filename();
+    let path = PathBuf::from(&filename);
     if path.is_absolute() {
-        return path;
+        return Ok(path);
     }
 
-    dirs::download_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("komp_ac_exports")
-        .join(path)
+    let export_directory = state.export_directory.trim();
+    if export_directory.is_empty() {
+        Ok(dirs::download_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("komp_ac_exports")
+            .join(path))
+    } else {
+        let directory = PathBuf::from(export_directory);
+        if !directory.is_dir() {
+            bail!("Export path '{}' does not exist", directory.display());
+        }
+        Ok(directory.join(path))
+    }
 }
 
 pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
@@ -47,11 +52,14 @@ pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result
             MAX_EXPORT_POSITION
         );
     }
-    let export_path = resolve_export_path(state);
+    let export_path = resolve_export_path(state)?;
 
-    if let Some(parent) = export_path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create export directory '{}'", parent.display()))?;
+    if state.export_directory.trim().is_empty() {
+        if let Some(parent) = export_path.parent() {
+            std::fs::create_dir_all(parent).with_context(|| {
+                format!("Failed to create export directory '{}'", parent.display())
+            })?;
+        }
     }
 
     let file = File::create(&export_path)
