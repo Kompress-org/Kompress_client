@@ -2,6 +2,7 @@ use tui_pages::canvas::DataProvider;
 
 #[derive(Debug, Clone, Default)]
 pub struct ExportPreview {
+    pub table_headers: Vec<String>,
     pub columns: Vec<String>,
     pub rows: Vec<Vec<String>>,
     pub total_rows: u64,
@@ -13,6 +14,7 @@ pub struct ExportData {
     pub export_directory: String,
     pub target_profile: String,
     pub target_table: String,
+    pub target_tables: Vec<String>,
     pub preview: ExportPreview,
     pub status_message: String,
     pub has_unsaved_changes: bool,
@@ -22,15 +24,22 @@ impl ExportData {
     pub const FIELD_COUNT: usize = 4;
 
     pub fn new(target_profile: String, target_table: String) -> Self {
+        let target_tables = parse_target_tables(&target_table);
         Self {
             target_profile,
             target_table,
+            target_tables,
             ..Default::default()
         }
     }
 
     pub fn default_export_path(&self) -> String {
-        format!("{}_{}_export.csv", self.target_profile, self.target_table)
+        let table_part = if self.target_tables.len() > 1 {
+            self.target_tables.join("_")
+        } else {
+            self.target_table.clone()
+        };
+        format!("{}_{}_export.csv", self.target_profile, table_part)
     }
 
     pub fn export_filename(&self) -> String {
@@ -49,6 +58,7 @@ impl Default for ExportData {
             export_directory: String::new(),
             target_profile: String::new(),
             target_table: String::new(),
+            target_tables: Vec::new(),
             preview: ExportPreview::default(),
             status_message: "Set an export path and filename, then export.".to_string(),
             has_unsaved_changes: false,
@@ -86,7 +96,10 @@ impl DataProvider for ExportData {
             0 => self.export_directory = value,
             1 => self.filename = value,
             2 => self.target_profile = value,
-            3 => self.target_table = value,
+            3 => {
+                self.target_table = value;
+                self.target_tables = parse_target_tables(&self.target_table);
+            }
             _ => return,
         }
         self.has_unsaved_changes = true;
@@ -95,4 +108,13 @@ impl DataProvider for ExportData {
     fn supports_suggestions(&self, _field_index: usize) -> bool {
         false
     }
+}
+
+pub fn parse_target_tables(target_table: &str) -> Vec<String> {
+    target_table
+        .split(',')
+        .map(str::trim)
+        .filter(|table| !table.is_empty())
+        .map(ToString::to_string)
+        .collect()
 }

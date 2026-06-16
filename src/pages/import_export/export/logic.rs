@@ -3,7 +3,7 @@ use crate::focus_manager::FocusIntent;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::import_export::common::csv::write_csv_record;
 use crate::pages::import_export::common::schema::exportable_columns;
-use crate::pages::import_export::export::data::ExportData;
+use crate::pages::import_export::export::data::{ExportData, ExportPreview};
 use crate::pages::import_export::export::state::ExportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -66,26 +66,13 @@ fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
 }
 
 pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
-    if state.target_profile.trim().is_empty() || state.target_table.trim().is_empty() {
+    let target_tables = state.target_tables();
+    if state.target_profile.trim().is_empty() || target_tables.is_empty() {
         bail!("Target profile and table are required for export");
     }
 
-    let schema = grpc
-        .get_table_structure(state.target_profile.clone(), state.target_table.clone())
-        .await
-        .context("Failed to load target table structure")?;
-    let columns = exportable_columns(&schema);
-    let count = grpc
-        .get_table_data_count(state.target_profile.clone(), state.target_table.clone())
-        .await
-        .context("Failed to load table row count")?;
-    if count > MAX_EXPORT_POSITION {
-        bail!(
-            "Cannot export {} rows because row positions are limited to {}",
-            count,
-            MAX_EXPORT_POSITION
-        );
-    }
+    let tables = load_export_tables(state, grpc, &target_tables).await?;
+    let max_count = tables.iter().map(|table| table.count).max().unwrap_or(0);
     let export_path = resolve_export_path(state)?;
 
     if state.export_directory.trim().is_empty() {
@@ -99,68 +86,107 @@ pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result
     let file = File::create(&export_path)
         .with_context(|| format!("Failed to create export file '{}'", export_path.display()))?;
     let mut writer = BufWriter::new(file);
-    write_csv_record(&mut writer, &columns)?;
-    for position in 1..=count {
+    let multi_table = tables.len() > 1;
+    if multi_table {
+        write_csv_record(&mut writer, &table_header_row(&tables))?;
+    }
+    write_csv_record(&mut writer, &column_header_row(&tables))?;
+    for position in 1..=max_count {
         let position = i32::try_from(position)
             .with_context(|| format!("Row position {} exceeds supported range", position))?;
-        let response = grpc
-            .get_table_data_by_position(
-                state.target_profile.clone(),
-                state.target_table.clone(),
-                position,
-            )
-            .await
-            .with_context(|| format!("Failed to fetch row at position {}", position))?;
-        let values = columns
-            .iter()
-            .map(|column| response.data.get(column).cloned().unwrap_or_default())
-            .collect::<Vec<_>>();
+        let mut values = Vec::new();
+        for table in &tables {
+            if position as u64 > table.count {
+                values.extend(std::iter::repeat_n(String::new(), table.columns.len()));
+                continue;
+            }
+            let response = grpc
+                .get_table_data_by_position(
+                    state.target_profile.clone(),
+                    table.name.clone(),
+                    position,
+                )
+                .await
+                .with_context(|| {
+                    format!(
+                        "Failed to fetch row at position {} from table '{}'",
+                        position, table.name
+                    )
+                })?;
+            values.extend(
+                table
+                    .columns
+                    .iter()
+                    .map(|column| response.data.get(column).cloned().unwrap_or_default()),
+            );
+        }
         write_csv_record(&mut writer, &values)?;
     }
     writer.flush()?;
 
-    let message = format!("Exported {} row(s) to {}", count, export_path.display());
+    let message = if multi_table {
+        format!(
+            "Exported {} data row(s) from {} table(s) to {}",
+            max_count,
+            tables.len(),
+            export_path.display()
+        )
+    } else {
+        format!("Exported {} row(s) to {}", max_count, export_path.display())
+    };
     state.status_message = message.clone();
     Ok(message)
 }
 
 pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
-    if state.target_profile.trim().is_empty() || state.target_table.trim().is_empty() {
+    let target_tables = state.target_tables();
+    if state.target_profile.trim().is_empty() || target_tables.is_empty() {
         bail!("Target profile and table are required for export preview");
     }
 
-    let schema = grpc
-        .get_table_structure(state.target_profile.clone(), state.target_table.clone())
-        .await
-        .context("Failed to load target table structure")?;
-    let columns = exportable_columns(&schema);
-    let count = grpc
-        .get_table_data_count(state.target_profile.clone(), state.target_table.clone())
-        .await
-        .context("Failed to load table row count")?;
+    let tables = load_export_tables(state, grpc, &target_tables).await?;
+    let max_count = tables.iter().map(|table| table.count).max().unwrap_or(0);
 
     let mut rows = Vec::new();
-    for position in 1..=count.min(PREVIEW_ROW_LIMIT) {
-        let response = grpc
-            .get_table_data_by_position(
-                state.target_profile.clone(),
-                state.target_table.clone(),
-                position as i32,
-            )
-            .await
-            .with_context(|| format!("Failed to fetch row at position {}", position))?;
-        rows.push(
-            columns
-                .iter()
-                .map(|column| response.data.get(column).cloned().unwrap_or_default())
-                .collect(),
-        );
+    for position in 1..=max_count.min(PREVIEW_ROW_LIMIT) {
+        let mut row = Vec::new();
+        for table in &tables {
+            if position > table.count {
+                row.extend(std::iter::repeat_n(String::new(), table.columns.len()));
+                continue;
+            }
+            let response = grpc
+                .get_table_data_by_position(
+                    state.target_profile.clone(),
+                    table.name.clone(),
+                    position as i32,
+                )
+                .await
+                .with_context(|| {
+                    format!(
+                        "Failed to fetch row at position {} from table '{}'",
+                        position, table.name
+                    )
+                })?;
+            row.extend(
+                table
+                    .columns
+                    .iter()
+                    .map(|column| response.data.get(column).cloned().unwrap_or_default()),
+            );
+        }
+        rows.push(row);
     }
 
-    state.preview = crate::pages::import_export::export::data::ExportPreview {
-        columns,
+    state.preview = ExportPreview {
+        table_headers: if tables.len() > 1 {
+            table_header_row(&tables)
+        } else {
+            Vec::new()
+        },
+        columns: column_header_row(&tables),
         rows,
-        total_rows: count,
+        total_rows: max_count,
     };
     let message = format!(
         "Loaded export preview: {} of {} row(s)",
@@ -169,4 +195,69 @@ pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) 
     );
     state.status_message = message.clone();
     Ok(message)
+}
+
+#[derive(Debug)]
+struct ExportTable {
+    name: String,
+    columns: Vec<String>,
+    count: u64,
+}
+
+impl ExportData {
+    fn target_tables(&self) -> Vec<String> {
+        if self.target_tables.is_empty() {
+            crate::pages::import_export::export::data::parse_target_tables(&self.target_table)
+        } else {
+            self.target_tables.clone()
+        }
+    }
+}
+
+async fn load_export_tables(
+    state: &ExportData,
+    grpc: &mut GrpcClient,
+    target_tables: &[String],
+) -> Result<Vec<ExportTable>> {
+    let mut tables = Vec::new();
+    for table_name in target_tables {
+        let schema = grpc
+            .get_table_structure(state.target_profile.clone(), table_name.clone())
+            .await
+            .with_context(|| format!("Failed to load structure for table '{}'", table_name))?;
+        let columns = exportable_columns(&schema);
+        let count = grpc
+            .get_table_data_count(state.target_profile.clone(), table_name.clone())
+            .await
+            .with_context(|| format!("Failed to load row count for table '{}'", table_name))?;
+        if count > MAX_EXPORT_POSITION {
+            bail!(
+                "Cannot export {} rows from table '{}' because row positions are limited to {}",
+                count,
+                table_name,
+                MAX_EXPORT_POSITION
+            );
+        }
+
+        tables.push(ExportTable {
+            name: table_name.clone(),
+            columns,
+            count,
+        });
+    }
+    Ok(tables)
+}
+
+fn table_header_row(tables: &[ExportTable]) -> Vec<String> {
+    tables
+        .iter()
+        .flat_map(|table| std::iter::repeat_n(table.name.clone(), table.columns.len()))
+        .collect()
+}
+
+fn column_header_row(tables: &[ExportTable]) -> Vec<String> {
+    tables
+        .iter()
+        .flat_map(|table| table.columns.clone())
+        .collect()
 }

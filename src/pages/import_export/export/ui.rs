@@ -70,31 +70,33 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
         return;
     }
 
-    let header = Row::new(
+    let mut rows = Vec::new();
+    let header_values = if preview.table_headers.is_empty() {
+        &preview.columns
+    } else {
+        rows.push(header_row(&preview.columns, theme));
+        &preview.table_headers
+    };
+    let header = header_row(header_values, theme);
+    rows.extend(
         preview
-            .columns
+            .rows
             .iter()
-            .map(|column| Cell::from(column.clone()))
+            .map(|row| {
+                Row::new(
+                    row.iter()
+                        .map(|value| Cell::from(value.clone()))
+                        .collect::<Vec<_>>(),
+                )
+            })
             .collect::<Vec<_>>(),
-    )
-    .style(
-        Style::default()
-            .fg(theme.fg)
-            .bg(theme.highlight_bg)
-            .add_modifier(Modifier::BOLD),
     );
-    let rows = preview
-        .rows
-        .iter()
-        .map(|row| {
-            Row::new(
-                row.iter()
-                    .map(|value| Cell::from(value.clone()))
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .collect::<Vec<_>>();
-    let widths = export_table_widths(&preview.columns, &preview.rows, inner.width);
+    let widths = export_table_widths(
+        &preview.columns,
+        &preview.table_headers,
+        &preview.rows,
+        inner.width,
+    );
 
     let table = Table::new(rows, widths)
         .header(header)
@@ -102,8 +104,24 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
     f.render_widget(table, inner);
 }
 
+fn header_row(values: &[String], theme: &Theme) -> Row<'static> {
+    Row::new(
+        values
+            .iter()
+            .map(|value| Cell::from(value.clone()))
+            .collect::<Vec<_>>(),
+    )
+    .style(
+        Style::default()
+            .fg(theme.fg)
+            .bg(theme.highlight_bg)
+            .add_modifier(Modifier::BOLD),
+    )
+}
+
 fn export_table_widths(
     columns: &[String],
+    table_headers: &[String],
     rows: &[Vec<String>],
     available_width: u16,
 ) -> Vec<Constraint> {
@@ -126,6 +144,11 @@ fn export_table_widths(
                 .chain(std::iter::once(
                     UnicodeWidthStr::width(column.as_str()) as u16
                 ))
+                .chain(
+                    table_headers
+                        .get(column_index)
+                        .map(|table| UnicodeWidthStr::width(table.as_str()) as u16),
+                )
                 .max()
                 .unwrap_or(MIN_CELL_WIDTH);
 
