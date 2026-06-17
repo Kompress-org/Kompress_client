@@ -9,7 +9,7 @@ use ratatui::{
     style::{Modifier, Style},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
 use unicode_width::UnicodeWidthStr;
 
 pub fn render_export(
@@ -39,7 +39,7 @@ pub fn render_export(
         ])
         .split(inner);
 
-    render_canvas(f, chunks[0], &page.editor, theme);
+    render_canvas(f, chunks[0], &page.editor, &DefaultCanvasTheme);
     render_data(f, chunks[1], theme, page);
     render_buttons(f, chunks[2], theme, focus_query);
 

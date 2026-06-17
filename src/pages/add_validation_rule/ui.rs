@@ -14,7 +14,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
 
 pub fn render_add_validation_rule(
     f: &mut Frame,
@@ -66,7 +66,7 @@ pub fn render_add_validation_rule(
     };
 
     let suggestions_anchor = if state.rule_type_confirmed {
-        render_rule_editor(f, middle_chunks[0], theme, state, focus_query)
+        render_rule_editor(f, middle_chunks[0], state, focus_query)
     } else {
         render_rule_menu(f, middle_chunks[0], theme, state, focus_query);
         None
@@ -188,12 +188,11 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidatio
 fn render_rule_editor(
     f: &mut Frame,
     area: Rect,
-    theme: &Theme,
     state: &mut AddValidationRulePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_canvas(f, area, &state.editor, theme);
+    let active_field_rect = render_canvas(f, area, &state.editor, &DefaultCanvasTheme);
     let suggestions_anchor =
         if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
             active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {

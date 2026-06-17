@@ -17,7 +17,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
 
 pub fn render_add_validation_set(
     f: &mut Frame,
@@ -454,7 +454,7 @@ fn render_work_area(
             .constraints([Constraint::Length(6), Constraint::Min(10)])
             .split(area);
         let suggestions_anchor =
-            render_set_details_form(f, work_chunks[0], theme, state, focus_query);
+            render_set_details_form(f, work_chunks[0], state, focus_query);
         render_preview(f, work_chunks[1], theme, state, focus_query);
         return suggestions_anchor;
     }
@@ -466,12 +466,11 @@ fn render_work_area(
 fn render_set_details_form(
     f: &mut Frame,
     area: Rect,
-    theme: &Theme,
     state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_canvas(f, area, &state.editor, theme);
+    let active_field_rect = render_canvas(f, area, &state.editor, &DefaultCanvasTheme);
     if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),

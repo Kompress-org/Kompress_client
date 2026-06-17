@@ -8,7 +8,7 @@ use ratatui::{
     style::Style,
     widgets::{Block, Borders, Paragraph},
 };
-use tui_pages::canvas::{FormEditor, render_canvas};
+use tui_pages::canvas::{DefaultCanvasTheme, FormEditor, render_canvas};
 
 pub fn render_form_page(
     f: &mut Frame,
@@ -64,7 +64,7 @@ pub fn render_form_page(
     f.render_widget(count_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    let active_field_rect = render_canvas(f, main_layout[1], editor, theme);
+    let active_field_rect = render_canvas(f, main_layout[1], editor, &DefaultCanvasTheme);
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: main_layout[1],

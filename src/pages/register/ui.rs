@@ -11,7 +11,7 @@ use ratatui::{
     style::{Color, Modifier, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
 
 pub fn render_register(
     f: &mut Frame,
@@ -50,7 +50,7 @@ pub fn render_register(
         .split(inner_area);
 
     // Render the form canvas
-    let input_rect = render_canvas(f, chunks[0], editor, theme);
+    let input_rect = render_canvas(f, chunks[0], editor, &DefaultCanvasTheme);
 
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")

@@ -12,7 +12,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
-use tui_pages::canvas::{TextArea, render_canvas};
+use tui_pages::canvas::{DefaultCanvasTheme, TextArea, render_canvas};
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
@@ -137,7 +137,7 @@ pub fn render_add_logic(
     );
     f.render_widget(profile_text, top_info_area);
 
-    let active_field_rect = render_canvas(f, canvas_area, &state.editor, theme);
+    let active_field_rect = render_canvas(f, canvas_area, &state.editor, &DefaultCanvasTheme);
     let suggestions_anchor = if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
