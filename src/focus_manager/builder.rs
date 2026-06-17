@@ -73,6 +73,8 @@ impl PageFocusBuilder {
     }
 
     pub fn register(self, orchestrator: &mut InputOrchestrator<'_>) {
-        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(self.targets));
+        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(FocusTarget::to_tui_vec(
+            self.targets,
+        )));
     }
 }

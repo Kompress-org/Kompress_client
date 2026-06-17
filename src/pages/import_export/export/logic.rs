@@ -1,5 +1,4 @@
 use crate::dialog::state::DialogData;
-use crate::focus_manager::FocusIntent;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::import_export::common::csv::write_csv_record;
 use crate::pages::import_export::common::schema::exportable_columns;
@@ -33,7 +32,7 @@ pub fn handle_export_csv_action(
                     state.last_export_path = parent.to_string_lossy().to_string();
                 }
             }
-            orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
+            orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
                 "Export successful",
                 &message,
                 vec!["OK".to_string()],
@@ -43,7 +42,7 @@ pub fn handle_export_csv_action(
         Err(error) => {
             page.state.status_message = format!("Export failed: {}", error);
             state.interaction.command_message = page.state.status_message.clone();
-            orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
+            orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
                 "Export failed",
                 &page.state.status_message,
                 vec!["OK".to_string()],

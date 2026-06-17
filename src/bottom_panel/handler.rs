@@ -3,7 +3,7 @@
 use crate::buffer::AppView;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
-use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
+use crate::focus_manager::{FocusManagerExt, FocusTarget};
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
@@ -64,7 +64,9 @@ impl CommandHandler {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
-        orchestrator.apply_focus_intent(FocusIntent::Open(FocusTarget::CommandBar));
+        orchestrator.apply_focus_intent(crate::focus_manager::focus_open(
+            FocusTarget::CommandBar,
+        ));
     }
 
     pub fn close(
@@ -87,7 +89,7 @@ impl CommandHandler {
             }
             _ => {}
         }
-        orchestrator.apply_focus_intent(FocusIntent::Close(t.clone()));
+        orchestrator.apply_focus_intent(crate::focus_manager::focus_close(t.clone()));
     }
 
     pub fn backspace(
@@ -116,7 +118,9 @@ impl CommandHandler {
         orchestrator: &mut InputOrchestrator<'_>,
         navigation_state: &mut NavigationState,
     ) {
-        orchestrator.apply_focus_intent(FocusIntent::Open(FocusTarget::FindFilePalette));
+        orchestrator.apply_focus_intent(crate::focus_manager::focus_open(
+            FocusTarget::FindFilePalette,
+        ));
         crate::bottom_panel::find_file_palette::activate_find_file(state, navigation_state);
     }
 

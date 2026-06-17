@@ -1,4 +1,3 @@
-use crate::focus_manager::FocusIntent;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::add_table::data::AddTableState;
 use crate::services::grpc_client::GrpcClient;
@@ -68,10 +67,10 @@ pub fn handle_save_side_effect(
     grpc: &mut GrpcClient,
     orchestrator: &mut InputOrchestrator<'_>,
 ) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
-        title: "Saving".to_string(),
-        message: "Please wait...".to_string(),
-    });
+    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+        "Saving",
+        "Please wait...",
+    ));
 
     let sender = state.interaction.save_table_result_sender.clone();
     let mut grpc_client = grpc.clone();

@@ -42,7 +42,7 @@ fn set_focus_applies_to_focus_manager() {
         .focus_manager
         .register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Set(
+    orchestrator.apply_focus_intent(client::focus_manager::focus_set(
         FocusTarget::Button(1),
     ));
 
@@ -59,7 +59,7 @@ fn open_overlay_applies_to_focus_manager() {
         .focus_manager
         .register_client_page(vec![FocusTarget::Button(0)]);
 
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Open(
+    orchestrator.apply_focus_intent(client::focus_manager::focus_open(
         FocusTarget::CommandBar,
     ));
 
@@ -76,11 +76,11 @@ fn close_overlay_applies_to_focus_manager() {
     orchestrator
         .focus_manager
         .register_client_page(vec![FocusTarget::Button(0)]);
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Open(
+    orchestrator.apply_focus_intent(client::focus_manager::focus_open(
         FocusTarget::CommandBar,
     ));
 
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Close(
+    orchestrator.apply_focus_intent(client::focus_manager::focus_close(
         FocusTarget::CommandBar,
     ));
 
@@ -94,7 +94,7 @@ fn register_page_applies_to_focus_manager() {
         .focus_manager
         .register_client_page(vec![FocusTarget::Button(0), FocusTarget::Button(1)]);
 
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::RegisterPage(vec![
+    orchestrator.apply_focus_intent(client::focus_manager::register_page(vec![
         FocusTarget::CanvasField(0),
     ]));
 
@@ -112,7 +112,7 @@ fn show_dialog_applies_to_focus_manager() {
         .focus_manager
         .register_client_page(vec![FocusTarget::Button(0)]);
 
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::ShowDialog(
+    orchestrator.apply_focus_intent(client::focus_manager::show_dialog(
         DialogData::new(
             "Title",
             "Msg",
@@ -130,7 +130,7 @@ fn clear_overlay_clears_any_overlay() {
     orchestrator
         .focus_manager
         .register_client_page(vec![FocusTarget::Button(0)]);
-    orchestrator.apply_focus_intent(client::focus_manager::FocusIntent::Open(
+    orchestrator.apply_focus_intent(client::focus_manager::focus_open(
         FocusTarget::CommandBar,
     ));
 

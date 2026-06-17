@@ -171,7 +171,9 @@ pub fn select_picker_entry(
         if let Page::AddLogic(page) = &mut router.current {
             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
             page.insert_script_reference(&reference);
-            orchestrator.apply_focus_intent(FocusIntent::Set(page.script_editor_focus_target()));
+            orchestrator.apply_focus_intent(crate::focus_manager::focus_set(
+                page.script_editor_focus_target(),
+            ));
             state.interaction.command_message = format!("Inserted logic reference {}", reference);
             return None;
         }
@@ -363,8 +365,10 @@ pub fn toggle_add_logic_dependency_picker(
     if !page.is_script_editor_active() {
         page.enter_script_editor();
     }
-    orchestrator.apply_focus_intent(FocusIntent::Set(page.script_editor_focus_target()));
-    orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+    orchestrator.apply_focus_intent(crate::focus_manager::focus_set(
+        page.script_editor_focus_target(),
+    ));
+    orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker));
 }
 
 pub fn toggle_form_picker(
@@ -407,7 +411,7 @@ pub fn toggle_form_picker(
             });
 
             match picker_result {
-                Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
+                Ok(picker) => orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker)),
                 Err(error) => {
                     state.interaction.command_message = format!("Failed to open picker: {}", error);
                 }
@@ -416,7 +420,7 @@ pub fn toggle_form_picker(
         crate::picker::FormPickerSearchScope::CurrentTable => {
             let picker =
                 crate::pages::forms::picker::build_form_picker(path, &form_state, search_scope);
-            orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+            orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker));
             orchestrator.focus_manager.with_picker_mut(|picker| {
                 crate::pages::forms::picker::schedule_active_form_picker_search(
                     state, grpc, picker,

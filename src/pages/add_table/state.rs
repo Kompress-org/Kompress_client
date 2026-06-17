@@ -190,7 +190,7 @@ impl AddTablePageState {
 
         self.state.step = AddTableStep::Options;
         self.sync_editor_from_state();
-        Ok(PageActionResult::focus(FocusIntent::RegisterPage(
+        Ok(PageActionResult::focus(crate::focus_manager::register_page(
             self.focus_targets(),
         )))
     }
@@ -199,7 +199,7 @@ impl AddTablePageState {
         self.sync_from_editor();
         self.state.step = AddTableStep::Columns;
         self.sync_editor_from_state();
-        PageActionResult::focus(FocusIntent::RegisterPage(self.focus_targets()))
+        PageActionResult::focus(crate::focus_manager::register_page(self.focus_targets()))
     }
 
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {

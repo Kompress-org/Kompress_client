@@ -10,13 +10,13 @@ pub fn show_dialog(
     buttons: Vec<String>,
     purpose: DialogPurpose,
 ) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::new(
+    orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         title, message, buttons, purpose,
     )));
 }
 
 pub fn show_loading_dialog(orchestrator: &mut InputOrchestrator<'_>, title: &str, message: &str) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowDialog(DialogData::loading(title, message)));
+    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(title, message));
 }
 
 pub fn update_dialog(
@@ -33,7 +33,7 @@ pub fn update_dialog(
     data.buttons = buttons;
     data.purpose = Some(purpose);
     data.is_loading = false;
-    orchestrator.apply_focus_intent(FocusIntent::UpdateDialog(data));
+    orchestrator.apply_focus_intent(crate::focus_manager::update_dialog(data));
 }
 
 pub fn hide_dialog(orchestrator: &mut InputOrchestrator<'_>) {

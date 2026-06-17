@@ -1,4 +1,4 @@
-use crate::focus_manager::{FocusIntent, Focusable};
+use crate::focus_manager::Focusable;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use anyhow::Result;
 use tracing::{error, info, warn};
@@ -170,7 +170,9 @@ pub async fn refresh_active_validation_page_context(
                     load_warning,
                 );
                 info!("{}", message);
-                orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
+                orchestrator.apply_focus_intent(crate::focus_manager::register_page(
+                    page.focus_targets(),
+                ));
                 needs_redraw = true;
             }
             Err(error) => {
@@ -194,7 +196,9 @@ pub async fn refresh_active_validation_page_context(
             Ok((rules, sets)) => {
                 page.state.set_assignment_options(rules, sets);
                 page.set_assignment_options_loaded();
-                orchestrator.apply_focus_intent(FocusIntent::RegisterPage(page.focus_targets()));
+                orchestrator.apply_focus_intent(crate::focus_manager::register_page(
+                    page.focus_targets(),
+                ));
                 needs_redraw = true;
             }
             Err(error) => {

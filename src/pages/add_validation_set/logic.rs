@@ -51,7 +51,7 @@ pub fn toggle_library_search(
     }
 
     let picker = page.build_library_picker();
-    orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker));
+    orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker));
 }
 
 pub fn select_library_search_result(
@@ -74,23 +74,23 @@ pub fn select_library_search_result(
         if matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
             let item = page.focus_draft_global_rule_entry(entry).unwrap_or(0);
             orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-            orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
-                targets: page.focus_targets(),
-                section: ADD_VALIDATION_SET_SETS_SECTION,
-                item_count: page.draft_rule_item_count(),
+            orchestrator.apply_focus_intent(crate::focus_manager::register_page_and_enter_section(
+                page.focus_targets(),
+                ADD_VALIDATION_SET_SETS_SECTION,
+                page.draft_rule_item_count(),
                 item,
-            });
+            ));
         }
     } else {
         page.toggle_library_entry(entry);
         let item = page.focus_library_entry(entry).unwrap_or(0);
         orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-        orchestrator.apply_focus_intent(FocusIntent::RegisterPageAndEnterSection {
-            targets: page.focus_targets(),
-            section: ADD_VALIDATION_SET_SETS_SECTION,
-            item_count: page.library_item_count(),
+        orchestrator.apply_focus_intent(crate::focus_manager::register_page_and_enter_section(
+            page.focus_targets(),
+            ADD_VALIDATION_SET_SETS_SECTION,
+            page.library_item_count(),
             item,
-        });
+        ));
     }
 }
 
@@ -500,10 +500,10 @@ pub fn handle_save_side_effect(
     grpc: &mut GrpcClient,
     orchestrator: &mut InputOrchestrator<'_>,
 ) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
-        title: "Saving".to_string(),
-        message: "Please wait...".to_string(),
-    });
+    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+        "Saving",
+        "Please wait...",
+    ));
 
     let save_draft = match SaveValidationSetDraft::try_from(&draft) {
         Ok(draft) => draft,

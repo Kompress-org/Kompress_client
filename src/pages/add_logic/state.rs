@@ -736,7 +736,7 @@ impl AddLogicPageState {
     pub fn handle_editor_boundary(&self, boundary: BoundaryExit) -> FocusIntent {
         match boundary {
             BoundaryExit::Top => FocusIntent::ExitCanvasBackward,
-            BoundaryExit::Bottom => FocusIntent::Set(self.preview_focus_target()),
+            BoundaryExit::Bottom => crate::focus_manager::focus_set(self.preview_focus_target()),
         }
     }
 
@@ -872,7 +872,7 @@ impl ActionHandler for AddLogicPageState {
 
                 if self.is_script_preview_section_focus(Some(focus)) {
                     self.enter_script_editor();
-                    return Ok(PageActionResult::focus(FocusIntent::Set(
+                    return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
                         self.script_editor_focus_target(),
                     )));
                 }

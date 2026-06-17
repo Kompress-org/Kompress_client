@@ -70,7 +70,7 @@ impl NavigationCoordinator {
         let focus_intent = if targets.is_empty() {
             None
         } else {
-            Some(FocusIntent::RegisterPage(targets))
+            Some(crate::focus_manager::register_page(targets))
         };
 
         (NavigationResult::Navigated { to: view }, focus_intent)
@@ -137,7 +137,7 @@ impl NavigationCoordinator {
         let focus_intent = if targets.is_empty() {
             None
         } else {
-            Some(FocusIntent::RegisterPage(targets))
+            Some(crate::focus_manager::register_page(targets))
         };
 
         (
@@ -220,7 +220,7 @@ impl NavigationCoordinator {
         let focus_intent = if targets.is_empty() {
             None
         } else {
-            Some(FocusIntent::RegisterPage(targets))
+            Some(crate::focus_manager::register_page(targets))
         };
 
         (

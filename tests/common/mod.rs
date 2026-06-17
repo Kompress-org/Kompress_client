@@ -100,7 +100,7 @@ pub trait FocusManagerTestExt {
 
 impl FocusManagerTestExt for FocusManager {
     fn register_client_page(&mut self, targets: Vec<FocusTarget>) {
-        self.apply_client_focus_intent(FocusIntent::RegisterPage(targets));
+        self.apply_client_focus_intent(client::focus_manager::register_page(targets));
     }
 
     fn next_client(&mut self) {
@@ -112,27 +112,27 @@ impl FocusManagerTestExt for FocusManager {
     }
 
     fn set_client_focus(&mut self, target: FocusTarget) {
-        self.apply_client_focus_intent(FocusIntent::Set(target));
+        self.apply_client_focus_intent(client::focus_manager::focus_set(target));
     }
 
     fn open_client_overlay(&mut self, target: FocusTarget) {
-        self.apply_client_focus_intent(FocusIntent::Open(target));
+        self.apply_client_focus_intent(client::focus_manager::focus_open(target));
     }
 
     fn close_client_overlay(&mut self, target: FocusTarget) {
-        self.apply_client_focus_intent(FocusIntent::Close(target));
+        self.apply_client_focus_intent(client::focus_manager::focus_close(target));
     }
 
     fn toggle_client_overlay(&mut self, target: FocusTarget) {
-        self.apply_client_focus_intent(FocusIntent::Toggle(target));
+        self.apply_client_focus_intent(FocusIntent::Toggle(target.to_tui()));
     }
 
     fn show_dialog(&mut self, data: DialogData) {
-        self.apply_client_focus_intent(FocusIntent::ShowDialog(data));
+        self.apply_client_focus_intent(client::focus_manager::show_dialog(data));
     }
 
     fn show_picker(&mut self, data: PickerData) {
-        self.apply_client_focus_intent(FocusIntent::ShowPicker(data));
+        self.apply_client_focus_intent(client::focus_manager::show_picker(data));
     }
 
     fn hide_dialog(&mut self) {
@@ -156,12 +156,12 @@ impl FocusManagerTestExt for FocusManager {
     }
 
     fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize) {
-        self.apply_client_focus_intent(FocusIntent::RegisterPageAndEnterSection {
-            targets: self.client_targets(),
-            section: section_id,
+        self.apply_client_focus_intent(client::focus_manager::register_page_and_enter_section(
+            self.client_targets(),
+            section_id,
             item_count,
-            item: item_index,
-        });
+            item_index,
+        ));
     }
 
     fn leave_section(&mut self) {
@@ -174,7 +174,7 @@ impl FocusManagerTestExt for FocusManager {
             .into_iter()
             .find(|target| target.is_canvas() && target.is_top_level_navigable())
         {
-            self.apply_client_focus_intent(FocusIntent::Set(target));
+            self.apply_client_focus_intent(client::focus_manager::focus_set(target));
         }
     }
 
@@ -184,7 +184,7 @@ impl FocusManagerTestExt for FocusManager {
             .into_iter()
             .find(|target| target.is_button())
         {
-            self.apply_client_focus_intent(FocusIntent::Set(target));
+            self.apply_client_focus_intent(client::focus_manager::focus_set(target));
         }
     }
 
@@ -193,7 +193,7 @@ impl FocusManagerTestExt for FocusManager {
         if !targets.contains(&target) {
             targets.push(target);
         }
-        self.apply_client_focus_intent(FocusIntent::RegisterPage(targets));
+        self.apply_client_focus_intent(client::focus_manager::register_page(targets));
     }
 
     fn remove_client_target(&mut self, target: &FocusTarget) {
@@ -202,7 +202,7 @@ impl FocusManagerTestExt for FocusManager {
             .into_iter()
             .filter(|candidate| *candidate != *target)
             .collect();
-        self.apply_client_focus_intent(FocusIntent::RegisterPage(targets));
+        self.apply_client_focus_intent(client::focus_manager::register_page(targets));
     }
 
     fn picker_push_char(&mut self, ch: char) -> bool {

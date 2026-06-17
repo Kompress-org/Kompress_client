@@ -1,5 +1,4 @@
 // src/pages/forms/loader.rs
-use crate::focus_manager::FocusIntent;
 use crate::focus_manager::Focusable;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::navigation::Router;
@@ -73,7 +72,7 @@ pub async fn ensure_form_loaded_and_count(
             editor.data_provider_mut().reset_to_empty();
         }
         let focus_targets = editor.data_provider().focus_targets();
-        orchestrator.apply_focus_intent(FocusIntent::RegisterPage(focus_targets));
+        orchestrator.apply_focus_intent(crate::focus_manager::register_page(focus_targets));
     }
 
     let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, &path);

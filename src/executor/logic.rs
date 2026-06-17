@@ -765,7 +765,7 @@ impl ActionExecutor {
         config: &Config,
     ) {
         match crate::command_palette::keybindings::build_picker(config) {
-            Ok(picker) => orchestrator.apply_focus_intent(FocusIntent::ShowPicker(picker)),
+            Ok(picker) => orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker)),
             Err(error) => {
                 state.interaction.command_message =
                     format!("Failed to open keybindings picker: {}", error);
@@ -1180,6 +1180,7 @@ impl ActionExecutor {
                                 }
                             }
 
+                            orchestrator.apply_focus_intent(FocusIntent::Activate);
                             None
                         }
                         KeybindDefaults::Escape => {
@@ -1453,7 +1454,7 @@ impl ActionExecutor {
                     purpose: Some(purpose),
                     is_loading: false,
                 };
-                orchestrator.apply_focus_intent(FocusIntent::ShowDialog(data));
+                orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(data));
                 None
             }
             AppAction::HideDialog => {

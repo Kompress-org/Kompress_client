@@ -324,6 +324,26 @@ fn enter_section_with_zero_items_does_nothing() {
 }
 
 #[test]
+fn activate_enters_registered_section() {
+    let mut fm = FocusManager::new();
+    fm.apply_client_focus_intent(client::focus_manager::register_page_and_enter_section(
+        vec![FocusTarget::Section(0), FocusTarget::Button(0)],
+        0,
+        3,
+        0,
+    ));
+    fm.leave_section();
+
+    fm.apply_client_focus_intent(client::focus_manager::FocusIntent::Activate);
+
+    assert!(fm.is_inside_section());
+    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    assert_eq!(section_id, 0);
+    assert_eq!(item_index, 0);
+    assert_eq!(item_count, 3);
+}
+
+#[test]
 fn section_next_clamps_at_last_item() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);

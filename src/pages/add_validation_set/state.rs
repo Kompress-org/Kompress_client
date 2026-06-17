@@ -482,12 +482,12 @@ impl AddValidationSetPageState {
         self.selected_draft_rule_index = None;
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
-        FocusIntent::RegisterPageAndEnterSection {
-            targets: self.focus_targets(),
-            section: ADD_VALIDATION_SET_SETS_SECTION,
-            item_count: self.library_item_count(),
-            item: self.library_list_state.selected().unwrap_or(0),
-        }
+        crate::focus_manager::register_page_and_enter_section(
+            self.focus_targets(),
+            ADD_VALIDATION_SET_SETS_SECTION,
+            self.library_item_count(),
+            self.library_list_state.selected().unwrap_or(0),
+        )
     }
 
     pub fn request_return_to_library(&mut self) -> FocusIntent {
@@ -495,7 +495,7 @@ impl AddValidationSetPageState {
             return self.discard_new_set_draft_and_return_to_library();
         }
 
-        FocusIntent::ShowDialog(DialogData {
+        crate::focus_manager::show_dialog(DialogData {
             title: "Discard New Set".to_string(),
             message: "Discard this new set draft and return to the library?".to_string(),
             buttons: vec!["Discard".to_string(), "Cancel".to_string()],
@@ -506,7 +506,7 @@ impl AddValidationSetPageState {
 
     fn confirm_new_set(&mut self) -> FocusIntent {
         let _ = self.editor.execute(CanvasAction::MoveFirstLine);
-        FocusIntent::RegisterPage(self.focus_targets())
+        crate::focus_manager::register_page(self.focus_targets())
     }
 
     fn open_private_rule(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -584,12 +584,12 @@ impl AddValidationSetPageState {
     }
 
     fn refresh_draft_rule_focus_targets(&self, item: usize) -> FocusIntent {
-        FocusIntent::RegisterPageAndEnterSection {
-            targets: self.focus_targets(),
-            section: ADD_VALIDATION_SET_SETS_SECTION,
-            item_count: self.draft_rule_item_count(),
+        crate::focus_manager::register_page_and_enter_section(
+            self.focus_targets(),
+            ADD_VALIDATION_SET_SETS_SECTION,
+            self.draft_rule_item_count(),
             item,
-        }
+        )
     }
 
     pub fn apply_library_entry_by_position(&mut self, position: usize) {
@@ -1660,12 +1660,12 @@ mod tests {
         assert!(result.app_action.is_none());
         assert_eq!(
             result.focus_intent,
-            Some(FocusIntent::RegisterPageAndEnterSection {
-                targets: page.focus_targets(),
-                section: ADD_VALIDATION_SET_SETS_SECTION,
-                item_count: page.library_item_count(),
-                item: 0,
-            })
+            Some(crate::focus_manager::register_page_and_enter_section(
+                page.focus_targets(),
+                ADD_VALIDATION_SET_SETS_SECTION,
+                page.library_item_count(),
+                0,
+            ))
         );
         assert!(!page.new_set_draft_active);
     }
@@ -1831,12 +1831,12 @@ mod tests {
         );
         assert_eq!(
             result.focus_intent,
-            Some(FocusIntent::RegisterPageAndEnterSection {
-                targets: page.focus_targets(),
-                section: ADD_VALIDATION_SET_SETS_SECTION,
-                item_count: 1,
-                item: 0,
-            })
+            Some(crate::focus_manager::register_page_and_enter_section(
+                page.focus_targets(),
+                ADD_VALIDATION_SET_SETS_SECTION,
+                1,
+                0,
+            ))
         );
         assert_eq!(page.selected_draft_rule_index, None);
         assert!(
@@ -2056,12 +2056,12 @@ mod tests {
         );
         assert_eq!(
             result.focus_intent,
-            Some(FocusIntent::RegisterPageAndEnterSection {
-                targets: page.focus_targets(),
-                section: ADD_VALIDATION_SET_SETS_SECTION,
-                item_count: 2,
-                item: 0,
-            })
+            Some(crate::focus_manager::register_page_and_enter_section(
+                page.focus_targets(),
+                ADD_VALIDATION_SET_SETS_SECTION,
+                2,
+                0,
+            ))
         );
     }
 

@@ -105,10 +105,10 @@ pub fn handle_save_side_effect(
     grpc: &mut GrpcClient,
     orchestrator: &mut InputOrchestrator<'_>,
 ) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
-        title: "Saving".to_string(),
-        message: "Please wait...".to_string(),
-    });
+    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+        "Saving",
+        "Please wait...",
+    ));
 
     let Ok(save_draft) = SaveLogicDraft::try_from(&draft) else {
         state.interaction.command_message = "Save failed: No target table selected.".to_string();

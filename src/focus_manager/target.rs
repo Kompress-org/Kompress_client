@@ -75,6 +75,10 @@ impl FocusTarget {
         }
     }
 
+    pub fn to_tui_vec(targets: Vec<Self>) -> Vec<TuiFocusTarget> {
+        targets.into_iter().map(|target| target.to_tui()).collect()
+    }
+
     pub fn from_tui(target: TuiFocusTarget) -> Self {
         match target {
             tui_pages::FocusTarget::CanvasField(index) => FocusTarget::CanvasField(index),

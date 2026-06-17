@@ -186,12 +186,12 @@ impl AddValidationRulePageState {
         let _ = self.editor.execute(CanvasAction::ExitEditMode);
         self.reset_selected_rule_draft();
         self.rule_type_confirmed = false;
-        FocusIntent::RegisterPageAndEnterSection {
-            targets: self.focus_targets(),
-            section: ADD_RULE_GUIDE_SECTION,
-            item_count: self.guide.rule_count(),
-            item: self.guide.selected_rule_index,
-        }
+        crate::focus_manager::register_page_and_enter_section(
+            self.focus_targets(),
+            ADD_RULE_GUIDE_SECTION,
+            self.guide.rule_count(),
+            self.guide.selected_rule_index,
+        )
     }
 
     pub fn request_return_to_rule_type_picker(&mut self) -> FocusIntent {
@@ -199,7 +199,7 @@ impl AddValidationRulePageState {
             return self.discard_selected_rule_and_return_to_picker();
         }
 
-        FocusIntent::ShowDialog(DialogData {
+        crate::focus_manager::show_dialog(DialogData {
             title: "Discard Rule Changes".to_string(),
             message:
                 "Discard changes for this selected rule type and return to rule type selection?"
@@ -216,7 +216,7 @@ impl AddValidationRulePageState {
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
         self.rule_type_confirmed = true;
-        FocusIntent::RegisterPage(self.focus_targets())
+        crate::focus_manager::register_page(self.focus_targets())
     }
 
     fn apply_selected_guide_template(&mut self) {

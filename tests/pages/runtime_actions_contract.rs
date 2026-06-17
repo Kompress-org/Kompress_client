@@ -278,6 +278,6 @@ fn add_logic_selecting_script_preview_enters_internal_script_editor() {
 
     assert!(matches!(
         result.focus_intent,
-        Some(FocusIntent::Set(FocusTarget::InternalCanvasField(_)))
+        Some(FocusIntent::Set(tui_pages::FocusTarget::InternalCanvasField(_)))
     ));
 }

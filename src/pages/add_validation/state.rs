@@ -1019,12 +1019,12 @@ impl ActionHandler for AddValidationPageState {
                     if item_count > 0 {
                         if *section == ADD_VALIDATION_COLUMNS_SECTION {
                             return Ok(PageActionResult::focus(
-                                FocusIntent::RegisterPageAndEnterSection {
-                                    targets: self.focus_targets(),
-                                    section: *section,
+                                crate::focus_manager::register_page_and_enter_section(
+                                    self.focus_targets(),
+                                    *section,
                                     item_count,
-                                    item: self.selected_column_index().unwrap_or(0),
-                                },
+                                    self.selected_column_index().unwrap_or(0),
+                                ),
                             ));
                         }
                         return Ok(PageActionResult::focus(FocusIntent::EnterSection {

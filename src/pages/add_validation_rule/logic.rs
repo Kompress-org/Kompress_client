@@ -1,5 +1,4 @@
 use crate::dialog::state::DialogData;
-use crate::focus_manager::FocusIntent;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::pages::add_validation::logic::build_field_validation;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
@@ -162,16 +161,16 @@ pub fn handle_save_side_effect(
     grpc: &mut GrpcClient,
     orchestrator: &mut InputOrchestrator<'_>,
 ) {
-    orchestrator.apply_focus_intent(FocusIntent::ShowLoading {
-        title: "Saving".to_string(),
-        message: "Please wait...".to_string(),
-    });
+    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+        "Saving",
+        "Please wait...",
+    ));
 
     let save_draft = match SaveValidationRuleDraft::try_from(&draft) {
         Ok(draft) => draft,
         Err(error) => {
             state.interaction.command_message = format!("Save failed: {}", error);
-            orchestrator.apply_focus_intent(FocusIntent::UpdateDialog(DialogData {
+            orchestrator.apply_focus_intent(crate::focus_manager::update_dialog(DialogData {
                 title: "Save Error".to_string(),
                 message: error.to_string(),
                 buttons: vec!["OK".to_string()],

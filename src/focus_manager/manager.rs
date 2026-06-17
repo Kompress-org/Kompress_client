@@ -25,7 +25,7 @@ pub trait FocusManagerExt {
     fn get_dialog_purpose(&self) -> Option<DialogPurpose>;
     fn with_picker<R>(&self, f: impl FnOnce(&PickerData) -> R) -> Option<R>;
     fn with_picker_mut<R>(&mut self, f: impl FnOnce(&mut PickerData) -> R) -> Option<R>;
-    fn apply_client_focus_intent(&mut self, intent: crate::focus_manager::FocusIntent);
+    fn apply_client_focus_intent(&mut self, intent: tui_pages::FocusIntent<OverlayKind, OverlayPayload>);
     fn is_inside_section(&self) -> bool;
     fn query_target(&self) -> FocusQuery;
     fn current_with_canvas(&self, canvas_field: Option<usize>) -> Option<FocusTarget>;
@@ -150,8 +150,8 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
         }
     }
 
-    fn apply_client_focus_intent(&mut self, intent: crate::focus_manager::FocusIntent) {
-        if let crate::focus_manager::FocusIntent::Set(FocusTarget::SectionItem { section, item }) =
+    fn apply_client_focus_intent(&mut self, intent: tui_pages::FocusIntent<OverlayKind, OverlayPayload>) {
+        if let tui_pages::FocusIntent::Set(tui_pages::FocusTarget::SectionItem { section, item }) =
             intent
         {
             self.enter_section_at(section, item.saturating_add(1), item);
@@ -159,7 +159,7 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
             return;
         }
 
-        self.apply_focus_intent(intent.to_tui());
+        self.apply_focus_intent(intent);
         sync_picker_selection_from_modal_index(self);
     }
 

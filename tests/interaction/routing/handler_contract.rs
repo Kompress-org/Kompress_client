@@ -27,7 +27,7 @@ fn resolve(
 #[test]
 fn focus_intent_always_becomes_global_logic_on_canvas_field() {
     let resolution = resolve(
-        ResolvedAction::Focus(client::focus_manager::FocusIntent::RegisterPage(vec![
+        ResolvedAction::Focus(client::focus_manager::register_page(vec![
             FocusTarget::CanvasField(0),
         ])),
         FocusTarget::CanvasField(0),
@@ -47,7 +47,7 @@ fn focus_intent_always_becomes_global_logic_on_canvas_field() {
 #[test]
 fn focus_intent_always_becomes_global_logic_on_button() {
     let resolution = resolve(
-        ResolvedAction::Focus(client::focus_manager::FocusIntent::RegisterPage(vec![
+        ResolvedAction::Focus(client::focus_manager::register_page(vec![
             FocusTarget::Button(0),
         ])),
         FocusTarget::Button(0),
@@ -67,7 +67,7 @@ fn focus_intent_always_becomes_global_logic_on_button() {
 #[test]
 fn focus_intent_always_becomes_global_logic_on_sidebar() {
     let resolution = resolve(
-        ResolvedAction::Focus(client::focus_manager::FocusIntent::RegisterPage(vec![
+        ResolvedAction::Focus(client::focus_manager::register_page(vec![
             FocusTarget::Sidebar,
         ])),
         FocusTarget::Sidebar,
