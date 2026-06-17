@@ -1,8 +1,8 @@
 // src/interaction/orchestrator/logic.rs
 
 use crate::focus_manager::FocusIntent;
-use crate::focus_manager::KeyMode;
 use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
+use crate::interaction::input_context;
 use crate::interaction::orchestrator::context::CurrentContext;
 use crate::interaction::routing::handler::PageIdentifier;
 use crate::navigation::{Page, Router};
@@ -37,66 +37,22 @@ impl<'a> InputOrchestrator<'a> {
     }
 
     fn resolve_mode_stack(&self, app_state: &AppState, router: &Router) -> Vec<String> {
-        use crate::focus_manager::target::{KeyMode, ModeHint};
-
-        let hint = self
-            .focus_manager
-            .current_target()
-            .map(|t| t.mode_hint())
-            .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
-
-        match hint {
-            ModeHint::Canvas(suffix) => {
-                // Check actual editor mode based on current page
-                let primary = self.get_editor_mode(app_state, router);
-                std::iter::once(primary)
-                    .chain(suffix.iter().copied())
-                    .map(|m| m.as_str().to_string())
-                    .collect()
-            }
-            ModeHint::Stack(modes) => modes.iter().map(|m| m.as_str().to_string()).collect(),
-        }
-    }
-
-    fn get_editor_mode(&self, app_state: &AppState, router: &Router) -> KeyMode {
-        use crate::focus_manager::target::KeyMode;
-        use tui_pages::canvas::AppMode;
-
-        let mode = match &router.current {
-            Page::Login(p) => p.editor.mode(),
-            Page::Register(p) => p.editor.mode(),
-            Page::AddTable(p) => p.editor.mode(),
-            Page::AddValidation(p) => p.editor.mode(),
-            Page::AddValidationSet(p) => p.editor.mode(),
-            Page::AddValidationRule(p) => p.editor.mode(),
-            Page::AddLogic(p) => p.input_mode(self.focus_manager.current_target().as_ref()),
-            Page::Import(p) => p.editor.mode(),
-            Page::Export(p) => p.editor.mode(),
-            Page::Form(path) => app_state
-                .editor_for_path_ref(path)
-                .map(|e| e.mode())
-                .unwrap_or(AppMode::Nor),
-            _ => AppMode::Nor,
-        };
-
-        match mode {
-            AppMode::Ins => KeyMode::Ins,
-            AppMode::Sel => KeyMode::Sel,
-            _ => KeyMode::Nor,
-        }
+        input_context::mode_stack_for_focus(
+            self.focus_manager.current_target().as_ref(),
+            router,
+            app_state,
+        )
+        .into_iter()
+        .map(|mode| mode.as_str().to_string())
+        .collect()
     }
 
     fn accepts_text_input(&self, app_state: &AppState, router: &Router) -> bool {
-        match self.focus_manager.current_target() {
-            Some(FocusTarget::CommandBar)
-            | Some(FocusTarget::FindFilePalette)
-            | Some(FocusTarget::Picker)
-            | Some(FocusTarget::SearchPalette) => true,
-            Some(FocusTarget::CanvasField(_)) | Some(FocusTarget::InternalCanvasField(_)) => {
-                matches!(self.get_editor_mode(app_state, router), KeyMode::Ins)
-            }
-            _ => false,
-        }
+        input_context::accepts_text_input(
+            self.focus_manager.current_target().as_ref(),
+            router,
+            app_state,
+        )
     }
 
     fn page_identifier_from_router(&self, router: &Router) -> PageIdentifier {

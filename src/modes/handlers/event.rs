@@ -8,6 +8,7 @@ use crate::interaction::action::{
 };
 use crate::interaction::actions;
 use crate::interaction::command_registry;
+use crate::interaction::input_context;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::interaction::routing::handler::{ActionDecider, ActionResolution, PageIdentifier};
 use crate::modes::general::command_navigation::NavigationState;
@@ -576,68 +577,9 @@ fn mode_stack_for_focus(
     router: &Router,
     app_state: &AppState,
 ) -> Vec<ModeId> {
-    use crate::focus_manager::target::{KeyMode, ModeHint};
-
-    let hint = focus
-        .map(|target| target.mode_hint())
-        .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
-
-    match hint {
-        ModeHint::Canvas(suffix) => std::iter::once(editor_key_mode(focus, router, app_state))
-            .chain(suffix.iter().copied())
-            .map(|mode| ModeId::owned(mode.as_str()))
-            .collect(),
-        ModeHint::Stack(modes) => modes
-            .iter()
-            .map(|mode| ModeId::owned(mode.as_str()))
-            .collect(),
-    }
-}
-
-fn editor_key_mode(
-    focus: Option<&FocusTarget>,
-    router: &Router,
-    app_state: &AppState,
-) -> crate::focus_manager::KeyMode {
-    use crate::focus_manager::KeyMode;
-    use tui_pages::canvas::AppMode;
-
-    let mode = match &router.current {
-        Page::Login(page) => page.editor.mode(),
-        Page::Register(page) => page.editor.mode(),
-        Page::AddTable(page) => page.editor.mode(),
-        Page::AddValidation(page) => page.editor.mode(),
-        Page::AddValidationSet(page) => page.editor.mode(),
-        Page::AddValidationRule(page) => page.editor.mode(),
-        Page::AddLogic(page) => page.input_mode(focus),
-        Page::Import(page) => page.editor.mode(),
-        Page::Export(page) => page.editor.mode(),
-        Page::Form(path) => app_state
-            .editor_for_path_ref(path)
-            .map(|editor| editor.mode())
-            .unwrap_or(AppMode::Nor),
-        _ => AppMode::Nor,
-    };
-
-    match mode {
-        AppMode::Ins => KeyMode::Ins,
-        AppMode::Sel => KeyMode::Sel,
-        _ => KeyMode::Nor,
-    }
+    input_context::mode_stack_for_focus(focus, router, app_state)
 }
 
 fn accepts_text_input(focus: Option<&FocusTarget>, router: &Router, app_state: &AppState) -> bool {
-    match focus {
-        Some(FocusTarget::CommandBar)
-        | Some(FocusTarget::FindFilePalette)
-        | Some(FocusTarget::Picker)
-        | Some(FocusTarget::SearchPalette) => true,
-        Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)) => {
-            matches!(
-                editor_key_mode(focus, router, app_state),
-                crate::focus_manager::KeyMode::Ins
-            )
-        }
-        _ => false,
-    }
+    input_context::accepts_text_input(focus, router, app_state)
 }
