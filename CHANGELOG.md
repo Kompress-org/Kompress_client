@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Canvas theme delegation** — removed the client's custom `impl CanvasTheme for Theme`.
+  All `render_canvas()` calls now pass `&DefaultCanvasTheme`, deferring cursor/selection
+  colors to `tui-canvas`'s built-in defaults. The client no longer overrides canvas
+  styling per the user theme selection.
 - **Input ownership migrated to `tui-pages`** — the input pipeline (`InputPipeline`,
   `CommandResolver`, `FocusManager`) is now fully owned by the `tui-pages` crate
   (v0.8.5). The client-side `focus_manager/` module was reduced to a thin adapter layer.
