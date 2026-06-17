@@ -324,7 +324,7 @@ fn enter_section_with_zero_items_does_nothing() {
 }
 
 #[test]
-fn section_next_leaves_section_at_last_item() {
+fn section_next_clamps_at_last_item() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section(3); // 3 items: 0, 1, 2
@@ -335,13 +335,13 @@ fn section_next_leaves_section_at_last_item() {
     fm.next_client(); // Should go from 1 to 2
     assert_eq!(fm.current_section().unwrap().1, 2);
 
-    fm.next_client(); // Should leave section and continue to the next top-level target
-    assert!(!fm.is_inside_section());
-    assert_eq!(fm.current_target(), Some(FocusTarget::Button(0)));
+    fm.next_client(); // Should stay on the last item
+    assert!(fm.is_inside_section());
+    assert_eq!(fm.current_section().unwrap().1, 2);
 }
 
 #[test]
-fn section_prev_leaves_section_at_first_item() {
+fn section_prev_clamps_at_first_item() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(0)]);
     fm.enter_section_at(0, 3, 2); // Start at item 2
@@ -352,9 +352,9 @@ fn section_prev_leaves_section_at_first_item() {
     fm.prev_client(); // Should go from 1 to 0
     assert_eq!(fm.current_section().unwrap().1, 0);
 
-    fm.prev_client(); // Should leave section and return to the top-level section target
-    assert!(!fm.is_inside_section());
-    assert_eq!(fm.current_target(), Some(FocusTarget::Section(0)));
+    fm.prev_client(); // Should stay on the first item
+    assert!(fm.is_inside_section());
+    assert_eq!(fm.current_section().unwrap().1, 0);
 }
 
 #[test]

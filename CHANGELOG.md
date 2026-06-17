@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Input ownership migrated to `tui-pages`** — the input pipeline (`InputPipeline`,
   `CommandResolver`, `FocusManager`) is now fully owned by the `tui-pages` crate
   (v0.8.5). The client-side `focus_manager/` module was reduced to a thin adapter layer.
+- **Editor mode resolution deduplicated** — `editor_key_mode` / `get_editor_mode` and
+  `accepts_text_input` were duplicated across `event.rs` and `logic.rs` with identical
+  page-matching logic. They now share a single `current_editor_mode()` function and
+  delegate canvas-mode checks to `tui_pages::canvas::accepts_text_input()` and
+  `modes_for_app_mode()` instead of manual `AppMode` → `KeyMode` mappings.
 - **Config system simplified** — removed redundant configuration fields; the client now
   uses `tui-pages`' built-in alias system for mapping functions to keybindings of other
   functions.
