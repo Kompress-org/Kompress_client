@@ -77,8 +77,6 @@ pub fn render_add_logic(
             .border_style(Style::default().fg(border_style_color));
         let widget = TextArea::default().block(block.clone());
         f.render_stateful_widget(widget, inner_area, &mut state.script_editor);
-        f.set_cursor_position(state.script_editor.cursor(inner_area, Some(&block)));
-
         let cursor_line = state.script_editor.current_field();
         let cursor_col = state.script_editor.display_cursor_position();
         let input_rect = Rect {

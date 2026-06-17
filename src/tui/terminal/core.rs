@@ -2,7 +2,6 @@
 
 use anyhow::Result;
 use crossterm::{
-    cursor::{EnableBlinking, Hide, MoveTo, SetCursorStyle, Show},
     event::Event,
     execute,
 };
@@ -21,8 +20,7 @@ impl TerminalCore {
         let input_session = CrosstermInputSession::install_with_options(
             CrosstermInputOptions::default().with_alternate_screen(true),
         )?;
-        let mut stdout = stdout();
-        execute!(stdout, SetCursorStyle::SteadyBlock, EnableBlinking)?;
+        let stdout = stdout();
         let backend = CrosstermBackend::new(stdout);
         let terminal = Terminal::new(backend)?;
         Ok(Self {
@@ -48,32 +46,15 @@ impl TerminalCore {
     }
 
     pub fn cleanup(&mut self) -> Result<()> {
-        let backend = self.terminal.backend_mut();
-        execute!(backend, Show, SetCursorStyle::DefaultUserShape)?;
-        backend.flush()?;
+        self.terminal.backend_mut().flush()?;
         self.input_session.uninstall()?;
         execute!(
             stdout(),
-            crossterm::terminal::Clear(crossterm::terminal::ClearType::All),
-            MoveTo(0, 0)
+            crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
         )?;
         Ok(())
     }
 
-    pub fn set_cursor_style(&mut self, style: SetCursorStyle) -> Result<()> {
-        execute!(self.terminal.backend_mut(), style, EnableBlinking,)?;
-        Ok(())
-    }
-
-    pub fn show_cursor(&mut self) -> Result<()> {
-        execute!(self.terminal.backend_mut(), Show)?;
-        Ok(())
-    }
-
-    pub fn hide_cursor(&mut self) -> Result<()> {
-        execute!(self.terminal.backend_mut(), Hide)?;
-        Ok(())
-    }
 }
 
 impl Drop for TerminalCore {

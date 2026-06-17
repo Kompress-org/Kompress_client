@@ -122,16 +122,6 @@ pub fn render_editor_viewport<D: DataProvider>(
         }
     }
 
-    if focused {
-        if let Some(rect) = active_rect {
-            let cursor_col = editor.display_cursor_position() as u16;
-            let cursor_x = rect
-                .x
-                .saturating_add(cursor_col.min(rect.width.saturating_sub(1)));
-            f.set_cursor_position((cursor_x, rect.y));
-        }
-    }
-
     active_rect
 }
 

@@ -70,8 +70,6 @@ pub fn render_command_line(
             .style(Style::default().fg(theme.accent).bg(theme.bg));
         f.render_stateful_widget(widget, prompt_and_input[1], input.input_mut());
 
-        let (cx, cy) = input.input().cursor(prompt_and_input[1], None);
-        f.set_cursor_position((cx, cy));
     }
 
     if let Some(message_text) = message_text {

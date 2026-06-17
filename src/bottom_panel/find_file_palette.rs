@@ -150,8 +150,6 @@ pub fn render_find_file_palette(
         .suggestion_style(Style::default().fg(theme.secondary).bg(theme.bg))
         .style(Style::default().fg(theme.accent).bg(theme.bg));
     f.render_stateful_widget(input_widget, input_chunks[2], navigation_state.input_mut());
-    let (cx, cy) = navigation_state.input().cursor(input_chunks[2], None);
-    f.set_cursor_position((cx, cy));
 
     if message_width > 0 {
         f.render_widget(

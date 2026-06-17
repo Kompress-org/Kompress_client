@@ -25,7 +25,6 @@ use crate::ui::handlers::async_results::{
 use crate::ui::handlers::autocomplete::{
     process_autocomplete_results, schedule_form_reference_suggestions,
 };
-use crate::ui::handlers::cursor::update_cursor;
 use crate::ui::handlers::overlay_paste::handle_manual_overlay_paste;
 use crate::ui::handlers::page_loaders::process_page_loaders;
 use crate::ui::handlers::render::render_ui;
@@ -55,7 +54,6 @@ fn install_panic_hook() {
         let _ = crossterm::execute!(
             std::io::stdout(),
             crossterm::terminal::LeaveAlternateScreen,
-            crossterm::cursor::Show
         );
 
         if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -398,14 +396,6 @@ pub async fn run_ui() -> Result<()> {
 
         if event_processed || needs_redraw || position_changed {
             let orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
-            update_cursor(
-                &orchestrator,
-                &router,
-                &mut app_state,
-                &event_handler.navigation_state,
-                &mut terminal,
-            )?;
-
             let current_dir = app_state.current_dir.clone();
             terminal
                 .draw(|f| {
