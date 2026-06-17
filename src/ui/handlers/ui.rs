@@ -5,8 +5,8 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
-use crate::focus_manager::FocusManagerExt;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
+use crate::focus_manager::FocusManagerExt;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
@@ -53,10 +53,7 @@ fn install_panic_hook() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let _ = crossterm::terminal::disable_raw_mode();
-        let _ = crossterm::execute!(
-            std::io::stdout(),
-            crossterm::terminal::LeaveAlternateScreen,
-        );
+        let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::LeaveAlternateScreen,);
 
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
@@ -417,9 +414,9 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
-                let widgets =
-                    ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
+                let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
+                // If picker is toggled, we are always in Ins mode in the textinput
                 if picker_visible {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
                 }

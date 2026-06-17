@@ -1,6 +1,6 @@
 // src/state/pages/intro.rs
 use crate::buffer::AppView;
-use crate::define_buttons;
+use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::FocusTarget;

@@ -1,4 +1,4 @@
-use crate::define_buttons;
+use tui_pages::define_buttons;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
