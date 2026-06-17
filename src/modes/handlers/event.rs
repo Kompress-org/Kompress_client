@@ -1,6 +1,7 @@
 use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
 use crate::executor::logic::ActionExecutor;
+use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
@@ -150,6 +151,31 @@ impl<'a> PageProvider<AppView, ClientTuiState<'a>, OverlayKind> for ClientPagePr
     }
 }
 
+impl<'a> PageProvider<AppView, ActiveCanvasWidgets<'a>, OverlayKind> for ClientPageProvider {
+    fn page_spec(
+        &self,
+        view: &AppView,
+        state: &ActiveCanvasWidgets<'a>,
+        focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+    ) -> PageSpec<OverlayKind> {
+        let _ = view;
+        let _ = focus;
+        let targets = page_focus_targets(state.router, state.state);
+        PageSpec::new()
+            .focus(tui_focus_builder(targets, state.router, state.state))
+            .modes(mode_stack_for_focus(
+                state.focus.as_ref(),
+                state.router,
+                state.state,
+            ))
+            .accepts_text_input(accepts_text_input(
+                state.focus.as_ref(),
+                state.router,
+                state.state,
+            ))
+    }
+}
+
 pub struct ClientTuiState<'a> {
     app_state: &'a mut AppState,
     router: &'a mut Router,
@@ -263,13 +289,6 @@ impl CanvasWidgetState for ClientTuiState<'_> {
         }
 
         let focus = self.current_focus();
-        if !matches!(
-            focus,
-            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
-        ) {
-            return None;
-        }
-
         let router = &*self.router;
         let app_state = &*self.app_state;
         match &router.current {
@@ -297,13 +316,6 @@ impl CanvasWidgetState for ClientTuiState<'_> {
         }
 
         let focus = self.current_focus();
-        if !matches!(
-            focus,
-            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
-        ) {
-            return None;
-        }
-
         let router = &mut *self.router;
         let app_state = &mut *self.app_state;
         match &mut router.current {

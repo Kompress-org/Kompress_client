@@ -29,13 +29,6 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             return None;
         }
 
-        if !matches!(
-            self.focus,
-            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
-        ) {
-            return None;
-        }
-
         match &self.router.current {
             Page::Login(page) => Some(&page.editor),
             Page::Register(page) => Some(&page.editor),
@@ -58,13 +51,6 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
 
     fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
         if id != 0 {
-            return None;
-        }
-
-        if !matches!(
-            self.focus,
-            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
-        ) {
             return None;
         }
 

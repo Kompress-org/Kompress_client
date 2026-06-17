@@ -6,6 +6,7 @@ use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
 use crate::focus_manager::FocusManagerExt;
+use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
@@ -33,6 +34,7 @@ use crossterm::event as crossterm_event;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tracing::{error, info};
+use tui_pages::canvas::update_default_cursor_style;
 
 #[cfg(feature = "ui-debug")]
 use crate::state::app::state::DebugState;
@@ -412,6 +414,14 @@ pub async fn run_ui() -> Result<()> {
                     );
                 })
                 .context("Terminal draw call failed")?;
+            {
+                let current_focus = event_handler.tui.focus.current_target();
+                let widgets =
+                    ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
+                let cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
+                update_default_cursor_style(cursor_behavior)
+                    .context("Failed to update terminal cursor style")?;
+            }
 
             needs_redraw = false;
         }
