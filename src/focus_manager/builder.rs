@@ -1,7 +1,6 @@
 // src/focus_manager/builder.rs
 
-use crate::focus_manager::{FocusIntent, FocusTarget};
-use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
+use crate::focus_manager::FocusTarget;
 
 /// Builder for declaratively constructing page focus targets.
 ///
@@ -72,9 +71,4 @@ impl PageFocusBuilder {
         self.targets
     }
 
-    pub fn register(self, orchestrator: &mut ClientFocusManager) {
-        orchestrator.apply_client_focus_intent(FocusIntent::RegisterPage(FocusTarget::to_tui_vec(
-            self.targets,
-        )));
-    }
 }
