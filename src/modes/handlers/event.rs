@@ -1,7 +1,9 @@
 use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
 use crate::executor::logic::ActionExecutor;
-use crate::executor::canvas_widgets::ActiveCanvasWidgets;
+use crate::executor::canvas_widgets::{
+    ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref,
+};
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
@@ -285,30 +287,8 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
 
 impl CanvasWidgetState for ClientTuiState<'_> {
     fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
-        if id != 0 {
-            return None;
-        }
-
         let focus = self.current_focus();
-        let router = &*self.router;
-        let app_state = &*self.app_state;
-        match &router.current {
-            Page::Login(page) => Some(&page.editor),
-            Page::Register(page) => Some(&page.editor),
-            Page::AddTable(page) => Some(&page.editor),
-            Page::AddValidation(page) => Some(&page.editor),
-            Page::AddValidationSet(page) => Some(&page.editor),
-            Page::AddValidationRule(page) => Some(&page.editor),
-            Page::AddLogic(page) if !page.is_script_editor_focus(focus.as_ref()) => {
-                Some(&page.editor)
-            }
-            Page::Import(page) => Some(&page.editor),
-            Page::Export(page) => Some(&page.editor),
-            Page::Form(path) => app_state
-                .editor_for_path_ref(path)
-                .map(|editor| editor as &dyn CanvasFormEditorHost),
-            _ => None,
-        }
+        canvas_form_editor_ref(self.router, self.app_state, focus.as_ref(), id)
     }
 
     fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
@@ -344,16 +324,7 @@ impl CanvasWidgetState for ClientTuiState<'_> {
 
     fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
-        let router = &*self.router;
-        match &router.current {
-            Page::AddLogic(page)
-                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
-                    && page.is_script_editor_focus(focus.as_ref()) =>
-            {
-                Some(&page.script_editor)
-            }
-            _ => None,
-        }
+        canvas_textarea_ref(self.router, focus.as_ref(), focus_index)
     }
 
     fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {

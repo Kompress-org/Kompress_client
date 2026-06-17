@@ -1,9 +1,8 @@
 use crate::focus_manager::target::{KeyMode, ModeHint};
 use crate::focus_manager::FocusTarget;
-use crate::navigation::{Page, Router};
+use crate::navigation::Router;
 use crate::state::app::state::AppState;
 use tui_pages::ModeId;
-use tui_pages::canvas::AppMode;
 
 /// Resolves the current editor mode across all page types.
 /// This is the centralized page-matching function shared by both the
@@ -12,23 +11,8 @@ pub(crate) fn current_editor_mode(
     focus: Option<&FocusTarget>,
     router: &Router,
     app_state: &AppState,
-) -> AppMode {
-    match &router.current {
-        Page::Login(page) => page.editor.mode(),
-        Page::Register(page) => page.editor.mode(),
-        Page::AddTable(page) => page.editor.mode(),
-        Page::AddValidation(page) => page.editor.mode(),
-        Page::AddValidationSet(page) => page.editor.mode(),
-        Page::AddValidationRule(page) => page.editor.mode(),
-        Page::AddLogic(page) => page.input_mode(focus),
-        Page::Import(page) => page.editor.mode(),
-        Page::Export(page) => page.editor.mode(),
-        Page::Form(path) => app_state
-            .editor_for_path_ref(path)
-            .map(|editor| editor.mode())
-            .unwrap_or(AppMode::Nor),
-        _ => AppMode::Nor,
-    }
+) -> tui_pages::canvas::AppMode {
+    crate::executor::canvas_widgets::active_canvas_editor_mode(router, app_state, focus)
 }
 
 pub(crate) fn mode_stack_for_focus(
