@@ -34,7 +34,7 @@ use crossterm::event as crossterm_event;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tracing::{error, info};
-use tui_pages::canvas::update_default_cursor_style;
+use tui_pages::canvas::{AppMode, DefaultCursorBehavior, update_default_cursor_style};
 
 #[cfg(feature = "ui-debug")]
 use crate::state::app::state::DebugState;
@@ -415,10 +415,14 @@ pub async fn run_ui() -> Result<()> {
                 })
                 .context("Terminal draw call failed")?;
             {
+                let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
                 let widgets =
                     ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
-                let cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
+                let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
+                if picker_visible {
+                    cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
+                }
                 update_default_cursor_style(cursor_behavior)
                     .context("Failed to update terminal cursor style")?;
             }
