@@ -1,5 +1,5 @@
 use crate::focus_manager::Focusable;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use anyhow::Result;
 use tracing::{error, info, warn};
 
@@ -138,7 +138,7 @@ pub async fn process_pending_validation_fetch(
 
 pub async fn refresh_active_validation_page_context(
     router: &mut Router,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     grpc_client: &mut GrpcClient,
     command_message: &mut String,
 ) -> Result<bool> {
@@ -170,7 +170,7 @@ pub async fn refresh_active_validation_page_context(
                     load_warning,
                 );
                 info!("{}", message);
-                orchestrator.apply_focus_intent(crate::focus_manager::register_page(
+                orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
                     page.focus_targets(),
                 ));
                 needs_redraw = true;
@@ -196,7 +196,7 @@ pub async fn refresh_active_validation_page_context(
             Ok((rules, sets)) => {
                 page.state.set_assignment_options(rules, sets);
                 page.set_assignment_options_loaded();
-                orchestrator.apply_focus_intent(crate::focus_manager::register_page(
+                orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
                     page.focus_targets(),
                 ));
                 needs_redraw = true;

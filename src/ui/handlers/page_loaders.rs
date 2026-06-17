@@ -1,8 +1,7 @@
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
 use crate::dialog::{hide_dialog, show_loading_dialog, update_dialog};
-use crate::focus_manager::{FocusIntent, FocusManagerExt};
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
 use crate::pages::forms;
@@ -24,7 +23,7 @@ pub async fn process_page_loaders(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
     prev_view_profile_name: &mut Option<String>,
@@ -171,7 +170,7 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
 async fn refresh_admin_page(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
 ) -> bool {
@@ -189,7 +188,7 @@ async fn refresh_admin_page(
 async fn refresh_non_admin_page(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
 ) -> bool {
@@ -204,9 +203,9 @@ async fn refresh_non_admin_page(
             error!("Failed to refresh non-admin state: {}", e);
             app_state.interaction.command_message =
                 format!("Error refreshing non-admin data: {}", e);
-        } else if !non_admin_state.profiles.is_empty() && !orchestrator.focus().is_inside_section()
+        } else if !non_admin_state.profiles.is_empty() && !orchestrator.is_inside_section()
         {
-            orchestrator.apply_focus_intent(FocusIntent::EnterSection {
+            orchestrator.apply_client_focus_intent(FocusIntent::EnterSection {
                 item_count: non_admin_state.profiles.len(),
             });
         }
@@ -218,14 +217,14 @@ async fn refresh_non_admin_page(
 
 fn navigate_to_view(
     view: AppView,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
 ) -> bool {
     let (_, focus_intent) =
         NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state);
     if let Some(intent) = focus_intent {
-        orchestrator.apply_focus_intent(intent);
+        orchestrator.apply_client_focus_intent(intent);
     }
     true
 }
@@ -234,7 +233,7 @@ async fn handle_table_switch(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     prev_profile: &mut Option<String>,
     prev_table: &mut Option<String>,
 ) -> (bool, bool) {

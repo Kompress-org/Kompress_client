@@ -9,7 +9,7 @@ use client::dialog::state::DialogData;
 use client::focus_manager::{
     FocusIntent, FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload,
 };
-use client::interaction::orchestrator::logic::InputOrchestrator;
+use client::focus_manager::{ClientFocusManager, FocusManagerExt};
 use client::picker::PickerData;
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
@@ -37,9 +37,9 @@ pub fn shift_key(c: char) -> KeyEvent {
     key_event(KeyCode::Char(c), KeyModifiers::SHIFT)
 }
 
-pub fn input_orchestrator() -> InputOrchestrator<'static> {
+pub fn input_orchestrator() -> &'static mut ClientFocusManager {
     let focus_manager = Box::leak(Box::new(FocusManager::new()));
-    InputOrchestrator::new(focus_manager)
+    focus_manager
 }
 
 pub fn config_with_bindings(configure: impl FnOnce(&mut ModeKeybindings)) -> Config {

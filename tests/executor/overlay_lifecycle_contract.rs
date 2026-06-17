@@ -42,7 +42,7 @@ fn command_bar_open_clears_text_message_and_focuses_overlay() {
     assert_eq!(state.interaction.command_input.text(), "");
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::CommandBar)
     ));
 }
@@ -54,14 +54,14 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
     orchestrator
-        .focus_manager
+        
         .register_client_page(vec![FocusTarget::Button(0)]);
     CommandHandler::open(&mut state, &mut orchestrator, &mut resolver);
     state.interaction.command_input.push_char('w');
     state.interaction.command_message = "message".to_string();
 
     CommandHandler::close(
-        orchestrator.focus().current_target().as_ref(),
+        orchestrator.current_target().as_ref(),
         &mut state,
         &mut orchestrator,
         &mut resolver,
@@ -71,7 +71,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     assert_eq!(state.interaction.command_input.text(), "");
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::Button(0))
     ));
 }
@@ -84,11 +84,11 @@ fn find_file_close_deactivates_navigation_state() {
     let mut navigation = NavigationState::new();
     navigation.activate_find_file(vec!["profile/table".to_string()]);
     orchestrator
-        .focus_manager
+        
         .open_client_overlay(FocusTarget::FindFilePalette);
 
     CommandHandler::close(
-        orchestrator.focus().current_target().as_ref(),
+        orchestrator.current_target().as_ref(),
         &mut state,
         &mut orchestrator,
         &mut resolver,
@@ -98,7 +98,7 @@ fn find_file_close_deactivates_navigation_state() {
     assert!(!navigation.active);
     assert!(navigation.filtered_options.is_empty());
     assert!(!matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::FindFilePalette)
     ));
 }

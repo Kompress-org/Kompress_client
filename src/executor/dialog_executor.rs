@@ -18,7 +18,7 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: Option<&mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>>,
+        orchestrator: Option<&mut crate::focus_manager::ClientFocusManager>,
     ) -> Option<AppAction> {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),
@@ -95,8 +95,8 @@ impl ActionExecutor {
             Some(DialogPurpose::AdminAddTableNeedsProfile) => {
                 // Clear the section state since we can't be "inside" a table list without a profile
                 if let Some(orch) = orchestrator {
-                    if orch.focus().is_inside_section() {
-                        orch.apply_focus_intent(crate::focus_manager::FocusIntent::LeaveSection);
+                    if orch.is_inside_section() {
+                        orch.apply_client_focus_intent(crate::focus_manager::FocusIntent::LeaveSection);
                     }
                 }
                 if index == 0 {
@@ -112,7 +112,7 @@ impl ActionExecutor {
                 if index == 0 {
                     if let Page::AddValidationRule(page) = &mut router.current {
                         if let Some(orch) = orchestrator {
-                            orch.apply_focus_intent(
+                            orch.apply_client_focus_intent(
                                 page.discard_selected_rule_and_return_to_picker(),
                             );
                         }
@@ -126,7 +126,7 @@ impl ActionExecutor {
                 if index == 0 {
                     if let Page::AddValidationSet(page) = &mut router.current {
                         if let Some(orch) = orchestrator {
-                            orch.apply_focus_intent(
+                            orch.apply_client_focus_intent(
                                 page.discard_new_set_draft_and_return_to_library(),
                             );
                         }

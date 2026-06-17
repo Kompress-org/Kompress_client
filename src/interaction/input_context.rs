@@ -5,8 +5,7 @@ use crate::state::app::state::AppState;
 use tui_pages::ModeId;
 
 /// Resolves the current editor mode across all page types.
-/// This is the centralized page-matching function shared by both the
-/// PageSpec path and the legacy InputOrchestrator context path.
+/// This is the centralized mode resolver used by the PageSpec path.
 pub(crate) fn current_editor_mode(
     focus: Option<&FocusTarget>,
     router: &Router,

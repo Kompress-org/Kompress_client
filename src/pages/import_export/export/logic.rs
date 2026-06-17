@@ -1,5 +1,5 @@
 use crate::dialog::state::DialogData;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::write_csv_record;
 use crate::pages::import_export::common::schema::exportable_columns;
 use crate::pages::import_export::export::data::{ExportData, ExportPreview};
@@ -17,7 +17,7 @@ const PREVIEW_ROW_LIMIT: u64 = 20;
 pub fn handle_export_csv_action(
     page: &mut ExportPageState,
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
 ) {
     page.sync_from_editor();
@@ -32,7 +32,7 @@ pub fn handle_export_csv_action(
                     state.last_export_path = parent.to_string_lossy().to_string();
                 }
             }
-            orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
                 "Export successful",
                 &message,
                 vec!["OK".to_string()],
@@ -42,7 +42,7 @@ pub fn handle_export_csv_action(
         Err(error) => {
             page.state.status_message = format!("Export failed: {}", error);
             state.interaction.command_message = page.state.status_message.clone();
-            orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
                 "Export failed",
                 &page.state.status_message,
                 vec!["OK".to_string()],

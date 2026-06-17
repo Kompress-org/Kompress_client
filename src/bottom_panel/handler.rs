@@ -3,10 +3,9 @@
 use crate::buffer::AppView;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
-use crate::focus_manager::{FocusManagerExt, FocusTarget};
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::ResolvedAction;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::services::GrpcClient;
 use crate::state::app::state::AppState;
@@ -19,7 +18,7 @@ impl CommandHandler {
     pub fn command_execute(
         target: Option<&FocusTarget>,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         grpc: &mut GrpcClient,
@@ -58,13 +57,13 @@ impl CommandHandler {
 
     pub fn open(
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         command_resolver: &mut CommandResolver<ResolvedAction>,
     ) {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
-        orchestrator.apply_focus_intent(crate::focus_manager::focus_open(
+        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_open(
             FocusTarget::CommandBar,
         ));
     }
@@ -72,7 +71,7 @@ impl CommandHandler {
     pub fn close(
         target: Option<&FocusTarget>,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) {
@@ -89,7 +88,7 @@ impl CommandHandler {
             }
             _ => {}
         }
-        orchestrator.apply_focus_intent(crate::focus_manager::focus_close(t.clone()));
+        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_close(t.clone()));
     }
 
     pub fn backspace(
@@ -115,10 +114,10 @@ impl CommandHandler {
 
     pub fn open_find_file(
         state: &AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         navigation_state: &mut NavigationState,
     ) {
-        orchestrator.apply_focus_intent(crate::focus_manager::focus_open(
+        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_open(
             FocusTarget::FindFilePalette,
         ));
         crate::bottom_panel::find_file_palette::activate_find_file(state, navigation_state);
@@ -138,7 +137,7 @@ impl CommandHandler {
 pub fn handle_find_file_nav(
     nav: &KeybindDefaults,
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
     grpc: &mut GrpcClient,
@@ -146,7 +145,7 @@ pub fn handle_find_file_nav(
 ) -> Option<Option<AppAction>> {
     // only find palette handling
     if !matches!(
-        orchestrator.focus().current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::FindFilePalette)
     ) {
         return None; // Not handled
@@ -169,7 +168,7 @@ pub fn handle_find_file_nav(
             debug!("Navigate to: {}", path);
 
             CommandHandler::close(
-                orchestrator.focus().current_target().as_ref(),
+                orchestrator.current_target().as_ref(),
                 state,
                 orchestrator,
                 command_resolver,
@@ -220,7 +219,7 @@ pub fn handle_find_file_nav(
         }
         KeybindDefaults::Escape => {
             CommandHandler::close(
-                orchestrator.focus().current_target().as_ref(),
+                orchestrator.current_target().as_ref(),
                 state,
                 orchestrator,
                 command_resolver,
@@ -236,13 +235,13 @@ pub fn handle_find_file_nav(
 pub fn handle_command_bar_nav(
     nav: &KeybindDefaults,
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
 ) -> Option<Option<AppAction>> {
     // only handle when CommandBar is focused
     if !matches!(
-        orchestrator.focus().current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::CommandBar)
     ) {
         return None;
@@ -254,7 +253,7 @@ pub fn handle_command_bar_nav(
             let msg = &state.interaction.command_message;
             if !msg.contains("Unknown") {
                 CommandHandler::close(
-                    orchestrator.focus().current_target().as_ref(),
+                    orchestrator.current_target().as_ref(),
                     state,
                     orchestrator,
                     command_resolver,
@@ -266,7 +265,7 @@ pub fn handle_command_bar_nav(
         KeybindDefaults::Escape => {
             // ESC closes the command bar entirely
             CommandHandler::close(
-                orchestrator.focus().current_target().as_ref(),
+                orchestrator.current_target().as_ref(),
                 state,
                 orchestrator,
                 command_resolver,

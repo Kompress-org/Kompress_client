@@ -12,6 +12,7 @@ pub use manager::{FocusManagerExt, OverlayPayload};
 pub use query::*;
 pub use target::{FocusTarget, KeyMode, ModeHint, OverlayKind};
 
+pub type ClientFocusManager = tui_pages::FocusManager<OverlayKind, OverlayPayload>;
 pub type FocusIntent = tui_pages::FocusIntent<OverlayKind, OverlayPayload>;
 
 pub fn focus_set(target: FocusTarget) -> FocusIntent {

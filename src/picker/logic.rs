@@ -1,7 +1,6 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::picker::ClientPickerExt;
@@ -84,17 +83,17 @@ pub fn refresh_add_logic_picker_after_query_change(
 
 pub fn select_picker_entry(
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
     router: &mut Router,
 ) -> Option<AppAction> {
     let add_logic_reference = orchestrator
-        .focus_manager
+        
         .with_picker(AddLogicPageState::selected_dependency_reference)
         .flatten();
 
     let add_logic_table = orchestrator
-        .focus_manager
+        
         .with_picker(selected_add_logic_table)
         .flatten();
 
@@ -148,7 +147,7 @@ pub fn select_picker_entry(
             None
         };
 
-        orchestrator.focus_manager.with_picker_mut(|picker| {
+        orchestrator.with_picker_mut(|picker| {
             picker.input.set_text(format!("%table {} ", table_name));
             if let Some((columns, column_types)) = columns.as_ref() {
                 AddLogicPageState::rebuild_selected_table_picker_entries(
@@ -169,9 +168,9 @@ pub fn select_picker_entry(
 
     if let Some(reference) = add_logic_reference {
         if let Page::AddLogic(page) = &mut router.current {
-            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             page.insert_script_reference(&reference);
-            orchestrator.apply_focus_intent(crate::focus_manager::focus_set(
+            orchestrator.apply_client_focus_intent(crate::focus_manager::focus_set(
                 page.script_editor_focus_target(),
             ));
             state.interaction.command_message = format!("Inserted logic reference {}", reference);
@@ -179,7 +178,7 @@ pub fn select_picker_entry(
         }
     }
 
-    let form_picker = orchestrator.focus_manager.with_picker(|picker| {
+    let form_picker = orchestrator.with_picker(|picker| {
         if let Some(form_picker) = picker.form_mode_ref() {
             return Some(Ok(form_picker.clone()));
         }
@@ -199,7 +198,7 @@ pub fn select_picker_entry(
         Ok(form_picker) => form_picker,
         Err(AdminPickerSelection::Row((profile_name, table_name, record_id))) => {
             let target_path = format!("{}/{}", profile_name, table_name);
-            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             crate::pages::forms::picker::set_pending_selection(
                 state,
                 target_path.clone(),
@@ -208,7 +207,7 @@ pub fn select_picker_entry(
             return Some(AppAction::Navigate(AppView::Form(target_path)));
         }
         Err(AdminPickerSelection::Table((profile_name, table_name))) => {
-            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             return Some(AppAction::Navigate(AppView::Form(format!(
                 "{}/{}",
                 profile_name, table_name
@@ -218,11 +217,11 @@ pub fn select_picker_entry(
     let current_path = form_picker.path.clone();
     let profile_name = form_picker.profile_name.clone();
     if let Some(target) = orchestrator
-        .focus_manager
+        
         .with_picker(crate::pages::forms::picker::selected_target_option)
         .flatten()
     {
-        orchestrator.focus_manager.with_picker_mut(|picker| {
+        orchestrator.with_picker_mut(|picker| {
             picker.input_mut().set_text(format!("%target {} ", target));
             picker.refresh_filter();
             crate::pages::forms::picker::schedule_active_form_picker_search(state, grpc, picker);
@@ -231,11 +230,11 @@ pub fn select_picker_entry(
     }
 
     if let Some((target, column)) = orchestrator
-        .focus_manager
+        
         .with_picker(crate::pages::forms::picker::selected_target_column_option)
         .flatten()
     {
-        orchestrator.focus_manager.with_picker_mut(|picker| {
+        orchestrator.with_picker_mut(|picker| {
             picker
                 .input_mut()
                 .set_text(format!("%target {} %column {} ", target, column));
@@ -246,11 +245,11 @@ pub fn select_picker_entry(
     }
 
     if let Some((target_column, record_id, display_label)) = orchestrator
-        .focus_manager
+        
         .with_picker(crate::pages::forms::picker::selected_target_row)
         .flatten()
     {
-        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
 
         let editor_instance = state.editor_instance_for_path(&current_path);
         if let Some(editor) = state.editor_for_instance(&editor_instance) {
@@ -288,12 +287,12 @@ pub fn select_picker_entry(
     }
 
     let (table_name, record_id) = orchestrator
-        .focus_manager
+        
         .with_picker(crate::pages::forms::picker::selected_hit_target)
         .flatten()?;
     let target_path = format!("{}/{}", profile_name, table_name);
 
-    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+    orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
 
     if target_path != current_path {
         crate::pages::forms::picker::set_pending_selection(state, target_path.clone(), record_id);
@@ -344,14 +343,14 @@ fn selected_add_logic_table(picker: &crate::picker::PickerData) -> Option<String
 
 pub fn toggle_add_logic_dependency_picker(
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     page: &mut AddLogicPageState,
 ) {
     if matches!(
-        orchestrator.focus().current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::Picker)
     ) {
-        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
 
@@ -365,24 +364,24 @@ pub fn toggle_add_logic_dependency_picker(
     if !page.is_script_editor_active() {
         page.enter_script_editor();
     }
-    orchestrator.apply_focus_intent(crate::focus_manager::focus_set(
+    orchestrator.apply_client_focus_intent(crate::focus_manager::focus_set(
         page.script_editor_focus_target(),
     ));
-    orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker));
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
 }
 
 pub fn toggle_form_picker(
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
     path: &str,
     search_scope: crate::picker::FormPickerSearchScope,
 ) {
     if matches!(
-        orchestrator.focus().current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::Picker)
     ) {
-        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
 
@@ -411,7 +410,7 @@ pub fn toggle_form_picker(
             });
 
             match picker_result {
-                Ok(picker) => orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker)),
+                Ok(picker) => orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker)),
                 Err(error) => {
                     state.interaction.command_message = format!("Failed to open picker: {}", error);
                 }
@@ -420,8 +419,8 @@ pub fn toggle_form_picker(
         crate::picker::FormPickerSearchScope::CurrentTable => {
             let picker =
                 crate::pages::forms::picker::build_form_picker(path, &form_state, search_scope);
-            orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker));
-            orchestrator.focus_manager.with_picker_mut(|picker| {
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
+            orchestrator.with_picker_mut(|picker| {
                 crate::pages::forms::picker::schedule_active_form_picker_search(
                     state, grpc, picker,
                 );

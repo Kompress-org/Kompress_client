@@ -6,8 +6,7 @@ use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::storage::load_auth_data;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
-use crate::focus_manager::FocusManagerExt;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
@@ -204,11 +203,10 @@ pub async fn run_ui() -> Result<()> {
             // checked first. Canvas paste is handled automatically by the
             // tui-pages KeyHook system via handle_paste below.
             let handled_by_manual = {
-                let mut orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
                 handle_manual_overlay_paste(
                     event.clone(),
                     &mut app_state,
-                    &mut orchestrator,
+                    &mut event_handler.tui.focus,
                     &mut event_handler.tui.commands,
                     &mut event_handler.navigation_state,
                     &grpc_client,
@@ -289,54 +287,52 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
 
         let page_loader_outcome = {
-            let mut orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
-
             needs_redraw |= process_login_result(
                 &mut login_result_receiver,
                 &mut router,
                 &mut app_state,
                 &mut grpc_client,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
             );
 
             needs_redraw |= process_register_result(
                 &mut register_result_receiver,
                 &mut app_state,
                 &mut router,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
             );
 
             needs_redraw |= process_save_table_result(
                 &mut save_table_result_receiver,
                 &mut router,
                 &mut app_state,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
             );
 
             needs_redraw |= process_save_logic_result(
                 &mut save_logic_result_receiver,
                 &mut router,
                 &mut app_state,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
             );
 
             needs_redraw |= process_save_validation_result(
                 &mut save_validation_result_receiver,
                 &mut router,
                 &mut app_state,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
             );
 
             needs_redraw |= process_form_save_result(
                 &mut save_form_result_receiver,
                 &mut app_state,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
             );
 
             needs_redraw |= sync_navigation_access(
                 &mut router,
                 &mut buffer_state,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
                 app_state.auth_state.role.as_ref(),
             );
 
@@ -344,7 +340,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut grpc_client,
                 &mut app_state,
                 &config,
-                &mut orchestrator,
+                &mut event_handler.tui.focus,
                 &mut router,
                 &mut buffer_state,
                 &mut prev_view_profile_name,
@@ -394,7 +390,6 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
 
         if event_processed || needs_redraw || position_changed {
-            let orchestrator = InputOrchestrator::new(&mut event_handler.tui.focus);
             let current_dir = app_state.current_dir.clone();
             terminal
                 .draw(|f| {
@@ -403,7 +398,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut router,
                         &buffer_state,
                         &theme,
-                        orchestrator.focus_manager,
+                        &mut event_handler.tui.focus,
                         &mut event_handler.navigation_state,
                         &current_dir,
                         current_fps,
@@ -455,7 +450,7 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
 fn sync_navigation_access(
     router: &mut Router,
     buffer_state: &mut BufferState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     role: Option<&UserRole>,
 ) -> bool {
     let history_changed = buffer_state.sanitize_for_role(role);
@@ -471,7 +466,7 @@ fn sync_navigation_access(
             buffer_state,
         );
         if let Some(intent) = focus_intent {
-            orchestrator.apply_focus_intent(intent);
+            orchestrator.apply_client_focus_intent(intent);
         }
         return true;
     }

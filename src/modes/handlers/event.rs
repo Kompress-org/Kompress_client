@@ -11,7 +11,6 @@ use crate::interaction::action::{
 use crate::interaction::actions;
 use crate::interaction::command_registry;
 use crate::interaction::input_context;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::interaction::routing::handler::{ActionDecider, ActionResolution, PageIdentifier};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
@@ -234,11 +233,10 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
     ) {
-        let mut orchestrator = InputOrchestrator::new(focus);
         ActionExecutor::execute(
             resolution,
             self.app_state,
-            &mut orchestrator,
+            focus,
             self.grpc,
             self.router,
             self.buffer,

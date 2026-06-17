@@ -13,12 +13,11 @@ use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::executor::overlay_input;
-use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
 };
-use crate::interaction::orchestrator::logic::InputOrchestrator;
 use crate::interaction::routing::handler::ActionResolution;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
@@ -43,7 +42,7 @@ impl ActionExecutor {
     pub fn execute(
         resolution: ActionResolution,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         grpc: &mut GrpcClient,
         router: &mut Router,
         buffer: &mut BufferState,
@@ -54,7 +53,7 @@ impl ActionExecutor {
     ) {
         // Command bar was not closed after a command was executed, but this is the fix
         let is_command_bar_focused = matches!(
-            orchestrator.focus().current_target(),
+            orchestrator.current_target(),
             Some(FocusTarget::CommandBar)
         );
         if is_command_bar_focused {
@@ -74,7 +73,7 @@ impl ActionExecutor {
             if should_close {
                 tracing::info!("Closing command bar after resolved command");
                 CommandHandler::close(
-                    orchestrator.focus().current_target().as_ref(),
+                    orchestrator.current_target().as_ref(),
                     state,
                     orchestrator,
                     command_resolver,
@@ -89,7 +88,7 @@ impl ActionExecutor {
                 if let Some(intent) = Self::route_canvas(action, state, router, orchestrator, grpc)
                 {
                     tracing::info!("Applying focus intent from canvas: {:?}", intent);
-                    orchestrator.apply_focus_intent(intent);
+                    orchestrator.apply_client_focus_intent(intent);
                 }
                 None
             }
@@ -111,7 +110,7 @@ impl ActionExecutor {
                     navigation_state,
                 );
                 if let Some(i) = intent {
-                    orchestrator.apply_focus_intent(i);
+                    orchestrator.apply_client_focus_intent(i);
                 }
                 None
             }
@@ -145,7 +144,7 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
     ) {
         let role = state.auth_state.role.as_ref();
 
@@ -359,7 +358,7 @@ impl ActionExecutor {
         role: Option<&crate::state::pages::auth::UserRole>,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
     ) -> AppView {
         let target_view = normalize_view_for_role(&view, role);
         let (_, focus_intent) = NavigationCoordinator::navigate(
@@ -369,7 +368,7 @@ impl ActionExecutor {
         );
         buffer.sanitize_for_role(role);
         if let Some(intent) = focus_intent {
-            orchestrator.apply_focus_intent(intent);
+            orchestrator.apply_client_focus_intent(intent);
         }
         target_view
     }
@@ -379,12 +378,12 @@ impl ActionExecutor {
         role: Option<&crate::state::pages::auth::UserRole>,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
     ) {
         buffer.sanitize_for_role(role);
         let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer);
         if let Some(intent) = focus_intent {
-            orchestrator.apply_focus_intent(intent);
+            orchestrator.apply_client_focus_intent(intent);
         }
     }
 
@@ -393,7 +392,7 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
     ) {
         if !matches!(router.current, Page::Form(_)) {
             state.interaction.command_message =
@@ -424,14 +423,14 @@ impl ActionExecutor {
         state: &mut AppState,
         buffer: &mut BufferState,
         router: &mut Router,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
     ) {
         Self::sync_active_editor_instance(state, buffer);
         let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
         let (_, focus_intent) =
             NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
         if let Some(intent) = focus_intent {
-            orchestrator.apply_focus_intent(intent);
+            orchestrator.apply_client_focus_intent(intent);
         }
         Self::sync_active_editor_instance(state, buffer);
     }
@@ -444,7 +443,7 @@ impl ActionExecutor {
         action: ResolvedAction,
         state: &mut AppState,
         router: &mut Router,
-        orchestrator: &InputOrchestrator<'_>,
+        orchestrator: &ClientFocusManager,
         grpc: &mut GrpcClient,
     ) -> Option<FocusIntent> {
         let ResolvedAction::Canvas(canvas_act) = action else {
@@ -452,7 +451,7 @@ impl ActionExecutor {
             return None;
         };
 
-        let current_focus = orchestrator.focus().current_target();
+        let current_focus = orchestrator.current_target();
 
         let outcome = {
             let mut widgets = ActiveCanvasWidgets::new(state, router, current_focus.clone());
@@ -483,13 +482,13 @@ impl ActionExecutor {
     fn route_page(
         action: ResolvedAction,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         router: &mut Router,
         grpc: &mut GrpcClient,
         _buffer: &mut BufferState,
         config: &Config,
     ) -> Option<AppAction> {
-        let focus = orchestrator.focus().current_target();
+        let focus = orchestrator.current_target();
 
         // Check if this is a button activation (Select on a focused button)
         if Self::is_button_select(&action, &focus) {
@@ -518,7 +517,7 @@ impl ActionExecutor {
             return match result {
                 Ok(page_result) => {
                     if let Some(intent) = page_result.focus_intent {
-                        orchestrator.apply_focus_intent(intent);
+                        orchestrator.apply_client_focus_intent(intent);
                     }
 
                     match page_result.app_action {
@@ -550,7 +549,7 @@ impl ActionExecutor {
                             }
                         },
                         None => {
-                            if !orchestrator.focus().has_overlay() {
+                            if !orchestrator.has_overlay() {
                                 Self::apply_navigation_fallback(&action, orchestrator);
                             }
                             None
@@ -711,7 +710,7 @@ impl ActionExecutor {
         match result {
             Ok(page_result) => {
                 if let Some(intent) = page_result.focus_intent {
-                    orchestrator.apply_focus_intent(intent);
+                    orchestrator.apply_client_focus_intent(intent);
                 }
 
                 match page_result.app_action {
@@ -738,7 +737,7 @@ impl ActionExecutor {
                         ),
                     },
                     None => {
-                        if !orchestrator.focus().has_overlay() {
+                        if !orchestrator.has_overlay() {
                             Self::apply_navigation_fallback(&action, orchestrator);
                         }
                         None
@@ -761,11 +760,11 @@ impl ActionExecutor {
 
     fn show_keybindings_picker(
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         config: &Config,
     ) {
         match crate::command_palette::keybindings::build_picker(config) {
-            Ok(picker) => orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker)),
+            Ok(picker) => orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker)),
             Err(error) => {
                 state.interaction.command_message =
                     format!("Failed to open keybindings picker: {}", error);
@@ -776,13 +775,13 @@ impl ActionExecutor {
     fn route_type(
         chord: KeyChord,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         router: &mut Router,
         grpc: &mut GrpcClient,
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) -> Option<FocusIntent> {
-        let current_focus = orchestrator.focus().current_target();
+        let current_focus = orchestrator.current_target();
         let ev = KeyEvent {
             code: chord.code,
             modifiers: chord.modifiers,
@@ -791,7 +790,7 @@ impl ActionExecutor {
         };
 
         if matches!(current_focus, Some(FocusTarget::Picker)) {
-            orchestrator.focus_manager.with_picker_mut(|picker| {
+            orchestrator.with_picker_mut(|picker| {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                     picker.refresh_filter();
@@ -858,7 +857,7 @@ impl ActionExecutor {
     fn route_global(
         action: ResolvedAction,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         router: &mut Router,
         terminal: &mut TerminalCore,
         grpc: &mut GrpcClient,
@@ -901,7 +900,7 @@ impl ActionExecutor {
 
                 // Command line actions that may produce events
                 KeybindAction::CommandLine(cmd) => {
-                    let current = orchestrator.focus().current_target();
+                    let current = orchestrator.current_target();
                     let target = current.as_ref();
 
                     match cmd {
@@ -925,7 +924,7 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandBackspace => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                orchestrator.focus_manager.with_picker_mut(|picker| {
+                                orchestrator.with_picker_mut(|picker| {
                                     let outcome = picker.input_mut().input(KeyEvent {
                                         code: KeyCode::Backspace,
                                         modifiers: crossterm::event::KeyModifiers::empty(),
@@ -958,7 +957,7 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandAutocomplete => {
                             if matches!(target, Some(FocusTarget::Picker)) {
-                                orchestrator.focus_manager.with_picker_mut(|picker| {
+                                orchestrator.with_picker_mut(|picker| {
                                     let _ = picker.autocomplete_selected();
                                     crate::picker::logic::refresh_add_logic_picker_after_query_change(
                                         state, grpc, router, picker,
@@ -1081,19 +1080,19 @@ impl ActionExecutor {
                     // Default navigation fallback
                     match nav {
                         KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
-                            orchestrator.apply_focus_intent(FocusIntent::Prev);
+                            orchestrator.apply_client_focus_intent(FocusIntent::Prev);
                             None
                         }
                         KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
-                            orchestrator.apply_focus_intent(FocusIntent::Next);
+                            orchestrator.apply_client_focus_intent(FocusIntent::Next);
                             None
                         }
                         KeybindDefaults::Select => {
-                            let current_focus = orchestrator.focus().current_target();
+                            let current_focus = orchestrator.current_target();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
                                 let completed_suggestion = orchestrator
-                                    .focus_manager
+                                    
                                     .with_picker_mut(|picker| {
                                         if picker.input_ref().is_suggestions_active() {
                                             let _ = picker.autocomplete_selected();
@@ -1114,13 +1113,13 @@ impl ActionExecutor {
                                 }
 
                                 if let Some(selected_action) = orchestrator
-                                    .focus_manager
+                                    
                                     .with_picker(
                                         crate::command_palette::keybindings::selected_action,
                                     )
                                     .flatten()
                                 {
-                                    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                                    orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
                                     return Self::route_global(
                                         selected_action,
                                         state,
@@ -1165,10 +1164,10 @@ impl ActionExecutor {
                             }
 
                             if let Some(FocusTarget::DialogButton(index)) = current_focus {
-                                if let Some(dialog_data) = orchestrator.focus().get_dialog_data() {
+                                if let Some(dialog_data) = orchestrator.get_dialog_data() {
                                     if !dialog_data.buttons.is_empty() {
-                                        let purpose = orchestrator.focus().get_dialog_purpose();
-                                        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                                        let purpose = orchestrator.get_dialog_purpose();
+                                        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
                                         return Self::handle_dialog_result(
                                             DialogResult::Selected { purpose, index },
                                             state,
@@ -1180,7 +1179,7 @@ impl ActionExecutor {
                                 }
                             }
 
-                            orchestrator.apply_focus_intent(FocusIntent::Activate);
+                            orchestrator.apply_client_focus_intent(FocusIntent::Activate);
                             None
                         }
                         KeybindDefaults::Escape => {
@@ -1188,10 +1187,10 @@ impl ActionExecutor {
                                 return Some(AppAction::CloseCurrentBuffer);
                             }
 
-                            if orchestrator.focus().is_inside_section() {
-                                orchestrator.apply_focus_intent(FocusIntent::LeaveSection);
+                            if orchestrator.is_inside_section() {
+                                orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
                             }
-                            orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
                             None
                         }
                     }
@@ -1203,12 +1202,12 @@ impl ActionExecutor {
             },
 
             ResolvedAction::Focus(intent) => {
-                orchestrator.apply_focus_intent(intent);
+                orchestrator.apply_client_focus_intent(intent);
                 None
             }
 
             ResolvedAction::Canvas(ca) => {
-                let current_focus = orchestrator.focus().current_target();
+                let current_focus = orchestrator.current_target();
                 if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
                     match ca {
                         CanvasAction::MoveDown | CanvasAction::NextField => {
@@ -1229,9 +1228,9 @@ impl ActionExecutor {
 
     fn apply_navigation_fallback(
         action: &ResolvedAction,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
     ) {
-        if orchestrator.focus().has_overlay() {
+        if orchestrator.has_overlay() {
             tracing::info!(target: "ui_focus", "Fallback BLOCKED, overlay is active");
             return;
         }
@@ -1239,10 +1238,10 @@ impl ActionExecutor {
             tracing::info!(target: "ui_focus", "Fallback APPLYING: {:?}", ca);
             match ca {
                 CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
-                    orchestrator.apply_focus_intent(FocusIntent::Next);
+                    orchestrator.apply_client_focus_intent(FocusIntent::Next);
                 }
                 CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => {
-                    orchestrator.apply_focus_intent(FocusIntent::Prev);
+                    orchestrator.apply_client_focus_intent(FocusIntent::Prev);
                 }
                 _ => {}
             }
@@ -1252,7 +1251,7 @@ impl ActionExecutor {
     fn handle_app_action(
         action: AppAction,
         state: &mut AppState,
-        orchestrator: &mut InputOrchestrator<'_>,
+        orchestrator: &mut ClientFocusManager,
         grpc: &mut GrpcClient,
         router: &mut Router,
         config: &Config,
@@ -1454,11 +1453,11 @@ impl ActionExecutor {
                     purpose: Some(purpose),
                     is_loading: false,
                 };
-                orchestrator.apply_focus_intent(crate::focus_manager::show_dialog(data));
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(data));
                 None
             }
             AppAction::HideDialog => {
-                orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+                orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
                 None
             }
             _ => None,

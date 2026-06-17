@@ -1,5 +1,4 @@
-use crate::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget, Focusable};
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable};
 use crate::pages::add_validation::data::{AddValidationState, ColumnValidationAssignmentSource};
 use crate::pages::add_validation::state::{
     ADD_VALIDATION_LIBRARY_SECTION, AddValidationPageState, selected_library_entry_from_picker,
@@ -54,27 +53,27 @@ pub struct AssignmentRulePreviewData {
 
 pub fn toggle_library_search(
     page: &mut AddValidationPageState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) {
     if matches!(
-        orchestrator.focus().current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::Picker)
     ) {
-        orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
 
     let picker = page.build_library_picker();
-    orchestrator.apply_focus_intent(crate::focus_manager::show_picker(picker));
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
 }
 
 pub fn select_library_search_result(
     page: &mut AddValidationPageState,
     state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) {
     let selected_entry = orchestrator
-        .focus_manager
+        
         .with_picker(selected_library_entry_from_picker)
         .flatten();
 
@@ -86,8 +85,8 @@ pub fn select_library_search_result(
 
     let applied = page.apply_library_entry(entry);
     let item = page.focus_library_entry(entry).unwrap_or(0);
-    orchestrator.apply_focus_intent(FocusIntent::ClearOverlay);
-    orchestrator.apply_focus_intent(crate::focus_manager::register_page_and_enter_section(
+    orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
         page.focus_targets(),
         ADD_VALIDATION_LIBRARY_SECTION,
         page.library_item_count(),
@@ -1005,9 +1004,9 @@ pub fn handle_save_side_effect(
     draft: AddValidationState,
     state: &mut AppState,
     grpc: &mut GrpcClient,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) {
-    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
         "Saving",
         "Please wait...",
     ));

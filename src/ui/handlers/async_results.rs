@@ -1,5 +1,5 @@
 use crate::dialog::{hide_dialog, show_dialog};
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::ClientFocusManager;
 use crate::navigation::{Page, Router};
 use crate::pages::login;
 use crate::pages::login::LoginResult;
@@ -17,7 +17,7 @@ pub fn process_login_result(
     router: &mut Router,
     app_state: &mut AppState,
     grpc_client: &mut GrpcClient,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
         let _ = receiver.try_recv();
@@ -42,7 +42,7 @@ pub fn process_register_result(
     receiver: &mut mpsc::Receiver<RegisterResult>,
     app_state: &mut AppState,
     router: &mut Router,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     let Page::Register(register_state) = &mut router.current else {
         let _ = receiver.try_recv();
@@ -65,7 +65,7 @@ pub fn process_save_table_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
@@ -109,7 +109,7 @@ pub fn process_save_logic_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
@@ -146,7 +146,7 @@ pub fn process_save_validation_result(
     receiver: &mut mpsc::Receiver<Result<String>>,
     router: &mut Router,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {
@@ -196,7 +196,7 @@ pub fn process_save_validation_result(
 pub fn process_form_save_result(
     receiver: &mut mpsc::Receiver<Result<crate::pages::forms::AsyncFormSaveResult>>,
     app_state: &mut AppState,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     match receiver.try_recv() {
         Ok(result) => {

@@ -301,7 +301,7 @@ pub fn schedule_admin_object_picker_row_search(
 
 pub fn apply_pending_admin_picker_row_results(
     app_state: &mut AppState,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) -> bool {
     let mut needs_redraw = false;
 
@@ -313,7 +313,7 @@ pub fn apply_pending_admin_picker_row_results(
         app_state.forms_runtime.finish_job();
 
         let updated = orchestrator
-            .focus_manager
+            
             .with_picker_mut(|picker| {
                 let Some(mode) = picker.admin_object_mode_mut() else {
                     return false;

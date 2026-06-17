@@ -3,13 +3,13 @@
 use crate::common::FocusManagerTestExt;
 use client::buffer::{AppView, BufferState};
 use client::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
-use client::interaction::orchestrator::logic::InputOrchestrator;
+use client::focus_manager::{ClientFocusManager, FocusManagerExt};
 use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 use client::navigation::{Page, Router};
 
-fn apply_intent(orchestrator: &mut InputOrchestrator, intent: Option<FocusIntent>) {
+fn apply_intent(orchestrator: &mut ClientFocusManager, intent: Option<FocusIntent>) {
     if let Some(intent) = intent {
-        orchestrator.apply_focus_intent(intent);
+        orchestrator.apply_client_focus_intent(intent);
     }
 }
 
@@ -33,7 +33,7 @@ fn navigate_to_page_updates_buffer_router_and_focus_together() {
     assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::CanvasField(0))
     ));
 }
@@ -44,7 +44,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     let mut buffer = BufferState::default();
     let mut orchestrator = crate::common::input_orchestrator();
     orchestrator
-        .focus_manager
+        
         .register_client_page(vec![FocusTarget::Button(0)]);
 
     let (result, intent) = NavigationCoordinator::navigate(
@@ -66,7 +66,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     );
     assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
     assert!(matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::Button(0))
     ));
 }
@@ -102,7 +102,7 @@ fn switch_buffer_restores_router_and_focus_for_page_views() {
     assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::CanvasField(0))
     ));
 }
@@ -138,7 +138,7 @@ fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
     assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
-        orchestrator.focus_manager.current_target(),
+        orchestrator.current_target(),
         Some(FocusTarget::CanvasField(0))
     ));
 }
@@ -176,5 +176,5 @@ fn close_add_validation_rule_prefers_validation_set_return_target() {
         Some(&AppView::AddValidationSet { profile_name })
     );
     assert!(matches!(router.current, Page::AddValidationSet(_)));
-    assert!(orchestrator.focus_manager.current_target().is_some());
+    assert!(orchestrator.current_target().is_some());
 }

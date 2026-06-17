@@ -1,6 +1,7 @@
 // src/pages/register/logic.rs
 
 use crate::dialog::state::DialogData;
+use crate::focus_manager::FocusManagerExt;
 use crate::pages::register::RegisterFormState;
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
@@ -23,7 +24,7 @@ pub fn handle_registration_result(
     result: RegisterResult,
     _app_state: &mut AppState,
     register_state: &mut RegisterFormState,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) -> bool {
     match result {
         RegisterResult::Success(response) => {
@@ -31,7 +32,7 @@ pub fn handle_registration_result(
                 "Registration Successful!\n\nUser ID: {}\nUsername: {}\nEmail: {}\nRole: {}",
                 response.id, response.username, response.email, response.role
             );
-            orchestrator.apply_focus_intent(crate::focus_manager::update_dialog(DialogData {
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
                 title: "Registration Success".to_string(),
                 message: success_message.clone(),
                 buttons: vec!["OK".to_string()],
@@ -41,7 +42,7 @@ pub fn handle_registration_result(
             info!(message = %success_message, "Registration successful");
         }
         RegisterResult::Failure(err_msg) | RegisterResult::ConnectionError(err_msg) => {
-            orchestrator.apply_focus_intent(crate::focus_manager::update_dialog(DialogData {
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
                 title: "Registration Failed".to_string(),
                 message: err_msg.clone(),
                 buttons: vec!["OK".to_string()],
@@ -67,9 +68,9 @@ pub fn handle_register_side_effect(
     r: String,
     state: &mut AppState,
     grpc: &mut GrpcClient,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) {
-    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
         "Registering",
         "Please wait...",
     ));

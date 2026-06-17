@@ -1,6 +1,6 @@
 // src/pages/forms/loader.rs
 use crate::focus_manager::Focusable;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::Router;
 use crate::{
     config::binds::Config, pages::forms::runtime, services::grpc_client::GrpcClient,
@@ -13,7 +13,7 @@ pub async fn ensure_form_loaded_and_count(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     config: &Config,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
     profile: &str,
     table: &str,
 ) -> Result<()> {
@@ -72,7 +72,7 @@ pub async fn ensure_form_loaded_and_count(
             editor.data_provider_mut().reset_to_empty();
         }
         let focus_targets = editor.data_provider().focus_targets();
-        orchestrator.apply_focus_intent(crate::focus_manager::register_page(focus_targets));
+        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
     }
 
     let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, &path);
@@ -84,7 +84,7 @@ pub async fn ensure_form_loaded_and_count(
 pub fn process_pending_form_updates(
     app_state: &mut AppState,
     router: &Router,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> bool {
     let mut needs_redraw = runtime::process_pending_updates(app_state);
     needs_redraw |=

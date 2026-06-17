@@ -271,7 +271,7 @@ pub fn schedule_active_form_picker_search(
 pub fn apply_pending_picker_results(
     app_state: &mut AppState,
     router: &crate::navigation::Router,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) -> bool {
     let mut needs_redraw = false;
 
@@ -279,7 +279,7 @@ pub fn apply_pending_picker_results(
         app_state.forms_runtime.finish_job();
         let mut clear_overlay = false;
         let updated = orchestrator
-            .focus_manager
+            
             .with_picker_mut(|picker| {
                 let Some(form_picker) = picker.form_mode_mut() else {
                     return false;
@@ -340,7 +340,7 @@ pub fn apply_pending_picker_results(
         }
 
         if clear_overlay {
-            orchestrator.apply_focus_intent(crate::focus_manager::FocusIntent::ClearOverlay);
+            orchestrator.apply_client_focus_intent(crate::focus_manager::FocusIntent::ClearOverlay);
         }
 
         needs_redraw = true;

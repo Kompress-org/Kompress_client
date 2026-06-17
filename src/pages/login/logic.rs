@@ -2,6 +2,7 @@
 
 use crate::config::storage::storage::{StoredAuthData, save_auth_data};
 use crate::dialog::state::DialogData;
+use crate::focus_manager::FocusManagerExt;
 use crate::pages::login::LoginFormState;
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
@@ -25,7 +26,7 @@ pub fn handle_login_result(
     result: LoginResult,
     app_state: &mut AppState,
     login_state: &mut LoginFormState,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) -> bool {
     match result {
         LoginResult::Success(response) => {
@@ -49,7 +50,7 @@ pub fn handle_login_result(
                 "Login Successful!\n\nUsername: {}\nUser ID: {}\nRole: {}",
                 response.username, response.user_id, response.role
             );
-            orchestrator.apply_focus_intent(crate::focus_manager::update_dialog(DialogData {
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
                 title: "Login Success".to_string(),
                 message: success_message.clone(),
                 buttons: vec!["Menu".to_string(), "Exit".to_string()],
@@ -59,7 +60,7 @@ pub fn handle_login_result(
             info!(message = %success_message, "Login successful");
         }
         LoginResult::Failure(err_msg) | LoginResult::ConnectionError(err_msg) => {
-            orchestrator.apply_focus_intent(crate::focus_manager::update_dialog(DialogData {
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
                 title: "Login Failed".to_string(),
                 message: err_msg.clone(),
                 buttons: vec!["OK".to_string()],
@@ -85,9 +86,9 @@ pub fn handle_login_side_effect(
     p: String,
     state: &mut AppState,
     grpc: &mut GrpcClient,
-    orchestrator: &mut crate::interaction::orchestrator::logic::InputOrchestrator<'_>,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) {
-    orchestrator.apply_focus_intent(crate::focus_manager::show_loading(
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
         "Authentication",
         "Connecting to server...",
     ));

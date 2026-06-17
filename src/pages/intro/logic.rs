@@ -1,6 +1,6 @@
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
-use crate::interaction::orchestrator::logic::InputOrchestrator;
+use crate::focus_manager::ClientFocusManager;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 
@@ -8,7 +8,7 @@ pub fn handle_continue_selected_profile(
     state: &mut AppState,
     grpc: &mut GrpcClient,
     config: &Config,
-    orchestrator: &mut InputOrchestrator<'_>,
+    orchestrator: &mut ClientFocusManager,
 ) -> AppAction {
     let Some(profile_name) = state.selected_profile.clone() else {
         return AppAction::ShowDialog {
