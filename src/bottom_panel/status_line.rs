@@ -6,7 +6,7 @@ use crate::navigation::Router;
 use crate::state::app::state::AppState;
 #[cfg(not(feature = "ui-debug"))]
 use ratatui::text::{Line, Span};
-use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+use ratatui::{Frame, layout::Rect, widgets::{Block, Paragraph}};
 #[cfg(feature = "ui-debug")]
 use ratatui::{text::Text, widgets::Wrap};
 #[cfg(not(feature = "ui-debug"))]
@@ -96,7 +96,8 @@ pub fn render_status_line(
             };
             f.render_widget(paragraph, area);
         } else {
-            let paragraph = Paragraph::new("").style(theme.app_bg);
+            f.render_widget(Block::default().style(theme.statusline), area);
+            let paragraph = Paragraph::new("");
             f.render_widget(paragraph, area);
         }
     }
@@ -177,60 +178,54 @@ pub fn render_status_line(
             };
 
         let dir_width = UnicodeWidthStr::width(dir_display_text_str.as_str());
-        let current_content_width = left_section_width
+
+        f.render_widget(Block::default().style(theme.statusline), area);
+
+        let line = Line::from(vec![
+            Span::styled(spinner_text, theme.text),
+            Span::styled(SPINNER_GAP, theme.text),
+            Span::styled(mode_text, theme.text),
+            Span::styled(separator, theme.text),
+            Span::styled(dir_display_text_str.as_str(), theme.text),
+        ]);
+
+        let mut line_spans: Vec<Span> = line.spans.into_iter().collect();
+
+        if !unsaved_marker.is_empty() {
+            line_spans.push(Span::styled(UNSAVED_MARKER_GAP, theme.text));
+            line_spans.push(Span::styled(unsaved_marker, theme.text));
+        }
+
+        let current_content_width = spinner_width
+            + spinner_gap_width
+            + mode_width
+            + separator_width
             + dir_width
             + unsaved_marker_gap_width
             + unsaved_marker_width
-            + right_section_width;
-
-        let mut line_spans = Vec::new();
-        line_spans.push(Span::styled(
-            spinner_text,
-            theme.active_item,
-        ));
-        line_spans.push(Span::styled(SPINNER_GAP, theme.border));
-
-        line_spans.push(Span::styled(mode_text, theme.border_active));
-        line_spans.extend([
-            Span::styled(separator, theme.border),
-            Span::styled(dir_display_text_str.as_str(), theme.text),
-        ]);
-        if !unsaved_marker.is_empty() {
-            line_spans.push(Span::styled(
-                UNSAVED_MARKER_GAP,
-                theme.border,
-            ));
-            line_spans.push(Span::styled(
-                unsaved_marker,
-                theme.warning,
-            ));
-        }
+            + program_info_width
+            + if show_fps {
+                separator_width + fps_width
+            } else {
+                0
+            }
+            + right_padding_width;
 
         let padding_needed = available_width.saturating_sub(current_content_width);
         if padding_needed > 0 {
-            line_spans.push(Span::styled(
-                " ".repeat(padding_needed),
-                theme.app_bg,
-            ));
+            line_spans.push(Span::styled(" ".repeat(padding_needed), theme.text));
         }
 
-        line_spans.push(Span::styled(
-            program_info.as_str(),
-            theme.muted,
-        ));
+        line_spans.push(Span::styled(program_info.as_str(), theme.text));
 
         if show_fps {
-            line_spans.push(Span::styled(separator, theme.border));
-            line_spans.push(Span::styled(
-                fps_text.as_str(),
-                theme.muted,
-            ));
+            line_spans.push(Span::styled(separator, theme.text));
+            line_spans.push(Span::styled(fps_text.as_str(), theme.text));
         }
 
-        line_spans.push(Span::styled(RIGHT_PADDING, theme.app_bg));
+        line_spans.push(Span::styled(RIGHT_PADDING, theme.text));
 
-        let paragraph = Paragraph::new(Line::from(line_spans)).style(theme.app_bg);
-
+        let paragraph = Paragraph::new(Line::from(line_spans));
         f.render_widget(paragraph, area);
     }
 }
