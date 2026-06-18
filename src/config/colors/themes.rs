@@ -1,27 +1,6 @@
 // src/config/colors/themes.rs
-use anyhow::{Context, Result};
 use ratatui::style::{Color, Modifier, Style};
 use std::path::{Path, PathBuf};
-use tui_pages::ThemeLoader;
-
-// ---------------------------------------------------------------------------
-// Fallback helpers — used when the raw Helix theme doesn't cover a scope.
-// ---------------------------------------------------------------------------
-
-/// Return the first non-default `Style` found by trying `scopes` against the
-/// raw Helix theme via dot-fallback [`tui_pages::Theme::try_get`].
-fn style_from_scopes(theme: &tui_pages::Theme, scopes: &[&str]) -> Style {
-    let mut style = Style::default();
-    for scope in scopes {
-        if let Some(found) = theme.try_get(scope) {
-            style = style.patch(found);
-            if style.fg.is_some() && style.bg.is_some() {
-                break;
-            }
-        }
-    }
-    style
-}
 
 // ---------------------------------------------------------------------------
 // ClientCanvasTheme — connects `CanvasTheme` to Helix scopes.
@@ -81,22 +60,19 @@ impl tui_pages::canvas::CanvasTheme for ClientCanvasTheme {
 }
 
 impl ClientCanvasTheme {
-    fn from_helix_theme(theme: &tui_pages::Theme) -> Self {
+    fn from_theme_styles(styles: &tui_pages::ThemeStyles) -> Self {
         Self {
-            background: style_from_scopes(theme, &["ui.background"]),
-            label: style_from_scopes(theme, &["ui.linenr", "ui.virtual", "ui.text"]),
-            input: style_from_scopes(theme, &["ui.text"]),
-            input_active: style_from_scopes(theme, &["ui.text.focus", "ui.cursorline.primary"]),
-            selection: style_from_scopes(theme, &["ui.selection"]),
-            completion: style_from_scopes(theme, &["ui.virtual", "comment"]),
-            suggestions: style_from_scopes(theme, &["ui.menu"]),
-            suggestion_selected: style_from_scopes(theme, &["ui.menu.selected"]),
-            warning: style_from_scopes(theme, &["warning", "diagnostic.warning"]),
-            border: style_from_scopes(theme, &["ui.window"]),
-            border_active: style_from_scopes(
-                theme,
-                &["ui.cursor.primary.normal", "ui.text.focus"],
-            ),
+            background: styles.background,
+            label: styles.text.patch(styles.muted),
+            input: styles.text,
+            input_active: styles.text.patch(styles.cursorline).patch(styles.text_focus),
+            selection: styles.selection,
+            completion: styles.text_inactive,
+            suggestions: styles.menu,
+            suggestion_selected: styles.menu_selected,
+            warning: styles.warning,
+            border: styles.window,
+            border_active: styles.text_focus.patch(styles.cursor_normal),
         }
     }
 }
@@ -110,6 +86,10 @@ pub struct Theme {
     /// The underlying Helix theme (scopes → ratatui Style), kept for
     /// introspection / debugging.
     pub raw: tui_pages::Theme,
+
+    /// Cached typed Helix UI role styles, used to derive dialog/picker
+    /// themes and for any component that benefits from semantic roles.
+    pub styles: tui_pages::ThemeStyles,
 
     // --- Surface ---
     pub app_bg: Style,
@@ -146,104 +126,47 @@ impl Theme {
     // Constructors
     // ------------------------------------------------------------------
 
-    pub fn load(theme_ref: &str) -> Result<Self> {
-        let theme_dir = Self::theme_dir();
-        let loader = ThemeLoader::new(Self::theme_dirs());
-        let path = Path::new(theme_ref);
-        let parsed = if path.components().count() > 1 || path.extension().is_some() {
-            let theme_path = if path.is_absolute() {
-                path.to_path_buf()
-            } else if path.components().count() == 1 {
-                theme_dir.join(path)
-            } else {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
-            };
-            loader
-                .load_path(&theme_path)
-                .with_context(|| format!("failed to load theme file {}", theme_path.display()))?
-        } else {
-            loader
-                .load(theme_ref)
-                .with_context(|| format!("failed to load theme {theme_ref:?}"))?
-        };
-
-        Ok(Self::from_helix_theme(parsed))
-    }
-
-    fn theme_dir() -> PathBuf {
+    pub fn theme_dir() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("themes")
     }
 
-    fn theme_dirs() -> Vec<PathBuf> {
-        let mut dirs = vec![Self::theme_dir()];
-        if let Some(config_dir) = dirs::config_dir() {
-            dirs.push(config_dir.join("helix").join("themes"));
-        }
-        dirs
-    }
-
-    fn from_helix_theme(helix_theme: tui_pages::Theme) -> Self {
-        let app_bg = style_from_scopes(&helix_theme, &["ui.background"]);
-        let text = style_from_scopes(&helix_theme, &["ui.text"]);
+    pub fn from_theme_manager(manager: &tui_pages::ThemeManager) -> Self {
+        let helix_theme = manager.current().clone();
+        let styles = manager.styles().clone();
+        let app_bg = styles.background;
+        let text = styles.text;
 
         Self {
-            canvas: ClientCanvasTheme::from_helix_theme(&helix_theme),
+            canvas: ClientCanvasTheme::from_theme_styles(&styles),
 
             // Surface
             app_bg,
             text,
-            muted: style_from_scopes(
-                &helix_theme,
-                &["ui.linenr", "ui.virtual", "comment"],
-            ),
-            border: style_from_scopes(&helix_theme, &["ui.window"]),
-            border_active: style_from_scopes(
-                &helix_theme,
-                &["ui.cursor.primary.normal", "ui.text.focus"],
-            ),
+            muted: styles.muted,
+            border: styles.window,
+            border_active: styles.cursor_normal.patch(styles.text_focus),
 
             // Selection / item
-            selection: style_from_scopes(&helix_theme, &["ui.selection"]),
-            active_item: style_from_scopes(
-                &helix_theme,
-                &["ui.menu.selected", "ui.selection"],
-            ),
-            inactive_item: style_from_scopes(&helix_theme, &["ui.menu", "ui.text"]),
+            selection: styles.selection,
+            active_item: styles.menu_selected,
+            inactive_item: styles.text.patch(styles.menu),
 
             // Status area
-            statusline: style_from_scopes(&helix_theme, &["ui.statusline"]),
-            statusline_mode: style_from_scopes(
-                &helix_theme,
-                &[
-                    "ui.statusline.normal",
-                    "ui.statusline.insert",
-                    "ui.statusline.select",
-                ],
-            ),
-            commandline: style_from_scopes(
-                &helix_theme,
-                &["ui.statusline", "ui.text"],
-            ),
+            statusline: styles.statusline,
+            statusline_mode: styles.statusline_normal,
+            commandline: styles.text.patch(styles.statusline),
 
             // Controls
-            button: style_from_scopes(&helix_theme, &["ui.menu", "ui.text"]),
-            button_active: style_from_scopes(
-                &helix_theme,
-                &["ui.menu.selected", "ui.selection"],
-            ),
+            button: styles.text.patch(styles.menu),
+            button_active: styles.menu_selected,
 
             // Semantics
-            warning: style_from_scopes(&helix_theme, &["warning", "diagnostic.warning"]),
-            error: style_from_scopes(
-                &helix_theme,
-                &["error", "diagnostic.error"],
-            ),
-            success: style_from_scopes(
-                &helix_theme,
-                &["diagnostic.hint", "info"],
-            ),
+            warning: styles.warning,
+            error: styles.error,
+            success: styles.success,
 
             raw: helix_theme,
+            styles,
         }
     }
 
@@ -257,6 +180,7 @@ impl Theme {
         let white = Style::default().fg(Color::White);
         Self {
             raw: tui_pages::Theme::empty(),
+            styles: tui_pages::ThemeStyles::default(),
             app_bg: Style::default().bg(Color::Rgb(245, 245, 245)),
             text: black,
             muted: Style::default().fg(Color::Gray),
@@ -298,6 +222,7 @@ impl Theme {
         let white = Style::default().fg(Color::White);
         Self {
             raw: tui_pages::Theme::empty(),
+            styles: tui_pages::ThemeStyles::default(),
             app_bg: Style::default().bg(Color::Rgb(30, 30, 30)),
             text: white,
             muted: Style::default().fg(Color::Gray),
@@ -339,6 +264,7 @@ impl Theme {
         let black = Style::default().fg(Color::Black);
         Self {
             raw: tui_pages::Theme::empty(),
+            styles: tui_pages::ThemeStyles::default(),
             app_bg: Style::default().bg(Color::White),
             text: black,
             muted: Style::default().fg(Color::DarkGray),

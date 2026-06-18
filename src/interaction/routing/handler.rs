@@ -51,9 +51,6 @@ impl ActionDecider {
                 // Focus changes are always handled globally by orchestrator
                 ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))
             }
-            ResolvedAction::SetTheme(theme_ref) => {
-                ActionResolution::GlobalLogic(ResolvedAction::SetTheme(theme_ref.clone()))
-            }
             // UI / Global keybind scope
             ResolvedAction::Keybind(kb) => {
                 if let KeybindAction::Navigation(nav) = kb {

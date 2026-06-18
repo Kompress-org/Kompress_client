@@ -1,6 +1,7 @@
 // src/state/app/state.rs
 
 use crate::config::binds::Config;
+use crate::config::colors::themes::Theme;
 use crate::editor_instance::EditorInstanceId;
 use crate::interaction::action::ResolvedAction;
 use crate::pages::add_validation_set::data::AddValidationSetState;
@@ -15,6 +16,7 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use std::env;
+use std::path::Path;
 use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
@@ -78,7 +80,7 @@ pub struct DebugState {
 pub struct InteractionState {
     pub command_input: CommandBarState,
     pub command_message: String,
-    pub pending_theme_change: Option<String>,
+    pub pending_theme_message: Option<String>,
     pub input_hints: Vec<InputHint<ResolvedAction>>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
@@ -116,8 +118,10 @@ pub struct AppState {
     pub ui: UiState,
     pub interaction: InteractionState,
 
-    // Authentication state
+    // Auth / Theme
     pub auth_state: AuthState,
+    pub theme_manager: tui_pages::ThemeManager,
+    pub theme: Theme,
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub active_editor_instance: Option<EditorInstanceId>,
@@ -138,6 +142,10 @@ impl AppState {
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         let last_export_path = current_dir.clone();
+        let theme_manager = tui_pages::ThemeManager::default_search_paths(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("themes"),
+        );
+        let theme = Theme::from_theme_manager(&theme_manager);
         Ok(AppState {
             current_dir,
             last_export_path,
@@ -154,7 +162,7 @@ impl AppState {
             interaction: InteractionState {
                 command_input: CommandBarState::default(),
                 command_message: String::new(),
-                pending_theme_change: None,
+                pending_theme_message: None,
                 input_hints: Vec::new(),
                 login_result_sender: login_tx,
                 register_result_sender: register_tx,
@@ -165,6 +173,8 @@ impl AppState {
                 should_exit: false,
             },
             auth_state: AuthState::new(),
+            theme_manager,
+            theme,
             form_editor: HashMap::new(),
             active_editor_instance: None,
             forms_runtime: FormRuntime::new(),
@@ -173,6 +183,18 @@ impl AppState {
             #[cfg(feature = "ui-debug")]
             debug_state: None,
         })
+    }
+
+    /// Load (or hot-switch) a theme by name or file path.
+    ///
+    /// Calls `theme_manager.load_ref()` which accepts theme names
+    /// (`"catppuccin_mocha"`), filenames (`"catppuccin_mocha.toml"`), or
+    /// explicit file paths. The cached client `Theme` is refreshed
+    /// atomically after a successful load.
+    pub fn load_theme(&mut self, theme_ref: &str) -> Result<()> {
+        self.theme_manager.load_ref(theme_ref)?;
+        self.theme = Theme::from_theme_manager(&self.theme_manager);
+        Ok(())
     }
 
     pub fn set_current_view_table(&mut self, profile_name: String, table_name: String) {

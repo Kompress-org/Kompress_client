@@ -1223,11 +1223,6 @@ impl ActionExecutor {
                 }
                 None
             }
-
-            ResolvedAction::SetTheme(theme_ref) => {
-                state.interaction.pending_theme_change = Some(theme_ref);
-                None
-            }
         }
     }
 
