@@ -35,7 +35,7 @@ pub fn render_add_validation_set(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
@@ -196,7 +196,7 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(theme.muted),
+            .border_style(theme.app_bg),
     );
     f.render_widget(profile_text, area);
 }
@@ -607,7 +607,7 @@ fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str,
         .title(title)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.muted);
+        .border_style(theme.app_bg);
     f.render_widget(
         Paragraph::new(message)
             .style(theme.muted)
@@ -668,16 +668,12 @@ fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usi
     }
 }
 
-fn pane_block<'a>(title: &'a str, theme: &Theme, focused: bool) -> Block<'a> {
+fn pane_block<'a>(title: &'a str, theme: &Theme, _focused: bool) -> Block<'a> {
     Block::default()
         .title(title)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(if focused {
-            theme.border_active
-        } else {
-            theme.border
-        })
+        .border_style(theme.app_bg)
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {
@@ -689,11 +685,7 @@ fn list_item_style(theme: &Theme, selected: bool) -> Style {
 }
 
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
-    let border_style = if focused {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let border_style = theme.app_bg;
     let text_style = if focused {
         theme.button_active
     } else {

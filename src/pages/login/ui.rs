@@ -27,7 +27,7 @@ pub fn render_login(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .title(" Login ")
         .style(theme.app_bg);
 
@@ -70,11 +70,7 @@ pub fn render_login(
     } else {
         theme.text
     };
-    let login_border = if login_active {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let login_border = theme.app_bg;
 
     f.render_widget(
         Paragraph::new("Login")
@@ -96,11 +92,7 @@ pub fn render_login(
     } else {
         theme.text
     };
-    let return_border = if return_active {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let return_border = theme.app_bg;
 
     f.render_widget(
         Paragraph::new("Return")

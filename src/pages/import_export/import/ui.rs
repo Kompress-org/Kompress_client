@@ -24,7 +24,7 @@ pub fn render_import(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -61,7 +61,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         .title(" CSV Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border);
+        .border_style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -149,7 +149,7 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
             .title(" Progress ")
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(theme.border),
+            .border_style(theme.app_bg),
     );
     f.render_widget(status, area);
 }
@@ -184,11 +184,7 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
                     Block::default()
                         .borders(Borders::ALL)
                         .border_type(BorderType::Plain)
-                        .border_style(if focused {
-                            theme.border_active
-                        } else {
-                            theme.border
-                        }),
+                        .border_style(theme.app_bg),
                 ),
             chunks[index],
         );

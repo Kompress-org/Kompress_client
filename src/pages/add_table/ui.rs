@@ -28,7 +28,7 @@ pub fn render_add_table(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
@@ -133,7 +133,7 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(theme.muted),
+            .border_style(theme.app_bg),
     );
     f.render_widget(header, area);
 }
@@ -463,9 +463,9 @@ fn render_buttons(
 
 fn render_button(f: &mut Frame, area: Rect, theme: &Theme, label: &str, focused: bool) {
     let (text_style, border_style) = if focused {
-        (theme.button_active, theme.border_active)
+        (theme.button_active, theme.app_bg)
     } else {
-        (theme.button, theme.border)
+        (theme.button, theme.app_bg)
     };
 
     let button = Paragraph::new(label)
@@ -480,17 +480,13 @@ fn render_button(f: &mut Frame, area: Rect, theme: &Theme, label: &str, focused:
     f.render_widget(button, area);
 }
 
-fn pane_block(title: &'static str, theme: &Theme, focused: bool) -> Block<'static> {
+fn pane_block(title: &'static str, theme: &Theme, _focused: bool) -> Block<'static> {
     Block::default()
         .title(Span::styled(title, theme.text))
         .title_alignment(Alignment::Left)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(if focused {
-            theme.border_active
-        } else {
-            theme.border
-        })
+        .border_style(theme.app_bg)
 }
 
 fn table_header<const N: usize>(labels: [&str; N], theme: &Theme) -> Row<'static> {

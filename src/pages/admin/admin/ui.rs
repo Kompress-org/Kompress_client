@@ -30,7 +30,7 @@ pub fn render_admin_panel_admin(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border);
+        .border_style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -417,12 +417,6 @@ fn admin_section_is_selected(focus_query: &FocusQuery, section_id: usize) -> boo
     )
 }
 
-fn pane_style(theme: &Theme, focused: bool, selected: bool) -> Style {
-    if selected {
-        theme.active_item
-    } else if focused {
-        theme.border_active
-    } else {
-        theme.border
-    }
+fn pane_style(_theme: &Theme, _focused: bool, _selected: bool) -> Style {
+    _theme.app_bg
 }

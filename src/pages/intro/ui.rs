@@ -22,7 +22,7 @@ pub fn render_intro(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
 
     let inner_area = block.inner(area);
@@ -80,11 +80,7 @@ fn render_button(f: &mut Frame, area: Rect, text: &str, selected: bool, theme: &
     } else {
         theme.text
     };
-    let border_style = if selected {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let border_style = theme.app_bg;
 
     let button = Paragraph::new(text)
         .style(text_style.patch(theme.app_bg))

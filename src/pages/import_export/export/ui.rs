@@ -24,7 +24,7 @@ pub fn render_export(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -51,7 +51,7 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
         .title(" Data ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border);
+        .border_style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -197,11 +197,7 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
                     Block::default()
                         .borders(Borders::ALL)
                         .border_type(BorderType::Plain)
-                        .border_style(if focused {
-                            theme.border_active
-                        } else {
-                            theme.border
-                        }),
+                        .border_style(theme.app_bg),
                 ),
             chunks[index],
         );

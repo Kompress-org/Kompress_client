@@ -61,4 +61,4 @@ find_file_palette_toggle = ["ff"]
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
 
 [colors]
-theme = "catppuccin_frappe"
+theme = "gruvbox"

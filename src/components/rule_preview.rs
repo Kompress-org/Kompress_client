@@ -21,7 +21,7 @@ pub fn render_rule_preview_panel(
         .title(" Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.muted);
+        .border_style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 

@@ -28,7 +28,7 @@ pub fn render_add_validation_rule_picker(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
@@ -49,7 +49,7 @@ pub fn render_add_validation_rule_picker(
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(theme.muted),
+            .border_style(theme.app_bg),
     );
     f.render_widget(header, main_chunks[0]);
 
@@ -133,7 +133,7 @@ fn render_live_form(
         .title(" Live Form ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.muted);
+        .border_style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -190,7 +190,7 @@ fn render_live_form(
                 .title(" Examples ")
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .border_style(theme.muted),
+                .border_style(theme.app_bg),
         );
 
     f.render_widget(examples, chunks[2]);
@@ -207,7 +207,7 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
         .title(" Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.muted);
+        .border_style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -363,11 +363,7 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
     let focused = focus_query.is_focused(&FocusTarget::Button(
         AddValidationRulePickerButton::Back.index(),
     ));
-    let border_style = if focused {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let border_style = theme.app_bg;
     let text_style = if focused {
         theme.button_active
     } else {

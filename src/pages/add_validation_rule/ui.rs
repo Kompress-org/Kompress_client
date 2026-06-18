@@ -37,7 +37,7 @@ pub fn render_add_validation_rule(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
@@ -110,7 +110,7 @@ fn render_header(
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(theme.muted),
+            .border_style(theme.app_bg),
     );
     f.render_widget(header, area);
 }
@@ -134,11 +134,7 @@ fn render_rule_menu(
         .title(" Rule Type ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(if menu_has_focus {
-            theme.border_active
-        } else {
-            theme.border
-        });
+        .border_style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -240,11 +236,7 @@ fn render_buttons(
 }
 
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
-    let border_style = if focused {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let border_style = theme.app_bg;
     let text_style = if focused {
         theme.active_item.add_modifier(Modifier::BOLD)
     } else {

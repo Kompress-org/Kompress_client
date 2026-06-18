@@ -24,7 +24,7 @@ pub fn render_fullscreen_pane<T>(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(theme.border_active)
+        .border_style(theme.app_bg)
         .style(theme.app_bg);
 
     f.render_widget(block, area);

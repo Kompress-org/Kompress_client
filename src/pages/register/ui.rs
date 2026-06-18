@@ -28,7 +28,7 @@ pub fn render_register(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
-        .border_style(theme.border)
+        .border_style(theme.app_bg)
         .title(" Register ")
         .style(theme.app_bg);
 
@@ -82,11 +82,7 @@ pub fn render_register(
     } else {
         theme.button
     };
-    let register_border = if register_active {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let register_border = theme.app_bg;
 
     f.render_widget(
         Paragraph::new("Register")
@@ -109,11 +105,7 @@ pub fn render_register(
     } else {
         theme.button
     };
-    let return_border = if return_active {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let return_border = theme.app_bg;
 
     f.render_widget(
         Paragraph::new("Return")
