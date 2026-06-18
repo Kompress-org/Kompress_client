@@ -17,14 +17,10 @@ pub fn render_form_page(
     theme: &Theme,
     total_count: u64,
     current_position: u64,
-    focused: bool,
+    _focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let card_title = format!(" {} ", table_name);
-    let border_style = if focused {
-        theme.border_active
-    } else {
-        theme.border
-    };
+    let border_style = theme.app_bg;
 
     let adresar_card = Block::default()
         .borders(Borders::ALL)

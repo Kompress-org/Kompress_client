@@ -62,3 +62,5 @@ keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscod
 
 [colors]
 theme = "gruvbox"
+# theme = "catppuccin_latte"
+# theme = "catppuccin_frappe"
