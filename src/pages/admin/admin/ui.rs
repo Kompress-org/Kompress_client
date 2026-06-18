@@ -9,7 +9,7 @@ use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Style,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
 };
@@ -330,7 +330,7 @@ pub fn render_admin_panel_admin(
     );
     let get_btn_style = |btn_index: usize| {
         if is_on_button && focus_query.is_focused(&FocusTarget::Button(btn_index)) {
-            btn_base_style.add_modifier(ratatui::style::Modifier::REVERSED)
+            btn_base_style.add_modifier(Modifier::REVERSED)
         } else {
             btn_base_style
         }
@@ -352,10 +352,13 @@ pub fn render_admin_panel_admin(
             .direction(Direction::Horizontal)
             .constraints(constraints)
             .split(area);
+        let slot_width = (area.width / buttons.len() as u16) as usize;
         for (slot, (btn_index, label)) in buttons.iter().enumerate() {
-            let paragraph = Paragraph::new(*label)
-                .style(get_btn_style(*btn_index))
-                .alignment(Alignment::Center);
+            let paragraph = Paragraph::new(Line::from(Span::styled(
+                padded_button_label(label, slot_width),
+                get_btn_style(*btn_index),
+            )))
+            .alignment(Alignment::Center);
             f.render_widget(paragraph, chunks[slot]);
         }
     };
@@ -377,6 +380,26 @@ pub fn render_admin_panel_admin(
         button_rows[1],
         &[(4, "Import"), (5, "Export"), (6, "Cancel")],
     );
+}
+
+// something for making admin buttons have a proper padding/size
+fn padded_button_label(label: &str, available_width: usize) -> String {
+    let min_padded = label.len() + 2; // at least 1 space each side
+
+    // Narrow view + long word: no padding to save space
+    if available_width < min_padded && label.len() >= 15 {
+        return label.to_string();
+    }
+
+    // Ensure at least 1 space padding each side (within available width),
+    // but allow buttons to grow up to 14 chars if space permits.
+    let desired = min_padded.max(14);
+    let target = desired.min(available_width);
+    let padding = target.saturating_sub(label.len());
+    let left = padding / 2;
+    let right = padding - left;
+
+    format!("{}{}{}", " ".repeat(left), label, " ".repeat(right))
 }
 
 fn admin_section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
