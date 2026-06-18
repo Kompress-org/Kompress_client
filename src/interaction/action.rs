@@ -88,6 +88,7 @@ pub enum ResolvedAction {
     #[strum(serialize = "canvas_{0:?}")]
     Canvas(CanvasAction),
     Focus(FocusIntent),
+    SetTheme(String),
 }
 
 impl From<CanvasAction> for ResolvedAction {

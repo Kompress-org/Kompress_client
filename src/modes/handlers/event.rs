@@ -268,6 +268,14 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         }
 
         let cmd = self.app_state().interaction.command_input.text().trim();
+        if cmd == "theme" {
+            return ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::CommandIncomplete,
+            ));
+        }
+        if let Some(theme_ref) = parse_theme_command(cmd) {
+            return ResolvedAction::SetTheme(theme_ref.to_string());
+        }
         match commands.process(cmd) {
             CommandResponse::Execute(action) => action,
             CommandResponse::Incomplete(_) => ResolvedAction::Keybind(KeybindAction::CommandLine(
@@ -281,6 +289,18 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             )),
         }
     }
+}
+
+fn parse_theme_command(cmd: &str) -> Option<&str> {
+    let mut parts = cmd.split_whitespace();
+    if !matches!(parts.next(), Some("theme")) {
+        return None;
+    }
+    let theme_ref = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(theme_ref)
 }
 
 impl CanvasWidgetState for ClientTuiState<'_> {

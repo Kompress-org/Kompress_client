@@ -78,6 +78,7 @@ pub struct DebugState {
 pub struct InteractionState {
     pub command_input: CommandBarState,
     pub command_message: String,
+    pub pending_theme_change: Option<String>,
     pub input_hints: Vec<InputHint<ResolvedAction>>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
@@ -153,6 +154,7 @@ impl AppState {
             interaction: InteractionState {
                 command_input: CommandBarState::default(),
                 command_message: String::new(),
+                pending_theme_change: None,
                 input_hints: Vec::new(),
                 login_result_sender: login_tx,
                 register_result_sender: register_tx,

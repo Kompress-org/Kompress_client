@@ -1,6 +1,7 @@
 // src/ui/handlers/ui.rs
 
 use crate::buffer::state::AppView;
+use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::colors::themes::Theme;
@@ -77,7 +78,7 @@ pub async fn run_ui() -> Result<()> {
 
     let config = Config::load().context("Failed to load configuration")?;
     crate::steel::warm_client_runtime();
-    let theme = Theme::load(&config.colors.theme).context("Failed to load configured theme")?;
+    let mut theme = Theme::load(&config.colors.theme).context("Failed to load configured theme")?;
     install_panic_hook();
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new()
@@ -388,6 +389,29 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
         // RENDER
         // ───────────────────────────────────────────────────────────────────
+
+        if let Some(theme_ref) = app_state.interaction.pending_theme_change.take() {
+            match Theme::load(&theme_ref) {
+                Ok(next_theme) => {
+                    theme = next_theme;
+                    let target = event_handler.tui.focus.current_target();
+                    CommandHandler::close(
+                        target.as_ref(),
+                        &mut app_state,
+                        &mut event_handler.tui.focus,
+                        &mut event_handler.tui.commands,
+                        &mut event_handler.navigation_state,
+                    );
+                    app_state.interaction.command_message = format!("[Theme: {}]", theme_ref);
+                    needs_redraw = true;
+                }
+                Err(err) => {
+                    app_state.interaction.command_message =
+                        format!("[Theme Error: {}]", err);
+                    needs_redraw = true;
+                }
+            }
+        }
 
         if event_processed || needs_redraw || position_changed {
             let current_dir = app_state.current_dir.clone();
