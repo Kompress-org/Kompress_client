@@ -1,11 +1,8 @@
 // src/dialog/ui.rs
 
-use crate::{
-    config::colors::themes::Theme,
-    dialog::state::DialogData,
-    focus_manager::{FocusQuery, FocusTarget},
-    ui::handlers::context::DialogPurpose,
-};
+use crate::config::colors::themes::Theme;
+use crate::dialog::state::DialogData;
+use crate::focus_manager::{FocusQuery, FocusTarget};
 use ratatui::{Frame, layout::Rect, style::Color};
 use tui_pages::DialogTheme;
 
@@ -20,33 +17,15 @@ pub fn render_dialog(
         Some(FocusTarget::DialogButton(i)) => *i,
         _ => 0,
     };
-    let (border_color, text_color) = dialog
-        .purpose
-        .map(|p| match p {
-            DialogPurpose::LoginFailed
-            | DialogPurpose::RegisterFailed
-            | DialogPurpose::SaveFormFailed
-            | DialogPurpose::ExportFailed => {
-                let c = theme.error.fg.unwrap_or(Color::Red);
-                (c, c)
-            }
-            _ => {
-                let c = theme.text.fg.unwrap_or(Color::Reset);
-                (c, c)
-            }
-        })
-        .unwrap_or_else(|| {
-            let c = theme.text.fg.unwrap_or(Color::Reset);
-            (c, c)
-        });
 
+    let fg = theme.text.fg.unwrap_or(Color::Reset);
     let dialog_theme = DialogTheme {
         background: theme.app_bg.bg.unwrap_or(Color::Reset),
-        border: border_color,
-        border_active: border_color,
-        text: text_color,
-        title: border_color,
-        button: text_color,
+        border: fg,
+        border_active: fg,
+        title: fg,
+        text: fg,
+        button: fg,
         button_active: theme.active_item.fg.unwrap_or(Color::Yellow),
     };
 
