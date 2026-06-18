@@ -11,7 +11,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 
 pub fn render_add_table(
     f: &mut Frame,
@@ -28,8 +28,8 @@ pub fn render_add_table(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -56,8 +56,6 @@ pub fn render_add_table(
             .split(main_chunks[1])
     };
 
-    // Both panes always render; only the suggestions anchor is chained (the
-    // preview must not vanish while a canvas field is in edit mode).
     let suggestions_anchor = if state.state.step == AddTableStep::Columns {
         let step_anchor = render_columns_step(f, middle_chunks[0], theme, state, focus_query);
         let preview_anchor =
@@ -111,11 +109,11 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
             format!("Profile: {}", profile_display),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!("Table: {}", table_display),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!(
@@ -129,13 +127,13 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
                 optional_relations,
                 required_relations
             ),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
     ])
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.secondary)),
+            .border_style(theme.muted),
     );
     f.render_widget(header, area);
 }
@@ -158,7 +156,7 @@ fn render_columns_step(
         ])
         .split(area);
 
-    let anchor = render_input_panel(f, chunks[0], state);
+    let anchor = render_input_panel(f, chunks[0], theme, state);
     render_button(
         f,
         chunks[2],
@@ -193,9 +191,10 @@ fn render_options_step(
 fn render_input_panel(
     f: &mut Frame,
     area: Rect,
+    theme: &Theme,
     state: &mut AddTablePageState,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let active_field_rect = render_canvas(f, area, &state.editor, &DefaultCanvasTheme);
+    let active_field_rect = render_canvas(f, area, &state.editor, &theme.canvas);
     if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
@@ -236,7 +235,7 @@ fn render_user_columns(
                 Cell::from(column.name.clone()),
                 Cell::from(column.data_type.clone()),
             ])
-            .style(Style::default().fg(theme.fg))
+            .style(theme.text)
         })
         .collect::<Vec<_>>();
     if rows.is_empty() {
@@ -246,7 +245,7 @@ fn render_user_columns(
                 Cell::from("No columns"),
                 Cell::from(""),
             ])
-            .style(Style::default().fg(theme.secondary)),
+            .style(theme.muted),
         );
     }
 
@@ -282,11 +281,9 @@ fn render_relations(
         .iter()
         .map(|link| {
             let style = match link.mode {
-                LinkMode::None => Style::default().fg(theme.secondary),
-                LinkMode::Optional => Style::default().fg(theme.fg),
-                LinkMode::Required => Style::default()
-                    .fg(theme.accent)
-                    .add_modifier(Modifier::BOLD),
+                LinkMode::None => theme.muted,
+                LinkMode::Optional => theme.text,
+                LinkMode::Required => theme.active_item.add_modifier(Modifier::BOLD),
             };
             Row::new(vec![
                 Cell::from(link.mode.label()),
@@ -298,7 +295,7 @@ fn render_relations(
     if rows.is_empty() {
         rows.push(
             Row::new(vec![Cell::from("none"), Cell::from("No existing tables")])
-                .style(Style::default().fg(theme.secondary)),
+                .style(theme.muted),
         );
     }
 
@@ -379,7 +376,7 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
                 Cell::from(""),
                 Cell::from(""),
             ])
-            .style(Style::default().fg(theme.secondary)),
+            .style(theme.muted),
         );
     } else {
         rows.extend(state.columns.iter().map(|column| {
@@ -420,7 +417,7 @@ fn preview_row<'a>(
         Cell::from(option.to_string()),
         Cell::from(source.to_string()),
     ])
-    .style(Style::default().fg(theme.fg))
+    .style(theme.text)
 }
 
 fn render_buttons(
@@ -465,21 +462,14 @@ fn render_buttons(
 }
 
 fn render_button(f: &mut Frame, area: Rect, theme: &Theme, label: &str, focused: bool) {
-    let style = if focused {
-        Style::default()
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD)
+    let (text_style, border_style) = if focused {
+        (theme.button_active, theme.border_active)
     } else {
-        Style::default().fg(theme.secondary)
-    };
-    let border_style = if focused {
-        Style::default().fg(theme.highlight)
-    } else {
-        Style::default().fg(theme.secondary)
+        (theme.button, theme.border)
     };
 
     let button = Paragraph::new(label)
-        .style(style)
+        .style(text_style)
         .alignment(Alignment::Center)
         .block(
             Block::default()
@@ -492,14 +482,14 @@ fn render_button(f: &mut Frame, area: Rect, theme: &Theme, label: &str, focused:
 
 fn pane_block(title: &'static str, theme: &Theme, focused: bool) -> Block<'static> {
     Block::default()
-        .title(Span::styled(title, theme.fg))
+        .title(Span::styled(title, theme.text))
         .title_alignment(Alignment::Left)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if focused {
-            Style::default().fg(theme.highlight)
+            theme.border_active
         } else {
-            Style::default().fg(theme.secondary)
+            theme.border
         })
 }
 
@@ -507,13 +497,13 @@ fn table_header<const N: usize>(labels: [&str; N], theme: &Theme) -> Row<'static
     Row::new(
         labels
             .into_iter()
-            .map(|label| Cell::from(label.to_string()).style(Style::default().fg(theme.accent))),
+            .map(|label| Cell::from(label.to_string()).style(theme.active_item)),
     )
     .height(1)
 }
 
 fn row_highlight_style(theme: &Theme) -> Style {
-    Style::default().fg(theme.bg).bg(theme.highlight)
+    theme.selection
 }
 
 fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {

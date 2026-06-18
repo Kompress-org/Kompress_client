@@ -6,7 +6,7 @@ use crate::navigation::Router;
 use crate::state::app::state::AppState;
 #[cfg(not(feature = "ui-debug"))]
 use ratatui::text::{Line, Span};
-use ratatui::{Frame, layout::Rect, style::Style, widgets::Paragraph};
+use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 #[cfg(feature = "ui-debug")]
 use ratatui::{text::Text, widgets::Wrap};
 #[cfg(not(feature = "ui-debug"))]
@@ -86,31 +86,23 @@ pub fn render_status_line(
         let _ = (current_dir, current_fps, router);
         if let Some(debug_state) = &app_state.debug_state {
             let paragraph = if debug_state.is_error {
-                // --- THIS IS THE CRITICAL LOGIC FOR ERRORS ---
-                // 1. Create a `Text` object, which can contain multiple lines.
                 let error_text = Text::from(debug_state.displayed_message.clone());
-
-                // 2. Create a Paragraph from the Text and TELL IT TO WRAP.
                 Paragraph::new(error_text)
-                    .wrap(Wrap { trim: true }) // This line makes the text break into new rows.
-                    .style(Style::default().bg(theme.highlight).fg(theme.bg))
+                    .wrap(Wrap { trim: true })
+                    .style(theme.error)
             } else {
-                // --- This is for normal, single-line info messages ---
                 Paragraph::new(debug_state.displayed_message.as_str())
-                    .style(Style::default().fg(theme.accent).bg(theme.bg))
+                    .style(theme.border_active)
             };
             f.render_widget(paragraph, area);
         } else {
-            // Fallback for when debug state is None
-            let paragraph = Paragraph::new("").style(Style::default().bg(theme.bg));
+            let paragraph = Paragraph::new("").style(theme.app_bg);
             f.render_widget(paragraph, area);
         }
-        // Stop here and don't render the normal status line.
     }
 
     #[cfg(not(feature = "ui-debug"))]
     {
-        // --- The normal status line rendering logic (unchanged) ---
         let show_spinner = dialog_is_loading || app_state.forms_runtime.has_pending_work();
         let spinner_text = if show_spinner {
             current_spinner_frame()
@@ -194,23 +186,23 @@ pub fn render_status_line(
         let mut line_spans = Vec::new();
         line_spans.push(Span::styled(
             spinner_text,
-            Style::default().fg(theme.highlight),
+            theme.active_item,
         ));
-        line_spans.push(Span::styled(SPINNER_GAP, Style::default().fg(theme.border)));
+        line_spans.push(Span::styled(SPINNER_GAP, theme.border));
 
-        line_spans.push(Span::styled(mode_text, Style::default().fg(theme.accent)));
+        line_spans.push(Span::styled(mode_text, theme.border_active));
         line_spans.extend([
-            Span::styled(separator, Style::default().fg(theme.border)),
-            Span::styled(dir_display_text_str.as_str(), Style::default().fg(theme.fg)),
+            Span::styled(separator, theme.border),
+            Span::styled(dir_display_text_str.as_str(), theme.text),
         ]);
         if !unsaved_marker.is_empty() {
             line_spans.push(Span::styled(
                 UNSAVED_MARKER_GAP,
-                Style::default().fg(theme.border),
+                theme.border,
             ));
             line_spans.push(Span::styled(
                 unsaved_marker,
-                Style::default().fg(theme.highlight),
+                theme.warning,
             ));
         }
 
@@ -218,26 +210,26 @@ pub fn render_status_line(
         if padding_needed > 0 {
             line_spans.push(Span::styled(
                 " ".repeat(padding_needed),
-                Style::default().bg(theme.bg),
+                theme.app_bg,
             ));
         }
 
         line_spans.push(Span::styled(
             program_info.as_str(),
-            Style::default().fg(theme.secondary),
+            theme.muted,
         ));
 
         if show_fps {
-            line_spans.push(Span::styled(separator, Style::default().fg(theme.border)));
+            line_spans.push(Span::styled(separator, theme.border));
             line_spans.push(Span::styled(
                 fps_text.as_str(),
-                Style::default().fg(theme.secondary),
+                theme.muted,
             ));
         }
 
-        line_spans.push(Span::styled(RIGHT_PADDING, Style::default().bg(theme.bg)));
+        line_spans.push(Span::styled(RIGHT_PADDING, theme.app_bg));
 
-        let paragraph = Paragraph::new(Line::from(line_spans)).style(Style::default().bg(theme.bg));
+        let paragraph = Paragraph::new(Line::from(line_spans)).style(theme.app_bg);
 
         f.render_widget(paragraph, area);
     }

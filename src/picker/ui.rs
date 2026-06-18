@@ -6,15 +6,15 @@
 
 use crate::config::colors::themes::Theme;
 use crate::picker::PickerData;
-use ratatui::{Frame, layout::Rect};
+use ratatui::{Frame, layout::Rect, style::Color};
 use tui_pages::picker::PickerTheme;
 
 fn picker_theme(theme: &Theme) -> PickerTheme {
     PickerTheme {
-        background: theme.bg,
-        foreground: theme.fg,
-        secondary: theme.secondary,
-        border: theme.border,
+        background: theme.app_bg.bg.unwrap_or(Color::Reset),
+        foreground: theme.text.fg.unwrap_or(Color::Reset),
+        secondary: theme.muted.fg.unwrap_or(Color::Cyan),
+        border: theme.border.fg.unwrap_or(Color::DarkGray),
     }
 }
 

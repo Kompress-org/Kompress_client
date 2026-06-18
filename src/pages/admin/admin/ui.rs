@@ -30,7 +30,7 @@ pub fn render_admin_panel_admin(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border));
+        .border_style(theme.border);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -67,11 +67,11 @@ pub fn render_admin_panel_admin(
         admin_section_is_selected(focus_query, AdminSection::Profiles as usize);
     let profile_border_style = pane_style(theme, profile_pane_has_focus, profile_pane_is_selected);
     let profile_title_style = if profile_pane_is_selected {
-        Style::default().fg(theme.accent)
+        theme.active_item
     } else if profile_pane_has_focus {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.border)
+        theme.border
     };
     let profiles_block = Block::default()
         .title(" Profiles ")
@@ -102,9 +102,9 @@ pub fn render_admin_panel_admin(
             };
 
             let item_style = if is_nav_highlighted {
-                Style::default().bg(theme.highlight).fg(theme.bg)
+                theme.selection
             } else {
-                Style::default().fg(theme.fg)
+                theme.text
             };
 
             ListItem::new(Line::from(vec![
@@ -128,11 +128,11 @@ pub fn render_admin_panel_admin(
         admin_section_is_selected(focus_query, AdminSection::Tables as usize);
     let table_border_style = pane_style(theme, table_pane_has_focus, table_pane_is_selected);
     let table_title_style = if table_pane_is_selected {
-        Style::default().fg(theme.accent)
+        theme.active_item
     } else if table_pane_has_focus {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.border)
+        theme.border
     };
 
     // Determine if we're inside the tables section and which item is focused
@@ -216,9 +216,9 @@ pub fn render_admin_panel_admin(
             };
 
             let item_style = if is_table_nav_highlighted {
-                Style::default().bg(theme.highlight).fg(theme.bg)
+                theme.selection
             } else {
-                Style::default().fg(theme.fg)
+                theme.text
             };
 
             ListItem::new(Line::from(vec![
@@ -244,11 +244,11 @@ pub fn render_admin_panel_admin(
         admin_section_is_selected(focus_query, AdminSection::Columns as usize);
     let columns_border_style = pane_style(theme, columns_pane_has_focus, columns_pane_is_selected);
     let columns_title_style = if columns_pane_is_selected {
-        Style::default().fg(theme.accent)
+        theme.active_item
     } else if columns_pane_has_focus {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.border)
+        theme.border
     };
     let columns_section_item = match &focus_query.current {
         Some(FocusTarget::SectionItem { section: 2, item }) => Some(*item),
@@ -272,12 +272,12 @@ pub fn render_admin_panel_admin(
     let columns_list_items: Vec<ListItem> = if admin_state.selected_table_index.is_none() {
         vec![ListItem::new(Line::from(Span::styled(
             "Select a table first.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )))]
     } else if admin_state.current_columns.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
             "No available user columns.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )))]
     } else {
         admin_state
@@ -295,9 +295,9 @@ pub fn render_admin_panel_admin(
                 };
 
                 let item_style = if is_nav_highlighted {
-                    Style::default().bg(theme.highlight).fg(theme.bg)
+                    theme.selection
                 } else {
-                    Style::default().fg(theme.fg)
+                    theme.text
                 };
 
                 ListItem::new(Line::from(vec![
@@ -317,7 +317,7 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Buttons ---
-    let btn_base_style = Style::default().fg(theme.secondary);
+    let btn_base_style = theme.muted;
     let is_on_button = matches!(
         admin_state.current_focus,
         AdminFocus::Button1
@@ -419,10 +419,10 @@ fn admin_section_is_selected(focus_query: &FocusQuery, section_id: usize) -> boo
 
 fn pane_style(theme: &Theme, focused: bool, selected: bool) -> Style {
     if selected {
-        Style::default().fg(theme.accent)
+        theme.active_item
     } else if focused {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.border)
+        theme.border
     }
 }

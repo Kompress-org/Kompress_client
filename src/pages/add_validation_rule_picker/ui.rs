@@ -28,8 +28,8 @@ pub fn render_add_validation_rule_picker(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -44,12 +44,12 @@ pub fn render_add_validation_rule_picker(
 
     let header = Paragraph::new(Line::from(Span::styled(
         format!("Selected rule: {}", state.state.selected_rule().name),
-        Style::default().fg(theme.fg),
+        theme.text,
     )))
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.secondary)),
+            .border_style(theme.muted),
     );
     f.render_widget(header, main_chunks[0]);
 
@@ -90,9 +90,9 @@ fn render_rule_menu(
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if menu_has_focus {
-            Style::default().fg(theme.highlight)
+            theme.border_active
         } else {
-            Style::default().fg(theme.secondary)
+            theme.border
         });
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -103,12 +103,9 @@ fn render_rule_menu(
         .map(|(index, rule)| {
             let selected = index == state.state.selected_rule_index;
             let style = if selected {
-                Style::default()
-                    .fg(theme.bg)
-                    .bg(theme.highlight)
-                    .add_modifier(Modifier::REVERSED)
+                theme.selection
             } else {
-                Style::default().fg(theme.fg)
+                theme.text
             };
 
             ListItem::new(Line::from(vec![
@@ -136,7 +133,7 @@ fn render_live_form(
         .title(" Live Form ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
+        .border_style(theme.muted);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -152,17 +149,15 @@ fn render_live_form(
     let mut lines = vec![
         Line::from(Span::styled(
             rule.name,
-            Style::default()
-                .fg(theme.accent)
-                .add_modifier(Modifier::BOLD),
+            theme.active_item.add_modifier(Modifier::BOLD),
         )),
-        Line::from(Span::styled(rule.summary, Style::default().fg(theme.fg))),
+        Line::from(Span::styled(rule.summary, theme.text)),
         Line::from(""),
     ];
     lines.extend(rule.details.iter().map(|detail| {
         Line::from(vec![
-            Span::styled("- ", Style::default().fg(theme.secondary)),
-            Span::styled(*detail, Style::default().fg(theme.fg)),
+            Span::styled("- ", theme.muted),
+            Span::styled(*detail, theme.text),
         ])
     }));
 
@@ -179,10 +174,10 @@ fn render_live_form(
             Line::from(vec![
                 Span::styled(
                     format!("{}  ", example.label),
-                    Style::default().fg(theme.accent),
+                    theme.active_item,
                 ),
-                Span::styled(example.input, Style::default().fg(theme.fg)),
-                Span::styled(" -> ", Style::default().fg(theme.secondary)),
+                Span::styled(example.input, theme.text),
+                Span::styled(" -> ", theme.muted),
                 Span::styled(example.result, Style::default().fg(mask_pink)),
             ])
         })
@@ -195,7 +190,7 @@ fn render_live_form(
                 .title(" Examples ")
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(theme.secondary)),
+                .border_style(theme.muted),
         );
 
     f.render_widget(examples, chunks[2]);
@@ -212,7 +207,7 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
         .title(" Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
+        .border_style(theme.muted);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -220,12 +215,12 @@ fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind:
     let green = Color::Rgb(46, 204, 113);
     let yellow = Color::Rgb(245, 205, 80);
     let red = Color::Rgb(235, 95, 95);
-    let border_style = Style::default().fg(theme.secondary);
+    let border_style = theme.muted;
     let input_style = Style::default().fg(green).add_modifier(Modifier::BOLD);
     let mask_style = Style::default().fg(pink).add_modifier(Modifier::BOLD);
     let warn_style = Style::default().fg(yellow).add_modifier(Modifier::BOLD);
     let error_style = Style::default().fg(red).add_modifier(Modifier::BOLD);
-    let text_style = Style::default().fg(theme.fg);
+    let text_style = theme.text;
 
     let (width, rows) = match visual_kind {
         RuleVisualKind::Required => (
@@ -369,16 +364,14 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
         AddValidationRulePickerButton::Back.index(),
     ));
     let border_style = if focused {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.border
     };
     let text_style = if focused {
-        Style::default()
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD)
+        theme.button_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.button
     };
 
     f.render_widget(

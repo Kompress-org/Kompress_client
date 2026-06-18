@@ -13,7 +13,7 @@ use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
@@ -33,8 +33,8 @@ pub fn render_add_validation(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -123,24 +123,24 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
             format!("Profile: {}", state.state.profile_name),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!("Table: {}", table_label),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!(
                 "Column: {}  Assignment: {}",
                 state.state.target_column, selected_source
             ),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
     ])
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.secondary)),
+            .border_style(theme.muted),
     );
     f.render_widget(header, area);
 }
@@ -177,7 +177,7 @@ fn render_columns(
     let items = if state.state.table_columns.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
             "No columns loaded.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )))]
     } else {
         state
@@ -227,14 +227,10 @@ fn render_columns(
 }
 
 fn column_item_style(theme: &Theme, selected: bool) -> Style {
-    row_highlight_style(theme, selected)
-}
-
-fn row_highlight_style(theme: &Theme, selected: bool) -> Style {
     if selected {
-        Style::default().fg(theme.bg).bg(theme.highlight)
+        theme.selection
     } else {
-        Style::default().fg(theme.fg)
+        theme.text
     }
 }
 
@@ -272,7 +268,7 @@ fn render_library_items(
     let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
             "No sets or global rules loaded.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )))]
     } else {
         entries
@@ -280,7 +276,7 @@ fn render_library_items(
             .enumerate()
             .map(|(index, entry)| {
                 let focused_row = cursor_item == Some(index);
-                let style = row_highlight_style(theme, focused_row);
+                let style = if focused_row { theme.selection } else { theme.text };
                 let marker = if state.applied_library_entry() == Some(*entry) {
                     "[*] "
                 } else {
@@ -483,10 +479,10 @@ fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str,
         .title(title)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
+        .border_style(theme.muted);
     f.render_widget(
         Paragraph::new(message)
-            .style(Style::default().fg(theme.secondary))
+            .style(theme.muted)
             .block(block)
             .wrap(Wrap { trim: false }),
         area,
@@ -548,35 +544,30 @@ fn pane_block<'a>(title: &'a str, theme: &Theme, focused: bool) -> Block<'a> {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if focused {
-            Style::default().fg(theme.highlight)
+            theme.border_active
         } else {
-            Style::default().fg(theme.secondary)
+            theme.border
         })
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {
     if selected {
-        Style::default()
-            .fg(theme.bg)
-            .bg(theme.highlight)
-            .add_modifier(Modifier::REVERSED)
+        theme.selection
     } else {
-        Style::default().fg(theme.fg)
+        theme.text
     }
 }
 
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
     let border_style = if focused {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.border
     };
     let text_style = if focused {
-        Style::default()
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD)
+        theme.button_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.button
     };
 
     f.render_widget(

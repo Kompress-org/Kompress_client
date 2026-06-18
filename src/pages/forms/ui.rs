@@ -5,10 +5,9 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    style::Style,
     widgets::{Block, Borders, Paragraph},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, FormEditor, render_canvas};
+use tui_pages::canvas::{FormEditor, render_canvas};
 
 pub fn render_form_page(
     f: &mut Frame,
@@ -21,17 +20,17 @@ pub fn render_form_page(
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let card_title = format!(" {} ", table_name);
-    let border_color = if focused {
-        theme.highlight
+    let border_style = if focused {
+        theme.border_active
     } else {
         theme.border
     };
 
     let adresar_card = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(border_color))
+        .border_style(border_style)
         .title(card_title)
-        .style(Style::default().bg(theme.bg).fg(theme.fg));
+        .style(theme.app_bg.patch(theme.text));
 
     f.render_widget(adresar_card, area);
 
@@ -59,12 +58,12 @@ pub fn render_form_page(
     };
 
     let count_para = Paragraph::new(count_position_text)
-        .style(Style::default().fg(theme.fg))
+        .style(theme.text)
         .alignment(Alignment::Left);
     f.render_widget(count_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    let active_field_rect = render_canvas(f, main_layout[1], editor, &DefaultCanvasTheme);
+    let active_field_rect = render_canvas(f, main_layout[1], editor, &theme.canvas);
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: main_layout[1],

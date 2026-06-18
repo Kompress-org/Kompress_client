@@ -8,7 +8,6 @@ use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     prelude::Margin,
-    style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
@@ -23,8 +22,8 @@ pub fn render_intro(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.accent))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
 
     let inner_area = block.inner(area);
     f.render_widget(block, area);
@@ -41,12 +40,9 @@ pub fn render_intro(
 
     // Title
     let title = Line::from(vec![
-        Span::styled("komp_ac", Style::default().fg(theme.highlight)),
-        Span::styled(" v", Style::default().fg(theme.fg)),
-        Span::styled(
-            env!("CARGO_PKG_VERSION"),
-            Style::default().fg(theme.secondary),
-        ),
+        Span::styled("komp_ac", theme.active_item),
+        Span::styled(" v", theme.text),
+        Span::styled(env!("CARGO_PKG_VERSION"), theme.muted),
     ]);
     let title_para = Paragraph::new(title).alignment(Alignment::Center);
     f.render_widget(title_para, chunks[1]);
@@ -79,19 +75,19 @@ pub fn render_intro(
 }
 
 fn render_button(f: &mut Frame, area: Rect, text: &str, selected: bool, theme: &Theme) {
-    let button_style = Style::default()
-        .fg(if selected { theme.highlight } else { theme.fg })
-        .bg(theme.bg)
-        .add_modifier(if selected {
-            ratatui::style::Modifier::BOLD
-        } else {
-            ratatui::style::Modifier::empty()
-        });
-
-    let border_style = Style::default().fg(if selected { theme.accent } else { theme.border });
+    let text_style = if selected {
+        theme.active_item.add_modifier(ratatui::style::Modifier::BOLD)
+    } else {
+        theme.text
+    };
+    let border_style = if selected {
+        theme.border_active
+    } else {
+        theme.border
+    };
 
     let button = Paragraph::new(text)
-        .style(button_style)
+        .style(text_style.patch(theme.app_bg))
         .alignment(Alignment::Center)
         .block(
             Block::default()

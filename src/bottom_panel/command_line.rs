@@ -3,7 +3,6 @@ use crate::state::app::state::CommandBarState;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
     text::Line,
     widgets::{Block, Paragraph},
 };
@@ -24,8 +23,8 @@ pub fn render_command_line(
 
     if !active {
         let paragraph = Paragraph::new(message.to_string())
-            .block(Block::default().style(Style::default().bg(theme.bg)))
-            .style(Style::default().fg(theme.fg));
+            .block(Block::default().style(theme.app_bg))
+            .style(theme.text);
         f.render_widget(paragraph, area);
         return;
     }
@@ -60,22 +59,22 @@ pub fn render_command_line(
         .split(input_section);
 
     f.render_widget(
-        Paragraph::new(Line::from(":")).style(Style::default().fg(theme.accent)),
+        Paragraph::new(Line::from(":")).style(theme.active_item),
         prompt_and_input[0],
     );
 
     if prompt_and_input[1].width > 0 {
         let widget = TextInput::default()
             .block(Block::default())
-            .style(Style::default().fg(theme.accent).bg(theme.bg));
+            .style(theme.active_item.patch(theme.app_bg));
         f.render_stateful_widget(widget, prompt_and_input[1], input.input_mut());
 
     }
 
     if let Some(message_text) = message_text {
         let paragraph = Paragraph::new(message_text)
-            .block(Block::default().style(Style::default().bg(theme.bg)))
-            .style(Style::default().fg(theme.fg));
+            .block(Block::default().style(theme.app_bg))
+            .style(theme.text);
         f.render_widget(paragraph, sections[1]);
     }
 }

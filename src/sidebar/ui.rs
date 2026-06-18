@@ -6,7 +6,6 @@ use ratatui::text::{Line, Span};
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
     widgets::{Block, List, ListItem},
 };
 
@@ -39,7 +38,7 @@ pub fn render_sidebar(
     profile_tree: &ProfileTreeResponse,
     selected_profile: &Option<String>,
 ) {
-    let sidebar_block = Block::default().style(Style::default().bg(theme.bg));
+    let sidebar_block = Block::default().style(theme.app_bg);
     let mut items = Vec::new();
     let profile_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(3);
     let table_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(5);
@@ -55,11 +54,11 @@ pub fn render_sidebar(
             items.push(ListItem::new(Line::from(vec![
                 Span::styled(
                     format!("{} ", ICON_PROFILE),
-                    Style::default().fg(theme.accent),
+                    theme.border_active,
                 ),
                 Span::styled(
                     truncate_string(&profile.name, profile_name_available_width),
-                    Style::default().fg(theme.highlight),
+                    theme.active_item,
                 ),
             ])));
 
@@ -75,11 +74,11 @@ pub fn render_sidebar(
                     Span::raw("  "), // Indentation
                     Span::styled(
                         format!("{} ", ICON_TABLE),
-                        Style::default().fg(theme.secondary),
+                        theme.muted,
                     ),
                     Span::styled(
                         truncate_string(display_name, table_name_available_width),
-                        theme.fg,
+                        theme.text,
                     ),
                 ])));
             }
@@ -91,9 +90,9 @@ pub fn render_sidebar(
             items.push(ListItem::new(Line::from(vec![
                 Span::styled(
                     format!("{} ", ICON_PROFILE),
-                    Style::default().fg(theme.accent),
+                    theme.border_active,
                 ),
-                Span::styled(&profile.name, Style::default().fg(theme.highlight)),
+                Span::styled(&profile.name, theme.active_item),
             ])));
             // Tables with compact prefixes
             for (table_idx, table) in profile.tables.iter().enumerate() {
@@ -123,14 +122,14 @@ pub fn render_sidebar(
                 };
 
                 let line = vec![
-                    Span::styled(prefix, Style::default().fg(theme.fg)),
+                    Span::styled(prefix, theme.text),
                     Span::styled(
                         format!("{} ", ICON_TABLE),
-                        Style::default().fg(theme.secondary),
+                        theme.muted,
                     ),
                     Span::styled(
                         truncate_string(display_name, current_table_available_width),
-                        Style::default().fg(theme.fg),
+                        theme.text,
                     ),
                 ];
 
@@ -141,7 +140,7 @@ pub fn render_sidebar(
             if profile_idx < profile_tree.profiles.len() - 1 {
                 items.push(ListItem::new(Line::from(Span::styled(
                     "│",
-                    Style::default().fg(theme.secondary),
+                    theme.muted,
                 ))));
             }
         }
@@ -149,14 +148,14 @@ pub fn render_sidebar(
         if profile_tree.profiles.is_empty() {
             items.push(ListItem::new(Span::styled(
                 "No profiles",
-                Style::default().fg(theme.secondary),
+                theme.muted,
             )));
         }
     }
 
     let list = List::new(items)
         .block(sidebar_block)
-        .highlight_style(Style::default().fg(theme.highlight))
+        .highlight_style(theme.active_item)
         .highlight_symbol(">");
 
     f.render_widget(list, area);

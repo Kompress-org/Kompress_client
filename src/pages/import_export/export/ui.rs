@@ -6,10 +6,9 @@ use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 use unicode_width::UnicodeWidthStr;
 
 pub fn render_export(
@@ -25,8 +24,8 @@ pub fn render_export(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -39,7 +38,7 @@ pub fn render_export(
         ])
         .split(inner);
 
-    render_canvas(f, chunks[0], &page.editor, &DefaultCanvasTheme);
+    render_canvas(f, chunks[0], &page.editor, &theme.canvas);
     render_data(f, chunks[1], theme, page);
     render_buttons(f, chunks[2], theme, focus_query);
 
@@ -52,7 +51,7 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
         .title(" Data ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border));
+        .border_style(theme.border);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -63,7 +62,7 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
     if preview.columns.is_empty() {
         f.render_widget(
             Paragraph::new("No export data loaded.")
-                .style(Style::default().fg(theme.secondary))
+                .style(theme.muted)
                 .alignment(Alignment::Center),
             inner,
         );
@@ -100,7 +99,7 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
 
     let table = Table::new(rows, widths)
         .header(header)
-        .style(Style::default().fg(theme.fg));
+        .style(theme.text);
     f.render_widget(table, inner);
 }
 
@@ -111,12 +110,7 @@ fn header_row(values: &[String], theme: &Theme) -> Row<'static> {
             .map(|value| Cell::from(value.clone()))
             .collect::<Vec<_>>(),
     )
-    .style(
-        Style::default()
-            .fg(theme.fg)
-            .bg(theme.highlight_bg)
-            .add_modifier(Modifier::BOLD),
-    )
+    .style(theme.selection)
 }
 
 fn export_table_widths(
@@ -191,11 +185,9 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     for (index, (button, label)) in buttons.iter().enumerate() {
         let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
         let style = if focused {
-            Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
+            theme.button_active
         } else {
-            Style::default().fg(theme.fg)
+            theme.button
         };
         f.render_widget(
             Paragraph::new(*label)
@@ -206,9 +198,9 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
                         .borders(Borders::ALL)
                         .border_type(BorderType::Plain)
                         .border_style(if focused {
-                            Style::default().fg(theme.accent)
+                            theme.border_active
                         } else {
-                            Style::default().fg(theme.border)
+                            theme.border
                         }),
                 ),
             chunks[index],

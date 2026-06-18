@@ -3,11 +3,10 @@
 use crate::buffer::functions::get_view_layer;
 use crate::buffer::state::BufferState;
 use crate::config::colors::themes::Theme;
-use crate::state::app::state::AppState; // Add this import
+use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
-    style::Style,
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -21,9 +20,8 @@ pub fn render_buffer_list(
     app_state: &AppState,
 ) {
     // --- Style Definitions ---
-    let active_style = Style::default().fg(theme.bg).bg(theme.highlight);
-
-    let inactive_style = Style::default().fg(theme.fg).bg(theme.bg);
+    let active_style = theme.active_item;
+    let inactive_style = theme.inactive_item;
 
     // --- Determine Active Layer ---
     let active_layer = match buffer_state.history.get(buffer_state.active_index) {

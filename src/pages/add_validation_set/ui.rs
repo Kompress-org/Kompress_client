@@ -13,11 +13,11 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 
 pub fn render_add_validation_set(
     f: &mut Frame,
@@ -35,8 +35,8 @@ pub fn render_add_validation_set(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -175,11 +175,11 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
             "Profile: global",
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!("Set: {}", draft.set_name_input.trim()),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!(
@@ -190,13 +190,13 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
                 draft.reusable_rule_names.len(),
                 draft.rule_items.len()
             ),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
     ])
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.secondary)),
+            .border_style(theme.muted),
     );
     f.render_widget(profile_text, area);
 }
@@ -255,7 +255,7 @@ fn render_draft_rules(
     let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
             "No private or global rules loaded.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )))]
     } else {
         entries
@@ -263,7 +263,7 @@ fn render_draft_rules(
             .enumerate()
             .map(|(index, entry)| {
                 let focused_row = state.draft_rule_list_state.selected() == Some(index);
-                let style = row_highlight_style(theme, focused_row);
+                let style = if focused_row { theme.selection } else { theme.text };
                 match entry {
                     AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index } => {
                         let item = &state.state.rule_items[*rule_item_index];
@@ -339,14 +339,14 @@ fn render_library_items(
         let items = if picker.filtered_len() == 0 {
             vec![ListItem::new(Line::from(Span::styled(
                 "No sets or global rules match this search.",
-                Style::default().fg(theme.secondary),
+                theme.muted,
             )))]
         } else {
             picker
                 .visible_entries()
                 .map(|(filtered_index, entry)| {
                     let selected = picker.selected_filtered_index == Some(filtered_index);
-                    let style = row_highlight_style(theme, selected);
+                    let style = if selected { theme.selection } else { theme.text };
                     let is_seeded = library_entry_from_picker_entry(entry)
                         .is_some_and(|entry| state.is_library_entry_selected(entry));
                     let kind_label = entry
@@ -391,7 +391,7 @@ fn render_library_items(
     let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
             "No sets or global rules loaded.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )))]
     } else {
         entries
@@ -399,7 +399,7 @@ fn render_library_items(
             .enumerate()
             .map(|(index, entry)| {
                 let selected = cursor_item == Some(index);
-                let style = row_highlight_style(theme, selected);
+                let style = if selected { theme.selection } else { theme.text };
                 let checkbox = if state.is_library_entry_selected(*entry) {
                     "[x] "
                 } else {
@@ -454,7 +454,7 @@ fn render_work_area(
             .constraints([Constraint::Length(6), Constraint::Min(10)])
             .split(area);
         let suggestions_anchor =
-            render_set_details_form(f, work_chunks[0], state, focus_query);
+            render_set_details_form(f, work_chunks[0], theme, state, focus_query);
         render_preview(f, work_chunks[1], theme, state, focus_query);
         return suggestions_anchor;
     }
@@ -466,11 +466,12 @@ fn render_work_area(
 fn render_set_details_form(
     f: &mut Frame,
     area: Rect,
+    theme: &Theme,
     state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_canvas(f, area, &state.editor, &DefaultCanvasTheme);
+    let active_field_rect = render_canvas(f, area, &state.editor, &theme.canvas);
     if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
@@ -606,10 +607,10 @@ fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str,
         .title(title)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
+        .border_style(theme.muted);
     f.render_widget(
         Paragraph::new(message)
-            .style(Style::default().fg(theme.secondary))
+            .style(theme.muted)
             .block(block)
             .wrap(Wrap { trim: false }),
         area,
@@ -673,43 +674,30 @@ fn pane_block<'a>(title: &'a str, theme: &Theme, focused: bool) -> Block<'a> {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if focused {
-            Style::default().fg(theme.highlight)
+            theme.border_active
         } else {
-            Style::default().fg(theme.secondary)
+            theme.border
         })
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {
     if selected {
-        Style::default()
-            .fg(theme.bg)
-            .bg(theme.highlight)
-            .add_modifier(Modifier::REVERSED)
+        theme.selection
     } else {
-        Style::default().fg(theme.fg)
-    }
-}
-
-fn row_highlight_style(theme: &Theme, selected: bool) -> Style {
-    if selected {
-        Style::default().fg(theme.bg).bg(theme.highlight)
-    } else {
-        Style::default().fg(theme.fg)
+        theme.text
     }
 }
 
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
     let border_style = if focused {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.border
     };
     let text_style = if focused {
-        Style::default()
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD)
+        theme.button_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.button
     };
 
     f.render_widget(

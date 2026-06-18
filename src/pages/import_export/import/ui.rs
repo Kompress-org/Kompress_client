@@ -6,11 +6,10 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table, Wrap},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 
 pub fn render_import(
     f: &mut Frame,
@@ -25,8 +24,8 @@ pub fn render_import(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -40,7 +39,7 @@ pub fn render_import(
         ])
         .split(inner);
 
-    let input_rect = render_canvas(f, chunks[0], &page.editor, &DefaultCanvasTheme);
+    let input_rect = render_canvas(f, chunks[0], &page.editor, &theme.canvas);
     render_preview(f, chunks[1], theme, page);
     render_progress(f, chunks[2], theme, page);
     render_buttons(f, chunks[3], theme, focus_query);
@@ -62,14 +61,14 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         .title(" CSV Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border));
+        .border_style(theme.border);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
     if preview.headers.is_empty() {
         f.render_widget(
             Paragraph::new("No preview loaded.")
-                .style(Style::default().fg(theme.secondary))
+                .style(theme.muted)
                 .alignment(Alignment::Center),
             inner,
         );
@@ -105,7 +104,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         .map(|_| Constraint::Min(12))
         .collect::<Vec<_>>();
     let table = Table::new(rows, widths)
-        .style(Style::default().fg(theme.fg))
+        .style(theme.text)
         .header(Row::new(vec![Cell::from(
             "CSV headers, mapped headers, then rows",
         )]));
@@ -116,32 +115,32 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
     let progress = &page.state.progress;
     let status = Paragraph::new(vec![
         Line::from(vec![
-            Span::styled("Status: ", Style::default().fg(theme.secondary)),
-            Span::styled(&page.state.status_message, Style::default().fg(theme.fg)),
+            Span::styled("Status: ", theme.muted),
+            Span::styled(&page.state.status_message, theme.text),
         ]),
         Line::from(vec![
-            Span::styled("Rows imported: ", Style::default().fg(theme.secondary)),
+            Span::styled("Rows imported: ", theme.muted),
             Span::styled(
                 progress.rows_imported.to_string(),
-                Style::default().fg(theme.fg),
+                theme.text,
             ),
             Span::raw("  "),
-            Span::styled("Inserted ids: ", Style::default().fg(theme.secondary)),
+            Span::styled("Inserted ids: ", theme.muted),
             Span::styled(
                 progress.inserted_ids_count.to_string(),
-                Style::default().fg(theme.fg),
+                theme.text,
             ),
         ]),
         Line::from(vec![
-            Span::styled("Last source id: ", Style::default().fg(theme.secondary)),
+            Span::styled("Last source id: ", theme.muted),
             Span::styled(
                 &progress.last_source_primary_key,
-                Style::default().fg(theme.fg),
+                theme.text,
             ),
         ]),
         Line::from(vec![
-            Span::styled("Last error: ", Style::default().fg(theme.secondary)),
-            Span::styled(&progress.last_error, Style::default().fg(theme.fg)),
+            Span::styled("Last error: ", theme.muted),
+            Span::styled(&progress.last_error, theme.text),
         ]),
     ])
     .wrap(Wrap { trim: true })
@@ -150,7 +149,7 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
             .title(" Progress ")
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.border)),
+            .border_style(theme.border),
     );
     f.render_widget(status, area);
 }
@@ -173,11 +172,9 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     for (index, (button, label)) in buttons.iter().enumerate() {
         let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
         let style = if focused {
-            Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
+            theme.button_active
         } else {
-            Style::default().fg(theme.fg)
+            theme.button
         };
         f.render_widget(
             Paragraph::new(*label)
@@ -188,9 +185,9 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
                         .borders(Borders::ALL)
                         .border_type(BorderType::Plain)
                         .border_style(if focused {
-                            Style::default().fg(theme.accent)
+                            theme.border_active
                         } else {
-                            Style::default().fg(theme.border)
+                            theme.border
                         }),
                 ),
             chunks[index],

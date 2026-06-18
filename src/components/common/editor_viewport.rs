@@ -2,7 +2,7 @@ use crate::config::colors::themes::Theme;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Modifier,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
@@ -18,30 +18,26 @@ pub fn render_editor_viewport<D: DataProvider>(
 ) -> Option<Rect> {
     let field_count = editor.data_provider().field_count();
     let current = editor.current_field().min(field_count.saturating_sub(1));
-    let border_color = if focused {
-        theme.highlight
+    let border_style = if focused {
+        theme.border_active
     } else {
-        theme.secondary
+        theme.border
     };
     let title_text = if field_count == 0 {
         title.to_string()
     } else {
         format!(" {} {}/{} ", title, current + 1, field_count)
     };
+    let title_style = if focused {
+        theme.border_active.add_modifier(Modifier::BOLD)
+    } else {
+        theme.text
+    };
     let block = Block::default()
-        .title(Span::styled(
-            title_text,
-            if focused {
-                Style::default()
-                    .fg(theme.highlight)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(theme.fg)
-            },
-        ))
+        .title(Span::styled(title_text, title_style))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(border_color));
+        .border_style(border_style);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -82,19 +78,14 @@ pub fn render_editor_viewport<D: DataProvider>(
     for (row, field_index) in (start..end).enumerate() {
         let is_active = field_index == current;
         let label_style = if is_active && focused {
-            Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
+            theme.active_item.add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(theme.fg)
+            theme.text
         };
         let input_style = if is_active && focused {
-            Style::default()
-                .fg(theme.bg)
-                .bg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
+            theme.selection
         } else {
-            Style::default().fg(theme.fg)
+            theme.text
         };
 
         f.render_widget(

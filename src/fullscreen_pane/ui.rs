@@ -24,8 +24,8 @@ pub fn render_fullscreen_pane<T>(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.highlight))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border_active)
+        .style(theme.app_bg);
 
     f.render_widget(block, area);
 
@@ -35,7 +35,7 @@ pub fn render_fullscreen_pane<T>(
     });
 
     if items.is_empty() {
-        let empty = ListItem::new(Line::from(Span::styled("  (empty)", theme.secondary)));
+        let empty = ListItem::new(Line::from(Span::styled("  (empty)", theme.muted)));
         f.render_widget(List::new([empty]), inner_area);
         return;
     }
@@ -47,11 +47,9 @@ pub fn render_fullscreen_pane<T>(
             let is_selected = list_state.selected() == Some(idx);
             let prefix = if is_selected { "> " } else { "  " };
             let style = if is_selected {
-                Style::default()
-                    .fg(theme.highlight)
-                    .add_modifier(Modifier::BOLD)
+                Style::default().add_modifier(Modifier::BOLD).patch(theme.active_item)
             } else {
-                Style::default().fg(theme.fg)
+                theme.text
             };
             ListItem::new(Line::from(vec![
                 Span::raw(prefix),
@@ -63,8 +61,8 @@ pub fn render_fullscreen_pane<T>(
     let list = List::new(list_items)
         .highlight_style(
             Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::REVERSED),
+                .add_modifier(Modifier::REVERSED)
+                .patch(theme.active_item),
         )
         .highlight_symbol("> ");
 

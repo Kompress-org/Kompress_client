@@ -8,11 +8,11 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Modifier,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, TextArea, render_canvas};
+use tui_pages::canvas::{TextArea, render_canvas};
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
@@ -29,8 +29,8 @@ pub fn render_add_logic(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -45,10 +45,10 @@ pub fn render_add_logic(
     );
 
     if state.script_editor_fullscreen && script_editor_focused {
-        let border_style_color = if state.script_editor.mode() == tui_pages::canvas::AppMode::Ins {
-            theme.highlight
+        let border_style = if state.script_editor.mode() == tui_pages::canvas::AppMode::Ins {
+            theme.border_active
         } else {
-            theme.secondary
+            theme.border
         };
 
         let script_title_hint = match state.state.editor_keybinding_mode {
@@ -67,14 +67,11 @@ pub fn render_add_logic(
         };
 
         let block = Block::default()
-            .title(Span::styled(
-                script_title_hint,
-                Style::default().fg(theme.fg),
-            ))
+            .title(Span::styled(script_title_hint, theme.text))
             .title_alignment(Alignment::Center)
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(border_style_color));
+            .border_style(border_style);
         let widget = TextArea::default().block(block.clone());
         f.render_stateful_widget(widget, inner_area, &mut state.script_editor);
         let cursor_line = state.script_editor.current_field();
@@ -119,25 +116,25 @@ pub fn render_add_logic(
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
             format!("Profile: {}", state.state.profile_name),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!("Table: {}", table_label),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!("Target Column: {}", state.state.target_column),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
     ])
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.secondary)),
+            .border_style(theme.muted),
     );
     f.render_widget(profile_text, top_info_area);
 
-    let active_field_rect = render_canvas(f, canvas_area, &state.editor, &DefaultCanvasTheme);
+    let active_field_rect = render_canvas(f, canvas_area, &state.editor, &theme.canvas);
     let suggestions_anchor = if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
@@ -148,33 +145,31 @@ pub fn render_add_logic(
         None
     };
 
-    let border_style_color = if script_preview_selected {
-        theme.highlight
+    let border_style = if script_preview_selected {
+        theme.border_active
     } else {
-        theme.secondary
+        theme.border
     };
     let title_style = if script_preview_selected {
-        Style::default()
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD)
+        theme.active_item.add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(theme.fg)
+        theme.text
     };
     let block = Block::default()
         .title(Span::styled("Script Preview", title_style))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(border_style_color));
+        .border_style(border_style);
     let script_preview_text = state.script_editor.text();
     let preview_body = if script_preview_text.is_empty() {
         Paragraph::new(vec![
             Line::from(Span::styled(
                 "Press Enter to open the script pane",
-                Style::default().fg(theme.secondary),
+                theme.muted,
             )),
             Line::from(Span::styled(
                 "Use i/a inside the pane to enter insert mode",
-                Style::default().fg(theme.secondary),
+                theme.muted,
             )),
         ])
     } else {
@@ -196,16 +191,14 @@ pub fn render_add_logic(
 
     let render_button = |f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme| {
         let border_style = if focused {
-            Style::default().fg(theme.highlight)
+            theme.border_active
         } else {
-            Style::default().fg(theme.secondary)
+            theme.border
         };
         let text_style = if focused {
-            Style::default()
-                .fg(theme.highlight)
-                .add_modifier(Modifier::BOLD)
+            theme.active_item.add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(theme.secondary)
+            theme.muted
         };
 
         f.render_widget(

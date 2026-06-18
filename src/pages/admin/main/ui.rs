@@ -7,7 +7,7 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
+    style::{Color, Style},
     text::{Line, Span, Text},
     widgets::{Block, List, ListItem, Paragraph, Wrap},
 };
@@ -50,16 +50,19 @@ pub fn render_non_admin_panel(
                 (
                     "[*] ",
                     Style::default()
-                        .bg(theme.highlight)
-                        .fg(theme.accent)
-                        .add_modifier(ratatui::style::Modifier::REVERSED),
+                        .fg(theme.selection.fg.unwrap_or(theme.text.fg.unwrap_or(Color::White)))
+                        .bg(theme.selection.bg.unwrap_or(Color::Black))
+                        .add_modifier(ratatui::style::Modifier::BOLD),
                 )
             } else if is_nav_highlighted {
-                ("> ", Style::default().bg(theme.highlight).fg(theme.bg))
+                (
+                    "> ",
+                    theme.selection,
+                )
             } else if is_persistently_selected {
-                ("[*] ", Style::default().fg(theme.accent))
+                ("[*] ", theme.active_item)
             } else {
-                ("[ ] ", Style::default().fg(theme.fg))
+                ("[ ] ", theme.text)
             };
 
             ListItem::new(Line::from(vec![
@@ -74,9 +77,9 @@ pub fn render_non_admin_panel(
             Block::default()
                 .title("Profiles")
                 .title_style(if profiles_section_focused {
-                    Style::default().fg(theme.highlight)
+                    theme.active_item
                 } else {
-                    Style::default().fg(theme.fg)
+                    theme.text
                 }),
         )
         .highlight_style(Style::default())
@@ -115,50 +118,50 @@ fn build_profile_details_text(
     else {
         return Text::from(vec![
             Line::from(vec![
-                Span::styled("Profile: ", Style::default().fg(theme.accent)),
+                Span::styled("Profile: ", theme.active_item),
                 Span::styled(
                     profile_name.to_string(),
-                    Style::default().fg(theme.highlight),
+                    theme.text,
                 ),
             ]),
             Line::from(""),
             Line::from(Span::styled(
                 "No profile structure available.",
-                Style::default().fg(theme.secondary),
+                theme.muted,
             )),
         ]);
     };
 
     let mut lines = vec![
         Line::from(vec![
-            Span::styled("Profile: ", Style::default().fg(theme.accent)),
-            Span::styled(profile.name.clone(), Style::default().fg(theme.highlight)),
+            Span::styled("Profile: ", theme.active_item),
+            Span::styled(profile.name.clone(), theme.text),
         ]),
         Line::from(""),
-        Line::from(Span::styled("Tables", Style::default().fg(theme.accent))),
+        Line::from(Span::styled("Tables", theme.active_item)),
     ];
 
     if profile.tables.is_empty() {
         lines.push(Line::from(Span::styled(
             "  No tables available.",
-            Style::default().fg(theme.secondary),
+            theme.muted,
         )));
     } else {
         for table in &profile.tables {
             lines.push(Line::from(vec![
-                Span::styled("  > ", Style::default().fg(theme.highlight)),
-                Span::styled(table.name.clone(), Style::default().fg(theme.fg)),
+                Span::styled("  > ", theme.text),
+                Span::styled(table.name.clone(), theme.text),
             ]));
 
             if table.depends_on.is_empty() {
                 lines.push(Line::from(Span::styled(
                     "     depends on: none",
-                    Style::default().fg(theme.secondary),
+                    theme.muted,
                 )));
             } else {
                 lines.push(Line::from(Span::styled(
                     format!("     depends on: {}", table.depends_on.join(", ")),
-                    Style::default().fg(theme.secondary),
+                    theme.muted,
                 )));
             }
         }
@@ -167,7 +170,7 @@ fn build_profile_details_text(
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         "Press Enter to select or deselect this profile.",
-        Style::default().fg(theme.secondary),
+        theme.muted,
     )));
 
     Text::from(lines)

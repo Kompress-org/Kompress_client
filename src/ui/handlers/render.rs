@@ -37,10 +37,9 @@ type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Margin, Rect},
-    style::Style,
     widgets::{Block, Borders, Paragraph},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_suggestions_dropdown};
+use tui_pages::canvas::render_suggestions_dropdown;
 
 fn form_title_path(app_state: &AppState, path: &str) -> String {
     let Some((profile_name, table_name)) = path.split_once('/') else {
@@ -271,7 +270,7 @@ pub fn render_ui(
         }
     };
 
-    render_canvas_suggestions_overlay(f, router, app_state, canvas_suggestions_anchor);
+    render_canvas_suggestions_overlay(f, router, app_state, theme, canvas_suggestions_anchor);
 
     // Global overlays (not tied to a page)
     if let Some(area) = buffer_list_area {
@@ -375,7 +374,7 @@ fn render_vertical_split_separator(f: &mut Frame, area: Rect, theme: &Theme) {
         .collect::<Vec<_>>()
         .join("\n");
     f.render_widget(
-        Paragraph::new(separator).style(Style::default().fg(theme.border).bg(theme.bg)),
+        Paragraph::new(separator).style(theme.border),
         area,
     );
 }
@@ -448,16 +447,16 @@ fn render_unsupported_split_pane(
     name: &str,
     focused: bool,
 ) {
-    let border_color = if focused {
-        theme.highlight
+    let border_style = if focused {
+        theme.border_active
     } else {
         theme.border
     };
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(border_color))
+        .border_style(border_style)
         .title(format!(" {} ", name))
-        .style(Style::default().bg(theme.bg).fg(theme.fg));
+        .style(theme.app_bg);
     let inner = area.inner(Margin {
         horizontal: 1,
         vertical: 1,
@@ -473,6 +472,7 @@ fn render_canvas_suggestions_overlay(
     f: &mut Frame,
     router: &Router,
     app_state: &AppState,
+    theme: &Theme,
     anchor: Option<CanvasSuggestionsOverlayAnchor>,
 ) {
     let Some(anchor) = anchor else {
@@ -485,7 +485,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &DefaultCanvasTheme,
+                &theme.canvas,
                 &page.editor,
             );
         }
@@ -494,7 +494,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &DefaultCanvasTheme,
+                &theme.canvas,
                 &page.editor,
             );
         }
@@ -503,7 +503,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &DefaultCanvasTheme,
+                &theme.canvas,
                 &page.editor,
             );
         }
@@ -513,7 +513,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &DefaultCanvasTheme,
+                &theme.canvas,
                 &page.editor,
             );
         }
@@ -522,7 +522,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &DefaultCanvasTheme,
+                &theme.canvas,
                 &page.editor,
             );
         }
@@ -532,7 +532,7 @@ fn render_canvas_suggestions_overlay(
                     f,
                     anchor.frame_area,
                     anchor.input_rect,
-                    &DefaultCanvasTheme,
+                    &theme.canvas,
                     &page.editor,
                 );
             }
@@ -541,7 +541,7 @@ fn render_canvas_suggestions_overlay(
                     f,
                     anchor.frame_area,
                     anchor.input_rect,
-                    &DefaultCanvasTheme,
+                    &theme.canvas,
                     &page.script_editor,
                 );
             }
@@ -552,7 +552,7 @@ fn render_canvas_suggestions_overlay(
                     f,
                     anchor.frame_area,
                     anchor.input_rect,
-                    &DefaultCanvasTheme,
+                    &theme.canvas,
                     editor,
                 );
             }

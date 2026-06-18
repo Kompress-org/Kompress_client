@@ -7,7 +7,6 @@ use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
     widgets::{Block, List, ListItem, Paragraph},
 };
 use tracing::debug;
@@ -133,27 +132,27 @@ pub fn render_find_file_palette(
         .split(input_area);
 
     f.render_widget(
-        Paragraph::new(prompt_prefix).style(Style::default().fg(theme.accent).bg(theme.bg)),
+        Paragraph::new(prompt_prefix).style(theme.active_item.patch(theme.app_bg)),
         input_chunks[0],
     );
 
     if path_width > 0 {
         f.render_widget(
             Paragraph::new(path_prefix.clone())
-                .style(Style::default().fg(theme.accent).bg(theme.bg)),
+                .style(theme.active_item.patch(theme.app_bg)),
             input_chunks[1],
         );
     }
 
     let input_widget = TextInput::default()
         .block(Block::default())
-        .suggestion_style(Style::default().fg(theme.secondary).bg(theme.bg))
-        .style(Style::default().fg(theme.accent).bg(theme.bg));
+        .suggestion_style(theme.muted.patch(theme.app_bg))
+        .style(theme.active_item.patch(theme.app_bg));
     f.render_stateful_widget(input_widget, input_chunks[2], navigation_state.input_mut());
 
     if message_width > 0 {
         f.render_widget(
-            Paragraph::new(message_text).style(Style::default().fg(theme.secondary).bg(theme.bg)),
+            Paragraph::new(message_text).style(theme.muted.patch(theme.app_bg)),
             input_chunks[3],
         );
     }
@@ -165,9 +164,9 @@ pub fn render_find_file_palette(
         let is_selected = current_selected_list_idx == Some(original_filtered_idx);
 
         let style = if is_selected {
-            Style::default().fg(theme.bg).bg(theme.accent)
+            theme.selection
         } else {
-            Style::default().fg(theme.fg).bg(theme.bg)
+            theme.text.patch(theme.app_bg)
         };
 
         let display_option = navigation_state.get_display_option(opt_str);
@@ -189,12 +188,12 @@ pub fn render_find_file_palette(
         for _ in num_rendered_options..(final_list_area.height as usize) {
             let empty_padded_str = PADDING_CHAR.repeat(final_list_area.width as usize);
             display_list_items.push(
-                ListItem::new(empty_padded_str).style(Style::default().fg(theme.bg).bg(theme.bg)),
+                ListItem::new(empty_padded_str).style(theme.app_bg),
             );
         }
     }
 
     let options_list_widget =
-        List::new(display_list_items).block(Block::default().style(Style::default().bg(theme.bg)));
+        List::new(display_list_items).block(Block::default().style(theme.app_bg));
     f.render_widget(options_list_widget, final_list_area);
 }

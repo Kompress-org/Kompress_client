@@ -21,7 +21,7 @@ pub fn render_rule_preview_panel(
         .title(" Preview ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.secondary));
+        .border_style(theme.muted);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -38,17 +38,15 @@ pub fn render_rule_preview_panel(
     let mut lines = vec![
         Line::from(Span::styled(
             rule.name,
-            Style::default()
-                .fg(theme.accent)
-                .add_modifier(Modifier::BOLD),
+            theme.active_item.add_modifier(Modifier::BOLD),
         )),
-        Line::from(Span::styled(rule.summary, Style::default().fg(theme.fg))),
+        Line::from(Span::styled(rule.summary, theme.text)),
         Line::from(""),
     ];
     lines.extend(rule.details.iter().map(|detail| {
         Line::from(vec![
-            Span::styled("- ", Style::default().fg(theme.secondary)),
-            Span::styled(*detail, Style::default().fg(theme.fg)),
+            Span::styled("- ", theme.muted),
+            Span::styled(*detail, theme.text),
         ])
     }));
 
@@ -87,7 +85,7 @@ fn render_graphic_preview(
     let green = Color::Rgb(46, 204, 113);
     let yellow = Color::Rgb(245, 205, 80);
     let red = Color::Rgb(235, 95, 95);
-    let border_style = Style::default().fg(theme.secondary);
+    let border_style = theme.muted;
     let input_style = Style::default()
         .fg(Color::White)
         .bg(green)
@@ -321,9 +319,9 @@ fn dynamic_example_lines(
     show_placeholders: bool,
 ) -> Vec<Line<'static>> {
     let result_style = Style::default().fg(Color::Rgb(255, 105, 180));
-    let label_style = Style::default().fg(theme.accent);
-    let input_style = Style::default().fg(theme.fg);
-    let arrow_style = Style::default().fg(theme.secondary);
+    let label_style = theme.active_item;
+    let input_style = theme.text;
+    let arrow_style = theme.muted;
 
     dynamic_examples(visual_kind, draft, show_placeholders)
         .into_iter()
@@ -538,7 +536,7 @@ fn render_separator(f: &mut Frame, area: Rect, theme: &Theme) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             line,
-            Style::default().fg(theme.secondary),
+            theme.muted,
         ))),
         area,
     );

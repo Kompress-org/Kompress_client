@@ -8,10 +8,10 @@ use crate::{config::colors::themes::Theme, state::app::state::AppState};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 
 pub fn render_register(
     f: &mut Frame,
@@ -28,9 +28,9 @@ pub fn render_register(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
-        .border_style(Style::default().fg(theme.border))
+        .border_style(theme.border)
         .title(" Register ")
-        .style(Style::default().bg(theme.bg));
+        .style(theme.app_bg);
 
     f.render_widget(block, area);
 
@@ -50,11 +50,11 @@ pub fn render_register(
         .split(inner_area);
 
     // Render the form canvas
-    let input_rect = render_canvas(f, chunks[0], editor, &DefaultCanvasTheme);
+    let input_rect = render_canvas(f, chunks[0], editor, &theme.canvas);
 
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")
-        .style(Style::default().fg(theme.fg))
+        .style(theme.text)
         .alignment(Alignment::Center);
     f.render_widget(help_text, chunks[1]);
 
@@ -77,14 +77,16 @@ pub fn render_register(
     // Register Button
     let register_active =
         focus_query.is_focused(&FocusTarget::Button(RegisterButton::Register.index()));
-    let mut register_style = Style::default().fg(theme.fg);
-    let mut register_border = Style::default().fg(theme.border);
-    if register_active {
-        register_style = register_style
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD);
-        register_border = register_border.fg(theme.accent);
-    }
+    let register_style = if register_active {
+        theme.button_active
+    } else {
+        theme.button
+    };
+    let register_border = if register_active {
+        theme.border_active
+    } else {
+        theme.border
+    };
 
     f.render_widget(
         Paragraph::new("Register")
@@ -102,14 +104,16 @@ pub fn render_register(
     // Return Button
     let return_active =
         focus_query.is_focused(&FocusTarget::Button(RegisterButton::Return.index()));
-    let mut return_style = Style::default().fg(theme.fg);
-    let mut return_border = Style::default().fg(theme.border);
-    if return_active {
-        return_style = return_style
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD);
-        return_border = return_border.fg(theme.accent);
-    }
+    let return_style = if return_active {
+        theme.button_active
+    } else {
+        theme.button
+    };
+    let return_border = if return_active {
+        theme.border_active
+    } else {
+        theme.border
+    };
 
     f.render_widget(
         Paragraph::new("Return")

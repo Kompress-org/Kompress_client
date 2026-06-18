@@ -6,13 +6,12 @@ use common::proto::komp_ac::search::search_response::Hit;
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::Modifier,
     widgets::{Block, List, ListItem, ListState},
 };
 use unicode_width::UnicodeWidthStr;
 
 /// Renders an opaque dropdown list for simple string-based suggestions.
-/// THIS IS THE RESTORED FUNCTION.
 pub fn render_autocomplete_dropdown(
     f: &mut Frame,
     input_rect: Rect,
@@ -42,7 +41,7 @@ pub fn render_autocomplete_dropdown(
     if dropdown_area.right() > frame_area.width {
         dropdown_area.x = frame_area.width.saturating_sub(dropdown_width);
     }
-    let background_block = Block::default().style(Style::default().bg(Color::DarkGray));
+    let background_block = Block::default().style(theme.app_bg);
     f.render_widget(background_block, dropdown_area);
 
     let items: Vec<ListItem> = suggestions
@@ -55,12 +54,9 @@ pub fn render_autocomplete_dropdown(
             let padded_s = format!("{}{}", s, " ".repeat(padding_needed as usize));
 
             ListItem::new(padded_s).style(if is_selected {
-                Style::default()
-                    .fg(theme.bg)
-                    .bg(theme.highlight)
-                    .add_modifier(Modifier::BOLD)
+                theme.selection.add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(theme.fg).bg(Color::DarkGray)
+                theme.text.patch(theme.app_bg)
             })
         })
         .collect();
@@ -73,7 +69,6 @@ pub fn render_autocomplete_dropdown(
 }
 
 /// Renders an opaque dropdown list for rich `Hit`-based suggestions.
-/// RENAMED from render_rich_autocomplete_dropdown
 pub fn render_hit_autocomplete_dropdown(
     f: &mut Frame,
     input_rect: Rect,
@@ -110,7 +105,7 @@ pub fn render_hit_autocomplete_dropdown(
     if dropdown_area.right() > frame_area.width {
         dropdown_area.x = frame_area.width.saturating_sub(dropdown_width);
     }
-    let background_block = Block::default().style(Style::default().bg(Color::DarkGray));
+    let background_block = Block::default().style(theme.app_bg);
     f.render_widget(background_block, dropdown_area);
 
     let items: Vec<ListItem> = display_names
@@ -123,12 +118,9 @@ pub fn render_hit_autocomplete_dropdown(
             let padded_s = format!("{}{}", s, " ".repeat(padding_needed as usize));
 
             ListItem::new(padded_s).style(if is_selected {
-                Style::default()
-                    .fg(theme.bg)
-                    .bg(theme.highlight)
-                    .add_modifier(Modifier::BOLD)
+                theme.selection.add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(theme.fg).bg(Color::DarkGray)
+                theme.text.patch(theme.app_bg)
             })
         })
         .collect();

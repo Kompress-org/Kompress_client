@@ -10,11 +10,11 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Modifier,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 
 pub fn render_add_validation_rule(
     f: &mut Frame,
@@ -37,8 +37,8 @@ pub fn render_add_validation_rule(
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme.border))
-        .style(Style::default().bg(theme.bg));
+        .border_style(theme.border)
+        .style(theme.app_bg);
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
@@ -66,7 +66,7 @@ pub fn render_add_validation_rule(
     };
 
     let suggestions_anchor = if state.rule_type_confirmed {
-        render_rule_editor(f, middle_chunks[0], state, focus_query)
+        render_rule_editor(f, middle_chunks[0], theme, state, focus_query)
     } else {
         render_rule_menu(f, middle_chunks[0], theme, state, focus_query);
         None
@@ -93,7 +93,7 @@ fn render_header(
                     draft.profile_name.as_str()
                 }
             ),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
         Line::from(Span::styled(
             format!(
@@ -104,13 +104,13 @@ fn render_header(
                     "global reusable rule"
                 }
             ),
-            Style::default().fg(theme.fg),
+            theme.text,
         )),
     ])
     .block(
         Block::default()
             .borders(Borders::BOTTOM)
-            .border_style(Style::default().fg(theme.secondary)),
+            .border_style(theme.muted),
     );
     f.render_widget(header, area);
 }
@@ -135,9 +135,9 @@ fn render_rule_menu(
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if menu_has_focus {
-            Style::default().fg(theme.highlight)
+            theme.border_active
         } else {
-            Style::default().fg(theme.secondary)
+            theme.border
         });
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -148,9 +148,9 @@ fn render_rule_menu(
         .enumerate()
         .map(|(index, rule)| {
             let style = if cursor_item == Some(index) {
-                Style::default().fg(theme.bg).bg(theme.highlight)
+                theme.selection
             } else {
-                Style::default().fg(theme.fg)
+                theme.text
             };
 
             ListItem::new(Line::from(vec![
@@ -188,11 +188,12 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidatio
 fn render_rule_editor(
     f: &mut Frame,
     area: Rect,
+    theme: &Theme,
     state: &mut AddValidationRulePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_canvas(f, area, &state.editor, &DefaultCanvasTheme);
+    let active_field_rect = render_canvas(f, area, &state.editor, &theme.canvas);
     let suggestions_anchor =
         if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
             active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
@@ -240,16 +241,14 @@ fn render_buttons(
 
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
     let border_style = if focused {
-        Style::default().fg(theme.highlight)
+        theme.border_active
     } else {
-        Style::default().fg(theme.secondary)
+        theme.border
     };
     let text_style = if focused {
-        Style::default()
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD)
+        theme.active_item.add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(theme.secondary)
+        theme.muted
     };
 
     f.render_widget(

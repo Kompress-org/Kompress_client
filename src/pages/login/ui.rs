@@ -7,10 +7,10 @@ use crate::{config::colors::themes::Theme, state::app::state::AppState};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    style::{Color, Modifier, Style},
+    style::Modifier,
     widgets::{Block, BorderType, Borders, Paragraph},
 };
-use tui_pages::canvas::{DefaultCanvasTheme, render_canvas};
+use tui_pages::canvas::render_canvas;
 
 pub fn render_login(
     f: &mut Frame,
@@ -27,9 +27,9 @@ pub fn render_login(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
-        .border_style(Style::default().fg(theme.border))
+        .border_style(theme.border)
         .title(" Login ")
-        .style(Style::default().bg(theme.bg));
+        .style(theme.app_bg);
 
     f.render_widget(block, area);
 
@@ -47,12 +47,12 @@ pub fn render_login(
         ])
         .split(inner_area);
 
-    let input_rect = render_canvas(f, chunks[0], editor, &DefaultCanvasTheme);
+    let input_rect = render_canvas(f, chunks[0], editor, &theme.canvas);
 
     if let Some(err) = &login_state.error_message {
         f.render_widget(
             Paragraph::new(err.as_str())
-                .style(Style::default().fg(Color::Red))
+                .style(theme.error)
                 .alignment(Alignment::Center),
             chunks[1],
         );
@@ -65,12 +65,16 @@ pub fn render_login(
 
     // Login Button - use enum index
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
-    let mut login_style = Style::default().fg(theme.fg);
-    let mut login_border = Style::default().fg(theme.border);
-    if login_active {
-        login_style = login_style.fg(theme.highlight).add_modifier(Modifier::BOLD);
-        login_border = login_border.fg(theme.accent);
-    }
+    let login_style = if login_active {
+        theme.active_item.add_modifier(Modifier::BOLD)
+    } else {
+        theme.text
+    };
+    let login_border = if login_active {
+        theme.border_active
+    } else {
+        theme.border
+    };
 
     f.render_widget(
         Paragraph::new("Login")
@@ -85,16 +89,18 @@ pub fn render_login(
         button_chunks[0],
     );
 
-    // Return Button - use enum index
+    // Return Button
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
-    let mut return_style = Style::default().fg(theme.fg);
-    let mut return_border = Style::default().fg(theme.border);
-    if return_active {
-        return_style = return_style
-            .fg(theme.highlight)
-            .add_modifier(Modifier::BOLD);
-        return_border = return_border.fg(theme.accent);
-    }
+    let return_style = if return_active {
+        theme.active_item.add_modifier(Modifier::BOLD)
+    } else {
+        theme.text
+    };
+    let return_border = if return_active {
+        theme.border_active
+    } else {
+        theme.border
+    };
 
     f.render_widget(
         Paragraph::new("Return")
