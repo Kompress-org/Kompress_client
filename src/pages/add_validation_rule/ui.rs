@@ -10,7 +10,6 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Modifier,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
 };
@@ -238,7 +237,7 @@ fn render_buttons(
 fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
     let border_style = theme.app_bg;
     let text_style = if focused {
-        theme.active_item.add_modifier(Modifier::BOLD)
+        theme.button_active
     } else {
         theme.muted
     };

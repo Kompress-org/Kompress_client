@@ -76,7 +76,7 @@ pub fn render_intro(
 
 fn render_button(f: &mut Frame, area: Rect, text: &str, selected: bool, theme: &Theme) {
     let text_style = if selected {
-        theme.active_item.add_modifier(ratatui::style::Modifier::BOLD)
+        theme.button_active
     } else {
         theme.text
     };

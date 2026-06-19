@@ -192,7 +192,7 @@ pub fn render_add_logic(
     let render_button = |f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme| {
         let border_style = theme.app_bg;
         let text_style = if focused {
-            theme.active_item.add_modifier(Modifier::BOLD)
+            theme.button_active
         } else {
             theme.muted
         };

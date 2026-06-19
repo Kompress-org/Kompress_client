@@ -7,7 +7,6 @@ use crate::{config::colors::themes::Theme, state::app::state::AppState};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    style::Modifier,
     widgets::{Block, BorderType, Borders, Paragraph},
 };
 use tui_pages::canvas::render_canvas;
@@ -66,7 +65,7 @@ pub fn render_login(
     // Login Button - use enum index
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
     let login_style = if login_active {
-        theme.active_item.add_modifier(Modifier::BOLD)
+        theme.button_active
     } else {
         theme.text
     };
@@ -88,7 +87,7 @@ pub fn render_login(
     // Return Button
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
     let return_style = if return_active {
-        theme.active_item.add_modifier(Modifier::BOLD)
+        theme.button_active
     } else {
         theme.text
     };

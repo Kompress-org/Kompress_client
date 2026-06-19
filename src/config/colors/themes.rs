@@ -79,7 +79,9 @@ impl Theme {
 
             // Controls
             button: styles.text.patch(styles.menu),
-            button_active: styles.menu_selected,
+            button_active: Style::default()
+                .fg(styles.menu_selected.fg.or(styles.text.fg).unwrap_or(Color::White))
+                .add_modifier(styles.menu_selected.add_modifier | Modifier::BOLD),
 
             // Semantics
             warning: styles.warning,
@@ -125,8 +127,8 @@ impl Theme {
                 .bg(Color::Rgb(250, 250, 250)),
             button: Style::default().fg(Color::Rgb(60, 60, 60)),
             button_active: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(60, 120, 215)),
+                .fg(Color::Rgb(60, 120, 215))
+                .add_modifier(Modifier::BOLD),
             warning: Style::default().fg(Color::Rgb(200, 140, 0)),
             error: Style::default().fg(Color::Red),
             success: Style::default().fg(Color::Rgb(0, 140, 80)),
@@ -166,8 +168,8 @@ impl Theme {
                 .bg(Color::Rgb(25, 25, 25)),
             button: white,
             button_active: Style::default()
-                .fg(Color::Black)
-                .bg(Color::Rgb(255, 215, 0)),
+                .fg(Color::Rgb(255, 215, 0))
+                .add_modifier(Modifier::BOLD),
             warning: Style::default().fg(Color::Rgb(255, 180, 0)),
             error: Style::default().fg(Color::Rgb(255, 80, 80)),
             success: Style::default().fg(Color::Rgb(80, 220, 100)),
@@ -209,8 +211,8 @@ impl Theme {
                 .bg(Color::Rgb(250, 250, 250)),
             button: black,
             button_active: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(0, 0, 180)),
+                .fg(Color::Blue)
+                .add_modifier(Modifier::BOLD),
             warning: Style::default().fg(Color::Rgb(180, 100, 0)),
             error: Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             success: Style::default().fg(Color::Rgb(0, 120, 0)),
