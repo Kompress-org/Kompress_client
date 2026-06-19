@@ -8,26 +8,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] — 2026-06-15
+## [Unreleased] — 2026-06-19
 
 ### Added
 
-- **Command Palette overlay** — a searchable keybinding reference is now available as a
+- **Catppuccin theme family** — four Catppuccin themes (Latte, Frappe, Macchiato, Mocha)
+  added as self-contained `.toml` theme files in `themes/`, parsed via `tui-pages`'
+  Helix-compatible theme engine.
+- **Gruvbox theme** — added the Gruvbox color scheme as a bundled theme file
+  (`themes/gruvbox.toml`).
+- **Runtime theme switching** — themes can now be changed at runtime via the `:theme
+  <name>` command (e.g., `:theme gruvbox`, `:theme catppuccin_mocha`). The command bar
+  prints a confirmation or error message on the status line after switching.
+- **Command palette overlay** — a searchable keybinding reference is now available as a
   modal overlay, listing all registered keybindings grouped by mode.
 - **Multi-table selection** in the Admin page — admins can now browse and select across
   multiple tables from a unified picker interface.
-- **Adaptive button layout** — when buttons overflow the available horizontal space, the
-  UI now wraps them into a second row instead of truncating.
+- **Adaptive button layout** — the admin page now renders buttons in two structured rows
+  using proper bordered button widgets, preventing overflow and improving visual
+  hierarchy.
 
 ### Changed
 
+- **Theme architecture redesigned** — the client `Theme` struct was rewritten around
+  `tui_pages::Theme` and `tui_pages::ThemeStyles`, replacing the previous flat `Color`
+  fields (`bg`, `fg`, `accent`, `highlight`, etc.) with semantic `Style` fields
+  (`app_bg`, `text`, `selection`, `active_item`, `warning`, `error`, `success`, etc.).
+  All components now use these semantic styles directly, eliminating ad-hoc
+  `Style::default().fg(theme.highlight)` patterns throughout the codebase.
+- **Button system unified** — a single `render_button()` function in
+  `src/components/common/button.rs` now handles all button rendering across the
+  application. Focused buttons pick up the `active_item` accent color with
+  `Modifier::BOLD`. All pages (admin, intro, login, register, add_table, add_logic,
+  add_validation, import, export) and the dialog system use this unified style.
+- **Dialog button integration** — dialogs now render via
+  `tui_pages::render_dialog_with_button_renderer()`, passing the client's
+  `render_button()` so dialog buttons match the application's unified button style.
+  The `DialogTheme` is now derived from `tui_pages::ThemeStyles`.
 - **Canvas theme delegation** — removed the client's custom `impl CanvasTheme for Theme`.
   All `render_canvas()` calls now pass `&DefaultCanvasTheme`, deferring cursor/selection
   colors to `tui-canvas`'s built-in defaults. The client no longer overrides canvas
   styling per the user theme selection.
 - **Input ownership migrated to `tui-pages`** — the input pipeline (`InputPipeline`,
   `CommandResolver`, `FocusManager`) is now fully owned by the `tui-pages` crate
-  (v0.8.5). The client-side `focus_manager/` module was reduced to a thin adapter layer.
+  (v0.8.10). The client-side `focus_manager/` module was reduced to a thin adapter
+  layer.
 - **Editor mode resolution deduplicated** — `editor_key_mode` / `get_editor_mode` and
   `accepts_text_input` were duplicated across `event.rs` and `logic.rs` with identical
   page-matching logic. They now share a single `current_editor_mode()` function and
@@ -39,11 +64,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Escape command aliasing** — all `Esc`-related commands are now properly routed
   through `tui-pages`' alias mechanism, eliminating a class of focus-ordering bugs.
 - **Dependency path updated** — switched from a local path dependency for `tui-pages` to
-  the published crate on `crates.io`, with version pinned to `0.8.5`.
+  the published crate on `crates.io`, with version bumped from `0.8.5` to `0.8.10`.
 - **Picker overlay** redesigned to use a single-pane layout for improved focus flow.
+
+### Removed
+
+- **Legacy focus manager wrapper** — the redundant client-side focus manager that only
+  delegated to `tui-pages` was removed. The client now uses
+  `tui_pages::FocusIntent<OverlayKind, OverlayPayload>` directly, eliminating an
+  unnecessary abstraction layer.
 
 ### Fixed
 
+- **Status bar rendering** — the status line now correctly renders with
+  `theme.statusline` background styling, fixing a display issue where the bar could
+  appear unstyled.
 - **Unsafe data range access** — fixed an out-of-bounds panic when accessing field data
   ranges on edge-case table schemas.
 - **Parse error on plus sign** — removed an extraneous `+` character that caused a TOML
