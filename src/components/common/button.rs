@@ -37,3 +37,40 @@ pub fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, them
         area,
     );
 }
+
+pub fn render_dialog_button(
+    f: &mut Frame,
+    area: Rect,
+    label: &str,
+    focused: bool,
+    theme: &Theme,
+    dialog_theme: &tui_pages::DialogTheme,
+) {
+    let style = if focused {
+        Style::default()
+            .fg(theme.active_item.fg.unwrap_or(theme.text.fg.unwrap_or_default()))
+            .add_modifier(Modifier::BOLD)
+    } else {
+        theme.text
+    };
+
+    let border_style = if focused {
+        Style::default().fg(dialog_theme.border_active)
+    } else {
+        Style::default().fg(dialog_theme.border)
+    };
+
+    f.render_widget(
+        Paragraph::new(label)
+            .alignment(Alignment::Center)
+            .style(style)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(border_style)
+                    .style(theme.app_bg),
+            ),
+        area,
+    );
+}

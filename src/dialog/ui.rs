@@ -1,7 +1,7 @@
 // src/dialog/ui.rs
 
 use crate::config::colors::themes::Theme;
-use crate::components::common::render_button;
+use crate::components::common::render_dialog_button;
 use crate::dialog::state::DialogData;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use ratatui::{Frame, layout::Rect};
@@ -19,7 +19,13 @@ pub fn render_dialog(
         _ => 0,
     };
 
-    let dialog_theme = DialogTheme::from_theme_styles(&theme.styles);
+    // Pick the right theme for the dialog's purpose so border, title, and text
+    // use the semantic error / success colour when applicable.
+    let dialog_theme = match dialog.purpose {
+        Some(p) if p.is_error() => DialogTheme::error_styled(&theme.styles),
+        Some(p) if p.is_success() => DialogTheme::success_styled(&theme.styles),
+        _ => DialogTheme::from_theme_styles(&theme.styles),
+    };
 
     tui_pages::render_dialog_with_button_renderer(
         f,
@@ -27,8 +33,8 @@ pub fn render_dialog(
         dialog,
         dialog_active_button_index,
         &dialog_theme,
-        &mut |f, area, label, focused, _dialog_theme| {
-            render_button(f, area, label, focused, theme);
+        &mut |f, area, label, focused, dialog_theme| {
+            render_dialog_button(f, area, label, focused, theme, dialog_theme);
         },
     );
 }

@@ -9,7 +9,6 @@ use crate::{config::colors::themes::Theme, state::app::state::AppState};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    style::{Color, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
 use tui_pages::canvas::render_canvas;
@@ -63,7 +62,7 @@ pub fn render_register(
     if let Some(err) = &state.error_message {
         f.render_widget(
             Paragraph::new(err.as_str())
-                .style(Style::default().fg(Color::Red))
+                .style(theme.error)
                 .alignment(Alignment::Center),
             chunks[2],
         );
