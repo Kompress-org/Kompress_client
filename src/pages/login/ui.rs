@@ -4,6 +4,7 @@ use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
+use crate::components::{ButtonOptions, render_button};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
@@ -62,48 +63,20 @@ pub fn render_login(
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(chunks[2]);
 
-    // Login Button - use enum index
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
-    let login_style = if login_active {
-        theme.button_active
-    } else {
-        theme.text
-    };
-    let login_border = theme.app_bg;
-
-    f.render_widget(
-        Paragraph::new("Login")
-            .style(login_style)
-            .alignment(Alignment::Center)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Plain)
-                    .border_style(login_border),
-            ),
-        button_chunks[0],
-    );
-
-    // Return Button
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
-    let return_style = if return_active {
-        theme.button_active
-    } else {
-        theme.text
+    let button_options = ButtonOptions {
+        border_type: BorderType::Plain,
     };
-    let return_border = theme.app_bg;
 
-    f.render_widget(
-        Paragraph::new("Return")
-            .style(return_style)
-            .alignment(Alignment::Center)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Plain)
-                    .border_style(return_border),
-            ),
+    render_button(f, button_chunks[0], "Login", login_active, theme, button_options);
+    render_button(
+        f,
         button_chunks[1],
+        "Return",
+        return_active,
+        theme,
+        button_options,
     );
 
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
