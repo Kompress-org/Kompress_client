@@ -35,8 +35,8 @@ pub fn render_admin_panel_admin(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
-    // Always use a single row of bordered buttons (3 lines high).
-    let button_area_height = 3;
+    // Two rows of bordered buttons (3 lines each = 6 total).
+    let button_area_height = 6;
 
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -328,19 +328,45 @@ pub fn render_admin_panel_admin(
         (6, "Cancel"),
     ];
 
-    let button_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Ratio(1, 7); 7])
+    let button_rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Length(3)])
         .split(buttons_area);
 
-    for (i, (btn_index, label)) in buttons.iter().enumerate() {
-        render_button(
-            f,
-            button_chunks[i],
-            label,
-            focus_query.is_focused(&FocusTarget::Button(*btn_index)),
-            theme,
-        );
+    // Row 1
+    {
+        let chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Ratio(1, 4); 4])
+            .split(button_rows[0]);
+        for i in 0..4 {
+            let (btn_index, label) = buttons[i];
+            render_button(
+                f,
+                chunks[i],
+                label,
+                focus_query.is_focused(&FocusTarget::Button(btn_index)),
+                theme,
+            );
+        }
+    }
+
+    // Row 2
+    {
+        let chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Ratio(1, 3); 3])
+            .split(button_rows[1]);
+        for i in 4..7 {
+            let (btn_index, label) = buttons[i];
+            render_button(
+                f,
+                chunks[i - 4],
+                label,
+                focus_query.is_focused(&FocusTarget::Button(btn_index)),
+                theme,
+            );
+        }
     }
 }
 
