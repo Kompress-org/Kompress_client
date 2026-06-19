@@ -39,7 +39,7 @@ pub fn render_import(
         ])
         .split(inner);
 
-    let input_rect = render_canvas(f, chunks[0], &page.editor, &theme.canvas);
+    let input_rect = render_canvas(f, chunks[0], &page.editor, &theme.styles);
     render_preview(f, chunks[1], theme, page);
     render_progress(f, chunks[2], theme, page);
     render_buttons(f, chunks[3], theme, focus_query);

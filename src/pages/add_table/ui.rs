@@ -194,7 +194,7 @@ fn render_input_panel(
     theme: &Theme,
     state: &mut AddTablePageState,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let active_field_rect = render_canvas(f, area, &state.editor, &theme.canvas);
+    let active_field_rect = render_canvas(f, area, &state.editor, &theme.styles);
     if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),

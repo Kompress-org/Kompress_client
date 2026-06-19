@@ -59,7 +59,7 @@ pub fn render_form_page(
     f.render_widget(count_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    let active_field_rect = render_canvas(f, main_layout[1], editor, &theme.canvas);
+    let active_field_rect = render_canvas(f, main_layout[1], editor, &theme.styles);
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: main_layout[1],

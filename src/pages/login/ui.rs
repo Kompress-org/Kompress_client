@@ -47,7 +47,7 @@ pub fn render_login(
         ])
         .split(inner_area);
 
-    let input_rect = render_canvas(f, chunks[0], editor, &theme.canvas);
+    let input_rect = render_canvas(f, chunks[0], editor, &theme.styles);
 
     if let Some(err) = &login_state.error_message {
         f.render_widget(

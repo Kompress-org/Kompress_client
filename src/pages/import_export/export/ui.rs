@@ -38,7 +38,7 @@ pub fn render_export(
         ])
         .split(inner);
 
-    render_canvas(f, chunks[0], &page.editor, &theme.canvas);
+    render_canvas(f, chunks[0], &page.editor, &theme.styles);
     render_data(f, chunks[1], theme, page);
     render_buttons(f, chunks[2], theme, focus_query);
 

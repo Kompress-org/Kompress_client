@@ -50,7 +50,7 @@ pub fn render_register(
         .split(inner_area);
 
     // Render the form canvas
-    let input_rect = render_canvas(f, chunks[0], editor, &theme.canvas);
+    let input_rect = render_canvas(f, chunks[0], editor, &theme.styles);
 
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")

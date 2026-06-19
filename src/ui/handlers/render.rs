@@ -485,7 +485,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &theme.canvas,
+                &theme.styles,
                 &page.editor,
             );
         }
@@ -494,7 +494,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &theme.canvas,
+                &theme.styles,
                 &page.editor,
             );
         }
@@ -503,7 +503,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &theme.canvas,
+                &theme.styles,
                 &page.editor,
             );
         }
@@ -513,7 +513,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &theme.canvas,
+                &theme.styles,
                 &page.editor,
             );
         }
@@ -522,7 +522,7 @@ fn render_canvas_suggestions_overlay(
                 f,
                 anchor.frame_area,
                 anchor.input_rect,
-                &theme.canvas,
+                &theme.styles,
                 &page.editor,
             );
         }
@@ -532,7 +532,7 @@ fn render_canvas_suggestions_overlay(
                     f,
                     anchor.frame_area,
                     anchor.input_rect,
-                    &theme.canvas,
+                    &theme.styles,
                     &page.editor,
                 );
             }
@@ -541,7 +541,7 @@ fn render_canvas_suggestions_overlay(
                     f,
                     anchor.frame_area,
                     anchor.input_rect,
-                    &theme.canvas,
+                    &theme.styles,
                     &page.script_editor,
                 );
             }
@@ -552,7 +552,7 @@ fn render_canvas_suggestions_overlay(
                     f,
                     anchor.frame_area,
                     anchor.input_rect,
-                    &theme.canvas,
+                    &theme.styles,
                     editor,
                 );
             }

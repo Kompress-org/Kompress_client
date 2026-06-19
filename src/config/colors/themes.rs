@@ -3,81 +3,6 @@ use ratatui::style::{Color, Modifier, Style};
 use std::path::{Path, PathBuf};
 
 // ---------------------------------------------------------------------------
-// ClientCanvasTheme — connects `CanvasTheme` to Helix scopes.
-// ---------------------------------------------------------------------------
-
-/// Implements [`tui_pages::canvas::CanvasTheme`] for the client by mapping
-/// each canvas role to one or more Helix scope names.
-#[derive(Debug, Clone)]
-pub struct ClientCanvasTheme {
-    pub background: Style,
-    pub label: Style,
-    pub input: Style,
-    pub input_active: Style,
-    pub selection: Style,
-    pub completion: Style,
-    pub suggestions: Style,
-    pub suggestion_selected: Style,
-    pub warning: Style,
-    pub border: Style,
-    pub border_active: Style,
-}
-
-impl tui_pages::canvas::CanvasTheme for ClientCanvasTheme {
-    fn background(&self) -> Style {
-        self.background
-    }
-    fn label(&self) -> Style {
-        self.label
-    }
-    fn input(&self) -> Style {
-        self.input
-    }
-    fn input_active(&self) -> Style {
-        self.input_active
-    }
-    fn selection(&self) -> Style {
-        self.selection
-    }
-    fn completion(&self) -> Style {
-        self.completion
-    }
-    fn suggestions(&self) -> Style {
-        self.suggestions
-    }
-    fn suggestion_selected(&self) -> Style {
-        self.suggestion_selected
-    }
-    fn warning(&self) -> Style {
-        self.warning
-    }
-    fn border(&self) -> Style {
-        self.border
-    }
-    fn border_active(&self) -> Style {
-        self.border_active
-    }
-}
-
-impl ClientCanvasTheme {
-    fn from_theme_styles(styles: &tui_pages::ThemeStyles) -> Self {
-        Self {
-            background: styles.background,
-            label: styles.text.patch(styles.muted),
-            input: styles.text,
-            input_active: styles.text.patch(styles.cursorline).patch(styles.text_focus),
-            selection: styles.selection,
-            completion: styles.text_inactive,
-            suggestions: styles.menu,
-            suggestion_selected: styles.menu_selected,
-            warning: styles.warning,
-            border: styles.window,
-            border_active: styles.text_focus.patch(styles.cursor_normal),
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Client Theme — the semantic source of truth.
 // ---------------------------------------------------------------------------
 
@@ -117,8 +42,6 @@ pub struct Theme {
     pub error: Style,
     pub success: Style,
 
-    // --- Canvas ---
-    pub canvas: ClientCanvasTheme,
 }
 
 impl Theme {
@@ -137,8 +60,6 @@ impl Theme {
         let text = styles.text;
 
         Self {
-            canvas: ClientCanvasTheme::from_theme_styles(&styles),
-
             // Surface
             app_bg,
             text,
@@ -209,7 +130,6 @@ impl Theme {
             warning: Style::default().fg(Color::Rgb(200, 140, 0)),
             error: Style::default().fg(Color::Red),
             success: Style::default().fg(Color::Rgb(0, 140, 80)),
-            canvas: ClientCanvasTheme::builtin_dark(), // dark canvas for contrast
         }
     }
 
@@ -251,7 +171,6 @@ impl Theme {
             warning: Style::default().fg(Color::Rgb(255, 180, 0)),
             error: Style::default().fg(Color::Rgb(255, 80, 80)),
             success: Style::default().fg(Color::Rgb(80, 220, 100)),
-            canvas: ClientCanvasTheme::builtin_dark(),
         }
     }
 
@@ -295,7 +214,6 @@ impl Theme {
             warning: Style::default().fg(Color::Rgb(180, 100, 0)),
             error: Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             success: Style::default().fg(Color::Rgb(0, 120, 0)),
-            canvas: ClientCanvasTheme::builtin_high_contrast(),
         }
     }
 
@@ -307,60 +225,5 @@ impl Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self::light()
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ClientCanvasTheme built-in fallbacks
-// ---------------------------------------------------------------------------
-
-impl ClientCanvasTheme {
-    fn builtin_dark() -> Self {
-        Self {
-            background: Style::default().bg(Color::Rgb(30, 30, 30)),
-            label: Style::default().fg(Color::Gray),
-            input: Style::default().fg(Color::White),
-            input_active: Style::default().fg(Color::White),
-            selection: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(60, 120, 215))
-                .add_modifier(Modifier::BOLD),
-            completion: Style::default().fg(Color::DarkGray),
-            suggestions: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(40, 40, 40)),
-            suggestion_selected: Style::default()
-                .fg(Color::Black)
-                .bg(Color::Rgb(255, 215, 0))
-                .add_modifier(Modifier::BOLD),
-            warning: Style::default().fg(Color::Rgb(255, 80, 80)),
-            border: Style::default().fg(Color::DarkGray),
-            border_active: Style::default().fg(Color::Cyan),
-        }
-    }
-
-    fn builtin_high_contrast() -> Self {
-        Self {
-            background: Style::default().bg(Color::White),
-            label: Style::default().fg(Color::DarkGray),
-            input: Style::default().fg(Color::Black),
-            input_active: Style::default().fg(Color::Black),
-            selection: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(0, 0, 180)),
-            completion: Style::default().fg(Color::Gray),
-            suggestions: Style::default()
-                .fg(Color::Black)
-                .bg(Color::Rgb(245, 245, 245)),
-            suggestion_selected: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(0, 0, 180))
-                .add_modifier(Modifier::BOLD),
-            warning: Style::default().fg(Color::Red),
-            border: Style::default().fg(Color::Black),
-            border_active: Style::default()
-                .fg(Color::Blue)
-                .add_modifier(Modifier::BOLD),
-        }
     }
 }

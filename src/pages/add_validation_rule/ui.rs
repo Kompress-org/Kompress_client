@@ -189,7 +189,7 @@ fn render_rule_editor(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
-    let active_field_rect = render_canvas(f, area, &state.editor, &theme.canvas);
+    let active_field_rect = render_canvas(f, area, &state.editor, &theme.styles);
     let suggestions_anchor =
         if state.editor.mode() == tui_pages::canvas::AppMode::Ins && editor_focused {
             active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {

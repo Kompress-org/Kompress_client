@@ -134,7 +134,7 @@ pub fn render_add_logic(
     );
     f.render_widget(profile_text, top_info_area);
 
-    let active_field_rect = render_canvas(f, canvas_area, &state.editor, &theme.canvas);
+    let active_field_rect = render_canvas(f, canvas_area, &state.editor, &theme.styles);
     let suggestions_anchor = if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),
