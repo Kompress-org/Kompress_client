@@ -1,5 +1,6 @@
 // src/pages/register/ui.rs
 
+use crate::components::render_button;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::register::RegisterButton;
 use crate::pages::register::RegisterFormState;
@@ -74,50 +75,24 @@ pub fn render_register(
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(chunks[3]);
 
-    // Register Button
     let register_active =
         focus_query.is_focused(&FocusTarget::Button(RegisterButton::Register.index()));
-    let register_style = if register_active {
-        theme.button_active
-    } else {
-        theme.button
-    };
-    let register_border = theme.app_bg;
-
-    f.render_widget(
-        Paragraph::new("Register")
-            .style(register_style)
-            .alignment(Alignment::Center)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Plain)
-                    .border_style(register_border),
-            ),
+    render_button(
+        f,
         button_chunks[0],
+        "Register",
+        register_active,
+        theme,
     );
 
-    // Return Button
     let return_active =
         focus_query.is_focused(&FocusTarget::Button(RegisterButton::Return.index()));
-    let return_style = if return_active {
-        theme.button_active
-    } else {
-        theme.button
-    };
-    let return_border = theme.app_bg;
-
-    f.render_widget(
-        Paragraph::new("Return")
-            .style(return_style)
-            .alignment(Alignment::Center)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Plain)
-                    .border_style(return_border),
-            ),
+    render_button(
+        f,
         button_chunks[1],
+        "Return",
+        return_active,
+        theme,
     );
 
     // Render suggestions dropdown if active (library GUI)

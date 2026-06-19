@@ -1,3 +1,4 @@
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule_picker::data::{RuleVisualKind, rule_templates};
@@ -363,23 +364,6 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
     let focused = focus_query.is_focused(&FocusTarget::Button(
         AddValidationRulePickerButton::Back.index(),
     ));
-    let border_style = theme.app_bg;
-    let text_style = if focused {
-        theme.button_active
-    } else {
-        theme.button
-    };
 
-    f.render_widget(
-        Paragraph::new("Back")
-            .alignment(Alignment::Center)
-            .style(text_style)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(border_style),
-            ),
-        button_chunks[0],
-    );
+    render_button(f, button_chunks[0], "Back", focused, theme);
 }

@@ -2,47 +2,36 @@ use crate::config::colors::themes::Theme;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
-    style::Style,
+    style::{Modifier, Style},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
 
-#[derive(Debug, Clone, Copy)]
-pub struct ButtonOptions {
-    pub border_type: BorderType,
-}
-
-impl Default for ButtonOptions {
-    fn default() -> Self {
-        Self {
-            border_type: BorderType::Rounded,
-        }
-    }
-}
-
-pub fn button_style(theme: &Theme, focused: bool) -> Style {
-    if focused {
-        theme.button_active
+/// Renders a standard bordered button.
+///
+/// All visual decisions live here:
+/// - Border: `Borders::ALL`, `BorderType::Rounded`, `theme.app_bg` colour.
+/// - Label: centre-aligned.  Inactive uses `theme.text`.  Focused picks up the
+///   foreground from `theme.active_item` (the menu-selected accent colour) and
+///   adds `Modifier::BOLD`.  No background fill is ever applied.
+pub fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
+    let style = if focused {
+        // Accent colour from menu_selected (gold on dark, blue on light), bold.
+        // Start from default() to avoid leaking active_item's background.
+        Style::default()
+            .fg(theme.active_item.fg.unwrap_or(theme.text.fg.unwrap_or_default()))
+            .add_modifier(Modifier::BOLD)
     } else {
-        theme.button
-    }
-}
+        theme.text
+    };
 
-pub fn render_button(
-    f: &mut Frame,
-    area: Rect,
-    label: &str,
-    focused: bool,
-    theme: &Theme,
-    options: ButtonOptions,
-) {
     f.render_widget(
         Paragraph::new(label)
             .alignment(Alignment::Center)
-            .style(button_style(theme, focused))
+            .style(style)
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_type(options.border_type)
+                    .border_type(BorderType::Rounded)
                     .border_style(theme.app_bg),
             ),
         area,

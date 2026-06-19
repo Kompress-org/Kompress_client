@@ -1,3 +1,4 @@
+use crate::components::render_button;
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -188,28 +189,6 @@ pub fn render_add_logic(
             Constraint::Min(0),
         ])
         .split(buttons_area);
-
-    let render_button = |f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme| {
-        let border_style = theme.app_bg;
-        let text_style = if focused {
-            theme.button_active
-        } else {
-            theme.muted
-        };
-
-        f.render_widget(
-            Paragraph::new(label)
-                .alignment(Alignment::Center)
-                .style(text_style)
-                .block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_type(BorderType::Rounded)
-                        .border_style(border_style),
-                ),
-            area,
-        );
-    };
 
     render_button(
         f,

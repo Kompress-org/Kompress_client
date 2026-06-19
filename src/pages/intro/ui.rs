@@ -1,4 +1,5 @@
 // src/pages/intro/ui.rs
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
@@ -72,25 +73,4 @@ pub fn render_intro(
         let active = focus_query.is_focused(&FocusTarget::Button(*index));
         render_button(f, button_area[i], text, active, theme);
     }
-}
-
-fn render_button(f: &mut Frame, area: Rect, text: &str, selected: bool, theme: &Theme) {
-    let text_style = if selected {
-        theme.button_active
-    } else {
-        theme.text
-    };
-    let border_style = theme.app_bg;
-
-    let button = Paragraph::new(text)
-        .style(text_style.patch(theme.app_bg))
-        .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Double)
-                .border_style(border_style),
-        );
-
-    f.render_widget(button, area);
 }

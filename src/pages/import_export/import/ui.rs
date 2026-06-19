@@ -1,3 +1,4 @@
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::import_export::import::state::{ImportButton, ImportPageState};
@@ -171,22 +172,6 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
 
     for (index, (button, label)) in buttons.iter().enumerate() {
         let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
-        let style = if focused {
-            theme.button_active
-        } else {
-            theme.button
-        };
-        f.render_widget(
-            Paragraph::new(*label)
-                .style(style)
-                .alignment(Alignment::Center)
-                .block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_type(BorderType::Plain)
-                        .border_style(theme.app_bg),
-                ),
-            chunks[index],
-        );
+        render_button(f, chunks[index], label, focused, theme);
     }
 }

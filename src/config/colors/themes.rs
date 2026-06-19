@@ -33,10 +33,6 @@ pub struct Theme {
     pub statusline_mode: Style,
     pub commandline: Style,
 
-    // --- Controls ---
-    pub button: Style,
-    pub button_active: Style,
-
     // --- Semantics ---
     pub warning: Style,
     pub error: Style,
@@ -76,12 +72,6 @@ impl Theme {
             statusline: styles.statusline,
             statusline_mode: styles.statusline_normal,
             commandline: styles.text.patch(styles.statusline),
-
-            // Controls
-            button: styles.text.patch(styles.menu),
-            button_active: Style::default()
-                .fg(styles.menu_selected.fg.or(styles.text.fg).unwrap_or(Color::White))
-                .add_modifier(styles.menu_selected.add_modifier | Modifier::BOLD),
 
             // Semantics
             warning: styles.warning,
@@ -125,10 +115,6 @@ impl Theme {
             commandline: Style::default()
                 .fg(Color::Gray)
                 .bg(Color::Rgb(250, 250, 250)),
-            button: Style::default().fg(Color::Rgb(60, 60, 60)),
-            button_active: Style::default()
-                .fg(Color::Rgb(60, 120, 215))
-                .add_modifier(Modifier::BOLD),
             warning: Style::default().fg(Color::Rgb(200, 140, 0)),
             error: Style::default().fg(Color::Red),
             success: Style::default().fg(Color::Rgb(0, 140, 80)),
@@ -166,10 +152,6 @@ impl Theme {
             commandline: Style::default()
                 .fg(Color::Gray)
                 .bg(Color::Rgb(25, 25, 25)),
-            button: white,
-            button_active: Style::default()
-                .fg(Color::Rgb(255, 215, 0))
-                .add_modifier(Modifier::BOLD),
             warning: Style::default().fg(Color::Rgb(255, 180, 0)),
             error: Style::default().fg(Color::Rgb(255, 80, 80)),
             success: Style::default().fg(Color::Rgb(80, 220, 100)),
@@ -209,10 +191,6 @@ impl Theme {
             commandline: Style::default()
                 .fg(Color::Black)
                 .bg(Color::Rgb(250, 250, 250)),
-            button: black,
-            button_active: Style::default()
-                .fg(Color::Blue)
-                .add_modifier(Modifier::BOLD),
             warning: Style::default().fg(Color::Rgb(180, 100, 0)),
             error: Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             success: Style::default().fg(Color::Rgb(0, 120, 0)),

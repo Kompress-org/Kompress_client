@@ -1,4 +1,5 @@
 use crate::components::rule_preview::render_rule_preview_panel;
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule::state::{
@@ -121,7 +122,7 @@ fn render_rule_menu(
     state: &mut AddValidationRulePageState,
     focus_query: &FocusQuery,
 ) {
-    let menu_has_focus = focus_query.is_focused(&FocusTarget::Section(ADD_RULE_GUIDE_SECTION))
+    let _menu_has_focus = focus_query.is_focused(&FocusTarget::Section(ADD_RULE_GUIDE_SECTION))
         || matches!(
             focus_query.current,
             Some(FocusTarget::SectionItem {
@@ -232,26 +233,4 @@ fn render_buttons(
             theme,
         );
     }
-}
-
-fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
-    let border_style = theme.app_bg;
-    let text_style = if focused {
-        theme.button_active
-    } else {
-        theme.muted
-    };
-
-    f.render_widget(
-        Paragraph::new(label)
-            .alignment(Alignment::Center)
-            .style(text_style)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(border_style),
-            ),
-        area,
-    );
 }

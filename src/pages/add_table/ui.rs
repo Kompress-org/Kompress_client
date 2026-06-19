@@ -1,3 +1,4 @@
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
@@ -160,9 +161,9 @@ fn render_columns_step(
     render_button(
         f,
         chunks[2],
-        theme,
         " Add column ",
         focus_query.is_focused(&FocusTarget::Button(AddTableButton::AddColumn.index())),
+        theme,
     );
     anchor
 }
@@ -454,30 +455,11 @@ fn render_buttons(
         render_button(
             f,
             chunks[index],
-            theme,
             label,
             focus_query.is_focused(&FocusTarget::Button(button.index())),
+            theme,
         );
     }
-}
-
-fn render_button(f: &mut Frame, area: Rect, theme: &Theme, label: &str, focused: bool) {
-    let (text_style, border_style) = if focused {
-        (theme.button_active, theme.app_bg)
-    } else {
-        (theme.button, theme.app_bg)
-    };
-
-    let button = Paragraph::new(label)
-        .style(text_style)
-        .alignment(Alignment::Center)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(border_style),
-        );
-    f.render_widget(button, area);
 }
 
 fn pane_block(title: &'static str, theme: &Theme, _focused: bool) -> Block<'static> {

@@ -1,17 +1,18 @@
 // src/pages/admin/admin/ui.rs
 
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
 use crate::pages::admin::admin::state::AdminSection;
-use crate::pages::admin::{AdminFocus, AdminState};
+use crate::pages::admin::AdminState;
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, List, ListItem, Paragraph},
+    widgets::{Block, BorderType, Borders, List, ListItem},
 };
 
 pub fn render_admin_panel_admin(
@@ -34,8 +35,8 @@ pub fn render_admin_panel_admin(
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
-    // Always use two rows of buttons.
-    let button_area_height = 2;
+    // Always use a single row of bordered buttons (3 lines high).
+    let button_area_height = 3;
 
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -317,89 +318,30 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Buttons ---
-    let btn_base_style = theme.muted;
-    let is_on_button = matches!(
-        admin_state.current_focus,
-        AdminFocus::Button1
-            | AdminFocus::Button2
-            | AdminFocus::Button3
-            | AdminFocus::Button4
-            | AdminFocus::Button5
-            | AdminFocus::Button6
-            | AdminFocus::Button7
-    );
-    let get_btn_style = |btn_index: usize| {
-        if is_on_button && focus_query.is_focused(&FocusTarget::Button(btn_index)) {
-            btn_base_style.add_modifier(Modifier::REVERSED)
-        } else {
-            btn_base_style
-        }
-    };
+    let buttons: [(usize, &str); 7] = [
+        (0, "Add Logic"),
+        (1, "Add Validation"),
+        (2, "Add Rules"),
+        (3, "Add Table"),
+        (4, "Import"),
+        (5, "Export"),
+        (6, "Cancel"),
+    ];
 
-    // Two rows: the "Add" actions on top, the data/exit actions below.
-    let button_rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Length(1)].as_ref())
+    let button_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Ratio(1, 7); 7])
         .split(buttons_area);
 
-    let render_row = |f: &mut Frame, area: Rect, buttons: &[(usize, &str)]| {
-        let percentage = (100 / buttons.len()) as u16;
-        let constraints = buttons
-            .iter()
-            .map(|_| Constraint::Percentage(percentage))
-            .collect::<Vec<_>>();
-        let chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints(constraints)
-            .split(area);
-        let slot_width = (area.width / buttons.len() as u16) as usize;
-        for (slot, (btn_index, label)) in buttons.iter().enumerate() {
-            let paragraph = Paragraph::new(Line::from(Span::styled(
-                padded_button_label(label, slot_width),
-                get_btn_style(*btn_index),
-            )))
-            .alignment(Alignment::Center);
-            f.render_widget(paragraph, chunks[slot]);
-        }
-    };
-
-    // Row 1: Add Logic, Add Validation, Add Rules, Add Table
-    render_row(
-        f,
-        button_rows[0],
-        &[
-            (0, "Add Logic"),
-            (1, "Add Validation"),
-            (2, "Add Rules"),
-            (3, "Add Table"),
-        ],
-    );
-    // Row 2: Import, Export, Cancel
-    render_row(
-        f,
-        button_rows[1],
-        &[(4, "Import"), (5, "Export"), (6, "Cancel")],
-    );
-}
-
-// something for making admin buttons have a proper padding/size
-fn padded_button_label(label: &str, available_width: usize) -> String {
-    let min_padded = label.len() + 2; // at least 1 space each side
-
-    // Narrow view + long word: no padding to save space
-    if available_width < min_padded && label.len() >= 15 {
-        return label.to_string();
+    for (i, (btn_index, label)) in buttons.iter().enumerate() {
+        render_button(
+            f,
+            button_chunks[i],
+            label,
+            focus_query.is_focused(&FocusTarget::Button(*btn_index)),
+            theme,
+        );
     }
-
-    // Ensure at least 1 space padding each side (within available width),
-    // but allow buttons to grow up to 14 chars if space permits.
-    let desired = min_padded.max(14);
-    let target = desired.min(available_width);
-    let padding = target.saturating_sub(label.len());
-    let left = padding / 2;
-    let right = padding - left;
-
-    format!("{}{}{}", " ".repeat(left), label, " ".repeat(right))
 }
 
 fn admin_section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {

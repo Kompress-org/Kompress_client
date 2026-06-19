@@ -1,4 +1,5 @@
 use crate::components::rule_preview::render_rule_preview_panel;
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation::logic::build_rule_preview_data_for_stored_validation;
@@ -552,26 +553,4 @@ fn list_item_style(theme: &Theme, selected: bool) -> Style {
     } else {
         theme.text
     }
-}
-
-fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, theme: &Theme) {
-    let border_style = theme.app_bg;
-    let text_style = if focused {
-        theme.button_active
-    } else {
-        theme.button
-    };
-
-    f.render_widget(
-        Paragraph::new(label)
-            .alignment(Alignment::Center)
-            .style(text_style)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(border_style),
-            ),
-        area,
-    );
 }

@@ -4,7 +4,7 @@ use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
-use crate::components::{ButtonOptions, render_button};
+use crate::components::render_button;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
@@ -65,18 +65,13 @@ pub fn render_login(
 
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
-    let button_options = ButtonOptions {
-        border_type: BorderType::Plain,
-    };
-
-    render_button(f, button_chunks[0], "Login", login_active, theme, button_options);
+    render_button(f, button_chunks[0], "Login", login_active, theme);
     render_button(
         f,
         button_chunks[1],
         "Return",
         return_active,
         theme,
-        button_options,
     );
 
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
