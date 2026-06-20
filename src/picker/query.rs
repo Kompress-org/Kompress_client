@@ -9,11 +9,28 @@ pub struct PickerCommandQuery {
 pub struct PickerCommandClause {
     command: Option<String>,
     argument: Option<String>,
-    tail: Vec<String>,
+    selection_query: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerCommandArgument {
+    None,
+    Required,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerCommandSpec {
+    name: String,
+    aliases: Vec<String>,
+    argument: PickerCommandArgument,
 }
 
 impl PickerCommandQuery {
     pub fn parse(query: &str) -> Self {
+        Self::parse_with_specs(query, &[])
+    }
+
+    pub fn parse_with_specs(query: &str, specs: &[PickerCommandSpec]) -> Self {
         let tokens = query
             .split_whitespace()
             .map(str::to_string)
@@ -25,40 +42,48 @@ impl PickerCommandQuery {
             let token = &tokens[index];
             if let Some(command) = token.strip_prefix('%').filter(|command| !command.is_empty()) {
                 index += 1;
-                let argument = if index < tokens.len() && !tokens[index].starts_with('%') {
+                let argument_kind = specs
+                    .iter()
+                    .find(|spec| spec.matches(command))
+                    .map(|spec| spec.argument)
+                    .unwrap_or(PickerCommandArgument::None);
+                let argument = if argument_kind == PickerCommandArgument::Required
+                    && index < tokens.len()
+                    && !tokens[index].starts_with('%')
+                {
                     let argument = tokens[index].clone();
                     index += 1;
                     Some(argument)
                 } else {
                     None
                 };
-                let mut tail = Vec::new();
+                let mut selection_query = Vec::new();
                 while index < tokens.len() && !tokens[index].starts_with('%') {
-                    tail.push(tokens[index].clone());
+                    selection_query.push(tokens[index].clone());
                     index += 1;
                 }
                 clauses.push(PickerCommandClause {
                     command: Some(command.to_string()),
                     argument,
-                    tail,
+                    selection_query,
                 });
                 continue;
             }
 
-            let mut tail = Vec::new();
+            let mut selection_query = Vec::new();
             if token.starts_with('%') {
-                tail.push(token.clone());
+                selection_query.push(token.clone());
                 index += 1;
             } else {
                 while index < tokens.len() && !tokens[index].starts_with('%') {
-                    tail.push(tokens[index].clone());
+                    selection_query.push(tokens[index].clone());
                     index += 1;
                 }
             }
             clauses.push(PickerCommandClause {
                 command: None,
                 argument: None,
-                tail,
+                selection_query,
             });
         }
 
@@ -93,6 +118,29 @@ impl PickerCommandQuery {
     }
 }
 
+impl PickerCommandSpec {
+    pub fn new(name: impl Into<String>, argument: PickerCommandArgument) -> Self {
+        Self {
+            name: name.into(),
+            aliases: Vec::new(),
+            argument,
+        }
+    }
+
+    pub fn with_aliases<I, S>(mut self, aliases: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.aliases = aliases.into_iter().map(Into::into).collect();
+        self
+    }
+
+    fn matches(&self, command: &str) -> bool {
+        self.name == command || self.aliases.iter().any(|alias| alias == command)
+    }
+}
+
 impl PickerCommandClause {
     pub fn command(&self) -> Option<&str> {
         self.command.as_deref()
@@ -106,19 +154,19 @@ impl PickerCommandClause {
         self.argument.as_deref().unwrap_or("")
     }
 
-    pub fn tail(&self) -> &[String] {
-        &self.tail
+    pub fn selection_query(&self) -> &[String] {
+        &self.selection_query
     }
 
-    pub fn tail_text(&self) -> String {
-        self.tail.join(" ")
+    pub fn selection_query_text(&self) -> String {
+        self.selection_query.join(" ")
     }
 
     pub fn terms(&self) -> Vec<&str> {
         self.argument
             .iter()
             .map(String::as_str)
-            .chain(self.tail.iter().map(String::as_str))
+            .chain(self.selection_query.iter().map(String::as_str))
             .collect()
     }
 
@@ -133,13 +181,29 @@ pub fn parse_picker_command_query(query: &str) -> PickerCommandQuery {
     PickerCommandQuery::parse(query)
 }
 
+pub fn parse_picker_command_query_with_specs(
+    query: &str,
+    specs: &[PickerCommandSpec],
+) -> PickerCommandQuery {
+    PickerCommandQuery::parse_with_specs(query, specs)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_picker_command_query;
+    use super::{
+        PickerCommandArgument, PickerCommandSpec, parse_picker_command_query,
+        parse_picker_command_query_with_specs,
+    };
 
     #[test]
     fn command_clause_collects_values_until_next_command() {
-        let parsed = parse_picker_command_query("acme %column name %data bratislava");
+        let parsed = parse_picker_command_query_with_specs(
+            "acme %column name %data bratislava",
+            &[
+                PickerCommandSpec::new("column", PickerCommandArgument::Required),
+                PickerCommandSpec::new("data", PickerCommandArgument::None),
+            ],
+        );
         let tokens = parsed
             .tokens()
             .iter()
@@ -152,18 +216,32 @@ mod tests {
         assert_eq!(clause_terms(&parsed, 0), vec!["acme"]);
         assert!(parsed.clauses()[1].is_command(&["column", "col"]));
         assert_eq!(parsed.clauses()[1].argument(), Some("name"));
-        assert!(parsed.clauses()[1].tail().is_empty());
+        assert!(parsed.clauses()[1].selection_query().is_empty());
         assert!(parsed.clauses()[2].is_command(&["data"]));
-        assert_eq!(parsed.clauses()[2].argument(), Some("bratislava"));
-        assert!(parsed.clauses()[2].tail().is_empty());
+        assert_eq!(parsed.clauses()[2].argument(), None);
+        assert_eq!(clause_selection_query(&parsed, 2), vec!["bratislava"]);
     }
 
     #[test]
-    fn extra_terms_after_command_argument_are_tail() {
-        let parsed = parse_picker_command_query("%column city bratislava");
+    fn extra_terms_after_command_argument_are_selection_query() {
+        let parsed = parse_picker_command_query_with_specs(
+            "%column city bratislava",
+            &[PickerCommandSpec::new("column", PickerCommandArgument::Required)],
+        );
 
         assert_eq!(parsed.clauses()[0].argument(), Some("city"));
-        assert_eq!(clause_tail(&parsed, 0), vec!["bratislava"]);
+        assert_eq!(clause_selection_query(&parsed, 0), vec!["bratislava"]);
+    }
+
+    #[test]
+    fn commands_without_argument_treat_first_value_as_selection_query() {
+        let parsed = parse_picker_command_query_with_specs(
+            "%data bratislava",
+            &[PickerCommandSpec::new("data", PickerCommandArgument::None)],
+        );
+
+        assert_eq!(parsed.clauses()[0].argument(), None);
+        assert_eq!(clause_selection_query(&parsed, 0), vec!["bratislava"]);
     }
 
     #[test]
@@ -189,12 +267,12 @@ mod tests {
         parsed.clauses()[index].terms()
     }
 
-    fn clause_tail(
+    fn clause_selection_query(
         parsed: &super::PickerCommandQuery,
         index: usize,
     ) -> Vec<&str> {
         parsed.clauses()[index]
-            .tail()
+            .selection_query()
             .iter()
             .map(String::as_str)
             .collect()

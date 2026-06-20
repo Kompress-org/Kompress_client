@@ -8,7 +8,10 @@ use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{
     AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
     client_field_weights,
-    query::parse_picker_command_query,
+    query::{
+        PickerCommandArgument, PickerCommandQuery, PickerCommandSpec,
+        parse_picker_command_query_with_specs,
+    },
 };
 use crate::ui::handlers::context::DialogPurpose;
 use std::fmt;
@@ -31,6 +34,18 @@ pub struct AddLogicPageState {
     pub editor: FormEditor<AddLogicState>,
     pub script_editor: TextAreaState<AddLogicScriptProvider>,
     pub script_editor_fullscreen: bool,
+}
+
+fn parse_add_logic_picker_command_query(query: &str) -> PickerCommandQuery {
+    parse_picker_command_query_with_specs(
+        query,
+        &[
+            PickerCommandSpec::new("table", PickerCommandArgument::Required),
+            PickerCommandSpec::new("column", PickerCommandArgument::Required).with_aliases(["col"]),
+            PickerCommandSpec::new("via", PickerCommandArgument::Required),
+            PickerCommandSpec::new("kind", PickerCommandArgument::Required),
+        ],
+    )
 }
 
 impl Default for AddLogicPageState {
@@ -309,7 +324,7 @@ impl AddLogicPageState {
         column_types: &std::collections::HashMap<String, String>,
     ) {
         let has_kind_scope =
-            parse_picker_command_query(&picker.input.text()).has_command(&["kind"]);
+            parse_add_logic_picker_command_query(&picker.input.text()).has_command(&["kind"]);
         let entries = {
             let Some(mode) = picker.add_logic_mode_mut() else {
                 return;
@@ -459,7 +474,7 @@ impl AddLogicPageState {
 
     pub fn refresh_dependency_picker_entries(picker: &mut PickerData) {
         let query = picker.input.text();
-        let parsed = parse_picker_command_query(&query);
+        let parsed = parse_add_logic_picker_command_query(&query);
         let has_table_scope = parsed.has_command(&["table"]);
         let has_kind_scope = parsed.has_command(&["kind"]);
         let has_via_scope = parsed.has_command(&["via"]);
@@ -616,7 +631,7 @@ impl AddLogicPageState {
     }
 
     fn completed_reference_column_query_value(query: &str) -> Option<String> {
-        let parsed = parse_picker_command_query(query);
+        let parsed = parse_add_logic_picker_command_query(query);
         let tokens = parsed.tokens();
         let via_scope_index = tokens.iter().position(|token| token == "%via");
         let candidate_index = if let Some(index) = via_scope_index {
@@ -662,7 +677,7 @@ impl AddLogicPageState {
     }
 
     fn table_scope_value(query: &str, table_entries: &[PickerEntry]) -> Option<String> {
-        let parsed = parse_picker_command_query(query);
+        let parsed = parse_add_logic_picker_command_query(query);
         let tokens = parsed.tokens();
         for (index, token) in tokens.iter().enumerate() {
             if token != "%table" {

@@ -4,7 +4,9 @@ use crate::pages::forms::runtime;
 use crate::picker::{
     ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField,
     PickerScope, client_field_weights,
-    query::parse_picker_command_query,
+    query::{
+        PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs,
+    },
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection};
@@ -660,7 +662,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
         .iter()
         .map(|column| column.to_ascii_lowercase())
         .collect::<Vec<_>>();
-    let parsed = parse_picker_command_query(query);
+    let parsed = parse_form_picker_command_query(query);
     let mut default_tokens: Vec<String> = Vec::new();
     let mut constraints = Vec::new();
     let mut column_filters = Vec::new();
@@ -678,7 +680,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
             } else {
                 default_tokens.push(target);
             }
-            default_tokens.extend(clause.tail().iter().cloned());
+            default_tokens.extend(clause.selection_query().iter().cloned());
             clause_index += 1;
             continue;
         }
@@ -688,7 +690,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
             if !table_name.is_empty() {
                 table_filter = Some(table_name);
             }
-            default_tokens.extend(clause.tail().iter().cloned());
+            default_tokens.extend(clause.selection_query().iter().cloned());
             clause_index += 1;
             continue;
         }
@@ -735,11 +737,11 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                     continue;
                 };
 
-                let value = clause.tail_text().trim().to_string();
+                let value = clause.selection_query_text().trim().to_string();
                 let Some(column_option) =
                     resolve_column_for_active_table(column, table_filter.as_deref(), context)
                 else {
-                    default_tokens.extend(clause.tail().iter().cloned());
+                    default_tokens.extend(clause.selection_query().iter().cloned());
                     clause_index += 1;
                     continue;
                 };
@@ -752,7 +754,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                         mode: MatchMode::Fuzzy as i32,
                     });
                 } else {
-                    default_tokens.extend(clause.tail().iter().cloned());
+                    default_tokens.extend(clause.selection_query().iter().cloned());
                 }
 
                 clause_index += 1;
@@ -773,7 +775,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
             let value = if let Some(data_clause) = next_data_clause {
                 data_clause.terms().join(" ").trim().to_string()
             } else {
-                clause.tail_text().trim().to_string()
+                clause.selection_query_text().trim().to_string()
             };
 
             if !value.is_empty()
@@ -998,17 +1000,18 @@ fn active_target_column_display_names(
 }
 
 fn target_value_from_query(query: &str) -> Option<String> {
-    parse_picker_command_query(query)
+    parse_form_picker_command_query(query)
         .first_command_value(&["target"])
         .map(str::to_string)
 }
 
 fn target_scope_is_active(query: &str) -> bool {
-    parse_picker_command_query(query).has_command(&["target"]) || query.trim_end().ends_with("%target")
+    parse_form_picker_command_query(query).has_command(&["target"])
+        || query.trim_end().ends_with("%target")
 }
 
 fn target_column_scope_needs_options(query: &str) -> bool {
-    let parsed = parse_picker_command_query(query);
+    let parsed = parse_form_picker_command_query(query);
     let tokens = parsed.tokens();
     let Some(column_index) = tokens
         .iter()
@@ -1031,7 +1034,7 @@ fn target_column_scope_needs_options(query: &str) -> bool {
 
 fn target_column_scope_suggestion_only(query: &str) -> bool {
     let trimmed = query.trim_end();
-    let parsed = parse_picker_command_query(trimmed);
+    let parsed = parse_form_picker_command_query(trimmed);
     let tokens = parsed.tokens();
     let Some(target_index) = tokens.iter().position(|token| token == "%target") else {
         return false;
@@ -1052,6 +1055,18 @@ fn target_column_scope_suggestion_only(query: &str) -> bool {
     }
 
     tokens.last().is_some_and(|token| token.starts_with('%'))
+}
+
+fn parse_form_picker_command_query(query: &str) -> crate::picker::query::PickerCommandQuery {
+    parse_picker_command_query_with_specs(
+        query,
+        &[
+            PickerCommandSpec::new("target", PickerCommandArgument::Required),
+            PickerCommandSpec::new("table", PickerCommandArgument::Required),
+            PickerCommandSpec::new("column", PickerCommandArgument::Required).with_aliases(["col"]),
+            PickerCommandSpec::new("data", PickerCommandArgument::None),
+        ],
+    )
 }
 
 fn display_name_from_content(id: i64, content_map: &HashMap<String, String>) -> String {

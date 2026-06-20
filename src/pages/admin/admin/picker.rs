@@ -16,7 +16,9 @@ use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
 use crate::picker::{
     AdminObjectPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
     client_field_weights,
-    query::parse_picker_command_query,
+    query::{
+        PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs,
+    },
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -435,7 +437,13 @@ async fn perform_admin_row_search(
 }
 
 fn parse_admin_row_search_query(query: &str) -> Option<AdminRowSearchQuery> {
-    let parsed = parse_picker_command_query(query);
+    let parsed = parse_picker_command_query_with_specs(
+        query,
+        &[
+            PickerCommandSpec::new("column", PickerCommandArgument::Required).with_aliases(["col"]),
+            PickerCommandSpec::new("data", PickerCommandArgument::None),
+        ],
+    );
     let mut column_query = None;
     let mut data_tokens: Vec<String> = Vec::new();
     let mut default_tokens: Vec<String> = Vec::new();
@@ -444,7 +452,7 @@ fn parse_admin_row_search_query(query: &str) -> Option<AdminRowSearchQuery> {
         if clause.is_command(&["column", "col"]) {
             if let Some(column) = clause.argument() {
                 column_query = Some(column.to_string());
-                data_tokens.extend(clause.tail().iter().cloned());
+                data_tokens.extend(clause.selection_query().iter().cloned());
             }
             continue;
         }
