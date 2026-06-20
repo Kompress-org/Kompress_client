@@ -16,6 +16,7 @@ use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
 use crate::picker::{
     AdminObjectPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
     client_field_weights,
+    query::parse_picker_command_query,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -434,41 +435,29 @@ async fn perform_admin_row_search(
 }
 
 fn parse_admin_row_search_query(query: &str) -> Option<AdminRowSearchQuery> {
-    let tokens = query.split_whitespace().collect::<Vec<_>>();
+    let parsed = parse_picker_command_query(query);
     let mut column_query = None;
-    let mut data_tokens = Vec::new();
-    let mut default_tokens = Vec::new();
-    let mut index = 0usize;
+    let mut data_tokens: Vec<String> = Vec::new();
+    let mut default_tokens: Vec<String> = Vec::new();
 
-    while index < tokens.len() {
-        match tokens[index] {
-            "%column" | "%col" => {
-                index += 1;
-                let mut values = Vec::new();
-                while index < tokens.len() && !tokens[index].starts_with('%') {
-                    values.push(tokens[index]);
-                    index += 1;
-                }
-
-                if let Some(first) = values.first() {
-                    column_query = Some((*first).to_string());
-                    if values.len() > 1 {
-                        data_tokens.extend(values.iter().skip(1).copied());
-                    }
-                }
+    for clause in parsed.clauses() {
+        if clause.is_command(&["column", "col"]) {
+            if let Some(column) = clause.argument() {
+                column_query = Some(column.to_string());
+                data_tokens.extend(clause.tail().iter().cloned());
             }
-            "%data" => {
-                index += 1;
-                while index < tokens.len() && !tokens[index].starts_with('%') {
-                    data_tokens.push(tokens[index]);
-                    index += 1;
-                }
-            }
-            token => {
-                default_tokens.push(token);
-                index += 1;
-            }
+            continue;
         }
+
+        if clause.is_command(&["data"]) {
+            data_tokens.extend(clause.terms().into_iter().map(str::to_string));
+            continue;
+        }
+
+        if let Some(command) = clause.command() {
+            default_tokens.push(format!("%{}", command));
+        }
+        default_tokens.extend(clause.terms().into_iter().map(str::to_string));
     }
 
     if data_tokens.is_empty() && column_query.is_some() {

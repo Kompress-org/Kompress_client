@@ -9,6 +9,7 @@
 mod ext;
 pub mod logic;
 mod modes;
+pub mod query;
 mod ui;
 
 pub use tui_pages::picker::{

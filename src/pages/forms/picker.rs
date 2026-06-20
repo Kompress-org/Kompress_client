@@ -4,6 +4,7 @@ use crate::pages::forms::runtime;
 use crate::picker::{
     ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField,
     PickerScope, client_field_weights,
+    query::parse_picker_command_query,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection};
@@ -659,71 +660,56 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
         .iter()
         .map(|column| column.to_ascii_lowercase())
         .collect::<Vec<_>>();
-    let tokens = query.split_whitespace().collect::<Vec<_>>();
+    let parsed = parse_picker_command_query(query);
     let mut default_tokens: Vec<String> = Vec::new();
     let mut constraints = Vec::new();
     let mut column_filters = Vec::new();
     let mut table_filter = None;
     let mut target_column = None;
-    let mut index = 0usize;
+    let mut clause_index = 0usize;
 
-    while index < tokens.len() {
-        let token = tokens[index];
-        if token == "%target" {
-            index += 1;
-            let target = if index < tokens.len() && !tokens[index].starts_with('%') {
-                let target = tokens[index].trim().to_string();
-                index += 1;
-                target
-            } else {
-                String::new()
-            };
+    while clause_index < parsed.clauses().len() {
+        let clause = &parsed.clauses()[clause_index];
+        if clause.is_command(&["target"]) {
+            let target = clause.argument_or_empty().to_string();
             if let Some(link) = resolve_target_link(&target, context) {
                 table_filter = Some(link.target_table.clone());
                 target_column = Some(link.column_name.clone());
             } else {
                 default_tokens.push(target);
             }
+            default_tokens.extend(clause.tail().iter().cloned());
+            clause_index += 1;
             continue;
         }
 
-        if token == "%table" {
-            index += 1;
-            let mut table_tokens = Vec::new();
-            while index < tokens.len() && !tokens[index].starts_with('%') {
-                table_tokens.push(tokens[index]);
-                index += 1;
-            }
-            let table_name = table_tokens.join(" ").trim().to_string();
+        if clause.is_command(&["table"]) {
+            let table_name = clause.argument_or_empty().trim().to_string();
             if !table_name.is_empty() {
                 table_filter = Some(table_name);
             }
+            default_tokens.extend(clause.tail().iter().cloned());
+            clause_index += 1;
             continue;
         }
 
-        if let Some(dynamic_column) = token.strip_prefix('%') {
+        if let Some(dynamic_column) = clause.command() {
             if !dynamic_column.is_empty()
                 && !matches!(
                     dynamic_column,
                     "column" | "col" | "data" | "table" | "target"
                 )
             {
-                index += 1;
-                let mut value_tokens = Vec::new();
-                while index < tokens.len() && !tokens[index].starts_with('%') {
-                    value_tokens.push(tokens[index]);
-                    index += 1;
-                }
-
-                let value = value_tokens.join(" ").trim().to_string();
+                let value = clause.terms().join(" ").trim().to_string();
                 if !value.is_empty() {
                     let Some(column_option) = resolve_column_for_active_table(
                         dynamic_column,
                         table_filter.as_deref(),
                         context,
                     ) else {
-                        default_tokens.push(token.to_string());
-                        default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                        default_tokens.push(format!("%{}", dynamic_column));
+                        default_tokens.extend(clause.terms().into_iter().map(str::to_string));
+                        clause_index += 1;
                         continue;
                     };
 
@@ -734,34 +720,27 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                     });
                     column_filters.push(column_option.display_name.clone());
                 } else {
-                    default_tokens.push(token.to_string());
-                    default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                    default_tokens.push(format!("%{}", dynamic_column));
+                    default_tokens.extend(clause.terms().into_iter().map(str::to_string));
                 }
+                clause_index += 1;
                 continue;
             }
         }
 
-        if matches!(token, "%column" | "%col") {
-            let mut column_tokens = Vec::new();
-            index += 1;
+        if clause.is_command(&["column", "col"]) {
             if table_filter.is_some() {
-                let Some(column) = tokens.get(index).filter(|token| !token.starts_with('%')) else {
+                let Some(column) = clause.argument() else {
+                    clause_index += 1;
                     continue;
                 };
-                let column = (*column).to_string();
-                index += 1;
 
-                let mut value_tokens = Vec::new();
-                while index < tokens.len() && !tokens[index].starts_with('%') {
-                    value_tokens.push(tokens[index]);
-                    index += 1;
-                }
-
-                let value = value_tokens.join(" ").trim().to_string();
+                let value = clause.tail_text().trim().to_string();
                 let Some(column_option) =
-                    resolve_column_for_active_table(&column, table_filter.as_deref(), context)
+                    resolve_column_for_active_table(column, table_filter.as_deref(), context)
                 else {
-                    default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                    default_tokens.extend(clause.tail().iter().cloned());
+                    clause_index += 1;
                     continue;
                 };
                 column_filters.push(column_option.display_name.clone());
@@ -773,62 +752,60 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                         mode: MatchMode::Fuzzy as i32,
                     });
                 } else {
-                    default_tokens.extend(value_tokens.into_iter().map(str::to_string));
+                    default_tokens.extend(clause.tail().iter().cloned());
                 }
 
+                clause_index += 1;
                 continue;
             }
 
-            while index < tokens.len() && !tokens[index].starts_with('%') {
-                column_tokens.push(tokens[index]);
-                index += 1;
-            }
-
-            let column = column_tokens.join(" ").trim().to_string();
+            let column = clause.argument_or_empty().trim().to_string();
             if column.is_empty() {
+                clause_index += 1;
                 continue;
             }
 
             let normalized_column = column.to_ascii_lowercase();
-            if index < tokens.len() && tokens[index] == "%data" {
-                index += 1;
-                let mut value_tokens = Vec::new();
-                while index < tokens.len() && !tokens[index].starts_with('%') {
-                    value_tokens.push(tokens[index]);
-                    index += 1;
-                }
-
-                let value = value_tokens.join(" ").trim().to_string();
-                if !value.is_empty()
-                    && valid_columns
-                        .iter()
-                        .any(|candidate| candidate == &normalized_column)
-                {
-                    constraints.push(ColumnConstraint {
-                        column: column.clone(),
-                        query: value,
-                        mode: MatchMode::Fuzzy as i32,
-                    });
-                    column_filters.push(column.clone());
-                }
+            let next_data_clause = parsed
+                .clauses()
+                .get(clause_index + 1)
+                .filter(|clause| clause.is_command(&["data"]));
+            let value = if let Some(data_clause) = next_data_clause {
+                data_clause.terms().join(" ").trim().to_string()
             } else {
-                default_tokens.extend(column_tokens.into_iter().map(str::to_string));
+                clause.tail_text().trim().to_string()
+            };
+
+            if !value.is_empty()
+                && valid_columns
+                    .iter()
+                    .any(|candidate| candidate == &normalized_column)
+            {
+                constraints.push(ColumnConstraint {
+                    column: column.clone(),
+                    query: value,
+                    mode: MatchMode::Fuzzy as i32,
+                });
+                column_filters.push(column.clone());
+            }
+
+            if next_data_clause.is_some() {
+                clause_index += 2;
+            } else {
+                clause_index += 1;
             }
 
             continue;
         }
 
-        if token == "%data" {
-            index += 1;
-            while index < tokens.len() && !tokens[index].starts_with('%') {
-                default_tokens.push(tokens[index].to_string());
-                index += 1;
-            }
+        if clause.is_command(&["data"]) {
+            default_tokens.extend(clause.terms().into_iter().map(str::to_string));
+            clause_index += 1;
             continue;
         }
 
-        default_tokens.push(token.to_string());
-        index += 1;
+        default_tokens.extend(clause.terms().into_iter().map(str::to_string));
+        clause_index += 1;
     }
 
     let free_query = default_tokens.join(" ");
@@ -1021,60 +998,48 @@ fn active_target_column_display_names(
 }
 
 fn target_value_from_query(query: &str) -> Option<String> {
-    let tokens = query.split_whitespace().collect::<Vec<_>>();
-    let mut index = 0usize;
-    while index < tokens.len() {
-        if tokens[index] == "%target" {
-            index += 1;
-            let target = if index < tokens.len() && !tokens[index].starts_with('%') {
-                tokens[index].trim().to_string()
-            } else {
-                String::new()
-            };
-            return (!target.is_empty()).then_some(target);
-        }
-        index += 1;
-    }
-    None
+    parse_picker_command_query(query)
+        .first_command_value(&["target"])
+        .map(str::to_string)
 }
 
 fn target_scope_is_active(query: &str) -> bool {
-    query.split_whitespace().any(|token| token == "%target")
-        || query.trim_end().ends_with("%target")
+    parse_picker_command_query(query).has_command(&["target"]) || query.trim_end().ends_with("%target")
 }
 
 fn target_column_scope_needs_options(query: &str) -> bool {
-    let tokens = query.split_whitespace().collect::<Vec<_>>();
-    let has_trailing_space = query.chars().last().is_some_and(char::is_whitespace);
+    let parsed = parse_picker_command_query(query);
+    let tokens = parsed.tokens();
     let Some(column_index) = tokens
         .iter()
-        .position(|token| matches!(*token, "%column" | "%col"))
+        .position(|token| matches!(token.as_str(), "%column" | "%col"))
     else {
         return false;
     };
 
-    if !tokens.iter().any(|token| *token == "%target") {
+    if !parsed.has_command(&["target"]) {
         return false;
     }
 
     match tokens.get(column_index + 1) {
         None => true,
         Some(token) if token.starts_with('%') => true,
-        Some(_) if tokens.get(column_index + 2).is_none() => !has_trailing_space,
+        Some(_) if tokens.get(column_index + 2).is_none() => !parsed.ends_with_whitespace(),
         Some(_) => false,
     }
 }
 
 fn target_column_scope_suggestion_only(query: &str) -> bool {
     let trimmed = query.trim_end();
-    let tokens = trimmed.split_whitespace().collect::<Vec<_>>();
-    let Some(target_index) = tokens.iter().position(|token| *token == "%target") else {
+    let parsed = parse_picker_command_query(trimmed);
+    let tokens = parsed.tokens();
+    let Some(target_index) = tokens.iter().position(|token| token == "%target") else {
         return false;
     };
 
     if tokens
         .iter()
-        .any(|token| matches!(*token, "%column" | "%col"))
+        .any(|token| matches!(token.as_str(), "%column" | "%col"))
     {
         return false;
     }

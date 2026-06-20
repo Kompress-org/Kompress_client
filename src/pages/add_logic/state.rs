@@ -8,6 +8,7 @@ use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{
     AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
     client_field_weights,
+    query::parse_picker_command_query,
 };
 use crate::ui::handlers::context::DialogPurpose;
 use std::fmt;
@@ -307,11 +308,8 @@ impl AddLogicPageState {
         columns: &[String],
         column_types: &std::collections::HashMap<String, String>,
     ) {
-        let has_kind_scope = picker
-            .input
-            .text()
-            .split_whitespace()
-            .any(|token| token == "%kind");
+        let has_kind_scope =
+            parse_picker_command_query(&picker.input.text()).has_command(&["kind"]);
         let entries = {
             let Some(mode) = picker.add_logic_mode_mut() else {
                 return;
@@ -461,9 +459,10 @@ impl AddLogicPageState {
 
     pub fn refresh_dependency_picker_entries(picker: &mut PickerData) {
         let query = picker.input.text();
-        let has_table_scope = query.split_whitespace().any(|token| token == "%table");
-        let has_kind_scope = query.split_whitespace().any(|token| token == "%kind");
-        let has_via_scope = query.split_whitespace().any(|token| token == "%via");
+        let parsed = parse_picker_command_query(&query);
+        let has_table_scope = parsed.has_command(&["table"]);
+        let has_kind_scope = parsed.has_command(&["kind"]);
+        let has_via_scope = parsed.has_command(&["via"]);
 
         let entries = {
             let Some(mode) = picker.add_logic_mode_mut() else {
@@ -617,11 +616,12 @@ impl AddLogicPageState {
     }
 
     fn completed_reference_column_query_value(query: &str) -> Option<String> {
-        let tokens = query.split_whitespace().collect::<Vec<_>>();
-        let via_scope_index = tokens.iter().position(|token| *token == "%via");
+        let parsed = parse_picker_command_query(query);
+        let tokens = parsed.tokens();
+        let via_scope_index = tokens.iter().position(|token| token == "%via");
         let candidate_index = if let Some(index) = via_scope_index {
             index.checked_sub(1)?
-        } else if query.chars().last().is_some_and(char::is_whitespace) {
+        } else if parsed.ends_with_whitespace() {
             tokens.len().checked_sub(1)?
         } else if tokens
             .last()
@@ -631,7 +631,7 @@ impl AddLogicPageState {
         } else {
             return None;
         };
-        let candidate = tokens[candidate_index];
+        let candidate = tokens[candidate_index].as_str();
         if candidate.starts_with('%') || candidate.chars().all(|ch| ch.is_ascii_digit()) {
             return None;
         }
@@ -639,7 +639,7 @@ impl AddLogicPageState {
         let previous = candidate_index
             .checked_sub(1)
             .and_then(|index| tokens.get(index));
-        match previous.copied() {
+        match previous.map(String::as_str) {
             Some("%column") => {}
             Some("%table") | Some("%kind") => return None,
             _ => {
@@ -649,7 +649,7 @@ impl AddLogicPageState {
                     .rev()
                     .find(|(_, token)| token.starts_with('%'));
                 if let Some((scope_index, scope)) = last_scope {
-                    match *scope {
+                    match scope.as_str() {
                         "%kind" | "%column" => return None,
                         "%table" if scope_index + 1 >= candidate_index => return None,
                         _ => {}
@@ -662,15 +662,16 @@ impl AddLogicPageState {
     }
 
     fn table_scope_value(query: &str, table_entries: &[PickerEntry]) -> Option<String> {
-        let tokens = query.split_whitespace().collect::<Vec<_>>();
+        let parsed = parse_picker_command_query(query);
+        let tokens = parsed.tokens();
         for (index, token) in tokens.iter().enumerate() {
-            if *token != "%table" {
+            if token != "%table" {
                 continue;
             }
 
-            let table_name = *tokens.get(index + 1)?;
+            let table_name = tokens.get(index + 1)?;
             let table_value_is_complete = tokens.get(index + 2).is_some()
-                || query.chars().last().is_some_and(char::is_whitespace);
+                || parsed.ends_with_whitespace();
             if !table_value_is_complete {
                 return None;
             }
@@ -681,7 +682,7 @@ impl AddLogicPageState {
                     entry
                         .fields
                         .iter()
-                        .any(|field| field.key == "table" && field.value == table_name)
+                        .any(|field| field.key == "table" && field.value == *table_name)
                 })
                 .map(|entry| entry.label.clone());
         }
