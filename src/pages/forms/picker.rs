@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 
 const FORM_PICKER_RESULT_LIMIT: u32 = 25;
 const PICKER_IGNORED_KEYS: &[&str] = &["id", "deleted", "created_at"];
+const FORM_PICKER_COMPLETION_MAX_CHARS: usize = 30;
+const FORM_PICKER_COMPLETION_ELLIPSIS: &str = "...";
 
 #[derive(Debug, Clone)]
 pub struct AsyncFormPickerResult {
@@ -97,7 +99,10 @@ fn form_picker_scopes(
 ) -> Vec<PickerScope> {
     let mut scopes = vec![
         form_picker_column_scope(),
-        PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
+        PickerScope::new("data", "Data", vec!["data".to_string()])
+            .with_completion_key("record_id")
+            .with_suppressed_value_completion()
+            .with_value_replacement_completion(),
         PickerScope::new("target", "Target", vec!["target".to_string()])
             .with_completion_key("target")
             .with_command_argument()
@@ -123,7 +128,8 @@ fn form_picker_scopes(
                     format!("Target column {}", column),
                     vec![column.clone()],
                 )
-                .with_completion_key(column.clone()),
+                .with_completion_key(column.clone())
+                .with_value_token_limit(1),
             );
         }
     }
@@ -567,6 +573,7 @@ fn build_picker_entry(
         PickerField::new("record_id", hit.id.to_string()),
         PickerField::new("table", &hit.table_name),
         PickerField::new("data", aggregate),
+        PickerField::new("completion", row_option_completion_text(&label)),
     ];
     if let Some(target_column) = target_column {
         fields.push(PickerField::new("target", target_column));
@@ -706,7 +713,8 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                     "column" | "col" | "data" | "table" | "target"
                 )
             {
-                let value = clause.terms().join(" ").trim().to_string();
+                let terms = clause.terms();
+                let value = terms.first().copied().unwrap_or("").trim().to_string();
                 if !value.is_empty() {
                     let Some(column_option) = resolve_column_for_active_table(
                         dynamic_column,
@@ -725,9 +733,10 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
                         mode: MatchMode::Fuzzy as i32,
                     });
                     column_filters.push(column_option.display_name.clone());
+                    default_tokens.extend(terms.into_iter().skip(1).map(str::to_string));
                 } else {
                     default_tokens.push(format!("%{}", dynamic_column));
-                    default_tokens.extend(clause.terms().into_iter().map(str::to_string));
+                    default_tokens.extend(terms.into_iter().map(str::to_string));
                 }
                 clause_index += 1;
                 continue;
@@ -842,9 +851,6 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
 }
 
 fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) -> bool {
-    let Some(option_text) = terminal_option_text_from_query(query) else {
-        return false;
-    };
     let Some(entry) = picker.selected_entry() else {
         return false;
     };
@@ -860,20 +866,52 @@ fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) ->
 
     has_record_id
         && has_row_target
-        && entry
-            .label
-            .to_ascii_lowercase()
-            .starts_with(&option_text.to_ascii_lowercase())
+        && query_suffix_matches_row_option(query, entry)
 }
 
-fn terminal_option_text_from_query(query: &str) -> Option<String> {
-    let parsed = parse_form_picker_command_query(query);
-    let text = parsed
-        .clauses()
-        .last()
-        .map(|clause| clause.selection_query_text().trim().to_string())?;
+fn query_suffix_matches_row_option(query: &str, entry: &PickerEntry) -> bool {
+    let tokens = query.split_whitespace().collect::<Vec<_>>();
+    if tokens.is_empty() {
+        return false;
+    }
 
-    (!text.is_empty()).then_some(text)
+    let option_texts = row_option_match_texts(entry);
+    (0..tokens.len()).any(|start| {
+        if tokens[start].starts_with('%') {
+            return false;
+        }
+
+        let suffix = tokens[start..].join(" ").to_ascii_lowercase();
+        option_texts.iter().any(|option_text| {
+            !suffix.is_empty() && option_text.to_ascii_lowercase().starts_with(&suffix)
+        })
+    })
+}
+
+fn row_option_match_texts(entry: &PickerEntry) -> Vec<String> {
+    let mut texts = vec![entry.label.clone()];
+    texts.extend(
+        entry
+            .fields
+            .iter()
+            .filter(|field| field.key == "completion")
+            .map(|field| field.value.clone()),
+    );
+    texts
+}
+
+fn row_option_completion_text(label: &str) -> String {
+    let char_count = label.chars().count();
+    if char_count <= FORM_PICKER_COMPLETION_MAX_CHARS {
+        return label.to_string();
+    }
+
+    let keep = FORM_PICKER_COMPLETION_MAX_CHARS.saturating_sub(
+        FORM_PICKER_COMPLETION_ELLIPSIS.chars().count(),
+    );
+    let mut truncated = label.chars().take(keep).collect::<String>();
+    truncated.push_str(FORM_PICKER_COMPLETION_ELLIPSIS);
+    truncated
 }
 
 fn build_form_picker_query_context(
@@ -1186,6 +1224,7 @@ fn json_value_to_string(value: &JsonValue) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tui_pages::canvas::TextInputEventOutcome;
 
     fn query_context() -> FormPickerQueryContext {
         FormPickerQueryContext {
@@ -1263,6 +1302,30 @@ mod tests {
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert!(parsed.must.is_empty());
         assert_eq!(parsed.free_query, "acme");
+    }
+
+    #[test]
+    fn data_scope_autocompletes_selected_row_id_not_aggregate_data() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("data", "Acme Bratislava 123 Main Street"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("%data ".to_string());
+        picker.refresh_filter();
+
+        assert_eq!(picker.input_ref().suggestion_suffix(), None);
+
+        picker.input_mut().set_text("%data Ac".to_string());
+        picker.refresh_filter();
+
+        assert_eq!(picker.input_ref().suggestion_suffix(), None);
+        assert_eq!(picker.filtered_len(), 1);
+
+        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Handled);
+        assert_eq!(picker.input_ref().text(), "%data 3");
     }
 
     #[test]
@@ -1351,6 +1414,33 @@ mod tests {
                 .iter()
                 .any(|field| field.key == "name" && field.value == "Acme")
         );
+    }
+
+    #[test]
+    fn picker_entries_include_bounded_completion_field() {
+        let hit = Hit {
+            id: 42,
+            score: 1.0,
+            content_json: r#"{"id":42,"name":"abcdefghijklmnopqrstuvwxyz1234567890"}"#.to_string(),
+            table_name: "invoice".to_string(),
+        };
+
+        let entry = build_picker_entry(
+            "invoice",
+            FormPickerSearchScope::CurrentTable,
+            None,
+            false,
+            &[],
+            &HashMap::new(),
+            &hit,
+        );
+        let completion = entry
+            .fields
+            .iter()
+            .find(|field| field.key == "completion")
+            .map(|field| field.value.as_str());
+
+        assert_eq!(completion, Some("abcdefghijklmnopqrstuvwxyz1..."));
     }
 
     #[test]
@@ -1536,6 +1626,56 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_scope_row_option_query_keeps_existing_selection() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("target", "customer_id"),
+            PickerField::new("name", "acme"),
+            PickerField::new("city", "bratislava"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(
+            FormPickerSearchScope::CurrentTable,
+            &["city".to_string()],
+        ));
+        picker
+            .input_mut()
+            .set_text("%target customer_id %city bratislava customer:3");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn multiple_dynamic_scopes_row_option_query_keeps_existing_selection() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("target", "customer_id"),
+            PickerField::new("name", "acme"),
+            PickerField::new("city", "bratislava"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(
+            FormPickerSearchScope::CurrentTable,
+            &["name".to_string(), "city".to_string()],
+        ));
+        picker
+            .input_mut()
+            .set_text("%target customer_id %name acme %city bratislava customer:3");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
     fn partial_row_option_query_keeps_existing_selection_options() {
         let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
             PickerField::new("record_id", "3"),
@@ -1600,6 +1740,27 @@ mod tests {
         picker.refresh_filter();
 
         assert!(!query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn long_row_option_query_matches_bounded_completion_text() {
+        let entry = PickerEntry::new("abcdefghijklmnopqrstuvwxyz1234567890 | ID: 3", vec![])
+            .with_fields(vec![
+                PickerField::new("record_id", "3"),
+                PickerField::new("table", "invoice"),
+                PickerField::new("completion", "abcdefghijklmnopqrstuvwxyz1..."),
+            ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker
+            .input_mut()
+            .set_text("abcdefghijklmnopqrstuvwxyz1...");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
             &picker.input_ref().text(),
             &picker
         ));
