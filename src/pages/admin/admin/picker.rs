@@ -16,9 +16,7 @@ use crate::pages::forms::scripts::{FormScriptDependencyKind, FormTableScript};
 use crate::picker::{
     AdminObjectPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
     client_field_weights,
-    query::{
-        PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs,
-    },
+    query::{PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs},
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -316,7 +314,6 @@ pub fn apply_pending_admin_picker_row_results(
         app_state.forms_runtime.finish_job();
 
         let updated = orchestrator
-            
             .with_picker_mut(|picker| {
                 let Some(mode) = picker.admin_object_mode_mut() else {
                     return false;
@@ -599,8 +596,9 @@ fn row_display_name(hit: &Hit, content: &HashMap<String, String>) -> String {
 
     values
         .first()
-        .map(|value| format!("{} | ID: {}", value, hit.id))
-        .unwrap_or_else(|| format!("ID: {}", hit.id))
+        // .map(|value| format!("{} | ID: {}", value, hit.id))
+        .map(|value| format!("{}:{}", value, hit.id))
+        .unwrap_or_else(|| format!(":{}", hit.id))
 }
 
 fn json_value_to_string(value: &serde_json::Value) -> String {

@@ -4,9 +4,7 @@ use crate::pages::forms::runtime;
 use crate::picker::{
     ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField,
     PickerScope, client_field_weights,
-    query::{
-        PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs,
-    },
+    query::{PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs},
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection};
@@ -290,7 +288,6 @@ pub fn apply_pending_picker_results(
         app_state.forms_runtime.finish_job();
         let mut clear_overlay = false;
         let updated = orchestrator
-            
             .with_picker_mut(|picker| {
                 let Some(form_picker) = picker.form_mode_mut() else {
                     return false;
@@ -871,9 +868,7 @@ fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) ->
         .iter()
         .any(|field| matches!(field.key.as_str(), "table" | "target"));
 
-    has_record_id
-        && has_row_target
-        && query_suffix_matches_row_option(query, entry)
+    has_record_id && has_row_target && query_suffix_matches_row_option(query, entry)
 }
 
 fn query_suffix_matches_row_option(query: &str, entry: &PickerEntry) -> bool {
@@ -913,9 +908,8 @@ fn row_option_completion_text(label: &str) -> String {
         return label.to_string();
     }
 
-    let keep = FORM_PICKER_COMPLETION_MAX_CHARS.saturating_sub(
-        FORM_PICKER_COMPLETION_ELLIPSIS.chars().count(),
-    );
+    let keep = FORM_PICKER_COMPLETION_MAX_CHARS
+        .saturating_sub(FORM_PICKER_COMPLETION_ELLIPSIS.chars().count());
     let mut truncated = label.chars().take(keep).collect::<String>();
     truncated.push_str(FORM_PICKER_COMPLETION_ELLIPSIS);
     truncated
@@ -1169,9 +1163,10 @@ fn display_name_from_content(id: i64, content_map: &HashMap<String, String>) -> 
 
     let display_part = values.first().map(|value| value.as_str()).unwrap_or("");
     if display_part.is_empty() {
-        format!("ID: {}", id)
+        format!(":{}", id)
     } else {
-        format!("{} | ID: {}", display_part, id)
+        // format!("{} | ID: {}", display_part, id)
+        format!("{}:{}", display_part, id)
     }
 }
 
@@ -1355,7 +1350,10 @@ mod tests {
             &picker
         ));
 
-        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Ignored);
+        assert_eq!(
+            picker.autocomplete_selected(),
+            TextInputEventOutcome::Ignored
+        );
         assert_eq!(picker.input_ref().text(), "%data Ac");
     }
 
@@ -1626,7 +1624,9 @@ mod tests {
         ]);
         let mut picker = PickerData::with_entries(vec![entry]);
         picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
-        picker.input_mut().set_text("%target customer_id customer:3");
+        picker
+            .input_mut()
+            .set_text("%target customer_id customer:3");
         picker.refresh_filter();
 
         assert!(query_matches_existing_row_option_prefix(
