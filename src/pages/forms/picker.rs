@@ -100,9 +100,7 @@ fn form_picker_scopes(
     let mut scopes = vec![
         form_picker_column_scope(),
         PickerScope::new("data", "Data", vec!["data".to_string()])
-            .with_completion_key("record_id")
-            .with_suppressed_value_completion()
-            .with_value_replacement_completion(),
+            .with_suppressed_value_completion(),
         PickerScope::new("target", "Target", vec!["target".to_string()])
             .with_completion_key("target")
             .with_command_argument()
@@ -679,6 +677,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     let mut column_filters = Vec::new();
     let mut table_filter = None;
     let mut target_column = None;
+    let mut allow_numeric_id_lookup = true;
     let mut clause_index = 0usize;
 
     while clause_index < parsed.clauses().len() {
@@ -814,7 +813,11 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
         }
 
         if clause.is_command(&["data"]) {
-            default_tokens.extend(clause.terms().into_iter().map(str::to_string));
+            let terms = clause.terms();
+            if !terms.is_empty() {
+                allow_numeric_id_lookup = false;
+            }
+            default_tokens.extend(terms.into_iter().map(str::to_string));
             clause_index += 1;
             continue;
         }
@@ -824,7 +827,7 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     }
 
     let free_query = default_tokens.join(" ");
-    if table_filter.is_some() && free_query.parse::<i64>().is_ok() {
+    if allow_numeric_id_lookup && table_filter.is_some() && free_query.parse::<i64>().is_ok() {
         constraints.push(ColumnConstraint {
             column: "id".to_string(),
             query: free_query,
@@ -851,6 +854,10 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
 }
 
 fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) -> bool {
+    if parse_form_picker_command_query(query).has_command(&["data"]) {
+        return false;
+    }
+
     let Some(entry) = picker.selected_entry() else {
         return false;
     };
@@ -1305,7 +1312,27 @@ mod tests {
     }
 
     #[test]
-    fn data_scope_autocompletes_selected_row_id_not_aggregate_data() {
+    fn target_mode_numeric_data_scope_searches_all_target_table_text() {
+        let parsed = parse_form_picker_query("%target customer_id %data 42", &query_context());
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert!(parsed.must.is_empty());
+        assert_eq!(parsed.free_query, "42");
+        assert!(!parsed.target_id_query);
+    }
+
+    #[test]
+    fn table_mode_numeric_data_scope_searches_all_table_text() {
+        let parsed = parse_form_picker_query("%table customer %data 42", &query_context());
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert!(parsed.must.is_empty());
+        assert_eq!(parsed.free_query, "42");
+        assert!(!parsed.target_id_query);
+    }
+
+    #[test]
+    fn data_scope_keeps_freeform_search_text() {
         let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
             PickerField::new("record_id", "3"),
             PickerField::new("table", "customer"),
@@ -1323,9 +1350,13 @@ mod tests {
 
         assert_eq!(picker.input_ref().suggestion_suffix(), None);
         assert_eq!(picker.filtered_len(), 1);
+        assert!(!query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
 
-        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Handled);
-        assert_eq!(picker.input_ref().text(), "%data 3");
+        assert_eq!(picker.autocomplete_selected(), TextInputEventOutcome::Ignored);
+        assert_eq!(picker.input_ref().text(), "%data Ac");
     }
 
     #[test]
