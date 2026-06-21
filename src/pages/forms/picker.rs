@@ -187,6 +187,16 @@ pub fn schedule_active_form_picker_search(
         picker.clear_suggestion_scopes();
     }
 
+    if query_matches_existing_row_option_prefix(&query, picker) {
+        if let Some(form_picker) = picker.form_mode_mut() {
+            form_picker.request_id = next_request_id;
+            form_picker.last_dispatched_query = query;
+            form_picker.loading = false;
+        }
+        picker.empty_preview = "Select a row to load it into the form.".to_string();
+        return;
+    }
+
     let parsed_query = parse_form_picker_query(&query, &query_context);
     if target_scope_is_active(&query) && parsed_query.target_column.is_none() {
         if let Some(form_picker) = picker.form_mode_mut() {
@@ -839,6 +849,41 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     }
 }
 
+fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) -> bool {
+    let Some(option_text) = terminal_option_text_from_query(query) else {
+        return false;
+    };
+    let Some(entry) = picker.selected_entry() else {
+        return false;
+    };
+
+    let has_record_id = entry
+        .fields
+        .iter()
+        .any(|field| field.key == "record_id" && field.value.parse::<i64>().is_ok());
+    let has_row_target = entry
+        .fields
+        .iter()
+        .any(|field| matches!(field.key.as_str(), "table" | "target"));
+
+    has_record_id
+        && has_row_target
+        && entry
+            .label
+            .to_ascii_lowercase()
+            .starts_with(&option_text.to_ascii_lowercase())
+}
+
+fn terminal_option_text_from_query(query: &str) -> Option<String> {
+    let parsed = parse_form_picker_command_query(query);
+    let text = parsed
+        .clauses()
+        .last()
+        .map(|clause| clause.selection_query_text().trim().to_string())?;
+
+    (!text.is_empty()).then_some(text)
+}
+
 fn build_form_picker_query_context(
     app_state: &AppState,
     path: &str,
@@ -1457,5 +1502,80 @@ mod tests {
             selected_target_row(&picker),
             Some(("customer_id".to_string(), 3, "customer:3".to_string()))
         );
+    }
+
+    #[test]
+    fn exact_target_row_option_query_keeps_existing_selection() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("target", "customer_id"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("%target customer_id customer:3");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn exact_target_column_row_option_query_keeps_existing_selection() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("target", "customer_id"),
+            PickerField::new("column", "city"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker
+            .input_mut()
+            .set_text("%target customer_id %column city customer:3");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn partial_row_option_query_keeps_existing_selection_options() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("target", "customer_id"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("%target customer_id customer");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn non_prefix_row_option_query_still_allows_search() {
+        let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "customer"),
+            PickerField::new("target", "customer_id"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("%target customer_id acme");
+        picker.refresh_filter();
+
+        assert!(!query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
     }
 }
