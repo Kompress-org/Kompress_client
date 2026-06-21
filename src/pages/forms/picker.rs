@@ -75,14 +75,6 @@ pub fn build_form_picker(
         FormPickerSearchScope::CurrentTable => format!("{} rows", form_state.table_name),
         FormPickerSearchScope::ProfileWide => format!("{} profile rows", form_state.profile_name),
     });
-    picker.query_placeholder = match search_scope {
-        FormPickerSearchScope::CurrentTable => {
-            "search current table or use %column <name> %data <value>".to_string()
-        }
-        FormPickerSearchScope::ProfileWide => {
-            "search profile rows or use %table, %column <name> %data <value>".to_string()
-        }
-    };
     picker.empty_preview = match search_scope {
         FormPickerSearchScope::CurrentTable => "Loading latest rows...".to_string(),
         FormPickerSearchScope::ProfileWide => "Type to search this profile.".to_string(),
@@ -1553,6 +1545,40 @@ mod tests {
         let mut picker = PickerData::with_entries(vec![entry]);
         picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
         picker.input_mut().set_text("%target customer_id customer");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn exact_raw_row_option_query_keeps_existing_selection() {
+        let entry = PickerEntry::new("apple | ID: 3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "invoice"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("apple | ID: 3");
+        picker.refresh_filter();
+
+        assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn partial_raw_row_option_query_keeps_existing_selection_options() {
+        let entry = PickerEntry::new("apple | ID: 3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "invoice"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("app");
         picker.refresh_filter();
 
         assert!(query_matches_existing_row_option_prefix(
