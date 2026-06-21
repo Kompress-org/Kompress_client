@@ -9,8 +9,14 @@
 mod ext;
 pub mod logic;
 mod modes;
-pub mod query;
 mod ui;
+
+pub mod query {
+    pub use tui_pages::picker::{
+        PickerCommandArgument, PickerCommandClause, PickerCommandQuery, PickerCommandSpec,
+        parse_picker_command_query, parse_picker_command_query_with_specs,
+    };
+}
 
 pub use tui_pages::picker::{
     PickerEntry, PickerField, PickerFieldWeights, PickerHead, PickerHeadColumn,

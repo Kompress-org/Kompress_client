@@ -108,12 +108,14 @@ fn form_picker_scopes(
         PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
         PickerScope::new("target", "Target", vec!["target".to_string()])
             .with_completion_key("target")
+            .with_command_argument()
             .with_suppressed_value_completion(),
     ];
     if matches!(search_scope, FormPickerSearchScope::ProfileWide) {
         scopes.push(
             PickerScope::new("table", "Table", vec!["table".to_string()])
-                .with_completion_key("table"),
+                .with_completion_key("table")
+                .with_command_argument(),
         );
     }
 
