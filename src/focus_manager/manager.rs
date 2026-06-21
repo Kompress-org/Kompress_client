@@ -241,6 +241,6 @@ fn sync_picker_selection_from_modal_index(
         ..
     }) = focus.overlay_mut()
     {
-        data.selected_filtered_index = Some(index);
+        data.set_selected_filtered_index(Some(index));
     }
 }
