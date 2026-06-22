@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.13] — 2026-06-22
+
+### Changed
+
+- **Canvas cursor rendering simplified** — all form pages (`add_logic`, `add_table`,
+  `add_validation_rule`, `add_validation_set`, `import`, `export`, `login`, `register`)
+  now use explicit `render_canvas()` / `render_canvas_without_cursor()` calls branched on
+  `focus_query.is_on_canvas()` instead of `render_canvas_with_options()` with
+  `CanvasDisplayOptions`. This aligns with the upstream tui-canvas v0.8.12 removal of
+  the `draw_cursor` builder toggle and tui-pages v0.8.12 making render functions default
+  to cursorless rendering.
+
+---
+
 ## [Unreleased] — 2026-06-19
 
 ### Added

@@ -12,7 +12,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
-use tui_pages::canvas::{CanvasDisplayOptions, render_canvas_with_options};
+use tui_pages::canvas::{render_canvas, render_canvas_without_cursor};
 
 pub fn render_add_table(
     f: &mut Frame,
@@ -196,16 +196,11 @@ fn render_input_panel(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let active_field_rect = render_canvas_with_options(
-        f,
-        area,
-        &state.editor,
-        &theme.styles,
-        CanvasDisplayOptions {
-            draw_cursor: focus_query.is_on_canvas(),
-            ..Default::default()
-        },
-    );
+    let active_field_rect = if focus_query.is_on_canvas() {
+        render_canvas(f, area, &state.editor, &theme.styles)
+    } else {
+        render_canvas_without_cursor(f, area, &state.editor, &theme.styles)
+    };
     if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),

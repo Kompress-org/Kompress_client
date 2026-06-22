@@ -11,7 +11,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
-use tui_pages::canvas::{CanvasDisplayOptions, render_canvas_with_options};
+use tui_pages::canvas::{render_canvas, render_canvas_without_cursor};
 
 pub fn render_register(
     f: &mut Frame,
@@ -50,16 +50,11 @@ pub fn render_register(
         .split(inner_area);
 
     // Render the form canvas
-    let input_rect = render_canvas_with_options(
-        f,
-        chunks[0],
-        editor,
-        &theme.styles,
-        CanvasDisplayOptions {
-            draw_cursor: focus_query.is_on_canvas(),
-            ..Default::default()
-        },
-    );
+    let input_rect = if focus_query.is_on_canvas() {
+        render_canvas(f, chunks[0], editor, &theme.styles)
+    } else {
+        render_canvas_without_cursor(f, chunks[0], editor, &theme.styles)
+    };
 
     // --- HELP TEXT ---
     let help_text = Paragraph::new("* are optional fields")
