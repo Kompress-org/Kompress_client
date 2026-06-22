@@ -5,7 +5,7 @@ use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::storage::storage::load_auth_data;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
-use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
@@ -399,6 +399,22 @@ pub async fn run_ui() -> Result<()> {
         if event_processed || needs_redraw || position_changed {
             let current_dir = app_state.current_dir.clone();
             let theme = app_state.theme.clone();
+            {
+                let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
+                let current_focus = event_handler.tui.focus.current_target();
+                let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
+                let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
+                if picker_visible || event_handler.navigation_state.active {
+                    cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
+                } else if matches!(
+                    event_handler.tui.focus.current_target(),
+                    Some(FocusTarget::CommandBar)
+                ) {
+                    cursor_behavior = DefaultCursorBehavior::InactiveUnderscore;
+                }
+                update_default_cursor_style(cursor_behavior)
+                    .context("Failed to update terminal cursor style")?;
+            }
             terminal
                 .draw(|f| {
                     render_ui(
@@ -419,9 +435,14 @@ pub async fn run_ui() -> Result<()> {
                 let current_focus = event_handler.tui.focus.current_target();
                 let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
-                // If picker is toggled, we are always in Ins mode in the textinput
-                if picker_visible {
+                // Picker and find-file render app-owned text cursors.
+                if picker_visible || event_handler.navigation_state.active {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
+                } else if matches!(
+                    event_handler.tui.focus.current_target(),
+                    Some(FocusTarget::CommandBar)
+                ) {
+                    cursor_behavior = DefaultCursorBehavior::InactiveUnderscore;
                 }
                 update_default_cursor_style(cursor_behavior)
                     .context("Failed to update terminal cursor style")?;
