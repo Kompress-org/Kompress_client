@@ -800,7 +800,7 @@ impl ActionExecutor {
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         state, grpc, picker,
                     );
-                    crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
+                    crate::picker::object::schedule_admin_object_picker_row_search(
                         state, grpc, picker,
                     );
                 }
@@ -939,7 +939,7 @@ impl ActionExecutor {
                                         crate::pages::forms::picker::schedule_active_form_picker_search(
                                             state, grpc, picker,
                                         );
-                                        crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
+                                        crate::picker::object::schedule_admin_object_picker_row_search(
                                             state, grpc, picker,
                                         );
                                     }
@@ -965,7 +965,7 @@ impl ActionExecutor {
                                     crate::pages::forms::picker::schedule_active_form_picker_search(
                                         state, grpc, picker,
                                     );
-                                    crate::pages::admin::admin::picker::schedule_admin_object_picker_row_search(
+                                    crate::picker::object::schedule_admin_object_picker_row_search(
                                         state, grpc, picker,
                                     );
                                 });

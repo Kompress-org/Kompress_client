@@ -1,5 +1,5 @@
 use crate::editor_instance::EditorInstanceId;
-use crate::pages::admin::admin::picker::AsyncAdminObjectPickerRowsResult;
+use crate::picker::object::AsyncAdminObjectPickerRowsResult;
 use crate::pages::forms::FormState;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{

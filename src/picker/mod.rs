@@ -9,6 +9,7 @@
 mod ext;
 pub mod logic;
 mod modes;
+pub mod object;
 mod ui;
 
 pub mod query {

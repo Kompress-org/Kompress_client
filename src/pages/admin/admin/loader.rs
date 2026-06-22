@@ -114,7 +114,7 @@ pub async fn build_admin_picker_with_server_data(
 ) -> Result<PickerData> {
     refresh_admin_state(grpc_client, app_state, admin_state).await?;
     hydrate_picker_schema_cache(grpc_client, app_state).await;
-    Ok(crate::pages::admin::admin::picker::build_admin_picker(
+    Ok(crate::picker::object::build_admin_picker(
         app_state,
         admin_state,
     ))
@@ -133,7 +133,7 @@ pub async fn build_profile_object_picker_with_server_data(
         .context("Failed to refresh profile tree for picker")?;
     hydrate_profile_schema_cache(grpc_client, app_state, profile_name).await;
     Ok(
-        crate::pages::admin::admin::picker::build_admin_picker_for_profile(
+        crate::picker::object::build_admin_picker_for_profile(
             app_state,
             profile_name,
             selected_table_name,

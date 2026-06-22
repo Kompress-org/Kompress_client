@@ -183,11 +183,11 @@ pub fn select_picker_entry(
             return Some(Ok(form_picker.clone()));
         }
 
-        if let Some(target) = crate::pages::admin::admin::picker::selected_row_target(picker) {
+        if let Some(target) = crate::picker::object::selected_row_target(picker) {
             return Some(Err(AdminPickerSelection::Row(target)));
         }
 
-        if let Some(target) = crate::pages::admin::admin::picker::selected_table_target(picker) {
+        if let Some(target) = crate::picker::object::selected_table_target(picker) {
             return Some(Err(AdminPickerSelection::Table(target)));
         }
 
