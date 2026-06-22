@@ -10,7 +10,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table, Wrap},
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{CanvasDisplayOptions, render_canvas_with_options};
 
 pub fn render_import(
     f: &mut Frame,
@@ -40,7 +40,16 @@ pub fn render_import(
         ])
         .split(inner);
 
-    let input_rect = render_canvas(f, chunks[0], &page.editor, &theme.styles);
+    let input_rect = render_canvas_with_options(
+        f,
+        chunks[0],
+        &page.editor,
+        &theme.styles,
+        CanvasDisplayOptions {
+            draw_cursor: focus_query.is_on_canvas(),
+            ..Default::default()
+        },
+    );
     render_preview(f, chunks[1], theme, page);
     render_progress(f, chunks[2], theme, page);
     render_buttons(f, chunks[3], theme, focus_query);

@@ -246,6 +246,7 @@ pub fn render_ui(
                         pane,
                         buffer_state.editor_instance_for_pane(pane),
                         false,
+                        false,
                     );
                 }
 
@@ -260,12 +261,22 @@ pub fn render_ui(
                         pane,
                         buffer_state.editor_instance_for_pane(pane),
                         true,
+                        focus_query.is_on_canvas(),
                     );
                 }
 
                 active_anchor
             } else {
-                render_form_buffer(f, form_actual_area, app_state, path, None, theme, true)
+                render_form_buffer(
+                    f,
+                    form_actual_area,
+                    app_state,
+                    path,
+                    None,
+                    theme,
+                    true,
+                    focus_query.is_on_canvas(),
+                )
             }
         }
     };
@@ -350,10 +361,20 @@ fn render_split_pane(
     pane: &WorkspacePane,
     editor_instance: Option<&EditorInstanceId>,
     focused: bool,
+    draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     match &pane.view {
         AppView::Form(path) => {
-            render_form_buffer(f, area, app_state, path, editor_instance, theme, focused)
+            render_form_buffer(
+                f,
+                area,
+                app_state,
+                path,
+                editor_instance,
+                theme,
+                focused,
+                draw_cursor,
+            )
         }
         view => {
             render_unsupported_split_pane(
@@ -410,6 +431,7 @@ fn render_form_buffer(
     editor_instance: Option<&EditorInstanceId>,
     theme: &Theme,
     focused: bool,
+    draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let form_render_area = centered_form_area(area);
     let editor = editor_instance
@@ -436,7 +458,7 @@ fn render_form_buffer(
         theme,
         total_count,
         current_position,
-        focused,
+        focused && draw_cursor,
     )
 }
 

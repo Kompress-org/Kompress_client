@@ -17,7 +17,7 @@ pub fn render_form_page(
     theme: &Theme,
     total_count: u64,
     current_position: u64,
-    _focused: bool,
+    focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let card_title = format!(" {} ", table_name);
     let border_style = theme.app_bg;
@@ -60,6 +60,7 @@ pub fn render_form_page(
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let active_field_rect = render_canvas_with_options(f, main_layout[1], editor, &theme.styles, CanvasDisplayOptions {
+        draw_cursor: focused,
         max_input_width: None,
         ..Default::default()
     });

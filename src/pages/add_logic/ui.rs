@@ -13,7 +13,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
-use tui_pages::canvas::{TextArea, render_canvas};
+use tui_pages::canvas::{CanvasDisplayOptions, TextArea, render_canvas_with_options};
 
 const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
 
@@ -73,7 +73,13 @@ pub fn render_add_logic(
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(border_style);
-        let widget = TextArea::default().block(block.clone());
+        let widget = TextArea::default()
+            .block(block.clone())
+            .cursor_styles(
+                theme.styles.cursor_normal,
+                theme.styles.cursor_insert,
+                theme.styles.cursor_select,
+            );
         f.render_stateful_widget(widget, inner_area, &mut state.script_editor);
         let cursor_line = state.script_editor.current_field();
         let cursor_col = state.script_editor.display_cursor_position();
@@ -135,7 +141,16 @@ pub fn render_add_logic(
     );
     f.render_widget(profile_text, top_info_area);
 
-    let active_field_rect = render_canvas(f, canvas_area, &state.editor, &theme.styles);
+    let active_field_rect = render_canvas_with_options(
+        f,
+        canvas_area,
+        &state.editor,
+        &theme.styles,
+        CanvasDisplayOptions {
+            draw_cursor: focus_query.is_on_canvas(),
+            ..Default::default()
+        },
+    );
     let suggestions_anchor = if state.editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: f.area(),

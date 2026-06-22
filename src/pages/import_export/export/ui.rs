@@ -9,7 +9,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{CanvasDisplayOptions, render_canvas_with_options};
 use unicode_width::UnicodeWidthStr;
 
 pub fn render_export(
@@ -39,7 +39,16 @@ pub fn render_export(
         ])
         .split(inner);
 
-    render_canvas(f, chunks[0], &page.editor, &theme.styles);
+    render_canvas_with_options(
+        f,
+        chunks[0],
+        &page.editor,
+        &theme.styles,
+        CanvasDisplayOptions {
+            draw_cursor: focus_query.is_on_canvas(),
+            ..Default::default()
+        },
+    );
     render_data(f, chunks[1], theme, page);
     render_buttons(f, chunks[2], theme, focus_query);
 

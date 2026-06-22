@@ -66,7 +66,12 @@ pub fn render_command_line(
     if prompt_and_input[1].width > 0 {
         let widget = TextInput::default()
             .block(Block::default())
-            .style(theme.active_item.patch(theme.app_bg));
+            .style(theme.active_item.patch(theme.app_bg))
+            .cursor_styles(
+                theme.styles.cursor_normal,
+                theme.styles.cursor_insert,
+                theme.styles.cursor_select,
+            );
         f.render_stateful_widget(widget, prompt_and_input[1], input.input_mut());
 
     }

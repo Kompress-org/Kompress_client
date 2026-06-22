@@ -147,7 +147,12 @@ pub fn render_find_file_palette(
     let input_widget = TextInput::default()
         .block(Block::default())
         .suggestion_style(theme.muted.patch(theme.app_bg))
-        .style(theme.active_item.patch(theme.app_bg));
+        .style(theme.active_item.patch(theme.app_bg))
+        .cursor_styles(
+            theme.styles.cursor_normal,
+            theme.styles.cursor_insert,
+            theme.styles.cursor_select,
+        );
     f.render_stateful_widget(input_widget, input_chunks[2], navigation_state.input_mut());
 
     if message_width > 0 {
