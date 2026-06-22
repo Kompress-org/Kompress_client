@@ -7,7 +7,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
     widgets::{Block, Borders, Paragraph},
 };
-use tui_pages::canvas::{FormEditor, render_canvas};
+use tui_pages::canvas::{CanvasDisplayOptions, FormEditor, render_canvas_with_options};
 
 pub fn render_form_page(
     f: &mut Frame,
@@ -59,7 +59,10 @@ pub fn render_form_page(
     f.render_widget(count_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    let active_field_rect = render_canvas(f, main_layout[1], editor, &theme.styles);
+    let active_field_rect = render_canvas_with_options(f, main_layout[1], editor, &theme.styles, CanvasDisplayOptions {
+        max_input_width: None,
+        ..Default::default()
+    });
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: main_layout[1],
