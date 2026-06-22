@@ -9,6 +9,7 @@ use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
+use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::services::grpc_client::GrpcClient;
@@ -18,7 +19,7 @@ use crate::state::pages::auth::UserRole;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::async_results::{
-    process_form_save_result, process_login_result, process_register_result,
+    process_form_save_result, process_import_result, process_login_result, process_register_result,
     process_save_logic_result, process_save_table_result, process_save_validation_result,
 };
 use crate::ui::handlers::autocomplete::{
@@ -93,6 +94,7 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<Result<String>>(1);
     let (save_form_result_sender, mut save_form_result_receiver) =
         mpsc::channel::<Result<crate::pages::forms::AsyncFormSaveResult>>(1);
+    let (import_result_sender, mut import_result_receiver) = mpsc::channel::<ImportResult>(1);
 
     let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;
 
@@ -106,6 +108,7 @@ pub async fn run_ui() -> Result<()> {
         save_logic_result_sender.clone(),
         save_validation_result_sender.clone(),
         save_form_result_sender.clone(),
+        import_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
 
@@ -327,6 +330,13 @@ pub async fn run_ui() -> Result<()> {
 
             needs_redraw |= process_form_save_result(
                 &mut save_form_result_receiver,
+                &mut app_state,
+                &mut event_handler.tui.focus,
+            );
+
+            needs_redraw |= process_import_result(
+                &mut import_result_receiver,
+                &mut router,
                 &mut app_state,
                 &mut event_handler.tui.focus,
             );

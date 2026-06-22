@@ -1,6 +1,7 @@
 use crate::dialog::{hide_dialog, show_dialog};
 use crate::focus_manager::ClientFocusManager;
 use crate::navigation::{Page, Router};
+use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login;
 use crate::pages::login::LoginResult;
 use crate::pages::register;
@@ -221,6 +222,58 @@ pub fn process_form_save_result(
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Save form result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_import_result(
+    receiver: &mut mpsc::Receiver<ImportResult>,
+    router: &mut Router,
+    app_state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
+) -> bool {
+    match receiver.try_recv() {
+        Ok(mut import_result) => {
+            match import_result.result {
+                Ok(message) => {
+                    import_result.state.status_message = message.clone();
+                    if let Page::Import(page) = &mut router.current {
+                        page.state = import_result.state;
+                        page.sync_editor_from_state();
+                    }
+                    app_state.interaction.command_message = message.clone();
+                    show_dialog(
+                        orchestrator,
+                        "Import successful",
+                        &message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::ImportSuccess,
+                    );
+                }
+                Err(error) => {
+                    let message = format!("Import failed: {:#}", error);
+                    import_result.state.status_message = message.clone();
+                    import_result.state.progress.last_error = message.clone();
+                    if let Page::Import(page) = &mut router.current {
+                        page.state = import_result.state;
+                        page.sync_editor_from_state();
+                    }
+                    app_state.interaction.command_message = message.clone();
+                    show_dialog(
+                        orchestrator,
+                        "Import failed",
+                        &message,
+                        vec!["OK".to_string()],
+                        DialogPurpose::ImportFailed,
+                    );
+                }
+            }
+            true
+        }
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Import result channel disconnected unexpectedly.");
             false
         }
     }

@@ -8,6 +8,7 @@ use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
+use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
@@ -88,6 +89,7 @@ pub struct InteractionState {
     pub save_logic_result_sender: mpsc::Sender<Result<String>>,
     pub save_validation_result_sender: mpsc::Sender<Result<String>>,
     pub save_form_result_sender: mpsc::Sender<Result<AsyncFormSaveResult>>,
+    pub import_result_sender: mpsc::Sender<ImportResult>,
     pub should_exit: bool,
 }
 
@@ -139,6 +141,7 @@ impl AppState {
         save_logic_tx: mpsc::Sender<Result<String>>,
         save_validation_tx: mpsc::Sender<Result<String>>,
         save_form_tx: mpsc::Sender<Result<AsyncFormSaveResult>>,
+        import_tx: mpsc::Sender<ImportResult>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
         let last_export_path = current_dir.clone();
@@ -170,6 +173,7 @@ impl AppState {
                 save_logic_result_sender: save_logic_tx,
                 save_validation_result_sender: save_validation_tx,
                 save_form_result_sender: save_form_tx,
+                import_result_sender: import_tx,
                 should_exit: false,
             },
             auth_state: AuthState::new(),

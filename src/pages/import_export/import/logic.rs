@@ -1,4 +1,3 @@
-use crate::dialog::state::DialogData;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
 use crate::pages::import_export::common::schema::{
@@ -17,9 +16,15 @@ use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use tokio::spawn;
 
 const IMPORT_CHUNK_SIZE: usize = 1_000;
 const PREVIEW_ROW_LIMIT: usize = 10;
+
+pub struct ImportResult {
+    pub state: ImportData,
+    pub result: Result<String>,
+}
 
 pub fn handle_preview_csv_action(
     page: &mut ImportPageState,
@@ -28,7 +33,7 @@ pub fn handle_preview_csv_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(preview_csv(&mut page.state, state, grpc))
+        tokio::runtime::Handle::current().block_on(preview_csv(&mut page.state, &mut state.profile_tree, grpc))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
@@ -47,7 +52,7 @@ pub fn handle_export_head_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(export_import_head(&mut page.state, state, grpc))
+        tokio::runtime::Handle::current().block_on(export_import_head(&mut page.state, &mut state.profile_tree, grpc))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
@@ -66,40 +71,35 @@ pub fn handle_import_csv_action(
     grpc: &mut GrpcClient,
 ) {
     page.sync_from_editor();
-    let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(import_csv(&mut page.state, state, grpc))
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
+        "Import",
+        "Processing CSV import...",
+    ));
+    state.interaction.command_message = "Processing CSV import...".to_string();
+
+    let mut import_state = page.state.clone();
+    let mut profile_tree = state.profile_tree.clone();
+    let mut grpc = grpc.clone();
+    let sender = state.interaction.import_result_sender.clone();
+
+    spawn(async move {
+        let result = import_csv(&mut import_state, &mut profile_tree, &mut grpc).await;
+        let _ = sender
+            .send(ImportResult {
+                state: import_state,
+                result,
+            })
+            .await;
     });
-    match result {
-        Ok(message) => {
-            state.interaction.command_message = message.clone();
-            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-                "Import successful",
-                &message,
-                vec!["OK".to_string()],
-                crate::ui::handlers::context::DialogPurpose::ImportSuccess,
-            )));
-        }
-        Err(error) => {
-            page.state.status_message = format!("Import failed: {:#}", error);
-            state.interaction.command_message = page.state.status_message.clone();
-            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-                "Import failed",
-                &page.state.status_message,
-                vec!["OK".to_string()],
-                crate::ui::handlers::context::DialogPurpose::ImportFailed,
-            )));
-        }
-    }
-    page.sync_editor_from_state();
 }
 
 pub async fn export_import_head(
     state: &mut ImportData,
-    app_state: &mut AppState,
+    profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
 ) -> Result<String> {
     validate_csv_path(state)?;
-    resolve_selected_target(state, app_state, grpc).await?;
+    resolve_selected_target(state, profile_tree, grpc).await?;
     let target_tables = state.target_tables();
     let export_path = resolve_export_head_path(state, &target_tables)?;
     if let Some(parent) = export_path.parent() {
@@ -142,14 +142,14 @@ pub async fn export_import_head(
 
 pub async fn preview_csv(
     state: &mut ImportData,
-    app_state: &mut AppState,
+    profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
 ) -> Result<String> {
     validate_csv_path(state)?;
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let resolved = resolve_import_target_from_reader(state, app_state, grpc, &mut reader).await?;
+    let resolved = resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     let mut rows = Vec::new();
     while rows.len() < PREVIEW_ROW_LIMIT {
         let Some(row) = reader.next_record()? else {
@@ -176,7 +176,7 @@ pub async fn preview_csv(
 
 pub async fn import_csv(
     state: &mut ImportData,
-    app_state: &mut AppState,
+    profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
 ) -> Result<String> {
     validate_csv_path(state)?;
@@ -184,7 +184,7 @@ pub async fn import_csv(
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let resolved = resolve_import_target_from_reader(state, app_state, grpc, &mut reader).await?;
+    let resolved = resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     state.preview = CsvPreview {
         profile_header: profile_header_row(&state.target_profile),
         table_headers: resolved.header.table_headers.clone(),
@@ -285,15 +285,15 @@ impl ImportData {
 
 async fn resolve_selected_target(
     state: &mut ImportData,
-    app_state: &mut AppState,
+    profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
 ) -> Result<()> {
     if !state.target_profile.trim().is_empty() && !state.target_tables().is_empty() {
         return Ok(());
     }
 
-    ensure_profile_tree_loaded(app_state, grpc).await?;
-    let profiles = candidate_profiles(&app_state.profile_tree, state.target_profile.trim())?;
+    ensure_profile_tree_loaded(profile_tree, grpc).await?;
+    let profiles = candidate_profiles(profile_tree, state.target_profile.trim())?;
     let target_tables = state.target_tables();
     if target_tables.is_empty() {
         let [profile] = profiles.as_slice() else {
@@ -342,11 +342,11 @@ async fn resolve_selected_target(
 
 async fn resolve_import_target_from_reader<R: std::io::BufRead>(
     state: &mut ImportData,
-    app_state: &mut AppState,
+    profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
     reader: &mut CsvRecordReader<R>,
 ) -> Result<ResolvedImportTarget> {
-    ensure_profile_tree_loaded(app_state, grpc).await?;
+    ensure_profile_tree_loaded(profile_tree, grpc).await?;
 
     let mut first = reader
         .next_record()?
@@ -366,7 +366,7 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
     }
     let mut second = None;
     let mut candidates = Vec::new();
-    let profiles = candidate_profiles(&app_state.profile_tree, state.target_profile.trim())?;
+    let profiles = candidate_profiles(profile_tree, state.target_profile.trim())?;
     let selected_tables = state.target_tables();
 
     if !selected_tables.is_empty() {
@@ -480,13 +480,13 @@ async fn load_import_tables_for_profile(
 }
 
 async fn ensure_profile_tree_loaded(
-    app_state: &mut AppState,
+    profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
 ) -> Result<()> {
-    if app_state.profile_tree.profiles.is_empty() {
-        app_state.profile_tree = grpc.get_profile_tree().await?;
+    if profile_tree.profiles.is_empty() {
+        *profile_tree = grpc.get_profile_tree().await?;
     }
-    if app_state.profile_tree.profiles.is_empty() {
+    if profile_tree.profiles.is_empty() {
         bail!("No profiles are available for import target inference");
     }
     Ok(())
