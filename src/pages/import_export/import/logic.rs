@@ -1,3 +1,5 @@
+use crate::dialog::state::DialogData;
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
 use crate::pages::import_export::common::schema::{
     column_type_map, csv_value_to_proto, exportable_columns,
@@ -60,6 +62,7 @@ pub fn handle_export_head_action(
 pub fn handle_import_csv_action(
     page: &mut ImportPageState,
     state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
 ) {
     page.sync_from_editor();
@@ -67,10 +70,24 @@ pub fn handle_import_csv_action(
         tokio::runtime::Handle::current().block_on(import_csv(&mut page.state, state, grpc))
     });
     match result {
-        Ok(message) => state.interaction.command_message = message,
+        Ok(message) => {
+            state.interaction.command_message = message.clone();
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
+                "Import successful",
+                &message,
+                vec!["OK".to_string()],
+                crate::ui::handlers::context::DialogPurpose::ImportSuccess,
+            )));
+        }
         Err(error) => {
-            page.state.status_message = format!("Import failed: {}", error);
+            page.state.status_message = format!("Import failed: {:#}", error);
             state.interaction.command_message = page.state.status_message.clone();
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
+                "Import failed",
+                &page.state.status_message,
+                vec!["OK".to_string()],
+                crate::ui::handlers::context::DialogPurpose::ImportFailed,
+            )));
         }
     }
     page.sync_editor_from_state();
@@ -513,6 +530,14 @@ fn match_selected_header<R: std::io::BufRead>(
     reader: &mut CsvRecordReader<R>,
 ) -> Result<Option<ImportHeader>> {
     if tables.len() == 1 {
+        if first == table_header_row(tables) {
+            let second = read_second_header(second, reader)?;
+            return Ok((second == &column_header_row(tables)).then(|| ImportHeader {
+                table_headers: first.to_vec(),
+                columns: second.clone(),
+            }));
+        }
+
         return Ok((first == column_header_row(tables)).then(|| ImportHeader {
             table_headers: Vec::new(),
             columns: first.to_vec(),
@@ -539,7 +564,7 @@ async fn infer_multi_table_header<R: std::io::BufRead>(
     reader: &mut CsvRecordReader<R>,
 ) -> Result<Option<(Vec<ImportTable>, ImportHeader)>> {
     let table_names = consecutive_table_names(first);
-    if table_names.len() <= 1 || !profile_has_tables(profile, &table_names) {
+    if table_names.is_empty() || !profile_has_tables(profile, &table_names) {
         return Ok(None);
     }
 
@@ -671,7 +696,7 @@ async fn send_table_chunk(
             .filter(|row| row.inserted_id > 0)
             .count()),
         Err(error) => {
-            let message = error.to_string();
+            let message = format!("{:#}", error);
             state.progress.last_error = message.clone();
             state.status_message = format!(
                 "Import stopped while inserting table '{}': {}",

@@ -1391,7 +1391,10 @@ impl ActionExecutor {
             AppAction::RunCsvImport => {
                 if let Page::Import(page) = &mut router.current {
                     crate::pages::import_export::import::logic::handle_import_csv_action(
-                        page, state, grpc,
+                        page,
+                        state,
+                        orchestrator,
+                        grpc,
                     );
                 }
                 None
