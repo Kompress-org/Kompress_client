@@ -18,7 +18,7 @@ use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use tokio::spawn;
 
-const IMPORT_CHUNK_SIZE: usize = 1_000;
+const IMPORT_CHUNK_SIZE: usize = 10_000;
 const PREVIEW_ROW_LIMIT: usize = 10;
 
 pub struct ImportResult {
