@@ -9,6 +9,7 @@ use tui_pages::canvas::{AppMode, FormEditor};
 
 define_buttons!(ImportButton {
     Preview,
+    ExportHead,
     Import,
     Cancel
 });
@@ -54,6 +55,7 @@ impl Focusable for ImportPageState {
         PageFocusBuilder::new()
             .canvas_fields(ImportData::FIELD_COUNT)
             .button(ImportButton::Preview.index())
+            .button(ImportButton::ExportHead.index())
             .button(ImportButton::Import.index())
             .button(ImportButton::Cancel.index())
             .build()
@@ -80,6 +82,7 @@ impl ActionHandler for ImportPageState {
 
         match button {
             ImportButton::Preview => Ok(PageActionResult::app(AppAction::PreviewCsvImport)),
+            ImportButton::ExportHead => Ok(PageActionResult::app(AppAction::ExportCsvImportHead)),
             ImportButton::Import => Ok(PageActionResult::app(AppAction::RunCsvImport)),
             ImportButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Admin,

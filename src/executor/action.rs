@@ -93,6 +93,7 @@ pub enum AppAction {
         table_name: String,
     },
     PreviewCsvImport,
+    ExportCsvImportHead,
     RunCsvImport,
     RunCsvExport,
     TriggerSaveTable {

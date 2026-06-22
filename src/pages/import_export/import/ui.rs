@@ -63,7 +63,7 @@ pub fn render_import(
 fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
     let preview = &page.state.preview;
     let block = Block::default()
-        .title(" CSV Preview ")
+        .title(" CSV Header ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);
@@ -72,7 +72,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
 
     if preview.headers.is_empty() {
         f.render_widget(
-            Paragraph::new("No preview loaded.")
+            Paragraph::new("No header loaded.")
                 .style(theme.muted)
                 .alignment(Alignment::Center),
             inner,
@@ -81,6 +81,15 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     }
 
     let mut rows = Vec::new();
+    if !preview.table_headers.is_empty() {
+        rows.push(Row::new(
+            preview
+                .table_headers
+                .iter()
+                .map(|header| Cell::from(header.clone()))
+                .collect::<Vec<_>>(),
+        ));
+    }
     rows.push(Row::new(
         preview
             .headers
@@ -103,7 +112,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         .collect::<Vec<_>>();
     let table = Table::new(rows, widths)
         .style(theme.text)
-        .header(Row::new(vec![Cell::from("CSV headers, then rows")]));
+        .header(Row::new(vec![Cell::from("CSV import headers")]));
     f.render_widget(table, inner);
 }
 
@@ -154,13 +163,15 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Percentage(34),
-            Constraint::Percentage(33),
-            Constraint::Percentage(33),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
         ])
         .split(area);
     let buttons = [
         (ImportButton::Preview, "Preview"),
+        (ImportButton::ExportHead, "Export head"),
         (ImportButton::Import, "Import"),
         (ImportButton::Cancel, "Cancel"),
     ];

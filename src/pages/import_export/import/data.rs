@@ -3,6 +3,7 @@ use tui_pages::canvas::DataProvider;
 
 #[derive(Debug, Clone, Default)]
 pub struct CsvPreview {
+    pub table_headers: Vec<String>,
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
     pub total_preview_rows: usize,
@@ -25,6 +26,7 @@ pub struct ImportData {
     pub source_table: String,
     pub target_profile: String,
     pub target_table: String,
+    pub target_tables: Vec<String>,
     pub progress: ImportProgress,
     pub preview: CsvPreview,
     pub status_message: String,
@@ -35,10 +37,13 @@ impl ImportData {
     pub const FIELD_COUNT: usize = 4;
 
     pub fn new(target_profile: String, target_table: String) -> Self {
+        let target_tables =
+            crate::pages::import_export::export::data::parse_target_tables(&target_table);
         Self {
             source_table: target_table.clone(),
             target_profile,
             target_table,
+            target_tables,
             ..Default::default()
         }
     }
@@ -51,6 +56,7 @@ impl Default for ImportData {
             source_table: String::new(),
             target_profile: String::new(),
             target_table: String::new(),
+            target_tables: Vec::new(),
             progress: ImportProgress::default(),
             preview: CsvPreview::default(),
             status_message: "Select a CSV file path, preview it, then import in chunks."
@@ -90,7 +96,13 @@ impl DataProvider for ImportData {
             0 => self.csv_path = value,
             1 => self.source_table = value,
             2 => self.target_profile = value,
-            3 => self.target_table = value,
+            3 => {
+                self.target_table = value;
+                self.target_tables =
+                    crate::pages::import_export::export::data::parse_target_tables(
+                        &self.target_table,
+                    );
+            }
             _ => return,
         }
         self.has_unsaved_changes = true;
