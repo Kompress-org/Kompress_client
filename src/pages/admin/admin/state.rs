@@ -579,14 +579,31 @@ impl ActionHandler for AdminState {
                     }))
                 }
             }
-            AdminButton::Import => Ok(PageActionResult::app(AppAction::OpenImport {
-                profile_name: self
+            AdminButton::Import => {
+                let profile_name = self
                     .selected_profile_index
                     .and_then(|index| self.profiles.get(index))
                     .cloned()
-                    .unwrap_or_default(),
-                table_name: self.selected_table_names().join(", "),
-            })),
+                    .unwrap_or_default();
+                let table_names = if profile_name.is_empty() {
+                    Vec::new()
+                } else if self.selected_table_indices.is_empty() {
+                    self.current_tables
+                        .iter()
+                        .map(|table| table.name.clone())
+                        .collect()
+                } else {
+                    self.selected_table_indices
+                        .iter()
+                        .filter_map(|index| self.current_tables.get(*index))
+                        .map(|table| table.name.clone())
+                        .collect()
+                };
+                Ok(PageActionResult::app(AppAction::OpenImport {
+                    profile_name,
+                    table_name: table_names.join(", "),
+                }))
+            }
             AdminButton::Export => Ok(match self.import_export_target() {
                 Ok((profile_name, table_name)) => PageActionResult::app(AppAction::OpenExport {
                     profile_name,
@@ -737,6 +754,24 @@ mod tests {
     fn import_uses_all_selected_tables() {
         let mut state = make_state();
         state.selected_table_indices = vec![0, 1];
+
+        let result = state.handle_button(AdminButton::Import.index()).unwrap();
+
+        match result.app_action {
+            Some(AppAction::OpenImport {
+                profile_name,
+                table_name,
+            }) => {
+                assert_eq!(profile_name, "finance");
+                assert_eq!(table_name, "invoice, customer");
+            }
+            other => panic!("expected open-import action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn import_with_profile_only_uses_all_profile_tables() {
+        let mut state = make_state();
 
         let result = state.handle_button(AdminButton::Import.index()).unwrap();
 

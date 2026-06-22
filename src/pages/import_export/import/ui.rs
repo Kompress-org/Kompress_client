@@ -100,7 +100,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    if preview.headers.is_empty() && preview.table_headers.is_empty() {
+    if preview.headers.is_empty() && preview.table_headers.is_empty() && preview.profile_header.is_empty() {
         f.render_widget(
             Paragraph::new("No header loaded.")
                 .style(theme.muted)
@@ -111,6 +111,15 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     }
 
     let mut rows = Vec::new();
+    if !preview.profile_header.is_empty() {
+        rows.push(Row::new(
+            preview
+                .profile_header
+                .iter()
+                .map(|header| Cell::from(header.clone()))
+                .collect::<Vec<_>>(),
+        ));
+    }
     if !preview.table_headers.is_empty() {
         rows.push(Row::new(
             preview
@@ -135,7 +144,11 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         ));
     }
 
-    let column_count = preview.headers.len().max(preview.table_headers.len());
+    let column_count = preview
+        .headers
+        .len()
+        .max(preview.table_headers.len())
+        .max(preview.profile_header.len());
     let widths = std::iter::repeat_n(Constraint::Min(12), column_count).collect::<Vec<_>>();
     let table = Table::new(rows, widths)
         .style(theme.text)

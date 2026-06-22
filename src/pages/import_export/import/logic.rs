@@ -107,7 +107,8 @@ pub async fn export_import_head(
     writer.flush()?;
 
     state.preview = CsvPreview {
-        table_headers: preview_table_headers(&state.target_profile, &table_headers),
+        profile_header: profile_header_row(&state.target_profile),
+        table_headers,
         headers,
         total_preview_rows: 0,
         rows: Vec::new(),
@@ -141,6 +142,7 @@ pub async fn preview_csv(
     }
 
     state.preview = CsvPreview {
+        profile_header: profile_header_row(&state.target_profile),
         table_headers: resolved.header.table_headers,
         headers: resolved.header.columns,
         total_preview_rows: rows.len(),
@@ -167,6 +169,7 @@ pub async fn import_csv(
     let mut reader = CsvRecordReader::new(BufReader::new(file));
     let resolved = resolve_import_target_from_reader(state, app_state, grpc, &mut reader).await?;
     state.preview = CsvPreview {
+        profile_header: profile_header_row(&state.target_profile),
         table_headers: resolved.header.table_headers.clone(),
         headers: resolved.header.columns.clone(),
         total_preview_rows: 0,
@@ -424,11 +427,6 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
         .join(", ");
     state.target_tables = tables.iter().map(|table| table.name.clone()).collect();
     state.source_table = state.target_table.clone();
-    let header = ImportHeader {
-        table_headers: preview_table_headers(&state.target_profile, &header.table_headers),
-        columns: header.columns,
-    };
-
     Ok(ResolvedImportTarget { tables, header })
 }
 
@@ -615,12 +613,6 @@ fn parse_profile_header(row: &[String]) -> Option<String> {
     } else {
         None
     }
-}
-
-fn preview_table_headers(profile_name: &str, table_headers: &[String]) -> Vec<String> {
-    let mut preview = profile_header_row(profile_name);
-    preview.extend(table_headers.iter().cloned());
-    preview
 }
 
 async fn send_data_row_chunk(

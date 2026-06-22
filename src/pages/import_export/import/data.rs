@@ -3,6 +3,7 @@ use tui_pages::canvas::DataProvider;
 
 #[derive(Debug, Clone, Default)]
 pub struct CsvPreview {
+    pub profile_header: Vec<String>,
     pub table_headers: Vec<String>,
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
