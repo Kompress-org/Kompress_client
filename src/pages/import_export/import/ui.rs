@@ -88,13 +88,6 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
             .map(|header| Cell::from(header.clone()))
             .collect::<Vec<_>>(),
     ));
-    rows.push(Row::new(
-        preview
-            .mapped_headers
-            .iter()
-            .map(|header| Cell::from(format!("-> {}", header)))
-            .collect::<Vec<_>>(),
-    ));
     for row in &preview.rows {
         rows.push(Row::new(
             row.iter()
@@ -110,9 +103,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         .collect::<Vec<_>>();
     let table = Table::new(rows, widths)
         .style(theme.text)
-        .header(Row::new(vec![Cell::from(
-            "CSV headers, mapped headers, then rows",
-        )]));
+        .header(Row::new(vec![Cell::from("CSV headers, then rows")]));
     f.render_widget(table, inner);
 }
 

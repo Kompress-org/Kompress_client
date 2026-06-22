@@ -62,7 +62,6 @@ pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Resul
         .await
         .context("Failed to load target table structure")?;
     let target_columns = importable_columns(&schema);
-    let field_mapping = parse_field_mapping(&state.field_mapping)?;
 
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
@@ -70,16 +69,15 @@ pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Resul
     let headers = reader
         .next_record()?
         .ok_or_else(|| anyhow!("CSV file is empty"))?;
-    let mapped_headers = map_headers(&headers, &field_mapping);
 
-    let missing_targets: Vec<_> = mapped_headers
+    let missing_targets: Vec<_> = headers
         .iter()
         .filter(|header| !target_columns.contains(*header))
         .cloned()
         .collect();
     if !missing_targets.is_empty() {
         bail!(
-            "Mapped columns are not in target table '{}': {}",
+            "CSV columns are not in target table '{}': {}",
             state.target_table,
             missing_targets.join(", ")
         );
@@ -95,14 +93,13 @@ pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Resul
 
     state.preview = CsvPreview {
         headers,
-        mapped_headers,
         total_preview_rows: rows.len(),
         rows,
     };
     let message = format!(
-        "Preview loaded: {} row(s), {} mapped column(s)",
+        "Preview loaded: {} row(s), {} column(s)",
         state.preview.total_preview_rows,
-        state.preview.mapped_headers.len()
+        state.preview.headers.len()
     );
     state.status_message = message.clone();
     Ok(message)
@@ -116,7 +113,6 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
         .context("Failed to load target table structure")?;
     let type_map = column_type_map(&schema);
     let target_columns = importable_columns(&schema);
-    let field_mapping = parse_field_mapping(&state.field_mapping)?;
 
     let mut progress = load_progress().unwrap_or_default();
     if progress.source_table != state.source_table
@@ -137,15 +133,14 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
     let headers = reader
         .next_record()?
         .ok_or_else(|| anyhow!("CSV file is empty"))?;
-    let mapped_headers = map_headers(&headers, &field_mapping);
-    let unknown_targets: Vec<_> = mapped_headers
+    let unknown_targets: Vec<_> = headers
         .iter()
         .filter(|header| !target_columns.contains(*header))
         .cloned()
         .collect();
     if !unknown_targets.is_empty() {
         bail!(
-            "Mapped columns are not in target table '{}': {}",
+            "CSV columns are not in target table '{}': {}",
             state.target_table,
             unknown_targets.join(", ")
         );
@@ -162,7 +157,7 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
     let mut chunk = Vec::with_capacity(IMPORT_CHUNK_SIZE);
     let mut chunk_source_ids = Vec::with_capacity(IMPORT_CHUNK_SIZE);
     while let Some(row) = reader.next_record()? {
-        let data = row_to_data_map(&mapped_headers, &row, &type_map)?;
+        let data = row_to_data_map(&headers, &row, &type_map)?;
         chunk_source_ids.push(source_primary_key(&headers, &row).unwrap_or_default());
         chunk.push(PostTableDataBulkRow { data });
 
@@ -280,48 +275,13 @@ fn validate_required_inputs(state: &ImportData) -> Result<()> {
     Ok(())
 }
 
-fn parse_field_mapping(input: &str) -> Result<HashMap<String, String>> {
-    let mut mapping = HashMap::new();
-    for part in input.split([',', ';']) {
-        let part = part.trim();
-        if part.is_empty() {
-            continue;
-        }
-        let Some((source, target)) = part.split_once('=') else {
-            bail!("Invalid field map '{}'. Use old=current pairs.", part);
-        };
-        let source = source.trim();
-        let target = target.trim();
-        if source.is_empty() || target.is_empty() {
-            bail!(
-                "Invalid field map '{}'. Source and target are required.",
-                part
-            );
-        }
-        mapping.insert(source.to_string(), target.to_string());
-    }
-    Ok(mapping)
-}
-
-fn map_headers(headers: &[String], mapping: &HashMap<String, String>) -> Vec<String> {
-    headers
-        .iter()
-        .map(|header| {
-            mapping
-                .get(header)
-                .cloned()
-                .unwrap_or_else(|| header.clone())
-        })
-        .collect()
-}
-
 fn row_to_data_map(
-    mapped_headers: &[String],
+    headers: &[String],
     row: &[String],
     type_map: &HashMap<String, String>,
 ) -> Result<HashMap<String, Value>> {
     let mut data = HashMap::new();
-    for (index, target_column) in mapped_headers.iter().enumerate() {
+    for (index, target_column) in headers.iter().enumerate() {
         let Some(data_type) = type_map.get(target_column) else {
             continue;
         };

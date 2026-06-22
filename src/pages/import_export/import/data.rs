@@ -4,7 +4,6 @@ use tui_pages::canvas::DataProvider;
 #[derive(Debug, Clone, Default)]
 pub struct CsvPreview {
     pub headers: Vec<String>,
-    pub mapped_headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
     pub total_preview_rows: usize,
 }
@@ -26,7 +25,6 @@ pub struct ImportData {
     pub source_table: String,
     pub target_profile: String,
     pub target_table: String,
-    pub field_mapping: String,
     pub progress: ImportProgress,
     pub preview: CsvPreview,
     pub status_message: String,
@@ -34,7 +32,7 @@ pub struct ImportData {
 }
 
 impl ImportData {
-    pub const FIELD_COUNT: usize = 5;
+    pub const FIELD_COUNT: usize = 4;
 
     pub fn new(target_profile: String, target_table: String) -> Self {
         Self {
@@ -53,7 +51,6 @@ impl Default for ImportData {
             source_table: String::new(),
             target_profile: String::new(),
             target_table: String::new(),
-            field_mapping: String::new(),
             progress: ImportProgress::default(),
             preview: CsvPreview::default(),
             status_message: "Select a CSV file path, preview it, then import in chunks."
@@ -74,7 +71,6 @@ impl DataProvider for ImportData {
             1 => "Source table",
             2 => "Target profile",
             3 => "Target table",
-            4 => "Field map",
             _ => "",
         }
     }
@@ -85,7 +81,6 @@ impl DataProvider for ImportData {
             1 => &self.source_table,
             2 => &self.target_profile,
             3 => &self.target_table,
-            4 => &self.field_mapping,
             _ => "",
         }
     }
@@ -96,7 +91,6 @@ impl DataProvider for ImportData {
             1 => self.source_table = value,
             2 => self.target_profile = value,
             3 => self.target_table = value,
-            4 => self.field_mapping = value,
             _ => return,
         }
         self.has_unsaved_changes = true;
