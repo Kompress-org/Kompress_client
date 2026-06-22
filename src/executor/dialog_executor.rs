@@ -47,6 +47,13 @@ impl ActionExecutor {
                 state.interaction.command_message = "Logged out successfully".into();
             }
 
+            Some(DialogPurpose::ImportSuccess) => {
+                if index == 0 {
+                    state.interaction.command_message = "Import completed.".into();
+                    return Some(AppAction::Navigate(AppView::Admin));
+                }
+            }
+
             Some(DialogPurpose::ConfirmDeleteColumns) => {
                 if index == 0 {
                     if let Page::AddTable(ref mut page) = router.current {

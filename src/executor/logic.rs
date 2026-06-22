@@ -27,6 +27,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::core::TerminalCore;
+use anyhow::{Context, Result, bail};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 use tui_pages::PaneSplit;
@@ -38,6 +39,66 @@ use tui_pages::{CommandResolver, KeyChord};
 pub struct ActionExecutor;
 
 impl ActionExecutor {
+    async fn validate_import_targets_empty(
+        state: &mut AppState,
+        grpc: &mut GrpcClient,
+        profile_name: &str,
+        table_name: &str,
+    ) -> Result<()> {
+        if profile_name.trim().is_empty() {
+            return Ok(());
+        }
+
+        if state.profile_tree.profiles.is_empty() {
+            state.profile_tree = grpc.get_profile_tree().await?;
+        }
+
+        let tables = Self::import_target_tables(state, profile_name, table_name)?;
+        let mut non_empty = Vec::new();
+        for table in &tables {
+            let count = grpc
+                .get_table_data_count(profile_name.to_string(), table.clone())
+                .await
+                .with_context(|| format!("Failed to count rows in table '{}'", table))?;
+            if count > 0 {
+                non_empty.push(format!("{} ({})", table, count));
+            }
+        }
+
+        if !non_empty.is_empty() {
+            bail!(
+                "Only empty tables can import data. These table(s) already contain data: {}",
+                non_empty.join(", ")
+            );
+        }
+
+        Ok(())
+    }
+
+    fn import_target_tables(
+        state: &AppState,
+        profile_name: &str,
+        table_name: &str,
+    ) -> Result<Vec<String>> {
+        let selected_tables =
+            crate::pages::import_export::export::data::parse_target_tables(table_name);
+        if !selected_tables.is_empty() {
+            return Ok(selected_tables);
+        }
+
+        let profile = state
+            .profile_tree
+            .profiles
+            .iter()
+            .find(|profile| profile.name == profile_name)
+            .with_context(|| format!("Selected profile '{}' is not available", profile_name))?;
+        Ok(profile
+            .tables
+            .iter()
+            .map(|table| table.name.clone())
+            .collect())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn execute(
         resolution: ActionResolution,
@@ -530,7 +591,6 @@ impl ActionExecutor {
                             | AppAction::OpenAddValidationRuleForSet { .. }
                             | AppAction::OpenAddTable { .. }
                             | AppAction::OpenAddLogic { .. }
-                            | AppAction::OpenImport { .. }
                             | AppAction::OpenExport { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
@@ -722,7 +782,6 @@ impl ActionExecutor {
                         | AppAction::OpenAddValidationRuleForSet { .. }
                         | AppAction::OpenAddTable { .. }
                         | AppAction::OpenAddLogic { .. }
-                        | AppAction::OpenImport { .. }
                         | AppAction::OpenExport { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
@@ -1317,13 +1376,41 @@ impl ActionExecutor {
                 );
                 None
             }
+            AppAction::OpenImport {
+                profile_name,
+                table_name,
+            } => match tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(Self::validate_import_targets_empty(
+                    state,
+                    grpc,
+                    &profile_name,
+                    &table_name,
+                ))
+            }) {
+                Ok(()) => Some(AppAction::OpenImport {
+                    profile_name,
+                    table_name,
+                }),
+                Err(error) => {
+                    let message = format!("{:#}", error);
+                    state.interaction.command_message = message.clone();
+                    orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                        DialogData::new(
+                            "Import blocked",
+                            &message,
+                            vec!["OK".to_string()],
+                            crate::ui::handlers::context::DialogPurpose::ImportFailed,
+                        ),
+                    ));
+                    None
+                }
+            },
             AppAction::OpenAddValidation { .. }
             | AppAction::OpenAddValidationSet { .. }
             | AppAction::OpenAddValidationRule { .. }
             | AppAction::OpenAddValidationRuleForSet { .. }
             | AppAction::OpenAddTable { .. }
             | AppAction::OpenAddLogic { .. }
-            | AppAction::OpenImport { .. }
             | AppAction::OpenExport { .. } => Some(action),
             AppAction::TriggerSaveTable { draft } => {
                 // Any valid profile name is accepted: an existing one adds the
