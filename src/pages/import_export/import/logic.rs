@@ -7,6 +7,7 @@ use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
+use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::tables_data::{PostTableDataBulkRequest, PostTableDataBulkRow};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -25,7 +26,7 @@ pub fn handle_preview_csv_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(preview_csv(&mut page.state, grpc))
+        tokio::runtime::Handle::current().block_on(preview_csv(&mut page.state, state, grpc))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
@@ -44,7 +45,7 @@ pub fn handle_export_head_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(export_import_head(&mut page.state, grpc))
+        tokio::runtime::Handle::current().block_on(export_import_head(&mut page.state, state, grpc))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
@@ -63,7 +64,7 @@ pub fn handle_import_csv_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(import_csv(&mut page.state, grpc))
+        tokio::runtime::Handle::current().block_on(import_csv(&mut page.state, state, grpc))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
@@ -75,10 +76,14 @@ pub fn handle_import_csv_action(
     page.sync_editor_from_state();
 }
 
-pub async fn export_import_head(state: &mut ImportData, grpc: &mut GrpcClient) -> Result<String> {
-    validate_required_inputs(state)?;
+pub async fn export_import_head(
+    state: &mut ImportData,
+    app_state: &mut AppState,
+    grpc: &mut GrpcClient,
+) -> Result<String> {
+    validate_csv_path(state)?;
+    resolve_selected_target(state, app_state, grpc).await?;
     let target_tables = state.target_tables();
-    let tables = load_import_tables(state, grpc, &target_tables).await?;
     let export_path = resolve_export_head_path(state, &target_tables)?;
     if let Some(parent) = export_path.parent() {
         std::fs::create_dir_all(parent).with_context(|| {
@@ -93,26 +98,23 @@ pub async fn export_import_head(state: &mut ImportData, grpc: &mut GrpcClient) -
         )
     })?;
     let mut writer = BufWriter::new(file);
-    let table_headers = if tables.len() > 1 {
-        table_header_row(&tables)
-    } else {
-        Vec::new()
-    };
+    let tables = load_import_tables(state, grpc, &target_tables).await?;
+    let table_headers = table_header_row(&tables);
     let headers = column_header_row(&tables);
-    if !table_headers.is_empty() {
-        write_csv_record(&mut writer, &table_headers)?;
-    }
+    write_csv_record(&mut writer, &profile_header_row(&state.target_profile))?;
+    write_csv_record(&mut writer, &table_headers)?;
     write_csv_record(&mut writer, &headers)?;
     writer.flush()?;
 
     state.preview = CsvPreview {
-        table_headers,
+        table_headers: preview_table_headers(&state.target_profile, &table_headers),
         headers,
         total_preview_rows: 0,
         rows: Vec::new(),
     };
     let message = format!(
-        "Exported import head for {} table(s) to {}",
+        "Exported import head for profile '{}' and {} table(s) to {}",
+        state.target_profile,
         tables.len(),
         export_path.display()
     );
@@ -120,15 +122,16 @@ pub async fn export_import_head(state: &mut ImportData, grpc: &mut GrpcClient) -
     Ok(message)
 }
 
-pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result<String> {
-    validate_required_inputs(state)?;
-    let target_tables = state.target_tables();
-    let tables = load_import_tables(state, grpc, &target_tables).await?;
-
+pub async fn preview_csv(
+    state: &mut ImportData,
+    app_state: &mut AppState,
+    grpc: &mut GrpcClient,
+) -> Result<String> {
+    validate_csv_path(state)?;
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let header = read_import_header(&mut reader, &tables)?;
+    let resolved = resolve_import_target_from_reader(state, app_state, grpc, &mut reader).await?;
     let mut rows = Vec::new();
     while rows.len() < PREVIEW_ROW_LIMIT {
         let Some(row) = reader.next_record()? else {
@@ -138,8 +141,8 @@ pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Resul
     }
 
     state.preview = CsvPreview {
-        table_headers: header.table_headers,
-        headers: header.columns,
+        table_headers: resolved.header.table_headers,
+        headers: resolved.header.columns,
         total_preview_rows: rows.len(),
         rows,
     };
@@ -152,10 +155,23 @@ pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Resul
     Ok(message)
 }
 
-pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result<String> {
-    validate_required_inputs(state)?;
-    let target_tables = state.target_tables();
-    let tables = load_import_tables(state, grpc, &target_tables).await?;
+pub async fn import_csv(
+    state: &mut ImportData,
+    app_state: &mut AppState,
+    grpc: &mut GrpcClient,
+) -> Result<String> {
+    validate_csv_path(state)?;
+
+    let file = File::open(state.csv_path.trim())
+        .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
+    let mut reader = CsvRecordReader::new(BufReader::new(file));
+    let resolved = resolve_import_target_from_reader(state, app_state, grpc, &mut reader).await?;
+    state.preview = CsvPreview {
+        table_headers: resolved.header.table_headers.clone(),
+        headers: resolved.header.columns.clone(),
+        total_preview_rows: 0,
+        rows: Vec::new(),
+    };
 
     let mut progress = load_progress().unwrap_or_default();
     if progress.source_table != state.source_table
@@ -169,17 +185,6 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
             ..ImportProgress::default()
         };
     }
-
-    let file = File::open(state.csv_path.trim())
-        .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
-    let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let header = read_import_header(&mut reader, &tables)?;
-    state.preview = CsvPreview {
-        table_headers: header.table_headers.clone(),
-        headers: header.columns.clone(),
-        total_preview_rows: 0,
-        rows: Vec::new(),
-    };
 
     for _ in 0..progress.rows_imported {
         if reader.next_record()?.is_none() {
@@ -198,8 +203,8 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
                 state,
                 grpc,
                 &mut progress,
-                &tables,
-                &header,
+                &resolved.tables,
+                &resolved.header,
                 std::mem::take(&mut chunk),
             )
             .await?;
@@ -211,8 +216,8 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
             state,
             grpc,
             &mut progress,
-            &tables,
-            &header,
+            &resolved.tables,
+            &resolved.header,
             std::mem::take(&mut chunk),
         )
         .await?;
@@ -242,6 +247,12 @@ struct ImportHeader {
     columns: Vec<String>,
 }
 
+#[derive(Debug)]
+struct ResolvedImportTarget {
+    tables: Vec<ImportTable>,
+    header: ImportHeader,
+}
+
 impl ImportData {
     fn target_tables(&self) -> Vec<String> {
         if self.target_tables.is_empty() {
@@ -250,6 +261,175 @@ impl ImportData {
             self.target_tables.clone()
         }
     }
+}
+
+async fn resolve_selected_target(
+    state: &mut ImportData,
+    app_state: &mut AppState,
+    grpc: &mut GrpcClient,
+) -> Result<()> {
+    if !state.target_profile.trim().is_empty() && !state.target_tables().is_empty() {
+        return Ok(());
+    }
+
+    ensure_profile_tree_loaded(app_state, grpc).await?;
+    let profiles = candidate_profiles(&app_state.profile_tree, state.target_profile.trim())?;
+    let target_tables = state.target_tables();
+    if target_tables.is_empty() {
+        let [profile] = profiles.as_slice() else {
+            bail!("Target profile is required to export an import head");
+        };
+        let table_names = profile
+            .tables
+            .iter()
+            .map(|table| table.name.clone())
+            .collect::<Vec<_>>();
+        if table_names.is_empty() {
+            bail!(
+                "Profile '{}' has no tables to export an import head for",
+                profile.name
+            );
+        }
+        state.target_profile = profile.name.clone();
+        state.target_table = table_names.join(", ");
+        state.target_tables = table_names;
+        state.source_table = state.target_table.clone();
+        return Ok(());
+    }
+
+    let matches = profiles
+        .into_iter()
+        .filter(|profile| profile_has_tables(profile, &target_tables))
+        .map(|profile| profile.name.clone())
+        .collect::<Vec<_>>();
+
+    match matches.as_slice() {
+        [profile_name] => {
+            state.target_profile = profile_name.clone();
+            state.target_table = target_tables.join(", ");
+            state.target_tables = target_tables;
+            state.source_table = state.target_table.clone();
+            Ok(())
+        }
+        [] => bail!("Could not find a profile containing table(s): {}", target_tables.join(", ")),
+        profiles => bail!(
+            "Target profile is ambiguous for table(s) {}: {}",
+            target_tables.join(", "),
+            profiles.join(", ")
+        ),
+    }
+}
+
+async fn resolve_import_target_from_reader<R: std::io::BufRead>(
+    state: &mut ImportData,
+    app_state: &mut AppState,
+    grpc: &mut GrpcClient,
+    reader: &mut CsvRecordReader<R>,
+) -> Result<ResolvedImportTarget> {
+    ensure_profile_tree_loaded(app_state, grpc).await?;
+
+    let mut first = reader
+        .next_record()?
+        .ok_or_else(|| anyhow!("CSV file is empty"))?;
+    if let Some(profile_name) = parse_profile_header(&first) {
+        if !state.target_profile.trim().is_empty() && state.target_profile != profile_name {
+            bail!(
+                "CSV profile '{}' does not match selected profile '{}'",
+                profile_name,
+                state.target_profile
+            );
+        }
+        state.target_profile = profile_name;
+        first = reader
+            .next_record()?
+            .ok_or_else(|| anyhow!("CSV file is missing table or column header row"))?;
+    }
+    let mut second = None;
+    let mut candidates = Vec::new();
+    let profiles = candidate_profiles(&app_state.profile_tree, state.target_profile.trim())?;
+    let selected_tables = state.target_tables();
+
+    if !selected_tables.is_empty() {
+        for profile in profiles {
+            if !profile_has_tables(profile, &selected_tables) {
+                continue;
+            }
+            let tables = load_import_tables_for_profile(
+                profile.name.clone(),
+                grpc,
+                &selected_tables,
+            )
+            .await?;
+            if let Some(header) = match_selected_header(&first, &mut second, &tables, reader)? {
+                candidates.push((profile.name.clone(), tables, header));
+            }
+        }
+    } else {
+        for profile in profiles {
+            if let Some((tables, header)) =
+                infer_multi_table_header(profile.name.clone(), grpc, profile, &first, &mut second, reader)
+                    .await?
+            {
+                candidates.push((profile.name.clone(), tables, header));
+            }
+
+            for table in &profile.tables {
+                let table_names = vec![table.name.clone()];
+                let tables =
+                    load_import_tables_for_profile(profile.name.clone(), grpc, &table_names).await?;
+                if first == column_header_row(&tables) {
+                    candidates.push((
+                        profile.name.clone(),
+                        tables,
+                        ImportHeader {
+                            table_headers: Vec::new(),
+                            columns: first.clone(),
+                        },
+                    ));
+                }
+            }
+        }
+    }
+
+    let (profile_name, tables, header) = match candidates.len() {
+        0 => bail!("CSV header does not match the selected or available import tables"),
+        1 => candidates.remove(0),
+        _ => {
+            let labels = candidates
+                .iter()
+                .map(|(profile_name, tables, _)| {
+                    format!(
+                        "{} / {}",
+                        profile_name,
+                        tables
+                            .iter()
+                            .map(|table| table.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                })
+                .collect::<Vec<_>>();
+            bail!(
+                "CSV header is ambiguous. Select profile/table before importing. Matches: {}",
+                labels.join("; ")
+            )
+        }
+    };
+
+    state.target_profile = profile_name;
+    state.target_table = tables
+        .iter()
+        .map(|table| table.name.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    state.target_tables = tables.iter().map(|table| table.name.clone()).collect();
+    state.source_table = state.target_table.clone();
+    let header = ImportHeader {
+        table_headers: preview_table_headers(&state.target_profile, &header.table_headers),
+        columns: header.columns,
+    };
+
+    Ok(ResolvedImportTarget { tables, header })
 }
 
 async fn load_import_tables(
@@ -261,10 +441,18 @@ async fn load_import_tables(
         bail!("Target profile and table are required");
     }
 
+    load_import_tables_for_profile(state.target_profile.clone(), grpc, target_tables).await
+}
+
+async fn load_import_tables_for_profile(
+    profile_name: String,
+    grpc: &mut GrpcClient,
+    target_tables: &[String],
+) -> Result<Vec<ImportTable>> {
     let mut tables = Vec::new();
     for table_name in target_tables {
         let schema = grpc
-            .get_table_structure(state.target_profile.clone(), table_name.clone())
+            .get_table_structure(profile_name.clone(), table_name.clone())
             .await
             .with_context(|| format!("Failed to load structure for table '{}'", table_name))?;
         tables.push(ImportTable {
@@ -276,46 +464,131 @@ async fn load_import_tables(
     Ok(tables)
 }
 
-fn read_import_header<R: std::io::BufRead>(
-    reader: &mut CsvRecordReader<R>,
-    tables: &[ImportTable],
-) -> Result<ImportHeader> {
-    let first = reader
-        .next_record()?
-        .ok_or_else(|| anyhow!("CSV file is empty"))?;
+async fn ensure_profile_tree_loaded(
+    app_state: &mut AppState,
+    grpc: &mut GrpcClient,
+) -> Result<()> {
+    if app_state.profile_tree.profiles.is_empty() {
+        app_state.profile_tree = grpc.get_profile_tree().await?;
+    }
+    if app_state.profile_tree.profiles.is_empty() {
+        bail!("No profiles are available for import target inference");
+    }
+    Ok(())
+}
 
-    let expected_columns = column_header_row(tables);
-    if tables.len() == 1 {
-        ensure_header_matches("CSV columns", &first, &expected_columns)?;
-        return Ok(ImportHeader {
-            table_headers: Vec::new(),
-            columns: first,
-        });
+fn candidate_profiles<'a>(
+    profile_tree: &'a ProfileTreeResponse,
+    selected_profile: &str,
+) -> Result<Vec<&'a common::proto::komp_ac::table_definition::profile_tree_response::Profile>> {
+    if selected_profile.is_empty() {
+        return Ok(profile_tree.profiles.iter().collect());
     }
 
-    let expected_tables = table_header_row(tables);
-    ensure_header_matches("CSV table headers", &first, &expected_tables)?;
-    let columns = reader
-        .next_record()?
-        .ok_or_else(|| anyhow!("CSV file is missing column header row"))?;
-    ensure_header_matches("CSV columns", &columns, &expected_columns)?;
-    Ok(ImportHeader {
-        table_headers: first,
-        columns,
+    let profiles = profile_tree
+        .profiles
+        .iter()
+        .filter(|profile| profile.name == selected_profile)
+        .collect::<Vec<_>>();
+    if profiles.is_empty() {
+        bail!("Selected profile '{}' is not available", selected_profile);
+    }
+    Ok(profiles)
+}
+
+fn profile_has_tables(
+    profile: &common::proto::komp_ac::table_definition::profile_tree_response::Profile,
+    table_names: &[String],
+) -> bool {
+    table_names.iter().all(|table_name| {
+        profile
+            .tables
+            .iter()
+            .any(|table| table.name == *table_name)
     })
 }
 
-fn ensure_header_matches(label: &str, actual: &[String], expected: &[String]) -> Result<()> {
-    if actual == expected {
-        return Ok(());
+fn match_selected_header<R: std::io::BufRead>(
+    first: &[String],
+    second: &mut Option<Vec<String>>,
+    tables: &[ImportTable],
+    reader: &mut CsvRecordReader<R>,
+) -> Result<Option<ImportHeader>> {
+    if tables.len() == 1 {
+        return Ok((first == column_header_row(tables)).then(|| ImportHeader {
+            table_headers: Vec::new(),
+            columns: first.to_vec(),
+        }));
     }
 
-    bail!(
-        "{} do not match selected target tables. Expected: {}. Got: {}",
-        label,
-        expected.join(", "),
-        actual.join(", ")
-    )
+    if first != table_header_row(tables) {
+        return Ok(None);
+    }
+    let second = read_second_header(second, reader)?;
+
+    Ok((second == &column_header_row(tables)).then(|| ImportHeader {
+        table_headers: first.to_vec(),
+        columns: second.clone(),
+    }))
+}
+
+async fn infer_multi_table_header<R: std::io::BufRead>(
+    profile_name: String,
+    grpc: &mut GrpcClient,
+    profile: &common::proto::komp_ac::table_definition::profile_tree_response::Profile,
+    first: &[String],
+    second: &mut Option<Vec<String>>,
+    reader: &mut CsvRecordReader<R>,
+) -> Result<Option<(Vec<ImportTable>, ImportHeader)>> {
+    let table_names = consecutive_table_names(first);
+    if table_names.len() <= 1 || !profile_has_tables(profile, &table_names) {
+        return Ok(None);
+    }
+
+    let tables = load_import_tables_for_profile(profile_name, grpc, &table_names).await?;
+    if first != table_header_row(&tables) {
+        return Ok(None);
+    }
+
+    let second = read_second_header(second, reader)?;
+    if second != &column_header_row(&tables) {
+        return Ok(None);
+    }
+
+    Ok(Some((
+        tables,
+        ImportHeader {
+            table_headers: first.to_vec(),
+            columns: second.clone(),
+        },
+    )))
+}
+
+fn consecutive_table_names(values: &[String]) -> Vec<String> {
+    let mut names = Vec::new();
+    for value in values {
+        if value.is_empty() {
+            return Vec::new();
+        }
+        if names.last() != Some(value) {
+            names.push(value.clone());
+        }
+    }
+    names
+}
+
+fn read_second_header<'a, R: std::io::BufRead>(
+    second: &'a mut Option<Vec<String>>,
+    reader: &mut CsvRecordReader<R>,
+) -> Result<&'a Vec<String>> {
+    if second.is_none() {
+        *second = Some(
+            reader
+                .next_record()?
+                .ok_or_else(|| anyhow!("CSV file is missing column header row"))?,
+        );
+    }
+    Ok(second.as_ref().expect("second header was inserted"))
 }
 
 fn table_header_row(tables: &[ImportTable]) -> Vec<String> {
@@ -330,6 +603,24 @@ fn column_header_row(tables: &[ImportTable]) -> Vec<String> {
         .iter()
         .flat_map(|table| table.columns.clone())
         .collect()
+}
+
+fn profile_header_row(profile_name: &str) -> Vec<String> {
+    vec![profile_name.to_string()]
+}
+
+fn parse_profile_header(row: &[String]) -> Option<String> {
+    if row.len() == 1 && !row[0].trim().is_empty() {
+        Some(row[0].trim().to_string())
+    } else {
+        None
+    }
+}
+
+fn preview_table_headers(profile_name: &str, table_headers: &[String]) -> Vec<String> {
+    let mut preview = profile_header_row(profile_name);
+    preview.extend(table_headers.iter().cloned());
+    preview
 }
 
 async fn send_data_row_chunk(
@@ -399,18 +690,9 @@ async fn send_table_chunk(
     }
 }
 
-fn validate_required_inputs(state: &ImportData) -> Result<()> {
+fn validate_csv_path(state: &ImportData) -> Result<()> {
     if state.csv_path.trim().is_empty() {
         bail!("CSV path is required");
-    }
-    if state.source_table.trim().is_empty() {
-        bail!("Source table is required");
-    }
-    if state.target_profile.trim().is_empty() {
-        bail!("Target profile is required");
-    }
-    if state.target_table.trim().is_empty() {
-        bail!("Target table is required");
     }
     Ok(())
 }

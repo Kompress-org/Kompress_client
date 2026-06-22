@@ -579,13 +579,14 @@ impl ActionHandler for AdminState {
                     }))
                 }
             }
-            AdminButton::Import => Ok(match self.import_export_target() {
-                Ok((profile_name, table_name)) => PageActionResult::app(AppAction::OpenImport {
-                    profile_name,
-                    table_name,
-                }),
-                Err(dialog) => dialog,
-            }),
+            AdminButton::Import => Ok(PageActionResult::app(AppAction::OpenImport {
+                profile_name: self
+                    .selected_profile_index
+                    .and_then(|index| self.profiles.get(index))
+                    .cloned()
+                    .unwrap_or_default(),
+                table_name: self.selected_table_names().join(", "),
+            })),
             AdminButton::Export => Ok(match self.import_export_target() {
                 Ok((profile_name, table_name)) => PageActionResult::app(AppAction::OpenExport {
                     profile_name,

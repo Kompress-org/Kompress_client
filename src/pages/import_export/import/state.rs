@@ -39,6 +39,10 @@ impl ImportPageState {
     pub fn mode(&self) -> AppMode {
         self.editor.mode()
     }
+
+    pub fn can_export_head(&self) -> bool {
+        self.state.can_export_head
+    }
 }
 
 impl Default for ImportPageState {
@@ -52,10 +56,13 @@ impl Default for ImportPageState {
 
 impl Focusable for ImportPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+        let mut builder = PageFocusBuilder::new()
             .canvas_fields(ImportData::FIELD_COUNT)
-            .button(ImportButton::Preview.index())
-            .button(ImportButton::ExportHead.index())
+            .button(ImportButton::Preview.index());
+        if self.can_export_head() {
+            builder = builder.button(ImportButton::ExportHead.index());
+        }
+        builder
             .button(ImportButton::Import.index())
             .button(ImportButton::Cancel.index())
             .build()
@@ -82,7 +89,10 @@ impl ActionHandler for ImportPageState {
 
         match button {
             ImportButton::Preview => Ok(PageActionResult::app(AppAction::PreviewCsvImport)),
-            ImportButton::ExportHead => Ok(PageActionResult::app(AppAction::ExportCsvImportHead)),
+            ImportButton::ExportHead if self.can_export_head() => {
+                Ok(PageActionResult::app(AppAction::ExportCsvImportHead))
+            }
+            ImportButton::ExportHead => Ok(PageActionResult::none()),
             ImportButton::Import => Ok(PageActionResult::app(AppAction::RunCsvImport)),
             ImportButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Admin,

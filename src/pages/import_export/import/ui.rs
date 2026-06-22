@@ -32,22 +32,39 @@ pub fn render_import(
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(8),
-            Constraint::Min(8),
-            Constraint::Length(5),
-            Constraint::Length(3),
-        ])
+        .constraints(if page.can_export_head() {
+            vec![
+                Constraint::Length(2),
+                Constraint::Length(4),
+                Constraint::Min(8),
+                Constraint::Length(5),
+                Constraint::Length(3),
+            ]
+        } else {
+            vec![
+                Constraint::Length(8),
+                Constraint::Min(8),
+                Constraint::Length(5),
+                Constraint::Length(3),
+            ]
+        })
         .split(inner);
 
-    let input_rect = if focus_query.is_on_canvas() {
-        render_canvas(f, chunks[0], &page.editor, &theme.styles)
+    let (input_area, preview_area, progress_area, buttons_area) = if page.can_export_head() {
+        render_target_summary(f, chunks[0], theme, page);
+        (chunks[1], chunks[2], chunks[3], chunks[4])
     } else {
-        render_canvas_without_cursor(f, chunks[0], &page.editor, &theme.styles)
+        (chunks[0], chunks[1], chunks[2], chunks[3])
     };
-    render_preview(f, chunks[1], theme, page);
-    render_progress(f, chunks[2], theme, page);
-    render_buttons(f, chunks[3], theme, focus_query);
+
+    let input_rect = if focus_query.is_on_canvas() {
+        render_canvas(f, input_area, &page.editor, &theme.styles)
+    } else {
+        render_canvas_without_cursor(f, input_area, &page.editor, &theme.styles)
+    };
+    render_preview(f, preview_area, theme, page);
+    render_progress(f, progress_area, theme, page);
+    render_buttons(f, buttons_area, theme, focus_query, page.can_export_head());
 
     if page.editor.mode() == tui_pages::canvas::AppMode::Ins {
         input_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
@@ -60,6 +77,19 @@ pub fn render_import(
     }
 }
 
+fn render_target_summary(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
+    let mut spans = vec![
+        Span::styled("Profile: ", theme.muted),
+        Span::styled(&page.state.target_profile, theme.text),
+    ];
+    if !page.state.target_table.trim().is_empty() {
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled("Tables: ", theme.muted));
+        spans.push(Span::styled(&page.state.target_table, theme.text));
+    }
+    f.render_widget(Paragraph::new(Line::from(spans)).wrap(Wrap { trim: true }), area);
+}
+
 fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
     let preview = &page.state.preview;
     let block = Block::default()
@@ -70,7 +100,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    if preview.headers.is_empty() {
+    if preview.headers.is_empty() && preview.table_headers.is_empty() {
         f.render_widget(
             Paragraph::new("No header loaded.")
                 .style(theme.muted)
@@ -105,11 +135,8 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
         ));
     }
 
-    let widths = preview
-        .headers
-        .iter()
-        .map(|_| Constraint::Min(12))
-        .collect::<Vec<_>>();
+    let column_count = preview.headers.len().max(preview.table_headers.len());
+    let widths = std::iter::repeat_n(Constraint::Min(12), column_count).collect::<Vec<_>>();
     let table = Table::new(rows, widths)
         .style(theme.text)
         .header(Row::new(vec![Cell::from("CSV import headers")]));
@@ -159,22 +186,29 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
     f.render_widget(status, area);
 }
 
-fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQuery) {
+fn render_buttons(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    focus_query: &FocusQuery,
+    can_export_head: bool,
+) {
+    let mut buttons = vec![(ImportButton::Preview, "Preview")];
+    if can_export_head {
+        buttons.push((ImportButton::ExportHead, "Export head"));
+    }
+    buttons.push((ImportButton::Import, "Import"));
+    buttons.push((ImportButton::Cancel, "Cancel"));
+    let button_count = buttons.len();
+    let constraints = std::iter::repeat_n(
+        Constraint::Percentage((100 / button_count) as u16),
+        button_count,
+    )
+    .collect::<Vec<_>>();
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(25),
-            Constraint::Percentage(25),
-            Constraint::Percentage(25),
-            Constraint::Percentage(25),
-        ])
+        .constraints(constraints)
         .split(area);
-    let buttons = [
-        (ImportButton::Preview, "Preview"),
-        (ImportButton::ExportHead, "Export head"),
-        (ImportButton::Import, "Import"),
-        (ImportButton::Cancel, "Cancel"),
-    ];
 
     for (index, (button, label)) in buttons.iter().enumerate() {
         let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));

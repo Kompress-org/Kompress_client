@@ -27,6 +27,7 @@ pub struct ImportData {
     pub target_profile: String,
     pub target_table: String,
     pub target_tables: Vec<String>,
+    pub can_export_head: bool,
     pub progress: ImportProgress,
     pub preview: CsvPreview,
     pub status_message: String,
@@ -34,13 +35,14 @@ pub struct ImportData {
 }
 
 impl ImportData {
-    pub const FIELD_COUNT: usize = 4;
+    pub const FIELD_COUNT: usize = 1;
 
     pub fn new(target_profile: String, target_table: String) -> Self {
         let target_tables =
             crate::pages::import_export::export::data::parse_target_tables(&target_table);
         Self {
             source_table: target_table.clone(),
+            can_export_head: !target_profile.trim().is_empty(),
             target_profile,
             target_table,
             target_tables,
@@ -57,6 +59,7 @@ impl Default for ImportData {
             target_profile: String::new(),
             target_table: String::new(),
             target_tables: Vec::new(),
+            can_export_head: false,
             progress: ImportProgress::default(),
             preview: CsvPreview::default(),
             status_message: "Select a CSV file path, preview it, then import in chunks."
@@ -74,9 +77,6 @@ impl DataProvider for ImportData {
     fn field_name(&self, index: usize) -> &str {
         match index {
             0 => "CSV path",
-            1 => "Source table",
-            2 => "Target profile",
-            3 => "Target table",
             _ => "",
         }
     }
@@ -84,9 +84,6 @@ impl DataProvider for ImportData {
     fn field_value(&self, index: usize) -> &str {
         match index {
             0 => &self.csv_path,
-            1 => &self.source_table,
-            2 => &self.target_profile,
-            3 => &self.target_table,
             _ => "",
         }
     }
@@ -94,15 +91,6 @@ impl DataProvider for ImportData {
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
             0 => self.csv_path = value,
-            1 => self.source_table = value,
-            2 => self.target_profile = value,
-            3 => {
-                self.target_table = value;
-                self.target_tables =
-                    crate::pages::import_export::export::data::parse_target_tables(
-                        &self.target_table,
-                    );
-            }
             _ => return,
         }
         self.has_unsaved_changes = true;
