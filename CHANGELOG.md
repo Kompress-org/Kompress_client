@@ -88,6 +88,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.12] — 2026-06-22
+
+### Added
+
+- **Terminal-agnostic cursor management** — terminal cursor behavior is now centralized in
+  `run_ui()` with context-aware styles: Active block cursor for picker and find-file
+  palette overlays, invisible cursor when canvas is focused (canvas renders its own
+  cursor cell), and underscore cursor when command bar is focused.
+- **Canvas cursor ownership control** — all form pages (forms, add_table,
+  add_validation_rule, add_validation_set, add_logic, import, export, login, register)
+  now use `render_canvas_with_options()` with `draw_cursor: focus_query.is_on_canvas()`,
+  so the canvas renders its own cursor cell inline only when focused.
+- **Per-widget cursor styles** — `TextArea`, `TextInput`, and `CommandLine` widgets now
+  receive `cursor_styles(normal, insert, select)` from the application theme for
+  consistent mode-aware cursor coloring.
+- **Dialog button with purpose-aware styling** — `render_dialog_button()` respects the
+  dialog's `DialogPurposeClass` (error/success/neutral), using the dialog theme's border
+  colors while keeping the application's unified button shape and label styling.
+- **Shared table/object picker module** — extracted admin object picker logic from
+  `src/pages/admin/admin/picker.rs` into a new shared `src/picker/object.rs` module
+  (1036 lines), making admin table/profile/column/script search reusable across pages.
+- **Picker command query parsing** — `src/picker/query.rs` re-exports
+  `tui_pages::picker::PickerCommandQuery` and its companion types, replacing ad-hoc
+  `split_whitespace()` scope detection with structured `has_command()`, `tokens()`, and
+  `ends_with_whitespace()` methods on parsed picker queries.
+- **Dynamic form input width** — form editor input widths now adapt to available screen
+  space instead of using a fixed width.
+
+### Changed
+
+- **Picker query parsing refactored** — all add-logic picker query handling
+  (`has_kind_scope`, `has_table_scope`, `has_via_scope`, `table_scope_value`,
+  `completed_reference_column_query_value`) migrated from raw `split_whitespace()` to
+  structured `parse_add_logic_picker_command_query()`.
+- **Admin picker code deduplicated** — `build_admin_picker()` and
+  `build_admin_picker_for_profile()` moved from `src/pages/admin/admin/picker.rs` into
+  `src/picker/object.rs`, reducing the admin picker file by ~925 lines. All call sites
+  in executor and picker logic updated to use `crate::picker::object::` paths.
+- **Picker entry display format** — entry labels no longer include a literal `| ID:`
+  prefix; the separator is now just `:`.
+- **Dialog rendering** now uses `render_dialog_error_with_button_renderer()` /
+  `render_dialog_success_with_button_renderer()` based on `DialogPurposeClass`, so error
+  dialogs render with red accent and success dialogs with green accent.
+- `tui-pages` dependency bumped from `0.8.10` to `0.8.11`.
+
+### Fixed
+
+- **Terminal cursor consistency** — cursor visibility no longer depends on terminal
+  block-cursor reversal behavior; canvas widgets draw their own cursor cells inline,
+  and the terminal cursor is hidden or shown as underscore based on focus context.
+- **Command bar cursor** — when the command bar is focused, the terminal cursor now
+  correctly shows as underscore instead of being hidden.
+- Picker autocomplete scope detection no longer incorrectly matches substrings (e.g.,
+  `%kind` no longer matches `%kindergarten`).
+- Picker autocomplete correctly handles multi-scope queries with trailing whitespace.
+
+---
+
 ## [v0.8.2] — 2026-06-10
 
 ### Changed
