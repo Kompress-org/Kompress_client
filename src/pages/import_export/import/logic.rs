@@ -15,6 +15,7 @@ use std::io::BufReader;
 use std::path::PathBuf;
 
 const PREVIEW_ROW_LIMIT: usize = 10;
+const IMPORT_CHUNK_SIZE: usize = 1_000;
 
 pub fn handle_preview_csv_action(
     page: &mut ImportPageState,
@@ -109,7 +110,6 @@ pub async fn preview_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Resul
 
 pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result<String> {
     validate_required_inputs(state)?;
-    let chunk_size = state.parsed_chunk_size().map_err(|error| anyhow!(error))?;
     let schema = grpc
         .get_table_structure(state.target_profile.clone(), state.target_table.clone())
         .await
@@ -159,14 +159,14 @@ pub async fn import_csv(state: &mut ImportData, grpc: &mut GrpcClient) -> Result
         }
     }
 
-    let mut chunk = Vec::with_capacity(chunk_size);
-    let mut chunk_source_ids = Vec::with_capacity(chunk_size);
+    let mut chunk = Vec::with_capacity(IMPORT_CHUNK_SIZE);
+    let mut chunk_source_ids = Vec::with_capacity(IMPORT_CHUNK_SIZE);
     while let Some(row) = reader.next_record()? {
         let data = row_to_data_map(&mapped_headers, &row, &type_map)?;
         chunk_source_ids.push(source_primary_key(&headers, &row).unwrap_or_default());
         chunk.push(PostTableDataBulkRow { data });
 
-        if chunk.len() >= chunk_size {
+        if chunk.len() >= IMPORT_CHUNK_SIZE {
             send_chunk(
                 state,
                 grpc,

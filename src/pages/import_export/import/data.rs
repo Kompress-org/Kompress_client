@@ -27,7 +27,6 @@ pub struct ImportData {
     pub target_profile: String,
     pub target_table: String,
     pub field_mapping: String,
-    pub chunk_size: String,
     pub progress: ImportProgress,
     pub preview: CsvPreview,
     pub status_message: String,
@@ -35,28 +34,15 @@ pub struct ImportData {
 }
 
 impl ImportData {
-    pub const FIELD_COUNT: usize = 6;
+    pub const FIELD_COUNT: usize = 5;
 
     pub fn new(target_profile: String, target_table: String) -> Self {
         Self {
             source_table: target_table.clone(),
             target_profile,
             target_table,
-            chunk_size: "1000".to_string(),
             ..Default::default()
         }
-    }
-
-    pub fn parsed_chunk_size(&self) -> Result<usize, String> {
-        let parsed = self
-            .chunk_size
-            .trim()
-            .parse::<usize>()
-            .map_err(|_| "Chunk size must be a number".to_string())?;
-        if parsed == 0 || parsed > 10_000 {
-            return Err("Chunk size must be between 1 and 10000".to_string());
-        }
-        Ok(parsed)
     }
 }
 
@@ -68,7 +54,6 @@ impl Default for ImportData {
             target_profile: String::new(),
             target_table: String::new(),
             field_mapping: String::new(),
-            chunk_size: "1000".to_string(),
             progress: ImportProgress::default(),
             preview: CsvPreview::default(),
             status_message: "Select a CSV file path, preview it, then import in chunks."
@@ -89,8 +74,7 @@ impl DataProvider for ImportData {
             1 => "Source table",
             2 => "Target profile",
             3 => "Target table",
-            4 => "Chunk size",
-            5 => "Field map",
+            4 => "Field map",
             _ => "",
         }
     }
@@ -101,8 +85,7 @@ impl DataProvider for ImportData {
             1 => &self.source_table,
             2 => &self.target_profile,
             3 => &self.target_table,
-            4 => &self.chunk_size,
-            5 => &self.field_mapping,
+            4 => &self.field_mapping,
             _ => "",
         }
     }
@@ -113,8 +96,7 @@ impl DataProvider for ImportData {
             1 => self.source_table = value,
             2 => self.target_profile = value,
             3 => self.target_table = value,
-            4 => self.chunk_size = value,
-            5 => self.field_mapping = value,
+            4 => self.field_mapping = value,
             _ => return,
         }
         self.has_unsaved_changes = true;
