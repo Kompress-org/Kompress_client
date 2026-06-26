@@ -30,7 +30,7 @@ pub fn render_add_validation(
     state.sync_from_focus_query(focus_query);
 
     let main_block = Block::default()
-        .title(" Add Column Validation ")
+        .title(format!(" {} ", crate::tr!("add-validation-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)

@@ -69,6 +69,37 @@ impl Default for EditorConfig {
     }
 }
 
+/// UI language. Drives which Fluent catalogue (`locales/<lang>/main.ftl`) the
+/// `tr!` macro resolves against. English is the source locale and fallback, so
+/// any string missing from `sk`/`cs` still renders its English text.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum Language {
+    #[serde(rename = "en")]
+    #[default]
+    English,
+    #[serde(rename = "sk")]
+    Slovak,
+    #[serde(rename = "cs")]
+    Czech,
+}
+
+impl Language {
+    /// The BCP-47 / Unic language identifier string this variant maps to.
+    pub fn langid_str(&self) -> &'static str {
+        match self {
+            Language::English => "en",
+            Language::Slovak => "sk",
+            Language::Czech => "cs",
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Default)]
+pub struct I18nConfig {
+    #[serde(default)]
+    pub language: Language,
+}
+
 #[derive(Debug, Deserialize, Serialize, Default)]
 pub struct ColorsConfig {
     #[serde(default = "default_theme")]
@@ -210,6 +241,8 @@ pub struct Config {
     pub keybindings: ModeKeybindings,
     #[serde(default)]
     pub colors: ColorsConfig,
+    #[serde(default)]
+    pub i18n: I18nConfig,
     #[serde(default)]
     pub editor: EditorConfig,
     #[serde(default)]

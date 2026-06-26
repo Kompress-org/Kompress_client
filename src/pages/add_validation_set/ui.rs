@@ -32,7 +32,7 @@ pub fn render_add_validation_set(
     state.sync_from_focus_query(focus_query);
 
     let main_block = Block::default()
-        .title(" Rules ")
+        .title(format!(" {} ", crate::tr!("validation-rules-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)

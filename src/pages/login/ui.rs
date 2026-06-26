@@ -28,7 +28,7 @@ pub fn render_login(
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
         .border_style(theme.app_bg)
-        .title(" Login ")
+        .title(format!(" {} ", crate::tr!("login-title")))
         .style(theme.app_bg);
 
     f.render_widget(block, area);
@@ -69,11 +69,17 @@ pub fn render_login(
 
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
-    render_button(f, button_chunks[0], "Login", login_active, theme);
+    render_button(
+        f,
+        button_chunks[0],
+        &crate::tr!("login-button-login"),
+        login_active,
+        theme,
+    );
     render_button(
         f,
         button_chunks[1],
-        "Return",
+        &crate::tr!("login-button-return"),
         return_active,
         theme,
     );

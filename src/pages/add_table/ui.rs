@@ -25,7 +25,7 @@ pub fn render_add_table(
     state.sync_from_focus_query(focus_query);
 
     let main_block = Block::default()
-        .title(" Create Table Definition ")
+        .title(format!(" {} ", crate::tr!("add-table-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)

@@ -18,7 +18,7 @@ pub fn render_rule_preview_panel(
     show_placeholders: bool,
 ) {
     let block = Block::default()
-        .title(" Preview ")
+        .title(format!(" {} ", crate::tr!("validation-preview-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);

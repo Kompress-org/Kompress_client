@@ -75,7 +75,7 @@ pub fn render_non_admin_panel(
     let list = List::new(items)
         .block(
             Block::default()
-                .title("Profiles")
+                .title(crate::tr!("admin-profiles-title"))
                 .title_style(if profiles_section_focused {
                     theme.active_item
                 } else {
@@ -94,14 +94,14 @@ pub fn render_non_admin_panel(
             let profile_name = &state.profiles[idx];
             build_profile_details_text(theme, &app_state.profile_tree, profile_name)
         } else {
-            Text::from("Select a profile")
+            Text::from(crate::tr!("admin-select-profile"))
         }
     } else {
-        Text::from("Select a profile")
+        Text::from(crate::tr!("admin-select-profile"))
     };
 
     let details_widget = Paragraph::new(details_text)
-        .block(Block::default().title("Details"))
+        .block(Block::default().title(crate::tr!("admin-details-title")))
         .wrap(Wrap { trim: true });
     f.render_widget(details_widget, content_chunks[1]);
 }

@@ -29,7 +29,7 @@ pub fn render_register(
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
         .border_style(theme.app_bg)
-        .title(" Register ")
+        .title(format!(" {} ", crate::tr!("register-title")))
         .style(theme.app_bg);
 
     f.render_widget(block, area);
@@ -57,7 +57,7 @@ pub fn render_register(
     };
 
     // --- HELP TEXT ---
-    let help_text = Paragraph::new("* are optional fields")
+    let help_text = Paragraph::new(crate::tr!("register-optional-fields-hint"))
         .style(theme.text)
         .alignment(Alignment::Center);
     f.render_widget(help_text, chunks[1]);
@@ -83,7 +83,7 @@ pub fn render_register(
     render_button(
         f,
         button_chunks[0],
-        "Register",
+        &crate::tr!("register-button-register"),
         register_active,
         theme,
     );
@@ -93,7 +93,7 @@ pub fn render_register(
     render_button(
         f,
         button_chunks[1],
-        "Return",
+        &crate::tr!("register-button-return"),
         return_active,
         theme,
     );

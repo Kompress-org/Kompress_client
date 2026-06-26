@@ -21,7 +21,7 @@ pub fn render_import(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let block = Block::default()
-        .title(" Import ")
+        .title(format!(" {} ", crate::tr!("import-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -93,7 +93,7 @@ fn render_target_summary(f: &mut Frame, area: Rect, theme: &Theme, page: &Import
 fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
     let preview = &page.state.preview;
     let block = Block::default()
-        .title(" CSV Header ")
+        .title(format!(" {} ", crate::tr!("import-csv-header-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);
@@ -102,7 +102,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
 
     if preview.headers.is_empty() && preview.table_headers.is_empty() && preview.profile_header.is_empty() {
         f.render_widget(
-            Paragraph::new("No header loaded.")
+            Paragraph::new(crate::tr!("import-no-header"))
                 .style(theme.muted)
                 .alignment(Alignment::Center),
             inner,
@@ -191,7 +191,7 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
     .wrap(Wrap { trim: true })
     .block(
         Block::default()
-            .title(" Progress ")
+            .title(format!(" {} ", crate::tr!("import-progress-title")))
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(theme.app_bg),

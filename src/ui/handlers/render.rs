@@ -485,7 +485,7 @@ fn render_unsupported_split_pane(
     });
     f.render_widget(block, area);
     f.render_widget(
-        Paragraph::new("This split pane can render form buffers only."),
+        Paragraph::new(crate::tr!("pane-form-buffers-only")),
         inner,
     );
 }

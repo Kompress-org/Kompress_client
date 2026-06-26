@@ -25,7 +25,7 @@ pub fn render_add_validation_rule_picker(
     state.sync_from_focus_query(focus_query);
 
     let main_block = Block::default()
-        .title(" Add Rule ")
+        .title(format!(" {} ", crate::tr!("validation-add-rule-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -87,7 +87,7 @@ fn render_rule_menu(
             })
         );
     let block = Block::default()
-        .title(" Rules ")
+        .title(format!(" {} ", crate::tr!("validation-rules-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if menu_has_focus {
@@ -131,7 +131,7 @@ fn render_live_form(
 ) {
     let rule = state.state.selected_rule();
     let block = Block::default()
-        .title(" Live Form ")
+        .title(format!(" {} ", crate::tr!("validation-live-form-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);
@@ -188,7 +188,7 @@ fn render_live_form(
         .wrap(Wrap { trim: false })
         .block(
             Block::default()
-                .title(" Examples ")
+                .title(format!(" {} ", crate::tr!("validation-examples-title")))
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
                 .border_style(theme.app_bg),
@@ -205,7 +205,7 @@ struct GraphicPiece {
 
 fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind: RuleVisualKind) {
     let block = Block::default()
-        .title(" Preview ")
+        .title(format!(" {} ", crate::tr!("validation-preview-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);

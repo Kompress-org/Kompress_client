@@ -27,7 +27,7 @@ pub fn render_admin_panel_admin(
     admin_state.sync_from_focus_query(app_state, focus_query);
 
     let main_block = Block::default()
-        .title(" Admin Panel ")
+        .title(format!(" {} ", crate::tr!("admin-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -75,7 +75,7 @@ pub fn render_admin_panel_admin(
         theme.border
     };
     let profiles_block = Block::default()
-        .title(" Profiles ")
+        .title(format!(" {} ", crate::tr!("admin-profiles-title")))
         .title_style(profile_title_style)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)

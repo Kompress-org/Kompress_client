@@ -76,6 +76,7 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     let config = Config::load().context("Failed to load configuration")?;
+    crate::i18n::set_language(config.i18n.language);
     crate::steel::warm_client_runtime();
     install_panic_hook();
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;

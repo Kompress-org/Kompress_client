@@ -21,7 +21,7 @@ pub fn render_export(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let block = Block::default()
-        .title(" Export ")
+        .title(format!(" {} ", crate::tr!("export-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -53,7 +53,7 @@ pub fn render_export(
 fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState) {
     let preview = &page.state.preview;
     let block = Block::default()
-        .title(" Data ")
+        .title(format!(" {} ", crate::tr!("export-data-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);
@@ -66,7 +66,7 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
 
     if preview.columns.is_empty() {
         f.render_widget(
-            Paragraph::new("No export data loaded.")
+            Paragraph::new(crate::tr!("export-no-data"))
                 .style(theme.muted)
                 .alignment(Alignment::Center),
             inner,

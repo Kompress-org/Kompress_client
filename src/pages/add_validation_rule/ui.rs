@@ -131,7 +131,7 @@ fn render_rule_menu(
             })
         );
     let block = Block::default()
-        .title(" Rule Type ")
+        .title(format!(" {} ", crate::tr!("validation-rule-type-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);
