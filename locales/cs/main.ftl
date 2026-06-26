@@ -1,60 +1,61 @@
 # ============================================================================
-# cs locale — TRANSLATE THE VALUES (right of "="). Keys (left) must stay identical to en.
-# Values below are still English placeholders. See translations.md.
+# Czech (cs) locale. Keys must stay identical to locales/en/main.ftl.
+# Only the values (right of "=") are translated. See translations.md.
 # ============================================================================
+
 # --- Common / shared (buttons, generic words used on many pages) ----------
 common-ok = OK
-common-cancel = Cancel
-common-yes = Yes
-common-no = No
-common-save = Save
-common-back = Back
-common-submit = Submit
-common-confirm = Confirm
-common-delete = Delete
-common-unknown = Unknown
+common-cancel = Zrušit
+common-yes = Ano
+common-no = Ne
+common-save = Uložit
+common-back = Zpět
+common-submit = Odeslat
+common-confirm = Potvrdit
+common-delete = Smazat
+common-unknown = Neznámé
 
 # --- Login page (src/pages/login) -----------------------------------------
-login-title = Login
-login-button-login = Login
-login-button-return = Return
+login-title = Přihlášení
+login-button-login = Přihlásit se
+login-button-return = Zpět
 
 # --- Register page (src/pages/register) -----------------------------------
-register-title = Register
-register-button-register = Register
-register-button-return = Return
-register-optional-fields-hint = * are optional fields
+register-title = Registrace
+register-button-register = Registrovat se
+register-button-return = Zpět
+register-optional-fields-hint = * jsou volitelná pole
 
 # --- Admin page (src/pages/admin) -----------------------------------------
-admin-title = Admin Panel
-admin-profiles-title = Profiles
-admin-details-title = Details
-admin-no-profiles = No profiles
-admin-select-profile = Select a profile
+admin-title = Administrace
+admin-profiles-title = Profily
+admin-details-title = Podrobnosti
+admin-no-profiles = Žádné profily
+admin-select-profile = Vyberte profil
 
 # --- Import / Export pages (src/pages/import_export) -----------------------
 import-title = Import
-import-csv-header-title = CSV Header
-import-progress-title = Progress
-import-no-header = No header loaded.
+import-csv-header-title = Hlavička CSV
+import-progress-title = Průběh
+import-no-header = Není načtena žádná hlavička.
 export-title = Export
 export-data-title = Data
-export-no-data = No export data loaded.
+export-no-data = Nejsou načtena žádná data k exportu.
 
 # --- Table definition (src/pages/add_table) -------------------------------
-add-table-title = Create Table Definition
+add-table-title = Vytvořit definici tabulky
 
 # --- Logic script (src/pages/add_logic) -----------------------------------
-add-logic-title = Add New Logic Script
+add-logic-title = Přidat nový logický skript
 
 # --- Column validation (src/pages/add_validation*) ------------------------
-add-validation-title = Add Column Validation
-validation-rules-title = Rules
-validation-rule-type-title = Rule Type
-validation-add-rule-title = Add Rule
-validation-live-form-title = Live Form
-validation-examples-title = Examples
-validation-preview-title = Preview
+add-validation-title = Přidat validaci sloupce
+validation-rules-title = Pravidla
+validation-rule-type-title = Typ pravidla
+validation-add-rule-title = Přidat pravidlo
+validation-live-form-title = Živý formulář
+validation-examples-title = Příklady
+validation-preview-title = Náhled
 
 # --- Render / panes (src/ui/handlers/render.rs) ---------------------------
-pane-form-buffers-only = This split pane can render form buffers only.
+pane-form-buffers-only = Tento rozdělený panel dokáže zobrazit pouze formulářové buffery.
