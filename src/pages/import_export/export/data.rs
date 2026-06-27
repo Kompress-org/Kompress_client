@@ -72,13 +72,18 @@ impl DataProvider for ExportData {
     }
 
     fn field_name(&self, index: usize) -> &str {
-        match index {
-            0 => "Export path",
-            1 => "Filename",
-            2 => "Target profile",
-            3 => "Target table",
-            _ => "",
-        }
+        // Locale is fixed at startup, so the localized labels are computed once
+        // and stored for the program lifetime (the trait requires `&str`).
+        static LABELS: std::sync::OnceLock<[String; 4]> = std::sync::OnceLock::new();
+        let labels = LABELS.get_or_init(|| {
+            [
+                crate::tr!("field-export-path"),
+                crate::tr!("field-filename"),
+                crate::tr!("field-target-profile"),
+                crate::tr!("field-target-table"),
+            ]
+        });
+        labels.get(index).map(String::as_str).unwrap_or("")
     }
 
     fn field_value(&self, index: usize) -> &str {

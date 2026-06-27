@@ -90,12 +90,20 @@ impl DataProvider for RegisterState {
     }
 
     fn field_name(&self, index: usize) -> &str {
+        // Locale is fixed at startup, so the localized labels are computed once
+        // and stored for the program lifetime (the trait requires `&str`).
+        static LABELS: std::sync::OnceLock<[String; 5]> = std::sync::OnceLock::new();
+        let labels = LABELS.get_or_init(|| {
+            [
+                crate::tr!("field-username"),
+                crate::tr!("field-email-optional"),
+                crate::tr!("field-password-optional"),
+                crate::tr!("field-confirm-password"),
+                crate::tr!("field-role-optional"),
+            ]
+        });
         match index {
-            0 => "Username",
-            1 => "Email (Optional)",
-            2 => "Password (Optional)",
-            3 => "Confirm Password",
-            4 => "Role (Optional)",
+            0..=4 => labels[index].as_str(),
             _ => "",
         }
     }

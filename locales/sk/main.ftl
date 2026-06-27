@@ -240,6 +240,34 @@ field-rule-start = Začiatok pravidla
 field-rule-end = Koniec pravidla
 field-min-length = Minimálna dĺžka
 field-max-length = Maximálna dĺžka
+field-export-path = Cesta exportu
+field-filename = Názov súboru
+field-target-profile = Cieľový profil
+field-target-table = Cieľová tabuľka
+field-csv-path = Cesta CSV
+field-set-name = Názov sady
+field-description = Popis
+field-global-rule-name = Názov globálneho pravidla
+field-item-name = Názov položky
+field-item-description = Popis položky
+field-logic-name = Názov logiky
+field-preset = Predvoľba
+field-required = Povinné
+field-count-mode = Režim počítania
+field-character-rule = Znakové pravidlo
+field-rule-scope = Rozsah pravidla
+field-rule-value = Hodnota pravidla
+field-allowed-values = Povolené hodnoty
+field-allow-empty = Povoliť prázdne
+field-case-insensitive = Nerozlišovať veľkosť písmen
+field-mask-pattern = Vzor masky
+field-mask-input-char = Znak masky
+field-external-validation = Externá validácia
+field-rule-name = Názov pravidla
+field-email-optional = E-mail (voliteľné)
+field-password-optional = Heslo (voliteľné)
+field-confirm-password = Potvrdiť heslo
+field-role-optional = Rola (voliteľné)
 register-success-heading = Registrácia úspešná!
 login-success-heading = Prihlásenie úspešné!
 
@@ -444,6 +472,7 @@ rp-not-listed = neuvedené
 rp-matches = zodpovedá { $pattern }
 rp-outside-pattern = mimo vzoru
 rp-outside-rule = mimo pravidla
+rp-checked-at = kontrolované na { $scope }
 
 # ============================================================================
 # Round 3 additions (Slovak).

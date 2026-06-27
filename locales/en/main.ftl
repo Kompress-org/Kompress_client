@@ -245,6 +245,34 @@ field-rule-start = Rule Start
 field-rule-end = Rule End
 field-min-length = Min Length
 field-max-length = Max Length
+field-export-path = Export path
+field-filename = Filename
+field-target-profile = Target profile
+field-target-table = Target table
+field-csv-path = CSV path
+field-set-name = Set Name
+field-description = Description
+field-global-rule-name = Global Rule Name
+field-item-name = Item Name
+field-item-description = Item Description
+field-logic-name = Logic Name
+field-preset = Preset
+field-required = Required
+field-count-mode = Count Mode
+field-character-rule = Character Rule
+field-rule-scope = Rule Scope
+field-rule-value = Rule Value
+field-allowed-values = Allowed Values
+field-allow-empty = Allow Empty
+field-case-insensitive = Case Insensitive
+field-mask-pattern = Mask Pattern
+field-mask-input-char = Mask Input Char
+field-external-validation = External Validation
+field-rule-name = Rule Name
+field-email-optional = Email (Optional)
+field-password-optional = Password (Optional)
+field-confirm-password = Confirm Password
+field-role-optional = Role (Optional)
 register-success-heading = Registration Successful!
 login-success-heading = Login Successful!
 
@@ -450,6 +478,7 @@ rp-not-listed = not listed
 rp-matches = matches { $pattern }
 rp-outside-pattern = outside pattern
 rp-outside-rule = outside rule
+rp-checked-at = checked at { $scope }
 
 # ============================================================================
 # Round 3 additions.

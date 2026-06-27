@@ -259,23 +259,46 @@ impl DataProvider for AddValidationState {
     }
 
     fn field_name(&self, index: usize) -> &str {
+        // Locale is fixed at startup, so the localized labels are computed once
+        // and stored for the program lifetime (the trait requires `&str`).
+        static LABELS: std::sync::OnceLock<[String; 16]> = std::sync::OnceLock::new();
+        let labels = LABELS.get_or_init(|| {
+            [
+                crate::tr!("field-preset"),
+                crate::tr!("field-required"),
+                crate::tr!("field-min-length"),
+                crate::tr!("field-max-length"),
+                crate::tr!("field-count-mode"),
+                crate::tr!("field-character-rule"),
+                crate::tr!("field-rule-scope"),
+                crate::tr!("field-rule-start"),
+                crate::tr!("field-rule-end"),
+                crate::tr!("field-rule-value"),
+                crate::tr!("field-allowed-values"),
+                crate::tr!("field-allow-empty"),
+                crate::tr!("field-case-insensitive"),
+                crate::tr!("field-mask-pattern"),
+                crate::tr!("field-mask-input-char"),
+                crate::tr!("field-external-validation"),
+            ]
+        });
         match index {
-            Self::PRESET_INDEX => "Preset",
-            Self::REQUIRED_INDEX => "Required",
-            Self::MIN_LENGTH_INDEX => "Min Length",
-            Self::MAX_LENGTH_INDEX => "Max Length",
-            Self::COUNT_MODE_INDEX => "Count Mode",
-            Self::CHARACTER_RULE_INDEX => "Character Rule",
-            Self::RULE_SCOPE_INDEX => "Rule Scope",
-            Self::RULE_START_INDEX => "Rule Start",
-            Self::RULE_END_INDEX => "Rule End",
-            Self::RULE_VALUE_INDEX => "Rule Value",
-            Self::ALLOWED_VALUES_INDEX => "Allowed Values",
-            Self::ALLOW_EMPTY_INDEX => "Allow Empty",
-            Self::CASE_INSENSITIVE_INDEX => "Case Insensitive",
-            Self::MASK_PATTERN_INDEX => "Mask Pattern",
-            Self::MASK_INPUT_CHAR_INDEX => "Mask Input Char",
-            Self::EXTERNAL_VALIDATION_INDEX => "External Validation",
+            Self::PRESET_INDEX => labels[0].as_str(),
+            Self::REQUIRED_INDEX => labels[1].as_str(),
+            Self::MIN_LENGTH_INDEX => labels[2].as_str(),
+            Self::MAX_LENGTH_INDEX => labels[3].as_str(),
+            Self::COUNT_MODE_INDEX => labels[4].as_str(),
+            Self::CHARACTER_RULE_INDEX => labels[5].as_str(),
+            Self::RULE_SCOPE_INDEX => labels[6].as_str(),
+            Self::RULE_START_INDEX => labels[7].as_str(),
+            Self::RULE_END_INDEX => labels[8].as_str(),
+            Self::RULE_VALUE_INDEX => labels[9].as_str(),
+            Self::ALLOWED_VALUES_INDEX => labels[10].as_str(),
+            Self::ALLOW_EMPTY_INDEX => labels[11].as_str(),
+            Self::CASE_INSENSITIVE_INDEX => labels[12].as_str(),
+            Self::MASK_PATTERN_INDEX => labels[13].as_str(),
+            Self::MASK_INPUT_CHAR_INDEX => labels[14].as_str(),
+            Self::EXTERNAL_VALIDATION_INDEX => labels[15].as_str(),
             _ => "",
         }
     }

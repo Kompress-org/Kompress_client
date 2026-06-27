@@ -223,12 +223,24 @@ impl DataProvider for AddValidationSetState {
     }
 
     fn field_name(&self, index: usize) -> &str {
+        // Locale is fixed at startup, so the localized labels are computed once
+        // and stored for the program lifetime (the trait requires `&str`).
+        static LABELS: std::sync::OnceLock<[String; 5]> = std::sync::OnceLock::new();
+        let labels = LABELS.get_or_init(|| {
+            [
+                crate::tr!("field-set-name"),
+                crate::tr!("field-description"),
+                crate::tr!("field-global-rule-name"),
+                crate::tr!("field-item-name"),
+                crate::tr!("field-item-description"),
+            ]
+        });
         match index {
-            Self::SET_NAME_INDEX => "Set Name",
-            Self::DESCRIPTION_INDEX => "Description",
-            Self::GLOBAL_RULE_NAME_INDEX => "Global Rule Name",
-            Self::ITEM_NAME_INDEX => "Item Name",
-            Self::ITEM_DESCRIPTION_INDEX => "Item Description",
+            Self::SET_NAME_INDEX => labels[0].as_str(),
+            Self::DESCRIPTION_INDEX => labels[1].as_str(),
+            Self::GLOBAL_RULE_NAME_INDEX => labels[2].as_str(),
+            Self::ITEM_NAME_INDEX => labels[3].as_str(),
+            Self::ITEM_DESCRIPTION_INDEX => labels[4].as_str(),
             _ => "",
         }
     }
