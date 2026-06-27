@@ -178,11 +178,11 @@ impl AddTableState {
         let column_type = self.column_type_input.trim().to_string();
 
         if column_name.is_empty() || column_type.is_empty() {
-            return Some("Both column name and type are required".to_string());
+            return Some(crate::tr!("error-both-name-type-required"));
         }
 
         if self.columns.iter().any(|column| column.name == column_name) {
-            return Some("Column name already exists".to_string());
+            return Some(crate::tr!("error-column-name-exists"));
         }
 
         self.columns.push(ColumnDefinition {
@@ -196,7 +196,7 @@ impl AddTableState {
         self.column_type_input.clear();
         self.has_unsaved_changes = true;
 
-        Some(format!("Column '{}' added successfully", column_name))
+        Some(crate::tr!("status-column-added", "column" => column_name.clone()))
     }
 
     /// Toggles the `[*]` deletion mark on the column at `index`.
@@ -213,7 +213,7 @@ impl AddTableState {
     pub fn delete_selected_columns(&mut self) -> Result<String, String> {
         let selected_count = self.columns.iter().filter(|column| column.selected).count();
         if selected_count == 0 {
-            return Err("No columns marked. Select columns with [*] to delete them.".to_string());
+            return Err(crate::tr!("error-no-columns-marked"));
         }
 
         self.columns.retain(|column| !column.selected);
@@ -231,7 +231,7 @@ impl AddTableState {
         self.column_table_state.select(next_selection);
         self.focused_column_index = next_selection;
 
-        Ok(format!("Deleted {} column(s)", selected_count))
+        Ok(crate::tr!("status-columns-deleted", "count" => selected_count as i64))
     }
 
     pub fn set_available_relation_tables(&mut self, table_names: Vec<String>) {

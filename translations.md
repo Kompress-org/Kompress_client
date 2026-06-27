@@ -49,7 +49,7 @@ You only edit two files:
 1. **Translate the value only — the text to the right of `=`.** Never change, add,
    remove, or reorder the **key** (the identifier to the left of `=`).
 2. **Keep the key set identical to `en`.** `locales/en/main.ftl` is the source of
-   truth. Whatever count `en` has (currently 190), `sk` and `cs` must each match
+   truth. Whatever count `en` has (currently 302), `sk` and `cs` must each match
    it exactly. The `all_locales_have_identical_keys` test enforces this.
 3. **Do not edit `locales/en/main.ftl`.** It is the source; translating it would
    change the meaning for everyone.
@@ -159,7 +159,7 @@ localised strings. Out of scope for this file.
 ## 5. Extraction status (what is on every page)
 
 The full user-facing UI surface is extracted and translated (en + sk + cs,
-**190 keys**). This covers every page and shared widget:
+**302 keys**). This covers every page and shared widget:
 
 ### ✅ Done — extracted to `tr!` and translated
 - **Login / Register / Intro** — titles, all buttons, hints, login/register
@@ -208,6 +208,21 @@ swap — do **not** treat them as missing translations:
    ("UpsertValidationSet payload", "Profile: global").
 8. **Physical key names** ("Enter", "Space", "BackTab", "Left", …) — key
    identifiers, conventionally not localized.
+9. **CSV/schema type-coercion errors** (`import_export/common/schema.rs`, the
+   `BOOLEAN`/`INTEGER`/`NUMERIC` cell-conversion block, e.g. "Invalid boolean
+   value '{}'") — low-level type errors interleaved with SQL type names; kept
+   English as one block.
+10. **Stored-validation integrity errors** (`pages/forms/validation.rs`, the
+    ~15 "Stored validation … " `anyhow!`s) — corruption checks on server-owned
+    validation payloads (item 2), not actionable end-user feedback.
+11. **Library picker `kind_label` tags** (`add_validation*/state.rs`, the "set"/
+    "rule" field values shown uppercased as `[SET]`/`[RULE]`) — short marker
+    abbreviations; the surrounding entry detail strings *are* translated.
+12. **`render_header` diagnostic line** (`add_validation_set/ui.rs`, "Profile:
+    global / Set: … / Seed selections: …") — a developer status header, same
+    category as the preview JSON dumps (item 7).
+13. **`"Unknown form action: {}"`** (`pages/forms/logic.rs`) — internal action
+    dispatch error, never a normal user path.
 
 If items 3–6 ever need localizing, they require the noted type/trait change first;
 the `tr!` call then drops in unchanged.

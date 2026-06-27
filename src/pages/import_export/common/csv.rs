@@ -78,7 +78,7 @@ pub fn parse_csv_record(record: &str) -> Result<Vec<String>> {
     }
 
     if in_quotes {
-        bail!("CSV record has an unterminated quoted field");
+        bail!("{}", crate::tr!("error-csv-unterminated-quote"));
     }
     fields.push(current);
     Ok(fields)

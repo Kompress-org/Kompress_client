@@ -79,7 +79,7 @@ pub fn render_add_validation_set_picker_preview(
     picker: &PickerData,
 ) {
     let Some(entry) = selected_library_entry_from_picker(picker) else {
-        render_preview_message(f, area, theme, " Preview ", "No rule selected.");
+        render_preview_message(f, area, theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rule-selected"));
         return;
     };
 
@@ -95,13 +95,13 @@ pub fn render_add_validation_set_picker_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(f, area, theme, " Preview ", "No rules to preview."),
+        Ok(None) => render_preview_message(f, area, theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rules-preview")),
         Err(error) => render_preview_message(
             f,
             area,
             theme,
-            " Preview ",
-            &format!("Preview unavailable: {}", error),
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-preview-unavailable", "error" => error.to_string()),
         ),
     }
 }
@@ -120,7 +120,8 @@ fn render_picker_set_preview(
         .constraints([Constraint::Length(max_list_height), Constraint::Min(10)])
         .split(area);
 
-    let block = pane_block(" Set Rules ", theme, false);
+    let pane_title = format!(" {} ", crate::tr!("validation-set-set-rules-pane"));
+    let block = pane_block(&pane_title, theme, false);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 
@@ -156,14 +157,14 @@ fn render_picker_set_preview(
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
         Ok(None) => {
-            render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview.")
+            render_preview_message(f, chunks[1], theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rules-preview"))
         }
         Err(error) => render_preview_message(
             f,
             chunks[1],
             theme,
-            " Preview ",
-            &format!("Preview unavailable: {}", error),
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-preview-unavailable", "error" => error.to_string()),
         ),
     }
 }
@@ -248,14 +249,15 @@ fn render_draft_rules(
     state: &mut AddValidationSetPageState,
     focused: bool,
 ) {
-    let block = pane_block(" Global Rules ", theme, focused);
+    let pane_title = format!(" {} ", crate::tr!("validation-set-global-rules-pane"));
+    let block = pane_block(&pane_title, theme, focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
     let entries = state.draft_rule_entries();
     let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
-            "No private or global rules loaded.",
+            crate::tr!("validation-set-no-private-global-loaded"),
             theme.muted,
         )))]
     } else {
@@ -331,7 +333,8 @@ fn render_library_items(
     focused: bool,
     cursor_item: Option<usize>,
 ) {
-    let block = pane_block(" Library ", theme, focused);
+    let pane_title = format!(" {} ", crate::tr!("validation-set-library-pane"));
+    let block = pane_block(&pane_title, theme, focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -339,7 +342,7 @@ fn render_library_items(
         state.sync_library_picker(picker);
         let items = if picker.filtered_len() == 0 {
             vec![ListItem::new(Line::from(Span::styled(
-                "No sets or global rules match this search.",
+                crate::tr!("picker-no-sets-or-rules"),
                 theme.muted,
             )))]
         } else {
@@ -391,7 +394,7 @@ fn render_library_items(
     let entries = state.library_entries();
     let items = if entries.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
-            "No sets or global rules loaded.",
+            crate::tr!("validation-set-no-sets-or-rules-loaded"),
             theme.muted,
         )))]
     } else {
@@ -514,8 +517,8 @@ fn render_preview(
         f,
         area,
         theme,
-        " Preview ",
-        "Select a set or global rule in Library to preview it.",
+        &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+        &crate::tr!("validation-set-select-library-preview"),
     );
 }
 
@@ -534,7 +537,8 @@ fn render_existing_set_preview(
         .constraints([Constraint::Length(max_list_height), Constraint::Min(10)])
         .split(area);
 
-    let block = pane_block(" Set Rules ", theme, section_focused);
+    let pane_title = format!(" {} ", crate::tr!("validation-set-set-rules-pane"));
+    let block = pane_block(&pane_title, theme, section_focused);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 
@@ -568,14 +572,14 @@ fn render_existing_set_preview(
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
         Ok(None) => {
-            render_preview_message(f, chunks[1], theme, " Preview ", "No rules to preview.")
+            render_preview_message(f, chunks[1], theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rules-preview"))
         }
         Err(error) => render_preview_message(
             f,
             chunks[1],
             theme,
-            " Preview ",
-            &format!("Preview unavailable: {}", error),
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-preview-unavailable", "error" => error.to_string()),
         ),
     }
 }
@@ -594,15 +598,15 @@ fn render_draft_rule_preview(
             f,
             area,
             theme,
-            " Preview ",
-            "Select a rule in Rules to preview it.",
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("preview-select-rule"),
         ),
         Err(error) => render_preview_message(
             f,
             area,
             theme,
-            " Preview ",
-            &format!("Preview unavailable: {}", error),
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-preview-unavailable", "error" => error.to_string()),
         ),
     }
 }
@@ -651,7 +655,7 @@ fn render_buttons(
         render_button(
             f,
             button_chunks[index],
-            AddValidationSetPageState::button_label(*button, state.new_set_draft_active),
+            &AddValidationSetPageState::button_label(*button, state.new_set_draft_active),
             focus_query.is_focused(&FocusTarget::Button(button.index())),
             theme,
         );

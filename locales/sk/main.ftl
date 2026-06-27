@@ -242,3 +242,145 @@ field-min-length = Minimálna dĺžka
 field-max-length = Maximálna dĺžka
 register-success-heading = Registrácia úspešná!
 login-success-heading = Prihlásenie úspešné!
+
+# ============================================================================
+# Additions (Slovak) — mirror of en additions.
+# ============================================================================
+
+# --- Admin selection dialogs ----------------------------------------------
+dialog-no-table-selected-title = Nie je vybraná tabuľka
+dialog-no-column-selected-title = Nie je vybraný stĺpec
+admin-select-profile-import-export = Najprv vyberte profil pre import alebo export údajov.
+admin-select-table-import-export = Najprv vyberte tabuľku pre import alebo export údajov.
+admin-select-table-for-column = Najprv vyberte tabuľku pre výber stĺpca.
+admin-select-profile-for-table = Najprv vyberte profil pre výber tabuľky.
+admin-select-profile-add-logic = Najprv vyberte profil pre pridanie logiky.
+admin-select-table-add-logic = Najprv vyberte tabuľku pre pridanie logiky.
+admin-table-unavailable = Vybraná tabuľka už nie je dostupná.
+admin-select-column-add-logic = Najprv vyberte stĺpec pre pridanie logiky.
+admin-column-unavailable = Vybraný stĺpec už nie je dostupný.
+admin-select-profile-add-validation = Najprv vyberte profil pre pridanie validácie.
+admin-select-table-add-validation = Najprv vyberte tabuľku pre pridanie validácie.
+
+# --- Save / Remove error dialogs ------------------------------------------
+dialog-remove-error-title = Chyba odstránenia
+dialog-assignment-removed-title = Priradenie odstránené
+dialog-assignment-removed-message = Čakajúce priradenie validácie bolo odstránené z vybraného stĺpca.
+error-cannot-save-no-target-table = Nedá sa uložiť: nie je vybraná cieľová tabuľka
+error-cannot-save-logic-name-empty = Nedá sa uložiť: názov logiky je prázdny
+error-cannot-save-target-column = Nedá sa uložiť: nie je vybraný cieľový stĺpec
+error-cannot-save-script-empty = Nedá sa uložiť: obsah skriptu je prázdny
+error-cannot-remove-no-target-table = Nedá sa odstrániť: nie je vybraná cieľová tabuľka
+error-no-stored-validation-to-remove = Vybraný stĺpec nemá uloženú validáciu na odstránenie.
+error-save-cancel-pending-before-remove = Pred odstránením uloženej validácie uložte alebo zrušte čakajúce priradenia.
+error-cannot-save-table-name-empty = Nedá sa uložiť: názov tabuľky je prázdny
+error-cannot-save-no-columns = Nedá sa uložiť: nie sú definované žiadne stĺpce
+
+# --- Command / status messages --------------------------------------------
+status-login-dialog-closed = Prihlasovacie okno zatvorené
+status-logged-out = Úspešne odhlásený
+status-import-completed = Import dokončený.
+status-deletion-cancelled = Odstránenie zrušené.
+status-select-profile-retry = Vyberte profil a skúste znova.
+status-rule-changes-kept = Zmeny pravidla zachované.
+status-new-set-draft-kept = Koncept novej sady zachovaný.
+status-dialog-closed = Okno zatvorené.
+status-input-updated = Vstup aktualizovaný.
+status-no-changes = Žiadne zmeny na uloženie.
+status-entry-updated = Záznam aktualizovaný.
+status-entry-created = Nový záznam vytvorený.
+
+# --- Logic references picker ----------------------------------------------
+picker-logic-refs-title = odkazy logiky
+picker-logic-refs-placeholder = hľadajte stĺpce alebo použite %table, %column, %via, %kind
+picker-no-logic-refs-match = Tomuto dopytu nezodpovedajú žiadne odkazy skriptu.
+object-type-via = Cez
+object-type-kind = Druh
+object-type-target = Cieľ
+picker-target-column = Cieľový stĺpec { $column }
+
+# --- Add logic preview pane -----------------------------------------------
+add-logic-script-preview = Náhľad skriptu
+add-logic-press-enter-pane = Stlačením Enter otvoríte panel skriptu
+add-logic-insert-mode-hint = Vnútri panela použite i/a na vstup do režimu vkladania
+
+# --- Validation set buttons & preview panes -------------------------------
+validation-set-btn-new-set = Nová sada
+validation-set-btn-save-set = Uložiť sadu
+validation-set-btn-unselect = Zrušiť výber
+validation-set-btn-private-rule = Súkromné pravidlo
+validation-set-btn-global-rule = Globálne pravidlo
+validation-set-rule-preview-title = Náhľad pravidla
+validation-set-set-preview-title = Náhľad sady
+validation-set-scope-global-rule = Globálne pravidlo
+validation-set-scope-validation-set = Validačná sada
+validation-set-kind-set = Validačná sada
+validation-set-kind-global-rule = Globálne pravidlo
+validation-set-no-description = Bez popisu
+validation-set-rule-count = { $count ->
+    [one] { $count } pravidlo
+    [few] { $count } pravidlá
+   *[other] { $count } pravidiel
+}
+validation-set-preview-pane = Náhľad
+validation-set-no-rule-selected = Nie je vybrané žiadne pravidlo.
+validation-set-no-rules-preview = Žiadne pravidlá na náhľad.
+validation-set-preview-unavailable = Náhľad nedostupný: { $error }
+validation-set-set-rules-pane = Pravidlá sady
+validation-set-global-rules-pane = Globálne pravidlá
+validation-set-library-pane = Knižnica
+validation-set-no-private-global-loaded = Nie sú načítané žiadne súkromné ani globálne pravidlá.
+validation-set-no-sets-or-rules-loaded = Nie sú načítané žiadne sady ani globálne pravidlá.
+validation-set-select-library-preview = Vyberte sadu alebo globálne pravidlo v Knižnici pre náhľad.
+
+# --- Add table UI headers & empty states ----------------------------------
+table-header-index = Index
+table-header-name = Názov
+table-header-type = Typ
+table-header-mode = Režim
+table-header-table = Tabuľka
+table-header-sel = Výber
+table-header-column = Stĺpec
+table-header-option = Možnosť
+table-header-created-by = Vytvoril
+table-no-columns = Žiadne stĺpce
+table-no-existing-tables = Žiadne existujúce tabuľky
+table-no-user-columns = Žiadne používateľské stĺpce
+
+# --- Add table field labels & inline validation ---------------------------
+field-profile-name = Názov profilu
+field-table-name = Názov tabuľky
+field-column-name = Názov stĺpca
+error-table-name-conflict = Tabuľka s názvom '{ $table }' už existuje v profile '{ $profile }'. Zvoľte iný názov tabuľky.
+error-add-column-first = Pred pokračovaním pridajte aspoň jeden stĺpec
+error-column-prefixed = Stĺpec '{ $column }': { $error }
+error-both-name-type-required = Vyžaduje sa názov aj typ stĺpca
+error-column-name-exists = Názov stĺpca už existuje
+error-no-columns-marked = Žiadne stĺpce nie sú označené. Označte stĺpce pomocou [*] na ich odstránenie.
+status-column-added = Stĺpec '{ $column }' úspešne pridaný
+status-columns-deleted = { $count ->
+    [one] Odstránený { $count } stĺpec
+    [few] Odstránené { $count } stĺpce
+   *[other] Odstránených { $count } stĺpcov
+}
+error-profile-name-reserved = Názov profilu je rezervovaný a nedá sa použiť
+error-identifier-empty = { $label } nemôže byť prázdny
+error-identifier-whitespace = { $label } nemôže mať medzery na začiatku ani na konci
+error-identifier-underscore = { $label } nemôže začínať podčiarkovníkom
+error-identifier-number = { $label } nemôže začínať číslom
+error-identifier-too-long = { $label } prekračuje limit 63 znakov
+error-identifier-charset = { $label } môže obsahovať iba malé písmená, čísla a podčiarkovníky
+error-identifier-reserved-table = { $label } nemôže byť 'id', 'deleted', 'created_at' ani končiť na '_id'
+error-invalid-field-type = Neplatný typ poľa: { $type }
+error-invalid-decimal-format = Neplatný formát decimal. Očakáva sa decimal(precision, scale)
+error-precision-min = Precision musí byť >= 1
+error-scale-gt-precision = Scale nemôže byť > precision
+error-decimal-arg-signs = { $label } nemôže mať explicitné znamienka plus/mínus
+error-decimal-arg-whole = { $label } musí byť celé číslo
+error-decimal-arg-leading-zeros = { $label } nemôže mať úvodné nuly
+error-decimal-arg-invalid-chars = { $label } obsahuje neplatné znaky
+error-decimal-arg-invalid = Neplatný { $label }
+
+# --- Export / CSV parse errors --------------------------------------------
+error-export-path-missing = Cesta exportu '{ $path }' neexistuje
+error-csv-unterminated-quote = Záznam CSV má neukončené pole v úvodzovkách

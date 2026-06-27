@@ -776,14 +776,14 @@ impl AddValidationPageState {
         vec![
             PickerScope::new(
                 "set",
-                "Validation Set",
+                crate::tr!("validation-set-scope-validation-set"),
                 vec![ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD.to_string()],
             )
             .with_aliases(["sets"])
             .with_completion_key(ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD),
             PickerScope::new(
                 "rule",
-                "Global Rule",
+                crate::tr!("validation-set-scope-global-rule"),
                 vec![ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD.to_string()],
             )
             .with_aliases(["rules"])
@@ -807,10 +807,10 @@ impl AddValidationPageState {
                     PickerEntry::new(
                         set.name.clone(),
                         vec![
-                            "Validation set".to_string(),
-                            format!("{} rules", set.rule_items.len()),
+                            crate::tr!("validation-set-kind-set"),
+                            crate::tr!("validation-set-rule-count", "count" => set.rule_items.len() as i64),
                             if description.trim().is_empty() {
-                                "No description".to_string()
+                                crate::tr!("validation-set-no-description")
                             } else {
                                 description.clone()
                             },
@@ -830,7 +830,10 @@ impl AddValidationPageState {
                             format!("{} {} {}", set.name, set.rule_items.len(), description),
                         ),
                         PickerField::new("kind_label", "set"),
-                        PickerField::new("details", format!("{} rules", set.rule_items.len())),
+                        PickerField::new(
+                            "details",
+                            crate::tr!("validation-set-rule-count", "count" => set.rule_items.len() as i64),
+                        ),
                         PickerField::new("description", description),
                     ]),
                 )
@@ -839,14 +842,14 @@ impl AddValidationPageState {
                 let rule = self.state.validation_rules.get(entry.index)?;
                 let raw_description = rule.description.clone().unwrap_or_default();
                 let description = if raw_description.trim().is_empty() {
-                    "No description".to_string()
+                    crate::tr!("validation-set-no-description")
                 } else {
                     raw_description.clone()
                 };
                 Some(
                     PickerEntry::new(
                         rule.name.clone(),
-                        vec!["Global rule".to_string(), description.clone()],
+                        vec![crate::tr!("validation-set-kind-global-rule"), description.clone()],
                     )
                     .with_fields(vec![
                         PickerField::new(
@@ -872,9 +875,9 @@ impl AddValidationPageState {
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
         if self.state.selected_table_id.is_none() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: No target table selected".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-no-target-table"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -883,9 +886,9 @@ impl AddValidationPageState {
             crate::pages::add_validation::logic::SaveValidationDraft::try_from(&self.state)
         {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
+                title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -898,27 +901,27 @@ impl AddValidationPageState {
     fn remove_selected_validation(&mut self) -> anyhow::Result<Option<AppAction>> {
         if self.state.selected_table_id.is_none() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Remove Error".to_string(),
-                message: "Cannot remove: No target table selected".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-remove-error-title"),
+                message: crate::tr!("error-cannot-remove-no-target-table"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
 
         if self.clear_selected_column_pending_assignment() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Assignment Removed".to_string(),
-                message: "Pending validation assignment removed from selected column.".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-assignment-removed-title"),
+                message: crate::tr!("dialog-assignment-removed-message"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
 
         if self.selected_column_validation().is_none() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Remove Error".to_string(),
-                message: "Selected column has no stored validation to remove.".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-remove-error-title"),
+                message: crate::tr!("error-no-stored-validation-to-remove"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -930,10 +933,9 @@ impl AddValidationPageState {
             .any(|assignment| assignment.dirty)
         {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Remove Error".to_string(),
-                message: "Save or cancel pending assignments before removing stored validation."
-                    .to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-remove-error-title"),
+                message: crate::tr!("error-save-cancel-pending-before-remove"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -947,9 +949,9 @@ impl AddValidationPageState {
             self.state.pending_validation_removal = None;
             self.state.has_unsaved_changes = false;
             return Ok(Some(AppAction::ShowDialog {
-                title: "Remove Error".to_string(),
+                title: crate::tr!("dialog-remove-error-title"),
                 message: error.to_string(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -1044,7 +1046,7 @@ impl ActionHandler for AddValidationPageState {
                                     return Ok(PageActionResult::app(AppAction::ShowDialog {
                                         title: "Stored Validation".to_string(),
                                         message: "Remove the stored validation before assigning a different set or rule.".to_string(),
-                                        buttons: vec!["OK".to_string()],
+                                        buttons: vec![crate::tr!("common-ok")],
                                         purpose: DialogPurpose::LoginFailed,
                                     }));
                                 }

@@ -10,9 +10,9 @@ pub async fn save_form(
     match logic::handle_save_signal(app_state, path, grpc_client).await? {
         FormOutcome::Saved(outcome) => {
             app_state.interaction.command_message = match outcome {
-                SaveOutcome::NoChange => "No changes to save.".to_string(),
-                SaveOutcome::UpdatedExisting => "Entry updated.".to_string(),
-                SaveOutcome::CreatedNew(_) => "New entry created.".to_string(),
+                SaveOutcome::NoChange => crate::tr!("status-no-changes"),
+                SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
+                SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
             };
             Ok(())
         }
@@ -21,7 +21,7 @@ pub async fn save_form(
             Ok(())
         }
         FormOutcome::InputUpdated => {
-            app_state.interaction.command_message = "Input updated.".into();
+            app_state.interaction.command_message = crate::tr!("status-input-updated");
             Ok(())
         }
         FormOutcome::None => Ok(()),

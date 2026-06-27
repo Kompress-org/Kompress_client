@@ -70,7 +70,10 @@ fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
     } else {
         let directory = PathBuf::from(export_directory);
         if !directory.is_dir() {
-            bail!("Export path '{}' does not exist", directory.display());
+            bail!(
+                "{}",
+                crate::tr!("error-export-path-missing", "path" => directory.display().to_string())
+            );
         }
         Ok(directory.join(path))
     }

@@ -159,31 +159,33 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
 
         let profile_name = self.state.effective_profile_name();
-        if let Some(error) = validate_identifier(&profile_name, "Profile name", false) {
+        if let Some(error) = validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false) {
             return Ok(PageActionResult::app(save_error(error)));
         }
-        if let Some(error) = validate_identifier(&self.state.table_name, "Table name", true) {
+        if let Some(error) = validate_identifier(&self.state.table_name, &crate::tr!("field-table-name"), true) {
             return Ok(PageActionResult::app(save_error(error)));
         }
         if self.state.table_name_conflicts() {
-            return Ok(PageActionResult::app(save_error(format!(
-                "A table named '{}' already exists in profile '{}'. Choose a different table name.",
-                self.state.table_name, profile_name
+            return Ok(PageActionResult::app(save_error(crate::tr!(
+                "error-table-name-conflict",
+                "table" => self.state.table_name.clone(),
+                "profile" => profile_name.clone()
             ))));
         }
         if self.state.columns.is_empty() {
             return Ok(PageActionResult::app(save_error(
-                "Add at least one column before continuing".to_string(),
+                crate::tr!("error-add-column-first"),
             )));
         }
         for column in &self.state.columns {
-            if let Some(error) = validate_identifier(&column.name, "Column name", true) {
+            if let Some(error) = validate_identifier(&column.name, &crate::tr!("field-column-name"), true) {
                 return Ok(PageActionResult::app(save_error(error)));
             }
             if let Some(error) = validate_field_type(&column.data_type) {
-                return Ok(PageActionResult::app(save_error(format!(
-                    "Column '{}': {}",
-                    column.name, error
+                return Ok(PageActionResult::app(save_error(crate::tr!(
+                    "error-column-prefixed",
+                    "column" => column.name.clone(),
+                    "error" => error
                 ))));
             }
         }
@@ -218,47 +220,49 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
         self.sync_editor_from_state();
 
-        if let Some(error) = validate_identifier(&profile_name, "Profile name", false) {
+        if let Some(error) = validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false) {
             return Ok(Some(save_error(error)));
         }
 
-        if let Some(error) = validate_identifier(&self.state.table_name, "Table name", true) {
+        if let Some(error) = validate_identifier(&self.state.table_name, &crate::tr!("field-table-name"), true) {
             return Ok(Some(save_error(error)));
         }
 
         if self.state.table_name_conflicts() {
-            return Ok(Some(save_error(format!(
-                "A table named '{}' already exists in profile '{}'. Choose a different table name.",
-                self.state.table_name, profile_name
+            return Ok(Some(save_error(crate::tr!(
+                "error-table-name-conflict",
+                "table" => self.state.table_name.clone(),
+                "profile" => profile_name.clone()
             ))));
         }
 
         if self.state.table_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: Table name is empty".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-table-name-empty"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
 
         if self.state.columns.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: No columns defined".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-no-columns"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
 
         for column in &self.state.columns {
-            if let Some(error) = validate_identifier(&column.name, "Column name", true) {
+            if let Some(error) = validate_identifier(&column.name, &crate::tr!("field-column-name"), true) {
                 return Ok(Some(save_error(error)));
             }
             if let Some(error) = validate_field_type(&column.data_type) {
-                return Ok(Some(save_error(format!(
-                    "Column '{}': {}",
-                    column.name, error
+                return Ok(Some(save_error(crate::tr!(
+                    "error-column-prefixed",
+                    "column" => column.name.clone(),
+                    "error" => error
                 ))));
             }
         }
@@ -358,53 +362,44 @@ impl Focusable for AddTablePageState {
 
 fn save_error(message: String) -> AppAction {
     AppAction::ShowDialog {
-        title: "Save Error".to_string(),
+        title: crate::tr!("dialog-save-error-title"),
         message,
-        buttons: vec!["OK".to_string()],
+        buttons: vec![crate::tr!("common-ok")],
         purpose: DialogPurpose::LoginFailed,
     }
 }
 
 fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) -> Option<String> {
     if value.is_empty() {
-        return Some(format!("{} cannot be empty", label));
+        return Some(crate::tr!("error-identifier-empty", "label" => label.to_string()));
     }
     if value != value.trim() {
-        return Some(format!(
-            "{} cannot have leading or trailing whitespace",
-            label
-        ));
+        return Some(crate::tr!("error-identifier-whitespace", "label" => label.to_string()));
     }
     if value.starts_with('_') {
-        return Some(format!("{} cannot start with underscore", label));
+        return Some(crate::tr!("error-identifier-underscore", "label" => label.to_string()));
     }
     if value.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        return Some(format!("{} cannot start with a number", label));
+        return Some(crate::tr!("error-identifier-number", "label" => label.to_string()));
     }
     if value.len() > 63 {
-        return Some(format!("{} exceeds the 63 character limit", label));
+        return Some(crate::tr!("error-identifier-too-long", "label" => label.to_string()));
     }
     if value
         .chars()
         .any(|c| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_')
     {
-        return Some(format!(
-            "{} can only contain lowercase letters, numbers, and underscores",
-            label
-        ));
+        return Some(crate::tr!("error-identifier-charset", "label" => label.to_string()));
     }
     if reject_table_reserved
         && (value == "id" || value == "deleted" || value == "created_at" || value.ends_with("_id"))
     {
-        return Some(format!(
-            "{} cannot be 'id', 'deleted', 'created_at' or end with '_id'",
-            label
-        ));
+        return Some(crate::tr!("error-identifier-reserved-table", "label" => label.to_string()));
     }
     if !reject_table_reserved
         && (value == "public" || value == "information_schema" || value.starts_with("pg_"))
     {
-        return Some("Profile name is reserved and cannot be used".to_string());
+        return Some(crate::tr!("error-profile-name-reserved"));
     }
     None
 }
@@ -431,18 +426,18 @@ fn validate_field_type(field_type: &str) -> Option<String> {
     }
 
     if !field_type.starts_with("decimal(") || !field_type.ends_with(')') {
-        return Some(format!("Invalid field type: {}", field_type));
+        return Some(crate::tr!("error-invalid-field-type", "type" => field_type.clone()));
     }
 
     let Some(args) = field_type
         .strip_prefix("decimal(")
         .and_then(|value| value.strip_suffix(')'))
     else {
-        return Some("Invalid decimal format. Expected decimal(precision, scale)".to_string());
+        return Some(crate::tr!("error-invalid-decimal-format"));
     };
 
     let Some((precision, scale)) = args.split_once(',') else {
-        return Some("Invalid decimal format. Expected decimal(precision, scale)".to_string());
+        return Some(crate::tr!("error-invalid-decimal-format"));
     };
 
     let precision = match parse_decimal_arg(precision.trim(), "precision") {
@@ -455,10 +450,10 @@ fn validate_field_type(field_type: &str) -> Option<String> {
     };
 
     if precision < 1 {
-        return Some("Precision must be >= 1".to_string());
+        return Some(crate::tr!("error-precision-min"));
     }
     if scale > precision {
-        return Some("Scale cannot be > precision".to_string());
+        return Some(crate::tr!("error-scale-gt-precision"));
     }
 
     None
@@ -466,26 +461,23 @@ fn validate_field_type(field_type: &str) -> Option<String> {
 
 fn parse_decimal_arg(value: &str, label: &str) -> Result<u32, String> {
     if value.is_empty() {
-        return Err(format!("{} cannot be empty", label));
+        return Err(crate::tr!("error-identifier-empty", "label" => label.to_string()));
     }
     if value.starts_with('+') || value.starts_with('-') {
-        return Err(format!(
-            "{} cannot have explicit positive/negative signs",
-            label
-        ));
+        return Err(crate::tr!("error-decimal-arg-signs", "label" => label.to_string()));
     }
     if value.contains('.') {
-        return Err(format!("{} must be a whole number", label));
+        return Err(crate::tr!("error-decimal-arg-whole", "label" => label.to_string()));
     }
     if value.len() > 1 && value.starts_with('0') {
-        return Err(format!("{} cannot have leading zeros", label));
+        return Err(crate::tr!("error-decimal-arg-leading-zeros", "label" => label.to_string()));
     }
     if !value.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!("{} contains invalid characters", label));
+        return Err(crate::tr!("error-decimal-arg-invalid-chars", "label" => label.to_string()));
     }
     value
         .parse::<u32>()
-        .map_err(|_| format!("Invalid {}", label))
+        .map_err(|_| crate::tr!("error-decimal-arg-invalid", "label" => label.to_string()))
 }
 
 #[cfg(test)]

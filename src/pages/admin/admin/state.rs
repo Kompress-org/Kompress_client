@@ -288,9 +288,9 @@ impl AdminState {
             .cloned()
         else {
             return Err(PageActionResult::app(AppAction::ShowDialog {
-                title: "No Profile Selected".to_string(),
-                message: "Please select a profile first to import or export data.".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-no-profile-selected-title"),
+                message: crate::tr!("admin-select-profile-import-export"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
             }));
         };
@@ -298,9 +298,9 @@ impl AdminState {
         let table_names = self.selected_table_names();
         if table_names.is_empty() {
             return Err(PageActionResult::app(AppAction::ShowDialog {
-                title: "No Table Selected".to_string(),
-                message: "Please select a table first to import or export data.".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-no-table-selected-title"),
+                message: crate::tr!("admin-select-table-import-export"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
             }));
         }
@@ -361,10 +361,9 @@ impl ActionHandler for AdminState {
                             && self.selected_table_index.is_none()
                         {
                             return Ok(PageActionResult::app(AppAction::ShowDialog {
-                                title: "No Table Selected".to_string(),
-                                message: "Please select a table first to select a column."
-                                    .to_string(),
-                                buttons: vec!["OK".to_string()],
+                                title: crate::tr!("dialog-no-table-selected-title"),
+                                message: crate::tr!("admin-select-table-for-column"),
+                                buttons: vec![crate::tr!("common-ok")],
                                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                             }));
                         }
@@ -394,9 +393,9 @@ impl ActionHandler for AdminState {
                         if self.selected_profile_index.is_none() {
                             self.selected_table_index = None;
                             return Ok(PageActionResult::app(AppAction::ShowDialog {
-                                        title: "No Profile Selected".to_string(),
-                                        message: "Please select a profile first to select a table.".to_string(),
-                                        buttons: vec!["OK".to_string()],
+                                        title: crate::tr!("dialog-no-profile-selected-title"),
+                                        message: crate::tr!("admin-select-profile-for-table"),
+                                        buttons: vec![crate::tr!("common-ok")],
                                         purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                                     }));
                         }
@@ -427,10 +426,9 @@ impl ActionHandler for AdminState {
                         if self.selected_table_index.is_none() {
                             self.selected_column_index = None;
                             return Ok(PageActionResult::app(AppAction::ShowDialog {
-                                title: "No Table Selected".to_string(),
-                                message: "Please select a table first to select a column."
-                                    .to_string(),
-                                buttons: vec!["OK".to_string()],
+                                title: crate::tr!("dialog-no-table-selected-title"),
+                                message: crate::tr!("admin-select-table-for-column"),
+                                buttons: vec![crate::tr!("common-ok")],
                                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                             }));
                         }
@@ -466,9 +464,9 @@ impl ActionHandler for AdminState {
                     .cloned()
                 else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Profile Selected".to_string(),
-                        message: "Please select a profile first to add logic.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-profile-selected-title"),
+                        message: crate::tr!("admin-select-profile-add-logic"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose:
                             crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                     }));
@@ -476,36 +474,36 @@ impl ActionHandler for AdminState {
 
                 let Some(table_index) = self.selected_table_index else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Table Selected".to_string(),
-                        message: "Please select a table first to add logic.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-table-selected-title"),
+                        message: crate::tr!("admin-select-table-add-logic"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
                 };
 
                 let Some(table) = self.current_tables.get(table_index).cloned() else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Table Selected".to_string(),
-                        message: "The selected table is no longer available.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-table-selected-title"),
+                        message: crate::tr!("admin-table-unavailable"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
                 };
 
                 let Some(column_index) = self.selected_column_index else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Column Selected".to_string(),
-                        message: "Please select a column first to add logic.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-column-selected-title"),
+                        message: crate::tr!("admin-select-column-add-logic"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
                 };
 
                 let Some(target_column) = self.current_columns.get(column_index).cloned() else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Column Selected".to_string(),
-                        message: "The selected column is no longer available.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-column-selected-title"),
+                        message: crate::tr!("admin-column-unavailable"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
                 };
@@ -524,9 +522,9 @@ impl ActionHandler for AdminState {
                     .cloned()
                 else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Profile Selected".to_string(),
-                        message: "Please select a profile first to add validation.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-profile-selected-title"),
+                        message: crate::tr!("admin-select-profile-add-validation"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose:
                             crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                     }));
@@ -534,18 +532,18 @@ impl ActionHandler for AdminState {
 
                 let Some(table_index) = self.selected_table_index else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Table Selected".to_string(),
-                        message: "Please select a table first to add validation.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-table-selected-title"),
+                        message: crate::tr!("admin-select-table-add-validation"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
                 };
 
                 let Some(table) = self.current_tables.get(table_index).cloned() else {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                        title: "No Table Selected".to_string(),
-                        message: "The selected table is no longer available.".to_string(),
-                        buttons: vec!["OK".to_string()],
+                        title: crate::tr!("dialog-no-table-selected-title"),
+                        message: crate::tr!("admin-table-unavailable"),
+                        buttons: vec![crate::tr!("common-ok")],
                         purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                     }));
                 };

@@ -97,16 +97,16 @@ fn form_picker_scopes(
 ) -> Vec<PickerScope> {
     let mut scopes = vec![
         form_picker_column_scope(),
-        PickerScope::new("data", "Data", vec!["data".to_string()])
+        PickerScope::new("data", crate::tr!("object-type-data"), vec!["data".to_string()])
             .with_suppressed_value_completion(),
-        PickerScope::new("target", "Target", vec!["target".to_string()])
+        PickerScope::new("target", crate::tr!("object-type-target"), vec!["target".to_string()])
             .with_completion_key("target")
             .with_command_argument()
             .with_suppressed_value_completion(),
     ];
     if matches!(search_scope, FormPickerSearchScope::ProfileWide) {
         scopes.push(
-            PickerScope::new("table", "Table", vec!["table".to_string()])
+            PickerScope::new("table", crate::tr!("object-type-table"), vec!["table".to_string()])
                 .with_completion_key("table")
                 .with_command_argument(),
         );
@@ -121,7 +121,7 @@ fn form_picker_scopes(
             scopes.push(
                 PickerScope::new(
                     column.clone(),
-                    format!("Target column {}", column),
+                    crate::tr!("picker-target-column", "column" => column.clone()),
                     vec![column.clone()],
                 )
                 .with_completion_key(column.clone())
@@ -134,7 +134,7 @@ fn form_picker_scopes(
 }
 
 fn form_picker_column_scope() -> PickerScope {
-    PickerScope::new("column", "Column", vec!["column".to_string()])
+    PickerScope::new("column", crate::tr!("object-type-column"), vec!["column".to_string()])
         .with_aliases(["col"])
         .with_completion_key("column")
         .with_value_token_limit(1)

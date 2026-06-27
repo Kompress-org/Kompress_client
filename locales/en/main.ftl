@@ -247,3 +247,143 @@ field-min-length = Min Length
 field-max-length = Max Length
 register-success-heading = Registration Successful!
 login-success-heading = Login Successful!
+
+# ============================================================================
+# Additions: extracted UI strings (admin dialogs, save/remove errors, picker
+# labels, preview panes, add_table headers & validation, status messages).
+# ============================================================================
+# --- Admin selection dialogs (src/pages/admin) ----------------------------
+dialog-no-table-selected-title = No Table Selected
+dialog-no-column-selected-title = No Column Selected
+admin-select-profile-import-export = Please select a profile first to import or export data.
+admin-select-table-import-export = Please select a table first to import or export data.
+admin-select-table-for-column = Please select a table first to select a column.
+admin-select-profile-for-table = Please select a profile first to select a table.
+admin-select-profile-add-logic = Please select a profile first to add logic.
+admin-select-table-add-logic = Please select a table first to add logic.
+admin-table-unavailable = The selected table is no longer available.
+admin-select-column-add-logic = Please select a column first to add logic.
+admin-column-unavailable = The selected column is no longer available.
+admin-select-profile-add-validation = Please select a profile first to add validation.
+admin-select-table-add-validation = Please select a table first to add validation.
+
+# --- Save / Remove error dialogs (add_logic, add_validation, add_table) ----
+dialog-remove-error-title = Remove error
+dialog-assignment-removed-title = Assignment Removed
+dialog-assignment-removed-message = Pending validation assignment removed from selected column.
+error-cannot-save-no-target-table = Cannot save: No target table selected
+error-cannot-save-logic-name-empty = Cannot save: Logic name is empty
+error-cannot-save-target-column = Cannot save: Target column is not selected
+error-cannot-save-script-empty = Cannot save: Script content is empty
+error-cannot-remove-no-target-table = Cannot remove: No target table selected
+error-no-stored-validation-to-remove = Selected column has no stored validation to remove.
+error-save-cancel-pending-before-remove = Save or cancel pending assignments before removing stored validation.
+error-cannot-save-table-name-empty = Cannot save: Table name is empty
+error-cannot-save-no-columns = Cannot save: No columns defined
+
+# --- Command / status messages (dialog_executor, forms) -------------------
+status-login-dialog-closed = Login dialog closed
+status-logged-out = Logged out successfully
+status-import-completed = Import completed.
+status-deletion-cancelled = Deletion cancelled.
+status-select-profile-retry = Select a profile and try again.
+status-rule-changes-kept = Rule changes kept.
+status-new-set-draft-kept = New set draft kept.
+status-dialog-closed = Dialog closed.
+status-input-updated = Input updated.
+status-no-changes = No changes to save.
+status-entry-updated = Entry updated.
+status-entry-created = New entry created.
+
+# --- Logic references picker (add_logic) ----------------------------------
+picker-logic-refs-title = logic references
+picker-logic-refs-placeholder = search columns or use %table, %column, %via, %kind
+picker-no-logic-refs-match = No script references match this query.
+object-type-via = Via
+object-type-kind = Kind
+object-type-target = Target
+picker-target-column = Target column { $column }
+
+# --- Add logic preview pane (add_logic/ui) --------------------------------
+add-logic-script-preview = Script Preview
+add-logic-press-enter-pane = Press Enter to open the script pane
+add-logic-insert-mode-hint = Use i/a inside the pane to enter insert mode
+
+# --- Validation set buttons & preview panes (add_validation_set) ----------
+validation-set-btn-new-set = New Set
+validation-set-btn-save-set = Save Set
+validation-set-btn-unselect = Unselect
+validation-set-btn-private-rule = Private Rule
+validation-set-btn-global-rule = Global Rule
+validation-set-rule-preview-title = Rule Preview
+validation-set-set-preview-title = Set Preview
+validation-set-scope-global-rule = Global Rule
+validation-set-scope-validation-set = Validation Set
+validation-set-kind-set = Validation set
+validation-set-kind-global-rule = Global rule
+validation-set-no-description = No description
+validation-set-rule-count = { $count ->
+    [one] { $count } rule
+   *[other] { $count } rules
+}
+validation-set-preview-pane = Preview
+validation-set-no-rule-selected = No rule selected.
+validation-set-no-rules-preview = No rules to preview.
+validation-set-preview-unavailable = Preview unavailable: { $error }
+validation-set-set-rules-pane = Set Rules
+validation-set-global-rules-pane = Global Rules
+validation-set-library-pane = Library
+validation-set-no-private-global-loaded = No private or global rules loaded.
+validation-set-no-sets-or-rules-loaded = No sets or global rules loaded.
+validation-set-select-library-preview = Select a set or global rule in Library to preview it.
+
+# --- Add table UI headers & empty states (add_table/ui) -------------------
+table-header-index = Index
+table-header-name = Name
+table-header-type = Type
+table-header-mode = Mode
+table-header-table = Table
+table-header-sel = Sel
+table-header-column = Column
+table-header-option = Option
+table-header-created-by = Created by
+table-no-columns = No columns
+table-no-existing-tables = No existing tables
+table-no-user-columns = No user columns
+
+# --- Add table field labels & inline validation (add_table) ---------------
+field-profile-name = Profile name
+field-table-name = Table name
+field-column-name = Column name
+error-table-name-conflict = A table named '{ $table }' already exists in profile '{ $profile }'. Choose a different table name.
+error-add-column-first = Add at least one column before continuing
+error-column-prefixed = Column '{ $column }': { $error }
+error-both-name-type-required = Both column name and type are required
+error-column-name-exists = Column name already exists
+error-no-columns-marked = No columns marked. Select columns with [*] to delete them.
+status-column-added = Column '{ $column }' added successfully
+status-columns-deleted = { $count ->
+    [one] Deleted { $count } column
+   *[other] Deleted { $count } columns
+}
+error-profile-name-reserved = Profile name is reserved and cannot be used
+error-identifier-empty = { $label } cannot be empty
+error-identifier-whitespace = { $label } cannot have leading or trailing whitespace
+error-identifier-underscore = { $label } cannot start with underscore
+error-identifier-number = { $label } cannot start with a number
+error-identifier-too-long = { $label } exceeds the 63 character limit
+error-identifier-charset = { $label } can only contain lowercase letters, numbers, and underscores
+error-identifier-reserved-table = { $label } cannot be 'id', 'deleted', 'created_at' or end with '_id'
+error-invalid-field-type = Invalid field type: { $type }
+error-invalid-decimal-format = Invalid decimal format. Expected decimal(precision, scale)
+error-precision-min = Precision must be >= 1
+error-scale-gt-precision = Scale cannot be > precision
+error-decimal-arg-signs = { $label } cannot have explicit positive/negative signs
+error-decimal-arg-whole = { $label } must be a whole number
+error-decimal-arg-leading-zeros = { $label } cannot have leading zeros
+error-decimal-arg-invalid-chars = { $label } contains invalid characters
+error-decimal-arg-invalid = Invalid { $label }
+
+# --- Export / CSV parse errors (bail!) ------------------------------------
+error-export-path-missing = Export path '{ $path }' does not exist
+error-csv-unterminated-quote = CSV record has an unterminated quoted field

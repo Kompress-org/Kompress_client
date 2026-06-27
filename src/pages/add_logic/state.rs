@@ -272,21 +272,21 @@ impl AddLogicPageState {
 
         let mut picker = PickerData::with_entries(current_column_entries.clone())
             .with_field_weights(client_field_weights());
-        picker.title = Some("logic references".to_string());
-        picker.query_placeholder = "search columns or use %table, %column, %via, %kind".to_string();
-        picker.empty_preview = "No script references match this query.".to_string();
+        picker.title = Some(crate::tr!("picker-logic-refs-title"));
+        picker.query_placeholder = crate::tr!("picker-logic-refs-placeholder");
+        picker.empty_preview = crate::tr!("picker-no-logic-refs-match");
         picker.set_scopes(vec![
-            PickerScope::new("table", "Table", vec!["table".to_string()])
+            PickerScope::new("table", crate::tr!("object-type-table"), vec!["table".to_string()])
                 .with_completion_key("table")
                 .with_value_token_limit(1),
-            PickerScope::new("column", "Column", vec!["column".to_string()])
+            PickerScope::new("column", crate::tr!("object-type-column"), vec!["column".to_string()])
                 .with_aliases(["col"])
                 .with_completion_key("column")
                 .with_value_token_limit(1),
-            PickerScope::new("via", "Via", vec!["via".to_string()])
+            PickerScope::new("via", crate::tr!("object-type-via"), vec!["via".to_string()])
                 .with_completion_key("via")
                 .with_value_token_limit(1),
-            PickerScope::new("kind", "Kind", vec!["reference_kind".to_string()])
+            PickerScope::new("kind", crate::tr!("object-type-kind"), vec!["reference_kind".to_string()])
                 .with_completion_key("reference_kind")
                 .with_value_token_limit(1),
         ]);
@@ -805,27 +805,27 @@ impl AddLogicPageState {
 
         if self.state.selected_table_id.is_none() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: No target table selected".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-no-target-table"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
 
         if self.state.logic_name_input.trim().is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: Logic name is empty".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-logic-name-empty"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
 
         if self.state.target_column.trim().is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: Target column is not selected".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-target-column"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -834,9 +834,9 @@ impl AddLogicPageState {
         let script_content = self.state.script_content.clone();
         if script_content.trim().is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: Script content is empty".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-cannot-save-script-empty"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }

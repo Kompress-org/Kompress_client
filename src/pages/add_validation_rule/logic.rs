@@ -169,11 +169,12 @@ pub fn handle_save_side_effect(
     let save_draft = match SaveValidationRuleDraft::try_from(&draft) {
         Ok(draft) => draft,
         Err(error) => {
-            state.interaction.command_message = format!("Save failed: {}", error);
+            state.interaction.command_message =
+                crate::tr!("status-save-failed", "error" => error.to_string());
             orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: "Save Error".to_string(),
+                title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: Some(DialogPurpose::LoginFailed),
                 is_loading: false,
             }));

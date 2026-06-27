@@ -248,7 +248,7 @@ fn render_user_columns(
         rows.push(
             Row::new(vec![
                 Cell::from(""),
-                Cell::from("No columns"),
+                Cell::from(crate::tr!("table-no-columns")),
                 Cell::from(""),
             ])
             .style(theme.muted),
@@ -263,7 +263,14 @@ fn render_user_columns(
             Constraint::Percentage(55),
         ],
     )
-    .header(table_header(["Index", "Name", "Type"], theme))
+    .header(table_header(
+        [
+            crate::tr!("table-header-index"),
+            crate::tr!("table-header-name"),
+            crate::tr!("table-header-type"),
+        ],
+        theme,
+    ))
     .row_highlight_style(row_highlight_style(theme))
     .highlight_symbol("");
     f.render_stateful_widget(table, inner, &mut state.state.column_table_state);
@@ -300,13 +307,16 @@ fn render_relations(
         .collect::<Vec<_>>();
     if rows.is_empty() {
         rows.push(
-            Row::new(vec![Cell::from("none"), Cell::from("No existing tables")])
+            Row::new(vec![Cell::from("none"), Cell::from(crate::tr!("table-no-existing-tables"))])
                 .style(theme.muted),
         );
     }
 
     let table = Table::new(rows, [Constraint::Length(10), Constraint::Percentage(100)])
-        .header(table_header(["Mode", "Table"], theme))
+        .header(table_header(
+            [crate::tr!("table-header-mode"), crate::tr!("table-header-table")],
+            theme,
+        ))
         .row_highlight_style(row_highlight_style(theme))
         .highlight_symbol("");
     f.render_stateful_widget(table, inner, &mut state.state.link_table_state);
@@ -337,7 +347,13 @@ fn render_definition_preview(
         ],
     )
     .header(table_header(
-        ["Sel", "Column", "Type", "Option", "Created by"],
+        [
+            crate::tr!("table-header-sel"),
+            crate::tr!("table-header-column"),
+            crate::tr!("table-header-type"),
+            crate::tr!("table-header-option"),
+            crate::tr!("table-header-created-by"),
+        ],
         theme,
     ))
     .row_highlight_style(row_highlight_style(theme))
@@ -377,7 +393,7 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
         rows.push(
             Row::new(vec![
                 Cell::from(""),
-                Cell::from("No user columns"),
+                Cell::from(crate::tr!("table-no-user-columns")),
                 Cell::from(""),
                 Cell::from(""),
                 Cell::from(""),
@@ -476,11 +492,11 @@ fn pane_block(title: &'static str, theme: &Theme, _focused: bool) -> Block<'stat
         .border_style(theme.app_bg)
 }
 
-fn table_header<const N: usize>(labels: [&str; N], theme: &Theme) -> Row<'static> {
+fn table_header<const N: usize>(labels: [String; N], theme: &Theme) -> Row<'static> {
     Row::new(
         labels
             .into_iter()
-            .map(|label| Cell::from(label.to_string()).style(theme.active_item)),
+            .map(|label| Cell::from(label).style(theme.active_item)),
     )
     .height(1)
 }

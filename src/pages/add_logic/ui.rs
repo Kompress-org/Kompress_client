@@ -167,7 +167,7 @@ pub fn render_add_logic(
         theme.text
     };
     let block = Block::default()
-        .title(Span::styled("Script Preview", title_style))
+        .title(Span::styled(crate::tr!("add-logic-script-preview"), title_style))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(border_style);
@@ -175,11 +175,11 @@ pub fn render_add_logic(
     let preview_body = if script_preview_text.is_empty() {
         Paragraph::new(vec![
             Line::from(Span::styled(
-                "Press Enter to open the script pane",
+                crate::tr!("add-logic-press-enter-pane"),
                 theme.muted,
             )),
             Line::from(Span::styled(
-                "Use i/a inside the pane to enter insert mode",
+                crate::tr!("add-logic-insert-mode-hint"),
                 theme.muted,
             )),
         ])

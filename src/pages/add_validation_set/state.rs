@@ -250,11 +250,11 @@ impl AddValidationSetPageState {
         format_set_preview_text(self.editor.data_provider())
     }
 
-    pub fn preview_title(&self) -> &'static str {
+    pub fn preview_title(&self) -> String {
         if self.new_set_draft_active {
-            "Rule Preview"
+            crate::tr!("validation-set-rule-preview-title")
         } else {
-            "Set Preview"
+            crate::tr!("validation-set-set-preview-title")
         }
     }
 
@@ -931,7 +931,7 @@ impl AddValidationSetPageState {
             vec![
                 PickerScope::new(
                     "rule",
-                    "Global Rule",
+                    crate::tr!("validation-set-scope-global-rule"),
                     vec![ADD_VALIDATION_SET_LIBRARY_PICKER_RULE_FIELD.to_string()],
                 )
                 .with_aliases(["rules"])
@@ -957,7 +957,7 @@ impl AddValidationSetPageState {
         vec![
             PickerScope::new(
                 "set",
-                "Validation Set",
+                crate::tr!("validation-set-scope-validation-set"),
                 vec![ADD_VALIDATION_SET_LIBRARY_PICKER_SET_FIELD.to_string()],
             )
             .with_aliases(["sets"])
@@ -991,10 +991,10 @@ impl AddValidationSetPageState {
                     PickerEntry::new(
                         set.name.clone(),
                         vec![
-                            "Validation set".to_string(),
-                            format!("{} rules", set.rule_items.len()),
+                            crate::tr!("validation-set-kind-set"),
+                            crate::tr!("validation-set-rule-count", "count" => set.rule_items.len() as i64),
                             if description.trim().is_empty() {
-                                "No description".to_string()
+                                crate::tr!("validation-set-no-description")
                             } else {
                                 description.clone()
                             },
@@ -1014,7 +1014,10 @@ impl AddValidationSetPageState {
                             format!("{} {} {}", set.name, set.rule_items.len(), description),
                         ),
                         PickerField::new("kind_label", "set"),
-                        PickerField::new("details", format!("{} rules", set.rule_items.len())),
+                        PickerField::new(
+                            "details",
+                            crate::tr!("validation-set-rule-count", "count" => set.rule_items.len() as i64),
+                        ),
                         PickerField::new("description", description),
                     ]),
                 )
@@ -1023,14 +1026,14 @@ impl AddValidationSetPageState {
                 let rule = self.state.reusable_rules.get(entry.index)?;
                 let raw_description = rule.description.clone().unwrap_or_default();
                 let description = if raw_description.trim().is_empty() {
-                    "No description".to_string()
+                    crate::tr!("validation-set-no-description")
                 } else {
                     raw_description.clone()
                 };
                 Some(
                     PickerEntry::new(
                         rule.name.clone(),
-                        vec!["Global rule".to_string(), description.clone()],
+                        vec![crate::tr!("validation-set-kind-global-rule"), description.clone()],
                     )
                     .with_fields(vec![
                         PickerField::new(
@@ -1212,14 +1215,14 @@ impl AddValidationSetPageState {
         self.selected_library_entries.remove(&selection);
     }
 
-    pub fn button_label(button: AddValidationSetButton, _in_new_set_draft: bool) -> &'static str {
+    pub fn button_label(button: AddValidationSetButton, _in_new_set_draft: bool) -> String {
         match button {
-            AddValidationSetButton::NewSet => "New Set",
-            AddValidationSetButton::SaveSet => "Save Set",
-            AddValidationSetButton::AddGlobalRule => "Unselect",
-            AddValidationSetButton::PrivateRule => "Private Rule",
-            AddValidationSetButton::GlobalRule => "Global Rule",
-            AddValidationSetButton::Cancel => "Cancel",
+            AddValidationSetButton::NewSet => crate::tr!("validation-set-btn-new-set"),
+            AddValidationSetButton::SaveSet => crate::tr!("validation-set-btn-save-set"),
+            AddValidationSetButton::AddGlobalRule => crate::tr!("validation-set-btn-unselect"),
+            AddValidationSetButton::PrivateRule => crate::tr!("validation-set-btn-private-rule"),
+            AddValidationSetButton::GlobalRule => crate::tr!("validation-set-btn-global-rule"),
+            AddValidationSetButton::Cancel => crate::tr!("common-cancel"),
         }
     }
 
@@ -1793,7 +1796,7 @@ mod tests {
 
         let preview = page.preview_text();
 
-        assert_eq!(page.preview_title(), "Rule Preview");
+        assert_eq!(page.preview_title(), crate::tr!("validation-set-rule-preview-title"));
         assert!(preview.contains("Rule name: required"));
         assert!(preview.contains("Inline ValidationSetRuleItem payload"));
         assert!(!preview.contains("Set name:"));

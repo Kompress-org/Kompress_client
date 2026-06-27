@@ -32,7 +32,7 @@ impl ActionExecutor {
                     buffer.sanitize_for_role(state.auth_state.role.as_ref());
                     return Some(AppAction::Navigate(AppView::Intro));
                 } else {
-                    state.interaction.command_message = "Login dialog closed".into();
+                    state.interaction.command_message = crate::tr!("status-login-dialog-closed");
                 }
             }
 
@@ -44,12 +44,12 @@ impl ActionExecutor {
             }
 
             Some(DialogPurpose::LogoutSuccess) => {
-                state.interaction.command_message = "Logged out successfully".into();
+                state.interaction.command_message = crate::tr!("status-logged-out");
             }
 
             Some(DialogPurpose::ImportSuccess) => {
                 if index == 0 {
-                    state.interaction.command_message = "Import completed.".into();
+                    state.interaction.command_message = crate::tr!("status-import-completed");
                     return Some(AppAction::Navigate(AppView::Admin));
                 }
             }
@@ -65,7 +65,7 @@ impl ActionExecutor {
                         state.interaction.command_message = msg;
                     }
                 } else {
-                    state.interaction.command_message = "Deletion cancelled.".to_string();
+                    state.interaction.command_message = crate::tr!("status-deletion-cancelled");
                 }
             }
 
@@ -108,7 +108,7 @@ impl ActionExecutor {
                 }
                 if index == 0 {
                     // Retry - stay on Admin page, user can select a profile
-                    state.interaction.command_message = "Select a profile and try again.".into();
+                    state.interaction.command_message = crate::tr!("status-select-profile-retry");
                 } else {
                     // Return to Intro
                     return Some(AppAction::Navigate(AppView::Intro));
@@ -125,7 +125,7 @@ impl ActionExecutor {
                         }
                     }
                 } else {
-                    state.interaction.command_message = "Rule changes kept.".to_string();
+                    state.interaction.command_message = crate::tr!("status-rule-changes-kept");
                 }
             }
 
@@ -139,12 +139,12 @@ impl ActionExecutor {
                         }
                     }
                 } else {
-                    state.interaction.command_message = "New set draft kept.".to_string();
+                    state.interaction.command_message = crate::tr!("status-new-set-draft-kept");
                 }
             }
 
             _ => {
-                state.interaction.command_message = "Dialog closed.".into();
+                state.interaction.command_message = crate::tr!("status-dialog-closed");
             }
         }
 
