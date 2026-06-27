@@ -355,16 +355,16 @@ fn dynamic_examples(
                 return Vec::new();
             }
             let mut result = vec![(
-                "Empty".to_string(),
+                crate::tr!("rp-empty"),
                 "<empty>".to_string(),
                 if yesish(&draft.validation.required_input) {
-                    "blocked: required".to_string()
+                    crate::tr!("rp-blocked-required")
                 } else {
-                    "passes".to_string()
+                    crate::tr!("rp-passes")
                 },
             )];
             if let Some(min) = min {
-                result.push(("At min".to_string(), sample_text(min), "passes".to_string()));
+                result.push((crate::tr!("rp-at-min"), sample_text(min), crate::tr!("rp-passes")));
             }
             result
         }
@@ -385,25 +385,25 @@ fn dynamic_examples(
             if let Some(min) = min {
                 let fail_len = min.saturating_sub(1);
                 result.push((
-                    "Too short".to_string(),
+                    crate::tr!("rp-too-short"),
                     sample_text(fail_len),
-                    format!("fails below {}{}", min, unit),
+                    crate::tr!("rp-fails-below", "limit" => min.to_string(), "unit" => unit.to_string()),
                 ));
-                result.push(("At min".to_string(), sample_text(min), "passes".to_string()));
+                result.push((crate::tr!("rp-at-min"), sample_text(min), crate::tr!("rp-passes")));
                 result.push((
-                    "Above min".to_string(),
+                    crate::tr!("rp-above-min"),
                     sample_text(min.saturating_add(1)),
-                    "passes".to_string(),
+                    crate::tr!("rp-passes"),
                 ));
             }
             if let Some(max) = max {
                 if Some(max) != min {
-                    result.push(("At max".to_string(), sample_text(max), "passes".to_string()));
+                    result.push((crate::tr!("rp-at-max"), sample_text(max), crate::tr!("rp-passes")));
                 }
                 result.push((
-                    "Too long".to_string(),
+                    crate::tr!("rp-too-long"),
                     sample_text(max.saturating_add(1)),
-                    format!("fails above {}{}", max, unit),
+                    crate::tr!("rp-fails-above", "limit" => max.to_string(), "unit" => unit.to_string()),
                 ));
             }
 
@@ -433,24 +433,24 @@ fn dynamic_examples(
             let mut result = values
                 .iter()
                 .take(4)
-                .map(|value| ("Allowed".to_string(), value.clone(), "passes".to_string()))
+                .map(|value| (crate::tr!("rp-allowed"), value.clone(), crate::tr!("rp-passes")))
                 .collect::<Vec<_>>();
             result.push((
-                "Other".to_string(),
+                crate::tr!("rp-other"),
                 "other".to_string(),
-                "blocked: not allowed".to_string(),
+                crate::tr!("rp-blocked-not-allowed"),
             ));
             if yesish(&draft.validation.allow_empty_input) {
                 result.push((
-                    "Empty".to_string(),
+                    crate::tr!("rp-empty"),
                     "<empty>".to_string(),
-                    "passes".to_string(),
+                    crate::tr!("rp-passes"),
                 ));
             } else {
                 result.push((
-                    "Empty".to_string(),
+                    crate::tr!("rp-empty"),
                     "<empty>".to_string(),
-                    "blocked".to_string(),
+                    crate::tr!("rp-blocked"),
                 ));
             }
             result
@@ -470,16 +470,16 @@ fn dynamic_examples(
             let overflow = format!("{}9", sample);
             vec![
                 (
-                    "Mask".to_string(),
+                    crate::tr!("rp-mask"),
                     pattern,
-                    format!("slot '{}'", input_char),
+                    crate::tr!("rp-slot", "char" => input_char.to_string()),
                 ),
-                ("Fits".to_string(), sample, rendered),
-                ("Short".to_string(), short, "incomplete display".to_string()),
+                (crate::tr!("rp-fits"), sample, rendered),
+                (crate::tr!("rp-short"), short, crate::tr!("rp-incomplete-display")),
                 (
-                    "Overflow".to_string(),
+                    crate::tr!("rp-overflow"),
                     overflow,
-                    "extra input ignored".to_string(),
+                    crate::tr!("rp-extra-input-ignored"),
                 ),
             ]
         }
@@ -490,30 +490,30 @@ fn dynamic_examples(
             let enabled = yesish(&draft.validation.external_validation_input);
             let mut result = vec![
                 (
-                    "Check".to_string(),
+                    crate::tr!("rp-check"),
                     "SK1234567890".to_string(),
                     if enabled {
-                        "pending external check".to_string()
+                        crate::tr!("rp-pending-external")
                     } else {
-                        "external check disabled".to_string()
+                        crate::tr!("rp-external-disabled")
                     },
                 ),
                 (
-                    "Result".to_string(),
+                    crate::tr!("rp-result"),
                     "service response".to_string(),
-                    "updates field state".to_string(),
+                    crate::tr!("rp-updates-field"),
                 ),
             ];
             if enabled {
                 result.push((
-                    "Unavailable".to_string(),
+                    crate::tr!("rp-unavailable"),
                     "network timeout".to_string(),
-                    "stays pending".to_string(),
+                    crate::tr!("rp-stays-pending"),
                 ));
                 result.push((
-                    "Rejected".to_string(),
+                    crate::tr!("rp-rejected"),
                     "service error".to_string(),
-                    "blocked".to_string(),
+                    crate::tr!("rp-blocked"),
                 ));
             }
             result
@@ -796,52 +796,52 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
     match rule {
         "numeric" => vec![
             (
-                "Pass".to_string(),
+                crate::tr!("rp-pass"),
                 "12345".to_string(),
-                "all digits".to_string(),
+                crate::tr!("rp-all-digits"),
             ),
             (
-                "Fail".to_string(),
+                crate::tr!("rp-fail"),
                 "123A5".to_string(),
-                "A is blocked".to_string(),
+                crate::tr!("rp-a-blocked"),
             ),
         ],
         "alphabetic" => vec![
             (
-                "Pass".to_string(),
+                crate::tr!("rp-pass"),
                 "Invoice".to_string(),
-                "letters only".to_string(),
+                crate::tr!("rp-letters-only"),
             ),
             (
-                "Fail".to_string(),
+                crate::tr!("rp-fail"),
                 "Invoice7".to_string(),
-                "7 is blocked".to_string(),
+                crate::tr!("rp-7-blocked"),
             ),
         ],
         "alphanumeric" => vec![
             (
-                "Pass".to_string(),
+                crate::tr!("rp-pass"),
                 "A123".to_string(),
-                "letters and digits".to_string(),
+                crate::tr!("rp-letters-digits"),
             ),
             (
-                "Fail".to_string(),
+                crate::tr!("rp-fail"),
                 "A-123".to_string(),
-                "- is blocked".to_string(),
+                crate::tr!("rp-dash-blocked"),
             ),
         ],
         "exact" => {
             let exact = value.chars().next().unwrap_or('X');
             vec![
                 (
-                    "Pass".to_string(),
+                    crate::tr!("rp-pass"),
                     exact.to_string(),
-                    "exact match".to_string(),
+                    crate::tr!("rp-exact-match"),
                 ),
                 (
-                    "Fail".to_string(),
+                    crate::tr!("rp-fail"),
                     "A".to_string(),
-                    format!("needs {}", exact),
+                    crate::tr!("rp-needs", "char" => exact.to_string()),
                 ),
             ]
         }
@@ -853,14 +853,14 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
                 .unwrap_or("A");
             vec![
                 (
-                    "Pass".to_string(),
+                    crate::tr!("rp-pass"),
                     allowed.to_string(),
-                    "listed value".to_string(),
+                    crate::tr!("rp-listed-value"),
                 ),
                 (
-                    "Fail".to_string(),
+                    crate::tr!("rp-fail"),
                     "Z".to_string(),
-                    "not listed".to_string(),
+                    crate::tr!("rp-not-listed"),
                 ),
             ]
         }
@@ -868,27 +868,27 @@ fn character_examples(rule: &str, scope: &str, value: &str) -> Vec<(String, Stri
             let pattern = if value.is_empty() { "^[A-Z]+$" } else { value };
             vec![
                 (
-                    "Pass".to_string(),
+                    crate::tr!("rp-pass"),
                     "ABC".to_string(),
-                    format!("matches {}", pattern),
+                    crate::tr!("rp-matches", "pattern" => pattern.to_string()),
                 ),
                 (
-                    "Fail".to_string(),
+                    crate::tr!("rp-fail"),
                     "abc".to_string(),
-                    "outside pattern".to_string(),
+                    crate::tr!("rp-outside-pattern"),
                 ),
             ]
         }
         _ => vec![
             (
-                "Pass".to_string(),
+                crate::tr!("rp-pass"),
                 "12345".to_string(),
-                format!("checked at {}", scope),
+                crate::tr!("rp-checked-at", "scope" => scope.to_string()),
             ),
             (
-                "Fail".to_string(),
+                crate::tr!("rp-fail"),
                 "12A45".to_string(),
-                "outside rule".to_string(),
+                crate::tr!("rp-outside-rule"),
             ),
         ],
     }

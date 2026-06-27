@@ -315,16 +315,16 @@ impl BufferState {
         let closed_name = current_view_cloned
             .as_ref()
             .map(|v| v.display_name_with_context(current_table_name))
-            .unwrap_or_else(|| "Unknown".to_string());
+            .unwrap_or_else(|| crate::tr!("common-unknown"));
 
         if self.close_active_buffer() {
             if self.history.len() == 1 && matches!(self.history.first(), Some(AppView::Intro)) {
-                format!("Closed '{}' - returned to Intro", closed_name)
+                crate::tr!("status-closed-returned-intro", "name" => closed_name)
             } else {
-                format!("Closed '{}'", closed_name)
+                crate::tr!("status-closed-buffer", "name" => closed_name)
             }
         } else {
-            format!("Buffer '{}' could not be closed", closed_name)
+            crate::tr!("status-buffer-close-failed", "name" => closed_name)
         }
     }
 

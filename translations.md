@@ -49,7 +49,7 @@ You only edit two files:
 1. **Translate the value only — the text to the right of `=`.** Never change, add,
    remove, or reorder the **key** (the identifier to the left of `=`).
 2. **Keep the key set identical to `en`.** `locales/en/main.ftl` is the source of
-   truth. Whatever count `en` has (currently 302), `sk` and `cs` must each match
+   truth. Whatever count `en` has (currently 356), `sk` and `cs` must each match
    it exactly. The `all_locales_have_identical_keys` test enforces this.
 3. **Do not edit `locales/en/main.ftl`.** It is the source; translating it would
    change the meaning for everyone.
@@ -159,7 +159,7 @@ localised strings. Out of scope for this file.
 ## 5. Extraction status (what is on every page)
 
 The full user-facing UI surface is extracted and translated (en + sk + cs,
-**302 keys**). This covers every page and shared widget:
+**356 keys**). This covers every page and shared widget:
 
 ### ✅ Done — extracted to `tr!` and translated
 - **Login / Register / Intro** — titles, all buttons, hints, login/register
@@ -196,9 +196,16 @@ swap — do **not** treat them as missing translations:
    snake_case identifiers ("Admin_Panel", "Add_Rules") that double as buffer
    identifiers; changing the return type ripples to all callers and risks identity
    comparisons.
-5. **`DataProvider::field_name`** form-field labels (e.g. export "Export path",
-   "Filename") — the trait returns a borrowed `&str`, so a translation would have
-   to be cached in the struct rather than returned from `tr!`.
+5. **`DataProvider::field_name`** form-field labels — this trait lives in the
+   external **tui-canvas** crate and returns a borrowed `&str` tied to `&self`,
+   so a `tr!` (owned `String`) can't be returned without caching the translated
+   label in the struct (populated at construction, since the locale is fixed at
+   startup). Still hardcoded in **all** implementors, including
+   `add_table/data.rs` ("Profile name", "Table name", "Column type"),
+   `export/data.rs`, `import/data.rs`, `add_logic/data.rs`,
+   `add_validation_set/data.rs`. Localizing them is a single coordinated refactor
+   (add cached `String` fields + populate in each constructor), not a per-line
+   `tr!` swap.
 6. **Two library-picker titles** ("validation set library", "validation
    assignment library") — these `const &str` values double as **identity keys**
    (`picker.title.as_deref() == Some(CONST)`); translating the display would break
@@ -223,6 +230,10 @@ swap — do **not** treat them as missing translations:
     category as the preview JSON dumps (item 7).
 13. **`"Unknown form action: {}"`** (`pages/forms/logic.rs`) — internal action
     dispatch error, never a normal user path.
+14. **gRPC call-failure prefixes** (`services/grpc_client.rs`, e.g. "gRPC
+    UpsertValidationSet call failed: {}") — transport-layer diagnostics that
+    surface only as the `{ $error }` tail of an already-translated
+    `status-*-failed` message; same category as item 2's raw `anyhow` chains.
 
 If items 3–6 ever need localizing, they require the noted type/trait change first;
 the `tr!` call then drops in unchanged.

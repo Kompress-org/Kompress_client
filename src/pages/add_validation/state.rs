@@ -1044,8 +1044,8 @@ impl ActionHandler for AddValidationPageState {
                                     && self.selected_column_has_stored_validation()
                                 {
                                     return Ok(PageActionResult::app(AppAction::ShowDialog {
-                                        title: "Stored Validation".to_string(),
-                                        message: "Remove the stored validation before assigning a different set or rule.".to_string(),
+                                        title: crate::tr!("dialog-stored-validation-title"),
+                                        message: crate::tr!("status-remove-stored-first"),
                                         buttons: vec![crate::tr!("common-ok")],
                                         purpose: DialogPurpose::LoginFailed,
                                     }));

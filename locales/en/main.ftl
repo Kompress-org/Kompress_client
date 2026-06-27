@@ -387,3 +387,66 @@ error-decimal-arg-invalid = Invalid { $label }
 # --- Export / CSV parse errors (bail!) ------------------------------------
 error-export-path-missing = Export path '{ $path }' does not exist
 error-csv-unterminated-quote = CSV record has an unterminated quoted field
+
+# ============================================================================
+# Round 2 additions: import progress labels, buffer close messages, stored-
+# validation dialog, and rule-preview example captions.
+# ============================================================================
+
+# --- Stored validation dialog / import progress / buffer close ------------
+dialog-stored-validation-title = Stored Validation
+import-csv-headers-row = CSV import headers
+import-progress-status = Status:
+import-progress-rows = Rows imported:
+import-progress-inserted = Inserted ids:
+import-progress-last-id = Last source id:
+import-progress-last-error = Last error:
+status-closed-returned-intro = Closed '{ $name }' - returned to Intro
+status-closed-buffer = Closed '{ $name }'
+status-buffer-close-failed = Buffer '{ $name }' could not be closed
+
+# --- Rule preview example captions (src/components/rule_preview.rs) --------
+rp-empty = Empty
+rp-at-min = At min
+rp-too-short = Too short
+rp-above-min = Above min
+rp-at-max = At max
+rp-too-long = Too long
+rp-allowed = Allowed
+rp-other = Other
+rp-mask = Mask
+rp-fits = Fits
+rp-short = Short
+rp-overflow = Overflow
+rp-check = Check
+rp-result = Result
+rp-unavailable = Unavailable
+rp-rejected = Rejected
+rp-pass = Pass
+rp-fail = Fail
+rp-blocked-required = blocked: required
+rp-passes = passes
+rp-fails-below = fails below { $limit }{ $unit }
+rp-fails-above = fails above { $limit }{ $unit }
+rp-blocked-not-allowed = blocked: not allowed
+rp-blocked = blocked
+rp-slot = slot '{ $char }'
+rp-incomplete-display = incomplete display
+rp-extra-input-ignored = extra input ignored
+rp-pending-external = pending external check
+rp-external-disabled = external check disabled
+rp-updates-field = updates field state
+rp-stays-pending = stays pending
+rp-all-digits = all digits
+rp-a-blocked = A is blocked
+rp-letters-only = letters only
+rp-7-blocked = 7 is blocked
+rp-letters-digits = letters and digits
+rp-dash-blocked = - is blocked
+rp-exact-match = exact match
+rp-needs = needs { $char }
+rp-listed-value = listed value
+rp-not-listed = not listed
+rp-matches = matches { $pattern }
+rp-outside-pattern = outside pattern
+rp-outside-rule = outside rule

@@ -384,3 +384,63 @@ error-decimal-arg-invalid = Neplatný { $label }
 # --- Export / CSV parse errors --------------------------------------------
 error-export-path-missing = Cesta exportu '{ $path }' neexistuje
 error-csv-unterminated-quote = Záznam CSV má neukončené pole v úvodzovkách
+
+# ============================================================================
+# Round 2 additions (Slovak).
+# ============================================================================
+
+dialog-stored-validation-title = Uložená validácia
+import-csv-headers-row = Hlavičky CSV importu
+import-progress-status = Stav:
+import-progress-rows = Importované riadky:
+import-progress-inserted = Vložené id:
+import-progress-last-id = Posledné zdrojové id:
+import-progress-last-error = Posledná chyba:
+status-closed-returned-intro = Zatvorené '{ $name }' - návrat na Úvod
+status-closed-buffer = Zatvorené '{ $name }'
+status-buffer-close-failed = Buffer '{ $name }' sa nepodarilo zatvoriť
+
+rp-empty = Prázdne
+rp-at-min = Na minime
+rp-too-short = Príliš krátke
+rp-above-min = Nad minimom
+rp-at-max = Na maxime
+rp-too-long = Príliš dlhé
+rp-allowed = Povolené
+rp-other = Iné
+rp-mask = Maska
+rp-fits = Vyhovuje
+rp-short = Krátke
+rp-overflow = Preplnené
+rp-check = Kontrola
+rp-result = Výsledok
+rp-unavailable = Nedostupné
+rp-rejected = Zamietnuté
+rp-pass = Prejde
+rp-fail = Zlyhá
+rp-blocked-required = blokované: povinné
+rp-passes = prejde
+rp-fails-below = zlyhá pod { $limit }{ $unit }
+rp-fails-above = zlyhá nad { $limit }{ $unit }
+rp-blocked-not-allowed = blokované: nepovolené
+rp-blocked = blokované
+rp-slot = pozícia '{ $char }'
+rp-incomplete-display = neúplné zobrazenie
+rp-extra-input-ignored = nadbytočný vstup ignorovaný
+rp-pending-external = čaká na externú kontrolu
+rp-external-disabled = externá kontrola vypnutá
+rp-updates-field = aktualizuje stav poľa
+rp-stays-pending = zostáva čakajúce
+rp-all-digits = samé číslice
+rp-a-blocked = A je blokované
+rp-letters-only = iba písmená
+rp-7-blocked = 7 je blokované
+rp-letters-digits = písmená a číslice
+rp-dash-blocked = - je blokované
+rp-exact-match = presná zhoda
+rp-needs = potrebuje { $char }
+rp-listed-value = uvedená hodnota
+rp-not-listed = neuvedené
+rp-matches = zodpovedá { $pattern }
+rp-outside-pattern = mimo vzoru
+rp-outside-rule = mimo pravidla

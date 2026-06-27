@@ -152,7 +152,7 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     let widths = std::iter::repeat_n(Constraint::Min(12), column_count).collect::<Vec<_>>();
     let table = Table::new(rows, widths)
         .style(theme.text)
-        .header(Row::new(vec![Cell::from("CSV import headers")]));
+        .header(Row::new(vec![Cell::from(crate::tr!("import-csv-headers-row"))]));
     f.render_widget(table, inner);
 }
 
@@ -160,31 +160,31 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
     let progress = &page.state.progress;
     let status = Paragraph::new(vec![
         Line::from(vec![
-            Span::styled("Status: ", theme.muted),
+            Span::styled(format!("{} ", crate::tr!("import-progress-status")), theme.muted),
             Span::styled(&page.state.status_message, theme.text),
         ]),
         Line::from(vec![
-            Span::styled("Rows imported: ", theme.muted),
+            Span::styled(format!("{} ", crate::tr!("import-progress-rows")), theme.muted),
             Span::styled(
                 progress.rows_imported.to_string(),
                 theme.text,
             ),
             Span::raw("  "),
-            Span::styled("Inserted ids: ", theme.muted),
+            Span::styled(format!("{} ", crate::tr!("import-progress-inserted")), theme.muted),
             Span::styled(
                 progress.inserted_ids_count.to_string(),
                 theme.text,
             ),
         ]),
         Line::from(vec![
-            Span::styled("Last source id: ", theme.muted),
+            Span::styled(format!("{} ", crate::tr!("import-progress-last-id")), theme.muted),
             Span::styled(
                 &progress.last_source_primary_key,
                 theme.text,
             ),
         ]),
         Line::from(vec![
-            Span::styled("Last error: ", theme.muted),
+            Span::styled(format!("{} ", crate::tr!("import-progress-last-error")), theme.muted),
             Span::styled(&progress.last_error, theme.text),
         ]),
     ])
