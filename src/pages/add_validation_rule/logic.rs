@@ -25,7 +25,7 @@ impl TryFrom<&AddValidationRuleState> for SaveValidationRuleDraft {
     fn try_from(value: &AddValidationRuleState) -> Result<Self> {
         let name = value.rule_name_input.trim();
         if name.is_empty() {
-            return Err(anyhow!("Rule name cannot be empty."));
+            return Err(anyhow!(crate::tr!("error-rule-name-empty")));
         }
 
         let description = value.description_input.trim();
@@ -162,8 +162,8 @@ pub fn handle_save_side_effect(
     orchestrator: &mut ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Saving",
-        "Please wait...",
+        crate::tr!("loading-saving-title"),
+        crate::tr!("loading-please-wait"),
     ));
 
     let save_draft = match SaveValidationRuleDraft::try_from(&draft) {

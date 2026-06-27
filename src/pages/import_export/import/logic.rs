@@ -72,10 +72,10 @@ pub fn handle_import_csv_action(
 ) {
     page.sync_from_editor();
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Import",
-        "Processing CSV import...",
+        crate::tr!("loading-import-title"),
+        crate::tr!("loading-processing-csv"),
     ));
-    state.interaction.command_message = "Processing CSV import...".to_string();
+    state.interaction.command_message = crate::tr!("loading-processing-csv");
 
     let mut import_state = page.state.clone();
     let mut profile_tree = state.profile_tree.clone();
@@ -209,7 +209,7 @@ pub async fn import_csv(
     for _ in 0..progress.rows_imported {
         if reader.next_record()?.is_none() {
             state.progress = progress.clone();
-            state.status_message = "Import is already complete for stored progress.".to_string();
+            state.status_message = crate::tr!("status-import-already-complete");
             return Ok(state.status_message.clone());
         }
     }
@@ -297,7 +297,7 @@ async fn resolve_selected_target(
     let target_tables = state.target_tables();
     if target_tables.is_empty() {
         let [profile] = profiles.as_slice() else {
-            bail!("Target profile is required to export an import head");
+            bail!(crate::tr!("error-import-profile-required-head"));
         };
         let table_names = profile
             .tables
@@ -331,7 +331,7 @@ async fn resolve_selected_target(
             state.source_table = state.target_table.clone();
             Ok(())
         }
-        [] => bail!("Could not find a profile containing table(s): {}", target_tables.join(", ")),
+        [] => bail!(crate::tr!("error-no-profile-for-tables", "tables" => target_tables.join(", "))),
         profiles => bail!(
             "Target profile is ambiguous for table(s) {}: {}",
             target_tables.join(", "),
@@ -350,7 +350,7 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
 
     let mut first = reader
         .next_record()?
-        .ok_or_else(|| anyhow!("CSV file is empty"))?;
+        .ok_or_else(|| anyhow!(crate::tr!("error-csv-empty")))?;
     if let Some(profile_name) = parse_profile_header(&first) {
         if !state.target_profile.trim().is_empty() && state.target_profile != profile_name {
             bail!(
@@ -362,7 +362,7 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
         state.target_profile = profile_name;
         first = reader
             .next_record()?
-            .ok_or_else(|| anyhow!("CSV file is missing table or column header row"))?;
+            .ok_or_else(|| anyhow!(crate::tr!("error-csv-missing-table-column-header")))?;
     }
     let mut second = None;
     let mut candidates = Vec::new();
@@ -412,7 +412,7 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
     }
 
     let (profile_name, tables, header) = match candidates.len() {
-        0 => bail!("CSV header does not match the selected or available import tables"),
+        0 => bail!(crate::tr!("error-csv-header-no-match")),
         1 => candidates.remove(0),
         _ => {
             let labels = candidates
@@ -453,7 +453,7 @@ async fn load_import_tables(
     target_tables: &[String],
 ) -> Result<Vec<ImportTable>> {
     if state.target_profile.trim().is_empty() || target_tables.is_empty() {
-        bail!("Target profile and table are required");
+        bail!(crate::tr!("error-import-profile-table-required"));
     }
 
     load_import_tables_for_profile(state.target_profile.clone(), grpc, target_tables).await
@@ -487,7 +487,7 @@ async fn ensure_profile_tree_loaded(
         *profile_tree = grpc.get_profile_tree().await?;
     }
     if profile_tree.profiles.is_empty() {
-        bail!("No profiles are available for import target inference");
+        bail!(crate::tr!("error-no-profiles-for-import"));
     }
     Ok(())
 }
@@ -506,7 +506,7 @@ fn candidate_profiles<'a>(
         .filter(|profile| profile.name == selected_profile)
         .collect::<Vec<_>>();
     if profiles.is_empty() {
-        bail!("Selected profile '{}' is not available", selected_profile);
+        bail!(crate::tr!("error-selected-profile-unavailable", "name" => format!("{}", selected_profile)));
     }
     Ok(profiles)
 }
@@ -608,7 +608,7 @@ fn read_second_header<'a, R: std::io::BufRead>(
         *second = Some(
             reader
                 .next_record()?
-                .ok_or_else(|| anyhow!("CSV file is missing column header row"))?,
+                .ok_or_else(|| anyhow!(crate::tr!("error-csv-missing-column-header")))?,
         );
     }
     Ok(second.as_ref().expect("second header was inserted"))
@@ -709,14 +709,14 @@ async fn send_table_chunk(
 
 fn validate_csv_path(state: &ImportData) -> Result<()> {
     if state.csv_path.trim().is_empty() {
-        bail!("CSV path is required");
+        bail!(crate::tr!("error-csv-path-required"));
     }
     Ok(())
 }
 
 fn resolve_export_head_path(state: &ImportData, target_tables: &[String]) -> Result<PathBuf> {
     if state.csv_path.trim().is_empty() {
-        bail!("CSV path is required");
+        bail!(crate::tr!("error-csv-path-required"));
     }
 
     let csv_path = PathBuf::from(state.csv_path.trim());

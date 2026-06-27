@@ -308,7 +308,7 @@ impl BufferState {
         if let Some(AppView::Intro) = current_view_cloned {
             if self.history.len() == 1 {
                 self.close_active_buffer();
-                return "Intro buffer reset".to_string();
+                return crate::tr!("status-intro-buffer-reset");
             }
         }
 

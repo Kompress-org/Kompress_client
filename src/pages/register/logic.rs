@@ -29,13 +29,21 @@ pub fn handle_registration_result(
     match result {
         RegisterResult::Success(response) => {
             let success_message = format!(
-                "Registration Successful!\n\nUser ID: {}\nUsername: {}\nEmail: {}\nRole: {}",
-                response.id, response.username, response.email, response.role
+                "{}\n\n{}: {}\n{}: {}\n{}: {}\n{}: {}",
+                crate::tr!("register-success-heading"),
+                crate::tr!("field-user-id"),
+                response.id,
+                crate::tr!("field-username"),
+                response.username,
+                crate::tr!("field-email"),
+                response.email,
+                crate::tr!("field-role"),
+                response.role
             );
             orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: "Registration Success".to_string(),
+                title: crate::tr!("dialog-register-success-title"),
                 message: success_message.clone(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: Some(DialogPurpose::RegisterSuccess),
                 is_loading: false,
             }));
@@ -43,9 +51,9 @@ pub fn handle_registration_result(
         }
         RegisterResult::Failure(err_msg) | RegisterResult::ConnectionError(err_msg) => {
             orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: "Registration Failed".to_string(),
+                title: crate::tr!("dialog-register-failed-title"),
                 message: err_msg.clone(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: Some(DialogPurpose::RegisterFailed),
                 is_loading: false,
             }));
@@ -71,8 +79,8 @@ pub fn handle_register_side_effect(
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Registering",
-        "Please wait...",
+        crate::tr!("loading-registering-title"),
+        crate::tr!("loading-please-wait"),
     ));
 
     let channel = grpc.channel();

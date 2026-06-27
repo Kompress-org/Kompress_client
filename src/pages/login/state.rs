@@ -230,9 +230,9 @@ impl LoginFormState {
 
         if username.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Login Error".into(),
-                message: "Username cannot be empty.".into(),
-                buttons: vec!["OK".into()],
+                title: crate::tr!("dialog-login-error-title"),
+                message: crate::tr!("error-username-empty"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }

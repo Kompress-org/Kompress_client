@@ -397,7 +397,8 @@ impl ActionExecutor {
                 if buffer.close_active_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {
-                    state.interaction.command_message = "Cannot close the only pane".to_string();
+                    state.interaction.command_message =
+                        crate::tr!("status-cannot-close-only-pane");
                 }
             }
             AppAction::FocusNextPane => {
@@ -457,7 +458,7 @@ impl ActionExecutor {
     ) {
         if !matches!(router.current, Page::Form(_)) {
             state.interaction.command_message =
-                "Splits are currently available for form buffers only".to_string();
+                crate::tr!("status-splits-form-buffers-only");
             return;
         }
 
@@ -473,7 +474,7 @@ impl ActionExecutor {
                         });
                 if !state.clone_form_editor_instance(&source_instance, &active_instance) {
                     state.interaction.command_message =
-                        "Failed to create independent editor for split pane".to_string();
+                        crate::tr!("status-split-editor-failed");
                 }
             }
             Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
@@ -1396,9 +1397,9 @@ impl ActionExecutor {
                     state.interaction.command_message = message.clone();
                     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                         DialogData::new(
-                            "Import blocked",
+                            &crate::tr!("dialog-import-blocked-title"),
                             &message,
-                            vec!["OK".to_string()],
+                            vec![crate::tr!("common-ok")],
                             crate::ui::handlers::context::DialogPurpose::ImportFailed,
                         ),
                     ));

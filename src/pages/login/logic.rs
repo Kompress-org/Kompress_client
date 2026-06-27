@@ -47,13 +47,19 @@ pub fn handle_login_result(
             }
 
             let success_message = format!(
-                "Login Successful!\n\nUsername: {}\nUser ID: {}\nRole: {}",
-                response.username, response.user_id, response.role
+                "{}\n\n{}: {}\n{}: {}\n{}: {}",
+                crate::tr!("login-success-heading"),
+                crate::tr!("field-username"),
+                response.username,
+                crate::tr!("field-user-id"),
+                response.user_id,
+                crate::tr!("field-role"),
+                response.role
             );
             orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: "Login Success".to_string(),
+                title: crate::tr!("dialog-login-success-title"),
                 message: success_message.clone(),
-                buttons: vec!["Menu".to_string(), "Exit".to_string()],
+                buttons: vec![crate::tr!("common-menu"), crate::tr!("common-exit")],
                 purpose: Some(DialogPurpose::LoginSuccess),
                 is_loading: false,
             }));
@@ -61,9 +67,9 @@ pub fn handle_login_result(
         }
         LoginResult::Failure(err_msg) | LoginResult::ConnectionError(err_msg) => {
             orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: "Login Failed".to_string(),
+                title: crate::tr!("dialog-login-failed-title"),
                 message: err_msg.clone(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: Some(DialogPurpose::LoginFailed),
                 is_loading: false,
             }));
@@ -89,8 +95,8 @@ pub fn handle_login_side_effect(
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Authentication",
-        "Connecting to server...",
+        crate::tr!("loading-authentication-title"),
+        crate::tr!("loading-connecting"),
     ));
 
     let channel = grpc.channel();

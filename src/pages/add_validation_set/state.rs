@@ -223,13 +223,13 @@ impl AddValidationSetPageState {
             match self.selected_draft_rule_entry() {
                 Some(AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index }) => {
                     let Some(item) = self.state.rule_items.get(rule_item_index) else {
-                        return "Select a rule in Rules to preview it.".to_string();
+                        return crate::tr!("preview-select-rule");
                     };
                     return format_rule_item_preview_text(&self.state, item);
                 }
                 Some(AddValidationSetDraftRuleEntry::GlobalRule(entry)) => {
                     let Some(rule) = self.state.reusable_rules.get(entry.index) else {
-                        return "Select a rule in Rules to preview it.".to_string();
+                        return crate::tr!("preview-select-rule");
                     };
                     let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                         position: 0,
@@ -243,7 +243,7 @@ impl AddValidationSetPageState {
                     };
                     return format_rule_item_preview_text(&self.state, &item);
                 }
-                None => return "Select a rule in Rules to preview it.".to_string(),
+                None => return crate::tr!("preview-select-rule"),
             };
         }
 
@@ -416,9 +416,9 @@ impl AddValidationSetPageState {
             Ok(draft) => draft,
             Err(error) => {
                 return Ok(Some(AppAction::ShowDialog {
-                    title: "Save Error".to_string(),
+                    title: crate::tr!("dialog-save-error-title"),
                     message: error.to_string(),
-                    buttons: vec!["OK".to_string()],
+                    buttons: vec![crate::tr!("common-ok")],
                     purpose: DialogPurpose::LoginFailed,
                 }));
             }
@@ -426,9 +426,9 @@ impl AddValidationSetPageState {
 
         if let Err(error) = validate_rule_items_for_save(&state_for_save, &draft.rule_items) {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
+                title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -496,9 +496,9 @@ impl AddValidationSetPageState {
         }
 
         crate::focus_manager::show_dialog(DialogData {
-            title: "Discard New Set".to_string(),
-            message: "Discard this new set draft and return to the library?".to_string(),
-            buttons: vec!["Discard".to_string(), "Cancel".to_string()],
+            title: crate::tr!("dialog-discard-new-set-title"),
+            message: crate::tr!("dialog-discard-new-set-message"),
+            buttons: vec![crate::tr!("common-discard"), crate::tr!("common-cancel")],
             purpose: Some(DialogPurpose::DiscardValidationSetDraft),
             is_loading: false,
         })
@@ -903,11 +903,11 @@ impl AddValidationSetPageState {
             .with_field_weights(client_field_weights());
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
         if self.new_set_draft_active {
-            picker.query_placeholder = "Search global rules".to_string();
-            picker.empty_preview = "No global rules match this query.".to_string();
+            picker.query_placeholder = crate::tr!("picker-search-global-rules");
+            picker.empty_preview = crate::tr!("picker-no-global-rules");
         } else {
-            picker.query_placeholder = "Search sets and global rules".to_string();
-            picker.empty_preview = "No sets or global rules match this query.".to_string();
+            picker.query_placeholder = crate::tr!("picker-search-sets-and-rules");
+            picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
         }
         picker.set_scopes(self.current_library_picker_scopes());
         picker
@@ -916,11 +916,11 @@ impl AddValidationSetPageState {
     pub fn sync_library_picker(&self, picker: &mut PickerData) {
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
         if self.new_set_draft_active {
-            picker.query_placeholder = "Search global rules".to_string();
-            picker.empty_preview = "No global rules match this query.".to_string();
+            picker.query_placeholder = crate::tr!("picker-search-global-rules");
+            picker.empty_preview = crate::tr!("picker-no-global-rules");
         } else {
-            picker.query_placeholder = "Search sets and global rules".to_string();
-            picker.empty_preview = "No sets or global rules match this query.".to_string();
+            picker.query_placeholder = crate::tr!("picker-search-sets-and-rules");
+            picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
         }
         picker.set_scopes(self.current_library_picker_scopes());
         picker.set_entries(self.current_library_picker_entries());

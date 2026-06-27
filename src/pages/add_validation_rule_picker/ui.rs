@@ -365,5 +365,5 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
         AddValidationRulePickerButton::Back.index(),
     ));
 
-    render_button(f, button_chunks[0], "Back", focused, theme);
+    render_button(f, button_chunks[0], &crate::tr!("common-back"), focused, theme);
 }

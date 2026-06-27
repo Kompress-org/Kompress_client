@@ -75,9 +75,9 @@ pub fn process_save_table_result(
                 Ok(ref success_message) => {
                     show_dialog(
                         orchestrator,
-                        "Save Successful",
+                        &crate::tr!("dialog-save-success-title"),
                         success_message,
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::SaveTableSuccess,
                     );
                     if let Page::AddTable(page) = &mut router.current {
@@ -88,12 +88,13 @@ pub fn process_save_table_result(
                 Err(e) => {
                     show_dialog(
                         orchestrator,
-                        "Save Failed",
+                        &crate::tr!("dialog-save-failed-title"),
                         &format!("{:#}", e),
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::LoginFailed,
                     );
-                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    app_state.interaction.command_message =
+                        crate::tr!("status-save-failed", "error" => format!("{}", e));
                 }
             }
             true
@@ -119,9 +120,9 @@ pub fn process_save_logic_result(
                 Ok(ref success_message) => {
                     show_dialog(
                         orchestrator,
-                        "Save Successful",
+                        &crate::tr!("dialog-save-success-title"),
                         success_message,
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::SaveLogicSuccess,
                     );
                     if let Page::AddLogic(page) = &mut router.current {
@@ -130,7 +131,8 @@ pub fn process_save_logic_result(
                     }
                 }
                 Err(e) => {
-                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    app_state.interaction.command_message =
+                        crate::tr!("status-save-failed", "error" => format!("{}", e));
                 }
             }
             true
@@ -156,9 +158,9 @@ pub fn process_save_validation_result(
                 Ok(ref success_message) => {
                     show_dialog(
                         orchestrator,
-                        "Save Successful",
+                        &crate::tr!("dialog-save-success-title"),
                         success_message,
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::SaveValidationSuccess,
                     );
                     if let Page::AddValidation(page) = &mut router.current {
@@ -174,12 +176,13 @@ pub fn process_save_validation_result(
                     }
                 }
                 Err(e) => {
-                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    app_state.interaction.command_message =
+                        crate::tr!("status-save-failed", "error" => format!("{}", e));
                     show_dialog(
                         orchestrator,
-                        "Save Error",
+                        &crate::tr!("dialog-save-error-title"),
                         &e.to_string(),
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::LoginFailed,
                     );
                 }
@@ -207,12 +210,13 @@ pub fn process_form_save_result(
                     crate::pages::forms::apply_async_save_result(app_state, save_result)
                 }
                 Err(e) => {
-                    app_state.interaction.command_message = format!("Save failed: {}", e);
+                    app_state.interaction.command_message =
+                        crate::tr!("status-save-failed", "error" => format!("{}", e));
                     show_dialog(
                         orchestrator,
-                        "Save failed",
+                        &crate::tr!("dialog-save-failed-title"),
                         &format!("{:#}", e),
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::SaveFormFailed,
                     );
                 }
@@ -245,14 +249,15 @@ pub fn process_import_result(
                     app_state.interaction.command_message = message.clone();
                     show_dialog(
                         orchestrator,
-                        "Import successful",
+                        &crate::tr!("dialog-import-success-title"),
                         &message,
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::ImportSuccess,
                     );
                 }
                 Err(error) => {
-                    let message = format!("Import failed: {:#}", error);
+                    let message =
+                        crate::tr!("status-import-failed", "error" => format!("{:#}", error));
                     import_result.state.status_message = message.clone();
                     import_result.state.progress.last_error = message.clone();
                     if let Page::Import(page) = &mut router.current {
@@ -262,9 +267,9 @@ pub fn process_import_result(
                     app_state.interaction.command_message = message.clone();
                     show_dialog(
                         orchestrator,
-                        "Import failed",
+                        &crate::tr!("dialog-import-failed-title"),
                         &message,
-                        vec!["OK".to_string()],
+                        vec![crate::tr!("common-ok")],
                         DialogPurpose::ImportFailed,
                     );
                 }

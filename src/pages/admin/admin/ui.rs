@@ -318,14 +318,14 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Buttons ---
-    let buttons: [(usize, &str); 7] = [
-        (0, "Add Logic"),
-        (1, "Add Validation"),
-        (2, "Add Rules"),
-        (3, "Add Table"),
-        (4, "Import"),
-        (5, "Export"),
-        (6, "Cancel"),
+    let buttons: [(usize, String); 7] = [
+        (0, crate::tr!("admin-btn-add-logic")),
+        (1, crate::tr!("admin-btn-add-validation")),
+        (2, crate::tr!("admin-btn-add-rules")),
+        (3, crate::tr!("admin-btn-add-table")),
+        (4, crate::tr!("common-import")),
+        (5, crate::tr!("common-export")),
+        (6, crate::tr!("common-cancel")),
     ];
 
     let button_rows = Layout::default()
@@ -340,12 +340,12 @@ pub fn render_admin_panel_admin(
             .constraints([Constraint::Ratio(1, 4); 4])
             .split(button_rows[0]);
         for i in 0..4 {
-            let (btn_index, label) = buttons[i];
+            let (btn_index, label) = &buttons[i];
             render_button(
                 f,
                 chunks[i],
                 label,
-                focus_query.is_focused(&FocusTarget::Button(btn_index)),
+                focus_query.is_focused(&FocusTarget::Button(*btn_index)),
                 theme,
             );
         }
@@ -358,12 +358,12 @@ pub fn render_admin_panel_admin(
             .constraints([Constraint::Ratio(1, 3); 3])
             .split(button_rows[1]);
         for i in 4..7 {
-            let (btn_index, label) = buttons[i];
+            let (btn_index, label) = &buttons[i];
             render_button(
                 f,
                 chunks[i - 4],
                 label,
-                focus_query.is_focused(&FocusTarget::Button(btn_index)),
+                focus_query.is_focused(&FocusTarget::Button(*btn_index)),
                 theme,
             );
         }

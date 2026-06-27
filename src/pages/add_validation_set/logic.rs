@@ -64,8 +64,7 @@ pub fn select_library_search_result(
         .flatten();
 
     let Some(entry) = selected_entry else {
-        state.interaction.command_message =
-            "Nothing selected in the validation set library search.".to_string();
+        state.interaction.command_message = crate::tr!("status-nothing-selected-set");
         return;
     };
 
@@ -98,8 +97,7 @@ pub fn return_inline_validation_rule_to_set(
     draft: AddValidationRuleState,
 ) -> Option<AppAction> {
     let Some(mut set_draft) = state.pending_validation_set_draft.take() else {
-        state.interaction.command_message =
-            "No validation set draft is waiting for this private rule.".to_string();
+        state.interaction.command_message = crate::tr!("status-no-set-draft-waiting");
         return None;
     };
 
@@ -128,7 +126,7 @@ impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {
     fn try_from(value: &AddValidationSetState) -> Result<Self> {
         let name = value.set_name_input.trim();
         if name.is_empty() {
-            return Err(anyhow!("Set name cannot be empty."));
+            return Err(anyhow!(crate::tr!("error-set-name-empty")));
         }
 
         let description = value.description_input.trim();
@@ -138,9 +136,7 @@ impl TryFrom<&AddValidationSetState> for SaveValidationSetDraft {
         }
 
         if rule_items.is_empty() {
-            return Err(anyhow!(
-                "Validation set must contain at least one rule item."
-            ));
+            return Err(anyhow!(crate::tr!("error-set-needs-one-rule")));
         }
 
         for (position, item) in rule_items.iter_mut().enumerate() {
@@ -188,7 +184,7 @@ pub fn validate_rule_items_for_save(
             }
             Some(validation_set_rule_item::Source::InlineValidation(validation)) => validation,
             None => {
-                return Err(anyhow!("Validation set item must provide a rule source."));
+                return Err(anyhow!(crate::tr!("error-set-needs-rule-source")));
             }
         };
 
@@ -226,7 +222,7 @@ fn resolve_global_rule_validation_by_name<'a>(
         .reusable_rules
         .iter()
         .find(|rule| rule.name == rule_name)
-        .ok_or_else(|| anyhow!("Global rule '{}' is not loaded.", rule_name))?;
+        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-not-loaded", "name" => format!("{}", rule_name))))?;
 
     resolve_global_rule_validation(rule)
 }
@@ -239,7 +235,7 @@ fn resolve_global_rule_validation_by_id(
         .reusable_rules
         .iter()
         .find(|rule| rule.id == Some(rule_id))
-        .ok_or_else(|| anyhow!("Global rule id '{}' is not loaded.", rule_id))?;
+        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-id-not-loaded", "id" => format!("{}", rule_id))))?;
 
     resolve_global_rule_validation(rule)
 }
@@ -249,7 +245,7 @@ fn resolve_global_rule_validation(
 ) -> Result<&common::proto::komp_ac::table_validation::FieldValidation> {
     rule.validation
         .as_ref()
-        .ok_or_else(|| anyhow!("Global rule '{}' has no validation payload.", rule.name))
+        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone())))
 }
 
 pub fn build_current_rule_item(
@@ -260,9 +256,7 @@ pub fn build_current_rule_item(
         "" | "global" | "global_rule" | "global reusable rule" => {
             let rule_name = state.global_rule_name_input.trim();
             if rule_name.is_empty() {
-                return Err(anyhow!(
-                    "Global Rule Name is required for global rule items."
-                ));
+                return Err(anyhow!(crate::tr!("error-global-rule-name-required")));
             }
             validation_set_rule_item::Source::GlobalRuleName(rule_name.to_string())
         }
@@ -435,7 +429,7 @@ fn resolve_rule_item_validation<'a>(
             resolve_global_rule_validation_by_id(state, *rule_id)
         }
         Some(validation_set_rule_item::Source::InlineValidation(validation)) => Ok(validation),
-        None => Err(anyhow!("Validation set item must provide a rule source.")),
+        None => Err(anyhow!(crate::tr!("error-set-needs-rule-source"))),
     }
 }
 
@@ -500,8 +494,8 @@ pub fn handle_save_side_effect(
     orchestrator: &mut ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Saving",
-        "Please wait...",
+        crate::tr!("loading-saving-title"),
+        crate::tr!("loading-please-wait"),
     ));
 
     let save_draft = match SaveValidationSetDraft::try_from(&draft) {

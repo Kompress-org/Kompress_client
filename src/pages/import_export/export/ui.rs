@@ -183,8 +183,8 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(area);
     let buttons = [
-        (ExportButton::Export, "Export"),
-        (ExportButton::Cancel, "Cancel"),
+        (ExportButton::Export, crate::tr!("common-export")),
+        (ExportButton::Cancel, crate::tr!("common-cancel")),
     ];
 
     for (index, (button, label)) in buttons.iter().enumerate() {

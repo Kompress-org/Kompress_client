@@ -13,10 +13,10 @@ async fn handle_save_table_action(
     add_table_state: &AddTableState,
 ) -> Result<String> {
     if add_table_state.table_name.is_empty() {
-        return Err(anyhow!("Table name cannot be empty."));
+        return Err(anyhow!(crate::tr!("error-table-name-empty")));
     }
     if add_table_state.columns.is_empty() {
-        return Err(anyhow!("Table must have at least one column."));
+        return Err(anyhow!(crate::tr!("error-table-needs-column")));
     }
 
     let columns = add_table_state
@@ -50,14 +50,14 @@ async fn handle_save_table_action(
 
     let response = grpc_client.post_table_definition(request).await?;
     if response.success {
-        Ok(format!(
-            "Table '{}' saved successfully.",
-            add_table_state.table_name
-        ))
+        Ok(crate::tr!("status-table-saved", "name" => add_table_state.table_name.clone()))
     } else if !response.sql.is_empty() {
-        Err(anyhow!("Server failed to save table: {}", response.sql))
+        Err(anyhow!(crate::tr!(
+            "error-server-save-table",
+            "detail" => format!("{}", response.sql)
+        )))
     } else {
-        Err(anyhow!("Server failed to save table (unknown reason)."))
+        Err(anyhow!(crate::tr!("error-server-save-table-unknown")))
     }
 }
 
@@ -68,8 +68,8 @@ pub fn handle_save_side_effect(
     orchestrator: &mut ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Saving",
-        "Please wait...",
+        crate::tr!("loading-saving-title"),
+        crate::tr!("loading-please-wait"),
     ));
 
     let sender = state.interaction.save_table_result_sender.clone();

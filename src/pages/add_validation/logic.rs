@@ -78,8 +78,7 @@ pub fn select_library_search_result(
         .flatten();
 
     let Some(entry) = selected_entry else {
-        state.interaction.command_message =
-            "Nothing selected in the validation assignment search.".to_string();
+        state.interaction.command_message = crate::tr!("status-nothing-selected-assignment");
         return;
     };
 
@@ -94,9 +93,9 @@ pub fn select_library_search_result(
     ));
     if !applied {
         state.interaction.command_message = if page.selected_column_has_stored_validation() {
-            "Remove the stored validation before assigning a different set or rule.".to_string()
+            crate::tr!("status-remove-stored-first")
         } else {
-            "Select a column before assigning a validation library item.".to_string()
+            crate::tr!("status-select-column-first")
         };
     }
 }
@@ -108,11 +107,11 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
         let table_name = value
             .selected_table_name
             .clone()
-            .ok_or_else(|| anyhow!("No target table name selected."))?;
+            .ok_or_else(|| anyhow!(crate::tr!("error-no-target-table-name")))?;
 
         if let Some(target_column) = value.pending_validation_removal.as_deref() {
             if target_column.trim().is_empty() {
-                return Err(anyhow!("No stored validation column selected for removal."));
+                return Err(anyhow!(crate::tr!("error-no-stored-validation-column")));
             }
 
             if value
@@ -120,9 +119,7 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
                 .iter()
                 .any(|assignment| assignment.dirty)
             {
-                return Err(anyhow!(
-                    "Save or clear pending validation assignments before removing stored validation."
-                ));
+                return Err(anyhow!(crate::tr!("error-save-clear-pending")));
             }
 
             if !value
@@ -159,16 +156,14 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
         {
             let target_column = assignment.column.trim();
             if target_column.is_empty() {
-                return Err(anyhow!(
-                    "A pending validation assignment has no target column."
-                ));
+                return Err(anyhow!(crate::tr!("error-pending-has-no-column")));
             }
 
             let source = assignment.pending_source.as_ref().ok_or_else(|| {
-                anyhow!(
-                    "Column '{}' has no validation source selected.",
-                    target_column
-                )
+                anyhow!(crate::tr!(
+                    "error-column-no-source",
+                    "column" => format!("{}", target_column)
+                ))
             })?;
 
             match source {
@@ -178,7 +173,7 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
                         .get(*index)
                         .filter(|set| set.name == *name)
                         .ok_or_else(|| {
-                            anyhow!("Validation set '{}' is no longer available.", name)
+                            anyhow!(crate::tr!("error-validation-set-unavailable", "name" => format!("{}", name)))
                         })?;
 
                     assignments.push(ColumnValidationSaveDraft::Set {
@@ -192,13 +187,13 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
                         .get(*index)
                         .filter(|rule| rule.name == *name)
                         .ok_or_else(|| {
-                            anyhow!("Global validation rule '{}' is no longer available.", name)
+                            anyhow!(crate::tr!("error-global-rule-unavailable", "name" => format!("{}", name)))
                         })?;
                     let mut validation = rule.validation.clone().ok_or_else(|| {
-                        anyhow!(
-                            "Selected global rule '{}' has no validation payload.",
-                            rule.name
-                        )
+                        anyhow!(crate::tr!(
+                            "error-selected-global-rule-no-payload",
+                            "name" => rule.name.clone()
+                        ))
                     })?;
                     validation.data_key = target_column.to_string();
 
@@ -212,9 +207,7 @@ impl TryFrom<&AddValidationState> for SaveValidationDraft {
         }
 
         if assignments.is_empty() {
-            return Err(anyhow!(
-                "Assign a validation set or global rule to at least one column."
-            ));
+            return Err(anyhow!(crate::tr!("error-assign-one-column")));
         }
 
         Ok(Self::Assignments {
@@ -230,7 +223,7 @@ fn parse_bool(value: &str, default: bool) -> Result<bool> {
         "" => Ok(default),
         "yes" | "true" | "1" | "on" => Ok(true),
         "no" | "false" | "0" | "off" => Ok(false),
-        other => Err(anyhow!("Invalid boolean value '{}'. Use yes or no.", other)),
+        other => Err(anyhow!(crate::tr!("error-invalid-boolean", "value" => format!("{}", other)))),
     }
 }
 
@@ -243,7 +236,7 @@ fn parse_optional_u32(value: &str, label: &str) -> Result<Option<u32>> {
     trimmed
         .parse::<u32>()
         .map(Some)
-        .map_err(|_| anyhow!("{} must be a positive integer.", label))
+        .map_err(|_| anyhow!(crate::tr!("error-must-be-positive-int", "label" => label.to_string())))
 }
 
 fn parse_csv_values(value: &str) -> Vec<String> {
@@ -316,35 +309,29 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
     };
 
     match CharacterConstraintKind::try_from(constraint.kind)
-        .map_err(|_| anyhow!("Unsupported character rule kind."))?
+        .map_err(|_| anyhow!(crate::tr!("error-unsupported-char-rule")))?
     {
         CharacterConstraintKind::CharacterConstraintExact => {
             let value = state.rule_value_input.trim();
             if value.chars().count() != 1 {
-                return Err(anyhow!(
-                    "Rule Value must be exactly one character for Exact character."
-                ));
+                return Err(anyhow!(crate::tr!("error-rule-value-one-char")));
             }
             constraint.exact = Some(value.to_string());
         }
         CharacterConstraintKind::CharacterConstraintOneOf => {
             let values = parse_csv_values(&state.rule_value_input);
             if values.is_empty() {
-                return Err(anyhow!(
-                    "Rule Value must contain comma-separated characters for One of characters."
-                ));
+                return Err(anyhow!(crate::tr!("error-rule-value-csv")));
             }
             if values.iter().any(|value| value.chars().count() != 1) {
-                return Err(anyhow!(
-                    "Each One of characters entry must be exactly one character."
-                ));
+                return Err(anyhow!(crate::tr!("error-one-of-one-char")));
             }
             constraint.one_of = values;
         }
         CharacterConstraintKind::CharacterConstraintRegex => {
             let value = state.rule_value_input.trim();
             if value.is_empty() {
-                return Err(anyhow!("Rule Value must contain a regex pattern."));
+                return Err(anyhow!(crate::tr!("error-rule-value-needs-regex")));
             }
             constraint.regex = Some(value.to_string());
         }
@@ -367,12 +354,12 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
             positions: Vec::new(),
         },
         "custom_range" => {
-            let start = parse_optional_u32(&state.rule_start_input, "Rule Start")?
-                .ok_or_else(|| anyhow!("Rule Start is required for Custom range."))?;
-            let end = parse_optional_u32(&state.rule_end_input, "Rule End")?
-                .ok_or_else(|| anyhow!("Rule End is required for Custom range."))?;
+            let start = parse_optional_u32(&state.rule_start_input, &crate::tr!("field-rule-start"))?
+                .ok_or_else(|| anyhow!(crate::tr!("error-rule-start-required")))?;
+            let end = parse_optional_u32(&state.rule_end_input, &crate::tr!("field-rule-end"))?
+                .ok_or_else(|| anyhow!(crate::tr!("error-rule-end-required")))?;
             if start > end {
-                return Err(anyhow!("Rule Start cannot be greater than Rule End."));
+                return Err(anyhow!(crate::tr!("error-rule-start-gt-end")));
             }
             PatternPosition {
                 kind: PatternPositionKind::PatternPositionRange as i32,
@@ -402,11 +389,11 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
     let case_insensitive = parse_bool(&state.case_insensitive_input, false)?;
     let external_validation_enabled = parse_bool(&state.external_validation_input, false)?;
 
-    let min = parse_optional_u32(&state.min_length_input, "Min Length")?;
-    let max = parse_optional_u32(&state.max_length_input, "Max Length")?;
+    let min = parse_optional_u32(&state.min_length_input, &crate::tr!("field-min-length"))?;
+    let max = parse_optional_u32(&state.max_length_input, &crate::tr!("field-max-length"))?;
     if let (Some(min), Some(max)) = (min, max) {
         if min > max {
-            return Err(anyhow!("Min Length cannot be greater than Max Length."));
+            return Err(anyhow!(crate::tr!("error-min-gt-max")));
         }
     }
 
@@ -444,7 +431,7 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
     } else {
         let input_char = state.mask_input_char_input.trim();
         if input_char.chars().count() != 1 {
-            return Err(anyhow!("Mask Input Char must be exactly one character."));
+            return Err(anyhow!(crate::tr!("error-mask-char-one")));
         }
         Some(DisplayMask {
             pattern: state.mask_pattern_input.trim().to_string(),
@@ -611,7 +598,7 @@ pub fn build_rule_preview_data_for_assignment_rule(
     let validation = rule
         .validation
         .as_ref()
-        .ok_or_else(|| anyhow!("Global rule '{}' has no validation payload.", rule.name))?;
+        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone())))?;
 
     build_rule_preview_data(
         profile_name,
@@ -685,20 +672,20 @@ fn resolve_set_item_validation<'a>(
             .validation_rules
             .iter()
             .find(|rule| rule.name == *rule_name)
-            .ok_or_else(|| anyhow!("Global rule '{}' is not loaded.", rule_name))?
+            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-not-loaded", "name" => format!("{}", rule_name))))?
             .validation
             .as_ref()
-            .ok_or_else(|| anyhow!("Global rule '{}' has no validation payload.", rule_name)),
+            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-no-payload", "name" => format!("{}", rule_name)))),
         Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => state
             .validation_rules
             .iter()
             .find(|rule| rule.id == Some(*rule_id))
-            .ok_or_else(|| anyhow!("Global rule id '{}' is not loaded.", rule_id))?
+            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-id-not-loaded", "id" => format!("{}", rule_id))))?
             .validation
             .as_ref()
-            .ok_or_else(|| anyhow!("Global rule id '{}' has no validation payload.", rule_id)),
+            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-id-no-payload", "id" => format!("{}", rule_id)))),
         Some(validation_set_rule_item::Source::InlineValidation(validation)) => Ok(validation),
-        None => Err(anyhow!("Validation set item must provide a rule source.")),
+        None => Err(anyhow!(crate::tr!("error-set-needs-rule-source"))),
     }
 }
 
@@ -1007,8 +994,8 @@ pub fn handle_save_side_effect(
     orchestrator: &mut ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Saving",
-        "Please wait...",
+        crate::tr!("loading-saving-title"),
+        crate::tr!("loading-please-wait"),
     ));
 
     let save_draft = match SaveValidationDraft::try_from(&draft) {

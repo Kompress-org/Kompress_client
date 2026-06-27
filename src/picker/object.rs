@@ -62,24 +62,23 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
     }
 
     let mut picker = PickerData::with_entries(entries).with_field_weights(client_field_weights());
-    picker.title = Some("admin objects".to_string());
-    picker.query_placeholder =
-        "search tables or use %profile, %table, %dependency, %column, %script".to_string();
-    picker.empty_preview = "No admin objects match this query.".to_string();
+    picker.title = Some(crate::tr!("picker-admin-title"));
+    picker.query_placeholder = crate::tr!("picker-admin-placeholder");
+    picker.empty_preview = crate::tr!("picker-no-admin-objects");
     picker.set_scopes(vec![
-        PickerScope::new("profile", "Profile", vec!["profile".to_string()])
+        PickerScope::new("profile", crate::tr!("object-type-profile"), vec!["profile".to_string()])
             .with_completion_key("profile"),
-        PickerScope::new("table", "Table", vec!["table".to_string()]).with_completion_key("table"),
-        PickerScope::new("dependency", "Dependency", vec!["dependency".to_string()])
+        PickerScope::new("table", crate::tr!("object-type-table"), vec!["table".to_string()]).with_completion_key("table"),
+        PickerScope::new("dependency", crate::tr!("object-type-dependency"), vec!["dependency".to_string()])
             .with_aliases(["dep"])
             .with_completion_key("dependency"),
-        PickerScope::new("column", "Column", vec!["column".to_string()])
+        PickerScope::new("column", crate::tr!("object-type-column"), vec!["column".to_string()])
             .with_aliases(["col"])
             .with_completion_key("column"),
-        PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
+        PickerScope::new("data", crate::tr!("object-type-data"), vec!["data".to_string()]).with_completion_key("data"),
         PickerScope::new(
             "script",
-            "Script",
+            crate::tr!("object-type-script"),
             vec![
                 "script".to_string(),
                 "description".to_string(),
@@ -270,7 +269,7 @@ pub fn schedule_admin_object_picker_row_search(
             mode.last_dispatched_query = query;
         }
         picker.set_entries(Vec::new());
-        picker.empty_preview = "No matching table columns found.".to_string();
+        picker.empty_preview = crate::tr!("picker-no-columns");
         return;
     }
 
@@ -281,7 +280,7 @@ pub fn schedule_admin_object_picker_row_search(
         mode.showing_rows = true;
     }
     picker.set_entries(Vec::new());
-    picker.empty_preview = "Loading matching rows...".to_string();
+    picker.empty_preview = crate::tr!("picker-loading-rows");
 
     let sender = app_state
         .forms_runtime
@@ -338,9 +337,9 @@ pub fn apply_pending_admin_picker_row_results(
                             .collect::<Vec<_>>();
                         picker.set_entries(entries);
                         picker.empty_preview = if rows.is_empty() {
-                            "No rows matched this query.".to_string()
+                            crate::tr!("picker-no-rows")
                         } else {
-                            "Select a row to load it into the form.".to_string()
+                            crate::tr!("picker-select-row")
                         };
                     }
                     Err(error) => {

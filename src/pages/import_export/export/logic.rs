@@ -33,19 +33,20 @@ pub fn handle_export_csv_action(
                 }
             }
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-                "Export successful",
+                &crate::tr!("dialog-export-success-title"),
                 &message,
-                vec!["OK".to_string()],
+                vec![crate::tr!("common-ok")],
                 crate::ui::handlers::context::DialogPurpose::ExportSuccess,
             )));
         }
         Err(error) => {
-            page.state.status_message = format!("Export failed: {}", error);
+            page.state.status_message =
+                crate::tr!("status-export-failed", "error" => format!("{}", error));
             state.interaction.command_message = page.state.status_message.clone();
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-                "Export failed",
+                &crate::tr!("dialog-export-failed-title"),
                 &page.state.status_message,
-                vec!["OK".to_string()],
+                vec![crate::tr!("common-ok")],
                 crate::ui::handlers::context::DialogPurpose::ExportFailed,
             )));
         }
@@ -78,7 +79,7 @@ fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
 pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
     let target_tables = state.target_tables();
     if state.target_profile.trim().is_empty() || target_tables.is_empty() {
-        bail!("Target profile and table are required for export");
+        bail!(crate::tr!("error-export-profile-table-required"));
     }
 
     let tables = load_export_tables(state, grpc, &target_tables).await?;
@@ -151,7 +152,7 @@ pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result
 pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
     let target_tables = state.target_tables();
     if state.target_profile.trim().is_empty() || target_tables.is_empty() {
-        bail!("Target profile and table are required for export preview");
+        bail!(crate::tr!("error-export-preview-profile-table-required"));
     }
 
     let tables = load_export_tables(state, grpc, &target_tables).await?;

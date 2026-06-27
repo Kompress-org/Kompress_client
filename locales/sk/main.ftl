@@ -13,6 +13,7 @@ common-back = Späť
 common-submit = Odoslať
 common-confirm = Potvrdiť
 common-delete = Vymazať
+common-remove = Odstrániť
 common-unknown = Neznáme
 
 # --- Login page (src/pages/login) -----------------------------------------
@@ -32,6 +33,10 @@ admin-profiles-title = Profily
 admin-details-title = Podrobnosti
 admin-no-profiles = Žiadne profily
 admin-select-profile = Vyberte profil
+admin-btn-add-logic = Pridať logiku
+admin-btn-add-validation = Pridať validáciu
+admin-btn-add-rules = Pridať pravidlá
+admin-btn-add-table = Pridať tabuľku
 
 # --- Import / Export pages (src/pages/import_export) -----------------------
 import-title = Import
@@ -57,5 +62,183 @@ validation-live-form-title = Živý formulár
 validation-examples-title = Príklady
 validation-preview-title = Náhľad
 
+# --- Picker (src/picker) --------------------------------------------------
+picker-admin-title = administračné objekty
+picker-admin-placeholder = hľadajte tabuľky alebo použite %profile, %table, %dependency, %column, %script
+picker-no-admin-objects = Žiadne administračné objekty nezodpovedajú tomuto dopytu.
+picker-no-columns = Nenašli sa žiadne zodpovedajúce stĺpce tabuľky.
+picker-loading-rows = Načítavajú sa zodpovedajúce riadky...
+picker-no-rows = Žiadne riadky nezodpovedajú tomuto dopytu.
+picker-select-row = Vyberte riadok na načítanie do formulára.
+picker-no-logic-refs = Pre túto tabuľku ešte nie sú načítané žiadne odkazy na logiku.
+preview-select-rule = Vyberte pravidlo v Pravidlách na zobrazenie náhľadu.
+
+# Object-type scope labels (picker category chips)
+object-type-profile = Profil
+object-type-table = Tabuľka
+object-type-dependency = Závislosť
+object-type-column = Stĺpec
+object-type-data = Údaje
+object-type-script = Skript
+
+# --- Command palette / keybindings picker (src/command_palette) -----------
+palette-keybindings-title = Klávesové skratky
+palette-search-keybindings = Hľadať klávesové skratky
+palette-no-keybindings = Žiadne klávesové skratky nezodpovedajú tomuto dopytu.
+
+# --- Validation set / rule library pickers (add_validation_set) -----------
+picker-search-global-rules = Hľadať globálne pravidlá
+picker-no-global-rules = Žiadne globálne pravidlá nezodpovedajú tomuto dopytu.
+picker-search-sets-and-rules = Hľadať sady a globálne pravidlá
+picker-no-sets-or-rules = Žiadne sady ani globálne pravidlá nezodpovedajú tomuto dopytu.
+
 # --- Render / panes (src/ui/handlers/render.rs) ---------------------------
 pane-form-buffers-only = Tento rozdelený panel dokáže zobraziť iba formulárové buffery.
+
+# --- Common dialog buttons (extra) ----------------------------------------
+common-discard = Zahodiť
+common-continue = Pokračovať
+common-menu = Ponuka
+common-exit = Ukončiť
+common-import = Import
+common-export = Export
+common-preview = Náhľad
+button-export-head = Exportovať hlavičku
+
+# --- Save / Import / Export result dialogs (async_results, *_logic) --------
+dialog-save-success-title = Uloženie úspešné
+dialog-save-failed-title = Uloženie zlyhalo
+dialog-save-error-title = Chyba uloženia
+dialog-import-success-title = Import úspešný
+dialog-import-failed-title = Import zlyhal
+dialog-import-blocked-title = Import zablokovaný
+dialog-export-success-title = Export úspešný
+dialog-export-failed-title = Export zlyhal
+
+# --- Status-bar messages (interaction.command_message) --------------------
+status-save-failed = Uloženie zlyhalo: { $error }
+status-import-failed = Import zlyhal: { $error }
+status-export-failed = Export zlyhal: { $error }
+status-cannot-close-only-pane = Nemožno zatvoriť jediný panel
+status-splits-form-buffers-only = Rozdelenie je momentálne dostupné iba pre formulárové buffery
+status-split-editor-failed = Nepodarilo sa vytvoriť samostatný editor pre rozdelený panel
+status-loading-table = Načítavajú sa údaje pre { $profile }.{ $table }...
+status-error-loading-table = Chyba pri načítaní tabuľky: { $error }
+status-error-loading-data = Chyba pri načítaní údajov: { $error }
+status-new-entry = Nový záznam pre { $profile }.{ $table }
+status-import-already-complete = Import je už dokončený pre uložený priebeh.
+status-export-hint = Nastavte cestu a názov súboru pre export, potom exportujte.
+status-intro-buffer-reset = Úvodný buffer obnovený
+
+# --- Export / import validation (bail!) -----------------------------------
+error-export-profile-table-required = Pre export je potrebný cieľový profil a tabuľka
+error-export-preview-profile-table-required = Pre náhľad exportu je potrebný cieľový profil a tabuľka
+error-import-profile-required-head = Na export hlavičky importu je potrebný cieľový profil
+error-csv-empty = Súbor CSV je prázdny
+error-csv-missing-table-column-header = V súbore CSV chýba riadok hlavičky tabuľky alebo stĺpca
+error-csv-missing-column-header = V súbore CSV chýba riadok hlavičky stĺpca
+error-csv-header-no-match = Hlavička CSV nezodpovedá vybraným ani dostupným tabuľkám importu
+error-import-profile-table-required = Je potrebný cieľový profil a tabuľka
+error-no-profiles-for-import = Nie sú dostupné žiadne profily na odvodenie cieľa importu
+error-csv-path-required = Je potrebná cesta k súboru CSV
+error-no-profile-for-tables = Nepodarilo sa nájsť profil obsahujúci tabuľky: { $tables }
+error-selected-profile-unavailable = Vybraný profil '{ $name }' nie je dostupný
+
+# --- Loading / progress dialogs (show_loading_dialog / show_loading) ------
+loading-saving-title = Ukladá sa
+loading-please-wait = Čakajte prosím...
+loading-table-title = Načítava sa tabuľka
+loading-registering-title = Registruje sa
+loading-authentication-title = Overovanie
+loading-connecting = Pripája sa k serveru...
+loading-import-title = Import
+loading-processing-csv = Spracúva sa import CSV...
+
+# --- Auth dialogs (login / register logic) --------------------------------
+dialog-login-success-title = Prihlásenie úspešné
+dialog-login-failed-title = Prihlásenie zlyhalo
+dialog-login-error-title = Chyba prihlásenia
+error-username-empty = Používateľské meno nemôže byť prázdne.
+dialog-register-success-title = Registrácia úspešná
+dialog-register-failed-title = Registrácia zlyhala
+
+# --- Inline validation / error messages (form save & input checks) --------
+error-no-target-table = Nie je vybraná cieľová tabuľka.
+error-no-target-table-name = Nie je vybraný názov cieľovej tabuľky.
+error-table-name-empty = Názov tabuľky nemôže byť prázdny.
+error-table-needs-column = Tabuľka musí mať aspoň jeden stĺpec.
+error-rule-name-empty = Názov pravidla nemôže byť prázdny.
+error-set-name-empty = Názov sady nemôže byť prázdny.
+error-profile-name-empty = Nemožno uložiť: názov profilu je prázdny
+status-table-saved = Tabuľka '{ $name }' bola úspešne uložená.
+error-server-save-table = Serveru sa nepodarilo uložiť tabuľku: { $detail }
+error-server-save-table-unknown = Serveru sa nepodarilo uložiť tabuľku (neznámy dôvod).
+error-set-needs-rule-source = Položka validačnej sady musí poskytnúť zdroj pravidla.
+error-set-needs-one-rule = Validačná sada musí obsahovať aspoň jednu položku pravidla.
+error-global-rule-name-required = Pre položky globálneho pravidla je potrebný názov globálneho pravidla.
+error-global-rule-not-loaded = Globálne pravidlo '{ $name }' nie je načítané.
+error-global-rule-id-not-loaded = Globálne pravidlo s id '{ $id }' nie je načítané.
+error-global-rule-no-payload = Globálne pravidlo '{ $name }' nemá žiadny validačný obsah.
+error-global-rule-id-no-payload = Globálne pravidlo s id '{ $id }' nemá žiadny validačný obsah.
+error-no-stored-validation-column = Nie je vybraný žiadny uložený validačný stĺpec na odstránenie.
+error-validation-set-unavailable = Validačná sada '{ $name }' už nie je dostupná.
+error-global-rule-unavailable = Globálne validačné pravidlo '{ $name }' už nie je dostupné.
+error-invalid-boolean = Neplatná logická hodnota '{ $value }'. Použite yes alebo no.
+error-must-be-positive-int = { $label } musí byť kladné celé číslo.
+error-unsupported-char-rule = Nepodporovaný druh znakového pravidla.
+error-rule-value-needs-regex = Hodnota pravidla musí obsahovať regulárny výraz.
+error-rule-value-one-char = Hodnota pravidla musí byť presne jeden znak pre Presný znak.
+error-one-of-one-char = Každá položka Jeden zo znakov musí byť presne jeden znak.
+error-rule-value-csv = Hodnota pravidla musí obsahovať znaky oddelené čiarkami pre Jeden zo znakov.
+error-rule-start-required = Pre Vlastný rozsah je potrebný Začiatok pravidla.
+error-rule-end-required = Pre Vlastný rozsah je potrebný Koniec pravidla.
+error-rule-start-gt-end = Začiatok pravidla nemôže byť väčší ako Koniec pravidla.
+error-min-gt-max = Minimálna dĺžka nemôže byť väčšia ako Maximálna dĺžka.
+error-mask-char-one = Znak vstupu masky musí byť presne jeden znak.
+error-pending-has-no-column = Čakajúce validačné priradenie nemá cieľový stĺpec.
+error-column-no-source = Stĺpec '{ $column }' nemá vybraný zdroj validácie.
+error-selected-global-rule-no-payload = Vybrané globálne pravidlo '{ $name }' nemá žiadny validačný obsah.
+error-assign-one-column = Priraďte validačnú sadu alebo globálne pravidlo aspoň k jednému stĺpcu.
+error-save-clear-pending = Pred odstránením uloženej validácie uložte alebo vymažte čakajúce validačné priradenia.
+
+# --- Validation library status messages (non-fatal hints) -----------------
+status-nothing-selected-assignment = V hľadaní validačného priradenia nie je nič vybrané.
+status-nothing-selected-set = V hľadaní knižnice validačných sád nie je nič vybrané.
+status-remove-stored-first = Pred priradením inej sady alebo pravidla odstráňte uloženú validáciu.
+status-select-column-first = Pred priradením položky validačnej knižnice vyberte stĺpec.
+status-no-set-draft-waiting = Žiadny návrh validačnej sady nečaká na toto súkromné pravidlo.
+
+# --- Confirmation / action dialogs ----------------------------------------
+dialog-delete-column-title = Vymazať stĺpec
+dialog-discard-new-set-title = Zahodiť novú sadu
+dialog-discard-new-set-message = Zahodiť tento návrh novej sady a vrátiť sa do knižnice?
+dialog-discard-rule-title = Zahodiť zmeny pravidla
+dialog-discard-rule-message = Zahodiť zmeny pre tento vybraný typ pravidla a vrátiť sa k výberu typu pravidla?
+
+# --- Intro page buttons (src/pages/intro) ---------------------------------
+intro-btn-continue = Pokračovať
+intro-btn-admin = Administrácia
+intro-btn-login = Prihlásenie
+intro-btn-register = Registrácia
+
+# --- Intro / continue-profile dialogs (src/pages/intro) -------------------
+dialog-no-profile-selected-title = Žiadny profil nie je vybraný
+dialog-no-profile-selected-message = Najprv vyberte profil na stránke mimo administrácie.
+dialog-profile-missing-title = Chýbajúci profil
+dialog-profile-missing-message = Profil '{ $profile }' už nie je dostupný.
+dialog-no-table-title = Žiadna tabuľka nie je dostupná
+dialog-no-table-message = Profil '{ $profile }' nemá žiadne tabuľky na otvorenie.
+dialog-continue-failed-title = Pokračovanie zlyhalo
+dialog-continue-failed-message = Nepodarilo sa načítať { $profile }.{ $table }: { $error }
+
+# --- Field labels (used inside composed messages) -------------------------
+field-user-id = ID používateľa
+field-username = Používateľské meno
+field-email = E-mail
+field-role = Rola
+field-rule-start = Začiatok pravidla
+field-rule-end = Koniec pravidla
+field-min-length = Minimálna dĺžka
+field-max-length = Maximálna dĺžka
+register-success-heading = Registrácia úspešná!
+login-success-heading = Prihlásenie úspešné!

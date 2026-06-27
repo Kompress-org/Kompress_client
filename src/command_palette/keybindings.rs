@@ -70,7 +70,7 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
     let mut picker = PickerData::with_entries(entries)
         .with_field_weights(client_field_weights())
         .single_pane();
-    picker.title = Some("Keybindings".to_string());
+    picker.title = Some(crate::tr!("palette-keybindings-title"));
     picker.set_head(
         PickerHead::new()
             .field("name", "action")
@@ -80,8 +80,8 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
             .field("doc", "description")
             .flex(),
     );
-    picker.query_placeholder = "Search keybindings".to_string();
-    picker.empty_preview = "No keybindings match this query.".to_string();
+    picker.query_placeholder = crate::tr!("palette-search-keybindings");
+    picker.empty_preview = crate::tr!("palette-no-keybindings");
     Ok(picker)
 }
 

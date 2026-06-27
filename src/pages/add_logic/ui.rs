@@ -203,14 +203,14 @@ pub fn render_add_logic(
     render_button(
         f,
         button_chunks[0],
-        "Save",
+        &crate::tr!("common-save"),
         matches!(focus_query.current, Some(FocusTarget::Button(idx)) if idx == AddLogicButton::Save.index()),
         theme,
     );
     render_button(
         f,
         button_chunks[1],
-        "Cancel",
+        &crate::tr!("common-cancel"),
         matches!(focus_query.current, Some(FocusTarget::Button(idx)) if idx == AddLogicButton::Cancel.index()),
         theme,
     );

@@ -356,8 +356,7 @@ pub fn toggle_add_logic_dependency_picker(
 
     let picker = page.build_dependency_picker();
     if picker.source_entries.is_empty() {
-        state.interaction.command_message =
-            "No logic references are loaded for this table yet.".to_string();
+        state.interaction.command_message = crate::tr!("picker-no-logic-refs");
         return;
     }
 

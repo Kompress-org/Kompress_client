@@ -251,8 +251,8 @@ async fn handle_table_switch(
 
     show_loading_dialog(
         orchestrator,
-        "Loading Table",
-        &format!("Fetching data for {}.{}...", prof_name, tbl_name),
+        &crate::tr!("loading-table-title"),
+        &crate::tr!("status-loading-table", "profile" => prof_name.to_string(), "table" => tbl_name.to_string()),
     );
 
     match forms::loader::ensure_form_loaded_and_count(
@@ -275,8 +275,8 @@ async fn handle_table_switch(
         Err(e) => {
             update_dialog(
                 orchestrator,
-                &format!("Error loading table: {}", e),
-                vec!["OK".to_string()],
+                &crate::tr!("status-error-loading-table", "error" => format!("{}", e)),
+                vec![crate::tr!("common-ok")],
                 DialogPurpose::LoginFailed,
             );
             app_state.current_view_profile_name = prev_profile.clone();
@@ -307,9 +307,10 @@ async fn handle_position_change(
                 form_state.total_count
             );
             form_state.reset_to_empty();
-            *command_message = format!(
-                "New entry for {}.{}",
-                form_state.profile_name, form_state.table_name
+            *command_message = crate::tr!(
+                "status-new-entry",
+                "profile" => form_state.profile_name.to_string(),
+                "table" => form_state.table_name.to_string()
             );
         } else {
             tracing::info!(
@@ -326,7 +327,8 @@ async fn handle_position_change(
                     }
                 }
                 Err(e) => {
-                    *command_message = format!("Error loading data: {}", e);
+                    *command_message =
+                        crate::tr!("status-error-loading-data", "error" => format!("{}", e));
                 }
             }
         }

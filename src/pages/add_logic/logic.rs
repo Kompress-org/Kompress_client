@@ -60,11 +60,11 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
     fn try_from(value: &AddLogicState) -> Result<Self> {
         let table_definition_id = value
             .selected_table_id
-            .ok_or_else(|| anyhow!("No target table selected."))?;
+            .ok_or_else(|| anyhow!(crate::tr!("error-no-target-table")))?;
         let current_table = value
             .selected_table_name
             .as_deref()
-            .ok_or_else(|| anyhow!("No target table name selected."))?;
+            .ok_or_else(|| anyhow!(crate::tr!("error-no-target-table-name")))?;
 
         Ok(Self {
             table_definition_id,
@@ -106,12 +106,13 @@ pub fn handle_save_side_effect(
     orchestrator: &mut ClientFocusManager,
 ) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
-        "Saving",
-        "Please wait...",
+        crate::tr!("loading-saving-title"),
+        crate::tr!("loading-please-wait"),
     ));
 
     let Ok(save_draft) = SaveLogicDraft::try_from(&draft) else {
-        state.interaction.command_message = "Save failed: No target table selected.".to_string();
+        state.interaction.command_message =
+            crate::tr!("status-save-failed", "error" => crate::tr!("error-no-target-table"));
         return;
     };
 

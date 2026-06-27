@@ -60,7 +60,7 @@ impl Default for ExportData {
             target_table: String::new(),
             target_tables: Vec::new(),
             preview: ExportPreview::default(),
-            status_message: "Set an export path and filename, then export.".to_string(),
+            status_message: crate::tr!("status-export-hint"),
             has_unsaved_changes: false,
         }
     }

@@ -105,9 +105,9 @@ impl AddValidationRulePageState {
 
         if let Err(error) = build_inline_rule_item(&self.state, 0) {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
+                title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -122,9 +122,9 @@ impl AddValidationRulePageState {
 
         if let Err(error) = SaveValidationRuleDraft::try_from(&self.state) {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
+                title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -200,11 +200,9 @@ impl AddValidationRulePageState {
         }
 
         crate::focus_manager::show_dialog(DialogData {
-            title: "Discard Rule Changes".to_string(),
-            message:
-                "Discard changes for this selected rule type and return to rule type selection?"
-                    .to_string(),
-            buttons: vec!["Discard".to_string(), "Cancel".to_string()],
+            title: crate::tr!("dialog-discard-rule-title"),
+            message: crate::tr!("dialog-discard-rule-message"),
+            buttons: vec![crate::tr!("common-discard"), crate::tr!("common-cancel")],
             purpose: Some(DialogPurpose::DiscardValidationRuleDraft),
             is_loading: false,
         })

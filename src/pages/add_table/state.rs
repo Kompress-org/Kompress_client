@@ -118,9 +118,9 @@ impl AddTablePageState {
         match outcome {
             Ok(_) => PageActionResult::none(),
             Err(message) => PageActionResult::app(AppAction::ShowDialog {
-                title: "Delete Column".to_string(),
+                title: crate::tr!("dialog-delete-column-title"),
                 message,
-                buttons: vec!["OK".to_string()],
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }),
         }
@@ -208,9 +208,9 @@ impl AddTablePageState {
         let profile_name = self.state.effective_profile_name();
         if self.state.creating_new_profile && profile_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
-                title: "Save Error".to_string(),
-                message: "Cannot save: Profile name is empty".to_string(),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-save-error-title"),
+                message: crate::tr!("error-profile-name-empty"),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: DialogPurpose::LoginFailed,
             }));
         }
@@ -524,8 +524,9 @@ mod tests {
 
         match result {
             Some(AppAction::ShowDialog { title, message, .. }) => {
-                assert_eq!(title, "Save Error");
-                assert_eq!(message, "Cannot save: Profile name is empty");
+                // These now resolve through i18n (default English locale).
+                assert_eq!(title, crate::tr!("dialog-save-error-title"));
+                assert_eq!(message, crate::tr!("error-profile-name-empty"));
             }
             other => panic!("expected profile-name save error, got {:?}", other),
         }

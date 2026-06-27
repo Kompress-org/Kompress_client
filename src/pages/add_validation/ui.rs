@@ -504,21 +504,21 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     render_button(
         f,
         button_chunks[0],
-        "Save",
+        &crate::tr!("common-save"),
         focus_query.is_focused(&FocusTarget::Button(AddValidationButton::Save.index())),
         theme,
     );
     render_button(
         f,
         button_chunks[1],
-        "Remove",
+        &crate::tr!("common-remove"),
         focus_query.is_focused(&FocusTarget::Button(AddValidationButton::Remove.index())),
         theme,
     );
     render_button(
         f,
         button_chunks[2],
-        "Cancel",
+        &crate::tr!("common-cancel"),
         focus_query.is_focused(&FocusTarget::Button(AddValidationButton::Cancel.index())),
         theme,
     );

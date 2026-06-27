@@ -12,9 +12,9 @@ pub fn handle_continue_selected_profile(
 ) -> AppAction {
     let Some(profile_name) = state.selected_profile.clone() else {
         return AppAction::ShowDialog {
-            title: "No Profile Selected".to_string(),
-            message: "Select a profile first from the non-admin page.".to_string(),
-            buttons: vec!["OK".to_string()],
+            title: crate::tr!("dialog-no-profile-selected-title"),
+            message: crate::tr!("dialog-no-profile-selected-message"),
+            buttons: vec![crate::tr!("common-ok")],
             purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
         };
     };
@@ -26,18 +26,18 @@ pub fn handle_continue_selected_profile(
         .find(|profile| profile.name == profile_name)
     else {
         return AppAction::ShowDialog {
-            title: "Profile Missing".to_string(),
-            message: format!("Profile '{}' is no longer available.", profile_name),
-            buttons: vec!["OK".to_string()],
+            title: crate::tr!("dialog-profile-missing-title"),
+            message: crate::tr!("dialog-profile-missing-message", "profile" => profile_name.clone()),
+            buttons: vec![crate::tr!("common-ok")],
             purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
         };
     };
 
     let Some(table) = profile.tables.first() else {
         return AppAction::ShowDialog {
-            title: "No Table Available".to_string(),
-            message: format!("Profile '{}' has no tables to open.", profile_name),
-            buttons: vec!["OK".to_string()],
+            title: crate::tr!("dialog-no-table-title"),
+            message: crate::tr!("dialog-no-table-message", "profile" => profile_name.clone()),
+            buttons: vec![crate::tr!("common-ok")],
             purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
         };
     };
@@ -69,9 +69,14 @@ pub fn handle_continue_selected_profile(
                 e
             );
             AppAction::ShowDialog {
-                title: "Continue Failed".to_string(),
-                message: format!("Could not load {}.{}: {}", profile_name, table_name, e),
-                buttons: vec!["OK".to_string()],
+                title: crate::tr!("dialog-continue-failed-title"),
+                message: crate::tr!(
+                    "dialog-continue-failed-message",
+                    "profile" => profile_name.clone(),
+                    "table" => table_name.clone(),
+                    "error" => format!("{}", e)
+                ),
+                buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
             }
         }

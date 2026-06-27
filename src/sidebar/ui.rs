@@ -147,7 +147,7 @@ pub fn render_sidebar(
 
         if profile_tree.profiles.is_empty() {
             items.push(ListItem::new(Span::styled(
-                "No profiles",
+                crate::tr!("admin-no-profiles"),
                 theme.muted,
             )));
         }

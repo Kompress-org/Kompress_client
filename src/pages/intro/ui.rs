@@ -63,10 +63,10 @@ pub fn render_intro(
         }));
 
     let buttons = [
-        ("Continue", IntroButton::Continue.index()),
-        ("Admin", IntroButton::Admin.index()),
-        ("Login", IntroButton::Login.index()),
-        ("Register", IntroButton::Register.index()),
+        (crate::tr!("intro-btn-continue"), IntroButton::Continue.index()),
+        (crate::tr!("intro-btn-admin"), IntroButton::Admin.index()),
+        (crate::tr!("intro-btn-login"), IntroButton::Login.index()),
+        (crate::tr!("intro-btn-register"), IntroButton::Register.index()),
     ];
 
     for (i, (text, index)) in buttons.iter().enumerate() {

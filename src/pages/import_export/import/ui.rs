@@ -206,12 +206,12 @@ fn render_buttons(
     focus_query: &FocusQuery,
     can_export_head: bool,
 ) {
-    let mut buttons = vec![(ImportButton::Preview, "Preview")];
+    let mut buttons = vec![(ImportButton::Preview, crate::tr!("common-preview"))];
     if can_export_head {
-        buttons.push((ImportButton::ExportHead, "Export head"));
+        buttons.push((ImportButton::ExportHead, crate::tr!("button-export-head")));
     }
-    buttons.push((ImportButton::Import, "Import"));
-    buttons.push((ImportButton::Cancel, "Cancel"));
+    buttons.push((ImportButton::Import, crate::tr!("common-import")));
+    buttons.push((ImportButton::Cancel, crate::tr!("common-cancel")));
     let button_count = buttons.len();
     let constraints = std::iter::repeat_n(
         Constraint::Percentage((100 / button_count) as u16),

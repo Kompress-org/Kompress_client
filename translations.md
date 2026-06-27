@@ -49,7 +49,8 @@ You only edit two files:
 1. **Translate the value only — the text to the right of `=`.** Never change, add,
    remove, or reorder the **key** (the identifier to the left of `=`).
 2. **Keep the key set identical to `en`.** `locales/en/main.ftl` is the source of
-   truth. If `en` has 39 keys, `sk` and `cs` must each have the same 39 keys.
+   truth. Whatever count `en` has (currently 190), `sk` and `cs` must each match
+   it exactly. The `all_locales_have_identical_keys` test enforces this.
 3. **Do not edit `locales/en/main.ftl`.** It is the source; translating it would
    change the meaning for everyone.
 4. **Preserve placeholders verbatim.** If a value contains `{ $count }`,
@@ -155,73 +156,69 @@ localised strings. Out of scope for this file.
 
 ---
 
-## 5. What needs to be on every page (extraction status)
+## 5. Extraction status (what is on every page)
 
-Already converted to `tr!` (✅) and what each page still has hardcoded (⬜). The
-⬜ items are the remaining work — convert them following §3.
+The full user-facing UI surface is extracted and translated (en + sk + cs,
+**190 keys**). This covers every page and shared widget:
 
-### ✅ Done — titles/labels converted
-- **Login** (`pages/login/ui.rs`): title, `Login`/`Return` buttons.
-- **Register** (`pages/register/ui.rs`): title, `Register`/`Return` buttons,
-  "* are optional fields".
-- **Admin** (`pages/admin/admin/ui.rs`, `pages/admin/main/ui.rs`): "Admin Panel",
-  "Profiles", "Details", "Select a profile".
-- **Import** (`pages/import_export/import/ui.rs`): "Import", "CSV Header",
-  "Progress", "No header loaded.".
-- **Export** (`pages/import_export/export/ui.rs`): "Export", "Data",
-  "No export data loaded.".
-- **Add Table** (`pages/add_table/ui.rs`): "Create Table Definition".
-- **Add Logic** (`pages/add_logic/ui.rs`): "Add New Logic Script".
-- **Validation** (`pages/add_validation*/ui.rs`, `components/rule_preview.rs`):
-  "Add Column Validation", "Rules", "Rule Type", "Add Rule", "Live Form",
-  "Examples", "Preview".
-- **Split pane** (`ui/handlers/render.rs`): "This split pane can render form
-  buffers only.".
+### ✅ Done — extracted to `tr!` and translated
+- **Login / Register / Intro** — titles, all buttons, hints, login/register
+  result dialogs, "continue selected profile" dialogs.
+- **Admin** — panel title, pane titles, all action buttons, "No profiles",
+  "Select a profile".
+- **Import / Export** — titles, section titles, empty-states, all buttons,
+  result dialogs, status messages, and CSV/import **validation errors**
+  (`bail!`/`anyhow!`).
+- **Add Table / Add Logic / all Validation pages** — titles, Save/Cancel/Remove/
+  Back buttons, all confirmation & error dialogs, and the inline form-validation
+  messages (`anyhow!`) users hit (empty name, range checks, char-rule checks,
+  global-rule lookups, etc.).
+- **Picker / Command palette / Sidebar** — titles, query placeholders, every
+  empty-state, object-type scope chips ("Profile/Table/Column/…"), "No profiles".
+- **Loading dialogs** — "Saving / Please wait…", "Authentication / Connecting…",
+  "Registering", "Loading Table", "Processing CSV import…".
+- **Status bar** (`interaction.command_message`) — save/import/export failures,
+  pane errors, "New entry for …", loading messages, validation hints.
 
-### ⬜ Remaining — still hardcoded, needs converting
+### ⛔ Deliberately NOT translated (with reasons)
 
-These were intentionally left for a focused pass because they are constructed in
-**`logic.rs` / `state.rs` / handler** files (not just `ui.rs`) and several mix in
-dynamic content:
+These stay English on purpose. Each would need a structural change, not a `tr!`
+swap — do **not** treat them as missing translations:
 
-1. **Dialog buttons** — `vec!["OK".to_string()]`, `"Cancel"`, `"Continue"`,
-   `"Yes"`/`"No"` scattered across `pages/*/logic.rs`, `pages/*/state.rs`,
-   `pages/*/ui.rs`, `ui/handlers/async_results.rs`, `ui/handlers/page_loaders.rs`,
-   `executor/logic.rs`. → Use `common-ok`, `common-cancel`, `common-yes`,
-   `common-no` (already defined) and add `common-continue`.
+1. **Logging** (`info!`/`error!`/`warn!`/`tracing`) — diagnostics.
+2. **Server-owned text** — table/column/profile names, server validation
+   messages, raw `anyhow` error chains embedded as `{ $error }`/`{ $detail }`.
+3. **Keybinding action descriptions** (`src/interaction/actions.rs`, ~38 entries
+   like "Move up", "Quit without saving") — stored in the **tui-pages** library
+   struct `BindableActionInfo { description: &'static str }`. Localizing requires
+   changing that external crate's field type to `String`/`Cow`.
+4. **`AppView::display_name`** (`src/buffer/state.rs`) — returns `&'static str`
+   snake_case identifiers ("Admin_Panel", "Add_Rules") that double as buffer
+   identifiers; changing the return type ripples to all callers and risks identity
+   comparisons.
+5. **`DataProvider::field_name`** form-field labels (e.g. export "Export path",
+   "Filename") — the trait returns a borrowed `&str`, so a translation would have
+   to be cached in the struct rather than returned from `tr!`.
+6. **Two library-picker titles** ("validation set library", "validation
+   assignment library") — these `const &str` values double as **identity keys**
+   (`picker.title.as_deref() == Some(CONST)`); translating the display would break
+   the equality check.
+7. **Preview JSON dumps** (`format_set_preview_text`, `format_rule_item_preview_text`)
+   — developer diagnostics that interleave section headers with raw protobuf JSON
+   ("UpsertValidationSet payload", "Profile: global").
+8. **Physical key names** ("Enter", "Space", "BackTab", "Left", …) — key
+   identifiers, conventionally not localized.
 
-2. **Dialog titles & messages** — e.g. "Profile Missing", "No Profile Selected",
-   "No Table Available", "Continue", "Continue Failed", "Profile". Many of these
-   embed a server error string via `format!`; translate the **static** wording and
-   keep the dynamic part as a `{ $detail }` placeholder.
+If items 3–6 ever need localizing, they require the noted type/trait change first;
+the `tr!` call then drops in unchanged.
 
-3. **Picker / command palette empty-states** (`src/picker`, `src/command_palette`):
-   "No rows matched this query.", "No matching table columns found.",
-   "No keybindings match this query.", "No admin objects match this query.",
-   "No logic references are loaded for this table yet.",
-   "Loading matching rows...", "Search keybindings".
-
-4. **Sidebar** (`src/sidebar`): "Select a row to load it into the form.",
-   "No rows matched this query.", object-type labels ("Table", "Column", "Script",
-   "Dependency", "Profile"), "Unknown".
-
-5. **Buttons inside non-`ui.rs` files**: e.g. `pages/import_export/*/ui.rs`
-   `(ImportButton::Cancel, "Cancel")`, `(ExportButton::Cancel, "Cancel")` — these
-   are tuples built outside the spots converted above.
-
-6. **Keybinding picker** (`src/picker` / `command_palette`): key names like
-   "Enter", "Space", "Backspace", "Left", "Right", "Up", "Down", "Tab",
-   "BackTab" — decide whether these should be localised at all (they are physical
-   key names; usually left as-is). If localising, add a `keyname-*` group.
-
-> Tip for finding remaining strings:
+> Tip for finding any newly-added strings:
 > ```bash
 > grep -rnE '"[A-Z][a-zA-Z ?!.]{2,}"' src --include='*.rs' \
 >   | grep -vE 'info!|error!|warn!|debug!|trace!|tr!|//|#\[' \
 >   | grep -vE 'crate::tr'
 > ```
-> Each hit is a candidate. Convert per §3; logging strings (`info!`/`error!`) stay
-> English.
+> Each hit is a candidate. Convert per §3; logging strings stay English.
 
 ---
 
