@@ -145,7 +145,7 @@ pub fn render_admin_panel_admin(
     let selected_profile_idx = admin_state.selected_profile_index;
     let tables_pane_title_profile_name = selected_profile_idx
         .and_then(|idx| app_state.profile_tree.profiles.get(idx))
-        .map_or("All Profiles".to_string(), |p| p.name.clone());
+        .map_or(crate::tr!("admin-all-profiles"), |p| p.name.clone());
     let tables_block = Block::default()
         .title(format!(
             " Tables (Profile: {}) ",
@@ -259,7 +259,7 @@ pub fn render_admin_panel_admin(
         .selected_table_index
         .and_then(|idx| admin_state.current_tables.get(idx))
         .map(|table| table.name.clone())
-        .unwrap_or_else(|| "N/A".to_string());
+        .unwrap_or_else(|| crate::tr!("common-na"));
 
     let columns_block = Block::default()
         .title(format!(" Columns (Table: {}) ", columns_table_name))
@@ -272,12 +272,12 @@ pub fn render_admin_panel_admin(
 
     let columns_list_items: Vec<ListItem> = if admin_state.selected_table_index.is_none() {
         vec![ListItem::new(Line::from(Span::styled(
-            "Select a table first.",
+            crate::tr!("admin-select-table-first"),
             theme.muted,
         )))]
     } else if admin_state.current_columns.is_empty() {
         vec![ListItem::new(Line::from(Span::styled(
-            "No available user columns.",
+            crate::tr!("admin-no-user-columns"),
             theme.muted,
         )))]
     } else {

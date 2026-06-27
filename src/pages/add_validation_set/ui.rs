@@ -139,7 +139,7 @@ fn render_picker_set_preview(
                 .name
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("(unnamed)");
+                .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("common-unnamed"));
             ListItem::new(Line::from(Span::styled(name.to_string(), style)))
         })
         .collect::<Vec<_>>();
@@ -274,12 +274,12 @@ fn render_draft_rules(
                             .name
                             .as_deref()
                             .filter(|value| !value.trim().is_empty())
-                            .unwrap_or("(unnamed)");
+                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("common-unnamed"));
                         let description = item
                             .description
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
-                            .unwrap_or("no description");
+                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
                         let checkbox = if state.is_private_rule_selected(*rule_item_index) {
                             "[*] "
                         } else {
@@ -288,7 +288,7 @@ fn render_draft_rules(
 
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
-                            Span::styled("[PRIVATE] ", style),
+                            Span::styled(format!("{} ", crate::tr!("validation-set-private-tag")), style),
                             Span::styled(name.to_string(), style),
                             Span::styled(format!("  {}", description), style),
                         ]))
@@ -304,7 +304,7 @@ fn render_draft_rules(
                             .description
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
-                            .unwrap_or("no description");
+                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
 
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
@@ -425,7 +425,7 @@ fn render_library_items(
                             .description
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
-                            .unwrap_or("no description");
+                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
                             Span::styled("[RULE] ", style),
@@ -552,7 +552,7 @@ fn render_existing_set_preview(
                 .name
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or("(unnamed)");
+                .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("common-unnamed"));
             ListItem::new(Line::from(Span::styled(name.to_string(), style)))
         })
         .collect::<Vec<_>>();

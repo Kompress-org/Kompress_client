@@ -39,7 +39,7 @@ pub async fn revert_form(
             Ok(())
         }
         _ => {
-            app_state.interaction.command_message = "Nothing reverted.".to_string();
+            app_state.interaction.command_message = crate::tr!("status-nothing-reverted");
             Ok(())
         }
     }
@@ -54,7 +54,8 @@ pub fn schedule_save_form(
         Ok(Some(request)) => request,
         Ok(None) => return,
         Err(e) => {
-            app_state.interaction.command_message = format!("Save failed: {}", e);
+            app_state.interaction.command_message =
+                crate::tr!("status-save-failed", "error" => e.to_string());
             return;
         }
     };
@@ -141,8 +142,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
     }
 
     app_state.interaction.command_message = match result.outcome {
-        SaveOutcome::NoChange => "No changes to save.".to_string(),
-        SaveOutcome::UpdatedExisting => "Entry updated.".to_string(),
-        SaveOutcome::CreatedNew(_) => "New entry created.".to_string(),
+        SaveOutcome::NoChange => crate::tr!("status-no-changes"),
+        SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
+        SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
     };
 }

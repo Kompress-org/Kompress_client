@@ -444,3 +444,104 @@ rp-not-listed = neuvedené
 rp-matches = zodpovedá { $pattern }
 rp-outside-pattern = mimo vzoru
 rp-outside-rule = mimo pravidla
+
+# ============================================================================
+# Round 3 additions (Slovak).
+# ============================================================================
+common-na = N/A
+admin-all-profiles = Všetky profily
+admin-select-table-first = Najprv vyberte tabuľku.
+admin-no-user-columns = Žiadne dostupné používateľské stĺpce.
+admin-no-profile-structure = Štruktúra profilu nie je dostupná.
+admin-tables-heading = Tabuľky
+admin-no-tables = Žiadne dostupné tabuľky.
+admin-depends-none = závisí od: žiadne
+admin-depends-on = závisí od: { $deps }
+admin-press-enter-profile = Stlačením Enter vyberte alebo zrušte výber tohto profilu.
+admin-profile-label = Profil:
+status-picker-data-failed = Nepodarilo sa pripraviť dáta výberu: { $error }
+
+status-nothing-reverted = Nič sa nevrátilo.
+status-unsaved-changes = Neuložené zmeny. Pred navigáciou uložte (Ctrl+S) alebo vráťte (Ctrl+R).
+error-validation-char-constraint = Validácia zlyhala pre stĺpec '{ $column }': znak '{ $char }' na pozícii { $position } nespĺňa nastavené obmedzenie
+
+picker-current-table-title = { $table } riadkov
+picker-profile-rows-title = { $profile } riadkov profilu
+picker-loading-latest-rows = Načítavajú sa najnovšie riadky...
+picker-type-to-search = Píšte pre vyhľadávanie v tomto profile.
+picker-no-reference-targets = Tomuto dopytu nezodpovedajú žiadne cieľové odkazy.
+picker-no-target-columns = Tomuto dopytu nezodpovedajú žiadne cieľové stĺpce.
+picker-search-failed = Vyhľadávanie zlyhalo: { $error }
+picker-search-failed2 = Vyhľadávanie vo výbere zlyhalo: { $error }
+
+common-unnamed = (bez názvu)
+validation-set-no-description-inline = bez popisu
+validation-set-private-tag = [SÚKROMNÉ]
+
+add-logic-script-hint = Skript  @column  @table.column  @table.column[@id_column]
+
+cmdline-incomplete = [Neúplné]
+cmdline-unknown = [Neznáme: { $cmd }]
+cmdline-invalid-path = [Neplatný formát cesty]
+cmdline-load-error = [Chyba načítania: { $error }]
+
+status-preview-failed = Náhľad zlyhal: { $error }
+status-export-head-failed = Export hlavičky zlyhal: { $error }
+error-export-head-dir = Nepodarilo sa vytvoriť adresár hlavičky exportu '{ $path }'
+error-export-head-file = Nepodarilo sa vytvoriť súbor hlavičky exportu '{ $path }'
+
+status-load-columns-failed = Nepodarilo sa načítať stĺpce pre '{ $table }': { $error }
+status-row-search-failed = Vyhľadávanie riadkov zlyhalo: { $error }
+
+validation-suggest-characters = Znaky
+validation-suggest-bytes = Bajty
+validation-suggest-display-width = Zobrazená šírka
+validation-suggest-custom = Vlastné
+validation-suggest-required-text = Povinný text
+validation-suggest-exact-10 = Presne 10 číslic
+validation-suggest-phone = Telefónne číslo (10 číslic)
+validation-suggest-enum-list = Zoznam povolených hodnôt
+validation-suggest-none = Žiadne
+validation-suggest-alphabetic = Abecedné
+validation-suggest-numeric = Číselné
+validation-suggest-alphanumeric = Alfanumerické
+validation-suggest-exact-char = Presný znak
+validation-suggest-one-of = Jeden zo znakov
+validation-suggest-regex = Regulárny výraz
+validation-suggest-all-chars = Všetky znaky
+validation-suggest-first-char = Prvý znak
+validation-suggest-custom-range = Vlastný rozsah
+
+validation-source-set = SADA { $name }
+validation-source-rule = PRAVIDLO { $name }
+validation-stored-label = uložená validácia
+validation-no-columns-table = Pre túto tabuľku sa nenašli žiadne stĺpce.
+validation-loaded-no-validations = Načítaných { $columns } stĺpcov. Pre túto tabuľku nie sú uložené žiadne validácie.
+validation-loaded-simplified = Načítaných { $columns } stĺpcov a { $validations } validácií. Niektoré pokročilé pravidlá boli zjednodušené pre '{ $column }'.
+validation-loaded = Načítaných { $columns } stĺpcov a { $validations } validácií.
+validation-invalid-count-mode = Neplatný režim počítania '{ $mode }'. Použite chars, bytes alebo display_width.
+validation-multiple-patterns-warning = Načítaná validácia má viacero pravidiel vzoru; editor zobrazuje iba prvé.
+validation-remove-failed = Nepodarilo sa odstrániť validáciu pre stĺpec '{ $column }': { $error }
+validation-removed-stored = Uložená validácia pre stĺpec '{ $column }' bola odstránená.
+validation-select-set-or-rule = Vyberte sadu alebo globálne pravidlo.
+validation-table-id = ID { $id }
+validation-not-selected = Nevybrané
+validation-no-pending = Žiadne čakajúce priradenie
+validation-header-profile = Profil: { $profile }
+validation-header-table = Tabuľka: { $table }
+validation-header-column = Stĺpec: { $column }  Priradenie: { $assignment }
+
+validation-rule-btn-save-inline = Uložiť inline
+validation-rule-btn-save-global = Uložiť globálne
+validation-rule-title-private = Pridať pravidlo - súkromné pre sadu
+validation-rule-title-global = Pridať pravidlo - globálne
+validation-rule-global = globálne
+validation-rule-header-profile = Profil: { $profile }
+validation-rule-header-target = Cieľ: { $target }
+validation-rule-target-private = inline/súkromné pravidlo sady alebo globálne opakovateľné pravidlo
+validation-rule-target-global = globálne opakovateľné pravidlo
+validation-rule-saved = Validačné pravidlo '{ $name }' uložené.
+validation-rule-save-failed = Validačné pravidlo '{ $name }' sa nepodarilo uložiť.
+
+validation-set-duplicate-rule = Validačná sada obsahuje duplicitné pravidlo '{ $name }'.
+validation-set-duplicate-rule-id = Validačná sada obsahuje duplicitné id pravidla '{ $id }'.

@@ -253,10 +253,7 @@ fn parse_count_mode(value: &str) -> Result<CountMode> {
         "" | "chars" => Ok(CountMode::Chars),
         "bytes" => Ok(CountMode::Bytes),
         "display_width" | "display width" => Ok(CountMode::DisplayWidth),
-        other => Err(anyhow!(
-            "Invalid count mode '{}'. Use chars, bytes, or display_width.",
-            other
-        )),
+        other => Err(anyhow!(crate::tr!("validation-invalid-count-mode", "mode" => other.to_string()))),
     }
 }
 
@@ -629,7 +626,7 @@ pub fn build_rule_preview_data_for_set_item(
         .unwrap_or_else(|| match item.source.as_ref() {
             Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => rule_name.clone(),
             Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => rule_id.to_string(),
-            _ => "(unnamed)".to_string(),
+            _ => crate::tr!("common-unnamed"),
         });
 
     build_rule_preview_data(
@@ -767,10 +764,7 @@ pub fn load_state_from_field_validation(
 
     if let Some(pattern) = &validation.pattern {
         if pattern.rules.len() > 1 {
-            warning = Some(
-                "Loaded validation has multiple pattern rules; the editor shows only the first one."
-                    .to_string(),
-            );
+            warning = Some(crate::tr!("validation-multiple-patterns-warning"));
         }
 
         if let Some(rule) = pattern.rules.first() {
@@ -919,17 +913,14 @@ pub async fn handle_save_validation_action(
                 .await?;
 
             if !response.success {
-                return Err(anyhow!(
-                    "Failed to remove validation for column '{}': {}",
-                    target_column,
-                    response.message
-                ));
+                return Err(anyhow!(crate::tr!(
+                    "validation-remove-failed",
+                    "column" => target_column.clone(),
+                    "error" => response.message.clone()
+                )));
             }
 
-            Ok(format!(
-                "Removed stored validation for column '{}'.",
-                target_column
-            ))
+            Ok(crate::tr!("validation-removed-stored", "column" => target_column.clone()))
         }
     }
 }
@@ -1001,7 +992,7 @@ pub fn handle_save_side_effect(
     let save_draft = match SaveValidationDraft::try_from(&draft) {
         Ok(save_draft) => save_draft,
         Err(error) => {
-            state.interaction.command_message = format!("Save failed: {}", error);
+            state.interaction.command_message = crate::tr!("status-save-failed", "error" => error.to_string());
             return;
         }
     };

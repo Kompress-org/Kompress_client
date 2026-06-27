@@ -49,7 +49,7 @@ You only edit two files:
 1. **Translate the value only — the text to the right of `=`.** Never change, add,
    remove, or reorder the **key** (the identifier to the left of `=`).
 2. **Keep the key set identical to `en`.** `locales/en/main.ftl` is the source of
-   truth. Whatever count `en` has (currently 356), `sk` and `cs` must each match
+   truth. Whatever count `en` has (currently 442), `sk` and `cs` must each match
    it exactly. The `all_locales_have_identical_keys` test enforces this.
 3. **Do not edit `locales/en/main.ftl`.** It is the source; translating it would
    change the meaning for everyone.
@@ -159,7 +159,7 @@ localised strings. Out of scope for this file.
 ## 5. Extraction status (what is on every page)
 
 The full user-facing UI surface is extracted and translated (en + sk + cs,
-**356 keys**). This covers every page and shared widget:
+**442 keys**). This covers every page and shared widget:
 
 ### ✅ Done — extracted to `tr!` and translated
 - **Login / Register / Intro** — titles, all buttons, hints, login/register
@@ -225,9 +225,18 @@ swap — do **not** treat them as missing translations:
 11. **Library picker `kind_label` tags** (`add_validation*/state.rs`, the "set"/
     "rule" field values shown uppercased as `[SET]`/`[RULE]`) — short marker
     abbreviations; the surrounding entry detail strings *are* translated.
-12. **`render_header` diagnostic line** (`add_validation_set/ui.rs`, "Profile:
-    global / Set: … / Seed selections: …") — a developer status header, same
-    category as the preview JSON dumps (item 7).
+12. **`add_validation_set/ui.rs` `render_header`** ("Profile: global / Set: … /
+    Seed selections: N  Sets: N  Global rules: N  Draft items: N") — a developer
+    counts dump, same category as the preview JSON dumps (item 7). (The
+    `add_validation/ui.rs` and `add_validation_rule/ui.rs` headers, which show
+    meaningful Profile/Table/Column/Target context rather than counts, **are**
+    translated.)
+15. **Validation preview dumps** (`add_validation/logic.rs`
+    `format_preview_text`, `format_stored_validation_text`,
+    `format_assignment_preview_text`) — interleave human labels with a "Generated
+    JSON" serde dump and raw field semantics (`mode=UNKNOWN`, `allow_empty=…`);
+    extension of item 7. The user-friendly rule preview (`rule_preview.rs`) **is**
+    translated.
 13. **`"Unknown form action: {}"`** (`pages/forms/logic.rs`) — internal action
     dispatch error, never a normal user path.
 14. **gRPC call-failure prefixes** (`services/grpc_client.rs`, e.g. "gRPC

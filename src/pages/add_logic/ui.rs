@@ -55,15 +55,15 @@ pub fn render_add_logic(
         let script_title_hint = match state.state.editor_keybinding_mode {
             EditorKeybindingMode::Vim => match state.script_editor.mode() {
                 tui_pages::canvas::AppMode::Ins => {
-                    "Script  @column  @table.column  @table.column[@id_column]".to_string()
+                    crate::tr!("add-logic-script-hint")
                 }
-                _ => "Script  @column  @table.column  @table.column[@id_column]".to_string(),
+                _ => crate::tr!("add-logic-script-hint"),
             },
             EditorKeybindingMode::Helix
             | EditorKeybindingMode::Emacs
             | EditorKeybindingMode::Vscode
             | EditorKeybindingMode::Default => {
-                "Script  @column  @table.column  @table.column[@id_column]".to_string()
+                crate::tr!("add-logic-script-hint")
             }
         };
 

@@ -126,7 +126,7 @@ fn build_profile_details_text(
             ]),
             Line::from(""),
             Line::from(Span::styled(
-                "No profile structure available.",
+                crate::tr!("admin-no-profile-structure"),
                 theme.muted,
             )),
         ]);
@@ -134,16 +134,16 @@ fn build_profile_details_text(
 
     let mut lines = vec![
         Line::from(vec![
-            Span::styled("Profile: ", theme.active_item),
+            Span::styled(format!("{} ", crate::tr!("admin-profile-label")), theme.active_item),
             Span::styled(profile.name.clone(), theme.text),
         ]),
         Line::from(""),
-        Line::from(Span::styled("Tables", theme.active_item)),
+        Line::from(Span::styled(crate::tr!("admin-tables-heading"), theme.active_item)),
     ];
 
     if profile.tables.is_empty() {
         lines.push(Line::from(Span::styled(
-            "  No tables available.",
+            format!("  {}", crate::tr!("admin-no-tables")),
             theme.muted,
         )));
     } else {
@@ -155,12 +155,12 @@ fn build_profile_details_text(
 
             if table.depends_on.is_empty() {
                 lines.push(Line::from(Span::styled(
-                    "     depends on: none",
+                    format!("     {}", crate::tr!("admin-depends-none")),
                     theme.muted,
                 )));
             } else {
                 lines.push(Line::from(Span::styled(
-                    format!("     depends on: {}", table.depends_on.join(", ")),
+                    format!("     {}", crate::tr!("admin-depends-on", "deps" => table.depends_on.join(", "))),
                     theme.muted,
                 )));
             }
@@ -169,7 +169,7 @@ fn build_profile_details_text(
 
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "Press Enter to select or deselect this profile.",
+        crate::tr!("admin-press-enter-profile"),
         theme.muted,
     )));
 

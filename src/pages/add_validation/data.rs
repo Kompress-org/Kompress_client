@@ -3,43 +3,50 @@ use common::proto::komp_ac::table_validation::{
 };
 use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 
-const BOOLEAN_SUGGESTIONS: &[(&str, &str)] = &[("Yes", "yes"), ("No", "no")];
+// First element is the Fluent key for the display label; second is the stored
+// value (a stable id, never translated).
+const BOOLEAN_SUGGESTIONS: &[(&str, &str)] = &[("common-yes", "yes"), ("common-no", "no")];
 const COUNT_MODE_SUGGESTIONS: &[(&str, &str)] = &[
-    ("Characters", "chars"),
-    ("Bytes", "bytes"),
-    ("Display width", "display_width"),
+    ("validation-suggest-characters", "chars"),
+    ("validation-suggest-bytes", "bytes"),
+    ("validation-suggest-display-width", "display_width"),
 ];
 const PRESET_SUGGESTIONS: &[(&str, &str)] = &[
-    ("Custom", "custom"),
-    ("Required text", "required_text"),
-    ("Exact 10 digits", "exact_digits_10"),
-    ("Phone number (10 digits)", "phone_us"),
-    ("Allowed values list", "enum_list"),
+    ("validation-suggest-custom", "custom"),
+    ("validation-suggest-required-text", "required_text"),
+    ("validation-suggest-exact-10", "exact_digits_10"),
+    ("validation-suggest-phone", "phone_us"),
+    ("validation-suggest-enum-list", "enum_list"),
 ];
 const CHARACTER_RULE_SUGGESTIONS: &[(&str, &str)] = &[
-    ("None", "none"),
-    ("Alphabetic", "alphabetic"),
-    ("Numeric", "numeric"),
-    ("Alphanumeric", "alphanumeric"),
-    ("Exact character", "exact"),
-    ("One of characters", "one_of"),
-    ("Regex", "regex"),
+    ("validation-suggest-none", "none"),
+    ("validation-suggest-alphabetic", "alphabetic"),
+    ("validation-suggest-numeric", "numeric"),
+    ("validation-suggest-alphanumeric", "alphanumeric"),
+    ("validation-suggest-exact-char", "exact"),
+    ("validation-suggest-one-of", "one_of"),
+    ("validation-suggest-regex", "regex"),
 ];
 const RULE_SCOPE_SUGGESTIONS: &[(&str, &str)] = &[
-    ("All characters", "all_chars"),
-    ("First character", "first_char"),
-    ("Custom range", "custom_range"),
+    ("validation-suggest-all-chars", "all_chars"),
+    ("validation-suggest-first-char", "first_char"),
+    ("validation-suggest-custom-range", "custom_range"),
 ];
 fn suggestions_from_pairs(query: &str, items: &[(&str, &str)]) -> Vec<SuggestionItem> {
     let query = query.trim().to_lowercase();
     items
         .iter()
-        .filter(|(display, value)| {
-            query.is_empty()
+        .filter_map(|(key, value)| {
+            let display = crate::tr!(key);
+            if query.is_empty()
                 || display.to_lowercase().contains(&query)
                 || value.to_lowercase().contains(&query)
+            {
+                Some(SuggestionItem::new(display, *value))
+            } else {
+                None
+            }
         })
-        .map(|(display, value)| SuggestionItem::new(*display, *value))
         .collect()
 }
 
@@ -52,8 +59,12 @@ pub enum ColumnValidationAssignmentSource {
 impl ColumnValidationAssignmentSource {
     pub fn label(&self) -> String {
         match self {
-            Self::ValidationSet { name, .. } => format!("SET {}", name),
-            Self::GlobalRule { name, .. } => format!("RULE {}", name),
+            Self::ValidationSet { name, .. } => {
+                crate::tr!("validation-source-set", "name" => name.clone())
+            }
+            Self::GlobalRule { name, .. } => {
+                crate::tr!("validation-source-rule", "name" => name.clone())
+            }
         }
     }
 }

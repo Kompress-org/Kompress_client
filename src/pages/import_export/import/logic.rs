@@ -38,7 +38,7 @@ pub fn handle_preview_csv_action(
     match result {
         Ok(message) => state.interaction.command_message = message,
         Err(error) => {
-            page.state.status_message = format!("Preview failed: {}", error);
+            page.state.status_message = crate::tr!("status-preview-failed", "error" => error.to_string());
             state.interaction.command_message = page.state.status_message.clone();
         }
     }
@@ -57,7 +57,7 @@ pub fn handle_export_head_action(
     match result {
         Ok(message) => state.interaction.command_message = message,
         Err(error) => {
-            page.state.status_message = format!("Export head failed: {}", error);
+            page.state.status_message = crate::tr!("status-export-head-failed", "error" => error.to_string());
             state.interaction.command_message = page.state.status_message.clone();
         }
     }
@@ -104,15 +104,12 @@ pub async fn export_import_head(
     let export_path = resolve_export_head_path(state, &target_tables)?;
     if let Some(parent) = export_path.parent() {
         std::fs::create_dir_all(parent).with_context(|| {
-            format!("Failed to create export head directory '{}'", parent.display())
+            crate::tr!("error-export-head-dir", "path" => parent.display().to_string())
         })?;
     }
 
     let file = File::create(&export_path).with_context(|| {
-        format!(
-            "Failed to create export head file '{}'",
-            export_path.display()
-        )
+        crate::tr!("error-export-head-file", "path" => export_path.display().to_string())
     })?;
     let mut writer = BufWriter::new(file);
     let tables = load_import_tables(state, grpc, &target_tables).await?;

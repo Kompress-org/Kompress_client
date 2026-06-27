@@ -28,9 +28,9 @@ pub fn render_add_validation_rule(
 
     let draft = state.editor.data_provider();
     let title = if draft.set_local {
-        " Add Rule - Private To Set "
+        format!(" {} ", crate::tr!("validation-rule-title-private"))
     } else {
-        " Add Rule - Global "
+        format!(" {} ", crate::tr!("validation-rule-title-global"))
     };
     let main_block = Block::default()
         .title(title)
@@ -85,23 +85,23 @@ fn render_header(
 ) {
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
-            format!(
-                "Profile: {}",
-                if draft.profile_name.trim().is_empty() {
-                    "global"
+            crate::tr!(
+                "validation-rule-header-profile",
+                "profile" => if draft.profile_name.trim().is_empty() {
+                    crate::tr!("validation-rule-global")
                 } else {
-                    draft.profile_name.as_str()
+                    draft.profile_name.clone()
                 }
             ),
             theme.text,
         )),
         Line::from(Span::styled(
-            format!(
-                "Target: {}",
-                if draft.set_local {
-                    "inline/private set rule or global reusable rule"
+            crate::tr!(
+                "validation-rule-header-target",
+                "target" => if draft.set_local {
+                    crate::tr!("validation-rule-target-private")
                 } else {
-                    "global reusable rule"
+                    crate::tr!("validation-rule-target-global")
                 }
             ),
             theme.text,
@@ -232,7 +232,7 @@ fn render_buttons(
         render_button(
             f,
             button_chunks[index],
-            AddValidationRulePageState::button_label(*button),
+            &AddValidationRulePageState::button_label(*button),
             focus_query.is_focused(&FocusTarget::Button(button.index())),
             theme,
         );

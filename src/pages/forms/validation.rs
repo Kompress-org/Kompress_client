@@ -429,12 +429,12 @@ fn validate_pattern_rules(
             }
 
             if !constraint_accepts(ch, constraint)? {
-                return Err(anyhow!(
-                    "Validation failed for column '{}': character '{}' at raw position {} does not satisfy the configured constraint",
-                    field.data_key,
-                    ch,
-                    index
-                ));
+                return Err(anyhow!(crate::tr!(
+                    "error-validation-char-constraint",
+                    "column" => field.data_key.clone(),
+                    "char" => ch.to_string(),
+                    "position" => index as i64
+                )));
             }
         }
     }

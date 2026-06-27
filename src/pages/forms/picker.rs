@@ -72,12 +72,16 @@ pub fn build_form_picker(
     let mut picker =
         PickerData::with_entries(Vec::new()).with_field_weights(client_field_weights());
     picker.title = Some(match search_scope {
-        FormPickerSearchScope::CurrentTable => format!("{} rows", form_state.table_name),
-        FormPickerSearchScope::ProfileWide => format!("{} profile rows", form_state.profile_name),
+        FormPickerSearchScope::CurrentTable => {
+            crate::tr!("picker-current-table-title", "table" => form_state.table_name.clone())
+        }
+        FormPickerSearchScope::ProfileWide => {
+            crate::tr!("picker-profile-rows-title", "profile" => form_state.profile_name.clone())
+        }
     });
     picker.empty_preview = match search_scope {
-        FormPickerSearchScope::CurrentTable => "Loading latest rows...".to_string(),
-        FormPickerSearchScope::ProfileWide => "Type to search this profile.".to_string(),
+        FormPickerSearchScope::CurrentTable => crate::tr!("picker-loading-latest-rows"),
+        FormPickerSearchScope::ProfileWide => crate::tr!("picker-type-to-search"),
     };
     let scopes = form_picker_scopes(search_scope, &[]);
     picker.set_scopes(scopes);
@@ -187,7 +191,7 @@ pub fn schedule_active_form_picker_search(
             form_picker.last_dispatched_query = query;
             form_picker.loading = false;
         }
-        picker.empty_preview = "Select a row to load it into the form.".to_string();
+        picker.empty_preview = crate::tr!("picker-select-row");
         return;
     }
 
@@ -198,7 +202,7 @@ pub fn schedule_active_form_picker_search(
             form_picker.loading = false;
         }
         picker.set_entries(build_target_picker_entries(&query_context));
-        picker.empty_preview = "No reference targets match this query.".to_string();
+        picker.empty_preview = crate::tr!("picker-no-reference-targets");
         return;
     }
     if target_column_scope_needs_options(&query) {
@@ -216,7 +220,7 @@ pub fn schedule_active_form_picker_search(
             parsed_query.target_column.as_deref(),
             &target_columns,
         ));
-        picker.empty_preview = "No target columns match this query.".to_string();
+        picker.empty_preview = crate::tr!("picker-no-target-columns");
         return;
     }
 
@@ -237,7 +241,7 @@ pub fn schedule_active_form_picker_search(
             form_picker.loading = false;
         }
         picker.set_entries(Vec::new());
-        picker.empty_preview = "Type to search this profile.".to_string();
+        picker.empty_preview = crate::tr!("picker-type-to-search");
         return;
     }
 
@@ -248,7 +252,7 @@ pub fn schedule_active_form_picker_search(
     }
     let request_id = next_request_id;
     picker.set_entries(Vec::new());
-    picker.empty_preview = "Loading rows...".to_string();
+    picker.empty_preview = crate::tr!("picker-loading-rows");
 
     let sender = app_state.forms_runtime.picker_result_sender.clone();
     let mut grpc_client = grpc_client.clone();
@@ -325,16 +329,16 @@ pub fn apply_pending_picker_results(
                             .unwrap_or_default();
                         picker.set_entries(entries);
                         picker.empty_preview = if hits.is_empty() {
-                            "No rows matched this query.".to_string()
+                            crate::tr!("picker-no-rows")
                         } else {
-                            "Select a row to load it into the form.".to_string()
+                            crate::tr!("picker-select-row")
                         };
                     }
                     Err(error) => {
                         picker.set_entries(Vec::new());
-                        picker.empty_preview = format!("Search failed: {}", error);
+                        picker.empty_preview = crate::tr!("picker-search-failed", "error" => error.to_string());
                         app_state.interaction.command_message =
-                            format!("Picker search failed: {}", error);
+                            crate::tr!("picker-search-failed2", "error" => error.to_string());
                     }
                 }
 

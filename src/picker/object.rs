@@ -344,9 +344,9 @@ pub fn apply_pending_admin_picker_row_results(
                     }
                     Err(error) => {
                         picker.set_entries(Vec::new());
-                        picker.empty_preview = format!("Row search failed: {}", error);
+                        picker.empty_preview = crate::tr!("status-row-search-failed", "error" => error.to_string());
                         app_state.interaction.command_message =
-                            format!("Row search failed: {}", error);
+                            crate::tr!("status-row-search-failed", "error" => error.to_string());
                     }
                 }
 

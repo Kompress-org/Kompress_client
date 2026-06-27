@@ -138,17 +138,17 @@ pub async fn handle_save_validation_rule_action(
     let response = grpc_client.upsert_validation_rule(request).await?;
     if response.success {
         if response.message.trim().is_empty() {
-            Ok(format!("Validation rule '{}' saved.", draft.name))
+            Ok(crate::tr!("validation-rule-saved", "name" => draft.name.clone()))
         } else {
             Ok(response.message)
         }
     } else {
         let message = response.message.trim();
         if message.is_empty() {
-            Err(anyhow!(
-                "Validation rule '{}' could not be saved.",
-                draft.name
-            ))
+            Err(anyhow!(crate::tr!(
+                "validation-rule-save-failed",
+                "name" => draft.name.clone()
+            )))
         } else {
             Err(anyhow!(response.message))
         }

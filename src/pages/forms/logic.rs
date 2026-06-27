@@ -308,9 +308,7 @@ pub async fn handle_action(
     ideal_cursor_column: &mut usize,
 ) -> Result<String> {
     if form_state.has_unsaved_changes() {
-        return Ok(
-            "Unsaved changes. Save (Ctrl+S) or Revert (Ctrl+R) before navigating.".to_string(),
-        );
+        return Ok(crate::tr!("status-unsaved-changes"));
     }
 
     match action {

@@ -964,7 +964,7 @@ impl AddValidationSetPageState {
             .with_completion_key(ADD_VALIDATION_SET_LIBRARY_PICKER_SET_FIELD),
             PickerScope::new(
                 "rule",
-                "Global Rule",
+                crate::tr!("validation-set-scope-global-rule"),
                 vec![ADD_VALIDATION_SET_LIBRARY_PICKER_RULE_FIELD.to_string()],
             )
             .with_aliases(["rules"])

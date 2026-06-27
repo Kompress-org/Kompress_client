@@ -152,11 +152,11 @@ impl AddValidationRulePageState {
         buttons
     }
 
-    pub fn button_label(button: AddValidationRuleButton) -> &'static str {
+    pub fn button_label(button: AddValidationRuleButton) -> String {
         match button {
-            AddValidationRuleButton::SaveInline => "Save Inline",
-            AddValidationRuleButton::SaveGlobal => "Save Global",
-            AddValidationRuleButton::Cancel => "Cancel",
+            AddValidationRuleButton::SaveInline => crate::tr!("validation-rule-btn-save-inline"),
+            AddValidationRuleButton::SaveGlobal => crate::tr!("validation-rule-btn-save-global"),
+            AddValidationRuleButton::Cancel => crate::tr!("common-cancel"),
         }
     }
 

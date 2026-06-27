@@ -450,3 +450,117 @@ rp-not-listed = not listed
 rp-matches = matches { $pattern }
 rp-outside-pattern = outside pattern
 rp-outside-rule = outside rule
+
+# ============================================================================
+# Round 3 additions.
+# ============================================================================
+
+# --- Admin profile/table panes (admin/admin/ui, admin/main/ui) ------------
+common-na = N/A
+admin-all-profiles = All Profiles
+admin-select-table-first = Select a table first.
+admin-no-user-columns = No available user columns.
+admin-no-profile-structure = No profile structure available.
+admin-tables-heading = Tables
+admin-no-tables = No tables available.
+admin-depends-none = depends on: none
+admin-depends-on = depends on: { $deps }
+admin-press-enter-profile = Press Enter to select or deselect this profile.
+admin-profile-label = Profile:
+status-picker-data-failed = Failed to prepare picker data: { $error }
+
+# --- Form events / navigation (forms/event, forms/logic, forms/validation) -
+status-nothing-reverted = Nothing reverted.
+status-unsaved-changes = Unsaved changes. Save (Ctrl+S) or Revert (Ctrl+R) before navigating.
+error-validation-char-constraint = Validation failed for column '{ $column }': character '{ $char }' at raw position { $position } does not satisfy the configured constraint
+
+# --- Form picker (forms/picker) -------------------------------------------
+picker-current-table-title = { $table } rows
+picker-profile-rows-title = { $profile } profile rows
+picker-loading-latest-rows = Loading latest rows...
+picker-type-to-search = Type to search this profile.
+picker-no-reference-targets = No reference targets match this query.
+picker-no-target-columns = No target columns match this query.
+picker-search-failed = Search failed: { $error }
+picker-search-failed2 = Picker search failed: { $error }
+
+# --- Validation set fallbacks / markers (add_validation_set/ui) -----------
+common-unnamed = (unnamed)
+validation-set-no-description-inline = no description
+validation-set-private-tag = [PRIVATE]
+
+# --- Add logic editor hint (add_logic/ui) ---------------------------------
+add-logic-script-hint = Script  @column  @table.column  @table.column[@id_column]
+
+# --- Command-line feedback (bottom_panel/handler) -------------------------
+cmdline-incomplete = [Incomplete]
+cmdline-unknown = [Unknown: { $cmd }]
+cmdline-invalid-path = [Invalid Path Format]
+cmdline-load-error = [Load Error: { $error }]
+
+# --- Import / export status & errors (import/logic) -----------------------
+status-preview-failed = Preview failed: { $error }
+status-export-head-failed = Export head failed: { $error }
+error-export-head-dir = Failed to create export head directory '{ $path }'
+error-export-head-file = Failed to create export head file '{ $path }'
+
+# --- Picker / column load status (picker/logic, picker/object) ------------
+status-load-columns-failed = Failed to load columns for '{ $table }': { $error }
+status-row-search-failed = Row search failed: { $error }
+
+# --- Validation suggestion display names (add_validation/data) -------------
+validation-suggest-characters = Characters
+validation-suggest-bytes = Bytes
+validation-suggest-display-width = Display width
+validation-suggest-custom = Custom
+validation-suggest-required-text = Required text
+validation-suggest-exact-10 = Exact 10 digits
+validation-suggest-phone = Phone number (10 digits)
+validation-suggest-enum-list = Allowed values list
+validation-suggest-none = None
+validation-suggest-alphabetic = Alphabetic
+validation-suggest-numeric = Numeric
+validation-suggest-alphanumeric = Alphanumeric
+validation-suggest-exact-char = Exact character
+validation-suggest-one-of = One of characters
+validation-suggest-regex = Regex
+validation-suggest-all-chars = All characters
+validation-suggest-first-char = First character
+validation-suggest-custom-range = Custom range
+
+# --- Add validation page (data/state/loader/ui/logic) ---------------------
+validation-source-set = SET { $name }
+validation-source-rule = RULE { $name }
+validation-stored-label = stored validation
+validation-no-columns-table = No columns found for this table.
+validation-loaded-no-validations = Loaded { $columns } columns. No stored validations for this table.
+validation-loaded-simplified = Loaded { $columns } columns and { $validations } validations. Some advanced rules were simplified for '{ $column }'.
+validation-loaded = Loaded { $columns } columns and { $validations } validations.
+validation-invalid-count-mode = Invalid count mode '{ $mode }'. Use chars, bytes, or display_width.
+validation-multiple-patterns-warning = Loaded validation has multiple pattern rules; the editor shows only the first one.
+validation-remove-failed = Failed to remove validation for column '{ $column }': { $error }
+validation-removed-stored = Removed stored validation for column '{ $column }'.
+validation-select-set-or-rule = Select a set or global rule.
+validation-table-id = ID { $id }
+validation-not-selected = Not Selected
+validation-no-pending = No pending assignment
+validation-header-profile = Profile: { $profile }
+validation-header-table = Table: { $table }
+validation-header-column = Column: { $column }  Assignment: { $assignment }
+
+# --- Add validation rule page (state/ui/logic) ----------------------------
+validation-rule-btn-save-inline = Save Inline
+validation-rule-btn-save-global = Save Global
+validation-rule-title-private = Add Rule - Private To Set
+validation-rule-title-global = Add Rule - Global
+validation-rule-global = global
+validation-rule-header-profile = Profile: { $profile }
+validation-rule-header-target = Target: { $target }
+validation-rule-target-private = inline/private set rule or global reusable rule
+validation-rule-target-global = global reusable rule
+validation-rule-saved = Validation rule '{ $name }' saved.
+validation-rule-save-failed = Validation rule '{ $name }' could not be saved.
+
+# --- Add validation set duplicate-rule errors (add_validation_set/logic) ---
+validation-set-duplicate-rule = Validation set contains duplicate rule '{ $name }'.
+validation-set-duplicate-rule-id = Validation set contains duplicate rule id '{ $id }'.

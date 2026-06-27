@@ -46,21 +46,21 @@ fn loaded_context_message(
     load_warning: Option<String>,
 ) -> String {
     if column_count == 0 {
-        "No columns found for this table.".to_string()
+        crate::tr!("validation-no-columns-table")
     } else if validation_count == 0 {
-        format!(
-            "Loaded {} columns. No stored validations for this table.",
-            column_count
-        )
+        crate::tr!("validation-loaded-no-validations", "columns" => column_count as i64)
     } else if load_warning.is_some() {
-        format!(
-            "Loaded {} columns and {} validations. Some advanced rules were simplified for '{}'.",
-            column_count, validation_count, target_column
+        crate::tr!(
+            "validation-loaded-simplified",
+            "columns" => column_count as i64,
+            "validations" => validation_count as i64,
+            "column" => target_column.to_string()
         )
     } else {
-        format!(
-            "Loaded {} columns and {} validations.",
-            column_count, validation_count
+        crate::tr!(
+            "validation-loaded",
+            "columns" => column_count as i64,
+            "validations" => validation_count as i64
         )
     }
 }

@@ -166,19 +166,19 @@ pub fn validate_rule_items_for_save(
         let validation = match item.source.as_ref() {
             Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
                 if !seen_global_names.insert(rule_name.clone()) {
-                    return Err(anyhow!(
-                        "Validation set contains duplicate rule '{}'.",
-                        rule_name
-                    ));
+                    return Err(anyhow!(crate::tr!(
+                        "validation-set-duplicate-rule",
+                        "name" => rule_name.clone()
+                    )));
                 }
                 resolve_global_rule_validation_by_name(state, rule_name)?
             }
             Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => {
                 if !seen_global_ids.insert(*rule_id) {
-                    return Err(anyhow!(
-                        "Validation set contains duplicate rule id '{}'.",
-                        rule_id
-                    ));
+                    return Err(anyhow!(crate::tr!(
+                        "validation-set-duplicate-rule-id",
+                        "id" => *rule_id as i64
+                    )));
                 }
                 resolve_global_rule_validation_by_id(state, *rule_id)?
             }
@@ -501,7 +501,8 @@ pub fn handle_save_side_effect(
     let save_draft = match SaveValidationSetDraft::try_from(&draft) {
         Ok(draft) => draft,
         Err(error) => {
-            state.interaction.command_message = format!("Save failed: {}", error);
+            state.interaction.command_message =
+                crate::tr!("status-save-failed", "error" => error.to_string());
             return;
         }
     };

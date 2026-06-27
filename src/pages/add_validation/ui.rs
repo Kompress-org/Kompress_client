@@ -87,7 +87,13 @@ pub fn render_add_validation_picker_preview(
     picker: &PickerData,
 ) {
     let Some(entry) = selected_library_entry_from_picker(picker) else {
-        render_preview_message(f, area, theme, " Preview ", "Select a set or global rule.");
+        render_preview_message(
+            f,
+            area,
+            theme,
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-select-set-or-rule"),
+        );
         return;
     };
 
@@ -95,13 +101,19 @@ pub fn render_add_validation_picker_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(f, area, theme, " Preview ", "No rules to preview."),
+        Ok(None) => render_preview_message(
+            f,
+            area,
+            theme,
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-no-rules-preview"),
+        ),
         Err(error) => render_preview_message(
             f,
             area,
             theme,
-            " Preview ",
-            &format!("Preview unavailable: {}", error),
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-preview-unavailable", "error" => error.to_string()),
         ),
     }
 }
@@ -110,30 +122,31 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddValidation
     let table_label = if let Some(name) = &state.state.selected_table_name {
         name.clone()
     } else if let Some(id) = state.state.selected_table_id {
-        format!("ID {}", id)
+        crate::tr!("validation-table-id", "id" => id)
     } else {
-        "Not Selected".to_string()
+        crate::tr!("validation-not-selected")
     };
 
     let selected_source = state
         .selected_column_assignment()
         .and_then(|assignment| assignment.pending_source.as_ref())
         .map(|source| source.label())
-        .unwrap_or_else(|| "No pending assignment".to_string());
+        .unwrap_or_else(|| crate::tr!("validation-no-pending"));
 
     let header = Paragraph::new(vec![
         Line::from(Span::styled(
-            format!("Profile: {}", state.state.profile_name),
+            crate::tr!("validation-header-profile", "profile" => state.state.profile_name.clone()),
             theme.text,
         )),
         Line::from(Span::styled(
-            format!("Table: {}", table_label),
+            crate::tr!("validation-header-table", "table" => table_label.clone()),
             theme.text,
         )),
         Line::from(Span::styled(
-            format!(
-                "Column: {}  Assignment: {}",
-                state.state.target_column, selected_source
+            crate::tr!(
+                "validation-header-column",
+                "column" => state.state.target_column.clone(),
+                "assignment" => selected_source.clone()
             ),
             theme.text,
         )),

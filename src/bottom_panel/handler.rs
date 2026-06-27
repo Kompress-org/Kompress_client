@@ -124,12 +124,12 @@ impl CommandHandler {
     }
 
     pub fn show_incomplete(state: &mut AppState) {
-        state.interaction.command_message = "[Incomplete]".to_string();
+        state.interaction.command_message = crate::tr!("cmdline-incomplete");
     }
 
     pub fn show_unknown(state: &mut AppState) {
         let cmd = state.interaction.command_input.text().to_string();
-        state.interaction.command_message = format!("[Unknown: {}]", cmd);
+        state.interaction.command_message = crate::tr!("cmdline-unknown", "cmd" => cmd.to_string());
     }
 }
 
@@ -191,7 +191,7 @@ pub fn handle_find_file_nav(
 
             let parts: Vec<&str> = resolved_path.split('/').collect();
             if parts.len() != 2 {
-                state.interaction.command_message = "[Invalid Path Format]".to_string();
+                state.interaction.command_message = crate::tr!("cmdline-invalid-path");
                 return Some(None);
             }
 
@@ -211,7 +211,7 @@ pub fn handle_find_file_nav(
 
             if let Err(e) = result {
                 tracing::error!("Failed to load form: {}", e);
-                state.interaction.command_message = format!("[Load Error: {}]", e);
+                state.interaction.command_message = crate::tr!("cmdline-load-error", "error" => e.to_string());
                 return Some(None);
             }
 

@@ -47,7 +47,7 @@ pub fn refresh_add_logic_picker_after_query_change(
                     }
                     Err(error) => {
                         state.interaction.command_message =
-                            format!("Failed to load columns for '{}': {}", table_name, error);
+                            crate::tr!("status-load-columns-failed", "table" => table_name.to_string(), "error" => error.to_string());
                         return;
                     }
                 }
@@ -138,7 +138,7 @@ pub fn select_picker_entry(
                     }
                     Err(error) => {
                         state.interaction.command_message =
-                            format!("Failed to load columns for '{}': {}", table_name, error);
+                            crate::tr!("status-load-columns-failed", "table" => table_name.to_string(), "error" => error.to_string());
                         None
                     }
                 }

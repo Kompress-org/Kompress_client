@@ -21,5 +21,5 @@ pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> Strin
     buffer_state.active_index = 0;
 
     info!("User logged out successfully.");
-    "Logged out successfully".to_string()
+    crate::tr!("status-logged-out")
 }

@@ -170,7 +170,7 @@ impl AddValidationPageState {
 
         self.stored_validation_library_entry_for_column(column)
             .and_then(|entry| self.library_entry_label(entry))
-            .or_else(|| Some("stored validation".to_string()))
+            .or_else(|| Some(crate::tr!("validation-stored-label")))
     }
 
     pub fn stored_validation_library_entry_for_column(
@@ -219,12 +219,12 @@ impl AddValidationPageState {
                 .state
                 .validation_sets
                 .get(entry.index)
-                .map(|set| format!("SET {}", set.name)),
+                .map(|set| crate::tr!("validation-source-set", "name" => set.name.clone())),
             AddValidationLibraryEntryKind::GlobalRule => self
                 .state
                 .validation_rules
                 .get(entry.index)
-                .map(|rule| format!("RULE {}", rule.name)),
+                .map(|rule| crate::tr!("validation-source-rule", "name" => rule.name.clone())),
         }
     }
 
@@ -758,16 +758,16 @@ impl AddValidationPageState {
         let mut picker = PickerData::with_entries(self.library_picker_entries())
             .with_field_weights(client_field_weights());
         picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
-        picker.query_placeholder = "Search sets and global rules".to_string();
-        picker.empty_preview = "No sets or global rules match this query.".to_string();
+        picker.query_placeholder = crate::tr!("picker-search-sets-and-rules");
+        picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
         picker.set_scopes(self.library_picker_scopes());
         picker
     }
 
     pub fn sync_library_picker(&self, picker: &mut PickerData) {
         picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
-        picker.query_placeholder = "Search sets and global rules".to_string();
-        picker.empty_preview = "No sets or global rules match this query.".to_string();
+        picker.query_placeholder = crate::tr!("picker-search-sets-and-rules");
+        picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
         picker.set_scopes(self.library_picker_scopes());
         picker.set_entries(self.library_picker_entries());
     }
