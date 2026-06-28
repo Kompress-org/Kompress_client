@@ -2,7 +2,7 @@ use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_validation::data::{
     AddValidationState, ColumnValidationAssignment, ColumnValidationAssignmentSource,
 };
@@ -987,13 +987,8 @@ impl ActionHandler for AddValidationPageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert)
-            | ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
-                Ok(PageActionResult::app(
-                    crate::pages::unsaved_close::close_buffer_or_confirm(
-                        self.state.has_unsaved_changes,
-                    ),
-                ))
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
+                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
                 if matches!(
@@ -1079,11 +1074,7 @@ impl ActionHandler for AddValidationPageState {
         match button {
             AddValidationButton::Save => self.validate_for_save().map(Into::into),
             AddValidationButton::Remove => self.remove_selected_validation().map(Into::into),
-            AddValidationButton::Cancel => Ok(PageActionResult::app(
-                crate::pages::unsaved_close::close_buffer_or_confirm(
-                    self.state.has_unsaved_changes,
-                ),
-            )),
+            AddValidationButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }

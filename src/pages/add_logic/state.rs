@@ -3,7 +3,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{
     AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
@@ -870,13 +870,8 @@ impl ActionHandler for AddLogicPageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert)
-            | ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
-                Ok(PageActionResult::app(
-                    crate::pages::unsaved_close::close_buffer_or_confirm(
-                        self.state.has_unsaved_changes,
-                    ),
-                ))
+            ResolvedAction::Keybind(KeybindAction::Revert) => {
+                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
@@ -911,11 +906,7 @@ impl ActionHandler for AddLogicPageState {
 
         match button {
             AddLogicButton::Save => self.validate_for_save().map(Into::into),
-            AddLogicButton::Cancel => Ok(PageActionResult::app(
-                crate::pages::unsaved_close::close_buffer_or_confirm(
-                    self.state.has_unsaved_changes,
-                ),
-            )),
+            AddLogicButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }

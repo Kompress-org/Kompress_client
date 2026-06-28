@@ -18,8 +18,6 @@ pub enum PageIdentifier {
     AddValidationRulePicker,
     AddLogic,
     AddTable,
-    Import,
-    Export,
     Form(String),
 }
 
@@ -142,19 +140,7 @@ impl ActionDecider {
                 // Existing match block for other global/page actions
                 match kb {
                     KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)
-                        if matches!(
-                            page_id,
-                            PageIdentifier::AddTable
-                                | PageIdentifier::Login
-                                | PageIdentifier::Register
-                                | PageIdentifier::AddLogic
-                                | PageIdentifier::AddValidation
-                                | PageIdentifier::AddValidationSet
-                                | PageIdentifier::AddValidationRule
-                                | PageIdentifier::Import
-                                | PageIdentifier::Export
-                                | PageIdentifier::Form(_)
-                        ) =>
+                        if matches!(page_id, PageIdentifier::Form(_)) =>
                     {
                         ActionResolution::PageLogic {
                             page_id: page_id.clone(),

@@ -385,8 +385,8 @@ impl From<&AppView> for PageIdentifier {
             AppView::AddValidationRulePicker { .. } => PageIdentifier::AddValidationRulePicker,
             AppView::AddTable { .. } => PageIdentifier::AddTable,
             AppView::AddLogic { .. } => PageIdentifier::AddLogic,
-            AppView::Import { .. } => PageIdentifier::Import,
-            AppView::Export { .. } => PageIdentifier::Export,
+            AppView::Import { .. } => PageIdentifier::Admin,
+            AppView::Export { .. } => PageIdentifier::Admin,
             AppView::Form(path) => PageIdentifier::Form(path.clone()),
             AppView::Scratch => PageIdentifier::Admin, // fallback
         }
