@@ -15,6 +15,8 @@ common-confirm = Potvrdiť
 common-delete = Vymazať
 common-remove = Odstrániť
 common-unknown = Neznáme
+common-return = Návrat
+common-force-close = Vynútiť zatvorenie
 
 # --- Login page (src/pages/login) -----------------------------------------
 login-title = Prihlásenie
@@ -214,6 +216,8 @@ dialog-discard-new-set-title = Zahodiť novú sadu
 dialog-discard-new-set-message = Zahodiť tento návrh novej sady a vrátiť sa do knižnice?
 dialog-discard-rule-title = Zahodiť zmeny pravidla
 dialog-discard-rule-message = Zahodiť zmeny pre tento vybraný typ pravidla a vrátiť sa k výberu typu pravidla?
+dialog-close-unsaved-buffer-title = Neuložené zmeny
+dialog-close-unsaved-buffer-message = Zahodiť neuložené zmeny a zatvoriť tento buffer?
 
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-btn-continue = Pokračovať

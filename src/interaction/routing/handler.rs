@@ -1,6 +1,8 @@
 // src/interaction/routing/handler.rs
 use crate::focus_manager::FocusTarget;
-use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use crate::interaction::action::{
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
+};
 use tui_pages::canvas::CanvasAction;
 use tui_pages::{InputHint, KeyChord};
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +139,14 @@ impl ActionDecider {
 
                 // Existing match block for other global/page actions
                 match kb {
+                    KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)
+                        if matches!(page_id, PageIdentifier::Form(_)) =>
+                    {
+                        ActionResolution::PageLogic {
+                            page_id: page_id.clone(),
+                            action: ResolvedAction::Keybind(kb.clone()),
+                        }
+                    }
                     KeybindAction::ToggleSidebar
                     | KeybindAction::ToggleBufferList
                     | KeybindAction::Buffer(_)
@@ -247,6 +257,25 @@ mod tests {
             ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Buffer(
                 KeybindActionBuffer::CloseBuffer
             )))
+        ));
+    }
+
+    #[test]
+    fn close_buffer_routes_to_page_logic_for_forms() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
+            &FocusTarget::Button(0),
+            &PageIdentifier::Form("profile/table".to_string()),
+        );
+
+        assert!(matches!(
+            resolution,
+            ActionResolution::PageLogic {
+                page_id: PageIdentifier::Form(path),
+                action: ResolvedAction::Keybind(KeybindAction::Buffer(
+                    KeybindActionBuffer::CloseBuffer
+                )),
+            } if path == "profile/table"
         ));
     }
 }

@@ -19,6 +19,7 @@ pub enum DialogPurpose {
     AdminAddTableNeedsProfile,
     DiscardValidationRuleDraft,
     DiscardValidationSetDraft,
+    ConfirmCloseUnsavedFormBuffer,
     // TODO in the future:
     // ConfirmQuit,
 }

@@ -4,7 +4,7 @@ use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
 use client::focus_manager::{FocusIntent, FocusTarget};
 use client::interaction::action::{
-    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::pages::add_logic::state::{AddLogicPageState, AddLogicSection};
 use client::pages::add_table::data::ColumnDefinition;
@@ -18,7 +18,7 @@ use client::pages::add_validation_rule::state::{
 use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
-use client::pages::forms::logic::handle_form_action;
+use client::pages::forms::logic::{handle_form_action, handle_form_action_with_unsaved_state};
 
 use crate::common::app_state;
 
@@ -29,29 +29,30 @@ fn select_action() -> ResolvedAction {
 #[test]
 fn form_action_mapping_produces_expected_app_actions() {
     let path = "profile/table";
+    let state = app_state();
 
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Save), path).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Save), path, &state).app_action,
         Some(AppAction::FormSave { path: p }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry), path).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry), path, &state).app_action,
         Some(AppAction::FormSaveAndChangePosition { path: p, delta: 1 }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Revert), path).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Revert), path, &state).app_action,
         Some(AppAction::FormRevert { path: p }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry), path).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry), path, &state).app_action,
         Some(AppAction::FormRevertAndChangePosition { path: p, delta: -1 }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::NextEntry), path).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::NextEntry), path, &state).app_action,
         Some(AppAction::FormChangePosition { path: p, delta: 1 }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::PreviousEntry), path)
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::PreviousEntry), path, &state)
             .app_action,
         Some(AppAction::FormChangePosition { path: p, delta: -1 }) if p == path
     ));
@@ -62,10 +63,40 @@ fn form_action_mapping_ignores_unrelated_actions() {
     let result = handle_form_action(
         &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next)),
         "profile/table",
+        &app_state(),
     );
 
     assert!(result.app_action.is_none());
     assert!(result.focus_intent.is_none());
+}
+
+#[test]
+fn form_close_buffer_with_unsaved_changes_shows_confirmation_dialog() {
+    let result = handle_form_action_with_unsaved_state(
+        &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
+        "profile/table",
+        true,
+    );
+
+    assert!(matches!(
+        result.app_action,
+        Some(AppAction::ShowDialog { buttons, .. })
+            if buttons == vec!["Return".to_string(), "Force close".to_string()]
+    ));
+}
+
+#[test]
+fn form_close_buffer_without_unsaved_changes_closes_current_buffer() {
+    let result = handle_form_action_with_unsaved_state(
+        &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
+        "profile/table",
+        false,
+    );
+
+    assert!(matches!(
+        result.app_action,
+        Some(AppAction::CloseCurrentBuffer)
+    ));
 }
 
 #[test]

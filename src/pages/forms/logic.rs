@@ -2,7 +2,7 @@
 use crate::editor_instance::EditorInstanceId;
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
-use crate::interaction::action::{KeybindAction, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAction};
 use crate::navigation::Page;
 use crate::pages::forms::runtime;
 use crate::pages::forms::scripts;
@@ -320,7 +320,23 @@ pub async fn handle_action(
     Ok(String::new())
 }
 
-pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResult {
+pub fn handle_form_action(
+    action: &ResolvedAction,
+    path: &str,
+    state: &AppState,
+) -> PageActionResult {
+    let has_unsaved_changes = state
+        .form_state_for_path_ref(path)
+        .is_some_and(|form| form.has_unsaved_changes());
+
+    handle_form_action_with_unsaved_state(action, path, has_unsaved_changes)
+}
+
+pub fn handle_form_action_with_unsaved_state(
+    action: &ResolvedAction,
+    path: &str,
+    has_unsaved_changes: bool,
+) -> PageActionResult {
     let app_action = match action {
         ResolvedAction::Keybind(KeybindAction::Save) => Some(AppAction::FormSave {
             path: path.to_string(),
@@ -350,6 +366,9 @@ pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResu
                 delta: -1,
             })
         }
+        ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
+            Some(close_form_buffer_action(has_unsaved_changes))
+        }
         _ => None,
     };
 
@@ -368,6 +387,22 @@ pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResu
     }
 
     PageActionResult::from(app_action)
+}
+
+fn close_form_buffer_action(has_unsaved_changes: bool) -> AppAction {
+    if has_unsaved_changes {
+        AppAction::ShowDialog {
+            title: crate::tr!("dialog-close-unsaved-buffer-title"),
+            message: crate::tr!("dialog-close-unsaved-buffer-message"),
+            buttons: vec![
+                crate::tr!("common-return"),
+                crate::tr!("common-force-close"),
+            ],
+            purpose: crate::ui::handlers::context::DialogPurpose::ConfirmCloseUnsavedFormBuffer,
+        }
+    } else {
+        AppAction::CloseCurrentBuffer
+    }
 }
 
 fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut usize) {
@@ -637,6 +672,20 @@ mod tests {
     use crate::interaction::action::{KeybindAction, ResolvedAction};
     use crate::pages::forms::FieldDefinition;
     use crate::pages::forms::FormState;
+    use crate::state::app::state::AppState;
+
+    fn app_state() -> AppState {
+        AppState::new(
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+        )
+        .expect("test AppState should initialize")
+    }
 
     fn form_state(total_count: u64, current_position: u64) -> FormState {
         FormState {
@@ -660,9 +709,11 @@ mod tests {
 
     #[test]
     fn previous_entry_keybind_changes_form_position() {
+        let state = app_state();
         let result = handle_form_action(
             &ResolvedAction::Keybind(KeybindAction::PreviousEntry),
             "profile/table",
+            &state,
         );
 
         assert!(matches!(

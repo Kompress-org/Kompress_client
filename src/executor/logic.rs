@@ -756,12 +756,12 @@ impl ActionExecutor {
                         Ok(PageActionResult::none())
                     } else {
                         Ok(crate::pages::forms::logic::handle_form_action(
-                            &action, path,
+                            &action, path, state,
                         ))
                     }
                 } else {
                     Ok(crate::pages::forms::logic::handle_form_action(
-                        &action, path,
+                        &action, path, state,
                     ))
                 }
             }

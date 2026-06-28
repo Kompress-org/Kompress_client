@@ -143,6 +143,12 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::ConfirmCloseUnsavedFormBuffer) => {
+                if index == 1 {
+                    return Some(AppAction::CloseCurrentBuffer);
+                }
+            }
+
             _ => {
                 state.interaction.command_message = crate::tr!("status-dialog-closed");
             }

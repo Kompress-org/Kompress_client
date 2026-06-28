@@ -20,6 +20,8 @@ common-confirm = Confirm
 common-delete = Delete
 common-remove = Remove
 common-unknown = Unknown
+common-return = Return
+common-force-close = Force close
 
 # --- Login page (src/pages/login) -----------------------------------------
 login-title = Login
@@ -219,6 +221,8 @@ dialog-discard-new-set-title = Discard New Set
 dialog-discard-new-set-message = Discard this new set draft and return to the library?
 dialog-discard-rule-title = Discard Rule Changes
 dialog-discard-rule-message = Discard changes for this selected rule type and return to rule type selection?
+dialog-close-unsaved-buffer-title = Unsaved Changes
+dialog-close-unsaved-buffer-message = Throw away unsaved changes and close this buffer?
 
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-btn-continue = Continue
