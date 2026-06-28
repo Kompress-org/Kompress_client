@@ -3,7 +3,7 @@ use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
     SaveValidationRuleDraft, build_inline_rule_item, format_rule_preview_text,
@@ -161,7 +161,9 @@ impl AddValidationRulePageState {
     }
 
     fn cancel_action(&self) -> AppAction {
-        AppAction::CloseCurrentBuffer
+        crate::pages::unsaved_close::close_buffer_or_confirm(
+            self.state.has_unsaved_changes || self.state.validation.has_unsaved_changes,
+        )
     }
 
     fn selected_rule_has_user_progress(&self) -> bool {
@@ -260,7 +262,8 @@ impl ActionHandler for AddValidationRulePageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_primary_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => {
+            ResolvedAction::Keybind(KeybindAction::Revert)
+            | ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
                 Ok(PageActionResult::app(self.cancel_action()))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {

@@ -3,7 +3,7 @@ use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction};
 use crate::pages::add_validation_set::data::{AddValidationSetState, private_rule_key};
 use crate::pages::add_validation_set::logic::{
     RuleItemPreviewData, SaveValidationSetDraft, build_rule_item_preview_data,
@@ -1258,8 +1258,13 @@ impl ActionHandler for AddValidationSetPageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.validate_for_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            ResolvedAction::Keybind(KeybindAction::Revert)
+            | ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
+                Ok(PageActionResult::app(
+                    crate::pages::unsaved_close::close_buffer_or_confirm(
+                        self.state.has_unsaved_changes || self.state.validation.has_unsaved_changes,
+                    ),
+                ))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
                 if self.new_set_draft_active {
@@ -1376,7 +1381,12 @@ impl ActionHandler for AddValidationSetPageState {
                         self.discard_new_set_draft_and_return_to_library(),
                     ))
                 } else {
-                    Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+                    Ok(PageActionResult::app(
+                        crate::pages::unsaved_close::close_buffer_or_confirm(
+                            self.state.has_unsaved_changes
+                                || self.state.validation.has_unsaved_changes,
+                        ),
+                    ))
                 }
             }
         }

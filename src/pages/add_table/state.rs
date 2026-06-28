@@ -3,7 +3,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, FormEditor};
@@ -285,8 +285,13 @@ impl ActionHandler for AddTablePageState {
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
                 self.try_save().map(Into::into)
             }
-            ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+            ResolvedAction::Keybind(KeybindAction::Revert)
+            | ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
+                Ok(PageActionResult::app(
+                    crate::pages::unsaved_close::close_buffer_or_confirm(
+                        self.state.has_unsaved_changes,
+                    ),
+                ))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
                 if self.editor.is_suggestions_active() {
@@ -325,7 +330,11 @@ impl ActionHandler for AddTablePageState {
             AddTableButton::Continue => self.continue_to_options(),
             AddTableButton::Back => Ok(self.back_to_columns()),
             AddTableButton::DeleteColumn => Ok(self.delete_selected_columns()),
-            AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
+            AddTableButton::Cancel => Ok(PageActionResult::app(
+                crate::pages::unsaved_close::close_buffer_or_confirm(
+                    self.state.has_unsaved_changes,
+                ),
+            )),
             AddTableButton::AddColumn => {
                 self.add_column();
                 Ok(PageActionResult::none())

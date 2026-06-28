@@ -12,3 +12,4 @@ pub mod import_export;
 pub mod intro;
 pub mod login;
 pub mod register;
+pub mod unsaved_close;

@@ -2,7 +2,7 @@ use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::ResolvedAction;
+use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAction};
 use crate::pages::import_export::import::data::ImportData;
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, FormEditor};
@@ -76,8 +76,16 @@ impl ActionHandler for ImportPageState {
         _focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
-        let _ = action;
-        Ok(PageActionResult::none())
+        match action {
+            ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
+                Ok(PageActionResult::app(
+                    crate::pages::unsaved_close::close_buffer_or_confirm(
+                        self.state.has_unsaved_changes,
+                    ),
+                ))
+            }
+            _ => Ok(PageActionResult::none()),
+        }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {

@@ -367,7 +367,9 @@ pub fn handle_form_action_with_unsaved_state(
             })
         }
         ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
-            Some(close_form_buffer_action(has_unsaved_changes))
+            Some(crate::pages::unsaved_close::close_buffer_or_confirm(
+                has_unsaved_changes,
+            ))
         }
         _ => None,
     };
@@ -387,22 +389,6 @@ pub fn handle_form_action_with_unsaved_state(
     }
 
     PageActionResult::from(app_action)
-}
-
-fn close_form_buffer_action(has_unsaved_changes: bool) -> AppAction {
-    if has_unsaved_changes {
-        AppAction::ShowDialog {
-            title: crate::tr!("dialog-close-unsaved-buffer-title"),
-            message: crate::tr!("dialog-close-unsaved-buffer-message"),
-            buttons: vec![
-                crate::tr!("common-return"),
-                crate::tr!("common-force-close"),
-            ],
-            purpose: crate::ui::handlers::context::DialogPurpose::ConfirmCloseUnsavedFormBuffer,
-        }
-    } else {
-        AppAction::CloseCurrentBuffer
-    }
 }
 
 fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut usize) {

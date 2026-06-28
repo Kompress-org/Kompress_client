@@ -6,7 +6,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAction};
 use crate::pages::register::suggestions::role_suggestions_sync;
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, DataProvider, FormEditor};
@@ -309,6 +309,13 @@ impl ActionHandler for RegisterFormState {
                 self.clear();
                 Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
             }
+            ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
+                Ok(PageActionResult::app(
+                    crate::pages::unsaved_close::close_buffer_or_confirm(
+                        self.state.has_unsaved_changes,
+                    ),
+                ))
+            }
             ResolvedAction::Keybind(KeybindAction::Navigation(
                 crate::interaction::action::KeybindDefaults::Select,
             )) => {
@@ -333,9 +340,11 @@ impl ActionHandler for RegisterFormState {
                 tracing::info!("Register button pressed");
                 self.try_register().map(Into::into)
             }
-            RegisterButton::Return => {
-                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
-            }
+            RegisterButton::Return => Ok(PageActionResult::app(
+                crate::pages::unsaved_close::close_buffer_or_confirm(
+                    self.state.has_unsaved_changes,
+                ),
+            )),
         }
     }
 }
