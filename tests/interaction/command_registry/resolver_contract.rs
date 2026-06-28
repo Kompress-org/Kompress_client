@@ -71,6 +71,16 @@ mod exact_alias {
     }
 
     #[test]
+    fn save_and_next_entry_resolves_to_combined_action() {
+        let mut resolver = make_resolver();
+        let response = resolver.process("save_and_next_entry");
+        match response {
+            CommandResponse::Execute(ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry)) => {}
+            other => panic!("Expected SaveAndNextEntry action, got {:?}", other),
+        }
+    }
+
+    #[test]
     fn quit_alias_resolves_to_force_quit() {
         let mut resolver = make_resolver();
         let response = resolver.process("q");
@@ -127,6 +137,18 @@ mod exact_alias {
         match response {
             CommandResponse::Execute(ResolvedAction::Keybind(KeybindAction::Revert)) => {}
             other => panic!("Expected Revert action, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn revert_and_previous_entry_resolves_to_combined_action() {
+        let mut resolver = make_resolver();
+        let response = resolver.process("revert_and_previous_entry");
+        match response {
+            CommandResponse::Execute(ResolvedAction::Keybind(
+                KeybindAction::RevertAndPreviousEntry,
+            )) => {}
+            other => panic!("Expected RevertAndPreviousEntry action, got {:?}", other),
         }
     }
 

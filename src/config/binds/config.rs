@@ -115,6 +115,8 @@ pub struct CommandAliases {
     #[serde(default)]
     pub save: Vec<String>,
     #[serde(default)]
+    pub save_and_next_entry: Vec<String>,
+    #[serde(default)]
     pub quit: Vec<String>,
     #[serde(default)]
     pub force_quit: Vec<String>,
@@ -122,6 +124,8 @@ pub struct CommandAliases {
     pub save_and_quit: Vec<String>,
     #[serde(default)]
     pub revert: Vec<String>,
+    #[serde(default)]
+    pub revert_and_previous_entry: Vec<String>,
     #[serde(default)]
     pub find_file_palette_toggle: Vec<String>,
     #[serde(default)]

@@ -35,8 +35,16 @@ fn form_action_mapping_produces_expected_app_actions() {
         Some(AppAction::FormSave { path: p }) if p == path
     ));
     assert!(matches!(
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry), path).app_action,
+        Some(AppAction::FormSaveAndChangePosition { path: p, delta: 1 }) if p == path
+    ));
+    assert!(matches!(
         handle_form_action(&ResolvedAction::Keybind(KeybindAction::Revert), path).app_action,
         Some(AppAction::FormRevert { path: p }) if p == path
+    ));
+    assert!(matches!(
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry), path).app_action,
+        Some(AppAction::FormRevertAndChangePosition { path: p, delta: -1 }) if p == path
     ));
     assert!(matches!(
         handle_form_action(&ResolvedAction::Keybind(KeybindAction::NextEntry), path).app_action,

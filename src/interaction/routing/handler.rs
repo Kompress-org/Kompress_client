@@ -145,12 +145,14 @@ impl ActionDecider {
                         ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()))
                     }
 
-                    KeybindAction::Save | KeybindAction::SaveAndQuit | KeybindAction::Revert => {
-                        ActionResolution::PageLogic {
-                            page_id: page_id.clone(),
-                            action: ResolvedAction::Keybind(kb.clone()),
-                        }
-                    }
+                    KeybindAction::Save
+                    | KeybindAction::SaveAndNextEntry
+                    | KeybindAction::SaveAndQuit
+                    | KeybindAction::Revert
+                    | KeybindAction::RevertAndPreviousEntry => ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: ResolvedAction::Keybind(kb.clone()),
+                    },
                     KeybindAction::PreviousEntry | KeybindAction::NextEntry
                         if matches!(page_id, PageIdentifier::Form(_)) =>
                     {

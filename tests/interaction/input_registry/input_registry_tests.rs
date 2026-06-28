@@ -308,6 +308,32 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
         response,
         PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::NextEntry))
     ));
+
+    let response = TestProcess::process(
+        &mut test_pipeline,
+        key_event(KeyCode::Home, KeyModifiers::empty()),
+        modes.clone(),
+        &test_config,
+    );
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(
+            KeybindAction::SaveAndNextEntry
+        ))
+    ));
+
+    let response = TestProcess::process(
+        &mut test_pipeline,
+        key_event(KeyCode::End, KeyModifiers::empty()),
+        modes.clone(),
+        &test_config,
+    );
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(
+            KeybindAction::RevertAndPreviousEntry
+        ))
+    ));
 }
 
 #[rstest]

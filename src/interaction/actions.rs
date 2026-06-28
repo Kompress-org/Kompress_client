@@ -102,6 +102,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         ),
         BindableActionInfo::new(ResolvedAction::Keybind(K::Save), "save", "Save"),
         BindableActionInfo::new(
+            ResolvedAction::Keybind(K::SaveAndNextEntry),
+            "save_and_next_entry",
+            "Save and go to next entry",
+        )
+        .modes(NOR),
+        BindableActionInfo::new(
             ResolvedAction::Keybind(K::ForceQuit),
             "force_quit",
             "Quit without saving",
@@ -118,6 +124,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "revert",
             "Revert changes",
         ),
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::RevertAndPreviousEntry),
+            "revert_and_previous_entry",
+            "Revert and go to previous entry",
+        )
+        .modes(NOR),
         BindableActionInfo::new(
             ResolvedAction::Keybind(K::PreviousEntry),
             "previous_entry",

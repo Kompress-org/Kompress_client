@@ -480,6 +480,23 @@ fn save_becomes_page_logic() {
 }
 
 #[test]
+fn save_and_next_entry_becomes_page_logic() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry),
+        FocusTarget::CanvasField(0),
+        PageIdentifier::Form("profile/table".to_string()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::PageLogic {
+            page_id: PageIdentifier::Form(_),
+            action: ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry)
+        }
+    ));
+}
+
+#[test]
 fn save_and_quit_becomes_page_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::SaveAndQuit),
@@ -509,6 +526,23 @@ fn revert_becomes_page_logic() {
         ActionResolution::PageLogic {
             page_id: PageIdentifier::Admin,
             action: ResolvedAction::Keybind(KeybindAction::Revert)
+        }
+    ));
+}
+
+#[test]
+fn revert_and_previous_entry_becomes_page_logic() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry),
+        FocusTarget::CanvasField(0),
+        PageIdentifier::Form("profile/table".to_string()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::PageLogic {
+            page_id: PageIdentifier::Form(_),
+            action: ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry)
         }
     ));
 }

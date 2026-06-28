@@ -59,10 +59,14 @@ pub enum KeybindAction {
     ForceQuit,
     #[strum(serialize = "save")]
     Save,
+    #[strum(serialize = "save_and_next_entry")]
+    SaveAndNextEntry,
     #[strum(serialize = "save_and_quit")]
     SaveAndQuit,
     #[strum(serialize = "revert")]
     Revert,
+    #[strum(serialize = "revert_and_previous_entry")]
+    RevertAndPreviousEntry,
     #[strum(serialize = "previous_entry")]
     PreviousEntry,
     #[strum(serialize = "next_entry")]

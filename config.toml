@@ -38,6 +38,8 @@ save_and_quit = ["ctrl+shift+s"]
 [keybindings.nor]
 previous_entry = ["q"]
 next_entry = ["1"]
+save_and_next_entry = ["Home"]
+revert_and_previous_entry = ["End"]
 
 [keybindings.command]
 exit_command_mode = ["ctrl+g"]

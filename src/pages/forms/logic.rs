@@ -325,9 +325,21 @@ pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResu
         ResolvedAction::Keybind(KeybindAction::Save) => Some(AppAction::FormSave {
             path: path.to_string(),
         }),
+        ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry) => {
+            Some(AppAction::FormSaveAndChangePosition {
+                path: path.to_string(),
+                delta: 1,
+            })
+        }
         ResolvedAction::Keybind(KeybindAction::Revert) => Some(AppAction::FormRevert {
             path: path.to_string(),
         }),
+        ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry) => {
+            Some(AppAction::FormRevertAndChangePosition {
+                path: path.to_string(),
+                delta: -1,
+            })
+        }
         ResolvedAction::Keybind(KeybindAction::NextEntry) => Some(AppAction::FormChangePosition {
             path: path.to_string(),
             delta: 1,
@@ -341,7 +353,12 @@ pub fn handle_form_action(action: &ResolvedAction, path: &str) -> PageActionResu
         _ => None,
     };
 
-    if let Some(AppAction::FormChangePosition { delta, .. }) = &app_action {
+    if let Some(
+        AppAction::FormChangePosition { delta, .. }
+        | AppAction::FormSaveAndChangePosition { delta, .. }
+        | AppAction::FormRevertAndChangePosition { delta, .. },
+    ) = &app_action
+    {
         tracing::info!(
             target: "form_entry_navigation",
             "form navigation requested: path={} delta={}",
@@ -546,30 +563,33 @@ pub fn handle_side_effect(
         AppAction::FormSave { path } => {
             crate::pages::forms::event::schedule_save_form(state, grpc, &path);
         }
+        AppAction::FormSaveAndChangePosition { path, delta } => {
+            let saved = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current()
+                    .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
+            });
+            if let Err(error) = saved {
+                state.interaction.command_message =
+                    crate::tr!("status-save-failed", "error" => error.to_string());
+            } else {
+                change_position(state, &path, delta);
+            }
+        }
         AppAction::FormRevert { path } => {
             let _ = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current()
                     .block_on(crate::pages::forms::event::revert_form(state, &path, grpc))
             });
         }
+        AppAction::FormRevertAndChangePosition { path, delta } => {
+            let _ = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current()
+                    .block_on(crate::pages::forms::event::revert_form(state, &path, grpc))
+            });
+            change_position(state, &path, delta);
+        }
         AppAction::FormChangePosition { path, delta } => {
-            if let Some(fs) = state.form_state_for_path(&path) {
-                let before = fs.current_position;
-                if delta > 0 && fs.current_position <= fs.total_count {
-                    fs.current_position += 1;
-                } else if delta < 0 && fs.current_position > 1 {
-                    fs.current_position -= 1;
-                }
-                tracing::info!(
-                    target: "form_entry_navigation",
-                    "form position updated: path={} delta={} before={} after={} total_count={}",
-                    path,
-                    delta,
-                    before,
-                    fs.current_position,
-                    fs.total_count
-                );
-            }
+            change_position(state, &path, delta);
         }
         AppAction::FormFetchData { path } => {
             if let Some(fs) = state.form_state_for_path(&path) {
@@ -583,6 +603,30 @@ pub fn handle_side_effect(
             }
         }
         _ => {}
+    }
+}
+
+fn change_position(
+    state: &mut crate::state::app::state::AppState,
+    path: &str,
+    delta: i32,
+) {
+    if let Some(fs) = state.form_state_for_path(path) {
+        let before = fs.current_position;
+        if delta > 0 && fs.current_position <= fs.total_count {
+            fs.current_position += 1;
+        } else if delta < 0 && fs.current_position > 1 {
+            fs.current_position -= 1;
+        }
+        tracing::info!(
+            target: "form_entry_navigation",
+            "form position updated: path={} delta={} before={} after={} total_count={}",
+            path,
+            delta,
+            before,
+            fs.current_position,
+            fs.total_count
+        );
     }
 }
 

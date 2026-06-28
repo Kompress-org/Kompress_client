@@ -40,9 +40,17 @@ pub enum AppAction {
     FormSave {
         path: String,
     },
+    FormSaveAndChangePosition {
+        path: String,
+        delta: i32,
+    },
     /// Trigger the revert logic for a specific form path
     FormRevert {
         path: String,
+    },
+    FormRevertAndChangePosition {
+        path: String,
+        delta: i32,
     },
     /// Request to change the form record position
     FormChangePosition {

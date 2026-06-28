@@ -32,6 +32,11 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         ResolvedAction::Keybind(KeybindAction::Save)
     );
     register_aliases!(
+        "save_and_next_entry",
+        &commands.save_and_next_entry,
+        ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry)
+    );
+    register_aliases!(
         "quit",
         &commands.quit,
         ResolvedAction::Keybind(KeybindAction::ForceQuit)
@@ -50,6 +55,11 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         "revert",
         &commands.revert,
         ResolvedAction::Keybind(KeybindAction::Revert)
+    );
+    register_aliases!(
+        "revert_and_previous_entry",
+        &commands.revert_and_previous_entry,
+        ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry)
     );
     register_aliases!(
         "find_file_palette_toggle",
@@ -72,6 +82,11 @@ pub fn system_defaults() -> CommandRegistry {
             "save",
             "write",
             ResolvedAction::Keybind(KeybindAction::Save),
+        ),
+        (
+            "save_and_next_entry",
+            "save_and_next_entry",
+            ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry),
         ),
         (
             "quit",
@@ -97,6 +112,11 @@ pub fn system_defaults() -> CommandRegistry {
             "revert",
             "e!",
             ResolvedAction::Keybind(KeybindAction::Revert),
+        ),
+        (
+            "revert_and_previous_entry",
+            "revert_and_previous_entry",
+            ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry),
         ),
         (
             "find_file_palette_toggle",

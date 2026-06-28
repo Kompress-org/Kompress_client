@@ -1318,7 +1318,15 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         match action {
             AppAction::FormSave { path: _ }
+            | AppAction::FormSaveAndChangePosition {
+                path: _,
+                delta: _,
+            }
             | AppAction::FormRevert { path: _ }
+            | AppAction::FormRevertAndChangePosition {
+                path: _,
+                delta: _,
+            }
             | AppAction::FormChangePosition { path: _, delta: _ }
             | AppAction::FormFetchData { path: _ } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
