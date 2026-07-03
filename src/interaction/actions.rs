@@ -285,14 +285,6 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "general", "tab", nav(KeybindDefaults::Next));
     bind(&mut reg, "general", "shift+tab", nav(KeybindDefaults::Prev));
 
-    // Common / global.
-    bind(
-        &mut reg,
-        "common",
-        "ctrl+c",
-        ResolvedAction::Keybind(K::ForceQuit),
-    );
-
     // Command mode.
     bind(
         &mut reg,

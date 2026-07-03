@@ -96,11 +96,12 @@ mod system_defaults {
         let reg = input_registry::system_defaults();
         let common = reg.maps.get("common").unwrap();
 
-        // Ctrl+C should be mapped to force_quit
+        // Ctrl+C is deliberately NOT mapped to quit — it would prevent normal
+        // text editing in canvas INS mode. Use Ctrl+Q / :q / q to quit instead.
         let ctrl_c_seq = vec![key_chord(KeyCode::Char('c'), KeyModifiers::CONTROL)];
         assert!(
-            common.bindings.contains_key(&ctrl_c_seq),
-            "Ctrl+C should be bound"
+            !common.bindings.contains_key(&ctrl_c_seq),
+            "Ctrl+C should NOT be bound to a global action"
         );
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
