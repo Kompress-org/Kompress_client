@@ -123,7 +123,7 @@ impl FocusTarget {
             FocusTarget::Section(_) => ModeHint::Stack(&[General, Global]),
             FocusTarget::SectionItem { .. } => ModeHint::Stack(&[General, Global]),
             FocusTarget::DialogButton(_) => ModeHint::Stack(&[General, Global]),
-            FocusTarget::Picker => ModeHint::Stack(&[Picker, Global]),
+            FocusTarget::Picker => ModeHint::Stack(&[Picker]),
             FocusTarget::SearchPalette => ModeHint::Stack(&[General, Global]),
             FocusTarget::Sidebar => ModeHint::Stack(&[General, Global]),
         }
@@ -192,4 +192,17 @@ pub enum ModeHint {
     Canvas(&'static [KeyMode]),
     /// Explicit full stack
     Stack(&'static [KeyMode]),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picker_mode_does_not_include_global_bindings() {
+        assert_eq!(
+            FocusTarget::Picker.mode_hint(),
+            ModeHint::Stack(&[KeyMode::Picker])
+        );
+    }
 }

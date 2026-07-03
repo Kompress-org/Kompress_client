@@ -92,7 +92,7 @@ mod mode_hint_tests {
     fn picker_mode_hint_is_picker() {
         assert_eq!(
             FocusTarget::Picker.mode_hint(),
-            ModeHint::Stack(&[KeyMode::Picker, KeyMode::Global])
+            ModeHint::Stack(&[KeyMode::Picker])
         );
     }
 

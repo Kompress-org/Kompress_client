@@ -333,7 +333,10 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tui_pages::{BindingNotice, BindingStore, KeybindingConfig};
+    use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+    use tui_pages::{
+        BindingNotice, BindingStore, InputPipeline, KeybindingConfig, PipelineResponse,
+    };
 
     /// Every `[keymap.*]` action name in the shipped `config.toml` must resolve
     /// through [`action_registry`] — otherwise the binding is silently dropped at
@@ -356,5 +359,35 @@ mod tests {
             .filter(|notice| matches!(notice, BindingNotice::InvalidEntry(_)))
             .collect();
         assert!(invalid.is_empty(), "unresolved keymap entries: {invalid:?}");
+    }
+
+    #[test]
+    fn picker_colon_ignores_global_enter_command_binding() {
+        let client_config: crate::config::binds::config::Config = toml::from_str(
+            r#"
+[keybindings]
+enter_command_mode = [":"]
+"#,
+        )
+        .unwrap();
+        let kb_toml = client_config.library_keybinding_toml().unwrap();
+        let config = KeybindingConfig::from_toml(&kb_toml).unwrap();
+        let (_store, registry, _report) =
+            BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
+                .unwrap();
+        let mut pipeline = InputPipeline::new(registry, 1000);
+        let event = KeyEvent {
+            code: KeyCode::Char(':'),
+            modifiers: KeyModifiers::empty(),
+            kind: KeyEventKind::Press,
+            state: KeyEventState::empty(),
+        };
+
+        let response = pipeline.process(event, &["picker"], true);
+
+        assert!(matches!(
+            response,
+            PipelineResponse::Type(chord) if chord.code == KeyCode::Char(':')
+        ));
     }
 }

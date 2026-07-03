@@ -334,6 +334,45 @@ fn picker_toggle_current_becomes_page_logic() {
     ));
 }
 
+#[test]
+fn enter_command_mode_on_picker_is_unresolved() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::EnterCommandMode,
+        )),
+        FocusTarget::Picker,
+        PageIdentifier::Admin,
+    );
+
+    assert!(matches!(resolution, ActionResolution::Unresolved));
+}
+
+#[test]
+fn enter_command_mode_on_find_file_palette_is_unresolved() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::EnterCommandMode,
+        )),
+        FocusTarget::FindFilePalette,
+        PageIdentifier::Admin,
+    );
+
+    assert!(matches!(resolution, ActionResolution::Unresolved));
+}
+
+#[test]
+fn enter_command_mode_on_search_palette_is_unresolved() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::EnterCommandMode,
+        )),
+        FocusTarget::SearchPalette,
+        PageIdentifier::Admin,
+    );
+
+    assert!(matches!(resolution, ActionResolution::Unresolved));
+}
+
 // =============================================================================
 // Select on various targets
 // =============================================================================

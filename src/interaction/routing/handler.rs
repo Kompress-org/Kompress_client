@@ -103,6 +103,16 @@ impl ActionDecider {
 
                 if matches!(
                     kb,
+                    KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode)
+                ) && matches!(
+                    focus,
+                    FocusTarget::Picker | FocusTarget::FindFilePalette | FocusTarget::SearchPalette
+                ) {
+                    return ActionResolution::Unresolved;
+                }
+
+                if matches!(
+                    kb,
                     KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Escape)
                 ) && matches!(
                     focus,
@@ -193,7 +203,7 @@ mod tests {
     use super::{ActionDecider, ActionResolution, PageIdentifier};
     use crate::focus_manager::FocusTarget;
     use crate::interaction::action::{
-        KeybindAction, KeybindActionBuffer, KeybindDefaults, ResolvedAction,
+        KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
     };
     use tui_pages::canvas::CanvasAction;
 
@@ -242,6 +252,19 @@ mod tests {
                 action: ResolvedAction::Canvas(CanvasAction::MoveDown),
             }
         ));
+    }
+
+    #[test]
+    fn enter_command_mode_on_picker_is_unresolved() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::EnterCommandMode,
+            )),
+            &FocusTarget::Picker,
+            &PageIdentifier::Admin,
+        );
+
+        assert!(matches!(resolution, ActionResolution::Unresolved));
     }
 
     #[test]

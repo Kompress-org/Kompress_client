@@ -417,10 +417,9 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
         let action = state.resolve_command_action(action, &ctx, runtime.commands);
-        let focus = ctx
-            .focus
-            .map(FocusTarget::from_tui)
-            .or_else(|| state.current_focus())
+        let focus = state
+            .current_focus()
+            .or_else(|| ctx.focus.map(FocusTarget::from_tui))
             .unwrap_or(FocusTarget::Button(0));
         let resolution = ActionDecider::resolve(&action, &focus, &state.current_page_id());
         state.execute(resolution, runtime.focus, runtime.commands);
