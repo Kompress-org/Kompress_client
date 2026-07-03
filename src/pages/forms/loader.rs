@@ -19,6 +19,12 @@ pub async fn ensure_form_loaded_and_count(
 ) -> Result<()> {
     let path = format!("{}/{}", profile, table);
 
+    if let Some(editor) = app_state.editor_for_path_ref(&path) {
+        let focus_targets = editor.data_provider().focus_targets();
+        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
+        return Ok(());
+    }
+
     info!("Loading form for {}/{} ...", profile, table);
     let form_state = UiService::load_table_view(grpc_client, app_state, profile, table)
         .await

@@ -90,7 +90,7 @@ impl NavigationCoordinator {
         let old_view = buffer.history.get(old_index).cloned();
 
         // Determine if current view is a workspace view (Form)
-        let is_workspace = matches!(old_view, Some(AppView::Form(_)));
+        let is_workspace = old_view.as_ref().is_some_and(AppView::is_form);
 
         // Find next/prev buffer in the same group
         let len = buffer.history.len();
@@ -105,7 +105,7 @@ impl NavigationCoordinator {
             };
 
             let candidate = buffer.history.get(new_index).cloned();
-            let candidate_is_workspace = matches!(candidate, Some(AppView::Form(_)));
+            let candidate_is_workspace = candidate.as_ref().is_some_and(AppView::is_form);
 
             if candidate_is_workspace == is_workspace {
                 found = true;
@@ -292,7 +292,7 @@ impl NavigationCoordinator {
                 profile_name,
                 table_name,
             } => router.go_to_export(profile_name.clone(), table_name.clone()),
-            AppView::Form(path) => router.go_to_form(path),
+            AppView::Form(path) | AppView::FormBuffer { path, .. } => router.go_to_form(path),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
     }
@@ -387,7 +387,9 @@ impl From<&AppView> for PageIdentifier {
             AppView::AddLogic { .. } => PageIdentifier::AddLogic,
             AppView::Import { .. } => PageIdentifier::Admin,
             AppView::Export { .. } => PageIdentifier::Admin,
-            AppView::Form(path) => PageIdentifier::Form(path.clone()),
+            AppView::Form(path) | AppView::FormBuffer { path, .. } => {
+                PageIdentifier::Form(path.clone())
+            }
             AppView::Scratch => PageIdentifier::Admin, // fallback
         }
     }

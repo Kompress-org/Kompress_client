@@ -273,7 +273,7 @@ pub async fn run_ui() -> Result<()> {
             }
 
             // SYNC FORM VIEW STATE (Coordinator cannot modify AppState)
-            if let Some(AppView::Form(path)) = buffer_state.get_active_view() {
+            if let Some(path) = buffer_state.get_active_view().and_then(AppView::form_path) {
                 app_state
                     .set_active_editor_instance(buffer_state.active_editor_instance().cloned());
                 if let Some((profile, table)) = path.split_once('/') {

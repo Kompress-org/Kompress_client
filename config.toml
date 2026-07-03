@@ -66,6 +66,6 @@ language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Cz
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
 
 [colors]
-theme = "gruvbox"
+# theme = "gruvbox"
 # theme = "catppuccin_latte"
-# theme = "catppuccin_frappe"
+theme = "catppuccin_frappe"

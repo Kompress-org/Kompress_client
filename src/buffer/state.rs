@@ -49,10 +49,22 @@ pub enum AppView {
         table_name: String,
     },
     Form(String),
+    FormBuffer { path: String, key: usize },
     Scratch,
 }
 
 impl AppView {
+    pub fn form_path(&self) -> Option<&str> {
+        match self {
+            AppView::Form(path) | AppView::FormBuffer { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+
+    pub fn is_form(&self) -> bool {
+        self.form_path().is_some()
+    }
+
     /// Returns the display name for the view.
     /// For Form, pass the current table name to get dynamic naming.
     pub fn display_name(&self) -> &str {
@@ -70,7 +82,7 @@ impl AppView {
             AppView::AddLogic { .. } => "Add_Logic",
             AppView::Import { .. } => "Import",
             AppView::Export { .. } => "Export",
-            AppView::Form(_) => "Form",
+            AppView::Form(_) | AppView::FormBuffer { .. } => "Form",
             AppView::Scratch => "*scratch*",
         }
     }
@@ -78,7 +90,7 @@ impl AppView {
     /// Returns the display name with dynamic context (for Form buffers)
     pub fn display_name_with_context(&self, current_table_name: Option<&str>) -> String {
         match self {
-            AppView::Form(path) => {
+            AppView::Form(path) | AppView::FormBuffer { path, .. } => {
                 // Derive table name from "profile/table" path
                 let table = path.split('/').nth(1).unwrap_or("");
                 if !table.is_empty() {
@@ -152,7 +164,9 @@ impl BufferState {
         let pane_id = PaneId(self.workspace.next_pane_id);
         self.workspace.next_pane_id += 1;
         let editor_instance = match &view {
-            AppView::Form(path) => Some(EditorInstanceId::for_pane(path.clone(), pane_id)),
+            AppView::Form(path) | AppView::FormBuffer { path, .. } => {
+                Some(EditorInstanceId::for_pane(path.clone(), pane_id))
+            }
             _ => None,
         };
 
@@ -230,6 +244,28 @@ impl BufferState {
             .panes
             .get(self.workspace.active_pane)
             .and_then(|pane| pane.state.as_ref())
+    }
+
+    pub fn open_form_buffer(
+        &mut self,
+        path: String,
+    ) -> (AppView, EditorInstanceId) {
+        self.ensure_workspace_pane();
+        let key = self.workspace.next_pane_id;
+        self.workspace.next_pane_id += 1;
+        let pane_id = PaneId(key);
+        let view = AppView::FormBuffer {
+            path: path.clone(),
+            key,
+        };
+        let editor_instance = EditorInstanceId::for_pane(path, pane_id);
+        self.history.push(view.clone());
+        self.active_index = self.history.len() - 1;
+        if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
+            pane.view = view.clone();
+            pane.state = Some(editor_instance.clone());
+        }
+        (view, editor_instance)
     }
 
     pub fn editor_instance_for_pane<'a>(
@@ -334,6 +370,9 @@ impl BufferState {
             let pane_id = PaneId(0);
             let editor_instance = match &view {
                 AppView::Form(path) => Some(EditorInstanceId::canonical(path.clone())),
+                AppView::FormBuffer { path, key } => {
+                    Some(EditorInstanceId::for_pane(path.clone(), PaneId(*key)))
+                }
                 _ => None,
             };
             self.workspace.panes.push(WorkspacePane {
@@ -402,6 +441,12 @@ impl BufferState {
                     .unwrap_or(false);
                 if !instance_matches_path {
                     pane.state = Some(EditorInstanceId::canonical(path.clone()));
+                }
+            }
+            AppView::FormBuffer { path, key } => {
+                let expected = EditorInstanceId::for_pane(path.clone(), PaneId(*key));
+                if pane.state.as_ref() != Some(&expected) {
+                    pane.state = Some(expected);
                 }
             }
             _ => {

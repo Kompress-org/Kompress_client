@@ -89,5 +89,15 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
                 AppView::Login
             }
         }
+        AppView::FormBuffer { path, key } => {
+            if role.is_some() {
+                AppView::FormBuffer {
+                    path: path.clone(),
+                    key: *key,
+                }
+            } else {
+                AppView::Login
+            }
+        }
     }
 }

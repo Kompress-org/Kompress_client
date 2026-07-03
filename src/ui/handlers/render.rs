@@ -364,7 +364,7 @@ fn render_split_pane(
     draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     match &pane.view {
-        AppView::Form(path) => {
+        AppView::Form(path) | AppView::FormBuffer { path, .. } => {
             render_form_buffer(
                 f,
                 area,

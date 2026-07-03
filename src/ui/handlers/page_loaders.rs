@@ -134,7 +134,14 @@ pub async fn process_page_loaders(
         needs_redraw |=
             forms::loader::apply_pending_picker_selection(grpc_client, app_state, path).await;
 
-        if !table_just_switched && position_changed && !app_state.is_canvas_edit_mode_at(path) {
+        let has_unsaved_changes = app_state
+            .form_state_for_path_ref(path)
+            .is_some_and(|form| form.has_unsaved_changes());
+        if !table_just_switched
+            && position_changed
+            && !has_unsaved_changes
+            && !app_state.is_canvas_edit_mode_at(path)
+        {
             tracing::info!(
                 target: "form_entry_navigation",
                 "position change detected: path={} before={} after={}",

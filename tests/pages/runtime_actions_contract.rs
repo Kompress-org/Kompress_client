@@ -71,7 +71,7 @@ fn form_action_mapping_ignores_unrelated_actions() {
 }
 
 #[test]
-fn form_close_buffer_with_unsaved_changes_shows_confirmation_dialog() {
+fn form_close_buffer_with_unsaved_changes_requests_protected_close() {
     let result = handle_form_action_with_unsaved_state(
         &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
         "profile/table",
@@ -80,8 +80,7 @@ fn form_close_buffer_with_unsaved_changes_shows_confirmation_dialog() {
 
     assert!(matches!(
         result.app_action,
-        Some(AppAction::ShowDialog { buttons, .. })
-            if buttons == vec!["Return".to_string(), "Force close".to_string()]
+        Some(AppAction::CloseCurrentBuffer)
     ));
 }
 

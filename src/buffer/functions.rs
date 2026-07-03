@@ -19,7 +19,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Import { .. }
         | AppView::Export { .. }
         | AppView::Scratch => 2,
-        AppView::Form(_) => 3,
+        AppView::Form(_) | AppView::FormBuffer { .. } => 3,
     }
 }
 
