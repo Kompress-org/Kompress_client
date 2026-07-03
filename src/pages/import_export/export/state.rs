@@ -18,8 +18,7 @@ pub struct ExportPageState {
 impl ExportPageState {
     pub fn new(target_profile: String, target_table: String) -> Self {
         let state = ExportData::new(target_profile, target_table);
-        let mut editor = FormEditor::new(state.clone());
-        editor.enter_edit_mode();
+        let editor = FormEditor::new(state.clone());
         Self { state, editor }
     }
 
@@ -39,8 +38,7 @@ impl ExportPageState {
 impl Default for ExportPageState {
     fn default() -> Self {
         let state = ExportData::default();
-        let mut editor = FormEditor::new(state.clone());
-        editor.enter_edit_mode();
+        let editor = FormEditor::new(state.clone());
         Self { state, editor }
     }
 }

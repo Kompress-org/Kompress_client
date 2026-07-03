@@ -23,8 +23,7 @@ pub struct ImportPageState {
 impl ImportPageState {
     pub fn new(target_profile: String, target_table: String) -> Self {
         let state = ImportData::new(target_profile, target_table);
-        let mut editor = FormEditor::new(state.clone());
-        editor.enter_edit_mode();
+        let editor = FormEditor::new(state.clone());
         Self { state, editor }
     }
 
@@ -48,8 +47,7 @@ impl ImportPageState {
 impl Default for ImportPageState {
     fn default() -> Self {
         let state = ImportData::default();
-        let mut editor = FormEditor::new(state.clone());
-        editor.enter_edit_mode();
+        let editor = FormEditor::new(state.clone());
         Self { state, editor }
     }
 }
