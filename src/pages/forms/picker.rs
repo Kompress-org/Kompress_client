@@ -259,16 +259,28 @@ pub fn schedule_active_form_picker_search(
     let target_column = parsed_query.target_column.clone();
     let target_id_query = parsed_query.target_id_query;
     let column_filters = parsed_query.column_filters.clone();
+    let position_query = parse_form_row_command(&query, false);
+    let current_table_name_for_position = current_table_name.clone();
     app_state.forms_runtime.begin_job();
 
     tokio::spawn(async move {
-        let result = perform_form_picker_search(
-            &mut grpc_client,
-            profile_name,
-            effective_table_filter,
-            parsed_query,
-        )
-        .await
+        let result = if let Some(position) = position_query {
+            perform_form_picker_position_lookup(
+                &mut grpc_client,
+                profile_name,
+                current_table_name_for_position,
+                position,
+            )
+            .await
+        } else {
+            perform_form_picker_search(
+                &mut grpc_client,
+                profile_name,
+                effective_table_filter,
+                parsed_query,
+            )
+            .await
+        }
         .map_err(|error| error.to_string());
         let _ = sender.send(AsyncFormPickerResult {
             path,
@@ -666,6 +678,33 @@ async fn perform_form_picker_search(
     Ok(response.hits)
 }
 
+async fn perform_form_picker_position_lookup(
+    grpc_client: &mut GrpcClient,
+    profile_name: String,
+    table_name: String,
+    position: i64,
+) -> Result<Vec<Hit>> {
+    let position = i32::try_from(position).context("Picker row position is too large")?;
+    let response = grpc_client
+        .get_table_data_by_position(profile_name, table_name.clone(), position)
+        .await
+        .context("Failed to load picker row by position")?;
+    let id = response
+        .data
+        .get("id")
+        .and_then(|value| value.parse::<i64>().ok())
+        .context("Picker row did not include a valid id")?;
+    let content_json = serde_json::to_string(&response.data)
+        .context("Failed to serialize picker row data")?;
+
+    Ok(vec![Hit {
+        id,
+        score: 1.0,
+        content_json,
+        table_name,
+    }])
+}
+
 fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> ParsedFormPickerQuery {
     let valid_columns = context
         .available_columns
@@ -828,10 +867,12 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     }
 
     let free_query = default_tokens.join(" ");
-    if allow_numeric_id_lookup && table_filter.is_some() && free_query.parse::<i64>().is_ok() {
+    let row_id_query =
+        row_id_query_from_picker_text(&free_query, table_filter.is_some(), allow_numeric_id_lookup);
+    if let Some(row_id_query) = row_id_query {
         constraints.push(ColumnConstraint {
             column: "id".to_string(),
-            query: free_query,
+            query: row_id_query.to_string(),
             mode: MatchMode::Exact as i32,
         });
         return ParsedFormPickerQuery {
@@ -854,8 +895,44 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     }
 }
 
+fn row_id_query_from_picker_text(
+    free_query: &str,
+    table_is_scoped: bool,
+    allow_numeric_id_lookup: bool,
+) -> Option<&str> {
+    if !allow_numeric_id_lookup {
+        return None;
+    }
+
+    free_query
+        .strip_prefix(':')
+        .filter(|value| !value.is_empty() && value.parse::<i64>().is_ok())
+        .or_else(|| {
+            table_is_scoped
+                .then_some(free_query)
+                .filter(|value| value.parse::<i64>().is_ok())
+        })
+}
+
+pub fn parse_form_row_command(command: &str, allow_bare_number: bool) -> Option<i64> {
+    let command = command.trim();
+    let row_id = if let Some(row_id) = command.strip_prefix(':') {
+        row_id
+    } else if allow_bare_number {
+        command
+    } else {
+        return None;
+    };
+    (!row_id.is_empty() && row_id.chars().all(|ch| ch.is_ascii_digit()))
+        .then(|| row_id.parse::<i64>().ok())
+        .flatten()
+}
+
 fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) -> bool {
     if parse_form_picker_command_query(query).has_command(&["data"]) {
+        return false;
+    }
+    if parse_form_row_command(query, false).is_some() {
         return false;
     }
 
@@ -1331,6 +1408,40 @@ mod tests {
     }
 
     #[test]
+    fn colon_number_searches_row_id_without_explicit_scope() {
+        let parsed = parse_form_picker_query(":42", &query_context());
+
+        assert!(parsed.free_query.is_empty());
+        assert_eq!(parsed.must.len(), 1);
+        assert_eq!(parsed.must[0].column, "id");
+        assert_eq!(parsed.must[0].query, "42");
+        assert_eq!(parsed.must[0].mode, MatchMode::Exact as i32);
+        assert!(parsed.target_id_query);
+    }
+
+    #[test]
+    fn colon_number_in_table_mode_searches_row_id() {
+        let parsed = parse_form_picker_query("%table customer :42", &query_context());
+
+        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
+        assert!(parsed.free_query.is_empty());
+        assert_eq!(parsed.must.len(), 1);
+        assert_eq!(parsed.must[0].column, "id");
+        assert_eq!(parsed.must[0].query, "42");
+        assert_eq!(parsed.must[0].mode, MatchMode::Exact as i32);
+        assert!(parsed.target_id_query);
+    }
+
+    #[test]
+    fn data_scope_keeps_colon_number_as_freeform_search_text() {
+        let parsed = parse_form_picker_query("%data :42", &query_context());
+
+        assert!(parsed.must.is_empty());
+        assert_eq!(parsed.free_query, ":42");
+        assert!(!parsed.target_id_query);
+    }
+
+    #[test]
     fn data_scope_keeps_freeform_search_text() {
         let entry = PickerEntry::new("customer:3", vec![]).with_fields(vec![
             PickerField::new("record_id", "3"),
@@ -1740,6 +1851,23 @@ mod tests {
         picker.refresh_filter();
 
         assert!(query_matches_existing_row_option_prefix(
+            &picker.input_ref().text(),
+            &picker
+        ));
+    }
+
+    #[test]
+    fn colon_row_id_query_does_not_keep_existing_selection_option() {
+        let entry = PickerEntry::new(":3", vec![]).with_fields(vec![
+            PickerField::new("record_id", "3"),
+            PickerField::new("table", "invoice"),
+        ]);
+        let mut picker = PickerData::with_entries(vec![entry]);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text(":3");
+        picker.refresh_filter();
+
+        assert!(!query_matches_existing_row_option_prefix(
             &picker.input_ref().text(),
             &picker
         ));

@@ -267,13 +267,19 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             return action;
         }
 
-        let cmd = self.app_state().interaction.command_input.text().trim();
+        let cmd = self
+            .app_state()
+            .interaction
+            .command_input
+            .text()
+            .trim()
+            .to_string();
         if cmd == "theme" {
             return ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::CommandIncomplete,
             ));
         }
-        if let Some(theme_ref) = parse_theme_command(cmd) {
+        if let Some(theme_ref) = parse_theme_command(&cmd) {
             let theme_ref = theme_ref.to_string();
             match self.app_state.load_theme(&theme_ref) {
                 Ok(()) => {
@@ -289,7 +295,12 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
                 KeybindActionCommand::ExitCommandMode,
             ));
         }
-        match commands.process(cmd) {
+        if self.try_execute_form_row_command(&cmd) {
+            return ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::ExitCommandMode,
+            ));
+        }
+        match commands.process(&cmd) {
             CommandResponse::Execute(action) => action,
             CommandResponse::Incomplete(_) => ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::CommandIncomplete,
@@ -304,6 +315,35 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
     }
 }
 
+impl ClientTuiState<'_> {
+    fn try_execute_form_row_command(&mut self, command: &str) -> bool {
+        let Some(record_id) = crate::pages::forms::picker::parse_form_row_command(command, true)
+        else {
+            return false;
+        };
+        let Page::Form(path) = &self.router.current else {
+            return false;
+        };
+        let path = path.clone();
+
+        let result = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(
+                crate::pages::forms::picker::load_selected_record(
+                    self.app_state,
+                    self.grpc,
+                    &path,
+                    record_id,
+                ),
+            )
+        });
+        self.app_state.interaction.pending_command_message = Some(match result {
+            Ok(message) => message,
+            Err(error) => format!("Failed to load row {}: {}", record_id, error),
+        });
+        true
+    }
+}
+
 fn parse_theme_command(cmd: &str) -> Option<&str> {
     let mut parts = cmd.split_whitespace();
     if !matches!(parts.next(), Some("theme")) {
@@ -314,6 +354,53 @@ fn parse_theme_command(cmd: &str) -> Option<&str> {
         return None;
     }
     Some(theme_ref)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn parse_form_row_command_accepts_bare_number() {
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command("5000", true),
+            Some(5000)
+        );
+    }
+
+    #[test]
+    fn parse_form_row_command_accepts_optional_colon_prefix() {
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command(":5000", true),
+            Some(5000)
+        );
+    }
+
+    #[test]
+    fn parse_form_row_command_rejects_non_numeric_commands() {
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command("w", true),
+            None
+        );
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command("5000 extra", true),
+            None
+        );
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command("", true),
+            None
+        );
+    }
+
+    #[test]
+    fn parse_form_row_command_requires_colon_when_bare_numbers_are_disabled() {
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command("5000", false),
+            None
+        );
+        assert_eq!(
+            crate::pages::forms::picker::parse_form_row_command(":5000", false),
+            Some(5000)
+        );
+    }
 }
 
 impl CanvasWidgetState for ClientTuiState<'_> {
