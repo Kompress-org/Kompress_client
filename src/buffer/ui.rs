@@ -25,6 +25,14 @@ pub fn render_buffer_list(
     // --- Style Definitions ---
     let active_style = theme.active_item;
     let inactive_style = theme.inactive_item;
+    let dirty_style = {
+        let warning_color = theme.warning.bg.or(theme.warning.fg).unwrap_or(Color::Yellow);
+        let warning_text = theme.app_bg.bg.unwrap_or(Color::Black);
+        inactive_style
+            .fg(warning_text)
+            .bg(warning_color)
+            .add_modifier(Modifier::BOLD)
+    };
 
     // --- Determine Active Layer ---
     let active_layer = match buffer_state.history.get(buffer_state.active_index) {
@@ -38,49 +46,26 @@ pub fn render_buffer_list(
 
     let current_table_name = app_state.current_view_table_name.as_deref();
 
-    for (original_index, view) in buffer_state.history.iter().enumerate() {
+    'buffers: for (original_index, view) in buffer_state.history.iter().enumerate() {
         // Filter: Only process views matching the active layer
         if get_view_layer(view) != active_layer {
             continue;
         }
 
         let is_active = original_index == buffer_state.active_index;
-        let mut buffer_name = view.display_name_with_context(current_table_name);
-        let form_info = match view {
+        let buffer_name = view.display_name_with_context(current_table_name);
+        let form_position = match view {
             AppView::Form(path) => app_state
                 .form_state_for_instance_ref(&EditorInstanceId::canonical(path.clone()))
-                .map(|form| {
-                    (
-                        form.has_unsaved_changes(),
-                        form.current_position,
-                        form.total_count,
-                    )
-                }),
+                .map(|form| form.current_position),
             AppView::FormBuffer { path, key } => app_state
                 .form_state_for_instance_ref(&EditorInstanceId::for_pane(
                     path.clone(),
                     PaneId(*key),
                 ))
-                .map(|form| {
-                    (
-                        form.has_unsaved_changes(),
-                        form.current_position,
-                        form.total_count,
-                    )
-                }),
+                .map(|form| form.current_position),
             _ => None,
         };
-        let is_dirty_form = form_info
-            .map(|(dirty, current_position, _)| {
-                if dirty && !is_active {
-                    buffer_name.push_str(&format!(":{}", current_position));
-                }
-                dirty
-            })
-            .unwrap_or(false)
-            || view
-                .form_path()
-                .is_some_and(|path| app_state.has_form_drafts_for_path(path));
         let buffer_text = format!(" {} ", buffer_name);
         let text_width = UnicodeWidthStr::width(buffer_text.as_str());
 
@@ -93,22 +78,28 @@ pub fn render_buffer_list(
         // Add the buffer text itself
         let text_style = if is_active {
             active_style
-        } else if is_dirty_form {
-            let warning_color = theme
-                .warning
-                .bg
-                .or(theme.warning.fg)
-                .unwrap_or(Color::Yellow);
-            let warning_text = theme.app_bg.bg.unwrap_or(Color::Black);
-            inactive_style
-                .fg(warning_text)
-                .bg(warning_color)
-                .add_modifier(Modifier::BOLD)
         } else {
             inactive_style
         };
         spans.push(Span::styled(buffer_text, text_style));
         current_width += text_width;
+
+        if let Some(path) = view.form_path() {
+            for position in app_state.form_draft_positions_for_path(path) {
+                if form_position == Some(position) {
+                    continue;
+                }
+
+                let draft_buffer_text = format!(" {}:{} ", buffer_name, position);
+                let draft_text_width = UnicodeWidthStr::width(draft_buffer_text.as_str());
+                if current_width + draft_text_width > area.width as usize {
+                    break 'buffers;
+                }
+
+                spans.push(Span::styled(draft_buffer_text, dirty_style));
+                current_width += draft_text_width;
+            }
+        }
     }
 
     // --- Filler Span ---

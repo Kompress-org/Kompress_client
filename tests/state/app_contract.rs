@@ -162,6 +162,7 @@ fn form_draft_cache_restores_unsaved_row_without_switching_buffers() {
 
     state.cache_form_draft_for_path("profile/table");
     assert!(state.has_form_drafts_for_path("profile/table"));
+    assert_eq!(state.form_draft_positions_for_path("profile/table"), vec![2]);
     assert!(!state
         .form_state_for_path_ref("profile/table")
         .expect("form should exist")
@@ -198,6 +199,19 @@ fn form_draft_cache_restores_unsaved_row_without_switching_buffers() {
         .expect("form should exist");
     assert_eq!(form.field_value(0), "row 2 unsaved");
     assert!(form.has_unsaved_changes());
+
+    state.cache_form_draft_for_path("profile/table");
+    {
+        let form = state
+            .form_state_for_path("profile/table")
+            .expect("form should exist");
+        form.current_position = 1;
+        form.values[0] = "row 1 saved".to_string();
+        form.sync_baseline();
+        form.set_field_value_with_mode(0, "row 1 unsaved".to_string(), true);
+    }
+    state.cache_form_draft_for_path("profile/table");
+    assert_eq!(state.form_draft_positions_for_path("profile/table"), vec![1, 2]);
 }
 
 #[test]

@@ -15,7 +15,7 @@ use crate::state::pages::auth::AuthState;
 use anyhow::Result;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::env;
 use std::path::Path;
 use std::sync::Arc;
@@ -411,6 +411,21 @@ impl AppState {
             FormDraftKey::Position { path: draft_path, .. }
             | FormDraftKey::RecordId { path: draft_path, .. } => draft_path == path,
         })
+    }
+
+    pub fn form_draft_positions_for_path(&self, path: &str) -> Vec<u64> {
+        self.form_drafts
+            .keys()
+            .filter_map(|key| match key {
+                FormDraftKey::Position {
+                    path: draft_path,
+                    position,
+                } if draft_path == path => Some(*position),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     pub fn clone_form_editor_instance(
