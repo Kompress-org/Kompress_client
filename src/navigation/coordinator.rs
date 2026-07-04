@@ -61,9 +61,10 @@ impl NavigationCoordinator {
 
         // 1. Update buffer history
         buffer.update_history(view.clone());
+        let resolved_view = buffer.get_active_view().cloned().unwrap_or(view);
 
         // 2. Sync router to match
-        Self::sync_router_to_view(router, &view);
+        Self::sync_router_to_view(router, &resolved_view);
 
         // 3. Return focus intent for the new page (caller applies it)
         let targets = Self::get_focus_targets_for_view(router);
@@ -73,7 +74,7 @@ impl NavigationCoordinator {
             Some(crate::focus_manager::register_page(targets))
         };
 
-        (NavigationResult::Navigated { to: view }, focus_intent)
+        (NavigationResult::Navigated { to: resolved_view }, focus_intent)
     }
 
     /// Switch between buffers (next/prev)

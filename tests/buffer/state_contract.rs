@@ -107,6 +107,37 @@ fn update_history_preserves_order() {
     assert!(matches!(state.get_active_view(), Some(&AppView::NonAdmin)));
 }
 
+#[test]
+fn update_history_preserves_active_form_buffer_for_same_path_form_view() {
+    let mut state = BufferState::default();
+    let (_, instance) = state.open_form_buffer("profile/table".to_string());
+
+    state.update_history(AppView::Form("profile/table".to_string()));
+
+    assert!(matches!(
+        state.get_active_view(),
+        Some(AppView::FormBuffer { path, .. }) if path == "profile/table"
+    ));
+    assert_eq!(state.active_editor_instance(), Some(&instance));
+    assert_eq!(state.history.len(), 2);
+}
+
+#[test]
+fn update_history_reuses_existing_form_buffer_for_same_path_form_view() {
+    let mut state = BufferState::default();
+    let (_, instance) = state.open_form_buffer("profile/table".to_string());
+    state.update_history(AppView::Admin);
+
+    state.update_history(AppView::Form("profile/table".to_string()));
+
+    assert!(matches!(
+        state.get_active_view(),
+        Some(AppView::FormBuffer { path, .. }) if path == "profile/table"
+    ));
+    assert_eq!(state.active_editor_instance(), Some(&instance));
+    assert_eq!(state.history.len(), 3);
+}
+
 // =============================================================================
 // get_active_view behavior
 // =============================================================================

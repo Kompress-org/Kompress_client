@@ -124,7 +124,7 @@ impl Default for BufferState {
 
 impl BufferState {
     pub fn update_history(&mut self, view: AppView) {
-        let existing_pos = self.history.iter().position(|v| v == &view);
+        let existing_pos = self.existing_position_for_view(&view);
         match existing_pos {
             Some(pos) => self.active_index = pos,
             None => {
@@ -133,6 +133,34 @@ impl BufferState {
             }
         }
         self.sync_active_pane_to_active_buffer();
+    }
+
+    fn existing_position_for_view(&self, view: &AppView) -> Option<usize> {
+        if self.get_active_view() == Some(view) {
+            return Some(self.active_index);
+        }
+
+        if let AppView::Form(path) = view {
+            if self
+                .get_active_view()
+                .and_then(AppView::form_path)
+                .is_some_and(|active_path| active_path == path)
+            {
+                return Some(self.active_index);
+            }
+        }
+
+        self.history
+            .iter()
+            .position(|candidate| candidate == view)
+            .or_else(|| {
+                let AppView::Form(path) = view else {
+                    return None;
+                };
+                self.history
+                    .iter()
+                    .rposition(|candidate| candidate.form_path() == Some(path.as_str()))
+            })
     }
 
     pub fn get_active_view(&self) -> Option<&AppView> {

@@ -72,6 +72,37 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
 }
 
 #[test]
+fn navigate_to_form_reuses_existing_same_path_form_buffer() {
+    let mut router = Router::new();
+    let mut buffer = BufferState::default();
+    let (_, instance) = buffer.open_form_buffer("profile/table".to_string());
+    NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Admin),
+        &mut router,
+        &mut buffer,
+    );
+
+    let (result, _) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(AppView::Form("profile/table".to_string())),
+        &mut router,
+        &mut buffer,
+    );
+
+    assert!(matches!(
+        result,
+        NavigationResult::Navigated {
+            to: AppView::FormBuffer { ref path, .. }
+        } if path == "profile/table"
+    ));
+    assert!(matches!(
+        buffer.get_active_view(),
+        Some(AppView::FormBuffer { path, .. }) if path == "profile/table"
+    ));
+    assert_eq!(buffer.active_editor_instance(), Some(&instance));
+    assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
+}
+
+#[test]
 fn switch_buffer_restores_router_and_focus_for_page_views() {
     let mut router = Router::new();
     let mut buffer = BufferState::default();
