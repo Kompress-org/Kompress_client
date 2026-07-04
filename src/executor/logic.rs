@@ -2,7 +2,7 @@
 
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::{AppView, BufferState};
+use crate::buffer::{AppView, BufferState, get_view_layer};
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::DialogResult;
@@ -37,6 +37,16 @@ use tui_pages::{CommandResolver, KeyChord};
 
 /// Only routes to handlers, contains no business logic
 pub struct ActionExecutor;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ExpandedBufferTarget {
+    Real { index: usize },
+    FormDraft {
+        index: usize,
+        path: String,
+        position: u64,
+    },
+}
 
 impl ActionExecutor {
     async fn validate_import_targets_empty(
@@ -207,7 +217,8 @@ impl ActionExecutor {
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
-        let role = state.auth_state.role.as_ref();
+        let role = state.auth_state.role.clone();
+        let role = role.as_ref();
 
         match action {
             AppAction::Navigate(view) => {
@@ -372,23 +383,27 @@ impl ActionExecutor {
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::NextBuffer => {
-                Self::navigate_buffer(
-                    NavigationEvent::NextBuffer,
-                    role,
-                    buffer,
-                    router,
-                    orchestrator,
-                );
+                if !Self::switch_expanded_buffer(true, state, role, buffer, router, orchestrator) {
+                    Self::navigate_buffer(
+                        NavigationEvent::NextBuffer,
+                        role,
+                        buffer,
+                        router,
+                        orchestrator,
+                    );
+                }
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::PreviousBuffer => {
-                Self::navigate_buffer(
-                    NavigationEvent::PreviousBuffer,
-                    role,
-                    buffer,
-                    router,
-                    orchestrator,
-                );
+                if !Self::switch_expanded_buffer(false, state, role, buffer, router, orchestrator) {
+                    Self::navigate_buffer(
+                        NavigationEvent::PreviousBuffer,
+                        role,
+                        buffer,
+                        router,
+                        orchestrator,
+                    );
+                }
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::SplitVertical => {
@@ -450,6 +465,138 @@ impl ActionExecutor {
         let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer);
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
+        }
+    }
+
+    fn switch_expanded_buffer(
+        forward: bool,
+        state: &mut AppState,
+        role: Option<&crate::state::pages::auth::UserRole>,
+        buffer: &mut BufferState,
+        router: &mut Router,
+        orchestrator: &mut ClientFocusManager,
+    ) -> bool {
+        buffer.sanitize_for_role(role);
+        let targets = Self::expanded_buffer_targets(state, buffer);
+        if targets.len() <= 1 {
+            return false;
+        }
+
+        let Some(current_index) = targets
+            .iter()
+            .position(|target| matches!(target, ExpandedBufferTarget::Real { index } if *index == buffer.active_index))
+        else {
+            return false;
+        };
+        let next_index = if forward {
+            (current_index + 1) % targets.len()
+        } else {
+            (current_index + targets.len() - 1) % targets.len()
+        };
+        let Some(target) = targets.get(next_index).cloned() else {
+            return false;
+        };
+
+        let active_form_path = buffer
+            .get_active_view()
+            .and_then(AppView::form_path)
+            .map(str::to_string);
+        if let Some(path) = active_form_path {
+            state.cache_form_draft_for_path(&path);
+        }
+
+        match target {
+            ExpandedBufferTarget::Real { index } => {
+                if index == buffer.active_index {
+                    return false;
+                }
+                buffer.active_index = index;
+                buffer.sync_active_pane_to_active_buffer();
+                Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                true
+            }
+            ExpandedBufferTarget::FormDraft {
+                index,
+                path,
+                position,
+            } => {
+                if index != buffer.active_index {
+                    buffer.active_index = index;
+                    buffer.sync_active_pane_to_active_buffer();
+                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                }
+                if let Some(form_state) = state.form_state_for_path(&path) {
+                    form_state.current_position = position;
+                    form_state.has_unsaved_changes = false;
+                }
+                true
+            }
+        }
+    }
+
+    fn expanded_buffer_targets(
+        state: &AppState,
+        buffer: &BufferState,
+    ) -> Vec<ExpandedBufferTarget> {
+        let active_layer = buffer
+            .history
+            .get(buffer.active_index)
+            .map(get_view_layer)
+            .unwrap_or(1);
+        let mut targets = Vec::new();
+
+        for (index, view) in buffer.history.iter().enumerate() {
+            if get_view_layer(view) != active_layer {
+                continue;
+            }
+
+            let Some(path) = view.form_path() else {
+                targets.push(ExpandedBufferTarget::Real { index });
+                continue;
+            };
+
+            let form_position = Self::form_position_for_view(state, view);
+            let mut positions = state.form_draft_positions_for_path(path);
+            if let Some(position) = form_position {
+                if !positions.contains(&position) {
+                    positions.push(position);
+                    positions.sort_unstable();
+                }
+            }
+
+            if positions.is_empty() {
+                targets.push(ExpandedBufferTarget::Real { index });
+                continue;
+            }
+
+            for position in positions {
+                if form_position == Some(position) {
+                    targets.push(ExpandedBufferTarget::Real { index });
+                } else {
+                    targets.push(ExpandedBufferTarget::FormDraft {
+                        index,
+                        path: path.to_string(),
+                        position,
+                    });
+                }
+            }
+        }
+
+        targets
+    }
+
+    fn form_position_for_view(state: &AppState, view: &AppView) -> Option<u64> {
+        match view {
+            AppView::Form(path) => state
+                .form_state_for_instance_ref(&EditorInstanceId::canonical(path.clone()))
+                .map(|form| form.current_position),
+            AppView::FormBuffer { path, key } => state
+                .form_state_for_instance_ref(&EditorInstanceId::for_pane(
+                    path.clone(),
+                    tui_pages::PaneId(*key),
+                ))
+                .map(|form| form.current_position),
+            _ => None,
         }
     }
 
@@ -1336,7 +1483,7 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         router: &mut Router,
         config: &Config,
-        buffer: &mut BufferState,
+        _buffer: &mut BufferState,
     ) -> Option<AppAction> {
         match action {
             AppAction::FormSave { path: _ }

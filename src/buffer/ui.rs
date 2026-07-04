@@ -66,6 +66,39 @@ pub fn render_buffer_list(
                 .map(|form| form.current_position),
             _ => None,
         };
+        if let Some(path) = view.form_path() {
+            let mut positions = app_state.form_draft_positions_for_path(path);
+            if let Some(position) = form_position {
+                if !positions.contains(&position) {
+                    positions.push(position);
+                    positions.sort_unstable();
+                }
+            }
+
+            if !positions.is_empty() && form_position.is_some() {
+                for position in positions {
+                    let (buffer_text, text_style) = if form_position == Some(position) {
+                        let text_style = if is_active {
+                            active_style
+                        } else {
+                            inactive_style
+                        };
+                        (format!(" {} ", buffer_name), text_style)
+                    } else {
+                        (format!(" {}:{} ", buffer_name, position), dirty_style)
+                    };
+                    let text_width = UnicodeWidthStr::width(buffer_text.as_str());
+                    if current_width + text_width > area.width as usize {
+                        break 'buffers;
+                    }
+
+                    spans.push(Span::styled(buffer_text, text_style));
+                    current_width += text_width;
+                }
+                continue;
+            }
+        }
+
         let buffer_text = format!(" {} ", buffer_name);
         let text_width = UnicodeWidthStr::width(buffer_text.as_str());
 
