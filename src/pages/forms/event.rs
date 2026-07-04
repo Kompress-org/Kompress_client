@@ -111,6 +111,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             }
         }
     }
+    app_state.clear_form_draft(&result.path, result.current_position, result.id);
 
     if let Some((
         id,

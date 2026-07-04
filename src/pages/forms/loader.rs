@@ -55,29 +55,38 @@ pub async fn ensure_form_loaded_and_count(
     app_state.replace_form_editor(&path, form_state);
 
     let editor_instance = crate::editor_instance::EditorInstanceId::canonical(path.clone());
-    if let Some(editor) = app_state.editor_for_instance(&editor_instance) {
-        crate::pages::forms::apply_computed_field_registration(editor);
-        #[cfg(feature = "validation")]
+    if app_state.editor_for_instance(&editor_instance).is_some() {
         {
-            let validation_enabled = editor
-                .data_provider()
-                .field_validations
-                .iter()
-                .any(Option::is_some);
-            editor.set_validation_enabled(validation_enabled);
-        }
-        UiService::fetch_and_set_table_count(grpc_client, editor.data_provider_mut())
-            .await
-            .context("Failed to fetch table count")?;
-
-        if editor.data_provider().total_count > 0 {
-            UiService::load_table_data_by_position(grpc_client, editor.data_provider_mut())
+            let editor = app_state
+                .editor_for_instance(&editor_instance)
+                .expect("editor existence checked above");
+            crate::pages::forms::apply_computed_field_registration(editor);
+            #[cfg(feature = "validation")]
+            {
+                let validation_enabled = editor
+                    .data_provider()
+                    .field_validations
+                    .iter()
+                    .any(Option::is_some);
+                editor.set_validation_enabled(validation_enabled);
+            }
+            UiService::fetch_and_set_table_count(grpc_client, editor.data_provider_mut())
                 .await
-                .context("Failed to load table data")?;
-        } else {
-            editor.data_provider_mut().reset_to_empty();
+                .context("Failed to fetch table count")?;
+
+            if editor.data_provider().total_count > 0 {
+                UiService::load_table_data_by_position(grpc_client, editor.data_provider_mut())
+                    .await
+                    .context("Failed to load table data")?;
+            } else {
+                editor.data_provider_mut().reset_to_empty();
+            }
         }
-        let focus_targets = editor.data_provider().focus_targets();
+        app_state.apply_form_draft_for_current_row(&path);
+        let focus_targets = app_state
+            .editor_for_instance_ref(&editor_instance)
+            .map(|editor| editor.data_provider().focus_targets())
+            .unwrap_or_default();
         orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
     }
 
@@ -107,7 +116,8 @@ pub async fn apply_pending_picker_selection(
     app_state: &mut AppState,
     path: &str,
 ) -> bool {
-    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await {
+    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await
+    {
         Ok(Some(message)) => {
             app_state.interaction.command_message = message;
             true

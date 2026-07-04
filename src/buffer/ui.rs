@@ -77,7 +77,10 @@ pub fn render_buffer_list(
                 }
                 dirty
             })
-            .unwrap_or(false);
+            .unwrap_or(false)
+            || view
+                .form_path()
+                .is_some_and(|path| app_state.has_form_drafts_for_path(path));
         let buffer_text = format!(" {} ", buffer_name);
         let text_width = UnicodeWidthStr::width(buffer_text.as_str());
 

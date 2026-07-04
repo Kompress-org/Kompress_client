@@ -4,7 +4,6 @@ use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::storage::storage::load_auth_data;
-use crate::editor_instance::EditorInstanceId;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
@@ -34,7 +33,9 @@ use crossterm::event as crossterm_event;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tracing::{error, info};
-use tui_pages::canvas::{AppMode, DefaultCursorBehavior, update_default_cursor_style};
+use tui_pages::canvas::{
+    AppMode, CanvasMutation, DefaultCursorBehavior, update_default_cursor_style,
+};
 
 #[cfg(feature = "ui-debug")]
 use crate::state::app::state::DebugState;
@@ -222,32 +223,30 @@ pub async fn run_ui() -> Result<()> {
             if handled_by_manual {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Paste(text) = event {
-                // Canvas widgets registered as KeyHooks (forms, textareas,
-                // textinputs) handle paste automatically through the focus-aware
-                // hook dispatch in tui-pages.
-                let form_edit_before = active_form_edit_snapshot(&router, &app_state);
-                let mut tui_state = ClientTuiState::new(
-                    &mut app_state,
-                    &mut router,
-                    &mut buffer_state,
-                    &mut terminal,
-                    &mut grpc_client,
-                    &mut event_handler.navigation_state,
-                    &config,
-                    event_handler.tui.focus.current_target(),
-                );
-                let output = event_handler
-                    .tui
-                    .handle_paste(&text, &mut tui_state)
-                    .map_err(|error| anyhow::anyhow!(error.to_string()))?;
-                needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
-                needs_redraw |= schedule_direct_form_hook_recompute_if_needed(
-                    &mut app_state,
+                let output = {
+                    let mut tui_state = ClientTuiState::new(
+                        &mut app_state,
+                        &mut router,
+                        &mut buffer_state,
+                        &mut terminal,
+                        &mut grpc_client,
+                        &mut event_handler.navigation_state,
+                        &config,
+                        event_handler.tui.focus.current_target(),
+                    );
+                    event_handler
+                        .tui
+                        .handle_paste(&text, &mut tui_state)
+                        .map_err(|error| anyhow::anyhow!(error.to_string()))?
+                };
+                handle_canvas_mutation(
+                    output.canvas_mutation,
                     &router,
-                    form_edit_before,
+                    &mut app_state,
+                    &mut grpc_client,
                 );
+                needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
             } else if let crossterm_event::Event::Key(key_event) = event {
-                let form_edit_before = active_form_edit_snapshot(&router, &app_state);
                 let router_view = router.current_as_view();
                 let history_view = match (&router_view, buffer_state.get_active_view()) {
                     (AppView::Form(path), Some(active_view))
@@ -258,25 +257,31 @@ pub async fn run_ui() -> Result<()> {
                     _ => router_view,
                 };
                 event_handler.tui.buffer.update_history(history_view);
-                let mut tui_state = ClientTuiState::new(
-                    &mut app_state,
-                    &mut router,
-                    &mut buffer_state,
-                    &mut terminal,
-                    &mut grpc_client,
-                    &mut event_handler.navigation_state,
-                    &config,
-                    event_handler.tui.focus.current_target(),
-                );
-                let _ = event_handler
-                    .tui
-                    .handle_key(key_event, &mut tui_state)
-                    .map_err(|error| anyhow::anyhow!(error.to_string()))?;
-                needs_redraw |= schedule_direct_form_hook_recompute_if_needed(
-                    &mut app_state,
+                let output = {
+                    let mut tui_state = ClientTuiState::new(
+                        &mut app_state,
+                        &mut router,
+                        &mut buffer_state,
+                        &mut terminal,
+                        &mut grpc_client,
+                        &mut event_handler.navigation_state,
+                        &config,
+                        event_handler.tui.focus.current_target(),
+                    );
+                    event_handler
+                        .tui
+                        .handle_key(key_event, &mut tui_state)
+                        .map_err(|error| anyhow::anyhow!(error.to_string()))?
+                };
+                handle_canvas_mutation(
+                    output.canvas_mutation,
                     &router,
-                    form_edit_before,
+                    &mut app_state,
+                    &mut grpc_client,
                 );
+                if get_current_position(&router, &mut app_state) != position_before_event {
+                    event_handler.tui.reset_input_routing();
+                }
                 schedule_form_reference_suggestions(
                     key_event,
                     &router,
@@ -511,76 +516,32 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
     }
 }
 
-#[derive(Debug, Clone)]
-struct FormEditSnapshot {
-    path: String,
-    editor_instance: EditorInstanceId,
-    values: Vec<String>,
-    computed_recompute_version: u64,
-    current_field: usize,
-    has_scripts: bool,
-}
-
-fn active_form_edit_snapshot(router: &Router, app_state: &AppState) -> Option<FormEditSnapshot> {
-    let Page::Form(path) = &router.current else {
-        return None;
-    };
-    let editor_instance = app_state.editor_instance_for_path(path);
-    let editor = app_state.editor_for_instance_ref(&editor_instance)?;
-    let form_state = editor.data_provider();
-    Some(FormEditSnapshot {
-        path: path.clone(),
-        editor_instance,
-        values: form_state.values.clone(),
-        computed_recompute_version: form_state.computed_recompute_version,
-        current_field: editor.current_field(),
-        has_scripts: !form_state.table_scripts.is_empty(),
-    })
-}
-
-fn schedule_direct_form_hook_recompute_if_needed(
-    app_state: &mut AppState,
+fn handle_canvas_mutation(
+    mutation: Option<CanvasMutation>,
     router: &Router,
-    before: Option<FormEditSnapshot>,
-) -> bool {
-    let Some(before) = before else {
-        return false;
+    app_state: &mut AppState,
+    grpc_client: &mut GrpcClient,
+) {
+    let Some(CanvasMutation::FormEditor {
+        id: 0,
+        field_index,
+        content_changed,
+        field_changed,
+    }) = mutation else {
+        return;
     };
-    if !before.has_scripts {
-        return false;
-    }
-    if !matches!(&router.current, Page::Form(path) if path == &before.path) {
-        return false;
-    }
-
-    let Some(editor) = app_state.editor_for_instance(&before.editor_instance) else {
-        return false;
-    };
-
-    let (version, snapshot) = {
-        let form_state = editor.data_provider_mut();
-        if form_state.values == before.values
-            || form_state.computed_recompute_version != before.computed_recompute_version
-        {
-            return false;
-        }
-
-        crate::pages::forms::scripts::clear_dependent_script_fields(
-            form_state,
-            before.current_field,
-        );
-        let version = form_state.next_computed_recompute_version();
-        (version, form_state.clone())
+    let Page::Form(path) = &router.current else {
+        return;
     };
 
-    crate::pages::forms::runtime::schedule_debounced_local_recompute(
+    crate::pages::forms::logic::handle_form_editor_hook_change(
         app_state,
-        before.path,
-        before.editor_instance,
-        snapshot,
-        version,
+        grpc_client,
+        path,
+        field_index,
+        content_changed,
+        field_changed,
     );
-    true
 }
 
 fn sync_navigation_access(
@@ -670,70 +631,4 @@ mod tests {
         assert!(same_navigation_target(&current, &target));
     }
 
-    #[test]
-    fn direct_form_hook_edit_schedules_debounced_recompute() {
-        let mut app_state = AppState::new(
-            tokio::sync::mpsc::channel(1).0,
-            tokio::sync::mpsc::channel(1).0,
-            tokio::sync::mpsc::channel(1).0,
-            tokio::sync::mpsc::channel(1).0,
-            tokio::sync::mpsc::channel(1).0,
-            tokio::sync::mpsc::channel(1).0,
-            tokio::sync::mpsc::channel(1).0,
-        )
-        .expect("test AppState should initialize");
-        let mut router = Router::new();
-        router.go_to_form("profile/table");
-        let mut form_state = crate::pages::forms::FormState::new(
-            "profile".to_string(),
-            "table".to_string(),
-            vec![
-                crate::pages::forms::FieldDefinition {
-                    original_display_name: "Input".to_string(),
-                    display_name: "Input".to_string(),
-                    data_key: "input".to_string(),
-                    data_type: "text".to_string(),
-                    is_link: false,
-                    is_computed: false,
-                    link_target_table: None,
-                },
-                crate::pages::forms::FieldDefinition {
-                    original_display_name: "Output".to_string(),
-                    display_name: "Output".to_string(),
-                    data_key: "output".to_string(),
-                    data_type: "text".to_string(),
-                    is_link: false,
-                    is_computed: false,
-                    link_target_table: None,
-                },
-            ],
-        );
-        form_state.set_table_scripts(vec![crate::pages::forms::scripts::FormTableScript {
-            id: 1,
-            target_column: "output".to_string(),
-            target_column_type: "text".to_string(),
-            script: r#"(steel_get_column "table" "input")"#.to_string(),
-            description: String::new(),
-            dependencies: vec![crate::pages::forms::scripts::FormScriptDependency {
-                target_table: "table".to_string(),
-                kind: crate::pages::forms::scripts::FormScriptDependencyKind::ColumnAccess {
-                    column: "input".to_string(),
-                },
-            }],
-            client_evaluable: true,
-        }]);
-        app_state.replace_form_editor("profile/table", form_state);
-        let before = active_form_edit_snapshot(&router, &app_state);
-        app_state
-            .form_state_for_path("profile/table")
-            .expect("form state should exist")
-            .set_field_value_with_mode(0, "changed".to_string(), true);
-
-        assert!(schedule_direct_form_hook_recompute_if_needed(
-            &mut app_state,
-            &router,
-            before,
-        ));
-        assert!(app_state.forms_runtime.has_pending_work());
-    }
 }

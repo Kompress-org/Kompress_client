@@ -341,6 +341,13 @@ async fn handle_position_change(
         }
     }
 
+    if app_state.apply_form_draft_for_current_row(path) {
+        tracing::info!(
+            target: "form_entry_navigation",
+            "restored unsaved draft for path={}",
+            path
+        );
+    }
     let _ = forms::runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
 
     true

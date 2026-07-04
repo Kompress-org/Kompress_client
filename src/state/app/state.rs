@@ -25,6 +25,12 @@ use tokio::sync::mpsc;
 use tui_pages::InputHint;
 use tui_pages::canvas::{FormEditor, TextInputState};
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum FormDraftKey {
+    Position { path: String, position: u64 },
+    RecordId { path: String, id: i64 },
+}
+
 pub struct UiState {
     pub show_sidebar: bool,
     pub show_buffer_list: bool,
@@ -128,6 +134,7 @@ pub struct AppState {
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub active_editor_instance: Option<EditorInstanceId>,
+    pub form_drafts: HashMap<FormDraftKey, FormState>,
     pub forms_runtime: FormRuntime,
     pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
     #[cfg(feature = "ui-debug")]
@@ -183,6 +190,7 @@ impl AppState {
             theme,
             form_editor: HashMap::new(),
             active_editor_instance: None,
+            form_drafts: HashMap::new(),
             forms_runtime: FormRuntime::new(),
             pending_form_picker_selection: None,
 
@@ -294,6 +302,115 @@ impl AppState {
 
     pub fn form_state_for_instance_ref(&self, instance: &EditorInstanceId) -> Option<&FormState> {
         self.form_editor.get(instance).map(|e| e.data_provider())
+    }
+
+    fn draft_keys_for_form(path: &str, form_state: &FormState) -> Vec<FormDraftKey> {
+        let mut keys = vec![FormDraftKey::Position {
+            path: path.to_string(),
+            position: form_state.current_position,
+        }];
+        if form_state.id > 0 {
+            keys.push(FormDraftKey::RecordId {
+                path: path.to_string(),
+                id: form_state.id,
+            });
+        }
+        keys
+    }
+
+    pub fn cache_form_draft_for_path(&mut self, path: &str) {
+        let Some((keys, draft, has_unsaved_changes)) = self
+            .form_state_for_path_ref(path)
+            .map(|form_state| {
+                (
+                    Self::draft_keys_for_form(path, form_state),
+                    form_state.clone(),
+                    form_state.has_unsaved_changes(),
+                )
+            })
+        else {
+            return;
+        };
+
+        if has_unsaved_changes {
+            for key in keys {
+                self.form_drafts.insert(key, draft.clone());
+            }
+            if let Some(form_state) = self.form_state_for_path(path) {
+                form_state.has_unsaved_changes = false;
+            }
+        } else {
+            for key in keys {
+                self.form_drafts.remove(&key);
+            }
+        }
+    }
+
+    pub fn apply_form_draft_for_current_row(&mut self, path: &str) -> bool {
+        let Some((position, id)) = self
+            .form_state_for_path_ref(path)
+            .map(|form_state| (form_state.current_position, form_state.id))
+        else {
+            return false;
+        };
+
+        let position_key = FormDraftKey::Position {
+            path: path.to_string(),
+            position,
+        };
+        let id_key = (id > 0).then(|| FormDraftKey::RecordId {
+            path: path.to_string(),
+            id,
+        });
+
+        let draft = self
+            .form_drafts
+            .get(&position_key)
+            .or_else(|| id_key.as_ref().and_then(|key| self.form_drafts.get(key)))
+            .cloned();
+
+        let Some(draft) = draft else {
+            return false;
+        };
+
+        if let Some(editor) = self.editor_for_path(path) {
+            *editor.data_provider_mut() = draft;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn clear_form_draft_for_current_row(&mut self, path: &str) {
+        let Some(keys) = self
+            .form_state_for_path_ref(path)
+            .map(|form_state| Self::draft_keys_for_form(path, form_state))
+        else {
+            return;
+        };
+        for key in keys {
+            self.form_drafts.remove(&key);
+        }
+    }
+
+    pub fn clear_form_draft(&mut self, path: &str, position: u64, id: i64) {
+        self.form_drafts.remove(&FormDraftKey::Position {
+            path: path.to_string(),
+            position,
+        });
+        if id > 0 {
+            self.form_drafts.remove(&FormDraftKey::RecordId {
+                path: path.to_string(),
+                id,
+            });
+        }
+    }
+
+    pub fn has_form_drafts_for_path(&self, path: &str) -> bool {
+        self.form_drafts.keys().any(|key| match key {
+            FormDraftKey::Position { path: draft_path, .. }
+            | FormDraftKey::RecordId { path: draft_path, .. } => draft_path == path,
+        })
     }
 
     pub fn clone_form_editor_instance(

@@ -216,11 +216,18 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
-    if let Some(fs) = app_state.form_state_for_path(path) {
-        persist_form_state(grpc_client, fs, schema.as_ref()).await
+    let outcome = if let Some(fs) = app_state.form_state_for_path(path) {
+        let outcome = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+        if !matches!(outcome, SaveOutcome::NoChange) {
+            fs.sync_baseline();
+        }
+        outcome
     } else {
-        Ok(SaveOutcome::NoChange)
-    }
+        SaveOutcome::NoChange
+    };
+
+    app_state.clear_form_draft_for_current_row(path);
+    Ok(outcome)
 }
 
 pub async fn revert(
@@ -228,7 +235,9 @@ pub async fn revert(
     path: &str,
     grpc_client: &mut GrpcClient,
 ) -> Result<String> {
-    if let Some(fs) = app_state.form_state_for_path(path) {
+    let mut clear_draft = false;
+    let mut refresh_computed = false;
+    let message = if let Some(fs) = app_state.form_state_for_path(path) {
         if fs.id == 0
             || (fs.total_count > 0 && fs.current_position > fs.total_count)
             || (fs.total_count == 0 && fs.current_position == 1)
@@ -241,40 +250,53 @@ pub async fn revert(
             } else {
                 fs.current_position = 1;
             }
-            let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
-            return Ok("New entry cleared".to_string());
-        }
-
-        if fs.current_position == 0 || fs.current_position > fs.total_count {
-            if fs.total_count > 0 {
-                fs.current_position = 1;
-            } else {
+            clear_draft = true;
+            refresh_computed = true;
+            "New entry cleared".to_string()
+        } else {
+            if (fs.current_position == 0 || fs.current_position > fs.total_count)
+                && fs.total_count == 0
+            {
                 fs.reset_to_empty();
-                return Ok("No saved data to revert to; form cleared.".to_string());
+                clear_draft = true;
+                refresh_computed = true;
+                "No saved data to revert to; form cleared.".to_string()
+            } else {
+                if fs.current_position == 0 || fs.current_position > fs.total_count {
+                    fs.current_position = 1;
+                }
+                let response = grpc_client
+                    .get_table_data_by_position(
+                        fs.profile_name.clone(),
+                        fs.table_name.clone(),
+                        fs.current_position as i32,
+                    )
+                    .await
+                    .context(format!(
+                        "Failed to get table data by position {} for table {}.{}",
+                        fs.current_position, fs.profile_name, fs.table_name
+                    ))?;
+
+                fs.update_from_response(LoadedFormRecord::from_position_response(
+                    response.data,
+                    fs.current_position,
+                ));
+                clear_draft = true;
+                refresh_computed = true;
+                "Changes discarded, reloaded last saved version".to_string()
             }
         }
-
-        let response = grpc_client
-            .get_table_data_by_position(
-                fs.profile_name.clone(),
-                fs.table_name.clone(),
-                fs.current_position as i32,
-            )
-            .await
-            .context(format!(
-                "Failed to get table data by position {} for table {}.{}",
-                fs.current_position, fs.profile_name, fs.table_name
-            ))?;
-
-        fs.update_from_response(LoadedFormRecord::from_position_response(
-            response.data,
-            fs.current_position,
-        ));
-        let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
-        Ok("Changes discarded, reloaded last saved version".to_string())
     } else {
-        Ok("Nothing to revert".to_string())
+        "Nothing to revert".to_string()
+    };
+
+    if clear_draft {
+        app_state.clear_form_draft_for_current_row(path);
     }
+    if refresh_computed {
+        let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+    }
+    Ok(message)
 }
 
 /// Pure decision and high-level orchestration for saving.
@@ -530,6 +552,51 @@ pub fn handle_canvas_side_effects_for_page(
     }
 }
 
+pub fn handle_form_content_changed(state: &mut AppState, path: &str, changed_field: usize) {
+    let Some((version, snapshot)) = state.editor_for_path(path).map(|editor| {
+        let form_state = editor.data_provider_mut();
+        scripts::clear_dependent_script_fields(form_state, changed_field);
+        let version = form_state.next_computed_recompute_version();
+        (version, form_state.clone())
+    }) else {
+        return;
+    };
+
+    let editor_instance = state.editor_instance_for_path(path);
+    runtime::schedule_debounced_local_recompute(
+        state,
+        path.to_string(),
+        editor_instance,
+        snapshot,
+        version,
+    );
+}
+
+pub fn handle_form_editor_hook_change(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    path: &str,
+    changed_field: usize,
+    content_changed: bool,
+    field_changed: bool,
+) {
+    let field_was_link = state
+        .editor_for_path_ref(path)
+        .is_some_and(|editor| editor.data_provider().is_link_field(changed_field));
+
+    if content_changed {
+        handle_form_content_changed(state, path, changed_field);
+    }
+
+    if field_changed {
+        if field_was_link {
+            let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
+        } else {
+            let _ = runtime::flush_debounced_local_recompute(state, path);
+        }
+    }
+}
+
 pub fn handle_key_side_effects(
     state: &mut AppState,
     grpc: &mut GrpcClient,
@@ -610,17 +677,30 @@ pub fn handle_side_effect(
             change_position(state, &path, delta);
         }
         AppAction::FormChangePosition { path, delta } => {
+            let will_change_position = state.form_state_for_path_ref(&path).is_some_and(|fs| {
+                delta > 0 && fs.current_position <= fs.total_count
+                    || delta < 0 && fs.current_position > 1
+            });
+            if will_change_position {
+                state.cache_form_draft_for_path(&path);
+            }
             change_position(state, &path, delta);
         }
         AppAction::FormFetchData { path } => {
-            if let Some(fs) = state.form_state_for_path(&path) {
-                let _ = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(
-                        crate::services::ui_service::UiService::load_table_data_by_position(
-                            grpc, fs,
-                        ),
-                    )
-                });
+            if state.form_state_for_path_ref(&path).is_some() {
+                {
+                    let Some(fs) = state.form_state_for_path(&path) else {
+                        return;
+                    };
+                    let _ = tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(
+                            crate::services::ui_service::UiService::load_table_data_by_position(
+                                grpc, fs,
+                            ),
+                        )
+                    });
+                }
+                state.apply_form_draft_for_current_row(&path);
             }
         }
         _ => {}
@@ -653,9 +733,12 @@ fn change_position(
 
 #[cfg(test)]
 mod tests {
-    use super::{handle_form_action, step_entry};
+    use super::{handle_form_action, handle_form_content_changed, step_entry};
     use crate::executor::action::AppAction;
     use crate::interaction::action::{KeybindAction, ResolvedAction};
+    use crate::pages::forms::scripts::{
+        FormScriptDependency, FormScriptDependencyKind, FormTableScript,
+    };
     use crate::pages::forms::FieldDefinition;
     use crate::pages::forms::FormState;
     use crate::state::app::state::AppState;
@@ -717,5 +800,53 @@ mod tests {
 
         assert_eq!(form_state.current_position, 4);
         assert_eq!(ideal_cursor_column, 0);
+    }
+
+    #[test]
+    fn form_content_change_schedules_debounced_recompute() {
+        let mut state = app_state();
+        let mut form_state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "Input".to_string(),
+                    display_name: "Input".to_string(),
+                    data_key: "input".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                },
+                FieldDefinition {
+                    original_display_name: "Output".to_string(),
+                    display_name: "Output".to_string(),
+                    data_key: "output".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                },
+            ],
+        );
+        form_state.set_table_scripts(vec![FormTableScript {
+            id: 1,
+            target_column: "output".to_string(),
+            target_column_type: "text".to_string(),
+            script: r#"(steel_get_column "table" "input")"#.to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "table".to_string(),
+                kind: FormScriptDependencyKind::ColumnAccess {
+                    column: "input".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        }]);
+        state.replace_form_editor("profile/table", form_state);
+
+        handle_form_content_changed(&mut state, "profile/table", 0);
+
+        assert!(state.forms_runtime.has_pending_work());
     }
 }

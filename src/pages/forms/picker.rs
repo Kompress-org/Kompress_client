@@ -455,6 +455,7 @@ pub async fn apply_pending_selection(
         return Ok(None);
     }
 
+    app_state.cache_form_draft_for_path(path);
     let message = load_selected_record(app_state, grpc_client, path, selection.record_id).await?;
     app_state.pending_form_picker_selection = None;
     Ok(Some(message))
@@ -491,6 +492,7 @@ pub async fn load_selected_record(
         })?;
     }
 
+    app_state.apply_form_draft_for_current_row(path);
     let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
 
     Ok(format!(

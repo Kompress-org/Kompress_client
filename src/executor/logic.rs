@@ -1329,49 +1329,6 @@ impl ActionExecutor {
         }
     }
 
-    fn open_new_form_buffer_for_dirty_row(
-        state: &mut AppState,
-        buffer: &mut BufferState,
-        router: &mut Router,
-        path: &str,
-        delta: i32,
-    ) -> bool {
-        let source_instance = state.editor_instance_for_path(path);
-        let Some(form_state) = state.form_state_for_instance_ref(&source_instance) else {
-            return false;
-        };
-        if !form_state.has_unsaved_changes() {
-            return false;
-        }
-
-        let current_position = form_state.current_position;
-        let target_position = if delta > 0 && current_position <= form_state.total_count {
-            current_position + 1
-        } else if delta < 0 && current_position > 1 {
-            current_position - 1
-        } else {
-            current_position
-        };
-        if target_position == current_position {
-            return false;
-        }
-
-        let (_, destination_instance) = buffer.open_form_buffer(path.to_string());
-        if !state.clone_form_editor_instance(&source_instance, &destination_instance) {
-            state.interaction.command_message = crate::tr!("status-split-editor-failed");
-            return true;
-        }
-
-        if let Some(editor) = state.editor_for_instance(&destination_instance) {
-            let form_state = editor.data_provider_mut();
-            form_state.sync_baseline();
-            form_state.current_position = target_position;
-        }
-        state.set_active_editor_instance(Some(destination_instance));
-        router.go_to_form(path);
-        true
-    }
-
     fn handle_app_action(
         action: AppAction,
         state: &mut AppState,
@@ -1397,16 +1354,12 @@ impl ActionExecutor {
                 None
             }
             AppAction::FormChangePosition { path, delta } => {
-                if Self::open_new_form_buffer_for_dirty_row(state, buffer, router, &path, delta) {
-                    None
-                } else {
-                    crate::pages::forms::logic::handle_side_effect(
-                        state,
-                        grpc,
-                        AppAction::FormChangePosition { path, delta },
-                    );
-                    None
-                }
+                crate::pages::forms::logic::handle_side_effect(
+                    state,
+                    grpc,
+                    AppAction::FormChangePosition { path, delta },
+                );
+                None
             }
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(

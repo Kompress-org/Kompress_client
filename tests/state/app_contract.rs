@@ -145,6 +145,62 @@ fn clone_form_editor_instance_copies_form_state() {
 }
 
 #[test]
+fn form_draft_cache_restores_unsaved_row_without_switching_buffers() {
+    let mut state = app_state();
+    state.replace_form_editor("profile/table", form_state());
+
+    {
+        let form = state
+            .form_state_for_path("profile/table")
+            .expect("form should exist");
+        form.total_count = 3;
+        form.current_position = 2;
+        form.values[0] = "row 2 saved".to_string();
+        form.sync_baseline();
+        form.set_field_value_with_mode(0, "row 2 unsaved".to_string(), true);
+    }
+
+    state.cache_form_draft_for_path("profile/table");
+    assert!(state.has_form_drafts_for_path("profile/table"));
+    assert!(!state
+        .form_state_for_path_ref("profile/table")
+        .expect("form should exist")
+        .has_unsaved_changes());
+
+    {
+        let form = state
+            .form_state_for_path("profile/table")
+            .expect("form should exist");
+        form.current_position = 3;
+        form.values[0] = "row 3 saved".to_string();
+        form.sync_baseline();
+    }
+    assert!(!state.apply_form_draft_for_current_row("profile/table"));
+    assert_eq!(
+        state
+            .form_state_for_path_ref("profile/table")
+            .expect("form should exist")
+            .field_value(0),
+        "row 3 saved"
+    );
+
+    {
+        let form = state
+            .form_state_for_path("profile/table")
+            .expect("form should exist");
+        form.current_position = 2;
+        form.values[0] = "row 2 saved".to_string();
+        form.sync_baseline();
+    }
+    assert!(state.apply_form_draft_for_current_row("profile/table"));
+    let form = state
+        .form_state_for_path_ref("profile/table")
+        .expect("form should exist");
+    assert_eq!(form.field_value(0), "row 2 unsaved");
+    assert!(form.has_unsaved_changes());
+}
+
+#[test]
 fn clone_form_editor_instance_returns_false_for_missing_source() {
     let mut state = app_state();
     let source = EditorInstanceId::canonical("missing/table".to_string());
