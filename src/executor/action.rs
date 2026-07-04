@@ -129,6 +129,7 @@ pub enum AppAction {
 
     Navigate(AppView),
     CloseCurrentBuffer,
+    DiscardAndCloseCurrentFormRow,
     NextBuffer,
     PreviousBuffer,
     SplitVertical,

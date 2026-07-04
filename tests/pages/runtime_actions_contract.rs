@@ -19,6 +19,7 @@ use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::forms::logic::{handle_form_action, handle_form_action_with_unsaved_state};
+use client::ui::handlers::context::DialogPurpose;
 
 use crate::common::app_state;
 
@@ -78,10 +79,17 @@ fn form_close_buffer_with_unsaved_changes_requests_protected_close() {
         true,
     );
 
-    assert!(matches!(
-        result.app_action,
-        Some(AppAction::CloseCurrentBuffer)
-    ));
+    let Some(AppAction::ShowDialog {
+        buttons, purpose, ..
+    }) = result.app_action
+    else {
+        panic!("dirty form close should request a confirmation dialog");
+    };
+    assert_eq!(purpose, DialogPurpose::ConfirmCloseUnsavedBuffer);
+    assert_eq!(
+        buttons,
+        vec![client::tr!("common-cancel"), client::tr!("common-discard")]
+    );
 }
 
 #[test]

@@ -393,6 +393,33 @@ impl AppState {
         }
     }
 
+    pub fn discard_form_draft_for_current_row(&mut self, path: &str) -> bool {
+        let Some((keys, baseline_values)) = self
+            .form_state_for_path_ref(path)
+            .map(|form_state| {
+                (
+                    Self::draft_keys_for_form(path, form_state),
+                    form_state.baseline_values.clone(),
+                )
+            })
+        else {
+            return false;
+        };
+
+        for key in keys {
+            self.form_drafts.remove(&key);
+        }
+
+        if let Some(form_state) = self.form_state_for_path(path) {
+            form_state.values = baseline_values;
+            form_state.deactivate_autocomplete();
+            form_state.has_unsaved_changes = false;
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn clear_form_draft(&mut self, path: &str, position: u64, id: i64) {
         self.form_drafts.remove(&FormDraftKey::Position {
             path: path.to_string(),

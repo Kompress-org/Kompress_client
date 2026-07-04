@@ -370,7 +370,17 @@ impl ActionExecutor {
             }
             AppAction::CloseCurrentBuffer => {
                 if Self::active_form_has_unsaved_changes(state, buffer) {
-                    state.interaction.command_message = crate::tr!("status-unsaved-changes");
+                    Self::show_close_unsaved_buffer_dialog(orchestrator);
+                    return;
+                }
+                if Self::close_active_expanded_form_target(
+                    state,
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                ) {
+                    Self::sync_active_editor_instance(state, buffer);
                     return;
                 }
                 Self::navigate_buffer(
@@ -380,6 +390,31 @@ impl ActionExecutor {
                     router,
                     orchestrator,
                 );
+                Self::sync_active_editor_instance(state, buffer);
+            }
+            AppAction::DiscardAndCloseCurrentFormRow => {
+                if let Some(path) = buffer
+                    .get_active_view()
+                    .and_then(AppView::form_path)
+                    .map(str::to_string)
+                {
+                    state.discard_form_draft_for_current_row(&path);
+                }
+                if !Self::close_active_expanded_form_target(
+                    state,
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                ) {
+                    Self::navigate_buffer(
+                        NavigationEvent::CloseBuffer,
+                        role,
+                        buffer,
+                        router,
+                        orchestrator,
+                    );
+                }
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::NextBuffer => {
@@ -434,6 +469,17 @@ impl ActionExecutor {
         }
     }
 
+    fn show_close_unsaved_buffer_dialog(orchestrator: &mut ClientFocusManager) {
+        orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+            DialogData::new(
+                &crate::tr!("dialog-close-unsaved-buffer-title"),
+                &crate::tr!("dialog-close-unsaved-buffer-message"),
+                vec![crate::tr!("common-cancel"), crate::tr!("common-discard")],
+                crate::ui::handlers::context::DialogPurpose::ConfirmCloseUnsavedBuffer,
+            ),
+        ));
+    }
+
     fn navigate_to_view(
         view: AppView,
         role: Option<&crate::state::pages::auth::UserRole>,
@@ -466,6 +512,28 @@ impl ActionExecutor {
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }
+    }
+
+    fn close_active_expanded_form_target(
+        state: &mut AppState,
+        role: Option<&crate::state::pages::auth::UserRole>,
+        buffer: &mut BufferState,
+        router: &mut Router,
+        orchestrator: &mut ClientFocusManager,
+    ) -> bool {
+        let Some(active_path) = buffer
+            .get_active_view()
+            .and_then(AppView::form_path)
+            .map(str::to_string)
+        else {
+            return false;
+        };
+
+        if !state.has_form_drafts_for_path(&active_path) {
+            return false;
+        }
+
+        Self::switch_expanded_buffer(true, state, role, buffer, router, orchestrator)
     }
 
     fn switch_expanded_buffer(
@@ -759,7 +827,8 @@ impl ActionExecutor {
                             | AppAction::OpenExport { .. }
                             | AppAction::NextBuffer
                             | AppAction::PreviousBuffer
-                            | AppAction::CloseCurrentBuffer => Some(app_action),
+                            | AppAction::CloseCurrentBuffer
+                            | AppAction::DiscardAndCloseCurrentFormRow => Some(app_action),
 
                             // All others trigger side effects directly
                             _ => {
@@ -951,7 +1020,8 @@ impl ActionExecutor {
                         | AppAction::OpenExport { .. }
                         | AppAction::NextBuffer
                         | AppAction::PreviousBuffer
-                        | AppAction::CloseCurrentBuffer => Some(app_action),
+                        | AppAction::CloseCurrentBuffer
+                        | AppAction::DiscardAndCloseCurrentFormRow => Some(app_action),
                         _ => Self::handle_app_action(
                             app_action,
                             state,

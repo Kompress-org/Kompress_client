@@ -145,7 +145,7 @@ impl ActionExecutor {
 
             Some(DialogPurpose::ConfirmCloseUnsavedBuffer) => {
                 if index == 1 {
-                    return Some(AppAction::CloseCurrentBuffer);
+                    return Some(AppAction::DiscardAndCloseCurrentFormRow);
                 }
             }
 
