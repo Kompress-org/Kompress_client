@@ -493,6 +493,16 @@ impl ActionHandler for PrintState {
                         if let Some(index) = Self::selected_focus_item(focus, PrintSection::Templates)
                         {
                             self.select_template(index);
+                            if self.target_count() > 0 {
+                                let target_index = self.target_list_state.selected().unwrap_or(0);
+                                self.target_list_state.select(Some(target_index));
+                                return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
+                                    FocusTarget::SectionItem {
+                                        section: PrintSection::Targets as usize,
+                                        item: target_index,
+                                    },
+                                )));
+                            }
                         }
                         Ok(PageActionResult::none())
                     }
