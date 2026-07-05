@@ -289,24 +289,16 @@ fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
         return Vec::new();
     };
 
-    let json_candidates = std::fs::read_dir(dir)
-        .ok()
-        .into_iter()
-        .flat_map(|entries| entries.filter_map(Result::ok))
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-        .collect::<Vec<_>>();
-
     let mut templates = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "typ"))
         .map(|typst_path| {
-            let sample_json_path = dir
-                .join("data.json")
-                .exists()
-                .then(|| dir.join("data.json"))
-                .or_else(|| json_candidates.first().cloned());
+            let sample_json_path = typst_path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .map(|stem| dir.join(format!("{stem}.json")))
+                .filter(|path| path.exists());
             let name = typst_path
                 .file_name()
                 .and_then(|name| name.to_str())
