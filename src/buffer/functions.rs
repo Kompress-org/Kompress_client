@@ -10,7 +10,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Register
         | AppView::Admin
         | AppView::NonAdmin
-        | AppView::Print
+        | AppView::Print { .. }
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
         | AppView::AddValidationRule { .. }

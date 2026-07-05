@@ -1,7 +1,7 @@
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
 use crate::dialog::{hide_dialog, show_loading_dialog, update_dialog};
-use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt};
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
 use crate::pages::forms;
@@ -210,11 +210,6 @@ async fn refresh_non_admin_page(
             error!("Failed to refresh non-admin state: {}", e);
             app_state.interaction.command_message =
                 format!("Error refreshing non-admin data: {}", e);
-        } else if !non_admin_state.profiles.is_empty() && !orchestrator.is_inside_section()
-        {
-            orchestrator.apply_client_focus_intent(FocusIntent::EnterSection {
-                item_count: non_admin_state.profiles.len(),
-            });
         }
         false
     } else {

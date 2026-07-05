@@ -9,10 +9,10 @@ use crate::state::app::state::AppState;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::{
     Frame,
-    layout::{Constraint, Direction, Layout, Rect},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Style},
     text::{Line, Span, Text},
-    widgets::{Block, List, ListItem, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
 
 pub fn render_non_admin_panel(
@@ -23,10 +23,19 @@ pub fn render_non_admin_panel(
     state: &mut NonAdminState,
     focus_query: &crate::focus_manager::FocusQuery,
 ) {
+    let main_block = Block::default()
+        .title(format!(" {} ", crate::tr!("admin-title")))
+        .title_alignment(Alignment::Center)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(theme.app_bg);
+    let inner_area = main_block.inner(area);
+    f.render_widget(main_block, area);
+
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(3)])
-        .split(area);
+        .split(inner_area);
 
     let content_chunks = Layout::default()
         .direction(Direction::Horizontal)
@@ -80,20 +89,25 @@ pub fn render_non_admin_panel(
         })
         .collect();
 
+    let profile_title_style = if profiles_section_focused {
+        theme.active_item
+    } else {
+        theme.border
+    };
+    let profiles_block = Block::default()
+        .title(format!(" {} ", crate::tr!("admin-profiles-title")))
+        .title_style(profile_title_style)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(theme.app_bg);
+    let profiles_inner_area = profiles_block.inner(content_chunks[0]);
+    f.render_widget(profiles_block, content_chunks[0]);
+
     let list = List::new(items)
-        .block(
-            Block::default()
-                .title(crate::tr!("admin-profiles-title"))
-                .title_style(if profiles_section_focused {
-                    theme.active_item
-                } else {
-                    theme.text
-                }),
-        )
         .highlight_style(Style::default())
         .highlight_symbol("");
 
-    f.render_stateful_widget(list, content_chunks[0], &mut state.profile_list_state);
+    f.render_stateful_widget(list, profiles_inner_area, &mut state.profile_list_state);
 
     // Show profile details based on current selection
     let details_index = state.get_selected_index().or(state.selected_profile_index);
@@ -109,7 +123,13 @@ pub fn render_non_admin_panel(
     };
 
     let details_widget = Paragraph::new(details_text)
-        .block(Block::default().title(crate::tr!("admin-details-title")))
+        .block(
+            Block::default()
+                .title(format!(" {} ", crate::tr!("admin-details-title")))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(theme.app_bg),
+        )
         .wrap(Wrap { trim: true });
     f.render_widget(details_widget, content_chunks[1]);
 

@@ -1,5 +1,5 @@
 // src/pages/routing/router.rs
-use crate::buffer::AppView;
+use crate::buffer::{AppView, PrintContext};
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::add_validation::state::AddValidationPageState;
@@ -84,9 +84,9 @@ impl Router {
         }
     }
 
-    pub fn go_to_print(&mut self) {
-        if !matches!(self.current, Page::Print(_)) {
-            self.current = Page::Print(PrintState);
+    pub fn go_to_print(&mut self, context: Option<PrintContext>) {
+        if !matches!(&self.current, Page::Print(page) if page.context == context) {
+            self.current = Page::Print(PrintState::new(context));
         }
     }
 
@@ -179,7 +179,9 @@ impl Router {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::Print(_) => AppView::Print,
+            Page::Print(page) => AppView::Print {
+                context: page.context.clone(),
+            },
             Page::AddValidation(page) => AppView::AddValidation {
                 profile_name: page.state.profile_name.clone(),
                 table_id: page.state.selected_table_id.unwrap_or_default(),

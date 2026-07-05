@@ -5,5 +5,5 @@ pub mod state;
 pub mod ui;
 
 pub use functions::*;
-pub use state::{AppView, BufferState};
+pub use state::{AppView, BufferState, PrintContext};
 pub use ui::render_buffer_list;

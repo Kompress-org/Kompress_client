@@ -2,7 +2,7 @@
 
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::{AppView, BufferState, get_view_layer};
+use crate::buffer::{AppView, BufferState, PrintContext, get_view_layer};
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::DialogResult;
@@ -1316,6 +1316,19 @@ impl ActionExecutor {
                             None
                         }
                         KeybindActionCommand::Print => {
+                            let context = if let Page::Form(path) = &router.current {
+                                state.form_state_for_path_ref(path).map(|form_state| {
+                                    PrintContext {
+                                        path: path.clone(),
+                                        profile_name: form_state.profile_name.clone(),
+                                        table_name: form_state.table_name.clone(),
+                                        row_id: form_state.id,
+                                        position: form_state.current_position,
+                                    }
+                                })
+                            } else {
+                                None
+                            };
                             CommandHandler::close(
                                 target,
                                 state,
@@ -1323,7 +1336,7 @@ impl ActionExecutor {
                                 command_resolver,
                                 navigation_state,
                             );
-                            Some(AppAction::Navigate(crate::buffer::AppView::Print))
+                            Some(AppAction::Navigate(AppView::Print { context }))
                         }
                         KeybindActionCommand::PickerToggle => None,
                         KeybindActionCommand::KeybindingsPicker => {
@@ -1497,10 +1510,6 @@ impl ActionExecutor {
                             None
                         }
                         KeybindDefaults::Escape => {
-                            if matches!(router.current, Page::NonAdmin(_)) {
-                                return Some(AppAction::CloseCurrentBuffer);
-                            }
-
                             if orchestrator.is_inside_section() {
                                 orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
                             }

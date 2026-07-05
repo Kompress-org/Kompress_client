@@ -144,7 +144,7 @@ impl ActionHandler for NonAdminState {
 
         match button {
             NonAdminButton::Print => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Print,
+                crate::buffer::AppView::Print { context: None },
             ))),
             NonAdminButton::Return => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,

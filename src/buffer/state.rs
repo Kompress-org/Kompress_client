@@ -8,13 +8,24 @@ type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
 type WorkspaceState = TuiWorkspaceState<AppView, Option<EditorInstanceId>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrintContext {
+    pub path: String,
+    pub profile_name: String,
+    pub table_name: String,
+    pub row_id: i64,
+    pub position: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
     Intro,
     Login,
     Register,
     Admin,
     NonAdmin,
-    Print,
+    Print {
+        context: Option<PrintContext>,
+    },
     AddValidation {
         profile_name: String,
         table_id: i64,
@@ -75,7 +86,7 @@ impl AppView {
             AppView::Register => "Register",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
-            AppView::Print => "Print",
+            AppView::Print { .. } => "Print",
             AppView::AddValidation { .. } => "Add_Validation",
             AppView::AddValidationSet { .. } => "Add_Rules",
             AppView::AddValidationRule { .. } => "Add_Rule",
