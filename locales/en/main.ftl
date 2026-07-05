@@ -115,6 +115,14 @@ button-export-head = Export head
 
 # --- Print page (src/pages/print) -----------------------------------------
 print-title = Print
+print-templates-title = Templates
+print-targets-title = Target JSON
+print-sources-title = Sources
+print-selection-title = Selection
+print-no-templates = No Typst templates found.
+print-no-targets = No sample JSON fields loaded.
+print-no-form-context = Open this page with :print from a form to map current-row data.
+print-select-source-hint = Select a source to map this target.
 
 # --- Save / Import / Export result dialogs (async_results, *_logic) --------
 dialog-save-success-title = Save successful

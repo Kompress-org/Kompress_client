@@ -110,6 +110,14 @@ button-export-head = Exportovať hlavičku
 
 # --- Print page (src/pages/print) -----------------------------------------
 print-title = Tlač
+print-templates-title = Šablóny
+print-targets-title = Cieľový JSON
+print-sources-title = Zdroje
+print-selection-title = Výber
+print-no-templates = Nenašli sa žiadne Typst šablóny.
+print-no-targets = Nie sú načítané žiadne polia ukážkového JSON.
+print-no-form-context = Otvorte túto stránku príkazom :print z formulára na mapovanie dát aktuálneho riadka.
+print-select-source-hint = Vyberte zdroj na namapovanie tohto cieľa.
 
 # --- Save / Import / Export result dialogs (async_results, *_logic) --------
 dialog-save-success-title = Uloženie úspešné

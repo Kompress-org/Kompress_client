@@ -657,6 +657,18 @@ fn section_item_count(router: &Router, app_state: &AppState, section: usize) -> 
             }
             _ => 0,
         },
+        Page::Print(state) => match section {
+            section if section == crate::pages::print::state::PrintSection::Templates as usize => {
+                state.templates.len()
+            }
+            section if section == crate::pages::print::state::PrintSection::Targets as usize => {
+                state.target_entries.len()
+            }
+            section if section == crate::pages::print::state::PrintSection::Sources as usize => {
+                state.source_options.len()
+            }
+            _ => 0,
+        },
         _ => 0,
     }
 }
