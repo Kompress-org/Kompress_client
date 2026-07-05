@@ -880,6 +880,11 @@ impl ActionExecutor {
                 );
                 return None;
             }
+
+            if let Page::Print(page) = &router.current {
+                crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
+                return None;
+            }
         }
 
         if matches!(
@@ -901,6 +906,11 @@ impl ActionExecutor {
                     path,
                     crate::picker::FormPickerSearchScope::CurrentTable,
                 );
+                return None;
+            }
+
+            if let Page::Print(page) = &router.current {
+                crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
                 return None;
             }
         }
@@ -1773,6 +1783,16 @@ impl ActionExecutor {
                         state,
                         orchestrator,
                         grpc,
+                    );
+                }
+                None
+            }
+            AppAction::RunPrintJsonExport => {
+                if let Page::Print(page) = &mut router.current {
+                    crate::pages::print::logic::handle_export_json_action(
+                        page,
+                        state,
+                        orchestrator,
                     );
                 }
                 None

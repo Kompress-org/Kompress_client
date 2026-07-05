@@ -3,6 +3,7 @@ use crate::executor::action::AppAction;
 use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::state::AddLogicPageState;
+use crate::pages::print::PrintState;
 use crate::picker::ClientPickerExt;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -197,6 +198,33 @@ pub fn select_picker_entry(
     let form_picker = match form_picker {
         Ok(form_picker) => form_picker,
         Err(AdminPickerSelection::Row((profile_name, table_name, record_id))) => {
+            if let Page::Print(page) = &mut router.current {
+                orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                let row = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(grpc.get_table_data(
+                        profile_name.clone(),
+                        table_name.clone(),
+                        record_id,
+                    ))
+                });
+                match row {
+                    Ok(response) => match page.add_selected_array_row(
+                        profile_name,
+                        table_name,
+                        record_id,
+                        response.data,
+                    ) {
+                        Ok(message) | Err(message) => {
+                            state.interaction.command_message = message;
+                        }
+                    },
+                    Err(error) => {
+                        state.interaction.command_message =
+                            format!("Failed to load selected print row: {}", error);
+                    }
+                }
+                return None;
+            }
             let target_path = format!("{}/{}", profile_name, table_name);
             orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             crate::pages::forms::picker::set_pending_selection(
@@ -424,6 +452,60 @@ pub fn toggle_form_picker(
                     state, grpc, picker,
                 );
             });
+        }
+    }
+}
+
+pub fn toggle_print_picker(
+    state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
+    grpc: &mut GrpcClient,
+    page: &PrintState,
+) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+        return;
+    }
+
+    let Some(context) = page.context.as_ref() else {
+        state.interaction.command_message =
+            "Open print from a form row before selecting print rows.".to_string();
+        return;
+    };
+    let Some((_array_path, table_name)) = page.selected_array_path_and_table() else {
+        state.interaction.command_message =
+            "Select an array target like products[] before opening the picker.".to_string();
+        return;
+    };
+
+    let current_columns = state
+        .form_state_for_path_ref(&context.path)
+        .map(|form| {
+            form.fields
+                .iter()
+                .map(|field| field.data_key.clone())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let picker_result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(
+            crate::pages::admin::admin::loader::build_profile_object_picker_with_server_data(
+                grpc,
+                state,
+                &context.profile_name,
+                Some(&table_name),
+                current_columns,
+            ),
+        )
+    });
+
+    match picker_result {
+        Ok(picker) => {
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
+        }
+        Err(error) => {
+            state.interaction.command_message = format!("Failed to open picker: {}", error);
         }
     }
 }

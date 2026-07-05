@@ -1,14 +1,19 @@
 use crate::buffer::PrintContext;
+use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use ratatui::widgets::ListState;
+use tui_pages::define_buttons;
 
 const DEFAULT_TEMPLATE_DIR: &str = "/home/priec/Documents/programming/test/typst/generic";
+
+define_buttons!(PrintButton { Export, Cancel });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrintSection {
@@ -36,6 +41,7 @@ pub struct PrintTarget {
 pub enum PrintSource {
     CurrentField { field: String },
     RelatedField { row: String, field: String },
+    SelectedArrayField { array_path: String, field: String },
     Constant { value: String },
     Empty,
 }
@@ -45,6 +51,9 @@ impl PrintSource {
         match self {
             PrintSource::CurrentField { field } => format!("current.{field}"),
             PrintSource::RelatedField { row, field } => format!("{row}.{field}"),
+            PrintSource::SelectedArrayField { array_path, field } => {
+                format!("{array_path}.{field}")
+            }
             PrintSource::Constant { value } => format!("constant {value:?}"),
             PrintSource::Empty => "empty".to_string(),
         }
@@ -57,6 +66,14 @@ pub struct PrintSourceOption {
     pub source: PrintSource,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrintSelectedRow {
+    pub profile_name: String,
+    pub table_name: String,
+    pub record_id: i64,
+    pub values: HashMap<String, String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct PrintState {
     pub context: Option<PrintContext>,
@@ -66,6 +83,7 @@ pub struct PrintState {
     pub selected_target_index: Option<usize>,
     pub source_options: Vec<PrintSourceOption>,
     pub mappings: HashMap<String, PrintSource>,
+    pub selected_array_rows: HashMap<String, Vec<PrintSelectedRow>>,
     pub template_list_state: ListState,
     pub target_list_state: ListState,
     pub source_list_state: ListState,
@@ -83,6 +101,7 @@ impl PrintState {
             selected_target_index: None,
             source_options: Vec::new(),
             mappings: HashMap::new(),
+            selected_array_rows: HashMap::new(),
             template_list_state: ListState::default(),
             target_list_state: ListState::default(),
             source_list_state: ListState::default(),
@@ -101,6 +120,7 @@ impl PrintState {
         self.selected_template_index = Some(index);
         self.template_list_state.select(Some(index));
         self.mappings.clear();
+        self.selected_array_rows.clear();
         self.target_entries = self
             .templates
             .get(index)
@@ -146,6 +166,26 @@ impl PrintState {
                         });
                     }
                 }
+                let selected_array_rows = self.selected_array_rows.clone();
+                for (array_path, rows) in selected_array_rows {
+                    for row in rows {
+                        let mut fields = row.values.iter().collect::<Vec<_>>();
+                        fields.sort_by(|left, right| left.0.cmp(right.0));
+                        for (field, value) in fields {
+                            options.push(PrintSourceOption {
+                                label: format!(
+                                    "{array_path}[{}].{field} = {value}",
+                                    row.record_id
+                                ),
+                                source: PrintSource::SelectedArrayField {
+                                    array_path: array_path.clone(),
+                                    field: field.clone(),
+                                },
+                            });
+                        }
+                    }
+                }
+                self.apply_automatic_mappings(form);
             }
         }
         options.push(PrintSourceOption {
@@ -177,12 +217,224 @@ impl PrintState {
             .and_then(|index| self.target_entries.get(index))
     }
 
+    pub fn selected_array_path_and_table(&self) -> Option<(String, String)> {
+        let target = self.selected_target()?;
+        array_path_and_table(&target.path)
+    }
+
+    pub fn add_selected_array_row(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        record_id: i64,
+        values: HashMap<String, String>,
+    ) -> Result<String, String> {
+        let Some((array_path, expected_table)) = self.selected_array_path_and_table() else {
+            return Err("Select an array target like products[] before picking rows.".to_string());
+        };
+        if table_name != expected_table {
+            return Err(format!(
+                "Selected row is from table '{}', but '{}' expects '{}'.",
+                table_name, array_path, expected_table
+            ));
+        }
+
+        let rows = self.selected_array_rows.entry(array_path.clone()).or_default();
+        if rows
+            .iter()
+            .any(|row| row.table_name == table_name && row.record_id == record_id)
+        {
+            return Ok(format!("{table_name}:{record_id} is already selected for {array_path}."));
+        }
+
+        rows.push(PrintSelectedRow {
+            profile_name,
+            table_name: table_name.clone(),
+            record_id,
+            values,
+        });
+
+        self.map_array_children_by_name(&array_path);
+        Ok(format!("Added {table_name}:{record_id} to {array_path}."))
+    }
+
+    pub fn export_path(&self) -> Result<PathBuf, String> {
+        let template = self
+            .selected_template()
+            .ok_or_else(|| "Select a Typst template before exporting.".to_string())?;
+        let sample_json = template
+            .sample_json_path
+            .as_ref()
+            .ok_or_else(|| "Selected template has no matching JSON file.".to_string())?;
+        let stem = sample_json
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("print");
+        Ok(sample_json.with_file_name(format!("{stem}.export.json")))
+    }
+
+    pub fn build_export_json(&self, app_state: &AppState) -> Result<Value, String> {
+        let context = self
+            .context
+            .as_ref()
+            .ok_or_else(|| "Open print from a form row before exporting.".to_string())?;
+        let form = app_state
+            .form_state_for_path_ref(&context.path)
+            .ok_or_else(|| "Current form row is not loaded.".to_string())?;
+
+        let mut root = Value::Object(Map::new());
+
+        for target in self.target_entries.iter().filter(|target| target.mappable) {
+            if array_child_path_and_field(&target.path).is_some() {
+                continue;
+            }
+            if let Some(source) = self.mappings.get(&target.path) {
+                let value = source_value(source, form, &target.value_type).unwrap_or(Value::Null);
+                insert_path(&mut root, &target.path, value);
+            }
+        }
+
+        let selected_array_paths = self
+            .selected_array_rows
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        for array_path in selected_array_paths {
+            let Some(rows) = self.selected_array_rows.get(&array_path) else {
+                continue;
+            };
+            let row_values = rows
+                .iter()
+                .map(|row| {
+                    let mut row_value = Value::Object(Map::new());
+                    for target in self.target_entries.iter().filter(|target| target.mappable) {
+                        let Some((target_array_path, field_path)) =
+                            array_child_path_and_field(&target.path)
+                        else {
+                            continue;
+                        };
+                        if target_array_path != array_path {
+                            continue;
+                        }
+                        let Some(source) = self.mappings.get(&target.path) else {
+                            continue;
+                        };
+                        let value = match source {
+                            PrintSource::SelectedArrayField { field, .. } => row
+                                .values
+                                .get(field)
+                                .map(|value| typed_json_value(value, &target.value_type))
+                                .unwrap_or(Value::Null),
+                            other => source_value(other, form, &target.value_type)
+                                .unwrap_or(Value::Null),
+                        };
+                        insert_path(&mut row_value, field_path, value);
+                    }
+                    row_value
+                })
+                .collect::<Vec<_>>();
+            insert_path(&mut root, array_path.trim_end_matches("[]"), Value::Array(row_values));
+        }
+
+        Ok(root)
+    }
+
     fn target_count(&self) -> usize {
         self.target_entries.len()
     }
 
     fn source_count(&self) -> usize {
         self.source_options.len()
+    }
+
+    fn apply_automatic_mappings(&mut self, form: &FormState) {
+        let current_fields = form
+            .fields
+            .iter()
+            .map(|field| field.data_key.as_str())
+            .collect::<Vec<_>>();
+        let related_rows = form
+            .related_row_cache
+            .iter()
+            .filter_map(|(row_key, row)| {
+                row_key
+                    .split_once(':')
+                    .map(|(table, _)| (row_key.as_str(), table, row))
+            })
+            .collect::<Vec<_>>();
+
+        for target in &self.target_entries {
+            if !target.mappable || self.mappings.contains_key(&target.path) {
+                continue;
+            }
+
+            let Some((object, field)) = target_object_and_field(&target.path) else {
+                continue;
+            };
+
+            if object == form.table_name && current_fields.iter().any(|candidate| *candidate == field)
+            {
+                self.mappings.insert(
+                    target.path.clone(),
+                    PrintSource::CurrentField {
+                        field: field.to_string(),
+                    },
+                );
+                continue;
+            }
+
+            if let Some((row_key, _table, _row)) = related_rows
+                .iter()
+                .find(|(_row_key, table, row)| *table == object && row.contains_key(field))
+            {
+                self.mappings.insert(
+                    target.path.clone(),
+                    PrintSource::RelatedField {
+                        row: (*row_key).to_string(),
+                        field: field.to_string(),
+                    },
+                );
+            }
+        }
+
+        let selected_array_paths = self
+            .selected_array_rows
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        for array_path in selected_array_paths {
+            self.map_array_children_by_name(&array_path);
+        }
+    }
+
+    fn map_array_children_by_name(&mut self, array_path: &str) {
+        let Some(rows) = self.selected_array_rows.get(array_path) else {
+            return;
+        };
+        if rows.is_empty() {
+            return;
+        }
+
+        for target in &self.target_entries {
+            if !target.mappable || self.mappings.contains_key(&target.path) {
+                continue;
+            }
+            let Some((target_array_path, field)) = array_child_path_and_field(&target.path) else {
+                continue;
+            };
+            if target_array_path != array_path {
+                continue;
+            }
+            if rows.iter().any(|row| row.values.contains_key(field)) {
+                self.mappings.insert(
+                    target.path.clone(),
+                    PrintSource::SelectedArrayField {
+                        array_path: array_path.to_string(),
+                        field: field.to_string(),
+                    },
+                );
+            }
+        }
     }
 
     fn selected_focus_item(focus: &FocusTarget, section: PrintSection) -> Option<usize> {
@@ -203,6 +455,8 @@ impl Focusable for PrintState {
             .section(PrintSection::Templates as usize)
             .section(PrintSection::Targets as usize)
             .section(PrintSection::Sources as usize)
+            .button(PrintButton::Export.index())
+            .button(PrintButton::Cancel.index())
             .build()
     }
 }
@@ -273,8 +527,23 @@ impl ActionHandler for PrintState {
         }
     }
 
-    fn handle_button(&mut self, _index: usize) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::none())
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
+        let button = match PrintButton::from_index(index) {
+            Some(button) => button,
+            None => return Ok(PageActionResult::none()),
+        };
+
+        match button {
+            PrintButton::Export => Ok(PageActionResult::app(AppAction::RunPrintJsonExport)),
+            PrintButton::Cancel => {
+                let view = self
+                    .context
+                    .as_ref()
+                    .map(|context| crate::buffer::AppView::Form(context.path.clone()))
+                    .unwrap_or(crate::buffer::AppView::NonAdmin);
+                Ok(PageActionResult::app(AppAction::Navigate(view)))
+            }
+        }
     }
 }
 
@@ -378,4 +647,100 @@ fn push_leaf(path: &str, depth: usize, value_type: &str, out: &mut Vec<PrintTarg
         depth,
         mappable: true,
     });
+}
+
+fn target_object_and_field(path: &str) -> Option<(String, &str)> {
+    let mut parts = path.rsplitn(2, '.');
+    let field = parts.next()?;
+    let object = parts.next()?.trim_end_matches("[]").to_string();
+    Some((object, field))
+}
+
+fn source_value(source: &PrintSource, form: &FormState, value_type: &str) -> Option<Value> {
+    match source {
+        PrintSource::CurrentField { field } => form
+            .fields
+            .iter()
+            .position(|definition| definition.data_key == *field)
+            .and_then(|index| form.values.get(index))
+            .map(|value| typed_json_value(value, value_type)),
+        PrintSource::RelatedField { row, field } => form
+            .related_row_cache
+            .get(row)
+            .and_then(|values| values.get(field))
+            .map(|value| typed_json_value(value, value_type)),
+        PrintSource::SelectedArrayField { .. } => None,
+        PrintSource::Constant { value } => Some(typed_json_value(value, value_type)),
+        PrintSource::Empty => Some(Value::Null),
+    }
+}
+
+fn typed_json_value(value: &str, value_type: &str) -> Value {
+    match value_type {
+        "number" => value
+            .parse::<i64>()
+            .map(|number| Value::Number(number.into()))
+            .or_else(|_| {
+                value
+                    .parse::<f64>()
+                    .ok()
+                    .and_then(serde_json::Number::from_f64)
+                    .map(Value::Number)
+                    .ok_or(())
+            })
+            .unwrap_or_else(|_| Value::String(value.to_string())),
+        "bool" => value
+            .parse::<bool>()
+            .map(Value::Bool)
+            .unwrap_or_else(|_| Value::String(value.to_string())),
+        "null" => Value::Null,
+        _ => Value::String(value.to_string()),
+    }
+}
+
+fn insert_path(root: &mut Value, path: &str, value: Value) {
+    let parts = path.split('.').collect::<Vec<_>>();
+    insert_parts(root, &parts, value);
+}
+
+fn insert_parts(current: &mut Value, parts: &[&str], value: Value) {
+    if parts.is_empty() {
+        *current = value;
+        return;
+    }
+
+    if !current.is_object() {
+        *current = Value::Object(Map::new());
+    }
+
+    let Some(object) = current.as_object_mut() else {
+        return;
+    };
+
+    if parts.len() == 1 {
+        object.insert(parts[0].to_string(), value);
+        return;
+    }
+
+    let next = object
+        .entry(parts[0].to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    insert_parts(next, &parts[1..], value);
+}
+
+fn array_path_and_table(path: &str) -> Option<(String, String)> {
+    if let Some(prefix) = path.strip_suffix("[]") {
+        return Some((path.to_string(), prefix.to_string()));
+    }
+
+    let (array_path, _) = array_child_path_and_field(path)?;
+    let table = array_path.strip_suffix("[]")?.to_string();
+    Some((array_path.to_string(), table))
+}
+
+fn array_child_path_and_field(path: &str) -> Option<(&str, &str)> {
+    let array_end = path.find("[].")?;
+    let field = &path[array_end + 3..];
+    let array_path = &path[..array_end + 2];
+    Some((array_path, field))
 }

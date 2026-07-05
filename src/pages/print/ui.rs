@@ -1,6 +1,7 @@
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::print::state::{PrintSection, PrintState};
+use crate::pages::print::state::{PrintButton, PrintSection, PrintState};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -32,7 +33,11 @@ pub fn render_print_page(
 
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Min(0), Constraint::Length(7)])
+        .constraints([
+            Constraint::Min(0),
+            Constraint::Length(7),
+            Constraint::Length(3),
+        ])
         .split(inner_area);
 
     let panes = Layout::default()
@@ -48,6 +53,7 @@ pub fn render_print_page(
     render_targets(f, panes[1], theme, state, focus_query);
     render_sources(f, panes[2], theme, state, focus_query);
     render_context_and_mapping(f, rows[1], theme, state);
+    render_buttons(f, rows[2], theme, focus_query);
 }
 
 fn render_templates(
@@ -231,7 +237,46 @@ fn render_context_and_mapping(f: &mut Frame, area: Rect, theme: &Theme, state: &
         }
     }
 
-    f.render_widget(Paragraph::new(Text::from(lines)).block(block).wrap(Wrap { trim: true }), area);
+    if !state.selected_array_rows.is_empty() {
+        let mut arrays = state.selected_array_rows.iter().collect::<Vec<_>>();
+        arrays.sort_by(|left, right| left.0.cmp(right.0));
+        for (array_path, rows) in arrays {
+            let row_labels = rows
+                .iter()
+                .map(|row| format!("{}:{}", row.table_name, row.record_id))
+                .collect::<Vec<_>>()
+                .join(", ");
+            lines.push(Line::from(vec![
+                Span::styled(format!("{array_path}: "), theme.active_item),
+                Span::styled(format!("{} rows", rows.len()), theme.text),
+                Span::styled("  ", theme.muted),
+                Span::styled(row_labels, theme.muted),
+            ]));
+        }
+    }
+
+    f.render_widget(
+        Paragraph::new(Text::from(lines))
+            .block(block)
+            .wrap(Wrap { trim: true }),
+        area,
+    );
+}
+
+fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQuery) {
+    let chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(area);
+    let buttons = [
+        (PrintButton::Export, crate::tr!("common-export")),
+        (PrintButton::Cancel, crate::tr!("common-cancel")),
+    ];
+
+    for (index, (button, label)) in buttons.iter().enumerate() {
+        let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
+        render_button(f, chunks[index], label, focused, theme);
+    }
 }
 
 fn pane_block(title: String, focused: bool, theme: &Theme) -> Block<'static> {
