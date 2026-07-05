@@ -105,7 +105,11 @@ common-exit = Ukončit
 common-import = Import
 common-export = Export
 common-preview = Náhled
+common-print = Tisk
 button-export-head = Exportovat hlavičku
+
+# --- Print page (src/pages/print) -----------------------------------------
+print-title = Tisk
 
 # --- Save / Import / Export result dialogs (async_results, *_logic) --------
 dialog-save-success-title = Uložení úspěšné

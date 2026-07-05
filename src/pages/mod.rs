@@ -11,5 +11,6 @@ pub mod forms;
 pub mod import_export;
 pub mod intro;
 pub mod login;
+pub mod print;
 pub mod register;
 pub mod unsaved_close;

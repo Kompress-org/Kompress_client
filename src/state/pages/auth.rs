@@ -82,6 +82,13 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
             Some(_) => AppView::NonAdmin,
             None => AppView::Login,
         },
+        AppView::Print => {
+            if role.is_some() {
+                AppView::Print
+            } else {
+                AppView::Login
+            }
+        }
         AppView::Form(path) => {
             if role.is_some() {
                 AppView::Form(path.clone())

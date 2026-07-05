@@ -129,6 +129,8 @@ pub struct CommandAliases {
     #[serde(default)]
     pub find_file_palette_toggle: Vec<String>,
     #[serde(default)]
+    pub print: Vec<String>,
+    #[serde(default)]
     pub next_buffer: Vec<String>,
     #[serde(default)]
     pub previous_buffer: Vec<String>,

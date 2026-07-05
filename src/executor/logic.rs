@@ -805,6 +805,7 @@ impl ActionExecutor {
                 Page::Export(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
+                Page::Print(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(PageActionResult::none()),
             };
 
@@ -962,6 +963,11 @@ impl ActionExecutor {
                 &action,
             ),
             Page::NonAdmin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Print(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
@@ -1308,6 +1314,16 @@ impl ActionExecutor {
                             );
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             None
+                        }
+                        KeybindActionCommand::Print => {
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            Some(AppAction::Navigate(crate::buffer::AppView::Print))
                         }
                         KeybindActionCommand::PickerToggle => None,
                         KeybindActionCommand::KeybindingsPicker => {

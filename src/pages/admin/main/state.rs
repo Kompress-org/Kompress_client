@@ -8,7 +8,7 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 
-define_buttons!(NonAdminButton { Return });
+define_buttons!(NonAdminButton { Print, Return });
 
 /// Section IDs for the non-admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +85,8 @@ impl Focusable for NonAdminState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(NonAdminSection::Profiles as usize)
+            .button(NonAdminButton::Print.index())
+            .button(NonAdminButton::Return.index())
             .build()
     }
 }
@@ -141,6 +143,9 @@ impl ActionHandler for NonAdminState {
         };
 
         match button {
+            NonAdminButton::Print => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::Print,
+            ))),
             NonAdminButton::Return => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,
             ))),

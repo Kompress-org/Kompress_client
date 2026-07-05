@@ -189,6 +189,18 @@ mod exact_alias {
     }
 
     #[test]
+    fn print_resolves_to_print_page_command() {
+        let mut resolver = make_resolver();
+        let response = resolver.process("print");
+        match response {
+            CommandResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::Print,
+            ))) => {}
+            other => panic!("Expected Print action, got {:?}", other),
+        }
+    }
+
+    #[test]
     fn case_insensitive_matching() {
         let mut resolver = make_resolver();
         // Uppercase should work

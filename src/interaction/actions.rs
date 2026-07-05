@@ -164,6 +164,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Show keybindings",
         ),
         BindableActionInfo::new(
+            cmd(KeybindActionCommand::Print),
+            "print",
+            "Open print page",
+        ),
+        BindableActionInfo::new(
             cmd(KeybindActionCommand::EnterCommandMode),
             "enter_command_mode",
             "Enter command mode",

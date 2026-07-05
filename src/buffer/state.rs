@@ -14,6 +14,7 @@ pub enum AppView {
     Register,
     Admin,
     NonAdmin,
+    Print,
     AddValidation {
         profile_name: String,
         table_id: i64,
@@ -74,6 +75,7 @@ impl AppView {
             AppView::Register => "Register",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
+            AppView::Print => "Print",
             AppView::AddValidation { .. } => "Add_Validation",
             AppView::AddValidationSet { .. } => "Add_Rules",
             AppView::AddValidationRule { .. } => "Add_Rule",

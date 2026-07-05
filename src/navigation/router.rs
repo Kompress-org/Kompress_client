@@ -11,6 +11,7 @@ use crate::pages::admin::main::NonAdminState;
 use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
+use crate::pages::print::PrintState;
 use crate::pages::register::RegisterFormState;
 
 #[derive(Debug)]
@@ -20,6 +21,7 @@ pub enum Page {
     Register(RegisterFormState),
     Admin(AdminState),
     NonAdmin(NonAdminState),
+    Print(PrintState),
     AddValidation(AddValidationPageState),
     AddValidationSet(AddValidationSetPageState),
     AddValidationRule(AddValidationRulePageState),
@@ -79,6 +81,12 @@ impl Router {
     pub fn go_to_non_admin(&mut self) {
         if !matches!(self.current, Page::NonAdmin(_)) {
             self.current = Page::NonAdmin(NonAdminState::default());
+        }
+    }
+
+    pub fn go_to_print(&mut self) {
+        if !matches!(self.current, Page::Print(_)) {
+            self.current = Page::Print(PrintState);
         }
     }
 
@@ -171,6 +179,7 @@ impl Router {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
+            Page::Print(_) => AppView::Print,
             Page::AddValidation(page) => AppView::AddValidation {
                 profile_name: page.state.profile_name.clone(),
                 table_id: page.state.selected_table_id.unwrap_or_default(),

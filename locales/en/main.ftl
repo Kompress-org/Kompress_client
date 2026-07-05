@@ -110,7 +110,11 @@ common-exit = Exit
 common-import = Import
 common-export = Export
 common-preview = Preview
+common-print = Print
 button-export-head = Export head
+
+# --- Print page (src/pages/print) -----------------------------------------
+print-title = Print
 
 # --- Save / Import / Export result dialogs (async_results, *_logic) --------
 dialog-save-success-title = Save successful

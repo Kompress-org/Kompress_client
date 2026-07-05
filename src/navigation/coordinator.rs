@@ -251,6 +251,7 @@ impl NavigationCoordinator {
             AppView::Register => router.go_to_register(),
             AppView::Admin => router.go_to_admin(),
             AppView::NonAdmin => router.go_to_non_admin(),
+            AppView::Print => router.go_to_print(),
             AppView::AddValidation {
                 profile_name,
                 table_id,
@@ -306,6 +307,7 @@ impl NavigationCoordinator {
             Page::Register(_) => AppView::Register,
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
+            Page::Print(_) => AppView::Print,
             Page::AddValidation(page) => AppView::AddValidation {
                 profile_name: page.state.profile_name.clone(),
                 table_id: page.state.selected_table_id.unwrap_or_default(),
@@ -353,6 +355,7 @@ impl NavigationCoordinator {
             Page::Register(state) => state.focus_targets(),
             Page::Admin(state) => state.focus_targets(),
             Page::NonAdmin(state) => state.focus_targets(),
+            Page::Print(state) => state.focus_targets(),
             Page::AddValidation(state) => state.focus_targets(),
             Page::AddValidationSet(state) => state.focus_targets(),
             Page::AddValidationRule(state) => state.focus_targets(),
@@ -380,6 +383,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::Register => PageIdentifier::Register,
             AppView::Admin => PageIdentifier::Admin,
             AppView::NonAdmin => PageIdentifier::NonAdmin,
+            AppView::Print => PageIdentifier::NonAdmin,
             AppView::AddValidation { .. } => PageIdentifier::AddValidation,
             AppView::AddValidationSet { .. } => PageIdentifier::AddValidationSet,
             AppView::AddValidationRule { .. } => PageIdentifier::AddValidationRule,

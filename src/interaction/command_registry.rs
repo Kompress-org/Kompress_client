@@ -68,6 +68,11 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
             KeybindActionCommand::FindFilePaletteToggle
         ))
     );
+    register_aliases!(
+        "print",
+        &commands.print,
+        ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Print))
+    );
 
     info!("CommandRegistry loaded: {} bindings", registry.len());
     registry
@@ -124,6 +129,11 @@ pub fn system_defaults() -> CommandRegistry {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::FindFilePaletteToggle,
             )),
+        ),
+        (
+            "print",
+            "print",
+            ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Print)),
         ),
         (
             "next_buffer",

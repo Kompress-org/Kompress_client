@@ -1,6 +1,9 @@
 // src/pages/admin/main/ui.rs
 
+use crate::components::render_button;
 use crate::config::colors::themes::Theme;
+use crate::focus_manager::FocusTarget;
+use crate::pages::admin::main::state::NonAdminButton;
 use crate::pages::admin::main::NonAdminState;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
@@ -20,10 +23,15 @@ pub fn render_non_admin_panel(
     state: &mut NonAdminState,
     focus_query: &crate::focus_manager::FocusQuery,
 ) {
+    let main_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(3)])
+        .split(area);
+
     let content_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
-        .split(area);
+        .split(main_chunks[0]);
 
     // Sync list selection based on FocusManager's current focus state
     sync_from_focus_query(state, focus_query);
@@ -104,6 +112,25 @@ pub fn render_non_admin_panel(
         .block(Block::default().title(crate::tr!("admin-details-title")))
         .wrap(Wrap { trim: true });
     f.render_widget(details_widget, content_chunks[1]);
+
+    let button_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Ratio(1, 2); 2])
+        .split(main_chunks[1]);
+    let buttons = [
+        (NonAdminButton::Print.index(), crate::tr!("common-print")),
+        (NonAdminButton::Return.index(), crate::tr!("common-cancel")),
+    ];
+
+    for (idx, (button_index, label)) in buttons.into_iter().enumerate() {
+        render_button(
+            f,
+            button_chunks[idx],
+            &label,
+            focus_query.is_focused(&FocusTarget::Button(button_index)),
+            theme,
+        );
+    }
 }
 
 fn build_profile_details_text(
@@ -196,8 +223,7 @@ fn sync_from_focus_query(
             // FocusManager is on Profiles section (pane focused, not inside list)
             // Don't change list selection - pane focus doesn't select an item
         }
-        Some(FocusTarget::Button(0)) => {
-            // Return button focused
+        Some(FocusTarget::Button(0)) | Some(FocusTarget::Button(1)) => {
         }
         _ => {
             // Not inside a section - list selection stays as is

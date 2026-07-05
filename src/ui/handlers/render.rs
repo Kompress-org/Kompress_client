@@ -144,6 +144,10 @@ pub fn render_ui(
             );
             None
         }
+        Page::Print(_) => {
+            crate::pages::print::render_print_page(f, main_content_area, theme);
+            None
+        }
         Page::AddValidation(state) => {
             render_add_validation(f, main_content_area, theme, app_state, state, &focus_query)
         }
