@@ -464,7 +464,7 @@ impl Focusable for PrintState {
 impl ActionHandler for PrintState {
     fn handle_action(
         &mut self,
-        _app_state: &AppState,
+        app_state: &AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
@@ -501,10 +501,26 @@ impl ActionHandler for PrintState {
                         {
                             self.selected_target_index = Some(index);
                             self.target_list_state.select(Some(index));
+                            self.refresh_sources(app_state);
+                            if self
+                                .selected_target()
+                                .is_some_and(|target| target.mappable)
+                                && self.source_count() > 0
+                            {
+                                let source_index = self.source_list_state.selected().unwrap_or(0);
+                                self.source_list_state.select(Some(source_index));
+                                return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
+                                    FocusTarget::SectionItem {
+                                        section: PrintSection::Sources as usize,
+                                        item: source_index,
+                                    },
+                                )));
+                            }
                         }
                         Ok(PageActionResult::none())
                     }
                     _ if Self::selected_focus_item(focus, PrintSection::Sources).is_some() => {
+                        let mut mapped = false;
                         if let Some(source_index) =
                             Self::selected_focus_item(focus, PrintSection::Sources)
                         {
@@ -516,7 +532,21 @@ impl ActionHandler for PrintState {
                                 (target_path, self.source_options.get(source_index))
                             {
                                 self.mappings.insert(target_path, source.source.clone());
+                                mapped = true;
                             }
+                        }
+                        if mapped {
+                            let target_index = self
+                                .selected_target_index
+                                .or_else(|| self.target_list_state.selected())
+                                .unwrap_or(0);
+                            self.target_list_state.select(Some(target_index));
+                            return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
+                                FocusTarget::SectionItem {
+                                    section: PrintSection::Targets as usize,
+                                    item: target_index,
+                                },
+                            )));
                         }
                         Ok(PageActionResult::none())
                     }
