@@ -593,6 +593,7 @@ impl Default for PrintState {
     }
 }
 
+#[cfg(feature = "typst")]
 fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -622,6 +623,11 @@ fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
         .collect::<Vec<_>>();
     templates.sort_by(|left, right| left.name.cmp(&right.name));
     templates
+}
+
+#[cfg(not(feature = "typst"))]
+fn discover_templates(_dir: &Path) -> Vec<PrintTemplate> {
+    Vec::new()
 }
 
 fn load_targets_from_json(path: &Path) -> Vec<PrintTarget> {
