@@ -3,6 +3,9 @@ use crate::focus_manager::ClientFocusManager;
 use crate::focus_manager::FocusManagerExt;
 use crate::pages::print::PrintState;
 use crate::state::app::state::AppState;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use time::OffsetDateTime;
 
 pub fn handle_export_json_action(
     page: &PrintState,
@@ -37,9 +40,17 @@ pub fn handle_export_json_action(
         }
     };
 
-    match std::fs::write(&export_path, format!("{text}\n")) {
+    let snapshot_path = dated_salted_export_path(&export_path);
+    let write_result = std::fs::write(&export_path, format!("{text}\n"))
+        .and_then(|_| std::fs::write(&snapshot_path, format!("{text}\n")));
+
+    match write_result {
         Ok(()) => {
-            let message = format!("Exported print JSON to {}", export_path.display());
+            let message = format!(
+                "Exported print JSON to {} and {}",
+                export_path.display(),
+                snapshot_path.display()
+            );
             app_state.interaction.command_message = message.clone();
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                 DialogData::new(
@@ -55,12 +66,41 @@ pub fn handle_export_json_action(
                 app_state,
                 orchestrator,
                 format!(
-                    "Failed to export print JSON to {}: {error}",
-                    export_path.display()
+                    "Failed to export print JSON to {} and {}: {error}",
+                    export_path.display(),
+                    snapshot_path.display()
                 ),
             );
         }
     }
+}
+
+fn dated_salted_export_path(export_path: &Path) -> PathBuf {
+    let now = OffsetDateTime::now_utc();
+    let date = now.date();
+    let salt = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| format!("{:x}", duration.as_nanos()))
+        .unwrap_or_else(|_| "0".to_string());
+    let salt = salt
+        .chars()
+        .rev()
+        .take(8)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect::<String>();
+    let stem = export_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("export");
+
+    export_path.with_file_name(format!(
+        "{stem}_{:04}{:02}{:02}_{salt}.json",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    ))
 }
 
 fn show_export_failed(
