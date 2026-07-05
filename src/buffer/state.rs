@@ -69,6 +69,9 @@ impl AppView {
     pub fn form_path(&self) -> Option<&str> {
         match self {
             AppView::Form(path) | AppView::FormBuffer { path, .. } => Some(path),
+            AppView::Print {
+                context: Some(context),
+            } => Some(&context.path),
             _ => None,
         }
     }
@@ -139,7 +142,10 @@ impl BufferState {
     pub fn update_history(&mut self, view: AppView) {
         let existing_pos = self.existing_position_for_view(&view);
         match existing_pos {
-            Some(pos) => self.active_index = pos,
+            Some(pos) => {
+                self.history[pos] = view.clone();
+                self.active_index = pos;
+            }
             None => {
                 self.history.push(view.clone());
                 self.active_index = self.history.len() - 1;
@@ -153,7 +159,7 @@ impl BufferState {
             return Some(self.active_index);
         }
 
-        if let AppView::Form(path) = view {
+        if let Some(path) = view.form_path() {
             if self
                 .get_active_view()
                 .and_then(AppView::form_path)
@@ -167,12 +173,12 @@ impl BufferState {
             .iter()
             .position(|candidate| candidate == view)
             .or_else(|| {
-                let AppView::Form(path) = view else {
+                let Some(path) = view.form_path() else {
                     return None;
                 };
                 self.history
                     .iter()
-                    .rposition(|candidate| candidate.form_path() == Some(path.as_str()))
+                    .rposition(|candidate| candidate.form_path() == Some(path))
             })
     }
 
@@ -488,6 +494,18 @@ impl BufferState {
                 let expected = EditorInstanceId::for_pane(path.clone(), PaneId(*key));
                 if pane.state.as_ref() != Some(&expected) {
                     pane.state = Some(expected);
+                }
+            }
+            AppView::Print {
+                context: Some(context),
+            } => {
+                let instance_matches_path = pane
+                    .state
+                    .as_ref()
+                    .map(|instance| instance.path() == context.path)
+                    .unwrap_or(false);
+                if !instance_matches_path {
+                    pane.state = Some(EditorInstanceId::canonical(context.path.clone()));
                 }
             }
             _ => {

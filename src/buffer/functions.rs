@@ -10,7 +10,6 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Register
         | AppView::Admin
         | AppView::NonAdmin
-        | AppView::Print { .. }
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
         | AppView::AddValidationRule { .. }
@@ -20,6 +19,8 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Import { .. }
         | AppView::Export { .. }
         | AppView::Scratch => 2,
+        AppView::Print { context: Some(_) } => 3,
+        AppView::Print { context: None } => 2,
         AppView::Form(_) | AppView::FormBuffer { .. } => 3,
     }
 }
