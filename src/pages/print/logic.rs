@@ -1,6 +1,6 @@
 use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
-use crate::focus_manager::FocusManagerExt;
+use crate::focus_manager::{FocusManagerExt, Focusable};
 use crate::pages::print::state::{PrintState, PrintTemplateKind};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -137,10 +137,13 @@ pub fn handle_save_preview_action(
     page.data.data_json = data_json;
     page.data.rendered_output = rendered_output;
     page.data.output_path = output_path;
-    page.editing = false;
+    page.editing = true;
 
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
     app_state.interaction.command_message = message.clone();
+    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
+        page.focus_targets(),
+    ));
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
         &message,

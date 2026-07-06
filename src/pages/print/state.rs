@@ -734,13 +734,10 @@ impl Focusable for PrintState {
 
 impl Focusable for PrintPreviewState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new();
-        if self.editing {
-            builder = builder.canvas_fields(self.editor.data_provider().field_count());
-            builder = builder.button(PrintPreviewButton::Save.index());
-        } else {
-            builder = builder.button(PrintPreviewButton::Edit.index());
-        }
+        let mut builder =
+            PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
+        builder = builder.button(PrintPreviewButton::Edit.index());
+        builder = builder.button(PrintPreviewButton::Save.index());
         builder
             .button(PrintPreviewButton::Close.index())
             .build()

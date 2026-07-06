@@ -43,7 +43,7 @@ pub(crate) fn canvas_form_editor_ref<'a>(
         Page::AddLogic(page) if !page.is_script_editor_focus(focus) => Some(&page.editor),
         Page::Import(page) => Some(&page.editor),
         Page::Export(page) => Some(&page.editor),
-        Page::PrintPreview(page) if page.editing => Some(&page.editor),
+        Page::PrintPreview(page) => Some(&page.editor),
         Page::Form(path) => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor as &dyn CanvasFormEditorHost),
@@ -105,7 +105,7 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             }
             Page::Import(page) => Some(&mut page.editor),
             Page::Export(page) => Some(&mut page.editor),
-            Page::PrintPreview(page) if page.editing => Some(&mut page.editor),
+            Page::PrintPreview(page) => Some(&mut page.editor),
             Page::Form(path) => self
                 .state
                 .editor_for_path(path)
