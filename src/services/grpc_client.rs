@@ -3,6 +3,10 @@
 use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
+use common::proto::komp_ac::document_data::{
+    SaveGeneratedPrintJsonRequest, SaveGeneratedPrintJsonResponse,
+    document_data_service_client::DocumentDataServiceClient,
+};
 use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
 use common::proto::komp_ac::table_definition::{
     PostTableDefinitionRequest, ProfileTreeResponse, RenameColumnAliasRequest,
@@ -46,6 +50,7 @@ pub struct GrpcClient {
     table_definition_client: TableDefinitionClient<Channel>,
     table_script_client: TableScriptClient<Channel>,
     tables_data_client: TablesDataClient<Channel>,
+    document_data_client: DocumentDataServiceClient<Channel>,
     search_client: SearchGrpc,
     table_validation_client: TableValidationServiceClient<Channel>,
     auth_token: Option<String>,
@@ -69,6 +74,7 @@ impl GrpcClient {
         let table_definition_client = TableDefinitionClient::new(channel.clone());
         let table_script_client = TableScriptClient::new(channel.clone());
         let tables_data_client = TablesDataClient::new(channel.clone());
+        let document_data_client = DocumentDataServiceClient::new(channel.clone());
         let search_client = SearchGrpc::new(channel.clone());
         let table_validation_client = TableValidationServiceClient::new(channel.clone());
 
@@ -78,6 +84,7 @@ impl GrpcClient {
             table_definition_client,
             table_script_client,
             tables_data_client,
+            document_data_client,
             search_client,
             table_validation_client,
             auth_token: None,
@@ -461,6 +468,19 @@ impl GrpcClient {
             .put_table_data(request)
             .await
             .context("gRPC PutTableData call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn save_generated_print_json(
+        &mut self,
+        request: SaveGeneratedPrintJsonRequest,
+    ) -> Result<SaveGeneratedPrintJsonResponse> {
+        let request = self.tables_data_request(request)?;
+        let response = self
+            .document_data_client
+            .save_generated_print_json(request)
+            .await
+            .context("gRPC SaveGeneratedPrintJson call failed")?;
         Ok(response.into_inner())
     }
 
