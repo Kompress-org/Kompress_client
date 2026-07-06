@@ -25,8 +25,24 @@ pub enum PrintSection {
 #[derive(Debug, Clone)]
 pub struct PrintTemplate {
     pub name: String,
-    pub typst_path: PathBuf,
+    pub template_path: PathBuf,
+    pub kind: PrintTemplateKind,
     pub sample_json_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrintTemplateKind {
+    Typst,
+    Text,
+}
+
+impl PrintTemplateKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            PrintTemplateKind::Typst => "Typst",
+            PrintTemplateKind::Text => "Text",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -124,12 +140,8 @@ impl PrintState {
         self.target_entries = self
             .templates
             .get(index)
-            .and_then(|template| template.sample_json_path.as_ref())
-            .map(|path| load_targets_from_json(path))
-            .unwrap_or_else(|| {
-                self.status = Some("Template has no readable sample JSON.".to_string());
-                Vec::new()
-            });
+            .map(load_targets_for_template)
+            .unwrap_or_default();
         if self.target_entries.is_empty() {
             self.target_list_state.select(None);
             self.selected_target_index = None;
@@ -261,16 +273,28 @@ impl PrintState {
     pub fn export_path(&self) -> Result<PathBuf, String> {
         let template = self
             .selected_template()
-            .ok_or_else(|| "Select a Typst template before exporting.".to_string())?;
-        let sample_json = template
-            .sample_json_path
-            .as_ref()
-            .ok_or_else(|| "Selected template has no matching JSON file.".to_string())?;
-        let stem = sample_json
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or("print");
-        Ok(sample_json.with_file_name(format!("{stem}.export.json")))
+            .ok_or_else(|| "Select a print template before exporting.".to_string())?;
+        match template.kind {
+            PrintTemplateKind::Typst => {
+                let sample_json = template
+                    .sample_json_path
+                    .as_ref()
+                    .ok_or_else(|| "Selected template has no matching JSON file.".to_string())?;
+                let stem = sample_json
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("print");
+                Ok(sample_json.with_file_name(format!("{stem}.export.json")))
+            }
+            PrintTemplateKind::Text => {
+                let stem = template
+                    .template_path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("print");
+                Ok(template.template_path.with_file_name(format!("{stem}.export.json")))
+            }
+        }
     }
 
     pub fn build_export_json(&self, app_state: &AppState) -> Result<Value, String> {
@@ -372,7 +396,8 @@ impl PrintState {
                 continue;
             };
 
-            if object == form.table_name && current_fields.iter().any(|candidate| *candidate == field)
+            if (object.is_empty() || object == form.table_name)
+                && current_fields.iter().any(|candidate| *candidate == field)
             {
                 self.mappings.insert(
                     target.path.clone(),
@@ -593,13 +618,21 @@ impl Default for PrintState {
     }
 }
 
-#[cfg(feature = "typst")]
 fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
+    let mut templates = Vec::new();
+    discover_typst_templates(dir, &mut templates);
+    discover_text_templates(dir, &mut templates);
+    templates.sort_by(|left, right| left.name.cmp(&right.name));
+    templates
+}
+
+#[cfg(feature = "typst")]
+fn discover_typst_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+        return;
     };
 
-    let mut templates = entries
+    templates.extend(entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "typ"))
@@ -616,18 +649,55 @@ fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
                 .to_string();
             PrintTemplate {
                 name,
-                typst_path,
+                template_path: typst_path,
+                kind: PrintTemplateKind::Typst,
                 sample_json_path,
             }
         })
-        .collect::<Vec<_>>();
-    templates.sort_by(|left, right| left.name.cmp(&right.name));
-    templates
+    );
 }
 
 #[cfg(not(feature = "typst"))]
-fn discover_templates(_dir: &Path) -> Vec<PrintTemplate> {
-    Vec::new()
+fn discover_typst_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
+
+#[cfg(feature = "text-template")]
+fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+
+    templates.extend(entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "txt"))
+        .map(|text_path| {
+            let name = text_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("template.txt")
+                .to_string();
+            PrintTemplate {
+                name,
+                template_path: text_path,
+                kind: PrintTemplateKind::Text,
+                sample_json_path: None,
+            }
+        })
+    );
+}
+
+#[cfg(not(feature = "text-template"))]
+fn discover_text_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
+
+fn load_targets_for_template(template: &PrintTemplate) -> Vec<PrintTarget> {
+    match template.kind {
+        PrintTemplateKind::Typst => template
+            .sample_json_path
+            .as_ref()
+            .map(|path| load_targets_from_json(path))
+            .unwrap_or_default(),
+        PrintTemplateKind::Text => load_targets_from_text_template(&template.template_path),
+    }
 }
 
 fn load_targets_from_json(path: &Path) -> Vec<PrintTarget> {
@@ -641,6 +711,28 @@ fn load_targets_from_json(path: &Path) -> Vec<PrintTarget> {
     let mut targets = Vec::new();
     collect_targets(&value, "", 0, &mut targets);
     targets
+}
+
+#[cfg(feature = "text-template")]
+fn load_targets_from_text_template(path: &Path) -> Vec<PrintTarget> {
+    std::fs::read_to_string(path)
+        .map(|text| {
+            crate::text_template::target_paths(&text)
+                .into_iter()
+                .map(|path| PrintTarget {
+                    depth: path.matches('.').count(),
+                    path,
+                    value_type: "string".to_string(),
+                    mappable: true,
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(not(feature = "text-template"))]
+fn load_targets_from_text_template(_path: &Path) -> Vec<PrintTarget> {
+    Vec::new()
 }
 
 fn collect_targets(value: &Value, path: &str, depth: usize, out: &mut Vec<PrintTarget>) {
@@ -698,7 +790,10 @@ fn push_leaf(path: &str, depth: usize, value_type: &str, out: &mut Vec<PrintTarg
 fn target_object_and_field(path: &str) -> Option<(String, &str)> {
     let mut parts = path.rsplitn(2, '.');
     let field = parts.next()?;
-    let object = parts.next()?.trim_end_matches("[]").to_string();
+    let object = parts
+        .next()
+        .map(|object| object.trim_end_matches("[]").to_string())
+        .unwrap_or_default();
     Some((object, field))
 }
 

@@ -36,8 +36,9 @@ fluent-templates = "0.14.0"
 unic-langid = "0.9.6"
 
 [features]
-default = ["validation"]
+default = ["text-template", "validation"]
 typst = []
+text-template = []
 ui-debug = []
 validation = []
 

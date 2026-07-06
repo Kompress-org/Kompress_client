@@ -1,7 +1,7 @@
 use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::print::state::{PrintButton, PrintSection, PrintState};
+use crate::pages::print::state::{PrintButton, PrintSection, PrintState, PrintTemplateKind};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -85,15 +85,21 @@ fn render_templates(
                 } else {
                     theme.text
                 };
-                let sample = template
-                    .sample_json_path
-                    .as_ref()
-                    .and_then(|path| path.file_name())
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("no sample json");
+                let target_source = match template.kind {
+                    PrintTemplateKind::Typst => template
+                        .sample_json_path
+                        .as_ref()
+                        .and_then(|path| path.file_name())
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("no sample json"),
+                    PrintTemplateKind::Text => "{{ ... }} placeholders",
+                };
                 ListItem::new(vec![
                     Line::from(Span::styled(template.name.clone(), style)),
-                    Line::from(Span::styled(format!("  {sample}"), theme.muted)),
+                    Line::from(Span::styled(
+                        format!("  {} / {target_source}", template.kind.label()),
+                        theme.muted,
+                    )),
                 ])
             })
             .collect()

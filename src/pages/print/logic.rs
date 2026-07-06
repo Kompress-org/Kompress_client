@@ -46,11 +46,26 @@ pub fn handle_export_json_action(
 
     match write_result {
         Ok(()) => {
-            let message = format!(
+            let text_outputs = match compile_text_outputs(page, &export_path, &snapshot_path) {
+                Ok(paths) => paths,
+                Err(message) => {
+                    show_export_failed(app_state, orchestrator, message);
+                    return;
+                }
+            };
+            let mut message = format!(
                 "Exported print JSON to {} and {}",
                 export_path.display(),
                 snapshot_path.display()
             );
+            if !text_outputs.is_empty() {
+                let outputs = text_outputs
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                message.push_str(&format!("; rendered text to {outputs}"));
+            }
             app_state.interaction.command_message = message.clone();
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                 DialogData::new(
@@ -95,12 +110,46 @@ fn dated_salted_export_path(export_path: &Path) -> PathBuf {
         .and_then(|stem| stem.to_str())
         .unwrap_or("export");
 
+    let extension = export_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("export");
+
     export_path.with_file_name(format!(
-        "{stem}_{:04}{:02}{:02}_{salt}.json",
+        "{stem}_{:04}{:02}{:02}_{salt}.{extension}",
         date.year(),
         u8::from(date.month()),
         date.day()
     ))
+}
+
+#[cfg(feature = "text-template")]
+fn compile_text_outputs(
+    page: &PrintState,
+    export_path: &Path,
+    snapshot_path: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    let Some(template) = page.selected_template() else {
+        return Ok(Vec::new());
+    };
+    if template.kind != crate::pages::print::state::PrintTemplateKind::Text {
+        return Ok(Vec::new());
+    }
+
+    let export_text_path = export_path.with_extension("txt");
+    let snapshot_text_path = snapshot_path.with_extension("txt");
+    crate::text_template::compile_file(&template.template_path, export_path, &export_text_path)?;
+    crate::text_template::compile_file(&template.template_path, snapshot_path, &snapshot_text_path)?;
+    Ok(vec![export_text_path, snapshot_text_path])
+}
+
+#[cfg(not(feature = "text-template"))]
+fn compile_text_outputs(
+    _page: &PrintState,
+    _export_path: &Path,
+    _snapshot_path: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    Ok(Vec::new())
 }
 
 fn show_export_failed(

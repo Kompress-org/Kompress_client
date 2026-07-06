@@ -22,6 +22,8 @@ pub mod services;
 pub mod sidebar;
 pub mod state;
 pub mod steel;
+#[cfg(feature = "text-template")]
+pub mod text_template;
 pub mod tui;
 pub mod ui;
 pub mod utils;
