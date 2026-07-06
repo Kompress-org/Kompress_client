@@ -1804,6 +1804,17 @@ impl ActionExecutor {
                 }
                 None
             }
+            AppAction::SavePrintPreview => {
+                if let Page::PrintPreview(page) = &mut router.current {
+                    crate::pages::print::logic::handle_save_preview_action(
+                        page,
+                        state,
+                        orchestrator,
+                        grpc,
+                    );
+                }
+                None
+            }
             AppAction::ToggleAddValidationLibrarySearch => {
                 if let Page::AddValidation(page) = &mut router.current {
                     crate::pages::add_validation::logic::toggle_library_search(page, orchestrator);

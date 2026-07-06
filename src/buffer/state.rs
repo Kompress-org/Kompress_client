@@ -2,6 +2,7 @@
 
 use crate::editor_instance::EditorInstanceId;
 use crate::state::pages::auth::{UserRole, normalize_view_for_role};
+use common::proto::komp_ac::document_data::SourceRecord;
 use tui_pages::{PaneId, PaneSession, PaneSplit, WorkspaceState as TuiWorkspaceState};
 
 type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
@@ -19,6 +20,11 @@ pub struct PrintContext {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrintPreviewData {
     pub context: Option<PrintContext>,
+    pub document_run_id: i64,
+    pub source_records: Vec<SourceRecord>,
+    pub template_name: Option<String>,
+    pub template_kind: Option<String>,
+    pub template_path: Option<String>,
     pub data_json: String,
     pub rendered_output: String,
     pub output_path: Option<String>,

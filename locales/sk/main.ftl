@@ -10,6 +10,7 @@ common-close = Zavrieť
 common-yes = Áno
 common-no = Nie
 common-save = Uložiť
+common-edit = Upraviť
 common-back = Späť
 common-submit = Odoslať
 common-confirm = Potvrdiť

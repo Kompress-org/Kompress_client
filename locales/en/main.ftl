@@ -15,6 +15,7 @@ common-close = Close
 common-yes = Yes
 common-no = No
 common-save = Save
+common-edit = Edit
 common-back = Back
 common-submit = Submit
 common-confirm = Confirm

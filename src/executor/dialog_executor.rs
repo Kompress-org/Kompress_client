@@ -56,8 +56,10 @@ impl ActionExecutor {
 
             Some(DialogPurpose::PrintExportSuccess) => {
                 if index == 0 {
-                    state.pending_print_preview = None;
-                    return Some(AppAction::CloseCurrentBuffer);
+                    if state.pending_print_preview.take().is_some() {
+                        return Some(AppAction::CloseCurrentBuffer);
+                    }
+                    state.interaction.command_message = crate::tr!("status-dialog-closed");
                 }
                 if index == 1 {
                     if let Some(data) = state.pending_print_preview.take() {

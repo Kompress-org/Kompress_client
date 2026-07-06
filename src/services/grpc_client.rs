@@ -5,6 +5,7 @@ use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::document_data::{
     SaveGeneratedPrintJsonRequest, SaveGeneratedPrintJsonResponse,
+    SaveUserAdjustedPrintJsonRequest, SaveUserAdjustedPrintJsonResponse,
     document_data_service_client::DocumentDataServiceClient,
 };
 use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
@@ -481,6 +482,19 @@ impl GrpcClient {
             .save_generated_print_json(request)
             .await
             .context("gRPC SaveGeneratedPrintJson call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn save_user_adjusted_print_json(
+        &mut self,
+        request: SaveUserAdjustedPrintJsonRequest,
+    ) -> Result<SaveUserAdjustedPrintJsonResponse> {
+        let request = self.tables_data_request(request)?;
+        let response = self
+            .document_data_client
+            .save_user_adjusted_print_json(request)
+            .await
+            .context("gRPC SaveUserAdjustedPrintJson call failed")?;
         Ok(response.into_inner())
     }
 

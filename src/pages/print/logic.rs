@@ -6,7 +6,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::buffer::PrintPreviewData;
 use common::proto::komp_ac::document_data::{
-    SaveGeneratedPrintJsonRequest, SourceRecord,
+    SaveGeneratedPrintJsonRequest, SaveUserAdjustedPrintJsonRequest, SourceRecord,
 };
 use std::collections::HashSet;
 
@@ -37,10 +37,14 @@ pub fn handle_export_json_action(
     };
 
     let request = build_save_generated_print_json_request(page, app_state, text.clone());
+    let source_records = request.source_records.clone();
+    let template_name = request.template_name.clone();
+    let template_kind = request.template_kind.clone();
+    let template_path = request.template_path.clone();
     let save_result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(grpc.save_generated_print_json(request))
     });
-    let _response = match save_result {
+    let response = match save_result {
         Ok(response) => response,
         Err(error) => {
             show_export_failed(
@@ -62,6 +66,11 @@ pub fn handle_export_json_action(
 
     app_state.pending_print_preview = Some(PrintPreviewData {
         context: page.context.clone(),
+        document_run_id: response.document_run_id,
+        source_records,
+        template_name,
+        template_kind,
+        template_path,
         data_json: text,
         rendered_output,
         output_path,
@@ -72,6 +81,70 @@ pub fn handle_export_json_action(
         &crate::tr!("dialog-export-success-title"),
         &message,
         vec![crate::tr!("common-close"), crate::tr!("common-preview")],
+        crate::ui::handlers::context::DialogPurpose::PrintExportSuccess,
+    )));
+}
+
+pub fn handle_save_preview_action(
+    page: &mut crate::pages::print::state::PrintPreviewState,
+    app_state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
+    grpc: &mut GrpcClient,
+) {
+    let adjusted_json = page.edited_json();
+    let data_json = match serde_json::to_string_pretty(&adjusted_json) {
+        Ok(data_json) => data_json,
+        Err(error) => {
+            show_export_failed(
+                app_state,
+                orchestrator,
+                format!("Failed to encode adjusted print JSON: {error}"),
+            );
+            return;
+        }
+    };
+    let request = SaveUserAdjustedPrintJsonRequest {
+        document_run_id: page.data.document_run_id,
+        schema_id: None,
+        source_records: page.data.source_records.clone(),
+        template_name: page.data.template_name.clone(),
+        template_kind: page.data.template_kind.clone(),
+        template_path: page.data.template_path.clone(),
+        data_json: data_json.clone(),
+    };
+    let save_result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(grpc.save_user_adjusted_print_json(request))
+    });
+    let response = match save_result {
+        Ok(response) => response,
+        Err(error) => {
+            show_export_failed(
+                app_state,
+                orchestrator,
+                format!("Failed to save adjusted print JSON: {error:#}"),
+            );
+            return;
+        }
+    };
+
+    let (rendered_output, output_path) = match render_preview_output_from_data(&page.data, &adjusted_json) {
+        Ok(output) => output,
+        Err(message) => {
+            show_export_failed(app_state, orchestrator, message);
+            return;
+        }
+    };
+    page.data.data_json = data_json;
+    page.data.rendered_output = rendered_output;
+    page.data.output_path = output_path;
+    page.editing = false;
+
+    let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
+    app_state.interaction.command_message = message.clone();
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
+        &crate::tr!("dialog-export-success-title"),
+        &message,
+        vec![crate::tr!("common-ok")],
         crate::ui::handlers::context::DialogPurpose::PrintExportSuccess,
     )));
 }
@@ -173,6 +246,19 @@ fn render_preview_output(
     }
 }
 
+fn render_preview_output_from_data(
+    data: &PrintPreviewData,
+    export_json: &serde_json::Value,
+) -> Result<(String, Option<String>), String> {
+    if data.template_kind.as_deref() == Some(PrintTemplateKind::Text.label()) {
+        return render_text_preview_for_path(data.template_path.as_deref(), export_json);
+    }
+    Ok((
+        "Preview is not available for Typst templates yet.".to_string(),
+        None,
+    ))
+}
+
 #[cfg(feature = "text-template")]
 fn render_text_preview(
     page: &PrintState,
@@ -181,14 +267,26 @@ fn render_text_preview(
     let Some(template) = page.selected_template() else {
         return Ok(("Select a print template to render a preview.".to_string(), None));
     };
-    let template_text = std::fs::read_to_string(&template.template_path).map_err(|error| {
+    render_text_preview_for_path(template.template_path.to_str(), export_json)
+}
+
+#[cfg(feature = "text-template")]
+fn render_text_preview_for_path(
+    template_path: Option<&str>,
+    export_json: &serde_json::Value,
+) -> Result<(String, Option<String>), String> {
+    let Some(template_path) = template_path else {
+        return Ok(("Select a print template to render a preview.".to_string(), None));
+    };
+    let template_path = std::path::Path::new(template_path);
+    let template_text = std::fs::read_to_string(template_path).map_err(|error| {
         format!(
             "Failed to read text template {}: {error}",
-            template.template_path.display()
+            template_path.display()
         )
     })?;
     let rendered = crate::text_template::render(&template_text, export_json);
-    let output_path = template.template_path.with_extension("export.txt");
+    let output_path = template_path.with_extension("export.txt");
     std::fs::write(&output_path, &rendered).map_err(|error| {
         format!(
             "Failed to write rendered text output {}: {error}",
@@ -201,6 +299,14 @@ fn render_text_preview(
 #[cfg(not(feature = "text-template"))]
 fn render_text_preview(
     _page: &PrintState,
+    _export_json: &serde_json::Value,
+) -> Result<(String, Option<String>), String> {
+    Ok(("Text template preview is not enabled.".to_string(), None))
+}
+
+#[cfg(not(feature = "text-template"))]
+fn render_text_preview_for_path(
+    _template_path: Option<&str>,
     _export_json: &serde_json::Value,
 ) -> Result<(String, Option<String>), String> {
     Ok(("Text template preview is not enabled.".to_string(), None))

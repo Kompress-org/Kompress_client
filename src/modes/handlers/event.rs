@@ -433,6 +433,7 @@ impl CanvasWidgetState for ClientTuiState<'_> {
             }
             Page::Import(page) => Some(&mut page.editor),
             Page::Export(page) => Some(&mut page.editor),
+            Page::PrintPreview(page) if page.editing => Some(&mut page.editor),
             Page::Form(path) => app_state
                 .editor_for_path(path)
                 .map(|editor| editor as &mut dyn CanvasFormEditorHost),

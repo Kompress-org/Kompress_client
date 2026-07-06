@@ -5,6 +5,7 @@ use crate::pages::print::state::{
     PrintButton, PrintPreviewButton, PrintPreviewState, PrintSection, PrintState,
     PrintTemplateKind,
 };
+use tui_pages::canvas::{render_canvas, render_canvas_without_cursor};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -311,33 +312,69 @@ pub fn render_print_preview_page(
 
     let panes = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
         .split(rows[0]);
 
-    let json_block = pane_block("JSON Data".to_string(), false, theme);
+    let output_title = state
+        .data
+        .output_path
+        .as_ref()
+        .map(|path| format!("Generated Output: {path}"))
+        .unwrap_or_else(|| "Generated Output".to_string());
+    let output_block = pane_block(output_title, false, theme);
     f.render_widget(
-        Paragraph::new(state.data.data_json.as_str())
-            .block(json_block)
+        Paragraph::new(state.data.rendered_output.as_str())
+            .block(output_block)
             .wrap(Wrap { trim: false }),
         panes[0],
     );
 
-    let preview_title = state
-        .data
-        .output_path
-        .as_ref()
-        .map(|path| format!("Preview: {path}"))
-        .unwrap_or_else(|| "Preview".to_string());
-    let preview_block = pane_block(preview_title, false, theme);
-    f.render_widget(
-        Paragraph::new(state.data.rendered_output.as_str())
-            .block(preview_block)
-            .wrap(Wrap { trim: false }),
-        panes[1],
-    );
+    if state.editing && focus_query.is_on_canvas() {
+        let block = pane_block("Editable Data".to_string(), true, theme);
+        let inner = block.inner(panes[1]);
+        f.render_widget(block, panes[1]);
+        render_canvas(f, inner, &state.editor, &theme.styles);
+    } else {
+        let block = pane_block("Data".to_string(), false, theme);
+        let inner = block.inner(panes[1]);
+        f.render_widget(block, panes[1]);
+        render_canvas_without_cursor(f, inner, &state.editor, &theme.styles);
+    }
 
-    let focused = focus_query.is_focused(&FocusTarget::Button(PrintPreviewButton::Close.index()));
-    render_button(f, rows[1], &crate::tr!("common-close"), focused, theme);
+    render_print_preview_buttons(f, rows[1], theme, state, focus_query);
+}
+
+fn render_print_preview_buttons(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &PrintPreviewState,
+    focus_query: &FocusQuery,
+) {
+    let buttons = if state.editing {
+        vec![
+            (PrintPreviewButton::Save, crate::tr!("common-save")),
+            (PrintPreviewButton::Close, crate::tr!("common-close")),
+        ]
+    } else {
+        vec![
+            (PrintPreviewButton::Edit, crate::tr!("common-edit")),
+            (PrintPreviewButton::Close, crate::tr!("common-close")),
+        ]
+    };
+    let constraints = buttons
+        .iter()
+        .map(|_| Constraint::Ratio(1, buttons.len() as u32))
+        .collect::<Vec<_>>();
+    let chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints(constraints)
+        .split(area);
+
+    for (index, (button, label)) in buttons.iter().enumerate() {
+        let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
+        render_button(f, chunks[index], label, focused, theme);
+    }
 }
 
 fn pane_block(title: String, focused: bool, theme: &Theme) -> Block<'static> {
