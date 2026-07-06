@@ -11,6 +11,7 @@
 # --- Common / shared (buttons, generic words used on many pages) ----------
 common-ok = OK
 common-cancel = Cancel
+common-close = Close
 common-yes = Yes
 common-no = No
 common-save = Save

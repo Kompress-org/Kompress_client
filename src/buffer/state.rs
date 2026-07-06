@@ -17,6 +17,14 @@ pub struct PrintContext {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrintPreviewData {
+    pub context: Option<PrintContext>,
+    pub data_json: String,
+    pub rendered_output: String,
+    pub output_path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
     Intro,
     Login,
@@ -25,6 +33,9 @@ pub enum AppView {
     NonAdmin,
     Print {
         context: Option<PrintContext>,
+    },
+    PrintPreview {
+        data: PrintPreviewData,
     },
     AddValidation {
         profile_name: String,
@@ -72,6 +83,13 @@ impl AppView {
             AppView::Print {
                 context: Some(context),
             } => Some(&context.path),
+            AppView::PrintPreview {
+                data:
+                    PrintPreviewData {
+                        context: Some(context),
+                        ..
+                    },
+            } => Some(&context.path),
             _ => None,
         }
     }
@@ -90,6 +108,7 @@ impl AppView {
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
             AppView::Print { .. } => "Print",
+            AppView::PrintPreview { .. } => "Print_Preview",
             AppView::AddValidation { .. } => "Add_Validation",
             AppView::AddValidationSet { .. } => "Add_Rules",
             AppView::AddValidationRule { .. } => "Add_Rule",
@@ -498,6 +517,22 @@ impl BufferState {
             }
             AppView::Print {
                 context: Some(context),
+            } => {
+                let instance_matches_path = pane
+                    .state
+                    .as_ref()
+                    .map(|instance| instance.path() == context.path)
+                    .unwrap_or(false);
+                if !instance_matches_path {
+                    pane.state = Some(EditorInstanceId::canonical(context.path.clone()));
+                }
+            }
+            AppView::PrintPreview {
+                data:
+                    PrintPreviewData {
+                        context: Some(context),
+                        ..
+                    },
             } => {
                 let instance_matches_path = pane
                     .state

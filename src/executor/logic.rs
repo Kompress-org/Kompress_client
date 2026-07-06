@@ -806,6 +806,7 @@ impl ActionExecutor {
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
+                Page::PrintPreview(page) => page.handle_button(button_name),
                 Page::Form(_path) => Ok(PageActionResult::none()),
             };
 
@@ -978,6 +979,11 @@ impl ActionExecutor {
                 &action,
             ),
             Page::Print(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::PrintPreview(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,

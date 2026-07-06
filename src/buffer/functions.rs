@@ -21,6 +21,8 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Scratch => 2,
         AppView::Print { context: Some(_) } => 3,
         AppView::Print { context: None } => 2,
+        AppView::PrintPreview { data } if data.context.is_some() => 3,
+        AppView::PrintPreview { .. } => 2,
         AppView::Form(_) | AppView::FormBuffer { .. } => 3,
     }
 }

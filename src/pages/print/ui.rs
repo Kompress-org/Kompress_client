@@ -1,7 +1,10 @@
 use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::print::state::{PrintButton, PrintSection, PrintState, PrintTemplateKind};
+use crate::pages::print::state::{
+    PrintButton, PrintPreviewButton, PrintPreviewState, PrintSection, PrintState,
+    PrintTemplateKind,
+};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -283,6 +286,58 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
         let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
         render_button(f, chunks[index], label, focused, theme);
     }
+}
+
+pub fn render_print_preview_page(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &PrintPreviewState,
+    focus_query: &FocusQuery,
+) {
+    let page_block = Block::default()
+        .title(" Print Preview ")
+        .title_alignment(Alignment::Center)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(theme.app_bg);
+    let inner_area = page_block.inner(area);
+    f.render_widget(page_block, area);
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(3)])
+        .split(inner_area);
+
+    let panes = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(rows[0]);
+
+    let json_block = pane_block("JSON Data".to_string(), false, theme);
+    f.render_widget(
+        Paragraph::new(state.data.data_json.as_str())
+            .block(json_block)
+            .wrap(Wrap { trim: false }),
+        panes[0],
+    );
+
+    let preview_title = state
+        .data
+        .output_path
+        .as_ref()
+        .map(|path| format!("Preview: {path}"))
+        .unwrap_or_else(|| "Preview".to_string());
+    let preview_block = pane_block(preview_title, false, theme);
+    f.render_widget(
+        Paragraph::new(state.data.rendered_output.as_str())
+            .block(preview_block)
+            .wrap(Wrap { trim: false }),
+        panes[1],
+    );
+
+    let focused = focus_query.is_focused(&FocusTarget::Button(PrintPreviewButton::Close.index()));
+    render_button(f, rows[1], &crate::tr!("common-close"), focused, theme);
 }
 
 fn pane_block(title: String, focused: bool, theme: &Theme) -> Block<'static> {

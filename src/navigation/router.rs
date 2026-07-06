@@ -1,5 +1,5 @@
 // src/pages/routing/router.rs
-use crate::buffer::{AppView, PrintContext};
+use crate::buffer::{AppView, PrintContext, PrintPreviewData};
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::add_validation::state::AddValidationPageState;
@@ -11,7 +11,7 @@ use crate::pages::admin::main::NonAdminState;
 use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
-use crate::pages::print::PrintState;
+use crate::pages::print::{PrintPreviewState, PrintState};
 use crate::pages::register::RegisterFormState;
 
 #[derive(Debug)]
@@ -22,6 +22,7 @@ pub enum Page {
     Admin(AdminState),
     NonAdmin(NonAdminState),
     Print(PrintState),
+    PrintPreview(PrintPreviewState),
     AddValidation(AddValidationPageState),
     AddValidationSet(AddValidationSetPageState),
     AddValidationRule(AddValidationRulePageState),
@@ -88,6 +89,10 @@ impl Router {
         if !matches!(&self.current, Page::Print(page) if page.context == context) {
             self.current = Page::Print(PrintState::new(context));
         }
+    }
+
+    pub fn go_to_print_preview(&mut self, data: PrintPreviewData) {
+        self.current = Page::PrintPreview(PrintPreviewState::new(data));
     }
 
     /// Navigate to AddTable page
@@ -181,6 +186,9 @@ impl Router {
             Page::NonAdmin(_) => AppView::NonAdmin,
             Page::Print(page) => AppView::Print {
                 context: page.context.clone(),
+            },
+            Page::PrintPreview(page) => AppView::PrintPreview {
+                data: page.data.clone(),
             },
             Page::AddValidation(page) => AppView::AddValidation {
                 profile_name: page.state.profile_name.clone(),

@@ -2,5 +2,5 @@ pub mod logic;
 pub mod state;
 pub mod ui;
 
-pub use state::PrintState;
-pub use ui::render_print_page;
+pub use state::{PrintPreviewState, PrintState};
+pub use ui::{render_print_page, render_print_preview_page};

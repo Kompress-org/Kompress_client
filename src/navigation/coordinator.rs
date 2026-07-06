@@ -252,6 +252,7 @@ impl NavigationCoordinator {
             AppView::Admin => router.go_to_admin(),
             AppView::NonAdmin => router.go_to_non_admin(),
             AppView::Print { context } => router.go_to_print(context.clone()),
+            AppView::PrintPreview { data } => router.go_to_print_preview(data.clone()),
             AppView::AddValidation {
                 profile_name,
                 table_id,
@@ -310,6 +311,9 @@ impl NavigationCoordinator {
             Page::Print(page) => AppView::Print {
                 context: page.context.clone(),
             },
+            Page::PrintPreview(page) => AppView::PrintPreview {
+                data: page.data.clone(),
+            },
             Page::AddValidation(page) => AppView::AddValidation {
                 profile_name: page.state.profile_name.clone(),
                 table_id: page.state.selected_table_id.unwrap_or_default(),
@@ -358,6 +362,7 @@ impl NavigationCoordinator {
             Page::Admin(state) => state.focus_targets(),
             Page::NonAdmin(state) => state.focus_targets(),
             Page::Print(state) => state.focus_targets(),
+            Page::PrintPreview(state) => state.focus_targets(),
             Page::AddValidation(state) => state.focus_targets(),
             Page::AddValidationSet(state) => state.focus_targets(),
             Page::AddValidationRule(state) => state.focus_targets(),
@@ -389,6 +394,14 @@ impl From<&AppView> for PageIdentifier {
                 context: Some(context),
             } => PageIdentifier::Form(context.path.clone()),
             AppView::Print { context: None } => PageIdentifier::NonAdmin,
+            AppView::PrintPreview {
+                data:
+                    crate::buffer::PrintPreviewData {
+                        context: Some(context),
+                        ..
+                    },
+            } => PageIdentifier::Form(context.path.clone()),
+            AppView::PrintPreview { .. } => PageIdentifier::NonAdmin,
             AppView::AddValidation { .. } => PageIdentifier::AddValidation,
             AppView::AddValidationSet { .. } => PageIdentifier::AddValidationSet,
             AppView::AddValidationRule { .. } => PageIdentifier::AddValidationRule,

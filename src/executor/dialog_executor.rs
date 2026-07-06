@@ -54,6 +54,18 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::PrintExportSuccess) => {
+                if index == 0 {
+                    state.pending_print_preview = None;
+                    return Some(AppAction::CloseCurrentBuffer);
+                }
+                if index == 1 {
+                    if let Some(data) = state.pending_print_preview.take() {
+                        return Some(AppAction::Navigate(AppView::PrintPreview { data }));
+                    }
+                }
+            }
+
             Some(DialogPurpose::ConfirmDeleteColumns) => {
                 if index == 0 {
                     if let Page::AddTable(ref mut page) = router.current {

@@ -1,15 +1,14 @@
 use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
 use crate::focus_manager::FocusManagerExt;
-use crate::pages::print::PrintState;
+use crate::pages::print::state::{PrintState, PrintTemplateKind};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::buffer::PrintPreviewData;
 use common::proto::komp_ac::document_data::{
     SaveGeneratedPrintJsonRequest, SourceRecord,
 };
 use std::collections::HashSet;
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn handle_export_json_action(
     page: &PrintState,
@@ -53,33 +52,27 @@ pub fn handle_export_json_action(
         }
     };
 
-    let text_outputs = match compile_text_outputs(page, &text) {
-        Ok(paths) => paths,
+    let (rendered_output, output_path) = match render_preview_output(page, &export_json) {
+        Ok(output) => output,
         Err(message) => {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                message,
-            );
+            show_export_failed(app_state, orchestrator, message);
             return;
         }
     };
 
-    let mut message = "Generated print JSON saved.".to_string();
-    if !text_outputs.is_empty() {
-        let outputs = text_outputs
-            .iter()
-            .map(|path| path.display().to_string())
-            .collect::<Vec<_>>()
-            .join(" and ");
-        message.push_str(&format!(" Text output rendered to {outputs}."));
-    }
+    app_state.pending_print_preview = Some(PrintPreviewData {
+        context: page.context.clone(),
+        data_json: text,
+        rendered_output,
+        output_path,
+    });
+    let message = "Generated print JSON saved.".to_string();
     app_state.interaction.command_message = message.clone();
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
         &message,
-        vec![crate::tr!("common-ok")],
-        crate::ui::handlers::context::DialogPurpose::ExportSuccess,
+        vec![crate::tr!("common-close"), crate::tr!("common-preview")],
+        crate::ui::handlers::context::DialogPurpose::PrintExportSuccess,
     )));
 }
 
@@ -163,44 +156,54 @@ fn table_def_id(app_state: &AppState, profile_name: &str, table_name: &str) -> O
         .map(|table| table.id)
 }
 
-#[cfg(feature = "text-template")]
-fn compile_text_outputs(page: &PrintState, data_json: &str) -> Result<Vec<PathBuf>, String> {
+fn render_preview_output(
+    page: &PrintState,
+    export_json: &serde_json::Value,
+) -> Result<(String, Option<String>), String> {
     let Some(template) = page.selected_template() else {
-        return Ok(Vec::new());
+        return Ok(("Select a print template to render a preview.".to_string(), None));
     };
-    if template.kind != crate::pages::print::state::PrintTemplateKind::Text {
-        return Ok(Vec::new());
+
+    match template.kind {
+        PrintTemplateKind::Text => render_text_preview(page, export_json),
+        PrintTemplateKind::Typst => Ok((
+            "Preview is not available for Typst templates yet.".to_string(),
+            None,
+        )),
     }
-
-    let temp_json_path =
-        std::env::temp_dir().join(format!("komp_ac_print_{}.json", temp_file_salt()));
-    std::fs::write(&temp_json_path, format!("{data_json}\n")).map_err(|error| {
-        format!(
-            "Failed to create temporary print JSON for text rendering at {}: {error}",
-            temp_json_path.display()
-        )
-    })?;
-
-    let text_path = template.template_path.with_extension("export.txt");
-    let compile_result =
-        crate::text_template::compile_file(&template.template_path, &temp_json_path, &text_path);
-    let _ = std::fs::remove_file(&temp_json_path);
-    compile_result?;
-    Ok(vec![text_path])
 }
 
 #[cfg(feature = "text-template")]
-fn temp_file_salt() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    format!("{}_{}", std::process::id(), nanos)
+fn render_text_preview(
+    page: &PrintState,
+    export_json: &serde_json::Value,
+) -> Result<(String, Option<String>), String> {
+    let Some(template) = page.selected_template() else {
+        return Ok(("Select a print template to render a preview.".to_string(), None));
+    };
+    let template_text = std::fs::read_to_string(&template.template_path).map_err(|error| {
+        format!(
+            "Failed to read text template {}: {error}",
+            template.template_path.display()
+        )
+    })?;
+    let rendered = crate::text_template::render(&template_text, export_json);
+    let output_path = template.template_path.with_extension("export.txt");
+    std::fs::write(&output_path, &rendered).map_err(|error| {
+        format!(
+            "Failed to write rendered text output {}: {error}",
+            output_path.display()
+        )
+    })?;
+    Ok((rendered, Some(output_path.display().to_string())))
 }
 
 #[cfg(not(feature = "text-template"))]
-fn compile_text_outputs(_page: &PrintState, _data_json: &str) -> Result<Vec<PathBuf>, String> {
-    Ok(Vec::new())
+fn render_text_preview(
+    _page: &PrintState,
+    _export_json: &serde_json::Value,
+) -> Result<(String, Option<String>), String> {
+    Ok(("Text template preview is not enabled.".to_string(), None))
 }
 
 fn show_export_failed(

@@ -6,6 +6,7 @@
 # --- Common / shared (buttons, generic words used on many pages) ----------
 common-ok = OK
 common-cancel = Zrušit
+common-close = Zavřít
 common-yes = Ano
 common-no = Ne
 common-save = Uložit

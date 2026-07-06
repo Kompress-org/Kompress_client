@@ -14,6 +14,7 @@ pub enum DialogPurpose {
     SaveFormFailed,
     ExportFailed,
     ExportSuccess,
+    PrintExportSuccess,
     ImportFailed,
     ImportSuccess,
     AdminAddTableNeedsProfile,
@@ -48,6 +49,7 @@ impl DialogPurpose {
                 | Self::SaveLogicSuccess
                 | Self::SaveValidationSuccess
                 | Self::ExportSuccess
+                | Self::PrintExportSuccess
                 | Self::ImportSuccess
         )
     }

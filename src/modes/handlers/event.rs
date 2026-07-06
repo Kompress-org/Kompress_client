@@ -584,6 +584,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::Admin(state) => state.focus_targets(),
         Page::NonAdmin(state) => state.focus_targets(),
         Page::Print(state) => state.focus_targets(),
+        Page::PrintPreview(state) => state.focus_targets(),
         Page::AddValidation(state) => state.focus_targets(),
         Page::AddValidationSet(state) => state.focus_targets(),
         Page::AddValidationRule(state) => state.focus_targets(),

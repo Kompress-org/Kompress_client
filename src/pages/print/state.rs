@@ -1,4 +1,4 @@
-use crate::buffer::PrintContext;
+use crate::buffer::{PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
@@ -14,6 +14,7 @@ use tui_pages::define_buttons;
 const DEFAULT_TEMPLATE_DIR: &str = "/home/priec/Documents/programming/test/typst/generic";
 
 define_buttons!(PrintButton { Export, Cancel });
+define_buttons!(PrintPreviewButton { Close });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrintSection {
@@ -104,6 +105,17 @@ pub struct PrintState {
     pub target_list_state: ListState,
     pub source_list_state: ListState,
     pub status: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PrintPreviewState {
+    pub data: PrintPreviewData,
+}
+
+impl PrintPreviewState {
+    pub fn new(data: PrintPreviewData) -> Self {
+        Self { data }
+    }
 }
 
 impl PrintState {
@@ -486,6 +498,14 @@ impl Focusable for PrintState {
     }
 }
 
+impl Focusable for PrintPreviewState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .button(PrintPreviewButton::Close.index())
+            .build()
+    }
+}
+
 impl ActionHandler for PrintState {
     fn handle_action(
         &mut self,
@@ -608,6 +628,27 @@ impl ActionHandler for PrintState {
                     .unwrap_or(crate::buffer::AppView::NonAdmin);
                 Ok(PageActionResult::app(AppAction::Navigate(view)))
             }
+        }
+    }
+}
+
+impl ActionHandler for PrintPreviewState {
+    fn handle_action(
+        &mut self,
+        _app_state: &AppState,
+        _focus: &FocusTarget,
+        _action: &ResolvedAction,
+    ) -> anyhow::Result<PageActionResult> {
+        Ok(PageActionResult::none())
+    }
+
+    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
+        let Some(button) = PrintPreviewButton::from_index(index) else {
+            return Ok(PageActionResult::none());
+        };
+
+        match button {
+            PrintPreviewButton::Close => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }
