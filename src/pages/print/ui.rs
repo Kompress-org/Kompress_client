@@ -5,7 +5,7 @@ use crate::pages::print::state::{
     PrintButton, PrintPreviewButton, PrintPreviewState, PrintSection, PrintState,
     PrintTemplateKind,
 };
-use tui_pages::canvas::{render_canvas, render_canvas_without_cursor};
+use tui_pages::canvas::render_canvas;
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -310,35 +310,41 @@ pub fn render_print_preview_page(
         .constraints([Constraint::Min(0), Constraint::Length(3)])
         .split(inner_area);
 
-    let panes = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
-        .split(rows[0]);
-
     let output_title = state
         .data
         .output_path
         .as_ref()
         .map(|path| format!("Generated Output: {path}"))
         .unwrap_or_else(|| "Generated Output".to_string());
-    let output_block = pane_block(output_title, false, theme);
-    f.render_widget(
-        Paragraph::new(state.data.rendered_output.as_str())
-            .block(output_block)
-            .wrap(Wrap { trim: false }),
-        panes[0],
-    );
+    if state.editing {
+        let panes = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+            .split(rows[0]);
+        let output_block = pane_block(output_title, false, theme);
+        f.render_widget(
+            Paragraph::new(state.data.rendered_output.as_str())
+                .block(output_block)
+                .wrap(Wrap { trim: false }),
+            panes[0],
+        );
 
-    if state.editing && focus_query.is_on_canvas() {
-        let block = pane_block("Editable Data".to_string(), true, theme);
+        let block = pane_block(
+            "Editable Data".to_string(),
+            focus_query.is_on_canvas(),
+            theme,
+        );
         let inner = block.inner(panes[1]);
         f.render_widget(block, panes[1]);
         render_canvas(f, inner, &state.editor, &theme.styles);
     } else {
-        let block = pane_block("Data".to_string(), false, theme);
-        let inner = block.inner(panes[1]);
-        f.render_widget(block, panes[1]);
-        render_canvas_without_cursor(f, inner, &state.editor, &theme.styles);
+        let output_block = pane_block(output_title, false, theme);
+        f.render_widget(
+            Paragraph::new(state.data.rendered_output.as_str())
+                .block(output_block)
+                .wrap(Wrap { trim: false }),
+            rows[0],
+        );
     }
 
     render_print_preview_buttons(f, rows[1], theme, state, focus_query);
