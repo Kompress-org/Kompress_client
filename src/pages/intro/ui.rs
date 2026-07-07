@@ -48,14 +48,15 @@ pub fn render_intro(
     let title_para = Paragraph::new(title).alignment(Alignment::Center);
     f.render_widget(title_para, chunks[1]);
 
-    // Buttons - now with 4 options
+    // Buttons - now with 5 options
     let button_area = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Percentage(25),
-            Constraint::Percentage(25),
-            Constraint::Percentage(25),
-            Constraint::Percentage(25),
+            Constraint::Percentage(20),
+            Constraint::Percentage(20),
+            Constraint::Percentage(20),
+            Constraint::Percentage(20),
+            Constraint::Percentage(20),
         ])
         .split(chunks[1].inner(Margin {
             horizontal: 1,
@@ -67,6 +68,10 @@ pub fn render_intro(
         (crate::tr!("intro-btn-admin"), IntroButton::Admin.index()),
         (crate::tr!("intro-btn-login"), IntroButton::Login.index()),
         (crate::tr!("intro-btn-register"), IntroButton::Register.index()),
+        (
+            crate::tr!("intro-btn-print-preview"),
+            IntroButton::PrintPreview.index(),
+        ),
     ];
 
     for (i, (text, index)) in buttons.iter().enumerate() {

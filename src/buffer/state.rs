@@ -30,6 +30,22 @@ pub struct PrintPreviewData {
     pub output_path: Option<String>,
 }
 
+impl PrintPreviewData {
+    pub fn empty() -> Self {
+        Self {
+            context: None,
+            document_run_id: 0,
+            source_records: Vec::new(),
+            template_name: None,
+            template_kind: None,
+            template_path: None,
+            data_json: "{}".to_string(),
+            rendered_output: String::new(),
+            output_path: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
     Intro,

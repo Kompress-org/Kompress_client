@@ -46,6 +46,11 @@ fn intro_buttons_create_expected_actions() {
         app_action(page.handle_button(IntroButton::Continue.index()).unwrap()),
         Some(AppAction::ContinueSelectedProfile)
     ));
+    assert!(matches!(
+        app_action(page.handle_button(IntroButton::PrintPreview.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::PrintPreview { data }))
+            if data.context.is_none() && data.data_json == "{}"
+    ));
 }
 
 #[test]

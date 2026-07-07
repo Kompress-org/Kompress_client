@@ -1,5 +1,5 @@
 // src/state/pages/intro.rs
-use crate::buffer::AppView;
+use crate::buffer::{AppView, PrintPreviewData};
 use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -11,7 +11,8 @@ define_buttons!(IntroButton {
     Continue,
     Admin,
     Login,
-    Register
+    Register,
+    PrintPreview
 });
 
 #[derive(Default, Clone, Debug)]
@@ -44,6 +45,9 @@ impl ActionHandler for IntroState {
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Login => AppAction::Navigate(AppView::Login),
             IntroButton::Register => AppAction::Navigate(AppView::Register),
+            IntroButton::PrintPreview => AppAction::Navigate(AppView::PrintPreview {
+                data: PrintPreviewData::empty(),
+            }),
         };
         Ok(PageActionResult::app(action))
     }
@@ -56,6 +60,7 @@ impl Focusable for IntroState {
             .button(IntroButton::Admin.index())
             .button(IntroButton::Login.index())
             .button(IntroButton::Register.index())
+            .button(IntroButton::PrintPreview.index())
             .build()
     }
 }
