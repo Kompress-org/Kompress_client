@@ -1,6 +1,13 @@
 use std::path::Path;
 use serde_json::Value;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedSpan {
+    pub path: String,
+    pub start: usize,
+    pub end: usize,
+}
+
 pub fn target_paths(template: &str) -> Vec<String> {
     let Ok(pattern) = regex::Regex::new(r"\{\{\s*([^{}]+?)\s*\}\}") else {
         return Vec::new();
@@ -17,17 +24,47 @@ pub fn target_paths(template: &str) -> Vec<String> {
 }
 
 pub fn render(template: &str, data: &Value) -> String {
+    render_with_spans(template, data).0
+}
+
+pub fn render_with_spans(template: &str, data: &Value) -> (String, Vec<RenderedSpan>) {
     let Ok(pattern) = regex::Regex::new(r"\{\{\s*([^{}]+?)\s*\}\}") else {
-        return template.to_string();
+        return (template.to_string(), Vec::new());
     };
-    pattern
-        .replace_all(template, |captures: &regex::Captures<'_>| {
-            let path = captures.get(1).map(|match_| match_.as_str().trim());
-            path.and_then(|path| lookup_json_path(data, path))
-                .map(json_value_to_text)
-                .unwrap_or_default()
-        })
-        .to_string()
+
+    let mut rendered = String::new();
+    let mut spans = Vec::new();
+    let mut template_index = 0;
+
+    for captures in pattern.captures_iter(template) {
+        let Some(match_) = captures.get(0) else {
+            continue;
+        };
+        rendered.push_str(&template[template_index..match_.start()]);
+
+        let path = captures
+            .get(1)
+            .map(|match_| match_.as_str().trim())
+            .unwrap_or_default();
+        let replacement = lookup_json_path(data, path)
+            .map(json_value_to_text)
+            .unwrap_or_default();
+        let start = rendered.len();
+        rendered.push_str(&replacement);
+        let end = rendered.len();
+        if !path.is_empty() && start < end {
+            spans.push(RenderedSpan {
+                path: path.to_string(),
+                start,
+                end,
+            });
+        }
+
+        template_index = match_.end();
+    }
+
+    rendered.push_str(&template[template_index..]);
+    (rendered, spans)
 }
 
 pub fn compile_file(

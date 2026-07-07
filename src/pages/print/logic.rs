@@ -137,6 +137,7 @@ pub fn handle_save_preview_action(
     page.data.data_json = data_json;
     page.data.rendered_output = rendered_output;
     page.data.output_path = output_path;
+    page.refresh_output_spans();
     page.editing = true;
 
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);

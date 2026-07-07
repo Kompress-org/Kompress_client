@@ -2,15 +2,15 @@ use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::print::state::{
-    PrintButton, PrintPreviewButton, PrintPreviewState, PrintSection, PrintState,
-    PrintTemplateKind,
+    PrintButton, PrintPreviewButton, PrintPreviewOutputSpan, PrintPreviewState, PrintSection,
+    PrintState, PrintTemplateKind,
 };
-use tui_pages::canvas::render_canvas;
+use tui_pages::canvas::{CanvasFormEditorHost, render_canvas};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Modifier,
+    style::{Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
@@ -316,6 +316,7 @@ pub fn render_print_preview_page(
         .as_ref()
         .map(|path| format!("Generated Output: {path}"))
         .unwrap_or_else(|| "Generated Output".to_string());
+    let focused_path = focused_preview_path(state, focus_query);
     if state.editing {
         let panes = Layout::default()
             .direction(Direction::Horizontal)
@@ -323,9 +324,14 @@ pub fn render_print_preview_page(
             .split(rows[0]);
         let output_block = pane_block(output_title, false, theme);
         f.render_widget(
-            Paragraph::new(state.data.rendered_output.as_str())
-                .block(output_block)
-                .wrap(Wrap { trim: false }),
+            Paragraph::new(highlighted_preview_text(
+                state.data.rendered_output.as_str(),
+                focused_path,
+                &state.output_spans,
+                theme,
+            ))
+            .block(output_block)
+            .wrap(Wrap { trim: false }),
             panes[0],
         );
 
@@ -348,6 +354,116 @@ pub fn render_print_preview_page(
     }
 
     render_print_preview_buttons(f, rows[1], theme, state, focus_query);
+}
+
+fn focused_preview_path<'a>(
+    state: &'a PrintPreviewState,
+    focus_query: &FocusQuery,
+) -> Option<&'a str> {
+    if !state.editing {
+        return None;
+    }
+
+    if focus_query.is_on_canvas() {
+        return state.field_path(state.editor.current_field());
+    }
+
+    match focus_query.current.as_ref() {
+        Some(FocusTarget::CanvasField(index)) => state.field_path(*index),
+        _ => None,
+    }
+    .filter(|path| !path.is_empty())
+}
+
+fn highlighted_preview_text(
+    output: &str,
+    path: Option<&str>,
+    spans: &[PrintPreviewOutputSpan],
+    theme: &Theme,
+) -> Text<'static> {
+    let Some(path) = path else {
+        return Text::from(output.to_string());
+    };
+
+    let matching_spans = spans
+        .iter()
+        .filter(|span| span.path == path && span.start < span.end && span.end <= output.len())
+        .collect::<Vec<_>>();
+    if matching_spans.is_empty() {
+        return Text::from(output.to_string());
+    }
+
+    let highlight_style = theme.warning.add_modifier(Modifier::BOLD);
+    let mut lines = Vec::new();
+    let mut line_start = 0;
+    for line in output.split('\n') {
+        let line_end = line_start + line.len();
+        lines.push(highlighted_preview_line(
+            line,
+            line_start,
+            line_end,
+            &matching_spans,
+            theme.text,
+            highlight_style,
+        ));
+        line_start = line_end + 1;
+    }
+    Text::from(lines)
+}
+
+fn highlighted_preview_line(
+    line: &str,
+    line_start: usize,
+    line_end: usize,
+    spans: &[&PrintPreviewOutputSpan],
+    text_style: Style,
+    highlight_style: Style,
+) -> Line<'static> {
+    let mut line_segments = Vec::new();
+    let mut text_index = line_start;
+
+    for span in spans_for_line(spans, line_start, line_end) {
+        let highlight_start = span.start.max(line_start);
+        let highlight_end = span.end.min(line_end);
+
+        if highlight_start > text_index {
+            let start = text_index - line_start;
+            let end = highlight_start - line_start;
+            line_segments.push(Span::styled(line[start..end].to_string(), text_style));
+        }
+
+        let start = highlight_start - line_start;
+        let end = highlight_end - line_start;
+        line_segments.push(Span::styled(
+            line[start..end].to_string(),
+            highlight_style,
+        ));
+        text_index = highlight_end;
+    }
+
+    if text_index < line_end {
+        let start = text_index - line_start;
+        line_segments.push(Span::styled(line[start..].to_string(), text_style));
+    }
+    if line_segments.is_empty() {
+        line_segments.push(Span::styled(String::new(), text_style));
+    }
+
+    Line::from(line_segments)
+}
+
+fn spans_for_line<'a>(
+    spans: &'a [&PrintPreviewOutputSpan],
+    line_start: usize,
+    line_end: usize,
+) -> Vec<&'a PrintPreviewOutputSpan> {
+    let mut line_spans = spans
+        .iter()
+        .copied()
+        .filter(|span| span.start < line_end && span.end > line_start)
+        .collect::<Vec<_>>();
+    line_spans.sort_by_key(|span| span.start);
+    line_spans
 }
 
 fn render_print_preview_buttons(

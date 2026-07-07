@@ -113,26 +113,57 @@ pub struct PrintPreviewState {
     pub data: PrintPreviewData,
     pub editing: bool,
     pub editor: FormEditor<PrintPreviewFormState>,
+    pub output_spans: Vec<PrintPreviewOutputSpan>,
 }
 
 impl PrintPreviewState {
     pub fn new(data: PrintPreviewData) -> Self {
         let editor = FormEditor::new(PrintPreviewFormState::from_json_text(&data.data_json));
+        let output_spans = preview_output_spans(&data);
         Self {
             data,
             editing: false,
             editor,
+            output_spans,
         }
     }
 
     pub fn edited_json(&self) -> Value {
         self.editor.data_provider().to_json()
     }
+
+    pub fn field_value(&self, index: usize) -> Option<&str> {
+        let provider = self.editor.data_provider();
+        if index < provider.field_count() {
+            Some(provider.field_value(index))
+        } else {
+            None
+        }
+    }
+
+    pub fn field_path(&self, index: usize) -> Option<&str> {
+        self.editor
+            .data_provider()
+            .fields
+            .get(index)
+            .map(|field| field.label.as_str())
+    }
+
+    pub fn refresh_output_spans(&mut self) {
+        self.output_spans = preview_output_spans(&self.data);
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct PrintPreviewFormState {
     fields: Vec<PrintPreviewField>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrintPreviewOutputSpan {
+    pub path: String,
+    pub start: usize,
+    pub end: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -350,6 +381,38 @@ fn insert_preview_value(root: &mut Value, path: &[JsonPathSegment], value: Value
             }
         }
     }
+}
+
+#[cfg(feature = "text-template")]
+fn preview_output_spans(data: &PrintPreviewData) -> Vec<PrintPreviewOutputSpan> {
+    if data.template_kind.as_deref() != Some(PrintTemplateKind::Text.label()) {
+        return Vec::new();
+    }
+
+    let Some(template_path) = data.template_path.as_deref() else {
+        return Vec::new();
+    };
+    let Ok(template_text) = std::fs::read_to_string(template_path) else {
+        return Vec::new();
+    };
+    let Ok(json) = serde_json::from_str::<Value>(&data.data_json) else {
+        return Vec::new();
+    };
+
+    crate::text_template::render_with_spans(&template_text, &json)
+        .1
+        .into_iter()
+        .map(|span| PrintPreviewOutputSpan {
+            path: span.path,
+            start: span.start,
+            end: span.end,
+        })
+        .collect()
+}
+
+#[cfg(not(feature = "text-template"))]
+fn preview_output_spans(_data: &PrintPreviewData) -> Vec<PrintPreviewOutputSpan> {
+    Vec::new()
 }
 
 impl PrintState {
