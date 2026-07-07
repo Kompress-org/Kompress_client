@@ -284,6 +284,22 @@ mod tests {
     }
 
     #[test]
+    fn close_buffer_routes_to_global_logic_for_print_page_identifier() {
+        let resolution = ActionDecider::resolve(
+            &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
+            &FocusTarget::Button(0),
+            &PageIdentifier::NonAdmin,
+        );
+
+        assert!(matches!(
+            resolution,
+            ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Buffer(
+                KeybindActionBuffer::CloseBuffer
+            )))
+        ));
+    }
+
+    #[test]
     fn close_buffer_routes_to_page_logic_for_forms() {
         let resolution = ActionDecider::resolve(
             &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),

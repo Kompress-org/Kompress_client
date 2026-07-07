@@ -16,7 +16,7 @@
 //! - Form(path) preserves the path
 //! - Scratch maps to PageIdentifier::Admin
 
-use client::buffer::AppView;
+use client::buffer::{AppView, PrintContext, PrintPreviewData};
 use client::interaction::routing::handler::PageIdentifier;
 
 // =============================================================================
@@ -58,6 +58,48 @@ fn admin_maps_to_admin() {
 #[test]
 fn non_admin_maps_to_non_admin() {
     let view = AppView::NonAdmin;
+    let page_id = PageIdentifier::from(&view);
+
+    assert!(matches!(page_id, PageIdentifier::NonAdmin));
+}
+
+#[test]
+fn print_maps_to_non_admin_even_with_form_context() {
+    let view = AppView::Print {
+        context: Some(PrintContext {
+            path: "profile/table".to_string(),
+            profile_name: "profile".to_string(),
+            table_name: "table".to_string(),
+            row_id: 1,
+            position: 1,
+        }),
+    };
+    let page_id = PageIdentifier::from(&view);
+
+    assert!(matches!(page_id, PageIdentifier::NonAdmin));
+}
+
+#[test]
+fn print_preview_maps_to_non_admin_even_with_form_context() {
+    let view = AppView::PrintPreview {
+        data: PrintPreviewData {
+            context: Some(PrintContext {
+                path: "profile/table".to_string(),
+                profile_name: "profile".to_string(),
+                table_name: "table".to_string(),
+                row_id: 1,
+                position: 1,
+            }),
+            document_run_id: 1,
+            source_records: Vec::new(),
+            template_name: None,
+            template_kind: None,
+            template_path: None,
+            data_json: "{}".to_string(),
+            rendered_output: String::new(),
+            output_path: None,
+        },
+    };
     let page_id = PageIdentifier::from(&view);
 
     assert!(matches!(page_id, PageIdentifier::NonAdmin));

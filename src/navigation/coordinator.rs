@@ -390,18 +390,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::Register => PageIdentifier::Register,
             AppView::Admin => PageIdentifier::Admin,
             AppView::NonAdmin => PageIdentifier::NonAdmin,
-            AppView::Print {
-                context: Some(context),
-            } => PageIdentifier::Form(context.path.clone()),
-            AppView::Print { context: None } => PageIdentifier::NonAdmin,
-            AppView::PrintPreview {
-                data:
-                    crate::buffer::PrintPreviewData {
-                        context: Some(context),
-                        ..
-                    },
-            } => PageIdentifier::Form(context.path.clone()),
-            AppView::PrintPreview { .. } => PageIdentifier::NonAdmin,
+            AppView::Print { .. } | AppView::PrintPreview { .. } => PageIdentifier::NonAdmin,
             AppView::AddValidation { .. } => PageIdentifier::AddValidation,
             AppView::AddValidationSet { .. } => PageIdentifier::AddValidationSet,
             AppView::AddValidationRule { .. } => PageIdentifier::AddValidationRule,

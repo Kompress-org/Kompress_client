@@ -86,16 +86,6 @@ impl AppView {
     pub fn form_path(&self) -> Option<&str> {
         match self {
             AppView::Form(path) | AppView::FormBuffer { path, .. } => Some(path),
-            AppView::Print {
-                context: Some(context),
-            } => Some(&context.path),
-            AppView::PrintPreview {
-                data:
-                    PrintPreviewData {
-                        context: Some(context),
-                        ..
-                    },
-            } => Some(&context.path),
             _ => None,
         }
     }
