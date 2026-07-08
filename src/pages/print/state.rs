@@ -1001,6 +1001,7 @@ pub(crate) fn load_archive_entry(data: &mut PrintPreviewData, entry: DocumentArc
     data.context = None;
     data.document_run_id = entry.document_run_id;
     data.schema_id = entry.schema_id;
+    data.version_number = entry.version_number;
     data.source_records = entry.source_records;
     data.template_name = entry.template_name;
     data.template_kind = entry.template_kind;

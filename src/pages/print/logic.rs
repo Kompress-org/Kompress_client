@@ -72,6 +72,7 @@ pub fn handle_export_json_action(
         context: page.context.clone(),
         document_run_id: response.document_id,
         schema_id: None,
+        version_number: response.version_number,
         source_records,
         template_name,
         template_kind,

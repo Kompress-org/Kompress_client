@@ -92,6 +92,7 @@ fn print_preview_maps_to_non_admin_even_with_form_context() {
             }),
             document_run_id: 1,
             schema_id: None,
+            version_number: 1,
             source_records: Vec::new(),
             template_name: None,
             template_kind: None,

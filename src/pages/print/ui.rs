@@ -296,12 +296,15 @@ pub fn render_print_preview_page(
     state: &mut PrintPreviewState,
     focus_query: &FocusQuery,
 ) {
-    let page_block = Block::default()
+    let mut page_block = Block::default()
         .title(" Documents ")
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg);
+    if let Some(title) = document_metadata_title(state) {
+        page_block = page_block.title_top(title);
+    }
     let inner_area = page_block.inner(area);
     f.render_widget(page_block, area);
 
@@ -354,6 +357,23 @@ pub fn render_print_preview_page(
     }
 
     render_print_preview_buttons(f, rows[1], theme, state, focus_query);
+}
+
+fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
+    if state.is_archive_index() {
+        return None;
+    }
+
+    let category = state
+        .data
+        .template_name
+        .as_deref()
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or("(no category)");
+    Some(Line::from(format!(
+        " category: {} | version: {} ",
+        category, state.data.version_number
+    )).right_aligned())
 }
 
 fn focused_preview_path<'a>(
