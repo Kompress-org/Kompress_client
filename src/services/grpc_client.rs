@@ -24,12 +24,13 @@ use common::proto::komp_ac::table_structure::{
     GetTableStructureRequest, GetTableStructureResponse, TableStructureResponse,
 };
 use common::proto::komp_ac::table_validation::{
-    ApplyValidationSetRequest, ApplyValidationSetResponse, FieldValidation,
-    GetTableValidationRequest, ListValidationRulesRequest, ListValidationRulesResponse,
-    ListValidationSetsRequest, ListValidationSetsResponse, ReplaceTableValidationRequest,
-    ReplaceTableValidationResponse, TableValidationResponse, UpdateFieldValidationRequest,
-    UpdateFieldValidationResponse, UpsertValidationRuleRequest, UpsertValidationRuleResponse,
-    UpsertValidationSetRequest, UpsertValidationSetResponse,
+    ApplyValidationSetRequest, ApplyValidationSetResponse, DeleteValidationRuleRequest,
+    DeleteValidationRuleResponse, DeleteValidationSetRequest, DeleteValidationSetResponse,
+    FieldValidation, GetTableValidationRequest, ListValidationRulesRequest,
+    ListValidationRulesResponse, ListValidationSetsRequest, ListValidationSetsResponse,
+    ReplaceTableValidationRequest, ReplaceTableValidationResponse, TableValidationResponse,
+    UpdateFieldValidationRequest, UpdateFieldValidationResponse, UpsertValidationRuleRequest,
+    UpsertValidationRuleResponse, UpsertValidationSetRequest, UpsertValidationSetResponse,
     table_validation_service_client::TableValidationServiceClient,
 };
 use common::proto::komp_ac::tables_data::{
@@ -174,6 +175,30 @@ impl GrpcClient {
             .upsert_validation_set(tonic::Request::new(request))
             .await
             .map_err(|e| anyhow!("gRPC UpsertValidationSet call failed: {}", e))?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn delete_validation_rule(
+        &mut self,
+        request: DeleteValidationRuleRequest,
+    ) -> Result<DeleteValidationRuleResponse> {
+        let resp = self
+            .table_validation_client
+            .delete_validation_rule(tonic::Request::new(request))
+            .await
+            .context("gRPC DeleteValidationRule call failed")?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn delete_validation_set(
+        &mut self,
+        request: DeleteValidationSetRequest,
+    ) -> Result<DeleteValidationSetResponse> {
+        let resp = self
+            .table_validation_client
+            .delete_validation_set(tonic::Request::new(request))
+            .await
+            .context("gRPC DeleteValidationSet call failed")?;
         Ok(resp.into_inner())
     }
 

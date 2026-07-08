@@ -248,6 +248,13 @@ fn parse_csv_values(value: &str) -> Vec<String> {
         .collect()
 }
 
+fn longest_value_len(values: &[String]) -> Option<u32> {
+    values
+        .iter()
+        .map(|value| value.chars().count() as u32)
+        .max()
+}
+
 fn parse_count_mode(value: &str) -> Result<CountMode> {
     match value.trim().to_lowercase().as_str() {
         "" | "chars" => Ok(CountMode::Chars),
@@ -387,7 +394,9 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
     let external_validation_enabled = parse_bool(&state.external_validation_input, false)?;
 
     let min = parse_optional_u32(&state.min_length_input, &crate::tr!("field-min-length"))?;
-    let max = parse_optional_u32(&state.max_length_input, &crate::tr!("field-max-length"))?;
+    let explicit_max = parse_optional_u32(&state.max_length_input, &crate::tr!("field-max-length"))?;
+    let allowed_value_items = parse_csv_values(&state.allowed_values_input);
+    let max = explicit_max.or_else(|| longest_value_len(&allowed_value_items));
     if let (Some(min), Some(max)) = (min, max) {
         if min > max {
             return Err(anyhow!(crate::tr!("error-min-gt-max")));
@@ -411,12 +420,11 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
     });
 
     let allowed_values = {
-        let values = parse_csv_values(&state.allowed_values_input);
-        if values.is_empty() {
+        if allowed_value_items.is_empty() {
             None
         } else {
             Some(common::proto::komp_ac::table_validation::AllowedValues {
-                values,
+                values: allowed_value_items,
                 allow_empty,
                 case_insensitive,
             })
@@ -1030,6 +1038,30 @@ mod tests {
         assert!(validation.required);
         assert_eq!(validation.limits.expect("limits should exist").max, 10);
         assert!(validation.pattern.is_some());
+    }
+
+    #[test]
+    fn derives_max_length_from_allowed_values() {
+        let mut state = base_state();
+        state.allowed_values_input = "a, longest, mid".to_string();
+
+        let validation = build_field_validation(&state).expect("validation should build");
+
+        let limits = validation.limits.expect("limits should be derived");
+        assert_eq!(limits.min, 0);
+        assert_eq!(limits.max, 7);
+        assert_eq!(limits.count_mode, CountMode::Chars as i32);
+    }
+
+    #[test]
+    fn explicit_max_length_overrides_allowed_values_derived_max() {
+        let mut state = base_state();
+        state.allowed_values_input = "a, longest, mid".to_string();
+        state.max_length_input = "20".to_string();
+
+        let validation = build_field_validation(&state).expect("validation should build");
+
+        assert_eq!(validation.limits.expect("limits should exist").max, 20);
     }
 
     #[test]

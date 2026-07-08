@@ -1777,6 +1777,15 @@ impl ActionExecutor {
                 );
                 None
             }
+            AppAction::TriggerDeleteValidationSetLibraryItem { target } => {
+                crate::pages::add_validation_set::logic::handle_delete_side_effect(
+                    target,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
             AppAction::PreviewCsvImport => {
                 if let Page::Import(page) = &mut router.current {
                     crate::pages::import_export::import::logic::handle_preview_csv_action(

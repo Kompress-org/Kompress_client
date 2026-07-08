@@ -9,7 +9,7 @@ use crate::pages::add_validation_rule::logic::format_rule_preview_text;
 use crate::pages::add_validation_rule_picker::data::{
     RuleTemplate, RuleVisualKind, rule_template_for_visual_kind,
 };
-use crate::pages::add_validation_set::data::AddValidationSetState;
+use crate::pages::add_validation_set::data::{AddValidationSetDeleteTarget, AddValidationSetState};
 use crate::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetLibraryEntryKind, AddValidationSetPageState,
     selected_library_entry_from_picker,
@@ -18,8 +18,9 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_validation::{
-    UpsertValidationSetRequest, ValidationRuleDefinition, ValidationSetDefinition,
-    ValidationSetRuleItem, validation_set_rule_item,
+    DeleteValidationRuleRequest, DeleteValidationSetRequest, UpsertValidationSetRequest,
+    ValidationRuleDefinition, ValidationSetDefinition, ValidationSetRuleItem,
+    validation_set_rule_item,
 };
 use std::collections::HashSet;
 
@@ -487,6 +488,40 @@ pub async fn handle_save_validation_set_action(
     }
 }
 
+pub async fn handle_delete_validation_set_library_item_action(
+    grpc_client: &mut GrpcClient,
+    target: AddValidationSetDeleteTarget,
+) -> Result<String> {
+    match target {
+        AddValidationSetDeleteTarget::ValidationSet { name } => {
+            let response = grpc_client
+                .delete_validation_set(DeleteValidationSetRequest {
+                    profile_name: String::new(),
+                    name,
+                })
+                .await?;
+            if response.success {
+                Ok(response.message)
+            } else {
+                Err(anyhow!(response.message))
+            }
+        }
+        AddValidationSetDeleteTarget::GlobalRule { name } => {
+            let response = grpc_client
+                .delete_validation_rule(DeleteValidationRuleRequest {
+                    profile_name: String::new(),
+                    name,
+                })
+                .await?;
+            if response.success {
+                Ok(response.message)
+            } else {
+                Err(anyhow!(response.message))
+            }
+        }
+    }
+}
+
 pub fn handle_save_side_effect(
     draft: AddValidationSetState,
     state: &mut AppState,
@@ -512,6 +547,27 @@ pub fn handle_save_side_effect(
 
     tokio::spawn(async move {
         let result = handle_save_validation_set_action(&mut grpc_client, save_draft).await;
+        let _ = sender.send(result).await;
+    });
+}
+
+pub fn handle_delete_side_effect(
+    target: AddValidationSetDeleteTarget,
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    orchestrator: &mut ClientFocusManager,
+) {
+    orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
+        crate::tr!("dialog-remove-error-title"),
+        crate::tr!("loading-please-wait"),
+    ));
+
+    let sender = state.interaction.save_validation_result_sender.clone();
+    let mut grpc_client = grpc.clone();
+
+    tokio::spawn(async move {
+        let result =
+            handle_delete_validation_set_library_item_action(&mut grpc_client, target).await;
         let _ = sender.send(result).await;
     });
 }

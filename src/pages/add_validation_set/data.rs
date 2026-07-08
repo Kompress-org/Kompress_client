@@ -6,6 +6,12 @@ use common::proto::komp_ac::table_validation::{
 use std::collections::BTreeSet;
 use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionQuery, SuggestionTrigger};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AddValidationSetDeleteTarget {
+    ValidationSet { name: String },
+    GlobalRule { name: String },
+}
+
 pub(crate) fn private_rule_key(item: &ValidationSetRuleItem) -> Option<String> {
     let source = item.source.as_ref()?;
     if !matches!(
