@@ -37,7 +37,7 @@ fn intro_default_focus_targets_are_exact() {
             FocusTarget::Button(IntroButton::Admin.index()),
             FocusTarget::Button(IntroButton::Login.index()),
             FocusTarget::Button(IntroButton::Register.index()),
-            FocusTarget::Button(IntroButton::PrintPreview.index()),
+            FocusTarget::Button(IntroButton::DocumentArchive.index()),
         ]
     );
 }

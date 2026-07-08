@@ -12,7 +12,7 @@ define_buttons!(IntroButton {
     Admin,
     Login,
     Register,
-    PrintPreview
+    DocumentArchive
 });
 
 #[derive(Default, Clone, Debug)]
@@ -45,7 +45,7 @@ impl ActionHandler for IntroState {
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Login => AppAction::Navigate(AppView::Login),
             IntroButton::Register => AppAction::Navigate(AppView::Register),
-            IntroButton::PrintPreview => AppAction::Navigate(AppView::PrintPreview {
+            IntroButton::DocumentArchive => AppAction::Navigate(AppView::PrintPreview {
                 data: PrintPreviewData::empty(),
             }),
         };
@@ -60,7 +60,7 @@ impl Focusable for IntroState {
             .button(IntroButton::Admin.index())
             .button(IntroButton::Login.index())
             .button(IntroButton::Register.index())
-            .button(IntroButton::PrintPreview.index())
+            .button(IntroButton::DocumentArchive.index())
             .build()
     }
 }

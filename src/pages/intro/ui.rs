@@ -69,8 +69,8 @@ pub fn render_intro(
         (crate::tr!("intro-btn-login"), IntroButton::Login.index()),
         (crate::tr!("intro-btn-register"), IntroButton::Register.index()),
         (
-            crate::tr!("intro-btn-print-preview"),
-            IntroButton::PrintPreview.index(),
+            crate::tr!("intro-btn-document-archive"),
+            IntroButton::DocumentArchive.index(),
         ),
     ];
 
