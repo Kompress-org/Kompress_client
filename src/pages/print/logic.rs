@@ -251,7 +251,7 @@ fn render_preview_output(
     }
 }
 
-fn render_preview_output_from_data(
+pub(crate) fn render_preview_output_from_data(
     data: &PrintPreviewData,
     export_json: &serde_json::Value,
 ) -> Result<(String, Option<String>), String> {

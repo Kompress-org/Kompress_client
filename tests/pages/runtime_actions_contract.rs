@@ -1,8 +1,9 @@
 //! Page runtime action matrix contracts.
 
 use client::executor::action::AppAction;
+use client::buffer::AppView;
 use client::executor::handler::ActionHandler;
-use client::focus_manager::{FocusIntent, FocusTarget};
+use client::focus_manager::{FocusTarget, Focusable};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
@@ -20,7 +21,7 @@ use client::pages::add_validation_set::state::{
 };
 use client::pages::forms::logic::{handle_form_action, handle_form_action_with_unsaved_state};
 use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
-use client::pages::print::state::{DOCUMENT_ARCHIVE_CATEGORIES_SECTION, PrintPreviewState};
+use client::pages::print::state::{PrintPreviewButton, PrintPreviewState};
 use client::ui::handlers::context::DialogPurpose;
 
 use crate::common::app_state;
@@ -82,28 +83,24 @@ fn form_action_mapping_produces_expected_app_actions() {
 }
 
 #[test]
-fn documents_category_selection_opens_latest_document_preview() {
-    let mut page = PrintPreviewState::new(PrintPreviewData::document_archive(vec![
+fn documents_archive_opens_latest_document_preview() {
+    let page = PrintPreviewState::new(PrintPreviewData::document_archive(vec![
         archive_entry("invoice", 10, 100, "2026-01-01T00:00:00Z"),
         archive_entry("invoice", 11, 101, "2026-02-01T00:00:00Z"),
         archive_entry("receipt", 20, 200, "2026-01-15T00:00:00Z"),
     ]));
 
-    let result = page
-        .handle_action(
-            &app_state(),
-            &FocusTarget::SectionItem {
-                section: DOCUMENT_ARCHIVE_CATEGORIES_SECTION,
-                item: 0,
-            },
-            &select_action(),
-        )
-        .unwrap();
-
     assert_eq!(page.data.document_run_id, 11);
     assert_eq!(page.data.data_json, r#"{"run":11}"#);
     assert!(!page.is_archive_index());
-    assert!(matches!(result.focus_intent, Some(FocusIntent::RegisterPage(_))));
+    assert_eq!(AppView::PrintPreview { data: page.data.clone() }.display_name(), "Documents");
+    assert_eq!(
+        page.focus_targets(),
+        vec![
+            FocusTarget::Button(PrintPreviewButton::Edit.index()),
+            FocusTarget::Button(PrintPreviewButton::Close.index()),
+        ]
+    );
 }
 
 #[test]

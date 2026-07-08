@@ -671,6 +671,7 @@ fn section_item_count(router: &Router, app_state: &AppState, section: usize) -> 
             }
             _ => 0,
         },
+        Page::PrintPreview(_) => 0,
         _ => 0,
     }
 }

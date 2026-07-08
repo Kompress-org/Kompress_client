@@ -22,9 +22,7 @@ use client::pages::admin::main::state::NonAdminSection;
 use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
-use client::pages::print::state::{
-    DOCUMENT_ARCHIVE_CATEGORIES_SECTION, PrintPreviewButton, PrintPreviewState,
-};
+use client::pages::print::state::{PrintPreviewButton, PrintPreviewState};
 use client::pages::register::{RegisterButton, RegisterFormState};
 use client::buffer::PrintPreviewData;
 
@@ -61,10 +59,14 @@ fn login_default_focus_targets_are_exact() {
 
 #[test]
 fn documents_focus_targets_are_exact() {
+    let mut data = PrintPreviewData::empty();
+    data.document_run_id = 1;
+    data.rendered_output = "document".to_string();
+
     assert_eq!(
-        PrintPreviewState::new(PrintPreviewData::empty()).focus_targets(),
+        PrintPreviewState::new(data).focus_targets(),
         vec![
-            FocusTarget::Section(DOCUMENT_ARCHIVE_CATEGORIES_SECTION),
+            FocusTarget::Button(PrintPreviewButton::Edit.index()),
             FocusTarget::Button(PrintPreviewButton::Close.index()),
         ]
     );

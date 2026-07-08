@@ -1831,9 +1831,9 @@ impl ActionExecutor {
                                 updated_at: item.updated_at,
                             })
                             .collect::<Vec<_>>();
-                        Some(AppAction::Navigate(AppView::PrintPreview {
-                            data: PrintPreviewData::document_archive(entries),
-                        }))
+                        let mut data = PrintPreviewData::document_archive(entries);
+                        crate::pages::print::state::load_latest_archive_entry(&mut data);
+                        Some(AppAction::Navigate(AppView::PrintPreview { data }))
                     }
                     Err(error) => {
                         let message = format!("Failed to load document archive: {error:#}");
