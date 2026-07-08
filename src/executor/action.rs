@@ -124,8 +124,8 @@ pub enum AppAction {
     TriggerSaveValidationSet {
         draft: AddValidationSetState,
     },
-    TriggerDeleteValidationSetLibraryItem {
-        target: AddValidationSetDeleteTarget,
+    TriggerDeleteValidationSetLibraryItems {
+        targets: Vec<AddValidationSetDeleteTarget>,
     },
     ToggleAddValidationLibrarySearch,
     SelectAddValidationLibrarySearchResult,

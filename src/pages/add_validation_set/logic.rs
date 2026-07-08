@@ -488,38 +488,43 @@ pub async fn handle_save_validation_set_action(
     }
 }
 
-pub async fn handle_delete_validation_set_library_item_action(
+pub async fn handle_delete_validation_set_library_items_action(
     grpc_client: &mut GrpcClient,
-    target: AddValidationSetDeleteTarget,
+    targets: Vec<AddValidationSetDeleteTarget>,
 ) -> Result<String> {
-    match target {
-        AddValidationSetDeleteTarget::ValidationSet { name } => {
-            let response = grpc_client
-                .delete_validation_set(DeleteValidationSetRequest {
-                    profile_name: String::new(),
-                    name,
-                })
-                .await?;
-            if response.success {
-                Ok(response.message)
-            } else {
-                Err(anyhow!(response.message))
+    let mut messages = Vec::new();
+    for target in targets {
+        match target {
+            AddValidationSetDeleteTarget::ValidationSet { name } => {
+                let response = grpc_client
+                    .delete_validation_set(DeleteValidationSetRequest {
+                        profile_name: String::new(),
+                        name,
+                    })
+                    .await?;
+                if response.success {
+                    messages.push(response.message);
+                } else {
+                    return Err(anyhow!(response.message));
+                }
             }
-        }
-        AddValidationSetDeleteTarget::GlobalRule { name } => {
-            let response = grpc_client
-                .delete_validation_rule(DeleteValidationRuleRequest {
-                    profile_name: String::new(),
-                    name,
-                })
-                .await?;
-            if response.success {
-                Ok(response.message)
-            } else {
-                Err(anyhow!(response.message))
+            AddValidationSetDeleteTarget::GlobalRule { name } => {
+                let response = grpc_client
+                    .delete_validation_rule(DeleteValidationRuleRequest {
+                        profile_name: String::new(),
+                        name,
+                    })
+                    .await?;
+                if response.success {
+                    messages.push(response.message);
+                } else {
+                    return Err(anyhow!(response.message));
+                }
             }
         }
     }
+
+    Ok(messages.join("\n"))
 }
 
 pub fn handle_save_side_effect(
@@ -552,7 +557,7 @@ pub fn handle_save_side_effect(
 }
 
 pub fn handle_delete_side_effect(
-    target: AddValidationSetDeleteTarget,
+    targets: Vec<AddValidationSetDeleteTarget>,
     state: &mut AppState,
     grpc: &mut GrpcClient,
     orchestrator: &mut ClientFocusManager,
@@ -563,11 +568,12 @@ pub fn handle_delete_side_effect(
     ));
 
     let sender = state.interaction.save_validation_result_sender.clone();
+    state.interaction.pending_validation_delete_result = true;
     let mut grpc_client = grpc.clone();
 
     tokio::spawn(async move {
         let result =
-            handle_delete_validation_set_library_item_action(&mut grpc_client, target).await;
+            handle_delete_validation_set_library_items_action(&mut grpc_client, targets).await;
         let _ = sender.send(result).await;
     });
 }

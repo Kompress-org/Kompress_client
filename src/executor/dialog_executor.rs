@@ -83,6 +83,12 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::DeleteValidationSuccess) => {
+                if index == 0 {
+                    state.interaction.command_message = crate::tr!("status-dialog-closed");
+                }
+            }
+
             Some(DialogPurpose::SaveTableSuccess)
             | Some(DialogPurpose::SaveLogicSuccess)
             | Some(DialogPurpose::SaveValidationSuccess) => {

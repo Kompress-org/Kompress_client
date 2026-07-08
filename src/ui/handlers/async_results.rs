@@ -154,6 +154,8 @@ pub fn process_save_validation_result(
     match receiver.try_recv() {
         Ok(result) => {
             hide_dialog(orchestrator);
+            let is_delete_result = app_state.interaction.pending_validation_delete_result;
+            app_state.interaction.pending_validation_delete_result = false;
             match result {
                 Ok(ref success_message) => {
                     show_dialog(
@@ -161,9 +163,15 @@ pub fn process_save_validation_result(
                         &crate::tr!("dialog-save-success-title"),
                         success_message,
                         vec![crate::tr!("common-ok")],
-                        DialogPurpose::SaveValidationSuccess,
+                        if is_delete_result {
+                            DialogPurpose::DeleteValidationSuccess
+                        } else {
+                            DialogPurpose::SaveValidationSuccess
+                        },
                     );
-                    if let Page::AddValidation(page) = &mut router.current {
+                    if is_delete_result {
+                        // The delete path already pruned the Add_Rules library list.
+                    } else if let Page::AddValidation(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
                         page.sync_editor_from_state();
                         page.mark_assignments_saved();

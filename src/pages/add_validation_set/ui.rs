@@ -369,7 +369,7 @@ fn render_library_items(
                         .unwrap_or("");
 
                     let mut spans = vec![
-                        Span::styled(if is_seeded { "[x] " } else { "[ ] " }, style),
+                        Span::styled(if is_seeded { "[*] " } else { "[ ] " }, style),
                         Span::styled(format!("[{}] ", kind_label), style),
                         Span::styled(entry.label.clone(), style),
                     ];
@@ -405,7 +405,7 @@ fn render_library_items(
                 let selected = cursor_item == Some(index);
                 let style = if selected { theme.selection } else { theme.text };
                 let checkbox = if state.is_library_entry_selected(*entry) {
-                    "[x] "
+                    "[*] "
                 } else {
                     "[ ] "
                 };

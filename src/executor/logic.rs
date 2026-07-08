@@ -1777,9 +1777,9 @@ impl ActionExecutor {
                 );
                 None
             }
-            AppAction::TriggerDeleteValidationSetLibraryItem { target } => {
+            AppAction::TriggerDeleteValidationSetLibraryItems { targets } => {
                 crate::pages::add_validation_set::logic::handle_delete_side_effect(
-                    target,
+                    targets,
                     state,
                     grpc,
                     orchestrator,

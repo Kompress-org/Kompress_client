@@ -11,6 +11,7 @@ pub enum DialogPurpose {
     SaveTableSuccess,
     SaveLogicSuccess,
     SaveValidationSuccess,
+    DeleteValidationSuccess,
     SaveFormFailed,
     ExportFailed,
     ExportSuccess,
@@ -48,6 +49,7 @@ impl DialogPurpose {
                 | Self::SaveTableSuccess
                 | Self::SaveLogicSuccess
                 | Self::SaveValidationSuccess
+                | Self::DeleteValidationSuccess
                 | Self::ExportSuccess
                 | Self::PrintExportSuccess
                 | Self::ImportSuccess

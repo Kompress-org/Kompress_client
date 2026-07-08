@@ -1205,57 +1205,60 @@ impl AddValidationSetPageState {
         self.library_entries().get(index).copied()
     }
 
-    pub fn selected_delete_target(&self) -> Option<AddValidationSetDeleteTarget> {
-        let entry = self.selected_library_entry()?;
-        match entry.kind {
-            AddValidationSetLibraryEntryKind::ValidationSet => {
-                self.state.validation_sets.get(entry.index).map(|set| {
-                    AddValidationSetDeleteTarget::ValidationSet {
-                        name: set.name.clone(),
-                    }
-                })
-            }
-            AddValidationSetLibraryEntryKind::GlobalRule => {
-                self.state.reusable_rules.get(entry.index).map(|rule| {
-                    AddValidationSetDeleteTarget::GlobalRule {
-                        name: rule.name.clone(),
-                    }
-                })
-            }
-        }
-    }
-
-    fn delete_target_selection(
-        target: &AddValidationSetDeleteTarget,
-    ) -> AddValidationSetLibrarySelection {
-        match target {
-            AddValidationSetDeleteTarget::ValidationSet { name } => AddValidationSetLibrarySelection {
-                kind: AddValidationSetLibraryEntryKind::ValidationSet,
-                name: name.clone(),
-            },
-            AddValidationSetDeleteTarget::GlobalRule { name } => AddValidationSetLibrarySelection {
-                kind: AddValidationSetLibraryEntryKind::GlobalRule,
-                name: name.clone(),
-            },
-        }
-    }
-
-    pub fn remove_library_target(&mut self, target: &AddValidationSetDeleteTarget) {
-        match target {
-            AddValidationSetDeleteTarget::ValidationSet { name } => {
-                self.state.validation_sets.retain(|set| set.name != *name);
-                self.state.validation_set_names =
-                    self.state.validation_sets.iter().map(|set| set.name.clone()).collect();
-            }
-            AddValidationSetDeleteTarget::GlobalRule { name } => {
-                self.state.reusable_rules.retain(|rule| rule.name != *name);
-                self.state.reusable_rule_names =
-                    self.state.reusable_rules.iter().map(|rule| rule.name.clone()).collect();
-            }
-        }
-
+    pub fn selected_delete_targets(&self) -> Vec<AddValidationSetDeleteTarget> {
         self.selected_library_entries
-            .remove(&Self::delete_target_selection(target));
+            .iter()
+            .map(|selection| match selection.kind {
+                AddValidationSetLibraryEntryKind::ValidationSet => {
+                    AddValidationSetDeleteTarget::ValidationSet {
+                        name: selection.name.clone(),
+                    }
+                }
+                AddValidationSetLibraryEntryKind::GlobalRule => {
+                    AddValidationSetDeleteTarget::GlobalRule {
+                        name: selection.name.clone(),
+                    }
+                }
+            })
+            .collect()
+    }
+
+    pub fn remove_library_targets(&mut self, targets: &[AddValidationSetDeleteTarget]) {
+        let set_names = targets
+            .iter()
+            .filter_map(|target| match target {
+                AddValidationSetDeleteTarget::ValidationSet { name } => Some(name.as_str()),
+                AddValidationSetDeleteTarget::GlobalRule { .. } => None,
+            })
+            .collect::<BTreeSet<_>>();
+        let rule_names = targets
+            .iter()
+            .filter_map(|target| match target {
+                AddValidationSetDeleteTarget::GlobalRule { name } => Some(name.as_str()),
+                AddValidationSetDeleteTarget::ValidationSet { .. } => None,
+            })
+            .collect::<BTreeSet<_>>();
+
+        self.state
+            .validation_sets
+            .retain(|set| !set_names.contains(set.name.as_str()));
+        self.state.validation_set_names = self
+            .state
+            .validation_sets
+            .iter()
+            .map(|set| set.name.clone())
+            .collect();
+        self.state
+            .reusable_rules
+            .retain(|rule| !rule_names.contains(rule.name.as_str()));
+        self.state.reusable_rule_names = self
+            .state
+            .reusable_rules
+            .iter()
+            .map(|rule| rule.name.clone())
+            .collect();
+
+        self.selected_library_entries.clear();
         self.state.start_new_set();
         self.normalize_preview_rule_selection();
         self.set_library_loaded();
@@ -1438,18 +1441,19 @@ impl ActionHandler for AddValidationSetPageState {
                     return Ok(PageActionResult::none());
                 }
 
-                let Some(target) = self.selected_delete_target() else {
+                let targets = self.selected_delete_targets();
+                if targets.is_empty() {
                     return Ok(PageActionResult::app(AppAction::ShowDialog {
                         title: crate::tr!("dialog-remove-error-title"),
                         message: crate::tr!("validation-set-no-rule-selected"),
                         buttons: vec![crate::tr!("common-ok")],
                         purpose: DialogPurpose::LoginFailed,
                     }));
-                };
+                }
 
-                self.remove_library_target(&target);
+                self.remove_library_targets(&targets);
                 Ok(PageActionResult::app(
-                    AppAction::TriggerDeleteValidationSetLibraryItem { target },
+                    AppAction::TriggerDeleteValidationSetLibraryItems { targets },
                 ))
             }
             AddValidationSetButton::Cancel => {
@@ -2383,7 +2387,40 @@ mod tests {
     }
 
     #[test]
-    fn remove_button_deletes_selected_validation_set_from_library() {
+    fn remove_button_deletes_checked_validation_set_from_library() {
+        let mut page = AddValidationSetPageState::default();
+        page.state
+            .set_validation_sets(vec![ValidationSetDefinition {
+                name: "base".to_string(),
+                description: None,
+                rule_items: Vec::new(),
+                resolved_validation: None,
+            }]);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::ValidationSet,
+            index: 0,
+        });
+
+        let result = page
+            .handle_button(AddValidationSetButton::Remove.index())
+            .expect("remove should succeed");
+
+        assert!(page.state.validation_sets.is_empty());
+        assert!(page.state.validation_set_names.is_empty());
+        let Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets }) = result.app_action
+        else {
+            panic!("expected delete validation set action");
+        };
+        assert_eq!(
+            targets,
+            vec![AddValidationSetDeleteTarget::ValidationSet {
+                name: "base".to_string()
+            }]
+        );
+    }
+
+    #[test]
+    fn remove_button_does_not_delete_focused_unchecked_library_item() {
         let mut page = AddValidationSetPageState::default();
         page.state
             .set_validation_sets(vec![ValidationSetDefinition {
@@ -2398,18 +2435,63 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.index())
             .expect("remove should succeed");
 
-        assert!(page.state.validation_sets.is_empty());
-        assert!(page.state.validation_set_names.is_empty());
-        let Some(AppAction::TriggerDeleteValidationSetLibraryItem {
-            target: AddValidationSetDeleteTarget::ValidationSet { name },
-        }) = result.app_action else {
-            panic!("expected delete validation set action");
+        assert_eq!(page.state.validation_sets.len(), 1);
+        let Some(AppAction::ShowDialog { .. }) = result.app_action else {
+            panic!("expected remove error dialog");
         };
-        assert_eq!(name, "base");
     }
 
     #[test]
-    fn remove_button_deletes_selected_global_rule_from_library() {
+    fn remove_button_deletes_all_checked_library_items() {
+        let mut page = AddValidationSetPageState::default();
+        page.state
+            .set_validation_sets(vec![ValidationSetDefinition {
+                name: "base".to_string(),
+                description: None,
+                rule_items: Vec::new(),
+                resolved_validation: None,
+            }]);
+        page.state
+            .set_reusable_rules(vec![ValidationRuleDefinition {
+                id: Some(0),
+                name: "required".to_string(),
+                description: None,
+                validation: None,
+            }]);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::ValidationSet,
+            index: 0,
+        });
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
+
+        let result = page
+            .handle_button(AddValidationSetButton::Remove.index())
+            .expect("remove should succeed");
+
+        assert!(page.state.validation_sets.is_empty());
+        assert!(page.state.reusable_rules.is_empty());
+        let Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets }) = result.app_action
+        else {
+            panic!("expected delete library items action");
+        };
+        assert_eq!(
+            targets,
+            vec![
+                AddValidationSetDeleteTarget::ValidationSet {
+                    name: "base".to_string()
+                },
+                AddValidationSetDeleteTarget::GlobalRule {
+                    name: "required".to_string()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn remove_button_deletes_checked_global_rule_from_library() {
         let mut page = AddValidationSetPageState::default();
         page.state
             .set_reusable_rules(vec![ValidationRuleDefinition {
@@ -2418,7 +2500,10 @@ mod tests {
                 description: None,
                 validation: None,
             }]);
-        page.apply_library_entry_by_position(0);
+        page.toggle_library_entry(AddValidationSetLibraryEntry {
+            kind: AddValidationSetLibraryEntryKind::GlobalRule,
+            index: 0,
+        });
 
         let result = page
             .handle_button(AddValidationSetButton::Remove.index())
@@ -2426,12 +2511,16 @@ mod tests {
 
         assert!(page.state.reusable_rules.is_empty());
         assert!(page.state.reusable_rule_names.is_empty());
-        let Some(AppAction::TriggerDeleteValidationSetLibraryItem {
-            target: AddValidationSetDeleteTarget::GlobalRule { name },
-        }) = result.app_action else {
+        let Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets }) = result.app_action
+        else {
             panic!("expected delete validation rule action");
         };
-        assert_eq!(name, "required");
+        assert_eq!(
+            targets,
+            vec![AddValidationSetDeleteTarget::GlobalRule {
+                name: "required".to_string()
+            }]
+        );
     }
 
     #[test]
