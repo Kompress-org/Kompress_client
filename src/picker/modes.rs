@@ -16,6 +16,22 @@ pub enum ClientPickerMode {
     AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),
     AddLogicReferences(AddLogicPickerState),
+    Documents(DocumentPickerState),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentPickerState {
+    pub schema_id: Option<i64>,
+    pub template_name: Option<String>,
+}
+
+impl DocumentPickerState {
+    pub fn new(schema_id: Option<i64>, template_name: Option<String>) -> Self {
+        Self {
+            schema_id,
+            template_name,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

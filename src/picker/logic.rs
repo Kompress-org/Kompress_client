@@ -3,7 +3,7 @@ use crate::executor::action::AppAction;
 use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::state::AddLogicPageState;
-use crate::pages::print::PrintState;
+use crate::pages::print::{PrintPreviewState, PrintState};
 use crate::picker::ClientPickerExt;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -176,6 +176,39 @@ pub fn select_picker_entry(
             ));
             state.interaction.command_message = format!("Inserted logic reference {}", reference);
             return None;
+        }
+    }
+
+    if let Some(document_id) = orchestrator
+        .with_picker(crate::pages::print::logic::selected_document_id)
+        .flatten()
+    {
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+        let document = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(grpc.get_document(
+                common::proto::komp_ac::document_data::GetDocumentRequest {
+                    document_id,
+                },
+            ))
+        });
+        match document {
+            Ok(response) => {
+                let Some(document) = response.document else {
+                    state.interaction.command_message =
+                        format!("Document {} was not found.", document_id);
+                    return None;
+                };
+                let mut data = crate::buffer::PrintPreviewData::document_archive(vec![
+                    crate::pages::print::logic::document_to_archive_entry(document),
+                ]);
+                crate::pages::print::state::load_latest_archive_entry(&mut data);
+                return Some(AppAction::Navigate(AppView::PrintPreview { data }));
+            }
+            Err(error) => {
+                state.interaction.command_message =
+                    format!("Failed to load selected document: {}", error);
+                return None;
+            }
         }
     }
 
@@ -506,6 +539,52 @@ pub fn toggle_print_picker(
         }
         Err(error) => {
             state.interaction.command_message = format!("Failed to open picker: {}", error);
+        }
+    }
+}
+
+pub fn toggle_document_picker(
+    state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
+    grpc: &mut GrpcClient,
+    page: &PrintPreviewState,
+    current_category_only: bool,
+) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+        return;
+    }
+
+    let (schema_id, template_name) = if current_category_only {
+        (page.data.schema_id, page.data.template_name.clone())
+    } else {
+        (None, None)
+    };
+    let response = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(grpc.get_documents(
+            common::proto::komp_ac::document_data::GetDocumentsRequest {
+                schema_id,
+                limit: 200,
+                template_name: template_name.clone(),
+            },
+        ))
+    });
+
+    match response {
+        Ok(response) => {
+            let picker = crate::pages::print::logic::build_document_picker(
+                response.documents,
+                schema_id,
+                template_name,
+            );
+            if picker.source_entries.is_empty() {
+                state.interaction.command_message = "No documents found.".to_string();
+                return;
+            }
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
+        }
+        Err(error) => {
+            state.interaction.command_message = format!("Failed to open document picker: {}", error);
         }
     }
 }

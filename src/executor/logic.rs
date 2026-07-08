@@ -2,7 +2,7 @@
 
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::{AppView, BufferState, DocumentArchiveEntry, PrintContext, PrintPreviewData, get_view_layer};
+use crate::buffer::{AppView, BufferState, PrintContext, PrintPreviewData, get_view_layer};
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::DialogResult;
@@ -886,6 +886,17 @@ impl ActionExecutor {
                 crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
                 return None;
             }
+
+            if let Page::PrintPreview(page) = &router.current {
+                crate::picker::logic::toggle_document_picker(
+                    state,
+                    orchestrator,
+                    grpc,
+                    page,
+                    false,
+                );
+                return None;
+            }
         }
 
         if matches!(
@@ -912,6 +923,17 @@ impl ActionExecutor {
 
             if let Page::Print(page) = &router.current {
                 crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
+                return None;
+            }
+
+            if let Page::PrintPreview(page) = &router.current {
+                crate::picker::logic::toggle_document_picker(
+                    state,
+                    orchestrator,
+                    grpc,
+                    page,
+                    true,
+                );
                 return None;
             }
         }
@@ -1594,7 +1616,7 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         router: &mut Router,
         config: &Config,
-        _buffer: &mut BufferState,
+        buffer: &mut BufferState,
     ) -> Option<AppAction> {
         match action {
             AppAction::FormSave { path: _ }
@@ -1806,30 +1828,20 @@ impl ActionExecutor {
             }
             AppAction::OpenDocumentArchive => {
                 let response = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(grpc.list_document_archive(
-                        common::proto::komp_ac::document_data::ListDocumentArchiveRequest {
+                    tokio::runtime::Handle::current().block_on(grpc.get_documents(
+                        common::proto::komp_ac::document_data::GetDocumentsRequest {
                             schema_id: None,
                             limit: 200,
+                            template_name: None,
                         },
                     ))
                 });
                 match response {
                     Ok(response) => {
                         let entries = response
-                            .items
+                            .documents
                             .into_iter()
-                            .map(|item| DocumentArchiveEntry {
-                                snapshot_id: item.snapshot_id,
-                                document_run_id: item.document_run_id,
-                                source_records: item.source_records,
-                                template_name: item.template_name,
-                                template_kind: item.template_kind,
-                                template_path: item.template_path,
-                                data_json: item.data_json,
-                                change_kind: item.change_kind,
-                                version_number: item.version_number,
-                                updated_at: item.updated_at,
-                            })
+                            .map(crate::pages::print::logic::document_to_archive_entry)
                             .collect::<Vec<_>>();
                         let mut data = PrintPreviewData::document_archive(entries);
                         crate::pages::print::state::load_latest_archive_entry(&mut data);
@@ -1858,6 +1870,11 @@ impl ActionExecutor {
                         orchestrator,
                         grpc,
                     );
+                    if let Some(active_view) = buffer.history.get_mut(buffer.active_index) {
+                        *active_view = AppView::PrintPreview {
+                            data: page.data.clone(),
+                        };
+                    }
                 }
                 None
             }

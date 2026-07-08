@@ -21,6 +21,7 @@ pub struct PrintContext {
 pub struct PrintPreviewData {
     pub context: Option<PrintContext>,
     pub document_run_id: i64,
+    pub schema_id: Option<i64>,
     pub source_records: Vec<SourceRecord>,
     pub template_name: Option<String>,
     pub template_kind: Option<String>,
@@ -35,6 +36,7 @@ pub struct PrintPreviewData {
 pub struct DocumentArchiveEntry {
     pub snapshot_id: i64,
     pub document_run_id: i64,
+    pub schema_id: Option<i64>,
     pub source_records: Vec<SourceRecord>,
     pub template_name: Option<String>,
     pub template_kind: Option<String>,
@@ -50,6 +52,7 @@ impl PrintPreviewData {
         Self {
             context: None,
             document_run_id: 0,
+            schema_id: None,
             source_records: Vec::new(),
             template_name: None,
             template_kind: None,

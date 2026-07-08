@@ -2,11 +2,15 @@ use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
 use crate::focus_manager::{FocusManagerExt, Focusable};
 use crate::pages::print::state::{PrintState, PrintTemplateKind};
+use crate::picker::{
+    ClientPickerExt, DocumentPickerState, PickerData, PickerEntry, PickerField, PickerScope,
+    client_field_weights,
+};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::buffer::PrintPreviewData;
+use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use common::proto::komp_ac::document_data::{
-    SaveGeneratedPrintJsonRequest, SaveUserAdjustedPrintJsonRequest, SourceRecord,
+    Document, GetDocumentRequest, SaveDocumentRequest, SourceRecord, UpdateDocumentRequest,
 };
 use std::collections::HashSet;
 
@@ -36,13 +40,13 @@ pub fn handle_export_json_action(
         }
     };
 
-    let request = build_save_generated_print_json_request(page, app_state, text.clone());
+    let request = build_save_document_request(page, app_state, text.clone());
     let source_records = request.source_records.clone();
     let template_name = request.template_name.clone();
     let template_kind = request.template_kind.clone();
     let template_path = request.template_path.clone();
     let save_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.save_generated_print_json(request))
+        tokio::runtime::Handle::current().block_on(grpc.save_document(request))
     });
     let response = match save_result {
         Ok(response) => response,
@@ -66,7 +70,8 @@ pub fn handle_export_json_action(
 
     app_state.pending_print_preview = Some(PrintPreviewData {
         context: page.context.clone(),
-        document_run_id: response.document_run_id,
+        document_run_id: response.document_id,
+        schema_id: None,
         source_records,
         template_name,
         template_kind,
@@ -104,9 +109,9 @@ pub fn handle_save_preview_action(
             return;
         }
     };
-    let request = SaveUserAdjustedPrintJsonRequest {
-        document_run_id: page.data.document_run_id,
-        schema_id: None,
+    let request = UpdateDocumentRequest {
+        document_id: page.data.document_run_id,
+        schema_id: page.data.schema_id,
         source_records: page.data.source_records.clone(),
         template_name: page.data.template_name.clone(),
         template_kind: page.data.template_kind.clone(),
@@ -114,7 +119,7 @@ pub fn handle_save_preview_action(
         data_json: data_json.clone(),
     };
     let save_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.save_user_adjusted_print_json(request))
+        tokio::runtime::Handle::current().block_on(grpc.update_document(request))
     });
     let response = match save_result {
         Ok(response) => response,
@@ -140,6 +145,7 @@ pub fn handle_save_preview_action(
     page.data.output_path = output_path;
     page.refresh_output_spans();
     page.editing = true;
+    refresh_latest_saved_preview(page, response.document_id, app_state, orchestrator, grpc);
 
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
     app_state.interaction.command_message = message.clone();
@@ -154,13 +160,184 @@ pub fn handle_save_preview_action(
     )));
 }
 
-fn build_save_generated_print_json_request(
+fn refresh_latest_saved_preview(
+    page: &mut crate::pages::print::state::PrintPreviewState,
+    document_run_id: i64,
+    app_state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
+    grpc: &mut GrpcClient,
+) {
+    let archive_result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(grpc.get_document(GetDocumentRequest {
+            document_id: document_run_id,
+        }))
+    });
+    let response = match archive_result {
+        Ok(response) => response,
+        Err(error) => {
+            show_export_failed(
+                app_state,
+                orchestrator,
+                format!("Saved, but failed to reload latest document snapshot: {error:#}"),
+            );
+            return;
+        }
+    };
+
+    let Some(item) = response.document else {
+        show_export_failed(
+            app_state,
+            orchestrator,
+            format!(
+                "Saved, but the latest document snapshot for run {document_run_id} was not returned."
+            ),
+        );
+        return;
+    };
+
+    page.replace_with_archive_entry(document_to_archive_entry(item));
+    page.editing = true;
+}
+
+pub(crate) fn document_to_archive_entry(item: Document) -> DocumentArchiveEntry {
+    DocumentArchiveEntry {
+        snapshot_id: item.snapshot_id,
+        document_run_id: item.document_id,
+        schema_id: item.schema_id,
+        source_records: item.source_records,
+        template_name: item.template_name,
+        template_kind: item.template_kind,
+        template_path: item.template_path,
+        data_json: item.data_json,
+        change_kind: item.change_kind,
+        version_number: item.version_number,
+        updated_at: item.updated_at,
+    }
+}
+
+pub(crate) fn build_document_picker(
+    documents: Vec<Document>,
+    schema_id: Option<i64>,
+    template_name: Option<String>,
+) -> PickerData {
+    let entries = documents
+        .into_iter()
+        .map(document_picker_entry)
+        .collect::<Vec<_>>();
+    let mut picker = PickerData::with_entries(entries).with_field_weights(client_field_weights());
+    picker.title = Some("Documents".to_string());
+    picker.query_placeholder = "Search documents".to_string();
+    picker.empty_preview = "No documents found.".to_string();
+    picker.set_scopes(vec![
+        PickerScope::new("schema", "Schema", vec!["schema".to_string()])
+            .with_completion_key("schema"),
+        PickerScope::new("template", "Template", vec!["template".to_string()])
+            .with_completion_key("template"),
+        PickerScope::new("kind", "Kind", vec!["kind".to_string()])
+            .with_completion_key("kind"),
+        PickerScope::new("source", "Source", vec!["source".to_string()])
+            .with_completion_key("source"),
+        PickerScope::new("data", "Data", vec!["data".to_string()])
+            .with_completion_key("data"),
+        PickerScope::new("id", "ID", vec!["document_id".to_string()])
+            .with_completion_key("document_id"),
+        PickerScope::new("version", "Version", vec!["version".to_string()])
+            .with_completion_key("version"),
+    ]);
+    if let Some(schema_id) = schema_id {
+        picker.set_implicit_scope("schema", &schema_id.to_string());
+    } else if let Some(template_name) = template_name.as_deref() {
+        picker.set_implicit_scope("template", template_name);
+    }
+    picker.set_document_mode(DocumentPickerState::new(schema_id, template_name));
+    picker
+}
+
+pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
+    picker.document_mode_ref()?;
+    picker
+        .selected_entry()?
+        .fields
+        .iter()
+        .find(|field| field.key == "document_id")
+        .and_then(|field| field.value.parse::<i64>().ok())
+}
+
+fn document_picker_entry(document: Document) -> PickerEntry {
+    let template_name = document.template_name.clone().unwrap_or_else(|| "(no template)".to_string());
+    let schema = document
+        .schema_id
+        .map(|schema_id| schema_id.to_string())
+        .unwrap_or_else(|| "(none)".to_string());
+    let source_records = document
+        .source_records
+        .iter()
+        .map(|record| {
+            format!(
+                "{}/{}:{}",
+                record.profile_name, record.table_name, record.record_id
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let data_preview = compact_json_preview(&document.data_json);
+    let label = format!(
+        "{} #{} v{}",
+        template_name, document.document_id, document.version_number
+    );
+    let preview_lines = vec![
+        format!("document {}", document.document_id),
+        format!("snapshot {}", document.snapshot_id),
+        format!("version  {}", document.version_number),
+        format!("schema   {}", schema),
+        format!("template {}", template_name),
+        format!("kind     {}", document.template_kind.as_deref().unwrap_or("(none)")),
+        format!("updated  {}", document.updated_at),
+        String::new(),
+        "sources".to_string(),
+        if source_records.is_empty() {
+            "  (none)".to_string()
+        } else {
+            format!("  {}", source_records)
+        },
+        String::new(),
+        "data".to_string(),
+        format!("  {}", data_preview),
+    ];
+    PickerEntry::new(label, preview_lines).with_fields(vec![
+        PickerField::new("document_id", document.document_id.to_string()),
+        PickerField::new("snapshot_id", document.snapshot_id.to_string()),
+        PickerField::new("version", document.version_number.to_string()),
+        PickerField::new("schema", schema),
+        PickerField::new("template", template_name),
+        PickerField::new("kind", document.template_kind.unwrap_or_default()),
+        PickerField::new("path", document.template_path.unwrap_or_default()),
+        PickerField::new("source", source_records),
+        PickerField::new("data", data_preview),
+        PickerField::new("updated_at", document.updated_at),
+    ])
+}
+
+fn compact_json_preview(data_json: &str) -> String {
+    let compact = serde_json::from_str::<serde_json::Value>(data_json)
+        .map(|value| value.to_string())
+        .unwrap_or_else(|_| data_json.split_whitespace().collect::<Vec<_>>().join(" "));
+    const MAX_PREVIEW_CHARS: usize = 500;
+    if compact.chars().count() <= MAX_PREVIEW_CHARS {
+        return compact;
+    }
+    let mut preview = compact.chars().take(MAX_PREVIEW_CHARS).collect::<String>();
+    preview.push_str("...");
+    preview
+}
+
+fn build_save_document_request(
     page: &PrintState,
     app_state: &AppState,
     data_json: String,
-) -> SaveGeneratedPrintJsonRequest {
+) -> SaveDocumentRequest {
     let template = page.selected_template();
-    SaveGeneratedPrintJsonRequest {
+    SaveDocumentRequest {
         schema_id: None,
         source_records: source_records(page, app_state),
         template_name: template.map(|template| template.name.clone()),

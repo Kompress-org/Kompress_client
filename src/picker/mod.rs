@@ -27,7 +27,7 @@ pub use tui_pages::picker::{
 pub use ext::ClientPickerExt;
 pub use modes::{
     AddLogicPickerState, AdminObjectPickerState, ClientPickerMode, FormPickerSearchScope,
-    FormPickerState,
+    FormPickerState, DocumentPickerState,
 };
 pub use ui::{render_picker, render_picker_with_custom_preview};
 

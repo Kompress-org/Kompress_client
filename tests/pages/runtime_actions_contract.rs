@@ -39,6 +39,7 @@ fn archive_entry(
     DocumentArchiveEntry {
         snapshot_id,
         document_run_id,
+        schema_id: None,
         source_records: Vec::new(),
         template_name: Some(template_name.to_string()),
         template_kind: Some("Text".to_string()),

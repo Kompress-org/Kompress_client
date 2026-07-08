@@ -1,4 +1,4 @@
-use crate::buffer::{PrintContext, PrintPreviewData};
+use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
@@ -159,6 +159,12 @@ impl PrintPreviewState {
 
     pub fn refresh_output_spans(&mut self) {
         self.output_spans = preview_output_spans(&self.data);
+    }
+
+    pub(crate) fn replace_with_archive_entry(&mut self, entry: DocumentArchiveEntry) {
+        load_archive_entry(&mut self.data, entry);
+        self.editor = FormEditor::new(PrintPreviewFormState::from_json_text(&self.data.data_json));
+        self.refresh_output_spans();
     }
 }
 
@@ -988,8 +994,13 @@ pub(crate) fn load_latest_archive_entry(data: &mut PrintPreviewData) {
         return;
     };
 
+    load_archive_entry(data, entry);
+}
+
+pub(crate) fn load_archive_entry(data: &mut PrintPreviewData, entry: DocumentArchiveEntry) {
     data.context = None;
     data.document_run_id = entry.document_run_id;
+    data.schema_id = entry.schema_id;
     data.source_records = entry.source_records;
     data.template_name = entry.template_name;
     data.template_kind = entry.template_kind;

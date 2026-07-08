@@ -4,8 +4,9 @@ use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::document_data::{
-    ListDocumentArchiveRequest, ListDocumentArchiveResponse, SaveGeneratedPrintJsonRequest, SaveGeneratedPrintJsonResponse,
-    SaveUserAdjustedPrintJsonRequest, SaveUserAdjustedPrintJsonResponse,
+    GetDocumentRequest, GetDocumentResponse, GetDocumentVersionRequest, GetDocumentVersionResponse,
+    GetDocumentsRequest, GetDocumentsResponse, SaveDocumentRequest, SaveDocumentResponse,
+    UpdateDocumentRequest, UpdateDocumentResponse,
     document_data_service_client::DocumentDataServiceClient,
 };
 use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
@@ -472,42 +473,68 @@ impl GrpcClient {
         Ok(response.into_inner())
     }
 
-    pub async fn save_generated_print_json(
+    pub async fn save_document(
         &mut self,
-        request: SaveGeneratedPrintJsonRequest,
-    ) -> Result<SaveGeneratedPrintJsonResponse> {
+        request: SaveDocumentRequest,
+    ) -> Result<SaveDocumentResponse> {
         let request = self.tables_data_request(request)?;
         let response = self
             .document_data_client
-            .save_generated_print_json(request)
+            .save_document(request)
             .await
-            .context("gRPC SaveGeneratedPrintJson call failed")?;
+            .context("gRPC SaveDocument call failed")?;
         Ok(response.into_inner())
     }
 
-    pub async fn save_user_adjusted_print_json(
+    pub async fn update_document(
         &mut self,
-        request: SaveUserAdjustedPrintJsonRequest,
-    ) -> Result<SaveUserAdjustedPrintJsonResponse> {
+        request: UpdateDocumentRequest,
+    ) -> Result<UpdateDocumentResponse> {
         let request = self.tables_data_request(request)?;
         let response = self
             .document_data_client
-            .save_user_adjusted_print_json(request)
+            .update_document(request)
             .await
-            .context("gRPC SaveUserAdjustedPrintJson call failed")?;
+            .context("gRPC UpdateDocument call failed")?;
         Ok(response.into_inner())
     }
 
-    pub async fn list_document_archive(
+    pub async fn get_documents(
         &mut self,
-        request: ListDocumentArchiveRequest,
-    ) -> Result<ListDocumentArchiveResponse> {
+        request: GetDocumentsRequest,
+    ) -> Result<GetDocumentsResponse> {
         let request = self.tables_data_request(request)?;
         let response = self
             .document_data_client
-            .list_document_archive(request)
+            .get_documents(request)
             .await
-            .context("gRPC ListDocumentArchive call failed")?;
+            .context("gRPC GetDocuments call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn get_document(
+        &mut self,
+        request: GetDocumentRequest,
+    ) -> Result<GetDocumentResponse> {
+        let request = self.tables_data_request(request)?;
+        let response = self
+            .document_data_client
+            .get_document(request)
+            .await
+            .context("gRPC GetDocument call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn get_document_version(
+        &mut self,
+        request: GetDocumentVersionRequest,
+    ) -> Result<GetDocumentVersionResponse> {
+        let request = self.tables_data_request(request)?;
+        let response = self
+            .document_data_client
+            .get_document_version(request)
+            .await
+            .context("gRPC GetDocumentVersion call failed")?;
         Ok(response.into_inner())
     }
 

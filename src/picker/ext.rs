@@ -5,13 +5,15 @@
 // per-variant getters/setters the client code was written against.
 
 use super::{
-    AddLogicPickerState, AdminObjectPickerState, ClientPickerMode, FormPickerState, PickerData,
+    AddLogicPickerState, AdminObjectPickerState, ClientPickerMode, DocumentPickerState,
+    FormPickerState, PickerData,
 };
 
 pub trait ClientPickerExt {
     fn set_form_mode(&mut self, state: FormPickerState);
     fn set_admin_object_mode(&mut self, state: AdminObjectPickerState);
     fn set_add_logic_mode(&mut self, state: AddLogicPickerState);
+    fn set_document_mode(&mut self, state: DocumentPickerState);
 
     fn form_mode_ref(&self) -> Option<&FormPickerState>;
     fn form_mode_mut(&mut self) -> Option<&mut FormPickerState>;
@@ -21,6 +23,8 @@ pub trait ClientPickerExt {
 
     fn add_logic_mode_ref(&self) -> Option<&AddLogicPickerState>;
     fn add_logic_mode_mut(&mut self) -> Option<&mut AddLogicPickerState>;
+
+    fn document_mode_ref(&self) -> Option<&DocumentPickerState>;
 }
 
 impl ClientPickerExt for PickerData {
@@ -34,6 +38,10 @@ impl ClientPickerExt for PickerData {
 
     fn set_add_logic_mode(&mut self, state: AddLogicPickerState) {
         self.set_mode(ClientPickerMode::AddLogicReferences(state));
+    }
+
+    fn set_document_mode(&mut self, state: DocumentPickerState) {
+        self.set_mode(ClientPickerMode::Documents(state));
     }
 
     fn form_mode_ref(&self) -> Option<&FormPickerState> {
@@ -74,6 +82,13 @@ impl ClientPickerExt for PickerData {
     fn add_logic_mode_mut(&mut self) -> Option<&mut AddLogicPickerState> {
         match self.mode_mut()? {
             ClientPickerMode::AddLogicReferences(state) => Some(state),
+            _ => None,
+        }
+    }
+
+    fn document_mode_ref(&self) -> Option<&DocumentPickerState> {
+        match self.mode_ref()? {
+            ClientPickerMode::Documents(state) => Some(state),
             _ => None,
         }
     }
