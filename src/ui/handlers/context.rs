@@ -8,6 +8,7 @@ pub enum DialogPurpose {
     RegisterSuccess,
     RegisterFailed,
     ConfirmDeleteColumns,
+    ConfirmDeleteValidationLibraryItems,
     SaveTableSuccess,
     SaveLogicSuccess,
     SaveValidationSuccess,

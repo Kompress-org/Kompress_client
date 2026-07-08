@@ -1451,9 +1451,8 @@ impl ActionHandler for AddValidationSetPageState {
                     }));
                 }
 
-                self.remove_library_targets(&targets);
                 Ok(PageActionResult::app(
-                    AppAction::TriggerDeleteValidationSetLibraryItems { targets },
+                    AppAction::ConfirmDeleteValidationSetLibraryItems { targets },
                 ))
             }
             AddValidationSetButton::Cancel => {
@@ -2387,7 +2386,7 @@ mod tests {
     }
 
     #[test]
-    fn remove_button_deletes_checked_validation_set_from_library() {
+    fn remove_button_confirms_checked_validation_set_delete() {
         let mut page = AddValidationSetPageState::default();
         page.state
             .set_validation_sets(vec![ValidationSetDefinition {
@@ -2405,11 +2404,11 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.index())
             .expect("remove should succeed");
 
-        assert!(page.state.validation_sets.is_empty());
-        assert!(page.state.validation_set_names.is_empty());
-        let Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets }) = result.app_action
+        assert_eq!(page.state.validation_sets.len(), 1);
+        assert_eq!(page.state.validation_set_names, vec!["base"]);
+        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action
         else {
-            panic!("expected delete validation set action");
+            panic!("expected confirm delete validation set action");
         };
         assert_eq!(
             targets,
@@ -2442,7 +2441,7 @@ mod tests {
     }
 
     #[test]
-    fn remove_button_deletes_all_checked_library_items() {
+    fn remove_button_confirms_all_checked_library_item_deletes() {
         let mut page = AddValidationSetPageState::default();
         page.state
             .set_validation_sets(vec![ValidationSetDefinition {
@@ -2471,11 +2470,11 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.index())
             .expect("remove should succeed");
 
-        assert!(page.state.validation_sets.is_empty());
-        assert!(page.state.reusable_rules.is_empty());
-        let Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets }) = result.app_action
+        assert_eq!(page.state.validation_sets.len(), 1);
+        assert_eq!(page.state.reusable_rules.len(), 1);
+        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action
         else {
-            panic!("expected delete library items action");
+            panic!("expected confirm delete library items action");
         };
         assert_eq!(
             targets,
@@ -2491,7 +2490,7 @@ mod tests {
     }
 
     #[test]
-    fn remove_button_deletes_checked_global_rule_from_library() {
+    fn remove_button_confirms_checked_global_rule_delete() {
         let mut page = AddValidationSetPageState::default();
         page.state
             .set_reusable_rules(vec![ValidationRuleDefinition {
@@ -2509,11 +2508,11 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.index())
             .expect("remove should succeed");
 
-        assert!(page.state.reusable_rules.is_empty());
-        assert!(page.state.reusable_rule_names.is_empty());
-        let Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets }) = result.app_action
+        assert_eq!(page.state.reusable_rules.len(), 1);
+        assert_eq!(page.state.reusable_rule_names, vec!["required"]);
+        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action
         else {
-            panic!("expected delete validation rule action");
+            panic!("expected confirm delete validation rule action");
         };
         assert_eq!(
             targets,

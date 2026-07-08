@@ -1786,6 +1786,19 @@ impl ActionExecutor {
                 );
                 None
             }
+            AppAction::ConfirmDeleteValidationSetLibraryItems { targets } => {
+                let count = targets.len();
+                state.interaction.pending_validation_delete_targets = targets;
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                    crate::dialog::DialogData::new(
+                        "Confirm delete",
+                        format!("Delete {} selected validation item(s)?", count),
+                        vec![crate::tr!("common-remove"), crate::tr!("common-cancel")],
+                        crate::ui::handlers::context::DialogPurpose::ConfirmDeleteValidationLibraryItems,
+                    ),
+                ));
+                None
+            }
             AppAction::PreviewCsvImport => {
                 if let Page::Import(page) = &mut router.current {
                     crate::pages::import_export::import::logic::handle_preview_csv_action(

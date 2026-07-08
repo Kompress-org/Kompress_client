@@ -127,6 +127,9 @@ pub enum AppAction {
     TriggerDeleteValidationSetLibraryItems {
         targets: Vec<AddValidationSetDeleteTarget>,
     },
+    ConfirmDeleteValidationSetLibraryItems {
+        targets: Vec<AddValidationSetDeleteTarget>,
+    },
     ToggleAddValidationLibrarySearch,
     SelectAddValidationLibrarySearchResult,
     ToggleAddValidationSetLibrarySearch,

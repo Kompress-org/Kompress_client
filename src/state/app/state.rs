@@ -4,6 +4,7 @@ use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
 use crate::editor_instance::EditorInstanceId;
 use crate::interaction::action::ResolvedAction;
+use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveResult;
 use crate::pages::forms::FormRuntime;
@@ -97,6 +98,7 @@ pub struct InteractionState {
     pub save_logic_result_sender: mpsc::Sender<Result<String>>,
     pub save_validation_result_sender: mpsc::Sender<Result<String>>,
     pub pending_validation_delete_result: bool,
+    pub pending_validation_delete_targets: Vec<AddValidationSetDeleteTarget>,
     pub save_form_result_sender: mpsc::Sender<Result<AsyncFormSaveResult>>,
     pub import_result_sender: mpsc::Sender<ImportResult>,
     pub should_exit: bool,
@@ -186,6 +188,7 @@ impl AppState {
                 save_logic_result_sender: save_logic_tx,
                 save_validation_result_sender: save_validation_tx,
                 pending_validation_delete_result: false,
+                pending_validation_delete_targets: Vec::new(),
                 save_form_result_sender: save_form_tx,
                 import_result_sender: import_tx,
                 should_exit: false,

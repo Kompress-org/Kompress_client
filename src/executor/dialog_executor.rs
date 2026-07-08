@@ -83,6 +83,23 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::ConfirmDeleteValidationLibraryItems) => {
+                if index == 0 {
+                    let targets = state.interaction.pending_validation_delete_targets.clone();
+                    state.interaction.pending_validation_delete_targets.clear();
+                    if targets.is_empty() {
+                        return None;
+                    }
+                    if let Page::AddValidationSet(page) = &mut router.current {
+                        page.remove_library_targets(&targets);
+                    }
+                    return Some(AppAction::TriggerDeleteValidationSetLibraryItems { targets });
+                }
+
+                state.interaction.pending_validation_delete_targets.clear();
+                state.interaction.command_message = crate::tr!("status-deletion-cancelled");
+            }
+
             Some(DialogPurpose::DeleteValidationSuccess) => {
                 if index == 0 {
                     state.interaction.command_message = crate::tr!("status-dialog-closed");
