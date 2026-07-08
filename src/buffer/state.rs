@@ -141,6 +141,15 @@ impl AppView {
         }
     }
 
+    pub fn print_preview_document_run_id(&self) -> Option<i64> {
+        match self {
+            AppView::PrintPreview { data } if data.document_run_id != 0 => {
+                Some(data.document_run_id)
+            }
+            _ => None,
+        }
+    }
+
     pub fn is_form(&self) -> bool {
         self.form_path().is_some()
     }
@@ -225,6 +234,16 @@ impl BufferState {
             return Some(self.active_index);
         }
 
+        if let Some(document_run_id) = view.print_preview_document_run_id() {
+            if self
+                .get_active_view()
+                .and_then(AppView::print_preview_document_run_id)
+                .is_some_and(|active_document_run_id| active_document_run_id == document_run_id)
+            {
+                return Some(self.active_index);
+            }
+        }
+
         if let Some(path) = view.form_path() {
             if self
                 .get_active_view()
@@ -238,6 +257,16 @@ impl BufferState {
         self.history
             .iter()
             .position(|candidate| candidate == view)
+            .or_else(|| {
+                let Some(document_run_id) = view.print_preview_document_run_id() else {
+                    return None;
+                };
+                self.history
+                    .iter()
+                    .rposition(|candidate| {
+                        candidate.print_preview_document_run_id() == Some(document_run_id)
+                    })
+            })
             .or_else(|| {
                 let Some(path) = view.form_path() else {
                     return None;

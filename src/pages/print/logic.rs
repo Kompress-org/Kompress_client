@@ -10,7 +10,8 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use common::proto::komp_ac::document_data::{
-    Document, GetDocumentRequest, SaveDocumentRequest, SourceRecord, UpdateDocumentRequest,
+    Document, GetDocumentRequest, GetDocumentVersionRequest, SaveDocumentRequest, SourceRecord,
+    UpdateDocumentRequest,
 };
 use std::collections::HashSet;
 
@@ -134,19 +135,14 @@ pub fn handle_save_preview_action(
         }
     };
 
-    let (rendered_output, output_path) = match render_preview_output_from_data(&page.data, &adjusted_json) {
-        Ok(output) => output,
-        Err(message) => {
-            show_export_failed(app_state, orchestrator, message);
-            return;
-        }
-    };
-    page.data.data_json = data_json;
-    page.data.rendered_output = rendered_output;
-    page.data.output_path = output_path;
-    page.refresh_output_spans();
-    page.editing = true;
-    refresh_latest_saved_preview(page, response.document_id, app_state, orchestrator, grpc);
+    refresh_latest_saved_preview(
+        page,
+        response.document_id,
+        response.version_number,
+        app_state,
+        orchestrator,
+        grpc,
+    );
 
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
     app_state.interaction.command_message = message.clone();
@@ -164,6 +160,7 @@ pub fn handle_save_preview_action(
 fn refresh_latest_saved_preview(
     page: &mut crate::pages::print::state::PrintPreviewState,
     document_run_id: i64,
+    expected_version: i32,
     app_state: &mut AppState,
     orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
@@ -185,7 +182,7 @@ fn refresh_latest_saved_preview(
         }
     };
 
-    let Some(item) = response.document else {
+    let Some(mut item) = response.document else {
         show_export_failed(
             app_state,
             orchestrator,
@@ -195,6 +192,41 @@ fn refresh_latest_saved_preview(
         );
         return;
     };
+
+    if item.version_number < expected_version {
+        let version_result = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(grpc.get_document_version(
+                GetDocumentVersionRequest {
+                    document_id: document_run_id,
+                    version_number: expected_version,
+                },
+            ))
+        });
+        let response = match version_result {
+            Ok(response) => response,
+            Err(error) => {
+                show_export_failed(
+                    app_state,
+                    orchestrator,
+                    format!(
+                        "Saved, but failed to reload document version {expected_version}: {error:#}"
+                    ),
+                );
+                return;
+            }
+        };
+        let Some(versioned_item) = response.document else {
+            show_export_failed(
+                app_state,
+                orchestrator,
+                format!(
+                    "Saved, but document version {expected_version} for run {document_run_id} was not returned."
+                ),
+            );
+            return;
+        };
+        item = versioned_item;
+    }
 
     page.replace_with_archive_entry(document_to_archive_entry(item));
     page.editing = true;

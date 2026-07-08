@@ -1874,6 +1874,7 @@ impl ActionExecutor {
                         *active_view = AppView::PrintPreview {
                             data: page.data.clone(),
                         };
+                        buffer.sync_active_pane_to_active_buffer();
                     }
                 }
                 None

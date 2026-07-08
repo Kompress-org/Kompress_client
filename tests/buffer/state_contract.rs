@@ -17,7 +17,7 @@
 //! - sanitize_for_role normalization
 //! - display_name_with_context behavior
 
-use client::buffer::{AppView, BufferState};
+use client::buffer::{AppView, BufferState, PrintPreviewData};
 use client::state::pages::auth::{UserRole, normalize_view_for_role};
 use client::workspace::{EditorInstanceId, PaneId, PaneSplit};
 
@@ -136,6 +136,31 @@ fn update_history_reuses_existing_form_buffer_for_same_path_form_view() {
     ));
     assert_eq!(state.active_editor_instance(), Some(&instance));
     assert_eq!(state.history.len(), 3);
+}
+
+#[test]
+fn update_history_reuses_print_preview_for_same_document_run_id() {
+    let mut state = BufferState::default();
+    let mut old_data = PrintPreviewData::empty();
+    old_data.document_run_id = 42;
+    old_data.version_number = 1;
+    old_data.data_json = r#"{"value":"old"}"#.to_string();
+    state.update_history(AppView::PrintPreview { data: old_data });
+
+    let mut new_data = PrintPreviewData::empty();
+    new_data.document_run_id = 42;
+    new_data.version_number = 2;
+    new_data.data_json = r#"{"value":"new"}"#.to_string();
+    state.update_history(AppView::PrintPreview {
+        data: new_data.clone(),
+    });
+
+    assert_eq!(state.history.len(), 2);
+    assert_eq!(state.active_index, 1);
+    assert_eq!(
+        state.get_active_view(),
+        Some(&AppView::PrintPreview { data: new_data })
+    );
 }
 
 // =============================================================================
