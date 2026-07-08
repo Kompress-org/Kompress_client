@@ -105,6 +105,7 @@ pub enum AppAction {
     RunCsvImport,
     RunCsvExport,
     RunPrintJsonExport,
+    OpenDocumentArchive,
     SavePrintPreview,
     TriggerSaveTable {
         draft: AddTableState,

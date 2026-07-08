@@ -2,7 +2,7 @@
 
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
-use crate::buffer::{AppView, BufferState, PrintContext, get_view_layer};
+use crate::buffer::{AppView, BufferState, DocumentArchiveEntry, PrintContext, PrintPreviewData, get_view_layer};
 use crate::config::binds::Config;
 use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::DialogResult;
@@ -1803,6 +1803,52 @@ impl ActionExecutor {
                     );
                 }
                 None
+            }
+            AppAction::OpenDocumentArchive => {
+                let response = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(grpc.list_document_archive(
+                        common::proto::komp_ac::document_data::ListDocumentArchiveRequest {
+                            schema_id: None,
+                            limit: 200,
+                        },
+                    ))
+                });
+                match response {
+                    Ok(response) => {
+                        let entries = response
+                            .items
+                            .into_iter()
+                            .map(|item| DocumentArchiveEntry {
+                                snapshot_id: item.snapshot_id,
+                                document_run_id: item.document_run_id,
+                                source_records: item.source_records,
+                                template_name: item.template_name,
+                                template_kind: item.template_kind,
+                                template_path: item.template_path,
+                                data_json: item.data_json,
+                                change_kind: item.change_kind,
+                                version_number: item.version_number,
+                                updated_at: item.updated_at,
+                            })
+                            .collect::<Vec<_>>();
+                        Some(AppAction::Navigate(AppView::PrintPreview {
+                            data: PrintPreviewData::document_archive(entries),
+                        }))
+                    }
+                    Err(error) => {
+                        let message = format!("Failed to load document archive: {error:#}");
+                        state.interaction.command_message = message.clone();
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                            DialogData::new(
+                                "Documents",
+                                &message,
+                                vec![crate::tr!("common-ok")],
+                                crate::ui::handlers::context::DialogPurpose::ImportFailed,
+                            ),
+                        ));
+                        None
+                    }
+                }
             }
             AppAction::SavePrintPreview => {
                 if let Page::PrintPreview(page) = &mut router.current {

@@ -238,7 +238,7 @@ intro-btn-continue = Pokračovať
 intro-btn-admin = Administrácia
 intro-btn-login = Prihlásenie
 intro-btn-register = Registrácia
-intro-btn-document-archive = Archív dokumentov
+intro-btn-document-archive = Dokumenty
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
 dialog-no-profile-selected-title = Žiadny profil nie je vybraný

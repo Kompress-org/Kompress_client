@@ -98,6 +98,7 @@ fn print_preview_maps_to_non_admin_even_with_form_context() {
             data_json: "{}".to_string(),
             rendered_output: String::new(),
             output_path: None,
+            archive_entries: Vec::new(),
         },
     };
     let page_id = PageIdentifier::from(&view);

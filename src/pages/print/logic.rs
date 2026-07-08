@@ -74,6 +74,7 @@ pub fn handle_export_json_action(
         data_json: text,
         rendered_output,
         output_path,
+        archive_entries: Vec::new(),
     });
     let message = "Generated print JSON saved.".to_string();
     app_state.interaction.command_message = message.clone();

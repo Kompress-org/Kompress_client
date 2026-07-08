@@ -1,5 +1,5 @@
 // src/state/pages/intro.rs
-use crate::buffer::{AppView, PrintPreviewData};
+use crate::buffer::AppView;
 use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -45,9 +45,7 @@ impl ActionHandler for IntroState {
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Login => AppAction::Navigate(AppView::Login),
             IntroButton::Register => AppAction::Navigate(AppView::Register),
-            IntroButton::DocumentArchive => AppAction::Navigate(AppView::PrintPreview {
-                data: PrintPreviewData::empty(),
-            }),
+            IntroButton::DocumentArchive => AppAction::OpenDocumentArchive,
         };
         Ok(PageActionResult::app(action))
     }

@@ -48,8 +48,7 @@ fn intro_buttons_create_expected_actions() {
     ));
     assert!(matches!(
         app_action(page.handle_button(IntroButton::DocumentArchive.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::PrintPreview { data }))
-            if data.context.is_none() && data.data_json == "{}"
+        Some(AppAction::OpenDocumentArchive)
     ));
 }
 

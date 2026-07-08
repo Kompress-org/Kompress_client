@@ -19,12 +19,34 @@ use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::forms::logic::{handle_form_action, handle_form_action_with_unsaved_state};
+use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
+use client::pages::print::state::{DOCUMENT_ARCHIVE_CATEGORIES_SECTION, PrintPreviewState};
 use client::ui::handlers::context::DialogPurpose;
 
 use crate::common::app_state;
 
 fn select_action() -> ResolvedAction {
     ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+}
+
+fn archive_entry(
+    template_name: &str,
+    document_run_id: i64,
+    snapshot_id: i64,
+    updated_at: &str,
+) -> DocumentArchiveEntry {
+    DocumentArchiveEntry {
+        snapshot_id,
+        document_run_id,
+        source_records: Vec::new(),
+        template_name: Some(template_name.to_string()),
+        template_kind: Some("Text".to_string()),
+        template_path: Some(format!("/templates/{template_name}.txt")),
+        data_json: format!(r#"{{"run":{document_run_id}}}"#),
+        change_kind: "generated".to_string(),
+        version_number: 1,
+        updated_at: updated_at.to_string(),
+    }
 }
 
 #[test]
@@ -57,6 +79,31 @@ fn form_action_mapping_produces_expected_app_actions() {
             .app_action,
         Some(AppAction::FormChangePosition { path: p, delta: -1 }) if p == path
     ));
+}
+
+#[test]
+fn documents_category_selection_opens_latest_document_preview() {
+    let mut page = PrintPreviewState::new(PrintPreviewData::document_archive(vec![
+        archive_entry("invoice", 10, 100, "2026-01-01T00:00:00Z"),
+        archive_entry("invoice", 11, 101, "2026-02-01T00:00:00Z"),
+        archive_entry("receipt", 20, 200, "2026-01-15T00:00:00Z"),
+    ]));
+
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::SectionItem {
+                section: DOCUMENT_ARCHIVE_CATEGORIES_SECTION,
+                item: 0,
+            },
+            &select_action(),
+        )
+        .unwrap();
+
+    assert_eq!(page.data.document_run_id, 11);
+    assert_eq!(page.data.data_json, r#"{"run":11}"#);
+    assert!(!page.is_archive_index());
+    assert!(matches!(result.focus_intent, Some(FocusIntent::RegisterPage(_))));
 }
 
 #[test]

@@ -22,7 +22,11 @@ use client::pages::admin::main::state::NonAdminSection;
 use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
+use client::pages::print::state::{
+    DOCUMENT_ARCHIVE_CATEGORIES_SECTION, PrintPreviewButton, PrintPreviewState,
+};
 use client::pages::register::{RegisterButton, RegisterFormState};
+use client::buffer::PrintPreviewData;
 
 fn assert_nonempty(targets: &[FocusTarget]) {
     assert!(!targets.is_empty(), "page should expose focus targets");
@@ -51,6 +55,17 @@ fn login_default_focus_targets_are_exact() {
             FocusTarget::CanvasField(1),
             FocusTarget::Button(LoginButton::Login.index()),
             FocusTarget::Button(LoginButton::Return.index()),
+        ]
+    );
+}
+
+#[test]
+fn documents_focus_targets_are_exact() {
+    assert_eq!(
+        PrintPreviewState::new(PrintPreviewData::empty()).focus_targets(),
+        vec![
+            FocusTarget::Section(DOCUMENT_ARCHIVE_CATEGORIES_SECTION),
+            FocusTarget::Button(PrintPreviewButton::Close.index()),
         ]
     );
 }

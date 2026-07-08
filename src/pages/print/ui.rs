@@ -2,8 +2,8 @@ use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::print::state::{
-    PrintButton, PrintPreviewButton, PrintPreviewOutputSpan, PrintPreviewState, PrintSection,
-    PrintState, PrintTemplateKind,
+    DOCUMENT_ARCHIVE_CATEGORIES_SECTION, PrintButton, PrintPreviewButton, PrintPreviewOutputSpan,
+    PrintPreviewState, PrintSection, PrintState, PrintTemplateKind,
 };
 use tui_pages::canvas::{CanvasFormEditorHost, render_canvas};
 use crate::state::app::state::AppState;
@@ -296,8 +296,13 @@ pub fn render_print_preview_page(
     state: &PrintPreviewState,
     focus_query: &FocusQuery,
 ) {
+    if state.is_archive_index() {
+        render_document_archive_page(f, area, theme, state, focus_query);
+        return;
+    }
+
     let page_block = Block::default()
-        .title(" Print Preview ")
+        .title(" Document Preview ")
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -354,6 +359,71 @@ pub fn render_print_preview_page(
     }
 
     render_print_preview_buttons(f, rows[1], theme, state, focus_query);
+}
+
+fn render_document_archive_page(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &PrintPreviewState,
+    focus_query: &FocusQuery,
+) {
+    let page_block = Block::default()
+        .title(" Documents ")
+        .title_alignment(Alignment::Center)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(theme.app_bg);
+    let inner_area = page_block.inner(area);
+    f.render_widget(page_block, area);
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(3)])
+        .split(inner_area);
+    let focused = section_index_has_focus(focus_query, DOCUMENT_ARCHIVE_CATEGORIES_SECTION);
+    let categories_block = pane_block("Categories".to_string(), focused, theme);
+    let items = if state.archive_categories.is_empty() {
+        vec![ListItem::new(Line::from(vec![Span::styled(
+            "No stored documents found.",
+            theme.muted,
+        )]))]
+    } else {
+        state
+            .archive_categories
+            .iter()
+            .enumerate()
+            .map(|(index, category)| {
+                let selected = archive_category_selected(state, focus_query, index);
+                let marker = if selected { ">" } else { " " };
+                let style = if selected { theme.active_item } else { theme.text };
+                ListItem::new(Line::from(vec![
+                    Span::styled(format!("{marker} "), style),
+                    Span::styled(category.label.clone(), style),
+                    Span::styled(
+                        format!("  {} document(s)", category.entry_indices.len()),
+                        theme.muted,
+                    ),
+                ]))
+            })
+            .collect::<Vec<_>>()
+    };
+    f.render_widget(List::new(items).block(categories_block), rows[0]);
+
+    render_print_preview_buttons(f, rows[1], theme, state, focus_query);
+}
+
+fn archive_category_selected(
+    state: &PrintPreviewState,
+    focus_query: &FocusQuery,
+    index: usize,
+) -> bool {
+    if let Some(FocusTarget::SectionItem { section, item }) = focus_query.current.as_ref() {
+        if *section == DOCUMENT_ARCHIVE_CATEGORIES_SECTION {
+            return *item == index;
+        }
+    }
+    state.selected_archive_category_index == Some(index)
 }
 
 fn focused_preview_path<'a>(
@@ -473,7 +543,9 @@ fn render_print_preview_buttons(
     state: &PrintPreviewState,
     focus_query: &FocusQuery,
 ) {
-    let buttons = if state.editing {
+    let buttons = if state.is_archive_index() {
+        vec![(PrintPreviewButton::Close, crate::tr!("common-close"))]
+    } else if state.editing {
         vec![
             (PrintPreviewButton::Save, crate::tr!("common-save")),
             (PrintPreviewButton::Close, crate::tr!("common-close")),
@@ -515,6 +587,10 @@ fn pane_block(title: String, focused: bool, theme: &Theme) -> Block<'static> {
 
 fn section_has_focus(focus_query: &FocusQuery, section: PrintSection) -> bool {
     let section = section as usize;
+    section_index_has_focus(focus_query, section)
+}
+
+fn section_index_has_focus(focus_query: &FocusQuery, section: usize) -> bool {
     focus_query.is_focused(&FocusTarget::Section(section))
         || matches!(
             focus_query.current,

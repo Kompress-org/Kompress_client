@@ -1,4 +1,4 @@
-use crate::buffer::{PrintContext, PrintPreviewData};
+use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
@@ -16,6 +16,7 @@ const DEFAULT_TEMPLATE_DIR: &str = "/home/priec/Documents/programming/test/typst
 
 define_buttons!(PrintButton { Export, Cancel });
 define_buttons!(PrintPreviewButton { Edit, Save, Close });
+pub const DOCUMENT_ARCHIVE_CATEGORIES_SECTION: usize = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrintSection {
@@ -114,18 +115,67 @@ pub struct PrintPreviewState {
     pub editing: bool,
     pub editor: FormEditor<PrintPreviewFormState>,
     pub output_spans: Vec<PrintPreviewOutputSpan>,
+    pub archive_categories: Vec<DocumentArchiveCategory>,
+    pub selected_archive_category_index: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentArchiveCategory {
+    pub label: String,
+    pub template_name: Option<String>,
+    pub template_kind: Option<String>,
+    pub template_path: Option<String>,
+    pub entry_indices: Vec<usize>,
 }
 
 impl PrintPreviewState {
     pub fn new(data: PrintPreviewData) -> Self {
         let editor = FormEditor::new(PrintPreviewFormState::from_json_text(&data.data_json));
         let output_spans = preview_output_spans(&data);
+        let archive_categories = document_archive_categories(&data.archive_entries);
         Self {
             data,
             editing: false,
             editor,
             output_spans,
+            archive_categories,
+            selected_archive_category_index: None,
         }
+    }
+
+    pub fn is_archive_index(&self) -> bool {
+        self.data.is_documents_index()
+    }
+
+    pub fn selected_archive_category(&self) -> Option<&DocumentArchiveCategory> {
+        self.selected_archive_category_index
+            .and_then(|index| self.archive_categories.get(index))
+    }
+
+    fn open_latest_archive_entry(&mut self, category_index: usize) {
+        self.selected_archive_category_index = Some(category_index);
+        let Some(category) = self.selected_archive_category() else {
+            return;
+        };
+        let Some(data_index) = category.entry_indices.first().copied() else {
+            return;
+        };
+        let Some(entry) = self.data.archive_entries.get(data_index).cloned() else {
+            return;
+        };
+
+        self.data.context = None;
+        self.data.document_run_id = entry.document_run_id;
+        self.data.source_records = entry.source_records;
+        self.data.template_name = entry.template_name;
+        self.data.template_kind = entry.template_kind;
+        self.data.template_path = entry.template_path;
+        self.data.data_json = entry.data_json.clone();
+        self.data.rendered_output = entry.data_json;
+        self.data.output_path = None;
+        self.editing = false;
+        self.editor = FormEditor::new(PrintPreviewFormState::from_json_text(&self.data.data_json));
+        self.refresh_output_spans();
     }
 
     pub fn edited_json(&self) -> Value {
@@ -798,7 +848,9 @@ impl Focusable for PrintState {
 impl Focusable for PrintPreviewState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new();
-        if self.editing {
+        if self.is_archive_index() {
+            builder = builder.section(DOCUMENT_ARCHIVE_CATEGORIES_SECTION);
+        } else if self.editing {
             builder = builder.canvas_fields(self.editor.data_provider().field_count());
             builder = builder.button(PrintPreviewButton::Save.index());
         } else {
@@ -940,10 +992,42 @@ impl ActionHandler for PrintPreviewState {
     fn handle_action(
         &mut self,
         _app_state: &AppState,
-        _focus: &FocusTarget,
-        _action: &ResolvedAction,
+        focus: &FocusTarget,
+        action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::none())
+        if !self.is_archive_index() {
+            return Ok(PageActionResult::none());
+        }
+
+        match action {
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+                match focus {
+                    FocusTarget::Section(section)
+                        if *section == DOCUMENT_ARCHIVE_CATEGORIES_SECTION =>
+                    {
+                        if self.archive_categories.is_empty() {
+                            return Ok(PageActionResult::none());
+                        }
+                        Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                            item_count: self.archive_categories.len(),
+                        }))
+                    }
+                    FocusTarget::SectionItem { section, item }
+                        if *section == DOCUMENT_ARCHIVE_CATEGORIES_SECTION =>
+                    {
+                        if *item < self.archive_categories.len() {
+                            self.open_latest_archive_entry(*item);
+                            return Ok(PageActionResult::focus(crate::focus_manager::register_page(
+                                self.focus_targets(),
+                            )));
+                        }
+                        Ok(PageActionResult::none())
+                    }
+                    _ => Ok(PageActionResult::none()),
+                }
+            }
+            _ => Ok(PageActionResult::none()),
+        }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
@@ -952,13 +1036,14 @@ impl ActionHandler for PrintPreviewState {
         };
 
         match button {
-            PrintPreviewButton::Edit => {
+            PrintPreviewButton::Edit if !self.is_archive_index() => {
                 self.editing = true;
                 Ok(PageActionResult::focus(crate::focus_manager::register_page(
                     self.focus_targets(),
                 )))
             }
             PrintPreviewButton::Save => Ok(PageActionResult::app(AppAction::SavePrintPreview)),
+            PrintPreviewButton::Edit => Ok(PageActionResult::none()),
             PrintPreviewButton::Close => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
         }
     }
@@ -976,6 +1061,59 @@ fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
     discover_text_templates(dir, &mut templates);
     templates.sort_by(|left, right| left.name.cmp(&right.name));
     templates
+}
+
+fn document_archive_categories(entries: &[DocumentArchiveEntry]) -> Vec<DocumentArchiveCategory> {
+    let mut categories = Vec::<DocumentArchiveCategory>::new();
+
+    for (entry_index, entry) in entries.iter().enumerate() {
+        let label = archive_category_label(entry);
+        let existing = categories.iter_mut().find(|category| {
+            category.template_name == entry.template_name
+                && category.template_kind == entry.template_kind
+                && category.template_path == entry.template_path
+        });
+        if let Some(category) = existing {
+            category.entry_indices.push(entry_index);
+        } else {
+            categories.push(DocumentArchiveCategory {
+                label,
+                template_name: entry.template_name.clone(),
+                template_kind: entry.template_kind.clone(),
+                template_path: entry.template_path.clone(),
+                entry_indices: vec![entry_index],
+            });
+        }
+    }
+
+    for category in &mut categories {
+        category.entry_indices.sort_by(|left, right| {
+            let left = &entries[*left];
+            let right = &entries[*right];
+            right
+                .updated_at
+                .cmp(&left.updated_at)
+                .then_with(|| right.version_number.cmp(&left.version_number))
+                .then_with(|| right.snapshot_id.cmp(&left.snapshot_id))
+        });
+    }
+
+    categories
+}
+
+fn archive_category_label(entry: &DocumentArchiveEntry) -> String {
+    entry
+        .template_name
+        .clone()
+        .or_else(|| {
+            entry
+                .template_path
+                .as_ref()
+                .and_then(|path| Path::new(path).file_name())
+                .and_then(|name| name.to_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "Uncategorized documents".to_string())
 }
 
 #[cfg(feature = "typst")]

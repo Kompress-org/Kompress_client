@@ -28,6 +28,21 @@ pub struct PrintPreviewData {
     pub data_json: String,
     pub rendered_output: String,
     pub output_path: Option<String>,
+    pub archive_entries: Vec<DocumentArchiveEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentArchiveEntry {
+    pub snapshot_id: i64,
+    pub document_run_id: i64,
+    pub source_records: Vec<SourceRecord>,
+    pub template_name: Option<String>,
+    pub template_kind: Option<String>,
+    pub template_path: Option<String>,
+    pub data_json: String,
+    pub change_kind: String,
+    pub version_number: i32,
+    pub updated_at: String,
 }
 
 impl PrintPreviewData {
@@ -42,7 +57,22 @@ impl PrintPreviewData {
             data_json: "{}".to_string(),
             rendered_output: String::new(),
             output_path: None,
+            archive_entries: Vec::new(),
         }
+    }
+
+    pub fn document_archive(entries: Vec<DocumentArchiveEntry>) -> Self {
+        Self {
+            archive_entries: entries,
+            ..Self::empty()
+        }
+    }
+
+    pub fn is_documents_index(&self) -> bool {
+        self.document_run_id == 0
+            && self.context.is_none()
+            && self.template_name.is_none()
+            && self.rendered_output.is_empty()
     }
 }
 
@@ -120,7 +150,8 @@ impl AppView {
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
             AppView::Print { .. } => "Print",
-            AppView::PrintPreview { .. } => "Print_Preview",
+            AppView::PrintPreview { data } if data.is_documents_index() => "Documents",
+            AppView::PrintPreview { .. } => "Document_Preview",
             AppView::AddValidation { .. } => "Add_Validation",
             AppView::AddValidationSet { .. } => "Add_Rules",
             AppView::AddValidationRule { .. } => "Add_Rule",

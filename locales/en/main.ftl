@@ -243,7 +243,7 @@ intro-btn-continue = Continue
 intro-btn-admin = Admin
 intro-btn-login = Login
 intro-btn-register = Register
-intro-btn-document-archive = Document Archive
+intro-btn-document-archive = Documents
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
 dialog-no-profile-selected-title = No Profile Selected
