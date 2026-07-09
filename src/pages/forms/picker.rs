@@ -13,7 +13,9 @@ use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_respons
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
-const FORM_PICKER_RESULT_LIMIT: u32 = 200;
+const FORM_PICKER_DB_PAGE_LIMIT: u32 = 200;
+const FORM_PICKER_SEARCH_RESULT_LIMIT: u32 = 60;
+const FORM_PICKER_FETCH_MORE_THRESHOLD: usize = 50;
 const PICKER_IGNORED_KEYS: &[&str] = &["id", "deleted", "created_at"];
 const FORM_PICKER_COMPLETION_MAX_CHARS: usize = 30;
 const FORM_PICKER_COMPLETION_ELLIPSIS: &str = "...";
@@ -25,6 +27,10 @@ pub struct AsyncFormPickerResult {
     pub target_column: Option<String>,
     pub target_id_query: bool,
     pub column_filters: Vec<String>,
+    pub append: bool,
+    pub offset: u32,
+    pub requested_limit: u32,
+    pub latest_rows_page: bool,
     pub result: Result<Vec<Hit>, String>,
 }
 
@@ -249,6 +255,8 @@ pub fn schedule_active_form_picker_search(
         form_picker.request_id = next_request_id;
         form_picker.last_dispatched_query = query.clone();
         form_picker.loading = true;
+        form_picker.loaded_count = 0;
+        form_picker.has_more_latest_rows = false;
     }
     let request_id = next_request_id;
     picker.set_entries(Vec::new());
@@ -260,6 +268,16 @@ pub fn schedule_active_form_picker_search(
     let target_id_query = parsed_query.target_id_query;
     let column_filters = parsed_query.column_filters.clone();
     let position_query = parse_form_row_command(&query, false);
+    let query_has_input =
+        !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty();
+    let latest_rows_page = position_query.is_none()
+        && !query_has_input
+        && matches!(search_scope, FormPickerSearchScope::CurrentTable);
+    let requested_limit = if query_has_input {
+        FORM_PICKER_SEARCH_RESULT_LIMIT
+    } else {
+        FORM_PICKER_DB_PAGE_LIMIT
+    };
     let current_table_name_for_position = current_table_name.clone();
     app_state.forms_runtime.begin_job();
 
@@ -278,6 +296,8 @@ pub fn schedule_active_form_picker_search(
                 profile_name,
                 effective_table_filter,
                 parsed_query,
+                requested_limit,
+                Some(0),
             )
             .await
         }
@@ -288,6 +308,90 @@ pub fn schedule_active_form_picker_search(
             target_column,
             target_id_query,
             column_filters,
+            append: false,
+            offset: 0,
+            requested_limit,
+            latest_rows_page,
+            result,
+        });
+    });
+}
+
+pub fn schedule_form_picker_fetch_more_if_needed(
+    app_state: &mut AppState,
+    grpc_client: &GrpcClient,
+    picker: &mut PickerData,
+) {
+    let query = picker.input.text().to_string();
+    if !query.trim().is_empty() {
+        return;
+    }
+
+    let loaded_entries = picker.source_entries.len();
+    if loaded_entries == 0 {
+        return;
+    }
+
+    let selected_index = picker.selected_filtered_index.unwrap_or(0);
+    if selected_index + FORM_PICKER_FETCH_MORE_THRESHOLD < loaded_entries {
+        return;
+    }
+
+    let Some(form_picker) = picker.form_mode_ref() else {
+        return;
+    };
+    if !matches!(form_picker.search_scope, FormPickerSearchScope::CurrentTable)
+        || form_picker.loading
+        || !form_picker.has_more_latest_rows
+    {
+        return;
+    }
+
+    let path = form_picker.path.clone();
+    let profile_name = form_picker.profile_name.clone();
+    let table_name = form_picker.table_name.clone();
+    let available_columns = form_picker.available_columns.clone();
+    let request_id = form_picker.request_id.wrapping_add(1);
+    let offset = u32::try_from(form_picker.loaded_count).unwrap_or(u32::MAX);
+
+    if let Some(form_picker) = picker.form_mode_mut() {
+        form_picker.request_id = request_id;
+        form_picker.last_dispatched_query = query;
+        form_picker.loading = true;
+    }
+
+    let sender = app_state.forms_runtime.picker_result_sender.clone();
+    let mut grpc_client = grpc_client.clone();
+    app_state.forms_runtime.begin_job();
+
+    tokio::spawn(async move {
+        let query_context = FormPickerQueryContext {
+            available_columns,
+            target_links: Vec::new(),
+            columns_by_table: HashMap::new(),
+        };
+        let parsed_query = parse_form_picker_query("", &query_context);
+        let result = perform_form_picker_search(
+            &mut grpc_client,
+            profile_name,
+            Some(table_name),
+            parsed_query,
+            FORM_PICKER_DB_PAGE_LIMIT,
+            Some(offset),
+        )
+        .await
+        .map_err(|error| error.to_string());
+
+        let _ = sender.send(AsyncFormPickerResult {
+            path,
+            request_id,
+            target_column: None,
+            target_id_query: false,
+            column_filters: Vec::new(),
+            append: true,
+            offset,
+            requested_limit: FORM_PICKER_DB_PAGE_LIMIT,
+            latest_rows_page: true,
             result,
         });
     });
@@ -305,23 +409,27 @@ pub fn apply_pending_picker_results(
         let mut clear_overlay = false;
         let updated = orchestrator
             .with_picker_mut(|picker| {
-                let Some(form_picker) = picker.form_mode_mut() else {
+                let Some(form_picker) = picker.form_mode_ref() else {
                     return false;
                 };
                 if form_picker.path != result.path || form_picker.request_id != result.request_id {
                     return false;
                 }
 
-                form_picker.loading = false;
                 let search_scope = form_picker.search_scope;
+                let available_columns = form_picker.available_columns.clone();
+                if let Some(form_picker) = picker.form_mode_mut() {
+                    form_picker.loading = false;
+                }
                 let columns_by_table = build_form_picker_query_context(
                     app_state,
                     &result.path,
-                    &form_picker.available_columns,
+                    &available_columns,
                 )
                 .columns_by_table;
                 match result.result {
                     Ok(hits) => {
+                        let received_len = hits.len();
                         let current_table_name = app_state
                             .form_state_for_path_ref(&result.path)
                             .map(|form_state| form_state.table_name.clone());
@@ -339,7 +447,22 @@ pub fn apply_pending_picker_results(
                                 )
                             })
                             .unwrap_or_default();
-                        picker.set_entries(entries);
+                        if result.append {
+                            let mut combined = picker.source_entries.clone();
+                            combined.extend(entries);
+                            picker.set_entries(combined);
+                        } else {
+                            picker.set_entries(entries);
+                        }
+                        if let Some(form_picker) = picker.form_mode_mut() {
+                            form_picker.loaded_count = if result.latest_rows_page {
+                                result.offset as usize + received_len
+                            } else {
+                                0
+                            };
+                            form_picker.has_more_latest_rows =
+                                result.latest_rows_page && received_len == result.requested_limit as usize;
+                        }
                         picker.empty_preview = if hits.is_empty() {
                             crate::tr!("picker-no-rows")
                         } else {
@@ -347,7 +470,12 @@ pub fn apply_pending_picker_results(
                         };
                     }
                     Err(error) => {
-                        picker.set_entries(Vec::new());
+                        if let Some(form_picker) = picker.form_mode_mut() {
+                            form_picker.has_more_latest_rows = false;
+                        }
+                        if !result.append {
+                            picker.set_entries(Vec::new());
+                        }
                         picker.empty_preview = crate::tr!("picker-search-failed", "error" => error.to_string());
                         app_state.interaction.command_message =
                             crate::tr!("picker-search-failed2", "error" => error.to_string());
@@ -665,6 +793,8 @@ async fn perform_form_picker_search(
     profile_name: String,
     table_filter: Option<String>,
     parsed_query: ParsedFormPickerQuery,
+    limit: u32,
+    offset: Option<u32>,
 ) -> Result<Vec<Hit>> {
     let response = grpc_client
         .search(
@@ -672,10 +802,11 @@ async fn perform_form_picker_search(
             table_filter,
             parsed_query.free_query,
             parsed_query.must,
-            Some(FORM_PICKER_RESULT_LIMIT),
+            Some(limit),
+            offset,
         )
         .await
-        .context("Tantivy picker search failed")?;
+        .context("Form picker search failed")?;
 
     Ok(response.hits)
 }

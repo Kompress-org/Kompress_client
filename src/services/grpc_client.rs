@@ -570,9 +570,10 @@ impl GrpcClient {
         free_query: String,
         must: Vec<ColumnConstraint>,
         limit: Option<u32>,
+        offset: Option<u32>,
     ) -> Result<SearchResponse> {
         self.search_client
-            .search(profile_name, table_name, free_query, must, limit)
+            .search(profile_name, table_name, free_query, must, limit, offset)
             .await
     }
 }

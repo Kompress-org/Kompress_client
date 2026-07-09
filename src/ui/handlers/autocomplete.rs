@@ -145,6 +145,7 @@ pub fn schedule_form_reference_suggestions(
                 query.clone(),
                 Vec::new(),
                 Some(25),
+                None,
             )
             .await
             .map(|response| response.hits)

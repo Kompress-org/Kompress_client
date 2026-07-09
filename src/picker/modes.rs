@@ -101,6 +101,8 @@ pub struct FormPickerState {
     pub last_dispatched_query: String,
     pub request_id: u64,
     pub loading: bool,
+    pub loaded_count: usize,
+    pub has_more_latest_rows: bool,
 }
 
 impl FormPickerState {
@@ -120,6 +122,8 @@ impl FormPickerState {
             last_dispatched_query: String::new(),
             request_id: 0,
             loading: false,
+            loaded_count: 0,
+            has_more_latest_rows: false,
         }
     }
 }

@@ -1448,6 +1448,11 @@ impl ActionExecutor {
                         }
                         KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
                             orchestrator.apply_client_focus_intent(FocusIntent::Next);
+                            orchestrator.with_picker_mut(|picker| {
+                                crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                                    state, grpc, picker,
+                                );
+                            });
                             None
                         }
                         KeybindDefaults::Select => {

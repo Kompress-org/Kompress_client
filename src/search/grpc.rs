@@ -26,6 +26,7 @@ impl SearchGrpc {
         free_query: String,
         must: Vec<ColumnConstraint>,
         limit: Option<u32>,
+        offset: Option<u32>,
     ) -> Result<SearchResponse> {
         let request = tonic::Request::new(SearchRequest {
             profile_name,
@@ -33,6 +34,7 @@ impl SearchGrpc {
             free_query,
             must,
             limit,
+            offset,
         });
         let response = self.client.search(request).await?;
         Ok(response.into_inner())
