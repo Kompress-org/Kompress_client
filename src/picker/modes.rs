@@ -103,6 +103,7 @@ pub struct FormPickerState {
     pub loading: bool,
     pub loaded_count: usize,
     pub has_more_latest_rows: bool,
+    pub has_more_search_rows: bool,
 }
 
 impl FormPickerState {
@@ -124,6 +125,7 @@ impl FormPickerState {
             loading: false,
             loaded_count: 0,
             has_more_latest_rows: false,
+            has_more_search_rows: false,
         }
     }
 }
