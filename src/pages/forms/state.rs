@@ -426,6 +426,21 @@ impl FormState {
         self.server_validations.get(index)?.as_ref()
     }
 
+    pub fn max_input_width_for_field(&self, index: usize) -> Option<u16> {
+        self.validation_max_input_width_for_field(index)
+    }
+
+    #[cfg(feature = "validation")]
+    fn validation_max_input_width_for_field(&self, index: usize) -> Option<u16> {
+        let limits = self.server_validation(index)?.limits.as_ref()?;
+        (limits.max > 0).then(|| limits.max.min(u16::MAX as u32) as u16)
+    }
+
+    #[cfg(not(feature = "validation"))]
+    fn validation_max_input_width_for_field(&self, _index: usize) -> Option<u16> {
+        None
+    }
+
     // This is the MAPPING.
     // It figures out what the focus index means for this specific page.
     pub fn map_focus(&self, focus_index: usize) -> FocusTarget {
@@ -451,6 +466,10 @@ impl DataProvider for FormState {
 
     fn field_value(&self, index: usize) -> &str {
         &self.values[index]
+    }
+
+    fn max_input_width(&self, index: usize) -> Option<u16> {
+        self.max_input_width_for_field(index)
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
@@ -571,6 +590,84 @@ mod tests {
         );
 
         assert_eq!(state.current_mode(), AppMode::Nor);
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn max_input_width_uses_validation_max_limit() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Code".to_string(),
+                display_name: "Code".to_string(),
+                data_key: "code".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        state.set_validation_rules(
+            vec![None],
+            vec![Some(common::proto::komp_ac::table_validation::FieldValidation {
+                data_key: "code".to_string(),
+                limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    min: 0,
+                    max: 12,
+                    warn_at: None,
+                    count_mode: common::proto::komp_ac::table_validation::CountMode::Chars as i32,
+                }),
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                mask: None,
+                required: false,
+                locked: false,
+            })],
+        );
+
+        assert_eq!(state.max_input_width_for_field(0), Some(12));
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn max_input_width_ignores_unbounded_validation_limit() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Code".to_string(),
+                display_name: "Code".to_string(),
+                data_key: "code".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        state.set_validation_rules(
+            vec![None],
+            vec![Some(common::proto::komp_ac::table_validation::FieldValidation {
+                data_key: "code".to_string(),
+                limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    min: 0,
+                    max: 0,
+                    warn_at: None,
+                    count_mode: common::proto::komp_ac::table_validation::CountMode::Chars as i32,
+                }),
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                mask: None,
+                required: false,
+                locked: false,
+            })],
+        );
+
+        assert_eq!(state.max_input_width_for_field(0), None);
     }
 
     #[test]
