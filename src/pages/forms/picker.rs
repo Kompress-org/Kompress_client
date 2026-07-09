@@ -13,7 +13,7 @@ use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_respons
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
-const FORM_PICKER_RESULT_LIMIT: u32 = 25;
+const FORM_PICKER_RESULT_LIMIT: u32 = 200;
 const PICKER_IGNORED_KEYS: &[&str] = &["id", "deleted", "created_at"];
 const FORM_PICKER_COMPLETION_MAX_CHARS: usize = 30;
 const FORM_PICKER_COMPLETION_ELLIPSIS: &str = "...";
