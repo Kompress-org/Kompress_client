@@ -173,7 +173,9 @@ impl ActionDecider {
                         page_id: page_id.clone(),
                         action: ResolvedAction::Keybind(kb.clone()),
                     },
-                    KeybindAction::PreviousEntry | KeybindAction::NextEntry
+                    KeybindAction::PreviousEntry
+                    | KeybindAction::NextEntry
+                    | KeybindAction::DeleteEntry
                         if matches!(page_id, PageIdentifier::Form(_)) =>
                     {
                         ActionResolution::PageLogic {

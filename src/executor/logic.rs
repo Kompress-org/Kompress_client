@@ -817,34 +817,15 @@ impl ActionExecutor {
                     }
 
                     match page_result.app_action {
-                        Some(app_action) => match app_action {
-                            // Navigate-related actions
-                            AppAction::Navigate(_)
-                            | AppAction::OpenAddValidation { .. }
-                            | AppAction::OpenAddValidationSet { .. }
-                            | AppAction::OpenAddValidationRule { .. }
-                            | AppAction::OpenAddValidationRuleForSet { .. }
-                            | AppAction::OpenAddTable { .. }
-                            | AppAction::OpenAddLogic { .. }
-                            | AppAction::OpenExport { .. }
-                            | AppAction::NextBuffer
-                            | AppAction::PreviousBuffer
-                            | AppAction::CloseCurrentBuffer
-                            | AppAction::DiscardAndCloseCurrentFormRow => Some(app_action),
-
-                            // All others trigger side effects directly
-                            _ => {
-                                return Self::handle_app_action(
-                                    app_action,
-                                    state,
-                                    orchestrator,
-                                    grpc,
-                                    router,
-                                    config,
-                                    buffer,
-                                );
-                            }
-                        },
+                        Some(app_action) => Self::dispatch_app_action(
+                            app_action,
+                            state,
+                            orchestrator,
+                            grpc,
+                            router,
+                            config,
+                            buffer,
+                        ),
                         None => {
                             if !orchestrator.has_overlay() {
                                 Self::apply_navigation_fallback(&action, orchestrator);
@@ -1053,29 +1034,15 @@ impl ActionExecutor {
                 }
 
                 match page_result.app_action {
-                    Some(app_action) => match app_action {
-                        AppAction::Navigate(_)
-                        | AppAction::OpenAddValidation { .. }
-                        | AppAction::OpenAddValidationSet { .. }
-                        | AppAction::OpenAddValidationRule { .. }
-                        | AppAction::OpenAddValidationRuleForSet { .. }
-                        | AppAction::OpenAddTable { .. }
-                        | AppAction::OpenAddLogic { .. }
-                        | AppAction::OpenExport { .. }
-                        | AppAction::NextBuffer
-                        | AppAction::PreviousBuffer
-                        | AppAction::CloseCurrentBuffer
-                        | AppAction::DiscardAndCloseCurrentFormRow => Some(app_action),
-                        _ => Self::handle_app_action(
-                            app_action,
-                            state,
-                            orchestrator,
-                            grpc,
-                            router,
-                            config,
-                            buffer,
-                        ),
-                    },
+                    Some(app_action) => Self::dispatch_app_action(
+                        app_action,
+                        state,
+                        orchestrator,
+                        grpc,
+                        router,
+                        config,
+                        buffer,
+                    ),
                     None => {
                         if !orchestrator.has_overlay() {
                             Self::apply_navigation_fallback(&action, orchestrator);
@@ -1091,6 +1058,39 @@ impl ActionExecutor {
         }
     }
 
+    fn dispatch_app_action(
+        action: AppAction,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        config: &Config,
+        buffer: &mut BufferState,
+    ) -> Option<AppAction> {
+        match action {
+            AppAction::Navigate(_)
+            | AppAction::OpenAddValidation { .. }
+            | AppAction::OpenAddValidationSet { .. }
+            | AppAction::OpenAddValidationRule { .. }
+            | AppAction::OpenAddValidationRuleForSet { .. }
+            | AppAction::OpenAddTable { .. }
+            | AppAction::OpenAddLogic { .. }
+            | AppAction::OpenExport { .. }
+            | AppAction::NextBuffer
+            | AppAction::PreviousBuffer
+            | AppAction::CloseCurrentBuffer
+            | AppAction::DiscardAndCloseCurrentFormRow => Some(action),
+            _ => Self::handle_app_action(
+                action,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            ),
+        }
+    }
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
         matches!(
             action,
@@ -1538,13 +1538,25 @@ impl ActionExecutor {
                                     if !dialog_data.buttons.is_empty() {
                                         let purpose = orchestrator.get_dialog_purpose();
                                         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
-                                        return Self::handle_dialog_result(
+                                        let app_action = Self::handle_dialog_result(
                                             DialogResult::Selected { purpose, index },
                                             state,
                                             buffer,
                                             router,
                                             Some(orchestrator),
                                         );
+
+                                        return app_action.and_then(|app_action| {
+                                            Self::dispatch_app_action(
+                                                app_action,
+                                                state,
+                                                orchestrator,
+                                                grpc,
+                                                router,
+                                                config,
+                                                buffer,
+                                            )
+                                        });
                                     }
                                 }
                             }

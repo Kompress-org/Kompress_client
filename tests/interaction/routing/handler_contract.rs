@@ -20,6 +20,23 @@ fn resolve(
     ActionDecider::resolve(&action, &focus, &page_id)
 }
 
+#[test]
+fn delete_entry_routes_to_form_page_logic() {
+    let resolution = resolve(
+        ResolvedAction::Keybind(KeybindAction::DeleteEntry),
+        FocusTarget::CanvasField(0),
+        PageIdentifier::Form("profile/table".to_string()),
+    );
+
+    assert!(matches!(
+        resolution,
+        ActionResolution::PageLogic {
+            action: ResolvedAction::Keybind(KeybindAction::DeleteEntry),
+            ..
+        }
+    ));
+}
+
 // =============================================================================
 // Focus intents always become GlobalLogic
 // =============================================================================
