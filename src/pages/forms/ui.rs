@@ -64,6 +64,7 @@ pub fn render_form_page(
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let canvas_options = CanvasDisplayOptions {
         max_input_width: None,
+        wrap_active_field: true,
         ..Default::default()
     };
     let active_field_rect = if focused {
