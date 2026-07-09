@@ -1,9 +1,12 @@
 // src/services/auth.rs
 use anyhow::{Context, Result};
 use common::proto::komp_ac::auth::{
-    AuthResponse, LoginRequest, LoginResponse, RegisterRequest,
+    AuthResponse, AuthorizationSnapshot, GetAuthorizationRequest, LoginRequest, LoginResponse,
+    RegisterRequest,
     auth_service_client::AuthServiceClient,
 };
+use tonic::Request;
+use tonic::metadata::MetadataValue;
 use tonic::transport::Channel;
 
 #[derive(Clone)]
@@ -29,7 +32,7 @@ impl AuthClient {
 
     /// Login user via gRPC.
     pub async fn login(&mut self, identifier: String, password: String) -> Result<LoginResponse> {
-        let request = tonic::Request::new(LoginRequest {
+        let request = Request::new(LoginRequest {
             identifier,
             password,
         });
@@ -46,7 +49,7 @@ impl AuthClient {
         password_confirmation: Option<String>,
         role: Option<String>,
     ) -> Result<AuthResponse> {
-        let request = tonic::Request::new(RegisterRequest {
+        let request = Request::new(RegisterRequest {
             username,
             email,
             password: password.unwrap_or_default(),
@@ -54,6 +57,16 @@ impl AuthClient {
             role: role.unwrap_or_default(),
         });
         let response = self.client.register(request).await?.into_inner();
+        Ok(response)
+    }
+
+    pub async fn get_authorization(&mut self, access_token: &str) -> Result<AuthorizationSnapshot> {
+        let mut request = Request::new(GetAuthorizationRequest {});
+        let auth_value = MetadataValue::try_from(format!("Bearer {access_token}"))
+            .context("Failed to encode authorization header")?;
+        request.metadata_mut().insert("authorization", auth_value);
+
+        let response = self.client.get_authorization(request).await?.into_inner();
         Ok(response)
     }
 }

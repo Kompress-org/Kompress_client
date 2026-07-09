@@ -14,11 +14,19 @@ pub const APP_NAME: &str = "komp_ac_client";
 pub const TOKEN_FILE_NAME: &str = "auth.token";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct StoredPermission {
+    pub resource: String,
+    pub action: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct StoredAuthData {
     pub access_token: String,
     pub user_id: String,
     pub role: String,
     pub username: String,
+    #[serde(default)]
+    pub permissions: Vec<StoredPermission>,
     #[serde(default)]
     pub selected_profile: Option<String>,
 }

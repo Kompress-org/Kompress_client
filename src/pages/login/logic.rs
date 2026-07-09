@@ -1,13 +1,13 @@
 // src/pages/login/logic.rs
 
-use crate::config::storage::storage::{StoredAuthData, save_auth_data};
+use crate::config::storage::storage::{StoredAuthData, StoredPermission, save_auth_data};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusManagerExt;
 use crate::pages::login::LoginFormState;
 use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::UserRole;
+use crate::state::pages::auth::{PermissionSet, UserRole};
 use crate::ui::handlers::context::DialogPurpose;
 use common::proto::komp_ac::auth::LoginResponse;
 use tokio::spawn;
@@ -33,6 +33,20 @@ pub fn handle_login_result(
             app_state.auth_state.auth_token = Some(response.access_token.clone());
             app_state.auth_state.user_id = Some(response.user_id.clone());
             app_state.auth_state.role = Some(UserRole::map_from_string(&response.role));
+            app_state.auth_state.permissions = response
+                .authorization
+                .as_ref()
+                .map(|authorization| {
+                    PermissionSet::from_pairs(
+                        authorization
+                            .permissions
+                            .iter()
+                            .map(|permission| {
+                                (permission.resource.clone(), permission.action.clone())
+                            }),
+                    )
+                })
+                .unwrap_or_default();
             app_state.auth_state.decoded_username = Some(response.username.clone());
 
             let data_to_store = StoredAuthData {
@@ -40,6 +54,15 @@ pub fn handle_login_result(
                 user_id: response.user_id.clone(),
                 role: response.role.clone(),
                 username: response.username.clone(),
+                permissions: app_state
+                    .auth_state
+                    .permissions
+                    .iter()
+                    .map(|(resource, action)| StoredPermission {
+                        resource: resource.to_string(),
+                        action: action.to_string(),
+                    })
+                    .collect(),
                 selected_profile: None,
             };
             if let Err(e) = save_auth_data(&data_to_store) {

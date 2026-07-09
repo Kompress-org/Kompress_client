@@ -1,6 +1,7 @@
 // src/state/pages/auth.rs
 
 use crate::buffer::AppView;
+use std::collections::HashSet;
 
 /// Strongly typed user roles
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,6 +11,38 @@ pub enum UserRole {
     Accountant,
     Viewer,
     Unknown(String), // fallback for unexpected roles
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PermissionSet {
+    permissions: HashSet<(String, String)>,
+}
+
+impl PermissionSet {
+    pub fn from_pairs<I, R, A>(permissions: I) -> Self
+    where
+        I: IntoIterator<Item = (R, A)>,
+        R: Into<String>,
+        A: Into<String>,
+    {
+        Self {
+            permissions: permissions
+                .into_iter()
+                .map(|(resource, action)| (resource.into(), action.into()))
+                .collect(),
+        }
+    }
+
+    pub fn can(&self, resource: &str, action: &str) -> bool {
+        self.permissions
+            .contains(&(resource.to_string(), action.to_string()))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.permissions
+            .iter()
+            .map(|(resource, action)| (resource.as_str(), action.as_str()))
+    }
 }
 
 impl UserRole {
@@ -44,6 +77,7 @@ pub struct AuthState {
     pub auth_token: Option<String>,
     pub user_id: Option<String>,
     pub role: Option<UserRole>,
+    pub permissions: PermissionSet,
     pub decoded_username: Option<String>,
 }
 
