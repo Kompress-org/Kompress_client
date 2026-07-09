@@ -1634,7 +1634,11 @@ impl ActionExecutor {
                 path: _,
                 delta: _,
             }
-            | AppAction::FormFetchData { path: _ } => {
+            | AppAction::FormFetchData { path: _ }
+            | AppAction::TriggerDeleteFormRow {
+                path: _,
+                record_id: _,
+            } => {
                 crate::pages::forms::logic::handle_side_effect(state, grpc, action);
                 None
             }
@@ -1800,6 +1804,21 @@ impl ActionExecutor {
                         format!("Delete {} selected validation item(s)?", count),
                         vec![crate::tr!("common-remove"), crate::tr!("common-cancel")],
                         crate::ui::handlers::context::DialogPurpose::ConfirmDeleteValidationLibraryItems,
+                    ),
+                ));
+                None
+            }
+            AppAction::ConfirmDeleteFormRow { path, record_id } => {
+                state.pending_form_delete = Some(crate::state::app::state::PendingFormDelete {
+                    path,
+                    record_id,
+                });
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                    crate::dialog::DialogData::new(
+                        "Delete entry",
+                        format!("Delete entry {}?", record_id),
+                        vec![crate::tr!("common-delete"), crate::tr!("common-cancel")],
+                        crate::ui::handlers::context::DialogPurpose::ConfirmDeleteFormRow,
                     ),
                 ));
                 None

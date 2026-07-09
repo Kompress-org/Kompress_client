@@ -142,6 +142,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Next entry",
         )
         .modes(NOR),
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::DeleteEntry),
+            "delete_entry",
+            "Delete entry",
+        )
+        .modes(NOR),
         // --- Command line / overlays ---
         BindableActionInfo::new(
             cmd(KeybindActionCommand::FindFilePaletteToggle),

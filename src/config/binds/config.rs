@@ -127,6 +127,8 @@ pub struct CommandAliases {
     #[serde(default)]
     pub revert_and_previous_entry: Vec<String>,
     #[serde(default)]
+    pub delete_entry: Vec<String>,
+    #[serde(default)]
     pub find_file_palette_toggle: Vec<String>,
     #[serde(default)]
     pub print: Vec<String>,

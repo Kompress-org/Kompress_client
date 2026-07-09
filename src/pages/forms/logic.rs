@@ -347,6 +347,24 @@ pub fn handle_form_action(
     path: &str,
     state: &AppState,
 ) -> PageActionResult {
+    if matches!(action, ResolvedAction::Keybind(KeybindAction::DeleteEntry)) {
+        let Some(form) = state.form_state_for_path_ref(path) else {
+            return PageActionResult::none();
+        };
+        if form.id <= 0 {
+            return PageActionResult::app(AppAction::ShowDialog {
+                title: "Delete entry".to_string(),
+                message: "No saved row is loaded.".to_string(),
+                buttons: vec![crate::tr!("common-ok")],
+                purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
+            });
+        }
+        return PageActionResult::app(AppAction::ConfirmDeleteFormRow {
+            path: path.to_string(),
+            record_id: form.id,
+        });
+    }
+
     let has_unsaved_changes = state
         .form_state_for_path_ref(path)
         .is_some_and(|form| form.has_unsaved_changes());
@@ -703,7 +721,90 @@ pub fn handle_side_effect(
                 state.apply_form_draft_for_current_row(&path);
             }
         }
+        AppAction::TriggerDeleteFormRow { path, record_id } => {
+            delete_form_row(state, grpc, &path, record_id);
+        }
         _ => {}
+    }
+}
+
+fn delete_form_row(
+    state: &mut crate::state::app::state::AppState,
+    grpc: &mut crate::services::grpc_client::GrpcClient,
+    path: &str,
+    record_id: i64,
+) {
+    let Some((profile_name, table_name, position)) = state.form_state_for_path_ref(path).map(|fs| {
+        (
+            fs.profile_name.clone(),
+            fs.table_name.clone(),
+            fs.current_position,
+        )
+    }) else {
+        state.interaction.command_message = "Current form row is not loaded.".to_string();
+        return;
+    };
+
+    let delete_result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(grpc.delete_table_data(
+            profile_name.clone(),
+            table_name.clone(),
+            record_id,
+        ))
+    });
+
+    match delete_result {
+        Ok(response) if response.success => {
+            state.clear_form_draft(path, position, record_id);
+        }
+        Ok(_) => {
+            state.interaction.command_message =
+                format!("Entry {} was already deleted or not found.", record_id);
+            return;
+        }
+        Err(error) => {
+            state.interaction.command_message =
+                format!("Failed to delete entry {}: {}", record_id, error);
+            return;
+        }
+    }
+
+    let reload_result = {
+        let Some(form_state) = state.form_state_for_path(path) else {
+            return;
+        };
+        tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async {
+                let total_count = grpc
+                    .get_table_data_count(profile_name.clone(), table_name.clone())
+                    .await?;
+                form_state.total_count = total_count;
+                if total_count == 0 {
+                    form_state.current_position = 1;
+                } else if position > total_count {
+                    form_state.current_position = total_count;
+                } else {
+                    form_state.current_position = position;
+                }
+                crate::services::ui_service::UiService::load_table_data_by_position(
+                    grpc, form_state,
+                )
+                .await
+            })
+        })
+    };
+
+    match reload_result {
+        Ok(message) => {
+            state.interaction.command_message =
+                format!("Deleted entry {}. {}", record_id, message);
+        }
+        Err(error) => {
+            state.interaction.command_message = format!(
+                "Deleted entry {}, but failed to reload table {}.{}: {}",
+                record_id, profile_name, table_name, error
+            );
+        }
     }
 }
 

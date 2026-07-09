@@ -72,6 +72,8 @@ pub enum KeybindAction {
     PreviousEntry,
     #[strum(serialize = "next_entry")]
     NextEntry,
+    #[strum(serialize = "delete_entry")]
+    DeleteEntry,
 
     // Buffer
     Buffer(KeybindActionBuffer),

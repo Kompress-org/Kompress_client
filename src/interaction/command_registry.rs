@@ -62,6 +62,11 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry)
     );
     register_aliases!(
+        "delete_entry",
+        &commands.delete_entry,
+        ResolvedAction::Keybind(KeybindAction::DeleteEntry)
+    );
+    register_aliases!(
         "find_file_palette_toggle",
         &commands.find_file_palette_toggle,
         ResolvedAction::Keybind(KeybindAction::CommandLine(
@@ -122,6 +127,11 @@ pub fn system_defaults() -> CommandRegistry {
             "revert_and_previous_entry",
             "revert_and_previous_entry",
             ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry),
+        ),
+        (
+            "delete_entry",
+            "delete",
+            ResolvedAction::Keybind(KeybindAction::DeleteEntry),
         ),
         (
             "find_file_palette_toggle",

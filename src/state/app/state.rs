@@ -110,6 +110,12 @@ pub struct PendingFormPickerSelection {
     pub record_id: i64,
 }
 
+#[derive(Debug, Clone)]
+pub struct PendingFormDelete {
+    pub path: String,
+    pub record_id: i64,
+}
+
 pub struct AppState {
     // Core editor state
     pub current_dir: String,
@@ -142,6 +148,7 @@ pub struct AppState {
     pub form_drafts: HashMap<FormDraftKey, FormState>,
     pub forms_runtime: FormRuntime,
     pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
+    pub pending_form_delete: Option<PendingFormDelete>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
 }
@@ -201,6 +208,7 @@ impl AppState {
             form_drafts: HashMap::new(),
             forms_runtime: FormRuntime::new(),
             pending_form_picker_selection: None,
+            pending_form_delete: None,
 
             #[cfg(feature = "ui-debug")]
             debug_state: None,

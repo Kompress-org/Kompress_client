@@ -59,6 +59,7 @@ save_and_quit = ["wq"]
 revert = ["r"]
 find_file_palette_toggle = ["ff"]
 print = ["print"]
+delete = ["delete"]
 
 [i18n]
 language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Czech)

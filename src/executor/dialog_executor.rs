@@ -83,6 +83,21 @@ impl ActionExecutor {
                 }
             }
 
+            Some(DialogPurpose::ConfirmDeleteFormRow) => {
+                if index == 0 {
+                    if let Some(pending) = state.pending_form_delete.take() {
+                        return Some(AppAction::TriggerDeleteFormRow {
+                            path: pending.path,
+                            record_id: pending.record_id,
+                        });
+                    }
+                    return None;
+                }
+
+                state.pending_form_delete = None;
+                state.interaction.command_message = crate::tr!("status-deletion-cancelled");
+            }
+
             Some(DialogPurpose::ConfirmDeleteValidationLibraryItems) => {
                 if index == 0 {
                     let targets = state.interaction.pending_validation_delete_targets.clone();

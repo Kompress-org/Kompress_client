@@ -63,6 +63,14 @@ pub enum AppAction {
     FormFetchData {
         path: String,
     },
+    ConfirmDeleteFormRow {
+        path: String,
+        record_id: i64,
+    },
+    TriggerDeleteFormRow {
+        path: String,
+        record_id: i64,
+    },
     SetSelectedProfile {
         profile_name: Option<String>,
     },
