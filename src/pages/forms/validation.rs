@@ -116,7 +116,6 @@ fn build_canvas_character_limits(validation: &FieldValidation) -> Option<Charact
         .and_then(|limits| (limits.min > 0).then_some(limits.min as usize))
         .or_else(|| validation.required.then_some(1));
     let max = limits.and_then(|limits| (limits.max > 0).then_some(limits.max as usize));
-    let warn_at = limits.and_then(|limits| limits.warn_at.map(|warn| warn as usize));
     let count_mode = limits
         .map(|limits| map_count_mode(limits.count_mode))
         .unwrap_or(CountMode::Characters);
@@ -129,10 +128,6 @@ fn build_canvas_character_limits(validation: &FieldValidation) -> Option<Charact
     }?;
 
     character_limits = character_limits.with_count_mode(count_mode);
-    if let Some(warn_at) = warn_at {
-        character_limits = character_limits.with_warning_threshold(warn_at);
-    }
-
     Some(character_limits)
 }
 
@@ -648,6 +643,34 @@ mod tests {
 
         assert_eq!(mask.apply_to_display(""), " - - ");
         assert_eq!(mask.apply_to_display("12"), "1-2- ");
+    }
+
+    #[test]
+    fn client_populates_constraint_errors_but_not_advisory_warnings() {
+        let validation = FieldValidation {
+            data_key: "code".to_string(),
+            limits: Some(PbCharacterLimits {
+                min: 3,
+                max: 10,
+                warn_at: Some(8),
+                count_mode: PbCountMode::Chars as i32,
+            }),
+            pattern: None,
+            allowed_values: None,
+            external_validation_enabled: false,
+            mask: None,
+            required: false,
+            locked: false,
+        };
+
+        let set = build_form_validation_set(&[text_field("code")], vec![validation]);
+        let config = set.canvas[0].as_ref().expect("canvas config");
+
+        assert!(config.validate_content("hi").is_error());
+        assert!(matches!(
+            config.validate_content("12345678"),
+            tui_pages::canvas::ValidationResult::Valid
+        ));
     }
 
     #[test]
