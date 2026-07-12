@@ -21,7 +21,6 @@ define_buttons!(AddTableButton {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddTableSection {
     Columns,
-    Money,
     Relations,
 }
 
@@ -86,7 +85,6 @@ impl AddTablePageState {
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
         self.state.column_table_state.select(None);
-        self.state.money_table_state.select(None);
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
@@ -102,12 +100,6 @@ impl AddTablePageState {
                 self.state.focused_column_index = Some(*item);
             }
             Some(FocusTarget::SectionItem { section: 1, item })
-                if self.state.step == AddTableStep::Options
-                    && *item < self.state.money_column_count() =>
-            {
-                self.state.money_table_state.select(Some(*item));
-            }
-            Some(FocusTarget::SectionItem { section: 2, item })
                 if *item < self.state.links.len() =>
             {
                 self.state.link_table_state.select(Some(*item));
@@ -153,12 +145,6 @@ impl AddTablePageState {
                     }
                 }
                 1 => {
-                    if let Some(column) = self.state.money_column_mut(item) {
-                        column.money_mode = column.money_mode.next();
-                        self.state.has_unsaved_changes = true;
-                    }
-                }
-                2 => {
                     if let Some(link) = self.state.links.get_mut(item) {
                         link.mode = link.mode.next();
                         self.state.has_unsaved_changes = true;
@@ -318,8 +304,7 @@ impl ActionHandler for AddTablePageState {
                 if let FocusTarget::Section(section) = focus {
                     let item_count = match section {
                         0 => self.column_count(),
-                        1 => self.state.money_column_count(),
-                        2 => self.link_count(),
+                        1 => self.link_count(),
                         _ => 0,
                     };
                     if item_count == 0 {
@@ -374,7 +359,6 @@ impl Focusable for AddTablePageState {
             // rendered — the input panel is gone, so it must not be focusable.
             AddTableStep::Options => PageFocusBuilder::new()
                 .section(AddTableSection::Columns as usize)
-                .section(AddTableSection::Money as usize)
                 .section(AddTableSection::Relations as usize)
                 .button(AddTableButton::Back.index())
                 .button(AddTableButton::Save.index())
@@ -522,12 +506,13 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 5);
+        assert_eq!(page.state.input_field_count(), 6);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
         assert_eq!(page.state.field_name(2), "Base currency");
         assert!(page.state.supports_suggestions(0));
         assert!(page.state.supports_suggestions(4));
+        assert!(page.state.supports_suggestions(5));
     }
 
     #[test]

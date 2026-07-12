@@ -123,6 +123,8 @@ fn add_table_columns_step_focus_targets_are_exact() {
             FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
             FocusTarget::CanvasField(2),
+            FocusTarget::CanvasField(3),
+            FocusTarget::CanvasField(4),
             FocusTarget::Button(AddTableButton::AddColumn.index()),
             FocusTarget::Section(AddTableSection::Columns as usize),
             FocusTarget::Button(AddTableButton::Continue.index()),
