@@ -12,6 +12,9 @@ const COLUMN_TYPES: &[&str] = &[
     "decimal(10,2)",
 ];
 
+const IMMUTABLE_VALUES: &[&str] = &["false", "true"];
+const ROUNDING_VALUES: &[&str] = &["none", "half-up"];
+
 fn column_type_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
     let query = query.to_lowercase();
     COLUMN_TYPES
@@ -132,6 +135,8 @@ pub struct AddTableState {
     pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
+    pub column_immutable_input: String,
+    pub column_rounding_input: String,
     pub columns: Vec<ColumnDefinition>,
     pub links: Vec<LinkDefinition>,
     pub step: AddTableStep,
@@ -160,6 +165,8 @@ impl Default for AddTableState {
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
+            column_immutable_input: "false".to_string(),
+            column_rounding_input: "none".to_string(),
             columns: Vec::new(),
             links: Vec::new(),
             step: AddTableStep::Columns,
@@ -181,9 +188,20 @@ impl AddTableState {
     const BASE_CURRENCY_FIELD_INDEX: usize = 1;
     const COLUMN_NAME_FIELD_INDEX: usize = 2;
     const COLUMN_TYPE_FIELD_INDEX: usize = 3;
+    const COLUMN_IMMUTABLE_FIELD_INDEX: usize = 4;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 5;
 
     pub fn input_field_count(&self) -> usize {
-        if self.creating_new_profile { 5 } else { 4 }
+        let base_count = if self.creating_new_profile { 5 } else { 4 };
+        if self.is_money_column_input() {
+            base_count + 2
+        } else {
+            base_count
+        }
+    }
+
+    fn is_money_column_input(&self) -> bool {
+        self.column_type_input.trim().eq_ignore_ascii_case("money")
     }
 
     fn field_index(&self, index: usize) -> Option<usize> {
@@ -215,12 +233,24 @@ impl AddTableState {
             name: column_name.clone(),
             data_type: column_type.clone(),
             indexed: false,
-            money_mode: MoneyMode::Mutable,
+            money_mode: if column_type.eq_ignore_ascii_case("money")
+                && self.column_immutable_input.trim().eq_ignore_ascii_case("true")
+            {
+                if self.column_rounding_input.trim().eq_ignore_ascii_case("half-up") {
+                    MoneyMode::ImmutableRounded
+                } else {
+                    MoneyMode::ImmutableExact
+                }
+            } else {
+                MoneyMode::Mutable
+            },
             selected: false,
         });
 
         self.column_name_input.clear();
         self.column_type_input.clear();
+        self.column_immutable_input = "false".to_string();
+        self.column_rounding_input = "none".to_string();
         self.has_unsaved_changes = true;
 
         Some(crate::tr!("status-column-added", "column" => column_name.clone()))
@@ -352,6 +382,8 @@ impl DataProvider for AddTableState {
             Some(Self::BASE_CURRENCY_FIELD_INDEX) => "Base currency",
             Some(Self::COLUMN_NAME_FIELD_INDEX) => "Column name",
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Column type",
+            Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) => "Immutable",
+            Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => "Rounding",
             _ => "",
         }
     }
@@ -366,6 +398,8 @@ impl DataProvider for AddTableState {
             Some(Self::BASE_CURRENCY_FIELD_INDEX) => &self.base_currency,
             Some(Self::COLUMN_NAME_FIELD_INDEX) => &self.column_name_input,
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
+            Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) => &self.column_immutable_input,
+            Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => &self.column_rounding_input,
             _ => "",
         }
     }
@@ -379,6 +413,8 @@ impl DataProvider for AddTableState {
                 Some(Self::BASE_CURRENCY_FIELD_INDEX) => self.base_currency = value,
                 Some(Self::COLUMN_NAME_FIELD_INDEX) => self.column_name_input = value,
                 Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
+                Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) => self.column_immutable_input = value,
+                Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => self.column_rounding_input = value,
                 _ => return,
             }
         }
@@ -389,11 +425,15 @@ impl DataProvider for AddTableState {
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.is_profile_name_field(field_index)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
+            || self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX)
+            || self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if self.is_profile_name_field(field_index)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
+            || self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX)
+            || self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
         } else {
@@ -406,10 +446,26 @@ impl DataProvider for AddTableState {
             profile_name_suggestions(query, &self.available_profiles)
         } else if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             column_type_suggestions_sync(query)
+        } else if self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) {
+            fixed_suggestions(query, IMMUTABLE_VALUES)
+        } else if self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX) {
+            fixed_suggestions(query, ROUNDING_VALUES)
         } else {
             Vec::new()
         }
     }
+}
+
+fn fixed_suggestions(query: &str, values: &[&str]) -> Vec<SuggestionItem> {
+    let query = query.to_ascii_lowercase();
+    values
+        .iter()
+        .filter(|value| query.is_empty() || value.starts_with(&query))
+        .map(|value| SuggestionItem {
+            display_text: (*value).to_string(),
+            value_to_store: (*value).to_string(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -424,5 +480,34 @@ mod tests {
         let hits = profile_name_suggestions("bil", &profiles);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].value_to_store, "billing");
+    }
+
+    #[test]
+    fn money_column_input_adds_immutable_and_rounding_fields() {
+        let mut state = AddTableState::default();
+        assert_eq!(state.field_count(), 4);
+
+        state.column_type_input = "money".to_string();
+
+        assert_eq!(state.field_count(), 6);
+        assert_eq!(state.field_name(4), "Immutable");
+        assert_eq!(state.field_value(4), "false");
+        assert_eq!(state.field_name(5), "Rounding");
+        assert_eq!(state.field_value(5), "none");
+    }
+
+    #[test]
+    fn money_inputs_set_new_column_behavior() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "amount".to_string();
+        state.column_type_input = "money".to_string();
+        state.column_immutable_input = "true".to_string();
+        state.column_rounding_input = "half-up".to_string();
+
+        state.add_column_from_inputs();
+
+        assert_eq!(state.columns[0].money_mode, MoneyMode::ImmutableRounded);
+        assert_eq!(state.column_immutable_input, "false");
+        assert_eq!(state.column_rounding_input, "none");
     }
 }

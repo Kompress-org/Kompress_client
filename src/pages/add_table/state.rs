@@ -63,7 +63,9 @@ impl AddTablePageState {
         &mut self,
         key_event: crossterm::event::KeyEvent,
     ) -> tui_pages::canvas::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
+        let outcome = self.editor.handle_key_event(key_event);
+        self.sync_from_editor();
+        outcome
     }
 
     pub fn mode(&self) -> AppMode {
