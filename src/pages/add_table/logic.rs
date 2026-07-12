@@ -1,10 +1,10 @@
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
-use crate::pages::add_table::data::AddTableState;
+use crate::pages::add_table::data::{AddTableState, MoneyMode};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_definition::{
-    ColumnDefinition as ProtoColumnDefinition, PostTableDefinitionRequest,
+    ColumnDefinition as ProtoColumnDefinition, MoneyRounding, PostTableDefinitionRequest,
     TableLink as ProtoTableLink,
 };
 
@@ -25,6 +25,11 @@ async fn handle_save_table_action(
         .map(|column| ProtoColumnDefinition {
             name: column.name.clone(),
             field_type: column.data_type.clone(),
+            immutable: !matches!(column.money_mode, MoneyMode::Mutable),
+            rounding: match column.money_mode {
+                MoneyMode::ImmutableRounded => MoneyRounding::HalfUp.into(),
+                MoneyMode::Mutable | MoneyMode::ImmutableExact => MoneyRounding::None.into(),
+            },
         })
         .collect();
 
@@ -46,6 +51,11 @@ async fn handle_save_table_action(
         indexes,
         links,
         profile_name: add_table_state.profile_name.clone(),
+        base_currency: if add_table_state.money_column_count() == 0 {
+            String::new()
+        } else {
+            add_table_state.base_currency.trim().to_ascii_uppercase()
+        },
     };
 
     let response = grpc_client.post_table_definition(request).await?;

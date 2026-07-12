@@ -37,7 +37,7 @@ pub fn render_add_table(
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4),
+            Constraint::Length(5),
             Constraint::Min(14),
             Constraint::Length(3),
         ])
@@ -118,10 +118,17 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
         )),
         Line::from(Span::styled(
             format!(
+                "Base currency: {}",
+                editor_data.base_currency.trim().to_ascii_uppercase()
+            ),
+            theme.text,
+        )),
+        Line::from(Span::styled(
+            format!(
                 "Step: {}  Columns: {}  Indexes: {}  Relations: {} optional, {} required",
                 match state.state.step {
                     AddTableStep::Columns => "columns",
-                    AddTableStep::Options => "indexes and relations",
+                    AddTableStep::Options => "indexes, money and relations",
                 },
                 editor_data.columns.len(),
                 indexed_count,
@@ -178,15 +185,60 @@ fn render_options_step(
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Percentage(48),
+            Constraint::Percentage(34),
             Constraint::Length(1),
-            Constraint::Percentage(52),
+            Constraint::Percentage(30),
+            Constraint::Length(1),
+            Constraint::Percentage(36),
         ])
         .split(area);
 
     render_user_columns(f, chunks[0], theme, state, focus_query, true);
-    render_relations(f, chunks[2], theme, state, focus_query);
+    render_money_columns(f, chunks[2], theme, state, focus_query);
+    render_relations(f, chunks[4], theme, state, focus_query);
     None
+}
+
+fn render_money_columns(
+    f: &mut Frame,
+    area: Rect,
+    theme: &Theme,
+    state: &mut AddTablePageState,
+    focus_query: &FocusQuery,
+) {
+    let has_focus = section_has_focus(focus_query, AddTableSection::Money as usize);
+    let block = pane_block(" Money behavior ", theme, has_focus);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let mut rows = state
+        .state
+        .columns
+        .iter()
+        .filter(|column| column.data_type.eq_ignore_ascii_case("money"))
+        .map(|column| {
+            Row::new(vec![
+                Cell::from(column.money_mode.label()),
+                Cell::from(column.name.clone()),
+            ])
+            .style(theme.text)
+        })
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        rows.push(
+            Row::new(vec![Cell::from("none"), Cell::from("No money columns")])
+                .style(theme.muted),
+        );
+    }
+
+    let table = Table::new(rows, [Constraint::Length(24), Constraint::Percentage(100)])
+        .header(table_header(
+            ["behavior".to_string(), "column".to_string()],
+            theme,
+        ))
+        .row_highlight_style(row_highlight_style(theme))
+        .highlight_symbol("");
+    f.render_stateful_widget(table, inner, &mut state.state.money_table_state);
 }
 
 fn render_input_panel(
@@ -402,12 +454,21 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
         );
     } else {
         rows.extend(state.columns.iter().map(|column| {
+            let option = match (
+                column.indexed,
+                column.data_type.eq_ignore_ascii_case("money"),
+            ) {
+                (true, true) => format!("indexed, {}", column.money_mode.label()),
+                (true, false) => "indexed".to_string(),
+                (false, true) => column.money_mode.label().to_string(),
+                (false, false) => String::new(),
+            };
             preview_row(
                 theme,
                 if column.selected { "[*]" } else { "[ ]" },
                 &column.name,
                 &column.data_type,
-                if column.indexed { "indexed" } else { "" },
+                &option,
                 "user",
             )
         }));

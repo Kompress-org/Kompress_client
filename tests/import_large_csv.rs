@@ -71,9 +71,12 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             columns: vec![ColumnDefinition {
                 name: "name".to_string(),
                 field_type: "text".to_string(),
+                immutable: false,
+                rounding: 0,
             }],
             indexes: Vec::new(),
             links: Vec::new(),
+            base_currency: String::new(),
         })
         .await?;
 

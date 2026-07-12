@@ -3,15 +3,10 @@ use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 
 const COLUMN_TYPES: &[&str] = &[
     "text",
-    "string",
     "boolean",
-    "timestamp",
     "timestamptz",
-    "time",
     "money",
-    "integer",
     "int",
-    "biginteger",
     "bigint",
     "date",
     "decimal(10,2)",
@@ -53,8 +48,34 @@ pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
     pub indexed: bool,
+    pub money_mode: MoneyMode,
     /// Transient UI flag: column is marked with `[*]` for deletion.
     pub selected: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoneyMode {
+    Mutable,
+    ImmutableExact,
+    ImmutableRounded,
+}
+
+impl MoneyMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mutable => "mutable",
+            Self::ImmutableExact => "immutable / exact",
+            Self::ImmutableRounded => "immutable / half-up",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Mutable => Self::ImmutableExact,
+            Self::ImmutableExact => Self::ImmutableRounded,
+            Self::ImmutableRounded => Self::Mutable,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +129,7 @@ pub struct AddTableState {
     pub profile_name_input: String,
     pub creating_new_profile: bool,
     pub table_name: String,
+    pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
     pub columns: Vec<ColumnDefinition>,
@@ -116,6 +138,7 @@ pub struct AddTableState {
     pub relations_loaded_for_profile: Option<String>,
     pub focused_column_index: Option<usize>,
     pub column_table_state: TableState,
+    pub money_table_state: TableState,
     pub link_table_state: TableState,
     pub has_unsaved_changes: bool,
     /// Existing profile names, used to power Profile-name suggestions.
@@ -134,6 +157,7 @@ impl Default for AddTableState {
             profile_name_input: String::new(),
             creating_new_profile: false,
             table_name: String::new(),
+            base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
             columns: Vec::new(),
@@ -142,6 +166,7 @@ impl Default for AddTableState {
             relations_loaded_for_profile: None,
             focused_column_index: None,
             column_table_state: TableState::default(),
+            money_table_state: TableState::default(),
             link_table_state: TableState::default(),
             has_unsaved_changes: false,
             available_profiles: Vec::new(),
@@ -153,11 +178,12 @@ impl Default for AddTableState {
 
 impl AddTableState {
     const TABLE_NAME_FIELD_INDEX: usize = 0;
-    const COLUMN_NAME_FIELD_INDEX: usize = 1;
-    const COLUMN_TYPE_FIELD_INDEX: usize = 2;
+    const BASE_CURRENCY_FIELD_INDEX: usize = 1;
+    const COLUMN_NAME_FIELD_INDEX: usize = 2;
+    const COLUMN_TYPE_FIELD_INDEX: usize = 3;
 
     pub fn input_field_count(&self) -> usize {
-        if self.creating_new_profile { 4 } else { 3 }
+        if self.creating_new_profile { 5 } else { 4 }
     }
 
     fn field_index(&self, index: usize) -> Option<usize> {
@@ -189,6 +215,7 @@ impl AddTableState {
             name: column_name.clone(),
             data_type: column_type.clone(),
             indexed: false,
+            money_mode: MoneyMode::Mutable,
             selected: false,
         });
 
@@ -287,6 +314,20 @@ impl AddTableState {
             .collect()
     }
 
+    pub fn money_column_count(&self) -> usize {
+        self.columns
+            .iter()
+            .filter(|column| column.data_type.eq_ignore_ascii_case("money"))
+            .count()
+    }
+
+    pub fn money_column_mut(&mut self, money_index: usize) -> Option<&mut ColumnDefinition> {
+        self.columns
+            .iter_mut()
+            .filter(|column| column.data_type.eq_ignore_ascii_case("money"))
+            .nth(money_index)
+    }
+
     pub fn preview_user_column_offset(&self) -> usize {
         2 + self
             .links
@@ -308,6 +349,7 @@ impl DataProvider for AddTableState {
 
         match self.field_index(index) {
             Some(Self::TABLE_NAME_FIELD_INDEX) => "Table name",
+            Some(Self::BASE_CURRENCY_FIELD_INDEX) => "Base currency",
             Some(Self::COLUMN_NAME_FIELD_INDEX) => "Column name",
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Column type",
             _ => "",
@@ -321,6 +363,7 @@ impl DataProvider for AddTableState {
 
         match self.field_index(index) {
             Some(Self::TABLE_NAME_FIELD_INDEX) => &self.table_name,
+            Some(Self::BASE_CURRENCY_FIELD_INDEX) => &self.base_currency,
             Some(Self::COLUMN_NAME_FIELD_INDEX) => &self.column_name_input,
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
             _ => "",
@@ -333,6 +376,7 @@ impl DataProvider for AddTableState {
         } else {
             match self.field_index(index) {
                 Some(Self::TABLE_NAME_FIELD_INDEX) => self.table_name = value,
+                Some(Self::BASE_CURRENCY_FIELD_INDEX) => self.base_currency = value,
                 Some(Self::COLUMN_NAME_FIELD_INDEX) => self.column_name_input = value,
                 Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
                 _ => return,

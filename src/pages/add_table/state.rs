@@ -21,6 +21,7 @@ define_buttons!(AddTableButton {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddTableSection {
     Columns,
+    Money,
     Relations,
 }
 
@@ -83,6 +84,7 @@ impl AddTablePageState {
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
         self.state.column_table_state.select(None);
+        self.state.money_table_state.select(None);
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
@@ -98,6 +100,12 @@ impl AddTablePageState {
                 self.state.focused_column_index = Some(*item);
             }
             Some(FocusTarget::SectionItem { section: 1, item })
+                if self.state.step == AddTableStep::Options
+                    && *item < self.state.money_column_count() =>
+            {
+                self.state.money_table_state.select(Some(*item));
+            }
+            Some(FocusTarget::SectionItem { section: 2, item })
                 if *item < self.state.links.len() =>
             {
                 self.state.link_table_state.select(Some(*item));
@@ -143,6 +151,12 @@ impl AddTablePageState {
                     }
                 }
                 1 => {
+                    if let Some(column) = self.state.money_column_mut(item) {
+                        column.money_mode = column.money_mode.next();
+                        self.state.has_unsaved_changes = true;
+                    }
+                }
+                2 => {
                     if let Some(link) = self.state.links.get_mut(item) {
                         link.mode = link.mode.next();
                         self.state.has_unsaved_changes = true;
@@ -188,6 +202,9 @@ impl AddTablePageState {
                     "error" => error
                 ))));
             }
+        }
+        if let Some(error) = validate_base_currency(&self.state) {
+            return Ok(PageActionResult::app(save_error(error)));
         }
 
         self.state.step = AddTableStep::Options;
@@ -266,6 +283,9 @@ impl AddTablePageState {
                 ))));
             }
         }
+        if let Some(error) = validate_base_currency(&self.state) {
+            return Ok(Some(save_error(error)));
+        }
 
         let mut draft = self.state.clone();
         draft.profile_name = profile_name;
@@ -296,7 +316,8 @@ impl ActionHandler for AddTablePageState {
                 if let FocusTarget::Section(section) = focus {
                     let item_count = match section {
                         0 => self.column_count(),
-                        1 => self.link_count(),
+                        1 => self.state.money_column_count(),
+                        2 => self.link_count(),
                         _ => 0,
                     };
                     if item_count == 0 {
@@ -351,6 +372,7 @@ impl Focusable for AddTablePageState {
             // rendered — the input panel is gone, so it must not be focusable.
             AddTableStep::Options => PageFocusBuilder::new()
                 .section(AddTableSection::Columns as usize)
+                .section(AddTableSection::Money as usize)
                 .section(AddTableSection::Relations as usize)
                 .button(AddTableButton::Back.index())
                 .button(AddTableButton::Save.index())
@@ -358,6 +380,18 @@ impl Focusable for AddTablePageState {
                 .build(),
         }
     }
+}
+
+fn validate_base_currency(state: &AddTableState) -> Option<String> {
+    if state.money_column_count() == 0 {
+        return None;
+    }
+
+    let currency = state.base_currency.trim();
+    if currency.len() != 3 || !currency.chars().all(|character| character.is_ascii_alphabetic()) {
+        return Some("Base currency must be a three-letter ISO-4217 code".to_string());
+    }
+    None
 }
 
 fn save_error(message: String) -> AppAction {
@@ -408,15 +442,10 @@ fn validate_field_type(field_type: &str) -> Option<String> {
     let field_type = field_type.to_lowercase();
     if [
         "text",
-        "string",
         "boolean",
-        "timestamp",
         "timestamptz",
-        "time",
         "money",
-        "integer",
         "int",
-        "biginteger",
         "bigint",
         "date",
     ]
@@ -491,11 +520,12 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 4);
+        assert_eq!(page.state.input_field_count(), 5);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
+        assert_eq!(page.state.field_name(2), "Base currency");
         assert!(page.state.supports_suggestions(0));
-        assert!(page.state.supports_suggestions(3));
+        assert!(page.state.supports_suggestions(4));
     }
 
     #[test]
@@ -506,8 +536,9 @@ mod tests {
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
                 name: "total".to_string(),
-                data_type: "integer".to_string(),
+                data_type: "int".to_string(),
                 indexed: false,
+                money_mode: crate::pages::add_table::data::MoneyMode::Mutable,
                 selected: false,
             });
         page.sync_editor_from_state();
@@ -533,8 +564,9 @@ mod tests {
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
                 name: "total".to_string(),
-                data_type: "integer".to_string(),
+                data_type: "int".to_string(),
                 indexed: false,
+                money_mode: crate::pages::add_table::data::MoneyMode::Mutable,
                 selected: false,
             });
         page.sync_editor_from_state();
@@ -559,8 +591,9 @@ mod tests {
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
                 name: "total".to_string(),
-                data_type: "integer".to_string(),
+                data_type: "int".to_string(),
                 indexed: false,
+                money_mode: crate::pages::add_table::data::MoneyMode::Mutable,
                 selected: false,
             });
         page.sync_editor_from_state();
