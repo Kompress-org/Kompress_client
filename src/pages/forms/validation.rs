@@ -75,8 +75,8 @@ pub fn validate_form_before_save(form_state: &FormState) -> Result<()> {
 }
 
 fn build_canvas_validation_config(validation: &FieldValidation) -> Option<ValidationConfig> {
-    let mut builder = ValidationConfigBuilder::new();
-    let mut has_any = false;
+    let mut builder = ValidationConfigBuilder::new().with_required(validation.required);
+    let mut has_any = validation.required;
 
     if let Some(limits) = build_canvas_character_limits(validation) {
         builder = builder.with_character_limits(limits);
@@ -264,7 +264,9 @@ fn validate_field_value(
     raw_value: &str,
     validation: &FieldValidation,
 ) -> Result<()> {
-    if raw_value.is_empty() {
+    // Frontend policy: whitespace-only required input is empty. Server-side
+    // validation intentionally checks only for an exactly empty value.
+    if raw_value.is_empty() || (validation.required && raw_value.trim().is_empty()) {
         return validate_empty_value(field, validation);
     }
 
@@ -718,6 +720,28 @@ mod tests {
 
         form_state.values[0] = "12".to_string();
         assert!(validate_form_before_save(&form_state).is_ok());
+    }
+
+    #[test]
+    fn required_validation_rejects_whitespace_only_values() {
+        let mut form_state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![text_field("code")],
+        );
+        let validation = FieldValidation {
+            data_key: "code".to_string(),
+            required: true,
+            ..Default::default()
+        };
+        let set = build_form_validation_set(&form_state.fields, vec![validation]);
+        form_state.set_validation_rules(set.canvas.clone(), set.server);
+
+        form_state.values[0] = " \t".to_string();
+        assert!(validate_form_before_save(&form_state).is_err());
+        assert!(set.canvas[0]
+            .as_ref()
+            .is_some_and(|config| config.validate_content(" \t").is_error()));
     }
 
     #[test]
