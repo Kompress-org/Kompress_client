@@ -128,6 +128,12 @@ fn build_canvas_character_limits(validation: &FieldValidation) -> Option<Charact
     }?;
 
     character_limits = character_limits.with_count_mode(count_mode);
+    if let Some(warn_at) = limits
+        .and_then(|limits| limits.warn_at)
+        .filter(|warn_at| *warn_at > 0)
+    {
+        character_limits = character_limits.with_warning_threshold(warn_at as usize);
+    }
     Some(character_limits)
 }
 
@@ -646,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn client_populates_constraint_errors_but_not_advisory_warnings() {
+    fn client_populates_constraint_errors_and_advisory_warnings() {
         let validation = FieldValidation {
             data_key: "code".to_string(),
             limits: Some(PbCharacterLimits {
@@ -669,6 +675,10 @@ mod tests {
         assert!(config.validate_content("hi").is_error());
         assert!(matches!(
             config.validate_content("12345678"),
+            tui_pages::canvas::ValidationResult::Warning { .. }
+        ));
+        assert!(matches!(
+            config.validate_content("1234567"),
             tui_pages::canvas::ValidationResult::Valid
         ));
     }

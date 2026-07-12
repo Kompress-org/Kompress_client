@@ -383,6 +383,9 @@ impl ActionExecutor {
                     Self::sync_active_editor_instance(state, buffer);
                     return;
                 }
+                if let Some(instance) = buffer.active_editor_instance().cloned() {
+                    state.clear_form_editor_diagnostics(&instance);
+                }
                 Self::navigate_buffer(
                     NavigationEvent::CloseBuffer,
                     role,
@@ -407,6 +410,9 @@ impl ActionExecutor {
                     router,
                     orchestrator,
                 ) {
+                    if let Some(instance) = buffer.active_editor_instance().cloned() {
+                        state.clear_form_editor_diagnostics(&instance);
+                    }
                     Self::navigate_buffer(
                         NavigationEvent::CloseBuffer,
                         role,

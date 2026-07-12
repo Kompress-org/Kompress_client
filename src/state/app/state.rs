@@ -316,6 +316,20 @@ impl AppState {
         self.form_editor.get(instance)
     }
 
+    pub fn clear_form_editor_diagnostics(&mut self, instance: &EditorInstanceId) {
+        let Some(editor) = self.form_editor.get_mut(instance) else {
+            return;
+        };
+
+        #[cfg(feature = "validation")]
+        {
+            editor.clear_validation_results();
+            editor.clear_all_external_validation();
+        }
+        #[cfg(feature = "validation-diagnostics")]
+        editor.clear_all_reported_diagnostics();
+    }
+
     pub fn form_state_for_instance_ref(&self, instance: &EditorInstanceId) -> Option<&FormState> {
         self.form_editor.get(instance).map(|e| e.data_provider())
     }
