@@ -4,8 +4,8 @@ use crate::pages::forms::FormState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use ratatui::{
     Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    widgets::{Block, Borders, Paragraph},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    widgets::Paragraph,
 };
 use tui_pages::canvas::{
     CanvasDisplayOptions, FormEditor, render_canvas_with_options,
@@ -16,32 +16,16 @@ pub fn render_form_page(
     f: &mut Frame,
     area: Rect,
     editor: &FormEditor<FormState>,
-    table_name: &str,
+    _table_name: &str,
     theme: &Theme,
     total_count: u64,
     current_position: u64,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let card_title = format!(" {} ", table_name);
-    let border_style = theme.app_bg;
-
-    let adresar_card = Block::default()
-        .borders(Borders::ALL)
-        .border_style(border_style)
-        .title(card_title)
-        .style(theme.app_bg.patch(theme.text));
-
-    f.render_widget(adresar_card, area);
-
-    let inner_area = area.inner(Margin {
-        horizontal: 1,
-        vertical: 1,
-    });
-
     let main_layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(1), Constraint::Min(1)])
-        .split(inner_area);
+        .split(area);
 
     let count_position_text = if total_count == 0 && current_position == 1 {
         "Total: 0 | New Entry".to_string()
