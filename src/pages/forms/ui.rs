@@ -16,7 +16,7 @@ pub fn render_form_page(
     f: &mut Frame,
     area: Rect,
     editor: &FormEditor<FormState>,
-    _table_name: &str,
+    table_name: &str,
     theme: &Theme,
     total_count: u64,
     current_position: u64,
@@ -27,23 +27,25 @@ pub fn render_form_page(
         .constraints([Constraint::Length(1), Constraint::Min(1)])
         .split(area);
 
-    let count_position_text = if total_count == 0 && current_position == 1 {
-        "Total: 0 | New Entry".to_string()
+    let position_text = if total_count == 0 && current_position == 1 {
+        "New Entry".to_string()
     } else if current_position > total_count && total_count > 0 {
-        format!("Total: {} | New Entry ({})", total_count, current_position)
+        format!("New Entry ({})", current_position)
     } else if total_count == 0 && current_position > 1 {
-        format!("Total: 0 | New Entry ({})", current_position)
+        format!("New Entry ({})", current_position)
     } else {
-        format!(
-            "Total: {} | Position: {}/{}",
-            total_count, current_position, total_count
-        )
+        format!("{}/{}", current_position, total_count)
     };
 
-    let count_para = Paragraph::new(count_position_text)
+    let name_para = Paragraph::new(table_name)
         .style(theme.text)
         .alignment(Alignment::Left);
-    f.render_widget(count_para, main_layout[0]);
+    f.render_widget(name_para, main_layout[0]);
+
+    let position_para = Paragraph::new(position_text)
+        .style(theme.text)
+        .alignment(Alignment::Right);
+    f.render_widget(position_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let canvas_options = CanvasDisplayOptions {
