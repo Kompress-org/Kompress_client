@@ -134,6 +134,7 @@ pub struct AddValidationSetPageState {
     pub selected_draft_rule_index: Option<usize>,
     pub selected_library_entries: BTreeSet<AddValidationSetLibrarySelection>,
     pub new_set_draft_active: bool,
+    pub pane_layout: crate::components::PaneGroupState,
 }
 
 impl Default for AddValidationSetPageState {
@@ -149,6 +150,7 @@ impl Default for AddValidationSetPageState {
             selected_draft_rule_index: None,
             selected_library_entries: BTreeSet::new(),
             new_set_draft_active: false,
+            pane_layout: crate::components::PaneGroupState::default(),
         }
     }
 }
@@ -169,6 +171,7 @@ impl AddValidationSetPageState {
             selected_draft_rule_index: None,
             selected_library_entries: BTreeSet::new(),
             new_set_draft_active: false,
+            pane_layout: crate::components::PaneGroupState::default(),
         }
     }
 

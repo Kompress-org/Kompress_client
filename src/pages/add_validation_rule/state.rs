@@ -1,4 +1,5 @@
 use tui_pages::define_buttons;
+use crate::components::PaneGroupState;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -26,6 +27,7 @@ pub struct AddValidationRulePageState {
     pub editor: FormEditor<AddValidationRuleState>,
     pub guide: AddValidationRulePickerState,
     pub rule_type_confirmed: bool,
+    pub pane_layout: PaneGroupState,
 }
 
 impl Default for AddValidationRulePageState {
@@ -38,6 +40,7 @@ impl Default for AddValidationRulePageState {
             editor,
             guide,
             rule_type_confirmed: false,
+            pane_layout: PaneGroupState::default(),
         }
     }
 }
@@ -52,6 +55,7 @@ impl AddValidationRulePageState {
             editor,
             guide,
             rule_type_confirmed: false,
+            pane_layout: PaneGroupState::default(),
         }
     }
 

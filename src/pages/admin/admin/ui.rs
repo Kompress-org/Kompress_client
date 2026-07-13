@@ -1,6 +1,6 @@
 // src/pages/admin/admin/ui.rs
 
-use crate::components::render_button;
+use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
@@ -45,17 +45,12 @@ pub fn render_admin_panel_admin(
     let panes_area = main_chunks[0];
     let buttons_area = main_chunks[1];
 
-    let pane_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints(
-            [
-                Constraint::Percentage(25), // Profiles
-                Constraint::Percentage(40), // Tables
-                Constraint::Percentage(35), // Columns
-            ]
-            .as_ref(),
-        )
-        .split(panes_area);
+    let pane_chunks = PaneGroup::horizontal([
+        PaneSpec::new("profiles", 25).min_size(16),
+        PaneSpec::new("tables", 40).min_size(20),
+        PaneSpec::new("columns", 35).min_size(20),
+    ])
+    .split(panes_area, &mut admin_state.pane_layout);
 
     let profiles_pane = pane_chunks[0];
     let tables_pane = pane_chunks[1];
@@ -66,20 +61,10 @@ pub fn render_admin_panel_admin(
         admin_section_has_focus(focus_query, AdminSection::Profiles as usize);
     let profile_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Profiles as usize);
-    let profile_border_style = pane_style(theme, profile_pane_has_focus, profile_pane_is_selected);
-    let profile_title_style = if profile_pane_is_selected {
-        theme.active_item
-    } else if profile_pane_has_focus {
-        theme.border_active
-    } else {
-        theme.border
-    };
-    let profiles_block = Block::default()
-        .title(format!(" {} ", crate::tr!("admin-profiles-title")))
-        .title_style(profile_title_style)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(profile_border_style);
+    let profiles_block = Pane::new(crate::tr!("admin-profiles-title"))
+        .focused(profile_pane_has_focus)
+        .selected(profile_pane_is_selected)
+        .block(theme);
     let profiles_inner_area = profiles_block.inner(profiles_pane);
     f.render_widget(profiles_block, profiles_pane);
     // Determine if we're inside the profiles section and which item is focused
@@ -127,14 +112,6 @@ pub fn render_admin_panel_admin(
     let table_pane_has_focus = admin_section_has_focus(focus_query, AdminSection::Tables as usize);
     let table_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Tables as usize);
-    let table_border_style = pane_style(theme, table_pane_has_focus, table_pane_is_selected);
-    let table_title_style = if table_pane_is_selected {
-        theme.active_item
-    } else if table_pane_has_focus {
-        theme.border_active
-    } else {
-        theme.border
-    };
 
     // Determine if we're inside the tables section and which item is focused
     let tables_section_item = match &focus_query.current {
@@ -146,15 +123,13 @@ pub fn render_admin_panel_admin(
     let tables_pane_title_profile_name = selected_profile_idx
         .and_then(|idx| app_state.profile_tree.profiles.get(idx))
         .map_or(crate::tr!("admin-all-profiles"), |p| p.name.clone());
-    let tables_block = Block::default()
-        .title(format!(
-            " Tables (Profile: {}) ",
-            tables_pane_title_profile_name
-        ))
-        .title_style(table_title_style)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(table_border_style);
+    let tables_block = Pane::new(format!(
+        "Tables (Profile: {})",
+        tables_pane_title_profile_name
+    ))
+    .focused(table_pane_has_focus)
+    .selected(table_pane_is_selected)
+    .block(theme);
     let tables_inner_area = tables_block.inner(tables_pane);
     f.render_widget(tables_block, tables_pane);
 
@@ -243,14 +218,6 @@ pub fn render_admin_panel_admin(
         admin_section_has_focus(focus_query, AdminSection::Columns as usize);
     let columns_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Columns as usize);
-    let columns_border_style = pane_style(theme, columns_pane_has_focus, columns_pane_is_selected);
-    let columns_title_style = if columns_pane_is_selected {
-        theme.active_item
-    } else if columns_pane_has_focus {
-        theme.border_active
-    } else {
-        theme.border
-    };
     let columns_section_item = match &focus_query.current {
         Some(FocusTarget::SectionItem { section: 2, item }) => Some(*item),
         _ => None,
@@ -261,12 +228,10 @@ pub fn render_admin_panel_admin(
         .map(|table| table.name.clone())
         .unwrap_or_else(|| crate::tr!("common-na"));
 
-    let columns_block = Block::default()
-        .title(format!(" Columns (Table: {}) ", columns_table_name))
-        .title_style(columns_title_style)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(columns_border_style);
+    let columns_block = Pane::new(format!("Columns (Table: {})", columns_table_name))
+        .focused(columns_pane_has_focus)
+        .selected(columns_pane_is_selected)
+        .block(theme);
     let columns_inner_area = columns_block.inner(columns_pane);
     f.render_widget(columns_block, columns_pane);
 
@@ -383,8 +348,4 @@ fn admin_section_is_selected(focus_query: &FocusQuery, section_id: usize) -> boo
         focus_query.current,
         Some(FocusTarget::SectionItem { section, .. }) if section == section_id
     )
-}
-
-fn pane_style(_theme: &Theme, _focused: bool, _selected: bool) -> Style {
-    _theme.app_bg
 }

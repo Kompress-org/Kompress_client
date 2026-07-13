@@ -1,6 +1,6 @@
 // src/pages/admin/main/ui.rs
 
-use crate::components::render_button;
+use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusTarget;
 use crate::pages::admin::main::state::NonAdminButton;
@@ -37,10 +37,11 @@ pub fn render_non_admin_panel(
         .constraints([Constraint::Min(0), Constraint::Length(3)])
         .split(inner_area);
 
-    let content_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
-        .split(main_chunks[0]);
+    let content_chunks = PaneGroup::horizontal([
+        PaneSpec::new("profiles", 30).min_size(18),
+        PaneSpec::new("details", 70).min_size(24),
+    ])
+    .split(main_chunks[0], &mut state.pane_layout);
 
     // Sync list selection based on FocusManager's current focus state
     sync_from_focus_query(state, focus_query);
@@ -89,17 +90,9 @@ pub fn render_non_admin_panel(
         })
         .collect();
 
-    let profile_title_style = if profiles_section_focused {
-        theme.active_item
-    } else {
-        theme.border
-    };
-    let profiles_block = Block::default()
-        .title(format!(" {} ", crate::tr!("admin-profiles-title")))
-        .title_style(profile_title_style)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let profiles_block = Pane::new(crate::tr!("admin-profiles-title"))
+        .focused(profiles_section_focused)
+        .block(theme);
     let profiles_inner_area = profiles_block.inner(content_chunks[0]);
     f.render_widget(profiles_block, content_chunks[0]);
 
@@ -123,13 +116,7 @@ pub fn render_non_admin_panel(
     };
 
     let details_widget = Paragraph::new(details_text)
-        .block(
-            Block::default()
-                .title(format!(" {} ", crate::tr!("admin-details-title")))
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(theme.app_bg),
-        )
+        .block(Pane::new(crate::tr!("admin-details-title")).block(theme))
         .wrap(Wrap { trim: true });
     f.render_widget(details_widget, content_chunks[1]);
 

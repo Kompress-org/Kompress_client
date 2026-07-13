@@ -1,4 +1,4 @@
-use crate::components::render_button;
+use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::print::state::{
@@ -44,14 +44,12 @@ pub fn render_print_page(
         ])
         .split(inner_area);
 
-    let panes = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(24),
-            Constraint::Percentage(38),
-            Constraint::Percentage(38),
-        ])
-        .split(rows[0]);
+    let panes = PaneGroup::horizontal([
+        PaneSpec::new("templates", 24).min_size(16),
+        PaneSpec::new("targets", 38).min_size(20),
+        PaneSpec::new("sources", 38).min_size(20),
+    ])
+    .split(rows[0], &mut state.pane_layout);
 
     render_templates(f, panes[0], theme, state, focus_query);
     render_targets(f, panes[1], theme, state, focus_query);
@@ -68,7 +66,9 @@ fn render_templates(
     focus_query: &FocusQuery,
 ) {
     let focused = section_has_focus(focus_query, PrintSection::Templates);
-    let block = pane_block(crate::tr!("print-templates-title"), focused, theme);
+    let block = Pane::new(crate::tr!("print-templates-title"))
+        .focused(focused)
+        .block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -127,7 +127,7 @@ fn render_targets(
         .selected_template()
         .map(|template| format!("{}: {}", crate::tr!("print-targets-title"), template.name))
         .unwrap_or_else(|| crate::tr!("print-targets-title"));
-    let block = pane_block(title, focused, theme);
+    let block = Pane::new(title).focused(focused).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -180,7 +180,9 @@ fn render_sources(
     focus_query: &FocusQuery,
 ) {
     let focused = section_has_focus(focus_query, PrintSection::Sources);
-    let block = pane_block(crate::tr!("print-sources-title"), focused, theme);
+    let block = Pane::new(crate::tr!("print-sources-title"))
+        .focused(focused)
+        .block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -197,11 +199,7 @@ fn render_sources(
 }
 
 fn render_context_and_mapping(f: &mut Frame, area: Rect, theme: &Theme, state: &PrintState) {
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("print-selection-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("print-selection-title")).block(theme);
 
     let mut lines = Vec::new();
     match state.context.as_ref() {
@@ -319,17 +317,18 @@ pub fn render_print_preview_page(
         .as_ref()
         .map(|path| format!("Generated Output: {path}"))
         .unwrap_or_else(|| "Generated Output".to_string());
-    let focused_path = focused_preview_path(state, focus_query);
+    let focused_path = focused_preview_path(state, focus_query).map(str::to_owned);
     if state.editing {
-        let panes = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
-            .split(rows[0]);
-        let output_block = pane_block(output_title, false, theme);
+        let panes = PaneGroup::horizontal([
+            PaneSpec::new("output", 45).min_size(20),
+            PaneSpec::new("data", 55).min_size(20),
+        ])
+        .split(rows[0], &mut state.pane_layout);
+        let output_block = Pane::new(output_title).block(theme);
         f.render_widget(
             Paragraph::new(highlighted_preview_text(
                 state.data.rendered_output.as_str(),
-                focused_path,
+                focused_path.as_deref(),
                 &state.output_spans,
                 theme,
             ))
@@ -338,16 +337,14 @@ pub fn render_print_preview_page(
             panes[0],
         );
 
-        let block = pane_block(
-            "Editable Data".to_string(),
-            focus_query.is_on_canvas(),
-            theme,
-        );
+        let block = Pane::new("Editable Data")
+            .focused(focus_query.is_on_canvas())
+            .block(theme);
         let inner = block.inner(panes[1]);
         f.render_widget(block, panes[1]);
         render_canvas(f, inner, &state.editor, &theme.styles);
     } else {
-        let output_block = pane_block(output_title, false, theme);
+        let output_block = Pane::new(output_title).block(theme);
         f.render_widget(
             Paragraph::new(state.data.rendered_output.as_str())
                 .block(output_block)
@@ -519,20 +516,6 @@ fn render_print_preview_buttons(
         let focused = focus_query.is_focused(&FocusTarget::Button(button.index()));
         render_button(f, chunks[index], label, focused, theme);
     }
-}
-
-fn pane_block(title: String, focused: bool, theme: &Theme) -> Block<'static> {
-    let title_style = if focused {
-        theme.active_item
-    } else {
-        theme.border
-    };
-    Block::default()
-        .title(format!(" {title} "))
-        .title_style(title_style)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg)
 }
 
 fn section_has_focus(focus_query: &FocusQuery, section: PrintSection) -> bool {

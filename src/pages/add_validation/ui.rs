@@ -1,5 +1,6 @@
 use crate::components::rule_preview::render_rule_preview_panel;
 use crate::components::render_button;
+use crate::components::{Pane, PaneGroup, PaneSpec};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation::logic::build_rule_preview_data_for_stored_validation;
@@ -51,19 +52,18 @@ pub fn render_add_validation(
     render_header(f, main_chunks[0], theme, state);
 
     let middle_chunks = if main_chunks[1].width >= 110 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(34), Constraint::Percentage(66)])
-            .split(main_chunks[1])
+        PaneGroup::horizontal([
+            PaneSpec::new("wide.sidebar", 34).min_size(28),
+            PaneSpec::new("wide.preview", 66).min_size(40),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(12),
-                Constraint::Length(18),
-                Constraint::Min(18),
-            ])
-            .split(main_chunks[1])
+        PaneGroup::vertical([
+            PaneSpec::new("compact.columns", 12).min_size(8),
+            PaneSpec::new("compact.library", 18).min_size(10),
+            PaneSpec::new("compact.preview", 18).min_size(10),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     };
 
     if middle_chunks.len() == 2 {
@@ -166,10 +166,11 @@ fn render_left_sidebar(
     state: &mut AddValidationPageState,
     focus_query: &FocusQuery,
 ) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(10), Constraint::Min(12)])
-        .split(area);
+    let chunks = PaneGroup::vertical([
+        PaneSpec::new("sidebar.columns", 10).min_size(6),
+        PaneSpec::new("sidebar.library", 12).min_size(8),
+    ])
+    .split(area, &mut state.pane_layout);
 
     render_columns(f, chunks[0], theme, state, focus_query);
     render_library(f, chunks[1], theme, state, focus_query);
@@ -489,11 +490,7 @@ fn render_existing_set_preview(
 }
 
 fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str, message: &str) {
-    let block = Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(title).block(theme);
     f.render_widget(
         Paragraph::new(message)
             .style(theme.muted)
@@ -553,11 +550,7 @@ fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usi
 }
 
 fn pane_block<'a>(title: &'a str, theme: &Theme, _focused: bool) -> Block<'a> {
-    Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg)
+    Pane::new(title).focused(_focused).block(theme)
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {

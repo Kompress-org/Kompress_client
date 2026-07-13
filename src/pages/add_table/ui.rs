@@ -1,4 +1,5 @@
 use crate::components::render_button;
+use crate::components::{Pane, PaneGroup, PaneSpec};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
@@ -46,15 +47,17 @@ pub fn render_add_table(
     render_header(f, main_chunks[0], theme, state);
 
     let middle_chunks = if main_chunks[1].width >= 110 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(42), Constraint::Percentage(58)])
-            .split(main_chunks[1])
+        PaneGroup::horizontal([
+            PaneSpec::new("wide.editor", 42).min_size(36),
+            PaneSpec::new("wide.preview", 58).min_size(36),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(18), Constraint::Min(14)])
-            .split(main_chunks[1])
+        PaneGroup::vertical([
+            PaneSpec::new("compact.editor", 18).min_size(10),
+            PaneSpec::new("compact.preview", 14).min_size(10),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     };
 
     let suggestions_anchor = if state.state.step == AddTableStep::Columns {
@@ -182,17 +185,15 @@ fn render_options_step(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Percentage(50),
-            Constraint::Length(1),
-            Constraint::Percentage(50),
-        ])
-        .split(area);
+    let chunks = PaneGroup::vertical([
+        PaneSpec::new("options.columns", 1).min_size(6),
+        PaneSpec::new("options.relations", 1).min_size(6),
+    ])
+    .gap(1)
+    .split(area, &mut state.pane_layout);
 
     render_user_columns(f, chunks[0], theme, state, focus_query, true);
-    render_relations(f, chunks[2], theme, state, focus_query);
+    render_relations(f, chunks[1], theme, state, focus_query);
     None
 }
 
@@ -500,12 +501,7 @@ fn render_buttons(
 }
 
 fn pane_block(title: &'static str, theme: &Theme, _focused: bool) -> Block<'static> {
-    Block::default()
-        .title(Span::styled(title, theme.text))
-        .title_alignment(Alignment::Left)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg)
+    Pane::new(title).focused(_focused).block(theme)
 }
 
 fn table_header<const N: usize>(labels: [String; N], theme: &Theme) -> Row<'static> {

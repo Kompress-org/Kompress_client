@@ -1,4 +1,5 @@
 use crate::config::colors::themes::Theme;
+use crate::components::Pane;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule_picker::data::{RuleTemplate, RuleVisualKind};
 use ratatui::{
@@ -6,7 +7,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
 };
 
 pub fn render_rule_preview_panel(
@@ -17,11 +18,7 @@ pub fn render_rule_preview_panel(
     draft: &AddValidationRuleState,
     show_placeholders: bool,
 ) {
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("validation-preview-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("validation-preview-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 

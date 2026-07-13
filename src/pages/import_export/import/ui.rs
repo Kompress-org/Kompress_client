@@ -1,4 +1,4 @@
-use crate::components::render_button;
+use crate::components::{Pane, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::import_export::import::state::{ImportButton, ImportPageState};
@@ -92,11 +92,7 @@ fn render_target_summary(f: &mut Frame, area: Rect, theme: &Theme, page: &Import
 
 fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
     let preview = &page.state.preview;
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("import-csv-header-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("import-csv-header-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -189,13 +185,7 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
         ]),
     ])
     .wrap(Wrap { trim: true })
-    .block(
-        Block::default()
-            .title(format!(" {} ", crate::tr!("import-progress-title")))
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(theme.app_bg),
-    );
+    .block(Pane::new(crate::tr!("import-progress-title")).block(theme));
     f.render_widget(status, area);
 }
 

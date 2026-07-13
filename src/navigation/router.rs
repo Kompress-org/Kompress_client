@@ -1,5 +1,8 @@
 // src/pages/routing/router.rs
+use std::collections::HashMap;
+
 use crate::buffer::{AppView, PrintContext, PrintPreviewData};
+use crate::components::PaneGroupState;
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::add_validation::state::AddValidationPageState;
@@ -34,15 +37,69 @@ pub enum Page {
     Form(String),
 }
 
+impl Page {
+    fn pane_layout(&self) -> Option<(&'static str, &PaneGroupState)> {
+        match self {
+            Self::Admin(page) => Some(("admin", &page.pane_layout)),
+            Self::NonAdmin(page) => Some(("non-admin", &page.pane_layout)),
+            Self::Print(page) => Some(("print", &page.pane_layout)),
+            Self::PrintPreview(page) => Some(("print-preview", &page.pane_layout)),
+            Self::AddValidation(page) => Some(("add-validation", &page.pane_layout)),
+            Self::AddValidationSet(page) => Some(("add-validation-set", &page.pane_layout)),
+            Self::AddValidationRule(page) => Some(("add-validation-rule", &page.pane_layout)),
+            Self::AddValidationRulePicker(page) => {
+                Some(("add-validation-rule-picker", &page.pane_layout))
+            }
+            Self::AddTable(page) => Some(("add-table", &page.pane_layout)),
+            _ => None,
+        }
+    }
+
+    fn pane_layout_mut(&mut self) -> Option<(&'static str, &mut PaneGroupState)> {
+        match self {
+            Self::Admin(page) => Some(("admin", &mut page.pane_layout)),
+            Self::NonAdmin(page) => Some(("non-admin", &mut page.pane_layout)),
+            Self::Print(page) => Some(("print", &mut page.pane_layout)),
+            Self::PrintPreview(page) => Some(("print-preview", &mut page.pane_layout)),
+            Self::AddValidation(page) => Some(("add-validation", &mut page.pane_layout)),
+            Self::AddValidationSet(page) => {
+                Some(("add-validation-set", &mut page.pane_layout))
+            }
+            Self::AddValidationRule(page) => {
+                Some(("add-validation-rule", &mut page.pane_layout))
+            }
+            Self::AddValidationRulePicker(page) => {
+                Some(("add-validation-rule-picker", &mut page.pane_layout))
+            }
+            Self::AddTable(page) => Some(("add-table", &mut page.pane_layout)),
+            _ => None,
+        }
+    }
+}
+
 pub struct Router {
     pub current: Page,
+    pane_layouts: HashMap<&'static str, PaneGroupState>,
 }
 
 impl Router {
     pub fn new() -> Self {
         Self {
             current: Page::Intro(IntroState::default()),
+            pane_layouts: HashMap::new(),
         }
+    }
+
+    fn set_current(&mut self, mut page: Page) {
+        if let Some((key, layout)) = self.current.pane_layout() {
+            self.pane_layouts.insert(key, layout.clone());
+        }
+        if let Some((key, layout)) = page.pane_layout_mut() {
+            if let Some(saved) = self.pane_layouts.get(key) {
+                *layout = saved.clone();
+            }
+        }
+        self.current = page;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -53,51 +110,51 @@ impl Router {
     pub fn go_to_intro(&mut self) {
         // Only recreate if not already on intro
         if !matches!(self.current, Page::Intro(_)) {
-            self.current = Page::Intro(IntroState::default());
+            self.set_current(Page::Intro(IntroState::default()));
         }
     }
 
     /// Navigate to Login page
     pub fn go_to_login(&mut self) {
         if !matches!(self.current, Page::Login(_)) {
-            self.current = Page::Login(LoginFormState::new());
+            self.set_current(Page::Login(LoginFormState::new()));
         }
     }
 
     /// Navigate to Register page
     pub fn go_to_register(&mut self) {
         if !matches!(self.current, Page::Register(_)) {
-            self.current = Page::Register(RegisterFormState::new());
+            self.set_current(Page::Register(RegisterFormState::new()));
         }
     }
 
     /// Navigate to Admin page
     pub fn go_to_admin(&mut self) {
         if !matches!(self.current, Page::Admin(_)) {
-            self.current = Page::Admin(AdminState::default());
+            self.set_current(Page::Admin(AdminState::default()));
         }
     }
 
     /// Navigate to NonAdmin page (for non-admin users)
     pub fn go_to_non_admin(&mut self) {
         if !matches!(self.current, Page::NonAdmin(_)) {
-            self.current = Page::NonAdmin(NonAdminState::default());
+            self.set_current(Page::NonAdmin(NonAdminState::default()));
         }
     }
 
     pub fn go_to_print(&mut self, context: Option<PrintContext>) {
         if !matches!(&self.current, Page::Print(page) if page.context == context) {
-            self.current = Page::Print(PrintState::new(context));
+            self.set_current(Page::Print(PrintState::new(context)));
         }
     }
 
     pub fn go_to_print_preview(&mut self, data: PrintPreviewData) {
-        self.current = Page::PrintPreview(PrintPreviewState::new(data));
+        self.set_current(Page::PrintPreview(PrintPreviewState::new(data)));
     }
 
     /// Navigate to AddTable page
     pub fn go_to_add_table(&mut self, profile_name: String) {
-        self.current = Page::AddTable(AddTablePageState::new(profile_name));
+        self.set_current(Page::AddTable(AddTablePageState::new(profile_name)));
     }
 
     /// Navigate to AddValidation page
@@ -108,16 +165,16 @@ impl Router {
         table_name: String,
         target_column: String,
     ) {
-        self.current = Page::AddValidation(AddValidationPageState::new(
+        self.set_current(Page::AddValidation(AddValidationPageState::new(
             profile_name,
             table_id,
             table_name,
             target_column,
-        ));
+        )));
     }
 
     pub fn go_to_add_validation_set(&mut self, profile_name: String) {
-        self.current = Page::AddValidationSet(AddValidationSetPageState::new(profile_name));
+        self.set_current(Page::AddValidationSet(AddValidationSetPageState::new(profile_name)));
     }
 
     pub fn go_to_add_validation_rule(
@@ -126,11 +183,11 @@ impl Router {
         set_local: bool,
         return_to_set: bool,
     ) {
-        self.current = Page::AddValidationRule(AddValidationRulePageState::new(
+        self.set_current(Page::AddValidationRule(AddValidationRulePageState::new(
             profile_name,
             set_local,
             return_to_set,
-        ));
+        )));
     }
 
     pub fn go_to_add_validation_rule_picker(&mut self, profile_name: String) {
@@ -145,20 +202,20 @@ impl Router {
         table_name: String,
         target_column: String,
     ) {
-        self.current = Page::AddLogic(AddLogicPageState::new(
+        self.set_current(Page::AddLogic(AddLogicPageState::new(
             profile_name,
             table_id,
             table_name,
             target_column,
-        ));
+        )));
     }
 
     pub fn go_to_import(&mut self, profile_name: String, table_name: String) {
-        self.current = Page::Import(ImportPageState::new(profile_name, table_name));
+        self.set_current(Page::Import(ImportPageState::new(profile_name, table_name)));
     }
 
     pub fn go_to_export(&mut self, profile_name: String, table_name: String) {
-        self.current = Page::Export(ExportPageState::new(profile_name, table_name));
+        self.set_current(Page::Export(ExportPageState::new(profile_name, table_name)));
     }
 
     /// Navigate to a Form page by path
@@ -169,7 +226,7 @@ impl Router {
                 return;
             }
         }
-        self.current = Page::Form(path.to_string());
+        self.set_current(Page::Form(path.to_string()));
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -237,5 +294,28 @@ impl Router {
 impl Default for Router {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pane_layout_is_restored_after_navigation() {
+        let mut router = Router::new();
+        router.go_to_admin();
+        let Page::Admin(page) = &mut router.current else {
+            panic!("admin page was not opened");
+        };
+        page.pane_layout.set_weight("profiles", 73);
+
+        router.go_to_intro();
+        router.go_to_admin();
+
+        let Page::Admin(page) = &router.current else {
+            panic!("admin page was not restored");
+        };
+        assert_eq!(page.pane_layout.weight("profiles"), Some(73));
     }
 }

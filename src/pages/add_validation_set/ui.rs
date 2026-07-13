@@ -1,4 +1,5 @@
 use crate::components::rule_preview::render_rule_preview_panel;
+use crate::components::{Pane, PaneGroup, PaneSpec};
 use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -53,15 +54,17 @@ pub fn render_add_validation_set(
     render_header(f, main_chunks[0], theme, state);
 
     let middle_chunks = if main_chunks[1].width >= 110 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(34), Constraint::Percentage(66)])
-            .split(main_chunks[1])
+        PaneGroup::horizontal([
+            PaneSpec::new("wide.library", 34).min_size(28),
+            PaneSpec::new("wide.work", 66).min_size(40),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(18), Constraint::Min(18)])
-            .split(main_chunks[1])
+        PaneGroup::vertical([
+            PaneSpec::new("compact.library", 18).min_size(10),
+            PaneSpec::new("compact.work", 18).min_size(10),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     };
 
     render_library(f, middle_chunks[0], theme, state, picker, focus_query);
@@ -453,10 +456,11 @@ fn render_work_area(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     if state.new_set_draft_active {
-        let work_chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(6), Constraint::Min(10)])
-            .split(area);
+        let work_chunks = PaneGroup::vertical([
+            PaneSpec::new("work.details", 6).min_size(4),
+            PaneSpec::new("work.preview", 10).min_size(8),
+        ])
+        .split(area, &mut state.pane_layout);
         let suggestions_anchor =
             render_set_details_form(f, work_chunks[0], theme, state, focus_query);
         render_preview(f, work_chunks[1], theme, state, focus_query);
@@ -612,11 +616,7 @@ fn render_draft_rule_preview(
 }
 
 fn render_preview_message(f: &mut Frame, area: Rect, theme: &Theme, title: &str, message: &str) {
-    let block = Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(title).block(theme);
     f.render_widget(
         Paragraph::new(message)
             .style(theme.muted)
@@ -678,11 +678,7 @@ fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usi
 }
 
 fn pane_block<'a>(title: &'a str, theme: &Theme, _focused: bool) -> Block<'a> {
-    Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg)
+    Pane::new(title).focused(_focused).block(theme)
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {

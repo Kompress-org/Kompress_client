@@ -1,4 +1,4 @@
-use crate::components::rule_preview::render_rule_preview_panel;
+use crate::components::{Pane, PaneGroup, PaneSpec, rule_preview::render_rule_preview_panel};
 use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -54,15 +54,17 @@ pub fn render_add_validation_rule(
     render_header(f, main_chunks[0], theme, draft);
 
     let middle_chunks = if main_chunks[1].width >= 110 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(58), Constraint::Percentage(42)])
-            .split(main_chunks[1])
+        PaneGroup::horizontal([
+            PaneSpec::new("wide.editor", 58).min_size(36),
+            PaneSpec::new("wide.preview", 42).min_size(32),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Min(14), Constraint::Length(18)])
-            .split(main_chunks[1])
+        PaneGroup::vertical([
+            PaneSpec::new("compact.editor", 14).min_size(10),
+            PaneSpec::new("compact.preview", 18).min_size(10),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     };
 
     let suggestions_anchor = if state.rule_type_confirmed {
@@ -130,11 +132,16 @@ fn render_rule_menu(
                 ..
             })
         );
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("validation-rule-type-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("validation-rule-type-title"))
+        .focused(
+            focus_query.is_focused(&FocusTarget::Section(ADD_RULE_GUIDE_SECTION))
+                || matches!(
+                    focus_query.current,
+                    Some(FocusTarget::SectionItem { section, .. })
+                        if section == ADD_RULE_GUIDE_SECTION
+                ),
+        )
+        .block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 

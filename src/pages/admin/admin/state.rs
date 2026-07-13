@@ -9,6 +9,7 @@ use crate::interaction::action::{
 };
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
+use crate::components::PaneGroupState;
 
 define_buttons!(AdminButton {
     AddLogic,
@@ -63,6 +64,7 @@ pub struct AdminState {
     pub selected_column_index: Option<usize>,
     pub current_focus: AdminFocus,
     pub focused_button_index: usize,
+    pub pane_layout: PaneGroupState,
 }
 
 #[derive(Default, Clone, Debug)]

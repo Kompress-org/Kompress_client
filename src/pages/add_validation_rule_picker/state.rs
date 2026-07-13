@@ -12,12 +12,14 @@ define_buttons!(AddValidationRulePickerButton { Back });
 #[derive(Debug, Default)]
 pub struct AddValidationRulePickerPageState {
     pub state: AddValidationRulePickerState,
+    pub pane_layout: crate::components::PaneGroupState,
 }
 
 impl AddValidationRulePickerPageState {
     pub fn new(profile_name: String) -> Self {
         Self {
             state: AddValidationRulePickerState::new(profile_name),
+            pane_layout: crate::components::PaneGroupState::default(),
         }
     }
 

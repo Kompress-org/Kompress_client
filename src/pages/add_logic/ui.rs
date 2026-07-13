@@ -1,4 +1,4 @@
-use crate::components::render_button;
+use crate::components::{Pane, render_button};
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -9,7 +9,6 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Modifier,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
@@ -67,12 +66,11 @@ pub fn render_add_logic(
             }
         };
 
-        let block = Block::default()
-            .title(Span::styled(script_title_hint, theme.text))
+        let block = Pane::new(script_title_hint)
+            .focused(script_editor_focused)
             .title_alignment(Alignment::Center)
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(border_style);
+            .border_style(border_style)
+            .block(theme);
         let widget = TextArea::default()
             .block(block.clone())
             .cursor_styles(
@@ -161,16 +159,10 @@ pub fn render_add_logic(
     } else {
         theme.border
     };
-    let title_style = if script_preview_selected {
-        theme.active_item.add_modifier(Modifier::BOLD)
-    } else {
-        theme.text
-    };
-    let block = Block::default()
-        .title(Span::styled(crate::tr!("add-logic-script-preview"), title_style))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(border_style);
+    let block = Pane::new(crate::tr!("add-logic-script-preview"))
+        .selected(script_preview_selected)
+        .border_style(border_style)
+        .block(theme);
     let script_preview_text = state.script_editor.text();
     let preview_body = if script_preview_text.is_empty() {
         Paragraph::new(vec![

@@ -1,4 +1,4 @@
-use crate::components::render_button;
+use crate::components::{Pane, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::import_export::export::state::{ExportButton, ExportPageState};
@@ -52,11 +52,7 @@ pub fn render_export(
 
 fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState) {
     let preview = &page.state.preview;
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("export-data-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("export-data-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 

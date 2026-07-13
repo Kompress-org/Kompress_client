@@ -1,4 +1,4 @@
-use crate::components::render_button;
+use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule_picker::data::{RuleVisualKind, rule_templates};
@@ -55,15 +55,17 @@ pub fn render_add_validation_rule_picker(
     f.render_widget(header, main_chunks[0]);
 
     let middle_chunks = if main_chunks[1].width >= 100 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(32), Constraint::Percentage(68)])
-            .split(main_chunks[1])
+        PaneGroup::horizontal([
+            PaneSpec::new("wide.rules", 32).min_size(24),
+            PaneSpec::new("wide.details", 68).min_size(36),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(10), Constraint::Min(10)])
-            .split(main_chunks[1])
+        PaneGroup::vertical([
+            PaneSpec::new("compact.rules", 10).min_size(8),
+            PaneSpec::new("compact.details", 10).min_size(8),
+        ])
+        .split(main_chunks[1], &mut state.pane_layout)
     };
 
     render_rule_menu(f, middle_chunks[0], theme, state, focus_query);
@@ -86,15 +88,14 @@ fn render_rule_menu(
                 ..
             })
         );
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("validation-rules-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+    let block = Pane::new(crate::tr!("validation-rules-title"))
+        .focused(menu_has_focus)
         .border_style(if menu_has_focus {
             theme.border_active
         } else {
             theme.border
-        });
+        })
+        .block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -130,11 +131,7 @@ fn render_live_form(
     state: &AddValidationRulePickerPageState,
 ) {
     let rule = state.state.selected_rule();
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("validation-live-form-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("validation-live-form-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -186,13 +183,7 @@ fn render_live_form(
 
     let examples = Paragraph::new(example_lines)
         .wrap(Wrap { trim: false })
-        .block(
-            Block::default()
-                .title(format!(" {} ", crate::tr!("validation-examples-title")))
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(theme.app_bg),
-        );
+        .block(Pane::new(crate::tr!("validation-examples-title")).block(theme));
 
     f.render_widget(examples, chunks[2]);
 }
@@ -204,11 +195,7 @@ struct GraphicPiece {
 }
 
 fn render_graphic_preview(f: &mut Frame, area: Rect, theme: &Theme, visual_kind: RuleVisualKind) {
-    let block = Block::default()
-        .title(format!(" {} ", crate::tr!("validation-preview-title")))
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg);
+    let block = Pane::new(crate::tr!("validation-preview-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
