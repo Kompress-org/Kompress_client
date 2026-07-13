@@ -7,7 +7,6 @@ use ratatui::{
 };
 
 use crate::config::colors::themes::Theme;
-use serde::{Deserialize, Serialize};
 
 pub trait PaneLayoutOwner {
     fn pane_layout_owner(&self) -> Option<&'static str>;
@@ -29,15 +28,11 @@ pub enum PaneLayoutAction {
     Equalize,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaneGroupState {
-    #[serde(default)]
     weights: BTreeMap<String, u32>,
-    #[serde(skip)]
     last_sizes: BTreeMap<String, u16>,
-    #[serde(skip)]
     last_order: Vec<String>,
-    #[serde(skip)]
     last_direction: Option<Direction>,
 }
 
@@ -108,11 +103,9 @@ impl PaneGroupState {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaneLayoutStore {
-    #[serde(default)]
     layouts: BTreeMap<String, BTreeMap<String, PaneGroupState>>,
-    #[serde(skip)]
     active: BTreeMap<String, ActivePane>,
 }
 
@@ -473,27 +466,6 @@ mod tests {
 
         assert!(areas[0].height >= 8);
         assert!(areas[1].height >= 4);
-    }
-
-    #[test]
-    fn store_serializes_layouts_but_not_transient_focus() {
-        let mut store = PaneLayoutStore::default();
-        let group = PaneGroup::horizontal([
-            PaneSpec::new("left", 1),
-            PaneSpec::new("right", 1),
-        ]);
-        group.split(
-            Rect::new(0, 0, 40, 10),
-            &mut store.context("test"),
-            "main",
-        );
-        assert!(store.apply("test", PaneLayoutAction::GrowHorizontal, 4));
-
-        let encoded = serde_json::to_string(&store).unwrap();
-        let restored: PaneLayoutStore = serde_json::from_str(&encoded).unwrap();
-
-        assert_eq!(restored.state("test", "main").unwrap().weight("left"), Some(24));
-        assert!(restored.active.is_empty());
     }
 
     #[test]

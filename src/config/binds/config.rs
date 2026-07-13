@@ -110,24 +110,6 @@ fn default_theme() -> String {
     "light".to_string()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PaneConfig {
-    #[serde(default = "default_persist_pane_layouts")]
-    pub persist_layouts: bool,
-}
-
-fn default_persist_pane_layouts() -> bool {
-    true
-}
-
-impl Default for PaneConfig {
-    fn default() -> Self {
-        Self {
-            persist_layouts: default_persist_pane_layouts(),
-        }
-    }
-}
-
 #[derive(Debug, Deserialize, Serialize, Default, Clone)]
 pub struct CommandAliases {
     #[serde(default)]
@@ -273,8 +255,6 @@ pub struct Config {
     pub editor: EditorConfig,
     #[serde(default)]
     pub commands: CommandAliases,
-    #[serde(default)]
-    pub panes: PaneConfig,
 }
 
 fn keys_to_value(keys: &[String]) -> Value {

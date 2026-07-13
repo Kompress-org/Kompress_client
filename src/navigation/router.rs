@@ -65,13 +65,6 @@ impl Router {
         }
     }
 
-    pub fn with_pane_layouts(pane_layouts: PaneLayoutStore) -> Self {
-        Self {
-            current: Page::Intro(IntroState::default()),
-            pane_layouts,
-        }
-    }
-
     pub fn page_and_pane_layouts_mut(&mut self) -> (&mut Page, &mut PaneLayoutStore) {
         (&mut self.current, &mut self.pane_layouts)
     }
