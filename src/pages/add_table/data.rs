@@ -28,6 +28,47 @@ fn column_type_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
         .collect()
 }
 
+fn currency_suggestions(query: &str) -> Vec<SuggestionItem> {
+    use rusty_money::iso;
+
+    const CURRENCIES: &[&iso::Currency] = &[
+        iso::EUR, iso::CZK, iso::USD, iso::AED, iso::AFN, iso::ALL, iso::AMD, iso::AOA, iso::ARS,
+        iso::AUD, iso::AWG, iso::AZN, iso::BAM, iso::BBD, iso::BDT, iso::BGN, iso::BHD, iso::BIF,
+        iso::BMD, iso::BND, iso::BOB, iso::BRL, iso::BSD, iso::BTN, iso::BWP, iso::BYN, iso::BZD,
+        iso::CAD, iso::CDF, iso::CHF, iso::CLF, iso::CLP, iso::CNY, iso::COP, iso::CRC, iso::CUP,
+        iso::CVE, iso::DJF, iso::DKK, iso::DOP, iso::DZD, iso::EGP, iso::ERN, iso::ETB, iso::FJD,
+        iso::FKP, iso::GBP, iso::GEL, iso::GHS, iso::GIP, iso::GMD, iso::GNF, iso::GTQ, iso::GYD,
+        iso::HKD, iso::HNL, iso::HTG, iso::HUF, iso::IDR, iso::ILS, iso::INR, iso::IQD, iso::IRR,
+        iso::ISK, iso::JMD, iso::JOD, iso::JPY, iso::KES, iso::KGS, iso::KHR, iso::KMF, iso::KPW,
+        iso::KRW, iso::KWD, iso::KYD, iso::KZT, iso::LAK, iso::LBP, iso::LKR, iso::LRD, iso::LSL,
+        iso::LYD, iso::MAD, iso::MDL, iso::MGA, iso::MKD, iso::MMK, iso::MNT, iso::MOP, iso::MRU,
+        iso::MUR, iso::MVR, iso::MWK, iso::MXN, iso::MYR, iso::MZN, iso::NAD, iso::NGN, iso::NIO,
+        iso::NOK, iso::NPR, iso::NZD, iso::OMR, iso::PAB, iso::PEN, iso::PGK, iso::PHP, iso::PKR,
+        iso::PLN, iso::PYG, iso::QAR, iso::RON, iso::RSD, iso::RUB, iso::RWF, iso::SAR, iso::SBD,
+        iso::SCR, iso::SDG, iso::SEK, iso::SGD, iso::SHP, iso::SLE, iso::SOS, iso::SRD, iso::SSP,
+        iso::STN, iso::SVC, iso::SYP, iso::SZL, iso::THB, iso::TJS, iso::TMT, iso::TND, iso::TOP,
+        iso::TRY, iso::TTD, iso::TWD, iso::TZS, iso::UAH, iso::UGX, iso::UYU, iso::UYW, iso::UZS,
+        iso::VES, iso::VED, iso::VND, iso::VUV, iso::WST, iso::XAF, iso::XAG, iso::XAU, iso::XBA,
+        iso::XBB, iso::XBC, iso::XBD, iso::XCD, iso::XCG, iso::XDR, iso::XOF, iso::XPD, iso::XPF,
+        iso::XPT, iso::XTS, iso::YER, iso::ZAR, iso::ZMW, iso::ZWG, iso::ANG, iso::BYR, iso::CUC,
+        iso::HRK, iso::ROL, iso::SKK, iso::SLL, iso::STD, iso::ZMK, iso::ZWL,
+    ];
+
+    let query = query.trim().to_ascii_lowercase();
+    CURRENCIES
+        .iter()
+        .filter(|currency| {
+            query.is_empty()
+                || currency.iso_alpha_code.to_ascii_lowercase().starts_with(&query)
+                || currency.name.to_ascii_lowercase().contains(&query)
+        })
+        .map(|currency| SuggestionItem {
+            display_text: format!("{} — {}", currency.iso_alpha_code, currency.name),
+            value_to_store: currency.iso_alpha_code.to_string(),
+        })
+        .collect()
+}
+
 /// Existing profile names matching `query`, shown as Profile-name suggestions.
 ///
 /// Suggestions deliberately stay hidden until more than two characters have
@@ -436,6 +477,7 @@ impl DataProvider for AddTableState {
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.is_profile_name_field(field_index)
+            || self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX)
@@ -444,6 +486,7 @@ impl DataProvider for AddTableState {
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if self.is_profile_name_field(field_index)
+            || self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX)
@@ -458,6 +501,8 @@ impl DataProvider for AddTableState {
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
+        } else if self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX) {
+            currency_suggestions(query)
         } else if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             column_type_suggestions_sync(query)
         } else if self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX) {
@@ -544,5 +589,21 @@ mod tests {
 
         assert!(state.columns[0].indexed);
         assert_eq!(state.column_indexing_input, "no");
+    }
+
+    #[test]
+    fn currency_suggestions_prioritize_eur_czk_and_usd() {
+        let suggestions = currency_suggestions("");
+        let codes = suggestions
+            .iter()
+            .take(3)
+            .map(|suggestion| suggestion.value_to_store.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(codes, vec!["EUR", "CZK", "USD"]);
+        assert!(suggestions.iter().any(|suggestion| {
+            suggestion.value_to_store == "GBP"
+                && suggestion.display_text.contains("Pound")
+        }));
     }
 }
