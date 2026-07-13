@@ -1,5 +1,5 @@
 use crate::components::render_button;
-use crate::components::{Pane, PaneGroup, PaneSpec};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
@@ -21,6 +21,7 @@ pub fn render_add_table(
     theme: &Theme,
     _app_state: &AppState,
     state: &mut AddTablePageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     state.sync_from_focus_query(focus_query);
@@ -46,18 +47,20 @@ pub fn render_add_table(
 
     render_header(f, main_chunks[0], theme, state);
 
-    let middle_chunks = if main_chunks[1].width >= 110 {
+    let wide = main_chunks[1].width >= 110;
+    pane_layout.activate("main", if wide { "wide.editor" } else { "compact.editor" });
+    let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.editor", 42).min_size(36),
             PaneSpec::new("wide.preview", 58).min_size(36),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     } else {
         PaneGroup::vertical([
             PaneSpec::new("compact.editor", 18).min_size(10),
             PaneSpec::new("compact.preview", 14).min_size(10),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     };
 
     let suggestions_anchor = if state.state.step == AddTableStep::Columns {
@@ -66,7 +69,14 @@ pub fn render_add_table(
             render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
         step_anchor.or(preview_anchor)
     } else {
-        let step_anchor = render_options_step(f, middle_chunks[0], theme, state, focus_query);
+        let step_anchor = render_options_step(
+            f,
+            middle_chunks[0],
+            theme,
+            state,
+            pane_layout,
+            focus_query,
+        );
         let preview_anchor =
             render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
         step_anchor.or(preview_anchor)
@@ -183,14 +193,21 @@ fn render_options_step(
     area: Rect,
     theme: &Theme,
     state: &mut AddTablePageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let active = if section_has_focus(focus_query, AddTableSection::Relations as usize) {
+        "options.relations"
+    } else {
+        "options.columns"
+    };
+    pane_layout.activate("options", active);
     let chunks = PaneGroup::vertical([
         PaneSpec::new("options.columns", 1).min_size(6),
         PaneSpec::new("options.relations", 1).min_size(6),
     ])
     .gap(1)
-    .split(area, &mut state.pane_layout);
+    .split(area, pane_layout, "options");
 
     render_user_columns(f, chunks[0], theme, state, focus_query, true);
     render_relations(f, chunks[1], theme, state, focus_query);
@@ -229,7 +246,7 @@ fn render_user_columns(
     indexing_enabled: bool,
 ) {
     let has_focus = section_has_focus(focus_query, AddTableSection::Columns as usize);
-    let block = pane_block(" User columns ", theme, has_focus);
+    let block = Pane::new("User columns").focused(has_focus).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -292,7 +309,7 @@ fn render_relations(
     focus_query: &FocusQuery,
 ) {
     let has_focus = section_has_focus(focus_query, AddTableSection::Relations as usize);
-    let block = pane_block(" Relations ", theme, has_focus);
+    let block = Pane::new("Relations").focused(has_focus).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -339,7 +356,9 @@ fn render_definition_preview(
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let has_focus = state.state.step == AddTableStep::Columns
         && section_has_focus(focus_query, AddTableSection::Columns as usize);
-    let block = pane_block(" Table definition preview ", theme, has_focus);
+    let block = Pane::new("Table definition preview")
+        .focused(has_focus)
+        .block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -498,10 +517,6 @@ fn render_buttons(
             theme,
         );
     }
-}
-
-fn pane_block(title: &'static str, theme: &Theme, _focused: bool) -> Block<'static> {
-    Pane::new(title).focused(_focused).block(theme)
 }
 
 fn table_header<const N: usize>(labels: [String; N], theme: &Theme) -> Row<'static> {

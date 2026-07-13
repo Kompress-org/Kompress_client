@@ -91,7 +91,6 @@ pub struct AddValidationPageState {
     pub column_list_state: ListState,
     pub library_list_state: ListState,
     pub preview_rule_list_state: ListState,
-    pub pane_layout: crate::components::PaneGroupState,
 }
 
 impl Default for AddValidationPageState {
@@ -104,7 +103,6 @@ impl Default for AddValidationPageState {
             column_list_state: ListState::default(),
             library_list_state: ListState::default(),
             preview_rule_list_state: ListState::default(),
-            pane_layout: crate::components::PaneGroupState::default(),
         }
     }
 }
@@ -130,7 +128,6 @@ impl AddValidationPageState {
             column_list_state: ListState::default(),
             library_list_state: ListState::default(),
             preview_rule_list_state: ListState::default(),
-            pane_layout: crate::components::PaneGroupState::default(),
         }
     }
 

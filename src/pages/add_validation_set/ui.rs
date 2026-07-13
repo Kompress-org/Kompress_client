@@ -1,5 +1,5 @@
 use crate::components::rule_preview::render_rule_preview_panel;
-use crate::components::{Pane, PaneGroup, PaneSpec};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec};
 use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -28,6 +28,7 @@ pub fn render_add_validation_set(
     _app_state: &AppState,
     state: &mut AddValidationSetPageState,
     picker: Option<&mut PickerData>,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     state.sync_from_focus_query(focus_query);
@@ -53,22 +54,41 @@ pub fn render_add_validation_set(
 
     render_header(f, main_chunks[0], theme, state);
 
-    let middle_chunks = if main_chunks[1].width >= 110 {
+    let wide = main_chunks[1].width >= 110;
+    let work_focused = focus_query.is_on_canvas()
+        || section_has_focus(focus_query, ADD_VALIDATION_SET_PREVIEW_SECTION);
+    pane_layout.activate(
+        "main",
+        match (wide, work_focused) {
+            (true, true) => "wide.work",
+            (true, false) => "wide.library",
+            (false, true) => "compact.work",
+            (false, false) => "compact.library",
+        },
+    );
+    let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.library", 34).min_size(28),
             PaneSpec::new("wide.work", 66).min_size(40),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     } else {
         PaneGroup::vertical([
             PaneSpec::new("compact.library", 18).min_size(10),
             PaneSpec::new("compact.work", 18).min_size(10),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     };
 
     render_library(f, middle_chunks[0], theme, state, picker, focus_query);
-    let suggestions_anchor = render_work_area(f, middle_chunks[1], theme, state, focus_query);
+    let suggestions_anchor = render_work_area(
+        f,
+        middle_chunks[1],
+        theme,
+        state,
+        pane_layout,
+        focus_query,
+    );
     render_buttons(f, main_chunks[2], theme, state, focus_query);
 
     suggestions_anchor
@@ -124,7 +144,7 @@ fn render_picker_set_preview(
         .split(area);
 
     let pane_title = format!(" {} ", crate::tr!("validation-set-set-rules-pane"));
-    let block = pane_block(&pane_title, theme, false);
+    let block = Pane::new(pane_title).block(theme);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 
@@ -253,7 +273,7 @@ fn render_draft_rules(
     focused: bool,
 ) {
     let pane_title = format!(" {} ", crate::tr!("validation-set-global-rules-pane"));
-    let block = pane_block(&pane_title, theme, focused);
+    let block = Pane::new(pane_title).focused(focused).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -337,7 +357,7 @@ fn render_library_items(
     cursor_item: Option<usize>,
 ) {
     let pane_title = format!(" {} ", crate::tr!("validation-set-library-pane"));
-    let block = pane_block(&pane_title, theme, focused);
+    let block = Pane::new(pane_title).focused(focused).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -453,14 +473,20 @@ fn render_work_area(
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationSetPageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     if state.new_set_draft_active {
+        if focus_query.is_on_canvas() {
+            pane_layout.activate("work", "work.details");
+        } else if section_has_focus(focus_query, ADD_VALIDATION_SET_PREVIEW_SECTION) {
+            pane_layout.activate("work", "work.preview");
+        }
         let work_chunks = PaneGroup::vertical([
             PaneSpec::new("work.details", 6).min_size(4),
             PaneSpec::new("work.preview", 10).min_size(8),
         ])
-        .split(area, &mut state.pane_layout);
+        .split(area, pane_layout, "work");
         let suggestions_anchor =
             render_set_details_form(f, work_chunks[0], theme, state, focus_query);
         render_preview(f, work_chunks[1], theme, state, focus_query);
@@ -542,7 +568,9 @@ fn render_existing_set_preview(
         .split(area);
 
     let pane_title = format!(" {} ", crate::tr!("validation-set-set-rules-pane"));
-    let block = pane_block(&pane_title, theme, section_focused);
+    let block = Pane::new(pane_title)
+        .focused(section_focused)
+        .block(theme);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 
@@ -675,10 +703,6 @@ fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usi
         Some(FocusTarget::SectionItem { section, item }) if section == section_id => Some(item),
         _ => None,
     }
-}
-
-fn pane_block<'a>(title: &'a str, theme: &Theme, _focused: bool) -> Block<'a> {
-    Pane::new(title).focused(_focused).block(theme)
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {

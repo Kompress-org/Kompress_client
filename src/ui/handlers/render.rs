@@ -3,7 +3,7 @@
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
 use crate::buffer::render_buffer_list;
 use crate::buffer::state::{AppView, BufferState};
-use crate::components::render_background;
+use crate::components::{PaneLayoutOwner, render_background};
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
 use crate::editor_instance::EditorInstanceId;
@@ -111,7 +111,10 @@ pub fn render_ui(
     let main_content_area = root_chunks[chunk_idx];
     chunk_idx += 1;
 
-    let canvas_suggestions_anchor = match &mut router.current {
+    let (current_page, pane_layout_store) = router.page_and_pane_layouts_mut();
+    let pane_owner = current_page.pane_layout_owner();
+    let mut pane_layout = pane_owner.map(|owner| pane_layout_store.context(owner));
+    let canvas_suggestions_anchor = match current_page {
         Page::Intro(state) => {
             render_intro(f, state, main_content_area, theme, &focus_query);
             None
@@ -129,6 +132,7 @@ pub fn render_ui(
                 app_state,
                 state,
                 theme,
+                pane_layout.as_mut().expect("admin has a pane layout owner"),
                 &focus_query,
             );
             None
@@ -140,6 +144,7 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
+                pane_layout.as_mut().expect("non-admin has a pane layout owner"),
                 &focus_query,
             );
             None
@@ -151,6 +156,7 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
+                pane_layout.as_mut().expect("print has a pane layout owner"),
                 &focus_query,
             );
             None
@@ -161,12 +167,21 @@ pub fn render_ui(
                 main_content_area,
                 theme,
                 state,
+                pane_layout.as_mut().expect("print preview has a pane layout owner"),
                 &focus_query,
             );
             None
         }
         Page::AddValidation(state) => {
-            render_add_validation(f, main_content_area, theme, app_state, state, &focus_query)
+            render_add_validation(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                pane_layout.as_mut().expect("add validation has a pane layout owner"),
+                &focus_query,
+            )
         }
         Page::AddValidationSet(state) => render_add_validation_set(
             f,
@@ -175,10 +190,19 @@ pub fn render_ui(
             app_state,
             state,
             None,
+            pane_layout.as_mut().expect("validation set has a pane layout owner"),
             &focus_query,
         ),
         Page::AddValidationRule(state) => {
-            render_add_validation_rule(f, main_content_area, theme, app_state, state, &focus_query)
+            render_add_validation_rule(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                pane_layout.as_mut().expect("validation rule has a pane layout owner"),
+                &focus_query,
+            )
         }
         Page::AddValidationRulePicker(state) => {
             render_add_validation_rule_picker(
@@ -187,6 +211,7 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
+                pane_layout.as_mut().expect("rule picker has a pane layout owner"),
                 &focus_query,
             );
             None
@@ -195,7 +220,15 @@ pub fn render_ui(
             render_add_logic(f, main_content_area, theme, app_state, state, &focus_query)
         }
         Page::AddTable(state) => {
-            render_add_table(f, main_content_area, theme, app_state, state, &focus_query)
+            render_add_table(
+                f,
+                main_content_area,
+                theme,
+                app_state,
+                state,
+                pane_layout.as_mut().expect("add table has a pane layout owner"),
+                &focus_query,
+            )
         }
         Page::Import(state) => crate::pages::import_export::import::ui::render_import(
             f,

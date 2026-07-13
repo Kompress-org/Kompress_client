@@ -7,7 +7,6 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
-use crate::components::PaneGroupState;
 
 define_buttons!(NonAdminButton { Print, Return });
 
@@ -23,7 +22,6 @@ pub struct NonAdminState {
     pub profiles: Vec<String>,                 // profile names
     pub profile_list_state: ListState,         // highlight state
     pub selected_profile_index: Option<usize>, // persistent selection
-    pub pane_layout: PaneGroupState,
 }
 
 impl NonAdminState {

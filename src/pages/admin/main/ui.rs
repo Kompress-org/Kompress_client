@@ -1,6 +1,6 @@
 // src/pages/admin/main/ui.rs
 
-use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusTarget;
 use crate::pages::admin::main::state::NonAdminButton;
@@ -21,6 +21,7 @@ pub fn render_non_admin_panel(
     theme: &Theme,
     app_state: &AppState,
     state: &mut NonAdminState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &crate::focus_manager::FocusQuery,
 ) {
     let main_block = Block::default()
@@ -37,11 +38,12 @@ pub fn render_non_admin_panel(
         .constraints([Constraint::Min(0), Constraint::Length(3)])
         .split(inner_area);
 
+    pane_layout.activate("main", "profiles");
     let content_chunks = PaneGroup::horizontal([
         PaneSpec::new("profiles", 30).min_size(18),
         PaneSpec::new("details", 70).min_size(24),
     ])
-    .split(main_chunks[0], &mut state.pane_layout);
+    .split(main_chunks[0], pane_layout, "main");
 
     // Sync list selection based on FocusManager's current focus state
     sync_from_focus_query(state, focus_query);

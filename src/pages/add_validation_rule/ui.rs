@@ -1,4 +1,6 @@
-use crate::components::{Pane, PaneGroup, PaneSpec, rule_preview::render_rule_preview_panel};
+use crate::components::{
+    Pane, PaneGroup, PaneLayoutContext, PaneSpec, rule_preview::render_rule_preview_panel,
+};
 use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -22,6 +24,7 @@ pub fn render_add_validation_rule(
     theme: &Theme,
     _app_state: &AppState,
     state: &mut AddValidationRulePageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     state.sync_from_focus_query(focus_query);
@@ -53,18 +56,20 @@ pub fn render_add_validation_rule(
 
     render_header(f, main_chunks[0], theme, draft);
 
-    let middle_chunks = if main_chunks[1].width >= 110 {
+    let wide = main_chunks[1].width >= 110;
+    pane_layout.activate("main", if wide { "wide.editor" } else { "compact.editor" });
+    let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.editor", 58).min_size(36),
             PaneSpec::new("wide.preview", 42).min_size(32),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     } else {
         PaneGroup::vertical([
             PaneSpec::new("compact.editor", 14).min_size(10),
             PaneSpec::new("compact.preview", 18).min_size(10),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     };
 
     let suggestions_anchor = if state.rule_type_confirmed {

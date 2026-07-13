@@ -1,6 +1,6 @@
 use crate::components::rule_preview::render_rule_preview_panel;
 use crate::components::render_button;
-use crate::components::{Pane, PaneGroup, PaneSpec};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation::logic::build_rule_preview_data_for_stored_validation;
@@ -26,6 +26,7 @@ pub fn render_add_validation(
     theme: &Theme,
     _app_state: &AppState,
     state: &mut AddValidationPageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     state.sync_from_focus_query(focus_query);
@@ -51,23 +52,35 @@ pub fn render_add_validation(
 
     render_header(f, main_chunks[0], theme, state);
 
-    let middle_chunks = if main_chunks[1].width >= 110 {
+    let wide = main_chunks[1].width >= 110;
+    let preview_focused = section_has_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION);
+    let active_pane = if wide {
+        if preview_focused { "wide.preview" } else { "wide.sidebar" }
+    } else if section_has_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION) {
+        "compact.library"
+    } else if preview_focused {
+        "compact.preview"
+    } else {
+        "compact.columns"
+    };
+    pane_layout.activate("main", active_pane);
+    let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.sidebar", 34).min_size(28),
             PaneSpec::new("wide.preview", 66).min_size(40),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     } else {
         PaneGroup::vertical([
             PaneSpec::new("compact.columns", 12).min_size(8),
             PaneSpec::new("compact.library", 18).min_size(10),
             PaneSpec::new("compact.preview", 18).min_size(10),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     };
 
     if middle_chunks.len() == 2 {
-        render_left_sidebar(f, middle_chunks[0], theme, state, focus_query);
+        render_left_sidebar(f, middle_chunks[0], theme, state, pane_layout, focus_query);
         render_preview(f, middle_chunks[1], theme, state, focus_query);
     } else {
         render_columns(f, middle_chunks[0], theme, state, focus_query);
@@ -164,13 +177,19 @@ fn render_left_sidebar(
     area: Rect,
     theme: &Theme,
     state: &mut AddValidationPageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) {
+    if section_has_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION) {
+        pane_layout.activate("sidebar", "sidebar.library");
+    } else if section_has_focus(focus_query, ADD_VALIDATION_COLUMNS_SECTION) {
+        pane_layout.activate("sidebar", "sidebar.columns");
+    }
     let chunks = PaneGroup::vertical([
         PaneSpec::new("sidebar.columns", 10).min_size(6),
         PaneSpec::new("sidebar.library", 12).min_size(8),
     ])
-    .split(area, &mut state.pane_layout);
+    .split(area, pane_layout, "sidebar");
 
     render_columns(f, chunks[0], theme, state, focus_query);
     render_library(f, chunks[1], theme, state, focus_query);
@@ -185,7 +204,7 @@ fn render_columns(
 ) {
     let has_focus = section_has_focus(focus_query, ADD_VALIDATION_COLUMNS_SECTION);
     let cursor_item = section_item_focus(focus_query, ADD_VALIDATION_COLUMNS_SECTION);
-    let block = pane_block(" Columns ", theme, has_focus);
+    let block = Pane::new("Columns").focused(has_focus).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -275,7 +294,7 @@ fn render_library_items(
     focused: bool,
     cursor_item: Option<usize>,
 ) {
-    let block = pane_block(" Library ", theme, focused);
+    let block = Pane::new("Library").focused(focused).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -442,7 +461,9 @@ fn render_existing_set_preview(
         .constraints([Constraint::Length(max_list_height), Constraint::Min(10)])
         .split(area);
 
-    let block = pane_block(" Set Rules ", theme, section_focused);
+    let block = Pane::new("Set Rules")
+        .focused(section_focused)
+        .block(theme);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 
@@ -547,10 +568,6 @@ fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usi
         Some(FocusTarget::SectionItem { section, item }) if section == section_id => Some(item),
         _ => None,
     }
-}
-
-fn pane_block<'a>(title: &'a str, theme: &Theme, _focused: bool) -> Block<'a> {
-    Pane::new(title).focused(_focused).block(theme)
 }
 
 fn list_item_style(theme: &Theme, selected: bool) -> Style {

@@ -1,4 +1,4 @@
-use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule_picker::data::{RuleVisualKind, rule_templates};
@@ -20,6 +20,7 @@ pub fn render_add_validation_rule_picker(
     theme: &Theme,
     _app_state: &AppState,
     state: &mut AddValidationRulePickerPageState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) {
     state.sync_from_focus_query(focus_query);
@@ -54,18 +55,20 @@ pub fn render_add_validation_rule_picker(
     );
     f.render_widget(header, main_chunks[0]);
 
-    let middle_chunks = if main_chunks[1].width >= 100 {
+    let wide = main_chunks[1].width >= 100;
+    pane_layout.activate("main", if wide { "wide.rules" } else { "compact.rules" });
+    let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.rules", 32).min_size(24),
             PaneSpec::new("wide.details", 68).min_size(36),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     } else {
         PaneGroup::vertical([
             PaneSpec::new("compact.rules", 10).min_size(8),
             PaneSpec::new("compact.details", 10).min_size(8),
         ])
-        .split(main_chunks[1], &mut state.pane_layout)
+        .split(main_chunks[1], pane_layout, "main")
     };
 
     render_rule_menu(f, middle_chunks[0], theme, state, focus_query);

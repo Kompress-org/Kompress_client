@@ -1,6 +1,6 @@
 // src/pages/admin/admin/ui.rs
 
-use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
@@ -21,6 +21,7 @@ pub fn render_admin_panel_admin(
     app_state: &AppState,
     admin_state: &mut AdminState,
     theme: &Theme,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) {
     // Sync list selection based on FocusManager's current focus state
@@ -45,12 +46,18 @@ pub fn render_admin_panel_admin(
     let panes_area = main_chunks[0];
     let buttons_area = main_chunks[1];
 
+    let active_pane = match focus_query.current {
+        Some(FocusTarget::Section(1) | FocusTarget::SectionItem { section: 1, .. }) => "tables",
+        Some(FocusTarget::Section(2) | FocusTarget::SectionItem { section: 2, .. }) => "columns",
+        _ => "profiles",
+    };
+    pane_layout.activate("main", active_pane);
     let pane_chunks = PaneGroup::horizontal([
         PaneSpec::new("profiles", 25).min_size(16),
         PaneSpec::new("tables", 40).min_size(20),
         PaneSpec::new("columns", 35).min_size(20),
     ])
-    .split(panes_area, &mut admin_state.pane_layout);
+    .split(panes_area, pane_layout, "main");
 
     let profiles_pane = pane_chunks[0];
     let tables_pane = pane_chunks[1];

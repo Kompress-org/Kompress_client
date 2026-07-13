@@ -1,4 +1,4 @@
-use crate::components::{Pane, PaneGroup, PaneSpec, render_button};
+use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::print::state::{
@@ -21,6 +21,7 @@ pub fn render_print_page(
     theme: &Theme,
     app_state: &AppState,
     state: &mut PrintState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) {
     state.refresh_sources(app_state);
@@ -44,12 +45,19 @@ pub fn render_print_page(
         ])
         .split(inner_area);
 
+    let active_pane = match focus_query.current {
+        Some(FocusTarget::Section(0) | FocusTarget::SectionItem { section: 0, .. }) => "templates",
+        Some(FocusTarget::Section(1) | FocusTarget::SectionItem { section: 1, .. }) => "targets",
+        Some(FocusTarget::Section(2) | FocusTarget::SectionItem { section: 2, .. }) => "sources",
+        _ => "templates",
+    };
+    pane_layout.activate("main", active_pane);
     let panes = PaneGroup::horizontal([
         PaneSpec::new("templates", 24).min_size(16),
         PaneSpec::new("targets", 38).min_size(20),
         PaneSpec::new("sources", 38).min_size(20),
     ])
-    .split(rows[0], &mut state.pane_layout);
+    .split(rows[0], pane_layout, "main");
 
     render_templates(f, panes[0], theme, state, focus_query);
     render_targets(f, panes[1], theme, state, focus_query);
@@ -292,6 +300,7 @@ pub fn render_print_preview_page(
     area: Rect,
     theme: &Theme,
     state: &mut PrintPreviewState,
+    pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) {
     let mut page_block = Block::default()
@@ -319,11 +328,15 @@ pub fn render_print_preview_page(
         .unwrap_or_else(|| "Generated Output".to_string());
     let focused_path = focused_preview_path(state, focus_query).map(str::to_owned);
     if state.editing {
+        pane_layout.activate(
+            "editor",
+            if focus_query.is_on_canvas() { "data" } else { "output" },
+        );
         let panes = PaneGroup::horizontal([
             PaneSpec::new("output", 45).min_size(20),
             PaneSpec::new("data", 55).min_size(20),
         ])
-        .split(rows[0], &mut state.pane_layout);
+        .split(rows[0], pane_layout, "editor");
         let output_block = Pane::new(output_title).block(theme);
         f.render_widget(
             Paragraph::new(highlighted_preview_text(

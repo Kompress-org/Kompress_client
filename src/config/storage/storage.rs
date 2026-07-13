@@ -1,5 +1,6 @@
 // src/config/storage/storage.rs
 use crate::state::pages::auth::AuthState;
+use crate::components::PaneLayoutStore;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -12,6 +13,7 @@ use std::os::unix::fs::PermissionsExt;
 
 pub const APP_NAME: &str = "komp_ac_client";
 pub const TOKEN_FILE_NAME: &str = "auth.token";
+pub const PANE_LAYOUT_FILE_NAME: &str = "pane-layouts.json";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct StoredPermission {
@@ -32,6 +34,10 @@ pub struct StoredAuthData {
 }
 
 pub fn get_token_storage_path() -> Result<PathBuf> {
+    get_state_storage_path(TOKEN_FILE_NAME)
+}
+
+fn get_state_storage_path(file_name: &str) -> Result<PathBuf> {
     let state_dir = dirs::state_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join(".local").join("state")))
         .ok_or_else(|| anyhow::anyhow!("Could not determine state directory"))?;
@@ -44,7 +50,31 @@ pub fn get_token_storage_path() -> Result<PathBuf> {
         )
     })?;
 
-    Ok(app_state_dir.join(TOKEN_FILE_NAME))
+    Ok(app_state_dir.join(file_name))
+}
+
+pub fn load_pane_layouts() -> Result<PaneLayoutStore> {
+    let path = get_state_storage_path(PANE_LAYOUT_FILE_NAME)?;
+    if !path.exists() {
+        return Ok(PaneLayoutStore::default());
+    }
+    let data = fs::read_to_string(&path)
+        .with_context(|| format!("Failed to read pane layouts at {:?}", path))?;
+    if data.trim().is_empty() {
+        return Ok(PaneLayoutStore::default());
+    }
+    serde_json::from_str(&data)
+        .with_context(|| format!("Failed to parse pane layouts at {:?}", path))
+}
+
+pub fn save_pane_layouts(layouts: &PaneLayoutStore) -> Result<()> {
+    let path = get_state_storage_path(PANE_LAYOUT_FILE_NAME)?;
+    let data = serde_json::to_vec_pretty(layouts).context("Failed to serialize pane layouts")?;
+    let mut file = File::create(&path)
+        .with_context(|| format!("Failed to create pane layout file at {:?}", path))?;
+    file.write_all(&data)
+        .context("Failed to write pane layouts")?;
+    Ok(())
 }
 
 pub fn save_auth_data(data: &StoredAuthData) -> Result<()> {

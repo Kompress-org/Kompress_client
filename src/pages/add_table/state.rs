@@ -1,5 +1,4 @@
 use tui_pages::define_buttons;
-use crate::components::PaneGroupState;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
@@ -29,14 +28,13 @@ pub enum AddTableSection {
 pub struct AddTablePageState {
     pub state: AddTableState,
     pub editor: FormEditor<AddTableState>,
-    pub pane_layout: PaneGroupState,
 }
 
 impl Default for AddTablePageState {
     fn default() -> Self {
         let state = AddTableState::default();
         let editor = FormEditor::new(state.clone());
-        Self { state, editor, pane_layout: PaneGroupState::default() }
+        Self { state, editor }
     }
 }
 
@@ -49,7 +47,7 @@ impl AddTablePageState {
             ..AddTableState::default()
         };
         let editor = FormEditor::new(state.clone());
-        Self { state, editor, pane_layout: PaneGroupState::default() }
+        Self { state, editor }
     }
 
     pub fn sync_from_editor(&mut self) {

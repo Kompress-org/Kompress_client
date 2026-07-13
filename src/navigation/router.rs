@@ -1,8 +1,6 @@
 // src/pages/routing/router.rs
-use std::collections::HashMap;
-
 use crate::buffer::{AppView, PrintContext, PrintPreviewData};
-use crate::components::PaneGroupState;
+use crate::components::{PaneLayoutOwner, PaneLayoutStore};
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::pages::add_table::state::AddTablePageState;
 use crate::pages::add_validation::state::AddValidationPageState;
@@ -37,41 +35,18 @@ pub enum Page {
     Form(String),
 }
 
-impl Page {
-    fn pane_layout(&self) -> Option<(&'static str, &PaneGroupState)> {
+impl PaneLayoutOwner for Page {
+    fn pane_layout_owner(&self) -> Option<&'static str> {
         match self {
-            Self::Admin(page) => Some(("admin", &page.pane_layout)),
-            Self::NonAdmin(page) => Some(("non-admin", &page.pane_layout)),
-            Self::Print(page) => Some(("print", &page.pane_layout)),
-            Self::PrintPreview(page) => Some(("print-preview", &page.pane_layout)),
-            Self::AddValidation(page) => Some(("add-validation", &page.pane_layout)),
-            Self::AddValidationSet(page) => Some(("add-validation-set", &page.pane_layout)),
-            Self::AddValidationRule(page) => Some(("add-validation-rule", &page.pane_layout)),
-            Self::AddValidationRulePicker(page) => {
-                Some(("add-validation-rule-picker", &page.pane_layout))
-            }
-            Self::AddTable(page) => Some(("add-table", &page.pane_layout)),
-            _ => None,
-        }
-    }
-
-    fn pane_layout_mut(&mut self) -> Option<(&'static str, &mut PaneGroupState)> {
-        match self {
-            Self::Admin(page) => Some(("admin", &mut page.pane_layout)),
-            Self::NonAdmin(page) => Some(("non-admin", &mut page.pane_layout)),
-            Self::Print(page) => Some(("print", &mut page.pane_layout)),
-            Self::PrintPreview(page) => Some(("print-preview", &mut page.pane_layout)),
-            Self::AddValidation(page) => Some(("add-validation", &mut page.pane_layout)),
-            Self::AddValidationSet(page) => {
-                Some(("add-validation-set", &mut page.pane_layout))
-            }
-            Self::AddValidationRule(page) => {
-                Some(("add-validation-rule", &mut page.pane_layout))
-            }
-            Self::AddValidationRulePicker(page) => {
-                Some(("add-validation-rule-picker", &mut page.pane_layout))
-            }
-            Self::AddTable(page) => Some(("add-table", &mut page.pane_layout)),
+            Self::Admin(_) => Some("admin"),
+            Self::NonAdmin(_) => Some("non-admin"),
+            Self::Print(_) => Some("print"),
+            Self::PrintPreview(_) => Some("print-preview"),
+            Self::AddValidation(_) => Some("add-validation"),
+            Self::AddValidationSet(_) => Some("add-validation-set"),
+            Self::AddValidationRule(_) => Some("add-validation-rule"),
+            Self::AddValidationRulePicker(_) => Some("add-validation-rule-picker"),
+            Self::AddTable(_) => Some("add-table"),
             _ => None,
         }
     }
@@ -79,26 +54,29 @@ impl Page {
 
 pub struct Router {
     pub current: Page,
-    pane_layouts: HashMap<&'static str, PaneGroupState>,
+    pub pane_layouts: PaneLayoutStore,
 }
 
 impl Router {
     pub fn new() -> Self {
         Self {
             current: Page::Intro(IntroState::default()),
-            pane_layouts: HashMap::new(),
+            pane_layouts: PaneLayoutStore::default(),
         }
     }
 
-    fn set_current(&mut self, mut page: Page) {
-        if let Some((key, layout)) = self.current.pane_layout() {
-            self.pane_layouts.insert(key, layout.clone());
+    pub fn with_pane_layouts(pane_layouts: PaneLayoutStore) -> Self {
+        Self {
+            current: Page::Intro(IntroState::default()),
+            pane_layouts,
         }
-        if let Some((key, layout)) = page.pane_layout_mut() {
-            if let Some(saved) = self.pane_layouts.get(key) {
-                *layout = saved.clone();
-            }
-        }
+    }
+
+    pub fn page_and_pane_layouts_mut(&mut self) -> (&mut Page, &mut PaneLayoutStore) {
+        (&mut self.current, &mut self.pane_layouts)
+    }
+
+    fn set_current(&mut self, page: Page) {
         self.current = page;
     }
 
@@ -294,28 +272,5 @@ impl Router {
 impl Default for Router {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pane_layout_is_restored_after_navigation() {
-        let mut router = Router::new();
-        router.go_to_admin();
-        let Page::Admin(page) = &mut router.current else {
-            panic!("admin page was not opened");
-        };
-        page.pane_layout.set_weight("profiles", 73);
-
-        router.go_to_intro();
-        router.go_to_admin();
-
-        let Page::Admin(page) = &router.current else {
-            panic!("admin page was not restored");
-        };
-        assert_eq!(page.pane_layout.weight("profiles"), Some(73));
     }
 }

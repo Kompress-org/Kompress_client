@@ -1,5 +1,4 @@
 use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
-use crate::components::PaneGroupState;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
@@ -107,7 +106,6 @@ pub struct PrintState {
     pub target_list_state: ListState,
     pub source_list_state: ListState,
     pub status: Option<String>,
-    pub pane_layout: PaneGroupState,
 }
 
 #[derive(Debug)]
@@ -116,7 +114,6 @@ pub struct PrintPreviewState {
     pub editing: bool,
     pub editor: FormEditor<PrintPreviewFormState>,
     pub output_spans: Vec<PrintPreviewOutputSpan>,
-    pub pane_layout: PaneGroupState,
 }
 
 impl PrintPreviewState {
@@ -132,7 +129,6 @@ impl PrintPreviewState {
             editing: false,
             editor,
             output_spans,
-            pane_layout: PaneGroupState::default(),
         }
     }
 
@@ -449,7 +445,6 @@ impl PrintState {
             target_list_state: ListState::default(),
             source_list_state: ListState::default(),
             status: None,
-            pane_layout: PaneGroupState::default(),
         };
         if !state.templates.is_empty() {
             state.select_template(0);

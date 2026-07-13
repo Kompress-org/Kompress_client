@@ -3,7 +3,9 @@
 use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
-use crate::config::storage::storage::{StoredPermission, load_auth_data, save_auth_data};
+use crate::config::storage::storage::{
+    StoredPermission, load_auth_data, load_pane_layouts, save_auth_data,
+};
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
@@ -103,7 +105,18 @@ pub async fn run_ui() -> Result<()> {
     let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;
 
     // Core state
-    let mut router = Router::new();
+    let pane_layouts = if config.panes.persist_layouts {
+        match load_pane_layouts() {
+            Ok(layouts) => layouts,
+            Err(error) => {
+                tracing::warn!("Could not load saved pane layouts: {error}");
+                crate::components::PaneLayoutStore::default()
+            }
+        }
+    } else {
+        crate::components::PaneLayoutStore::default()
+    };
+    let mut router = Router::with_pane_layouts(pane_layouts);
     let mut buffer_state = BufferState::default();
     let mut app_state = AppState::new(
         login_result_sender.clone(),
