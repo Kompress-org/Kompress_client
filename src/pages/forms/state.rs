@@ -10,6 +10,8 @@ use std::collections::HashMap;
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
+#[cfg(feature = "validation")]
+use unicode_width::UnicodeWidthChar;
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
     match value {
@@ -432,8 +434,34 @@ impl FormState {
 
     #[cfg(feature = "validation")]
     fn validation_max_input_width_for_field(&self, index: usize) -> Option<u16> {
-        let limits = self.server_validation(index)?.limits.as_ref()?;
-        (limits.max > 0).then(|| limits.max.min(u16::MAX as u32) as u16)
+        let validation = self.server_validation(index)?;
+        let limits = validation.limits.as_ref()?;
+        if limits.max == 0 {
+            return None;
+        }
+
+        let mask_literal_width = validation
+            .mask
+            .as_ref()
+            .and_then(|mask| {
+                let mut input_chars = mask.input_char.chars();
+                let input_char = input_chars.next()?;
+                input_chars.next().is_none().then(|| {
+                    mask.pattern
+                        .chars()
+                        .filter(|ch| *ch != input_char)
+                        .map(|ch| ch.width().unwrap_or(0) as u32)
+                        .sum::<u32>()
+                })
+            })
+            .unwrap_or(0);
+
+        Some(
+            limits
+                .max
+                .saturating_add(mask_literal_width)
+                .min(u16::MAX as u32) as u16,
+        )
     }
 
     #[cfg(not(feature = "validation"))]
@@ -629,6 +657,49 @@ mod tests {
         );
 
         assert_eq!(state.max_input_width_for_field(0), Some(12));
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn max_input_width_includes_mask_literals() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Phone".to_string(),
+                display_name: "Phone".to_string(),
+                data_key: "phone".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        state.set_validation_rules(
+            vec![None],
+            vec![Some(common::proto::komp_ac::table_validation::FieldValidation {
+                data_key: "phone".to_string(),
+                limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    min: 0,
+                    max: 10,
+                    warn_at: None,
+                    count_mode: common::proto::komp_ac::table_validation::CountMode::Chars as i32,
+                }),
+                pattern: None,
+                allowed_values: None,
+                external_validation_enabled: false,
+                mask: Some(common::proto::komp_ac::table_validation::DisplayMask {
+                    pattern: "(###) ###-####".to_string(),
+                    input_char: "#".to_string(),
+                    template_char: None,
+                }),
+                required: false,
+                locked: false,
+            })],
+        );
+
+        assert_eq!(state.max_input_width_for_field(0), Some(14));
     }
 
     #[cfg(feature = "validation")]
