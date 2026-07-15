@@ -28,7 +28,6 @@ pub struct FormScriptDependency {
 #[derive(Debug, Clone)]
 pub enum FormScriptDependencyKind {
     ColumnAccess { column: String },
-    IndexedAccess { column: String, index: i64 },
     SqlQuery { query_fragment: String },
 }
 
@@ -75,10 +74,6 @@ impl From<StoredTableScript> for FormTableScript {
 impl From<PbScriptDependency> for FormScriptDependency {
     fn from(value: PbScriptDependency) -> Self {
         let kind = match value.dependency_type.as_str() {
-            "indexed_access" => FormScriptDependencyKind::IndexedAccess {
-                column: value.column,
-                index: value.index,
-            },
             "sql_query" => FormScriptDependencyKind::SqlQuery {
                 query_fragment: value.query_fragment,
             },
@@ -165,7 +160,6 @@ impl ComputedProvider for FormComputedProvider {
         for dep in &script.dependencies {
             match &dep.kind {
                 FormScriptDependencyKind::ColumnAccess { column }
-                | FormScriptDependencyKind::IndexedAccess { column, .. }
                     if dep.target_table == self.current_table =>
                 {
                     if let Some(index) = self.field_index_by_key.get(column) {
@@ -178,8 +172,7 @@ impl ComputedProvider for FormComputedProvider {
                         deps.push(*index);
                     }
                 }
-                FormScriptDependencyKind::IndexedAccess { .. }
-                | FormScriptDependencyKind::SqlQuery { .. } => {}
+                FormScriptDependencyKind::SqlQuery { .. } => {}
             }
         }
 
@@ -239,26 +232,6 @@ pub async fn refresh_script_context(
                                 form_state.profile_name.clone(),
                                 dep.target_table.clone(),
                                 id,
-                            )
-                            .await
-                        {
-                            form_state
-                                .related_row_cache
-                                .insert(cache_key, response.data);
-                        }
-                    }
-                }
-                FormScriptDependencyKind::IndexedAccess { index, .. }
-                    if dep.target_table != form_state.table_name =>
-                {
-                    let cache_key = crate::steel::related_row_cache_key(&dep.target_table, *index);
-                    required_rows.insert(cache_key.clone());
-                    if !form_state.related_row_cache.contains_key(&cache_key) {
-                        if let Ok(response) = grpc_client
-                            .get_table_data(
-                                form_state.profile_name.clone(),
-                                dep.target_table.clone(),
-                                *index,
                             )
                             .await
                         {
@@ -361,7 +334,6 @@ fn script_depends_on_field(
 ) -> bool {
     script.dependencies.iter().any(|dep| match &dep.kind {
         FormScriptDependencyKind::ColumnAccess { column }
-        | FormScriptDependencyKind::IndexedAccess { column, .. }
             if dep.target_table == current_table =>
         {
             column == changed_field_key
@@ -369,8 +341,7 @@ fn script_depends_on_field(
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
             format!("{}_id", dep.target_table) == changed_field_key
         }
-        FormScriptDependencyKind::IndexedAccess { .. }
-        | FormScriptDependencyKind::SqlQuery { .. }
+        FormScriptDependencyKind::SqlQuery { .. }
         | FormScriptDependencyKind::ColumnAccess { .. } => false,
     })
 }

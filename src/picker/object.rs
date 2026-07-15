@@ -783,9 +783,6 @@ fn script_dependency_summary(
         FormScriptDependencyKind::ColumnAccess { column } => {
             format!("{}.{}", dependency.target_table, column)
         }
-        FormScriptDependencyKind::IndexedAccess { column, index } => {
-            format!("{}.{}[{}]", dependency.target_table, column, index)
-        }
         FormScriptDependencyKind::SqlQuery { query_fragment } => {
             format!("sql {}", query_fragment)
         }

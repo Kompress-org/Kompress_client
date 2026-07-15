@@ -39,7 +39,6 @@ pub struct AddLogicPickerState {
     pub current_column_entries: Vec<PickerEntry>,
     pub table_entries: Vec<PickerEntry>,
     pub linked_column_entries: Vec<PickerEntry>,
-    pub via_column_entries: Vec<PickerEntry>,
     pub selected_table: Option<String>,
     pub selected_column: Option<String>,
 }
@@ -54,7 +53,6 @@ impl AddLogicPickerState {
             current_column_entries,
             table_entries,
             linked_column_entries,
-            via_column_entries: Vec::new(),
             selected_table: None,
             selected_column: None,
         }

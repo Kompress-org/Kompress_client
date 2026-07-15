@@ -66,50 +66,6 @@ pub fn execute_client_script(
 }
 
 pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> String {
-    fn parse_index_expression(
-        chars: &[char],
-        cursor: usize,
-    ) -> Option<(String, usize)> {
-        if chars.get(cursor) != Some(&'[') {
-            return None;
-        }
-
-        let mut index_start = cursor + 1;
-        let mut has_at_prefix = false;
-        if chars.get(index_start) == Some(&'@') {
-            has_at_prefix = true;
-            index_start += 1;
-        }
-
-        let mut index_end = index_start;
-        while index_end < chars.len() && chars[index_end].is_ascii_digit() {
-            index_end += 1;
-        }
-
-        if !has_at_prefix && index_end > index_start && chars.get(index_end) == Some(&']') {
-            let index = chars[index_start..index_end].iter().collect::<String>();
-            return Some((index, index_end + 1));
-        }
-
-        index_end = index_start;
-        while index_end < chars.len()
-            && (chars[index_end].is_alphanumeric() || chars[index_end] == '_')
-        {
-            index_end += 1;
-        }
-
-        if index_end > index_start && chars.get(index_end) == Some(&']') {
-            let column = chars[index_start..index_end].iter().collect::<String>();
-            let expression = format!(
-                r#"(string->number (get-var "{}"))"#,
-                column
-            );
-            return Some((expression, index_end + 1));
-        }
-
-        None
-    }
-
     let chars = script.chars().collect::<Vec<_>>();
     let mut output = String::with_capacity(script.len());
     let mut idx = 0;
@@ -179,13 +135,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
             idx += 1;
             continue;
         }
-        let mut first_index = None;
-        let mut cursor = end;
-
-        if let Some((index, next_cursor)) = parse_index_expression(&chars, cursor) {
-            first_index = Some(index);
-            cursor = next_cursor;
-        }
+        let cursor = end;
 
         if cursor < chars.len() && chars[cursor] == '.' {
             let second_start = cursor + 1;
@@ -198,27 +148,12 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
 
             if second_end > second_start {
                 let column = chars[second_start..second_end].iter().collect::<String>();
-                let mut second_index = None;
-                let mut final_cursor = second_end;
-
-                if let Some((index, next_cursor)) =
-                    parse_index_expression(&chars, final_cursor)
-                {
-                    second_index = Some(index);
-                    final_cursor = next_cursor;
-                }
-
-                if let Some(index) = first_index.or(second_index) {
-                    output.push_str(&format!(
-                        r#"(steel_get_column_with_index "{}" {} "{}")"#,
-                        first, index, column
-                    ));
-                } else if first == current_table {
+                if first == current_table {
                     output.push_str(&format!(r#"(get-var "{}")"#, column));
                 } else {
                     output.push_str(&format!(r#"(steel_get_column "{}" "{}")"#, first, column));
                 }
-                idx = final_cursor;
+                idx = second_end;
                 continue;
             }
         }
@@ -284,29 +219,6 @@ impl ClientSteelContext {
         self.lookup_related_value(table, id, column, Some(column_type))
     }
 
-    fn steel_get_column_with_index(
-        &self,
-        table: &str,
-        index: i64,
-        column: &str,
-    ) -> Result<SteelVal, SteelVal> {
-        let column_type = self
-            .validate_column_type(table, column)
-            .ok_or_else(|| SteelVal::StringV("Column access not available".into()))?;
-
-        if table == self.current_table {
-            let value = self.row_data.get(column).cloned().unwrap_or_default();
-            let parts = value.split(',').map(str::trim).collect::<Vec<_>>();
-            let selected = parts.get(index as usize).copied().unwrap_or_default();
-            return Ok(SteelVal::StringV(
-                self.convert_value_to_steel_format(selected, Some(column_type))
-                    .into(),
-            ));
-        }
-
-        self.lookup_related_value(table, index, column, Some(column_type))
-    }
-
     fn lookup_related_value(
         &self,
         table: &str,
@@ -363,7 +275,7 @@ impl ClientSteelRuntime {
         related_row_cache: HashMap<String, HashMap<String, String>>,
         table_column_types: HashMap<String, HashMap<String, String>>,
     ) -> Option<String> {
-        let script = prepare_runtime_script(script, current_table, &row_data);
+        let script = prepare_runtime_script(script, current_table);
         let script = wrap_script_with_bindings(&script, &row_data);
 
         self.reset_runtime_state();
@@ -420,16 +332,14 @@ fn write_context(
 fn prepare_runtime_script(
     script: &str,
     current_table: &str,
-    row_data: &HashMap<String, String>,
 ) -> String {
     let script = expand_script_reference_shorthand(script, current_table);
 
     if script_needs_decimal_transform(&script) {
-        let transformed_script = SteelDecimal::new().transform(&script);
-        return auto_promote_with_index(&transformed_script, current_table, row_data);
+        return SteelDecimal::new().transform(&script);
     }
 
-    auto_promote_with_index(&script, current_table, row_data)
+    script
 }
 
 fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) {
@@ -438,15 +348,6 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         move |table: String, column: String| {
             read_context(&ctx)
                 .steel_get_column(&table, &column)
-                .map_err(|e| e.to_string())
-        }
-    });
-
-    vm.register_fn("steel_get_column_with_index", {
-        let ctx = Arc::clone(&context);
-        move |table: String, index: i64, column: String| {
-            read_context(&ctx)
-                .steel_get_column_with_index(&table, index, &column)
                 .map_err(|e| e.to_string())
         }
     });
@@ -508,38 +409,6 @@ fn escape_steel_string(value: &str) -> String {
         .replace('\t', "\\t")
 }
 
-fn auto_promote_with_index(
-    script: &str,
-    current_table: &str,
-    row_data: &HashMap<String, String>,
-) -> String {
-    let Ok(column_pattern) = Regex::new(r#"\(\s*steel_get_column\s+"([^"]+)"\s+"([^"]+)"\s*\)"#)
-    else {
-        return script.to_string();
-    };
-
-    column_pattern
-        .replace_all(script, |caps: &regex::Captures| {
-            let table = caps.get(1).map(|m| m.as_str()).unwrap_or_default();
-            let column = caps.get(2).map(|m| m.as_str()).unwrap_or_default();
-
-            if table != current_table {
-                let fk_key = format!("{}_id", table);
-                if let Some(id_str) = row_data.get(&fk_key) {
-                    if let Ok(id) = id_str.parse::<i64>() {
-                        return format!(
-                            r#"(steel_get_column_with_index "{}" {} "{}")"#,
-                            table, id, column
-                        );
-                    }
-                }
-            }
-
-            caps[0].to_string()
-        })
-        .into_owned()
-}
-
 fn script_needs_decimal_transform(script: &str) -> bool {
     if script.contains('$') {
         return true;
@@ -589,55 +458,6 @@ mod tests {
             expand_script_reference_shorthand("(+ @invoice.amount @department.bonus)", "invoice"),
             r#"(+ (get-var "amount") (steel_get_column "department" "bonus"))"#
         );
-    }
-
-    #[test]
-    fn expands_indexed_cross_table_reference_shorthand() {
-        assert_eq!(
-            expand_script_reference_shorthand("@products[2].sku", "invoice"),
-            r#"(steel_get_column_with_index "products" 2 "sku")"#
-        );
-        assert_eq!(
-            expand_script_reference_shorthand("@products.sku[2]", "invoice"),
-            r#"(steel_get_column_with_index "products" 2 "sku")"#
-        );
-    }
-
-    #[test]
-    fn expands_via_column_cross_table_reference_shorthand() {
-        assert_eq!(
-            expand_script_reference_shorthand("@products.sku[@product_lookup_id]", "invoice"),
-            r#"(steel_get_column_with_index "products" (string->number (get-var "product_lookup_id")) "sku")"#
-        );
-        assert_eq!(
-            expand_script_reference_shorthand("@products[product_lookup_id].sku", "invoice"),
-            r#"(steel_get_column_with_index "products" (string->number (get-var "product_lookup_id")) "sku")"#
-        );
-    }
-
-    #[test]
-    fn executes_via_column_cross_table_reference_shorthand() {
-        let result = execute_client_script(
-            "@products.price[@product_lookup_id]",
-            "invoice",
-            HashMap::from([("product_lookup_id".to_string(), "5".to_string())]),
-            HashMap::from([(
-                related_row_cache_key("products", 5),
-                HashMap::from([("price".to_string(), "12".to_string())]),
-            )]),
-            HashMap::from([
-                (
-                    "invoice".to_string(),
-                    HashMap::from([("product_lookup_id".to_string(), "integer".to_string())]),
-                ),
-                (
-                    "products".to_string(),
-                    HashMap::from([("price".to_string(), "integer".to_string())]),
-                ),
-            ]),
-        );
-
-        assert_eq!(result.as_deref(), Some("12"));
     }
 
     #[test]

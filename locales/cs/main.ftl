@@ -339,9 +339,8 @@ status-entry-created = Nový záznam vytvořen.
 
 # --- Logic references picker ----------------------------------------------
 picker-logic-refs-title = odkazy logiky
-picker-logic-refs-placeholder = hledejte sloupce nebo použijte %table, %column, %via, %kind
+picker-logic-refs-placeholder = hledejte sloupce nebo použijte %table, %column, %kind
 picker-no-logic-refs-match = Tomuto dotazu neodpovídají žádné odkazy skriptu.
-object-type-via = Přes
 object-type-kind = Druh
 object-type-target = Cíl
 picker-target-column = Cílový sloupec { $column }
@@ -526,7 +525,7 @@ common-unnamed = (bez názvu)
 validation-set-no-description-inline = bez popisu
 validation-set-private-tag = [SOUKROMÉ]
 
-add-logic-script-hint = Skript  @column  @table.column  @table.column[@id_column]
+add-logic-script-hint = Skript  @column  @table.column
 
 cmdline-incomplete = [Neúplné]
 cmdline-unknown = [Neznámé: { $cmd }]

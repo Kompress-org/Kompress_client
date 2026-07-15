@@ -344,9 +344,8 @@ status-entry-created = New entry created.
 
 # --- Logic references picker (add_logic) ----------------------------------
 picker-logic-refs-title = logic references
-picker-logic-refs-placeholder = search columns or use %table, %column, %via, %kind
+picker-logic-refs-placeholder = search columns or use %table, %column, %kind
 picker-no-logic-refs-match = No script references match this query.
-object-type-via = Via
 object-type-kind = Kind
 object-type-target = Target
 picker-target-column = Target column { $column }
@@ -538,7 +537,7 @@ validation-set-no-description-inline = no description
 validation-set-private-tag = [PRIVATE]
 
 # --- Add logic editor hint (add_logic/ui) ---------------------------------
-add-logic-script-hint = Script  @column  @table.column  @table.column[@id_column]
+add-logic-script-hint = Script  @column  @table.column
 
 # --- Command-line feedback (bottom_panel/handler) -------------------------
 cmdline-incomplete = [Incomplete]
