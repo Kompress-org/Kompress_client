@@ -361,10 +361,6 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         let ctx = Arc::clone(&context);
         move |var_name: String| read_context(&ctx).has_var(&var_name)
     });
-
-    vm.register_fn("steel_query_sql", |_query: String| {
-        Err::<SteelVal, String>("steel_query_sql is not supported in client-side preview".into())
-    });
 }
 
 fn register_decimal_math_functions(vm: &mut Engine) {
