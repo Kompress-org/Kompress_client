@@ -25,10 +25,9 @@ async fn handle_save_table_action(
         .map(|column| ProtoColumnDefinition {
             name: column.name.clone(),
             field_type: column.data_type.clone(),
-            immutable: !matches!(column.money_mode, MoneyMode::Mutable),
             rounding: match column.money_mode {
-                MoneyMode::ImmutableRounded => MoneyRounding::HalfUp.into(),
-                MoneyMode::Mutable | MoneyMode::ImmutableExact => MoneyRounding::None.into(),
+                MoneyMode::Rounded => MoneyRounding::HalfUp.into(),
+                MoneyMode::Exact => MoneyRounding::None.into(),
             },
         })
         .collect();

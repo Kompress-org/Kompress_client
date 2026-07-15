@@ -525,7 +525,7 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
-                money_mode: crate::pages::add_table::data::MoneyMode::Mutable,
+                money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
         page.sync_editor_from_state();
@@ -553,7 +553,7 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
-                money_mode: crate::pages::add_table::data::MoneyMode::Mutable,
+                money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
         page.sync_editor_from_state();
@@ -580,7 +580,7 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
-                money_mode: crate::pages::add_table::data::MoneyMode::Mutable,
+                money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
         page.sync_editor_from_state();

@@ -12,7 +12,6 @@ const COLUMN_TYPES: &[&str] = &[
     "decimal(10,2)",
 ];
 
-const IMMUTABLE_VALUES: &[&str] = &["false", "true"];
 const ROUNDING_VALUES: &[&str] = &["none", "half-up"];
 const INDEXING_VALUES: &[&str] = &["no", "yes"];
 
@@ -100,25 +99,22 @@ pub struct ColumnDefinition {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoneyMode {
-    Mutable,
-    ImmutableExact,
-    ImmutableRounded,
+    Exact,
+    Rounded,
 }
 
 impl MoneyMode {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Mutable => "mutable",
-            Self::ImmutableExact => "immutable / exact",
-            Self::ImmutableRounded => "immutable / half-up",
+            Self::Exact => "exact",
+            Self::Rounded => "half-up",
         }
     }
 
     pub fn next(self) -> Self {
         match self {
-            Self::Mutable => Self::ImmutableExact,
-            Self::ImmutableExact => Self::ImmutableRounded,
-            Self::ImmutableRounded => Self::Mutable,
+            Self::Exact => Self::Rounded,
+            Self::Rounded => Self::Exact,
         }
     }
 }
@@ -178,7 +174,6 @@ pub struct AddTableState {
     pub column_name_input: String,
     pub column_type_input: String,
     pub column_indexing_input: String,
-    pub column_immutable_input: String,
     pub column_rounding_input: String,
     pub columns: Vec<ColumnDefinition>,
     pub links: Vec<LinkDefinition>,
@@ -208,7 +203,6 @@ impl Default for AddTableState {
             column_name_input: String::new(),
             column_type_input: String::new(),
             column_indexing_input: "no".to_string(),
-            column_immutable_input: "false".to_string(),
             column_rounding_input: "none".to_string(),
             columns: Vec::new(),
             links: Vec::new(),
@@ -231,13 +225,12 @@ impl AddTableState {
     const COLUMN_NAME_FIELD_INDEX: usize = 2;
     const COLUMN_TYPE_FIELD_INDEX: usize = 3;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 4;
-    const COLUMN_IMMUTABLE_FIELD_INDEX: usize = 5;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 6;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 5;
 
     pub fn input_field_count(&self) -> usize {
         let base_count = if self.creating_new_profile { 6 } else { 5 };
         if self.is_money_column_input() {
-            base_count + 1 + usize::from(self.is_immutable_column_input())
+            base_count + 1
         } else {
             base_count
         }
@@ -245,12 +238,6 @@ impl AddTableState {
 
     fn is_money_column_input(&self) -> bool {
         self.column_type_input.trim().eq_ignore_ascii_case("money")
-    }
-
-    fn is_immutable_column_input(&self) -> bool {
-        self.column_immutable_input
-            .trim()
-            .eq_ignore_ascii_case("true")
     }
 
     fn field_index(&self, index: usize) -> Option<usize> {
@@ -283,15 +270,11 @@ impl AddTableState {
             data_type: column_type.clone(),
             indexed: self.column_indexing_input.trim().eq_ignore_ascii_case("yes"),
             money_mode: if column_type.eq_ignore_ascii_case("money")
-                && self.column_immutable_input.trim().eq_ignore_ascii_case("true")
+                && self.column_rounding_input.trim().eq_ignore_ascii_case("half-up")
             {
-                if self.column_rounding_input.trim().eq_ignore_ascii_case("half-up") {
-                    MoneyMode::ImmutableRounded
-                } else {
-                    MoneyMode::ImmutableExact
-                }
+                MoneyMode::Rounded
             } else {
-                MoneyMode::Mutable
+                MoneyMode::Exact
             },
             selected: false,
         });
@@ -299,7 +282,6 @@ impl AddTableState {
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_indexing_input = "no".to_string();
-        self.column_immutable_input = "false".to_string();
         self.column_rounding_input = "none".to_string();
         self.has_unsaved_changes = true;
 
@@ -433,7 +415,6 @@ impl DataProvider for AddTableState {
             Some(Self::COLUMN_NAME_FIELD_INDEX) => "Column name",
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Column type",
             Some(Self::COLUMN_INDEXING_FIELD_INDEX) => "Indexing",
-            Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) => "Immutable",
             Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => "Rounding",
             _ => "",
         }
@@ -450,7 +431,6 @@ impl DataProvider for AddTableState {
             Some(Self::COLUMN_NAME_FIELD_INDEX) => &self.column_name_input,
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
             Some(Self::COLUMN_INDEXING_FIELD_INDEX) => &self.column_indexing_input,
-            Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) => &self.column_immutable_input,
             Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => &self.column_rounding_input,
             _ => "",
         }
@@ -466,7 +446,6 @@ impl DataProvider for AddTableState {
                 Some(Self::COLUMN_NAME_FIELD_INDEX) => self.column_name_input = value,
                 Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
                 Some(Self::COLUMN_INDEXING_FIELD_INDEX) => self.column_indexing_input = value,
-                Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) => self.column_immutable_input = value,
                 Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => self.column_rounding_input = value,
                 _ => return,
             }
@@ -480,7 +459,6 @@ impl DataProvider for AddTableState {
             || self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
-            || self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
@@ -489,7 +467,6 @@ impl DataProvider for AddTableState {
             || self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
-            || self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
@@ -507,8 +484,6 @@ impl DataProvider for AddTableState {
             column_type_suggestions_sync(query)
         } else if self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX) {
             fixed_suggestions(query, INDEXING_VALUES)
-        } else if self.field_index(field_index) == Some(Self::COLUMN_IMMUTABLE_FIELD_INDEX) {
-            fixed_suggestions(query, IMMUTABLE_VALUES)
         } else if self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX) {
             fixed_suggestions(query, ROUNDING_VALUES)
         } else {
@@ -544,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn money_column_input_adds_immutable_and_rounding_fields() {
+    fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
         assert_eq!(state.field_count(), 5);
         assert_eq!(state.field_name(4), "Indexing");
@@ -553,14 +528,8 @@ mod tests {
         state.column_type_input = "money".to_string();
 
         assert_eq!(state.field_count(), 6);
-        assert_eq!(state.field_name(5), "Immutable");
-        assert_eq!(state.field_value(5), "false");
-
-        state.column_immutable_input = "true".to_string();
-
-        assert_eq!(state.field_count(), 7);
-        assert_eq!(state.field_name(6), "Rounding");
-        assert_eq!(state.field_value(6), "none");
+        assert_eq!(state.field_name(5), "Rounding");
+        assert_eq!(state.field_value(5), "none");
     }
 
     #[test]
@@ -568,13 +537,11 @@ mod tests {
         let mut state = AddTableState::default();
         state.column_name_input = "amount".to_string();
         state.column_type_input = "money".to_string();
-        state.column_immutable_input = "true".to_string();
         state.column_rounding_input = "half-up".to_string();
 
         state.add_column_from_inputs();
 
-        assert_eq!(state.columns[0].money_mode, MoneyMode::ImmutableRounded);
-        assert_eq!(state.column_immutable_input, "false");
+        assert_eq!(state.columns[0].money_mode, MoneyMode::Rounded);
         assert_eq!(state.column_rounding_input, "none");
     }
 

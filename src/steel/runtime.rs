@@ -69,7 +69,6 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
     fn parse_index_expression(
         chars: &[char],
         cursor: usize,
-        current_table: &str,
     ) -> Option<(String, usize)> {
         if chars.get(cursor) != Some(&'[') {
             return None;
@@ -102,8 +101,8 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
         if index_end > index_start && chars.get(index_end) == Some(&']') {
             let column = chars[index_start..index_end].iter().collect::<String>();
             let expression = format!(
-                r#"(string->number (steel_get_column "{}" "{}"))"#,
-                current_table, column
+                r#"(string->number (get-var "{}"))"#,
+                column
             );
             return Some((expression, index_end + 1));
         }
@@ -183,7 +182,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
         let mut first_index = None;
         let mut cursor = end;
 
-        if let Some((index, next_cursor)) = parse_index_expression(&chars, cursor, current_table) {
+        if let Some((index, next_cursor)) = parse_index_expression(&chars, cursor) {
             first_index = Some(index);
             cursor = next_cursor;
         }
@@ -203,7 +202,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
                 let mut final_cursor = second_end;
 
                 if let Some((index, next_cursor)) =
-                    parse_index_expression(&chars, final_cursor, current_table)
+                    parse_index_expression(&chars, final_cursor)
                 {
                     second_index = Some(index);
                     final_cursor = next_cursor;
@@ -214,6 +213,8 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
                         r#"(steel_get_column_with_index "{}" {} "{}")"#,
                         first, index, column
                     ));
+                } else if first == current_table {
+                    output.push_str(&format!(r#"(get-var "{}")"#, column));
                 } else {
                     output.push_str(&format!(r#"(steel_get_column "{}" "{}")"#, first, column));
                 }
@@ -222,10 +223,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
             }
         }
 
-        output.push_str(&format!(
-            r#"(steel_get_column "{}" "{}")"#,
-            current_table, first
-        ));
+        output.push_str(&format!(r#"(get-var "{}")"#, first));
         idx = cursor;
     }
 
@@ -581,7 +579,7 @@ mod tests {
     fn expands_same_table_reference_shorthand() {
         assert_eq!(
             expand_script_reference_shorthand("(+ @amount @tax)", "invoice"),
-            r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "invoice" "tax"))"#
+            r#"(+ (get-var "amount") (get-var "tax"))"#
         );
     }
 
@@ -589,7 +587,7 @@ mod tests {
     fn expands_cross_table_reference_shorthand() {
         assert_eq!(
             expand_script_reference_shorthand("(+ @invoice.amount @department.bonus)", "invoice"),
-            r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
+            r#"(+ (get-var "amount") (steel_get_column "department" "bonus"))"#
         );
     }
 
@@ -609,11 +607,11 @@ mod tests {
     fn expands_via_column_cross_table_reference_shorthand() {
         assert_eq!(
             expand_script_reference_shorthand("@products.sku[@product_lookup_id]", "invoice"),
-            r#"(steel_get_column_with_index "products" (string->number (steel_get_column "invoice" "product_lookup_id")) "sku")"#
+            r#"(steel_get_column_with_index "products" (string->number (get-var "product_lookup_id")) "sku")"#
         );
         assert_eq!(
             expand_script_reference_shorthand("@products[product_lookup_id].sku", "invoice"),
-            r#"(steel_get_column_with_index "products" (string->number (steel_get_column "invoice" "product_lookup_id")) "sku")"#
+            r#"(steel_get_column_with_index "products" (string->number (get-var "product_lookup_id")) "sku")"#
         );
     }
 

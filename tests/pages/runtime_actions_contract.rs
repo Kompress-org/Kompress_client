@@ -158,7 +158,7 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
         name: "name".to_string(),
         data_type: "text".to_string(),
         indexed: false,
-        money_mode: client::pages::add_table::data::MoneyMode::Mutable,
+        money_mode: client::pages::add_table::data::MoneyMode::Exact,
         selected: false,
     });
     let result = page
