@@ -506,13 +506,14 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 6);
+        assert_eq!(page.state.input_field_count(), 7);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
         assert_eq!(page.state.field_name(2), "Base currency");
         assert!(page.state.supports_suggestions(0));
         assert!(page.state.supports_suggestions(4));
         assert!(page.state.supports_suggestions(5));
+        assert!(page.state.supports_suggestions(6));
     }
 
     #[test]
@@ -525,6 +526,7 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
+                recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
@@ -553,6 +555,7 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
+                recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
@@ -580,6 +583,7 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
+                recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });

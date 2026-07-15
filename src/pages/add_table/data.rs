@@ -92,6 +92,7 @@ pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
     pub indexed: bool,
+    pub recompute_on_dependency_change: bool,
     pub money_mode: MoneyMode,
     /// Transient UI flag: column is marked with `[*]` for deletion.
     pub selected: bool,
@@ -174,6 +175,7 @@ pub struct AddTableState {
     pub column_name_input: String,
     pub column_type_input: String,
     pub column_indexing_input: String,
+    pub column_recompute_input: String,
     pub column_rounding_input: String,
     pub columns: Vec<ColumnDefinition>,
     pub links: Vec<LinkDefinition>,
@@ -203,6 +205,7 @@ impl Default for AddTableState {
             column_name_input: String::new(),
             column_type_input: String::new(),
             column_indexing_input: "no".to_string(),
+            column_recompute_input: "no".to_string(),
             column_rounding_input: "none".to_string(),
             columns: Vec::new(),
             links: Vec::new(),
@@ -225,10 +228,11 @@ impl AddTableState {
     const COLUMN_NAME_FIELD_INDEX: usize = 2;
     const COLUMN_TYPE_FIELD_INDEX: usize = 3;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 4;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 5;
+    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 5;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 6;
 
     pub fn input_field_count(&self) -> usize {
-        let base_count = if self.creating_new_profile { 6 } else { 5 };
+        let base_count = if self.creating_new_profile { 7 } else { 6 };
         if self.is_money_column_input() {
             base_count + 1
         } else {
@@ -269,6 +273,10 @@ impl AddTableState {
             name: column_name.clone(),
             data_type: column_type.clone(),
             indexed: self.column_indexing_input.trim().eq_ignore_ascii_case("yes"),
+            recompute_on_dependency_change: self
+                .column_recompute_input
+                .trim()
+                .eq_ignore_ascii_case("yes"),
             money_mode: if column_type.eq_ignore_ascii_case("money")
                 && self.column_rounding_input.trim().eq_ignore_ascii_case("half-up")
             {
@@ -282,6 +290,7 @@ impl AddTableState {
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_indexing_input = "no".to_string();
+        self.column_recompute_input = "no".to_string();
         self.column_rounding_input = "none".to_string();
         self.has_unsaved_changes = true;
 
@@ -415,6 +424,7 @@ impl DataProvider for AddTableState {
             Some(Self::COLUMN_NAME_FIELD_INDEX) => "Column name",
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Column type",
             Some(Self::COLUMN_INDEXING_FIELD_INDEX) => "Indexing",
+            Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => "Auto-update",
             Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => "Rounding",
             _ => "",
         }
@@ -431,6 +441,7 @@ impl DataProvider for AddTableState {
             Some(Self::COLUMN_NAME_FIELD_INDEX) => &self.column_name_input,
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
             Some(Self::COLUMN_INDEXING_FIELD_INDEX) => &self.column_indexing_input,
+            Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => &self.column_recompute_input,
             Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => &self.column_rounding_input,
             _ => "",
         }
@@ -446,6 +457,7 @@ impl DataProvider for AddTableState {
                 Some(Self::COLUMN_NAME_FIELD_INDEX) => self.column_name_input = value,
                 Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
                 Some(Self::COLUMN_INDEXING_FIELD_INDEX) => self.column_indexing_input = value,
+                Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => self.column_recompute_input = value,
                 Some(Self::COLUMN_ROUNDING_FIELD_INDEX) => self.column_rounding_input = value,
                 _ => return,
             }
@@ -459,6 +471,7 @@ impl DataProvider for AddTableState {
             || self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
+            || self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
@@ -467,6 +480,7 @@ impl DataProvider for AddTableState {
             || self.field_index(field_index) == Some(Self::BASE_CURRENCY_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
+            || self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
@@ -483,6 +497,8 @@ impl DataProvider for AddTableState {
         } else if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             column_type_suggestions_sync(query)
         } else if self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX) {
+            fixed_suggestions(query, INDEXING_VALUES)
+        } else if self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX) {
             fixed_suggestions(query, ROUNDING_VALUES)
@@ -521,15 +537,17 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 5);
+        assert_eq!(state.field_count(), 6);
         assert_eq!(state.field_name(4), "Indexing");
         assert_eq!(state.field_value(4), "no");
+        assert_eq!(state.field_name(5), "Auto-update");
+        assert_eq!(state.field_value(5), "no");
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 6);
-        assert_eq!(state.field_name(5), "Rounding");
-        assert_eq!(state.field_value(5), "none");
+        assert_eq!(state.field_count(), 7);
+        assert_eq!(state.field_name(6), "Rounding");
+        assert_eq!(state.field_value(6), "none");
     }
 
     #[test]
@@ -556,6 +574,19 @@ mod tests {
 
         assert!(state.columns[0].indexed);
         assert_eq!(state.column_indexing_input, "no");
+    }
+
+    #[test]
+    fn recompute_input_marks_new_column_for_dependency_recomputation() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "total".to_string();
+        state.column_type_input = "decimal(12,2)".to_string();
+        state.column_recompute_input = "yes".to_string();
+
+        state.add_column_from_inputs();
+
+        assert!(state.columns[0].recompute_on_dependency_change);
+        assert_eq!(state.column_recompute_input, "no");
     }
 
     #[test]

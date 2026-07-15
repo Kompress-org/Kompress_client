@@ -72,6 +72,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 name: "name".to_string(),
                 field_type: "text".to_string(),
                 rounding: 0,
+                recompute_on_dependency_change: false,
             }],
             indexes: Vec::new(),
             links: Vec::new(),
