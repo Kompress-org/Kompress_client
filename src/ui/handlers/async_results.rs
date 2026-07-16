@@ -131,6 +131,13 @@ pub fn process_save_logic_result(
                     }
                 }
                 Err(e) => {
+                    show_dialog(
+                        orchestrator,
+                        &crate::tr!("dialog-save-failed-title"),
+                        &format!("{:#}", e),
+                        vec![crate::tr!("common-ok")],
+                        DialogPurpose::LoginFailed,
+                    );
                     app_state.interaction.command_message =
                         crate::tr!("status-save-failed", "error" => format!("{}", e));
                 }
