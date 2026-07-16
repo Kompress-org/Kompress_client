@@ -535,8 +535,9 @@ mod tests {
         assert_eq!(page.state.input_field_count(), 7);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
-        assert_eq!(page.state.field_name(2), "Base currency");
+        assert_eq!(page.state.field_name(2), "Column name");
         assert!(page.state.supports_suggestions(0));
+        assert!(page.state.supports_suggestions(3));
         assert!(page.state.supports_suggestions(4));
         assert!(page.state.supports_suggestions(5));
         assert!(page.state.supports_suggestions(6));
