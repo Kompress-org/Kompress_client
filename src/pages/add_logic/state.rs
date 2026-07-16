@@ -92,7 +92,9 @@ impl AddLogicPageState {
             state.selected_table_name.clone(),
             state.linked_table_names.clone(),
             state.available_table_names.clone(),
+            state.table_relationships.clone(),
             state.table_columns_by_table.clone(),
+            state.table_column_types_by_table.clone(),
         );
 
         let mut editor = TextAreaState::with_provider(provider);
@@ -107,7 +109,9 @@ impl AddLogicPageState {
             self.state.selected_table_name.clone(),
             self.state.linked_table_names.clone(),
             self.state.available_table_names.clone(),
+            self.state.table_relationships.clone(),
             self.state.table_columns_by_table.clone(),
+            self.state.table_column_types_by_table.clone(),
         );
     }
 
@@ -803,6 +807,7 @@ impl ActionHandler for AddLogicPageState {
                     && self.script_editor.is_suggestions_active()
                 {
                     let _ = self.script_editor.apply_suggestion();
+                    self.script_editor.check_suggestion_trigger();
                     return Ok(PageActionResult::none());
                 }
 
@@ -864,6 +869,11 @@ mod tests {
             .set_linked_table_names(vec!["department".to_string()]);
         page.state
             .set_available_table_names(vec!["department".to_string(), "project".to_string()]);
+        page.state.set_table_relationships(std::collections::HashMap::from([
+            ("invoice".to_string(), vec!["department".to_string()]),
+            ("department".to_string(), Vec::new()),
+            ("project".to_string(), vec!["department".to_string()]),
+        ]));
         page.sync_script_editor_context_from_state();
         page.enter_script_editor();
         page.enter_script_insert_mode();
@@ -962,6 +972,7 @@ mod tests {
         page.script_editor.check_suggestion_trigger();
 
         assert!(page.script_editor.is_suggestions_active());
+        assert_eq!(page.script_editor.suggestions()[0].value_to_store, "@sum(");
         assert!(
             page.script_editor
                 .suggestions()
@@ -1004,6 +1015,61 @@ mod tests {
                 .suggestions()
                 .iter()
                 .any(|suggestion| suggestion.value_to_store.contains("[0]"))
+        );
+    }
+
+    #[test]
+    fn aggregate_suggestions_advance_through_table_column_and_ranked_anchor() {
+        let mut page = make_page();
+        page.state.set_table_columns_with_types(
+            "project",
+            vec![
+                ("budget".to_string(), "numeric".to_string()),
+                ("approved".to_string(), "boolean".to_string()),
+            ],
+        );
+        page.sync_script_editor_context_from_state();
+        page.script_editor.set_text("@".to_string());
+        page.script_editor.set_cursor_position(1);
+        page.script_editor.check_suggestion_trigger();
+
+        let _ = page.script_editor.apply_suggestion();
+        assert_eq!(page.script_editor.current_text(), "@sum(");
+        page.script_editor.check_suggestion_trigger();
+
+        let project = page
+            .script_editor
+            .suggestions()
+            .iter()
+            .position(|suggestion| suggestion.value_to_store == "project.")
+            .expect("project table should be suggested");
+        for _ in 0..project {
+            page.script_editor.suggestions_next();
+        }
+        let _ = page.script_editor.apply_suggestion();
+        page.script_editor.check_suggestion_trigger();
+
+        assert!(page
+            .script_editor
+            .suggestions()
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "budget via "));
+        assert!(!page
+            .script_editor
+            .suggestions()
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "approved via "));
+        let _ = page.script_editor.apply_suggestion();
+        page.script_editor.check_suggestion_trigger();
+
+        assert_eq!(
+            page.script_editor.suggestions()[0].value_to_store,
+            "department)"
+        );
+        let _ = page.script_editor.apply_suggestion();
+        assert_eq!(
+            page.script_editor.current_text(),
+            "@sum(project.budget via department)"
         );
     }
 
@@ -1305,7 +1371,8 @@ mod tests {
             .expect("select should succeed");
 
         assert!(result.focus_intent.is_none());
-        assert_eq!(page.script_editor.current_text(), "@amount");
+        assert_eq!(page.script_editor.current_text(), "@sum(");
+        assert!(page.script_editor.is_suggestions_active());
     }
 
     #[test]

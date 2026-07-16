@@ -184,8 +184,22 @@ impl UiService {
             })
             .unwrap_or_default();
 
+        let table_relationships = profile_tree
+            .profiles
+            .iter()
+            .find(|profile| profile.name == add_logic_state.profile_name)
+            .map(|profile| {
+                profile
+                    .tables
+                    .iter()
+                    .map(|table| (table.name.clone(), table.depends_on.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
         add_logic_state.set_available_table_names(available_table_names.clone());
         add_logic_state.set_linked_table_names(linked_table_names.clone());
+        add_logic_state.set_table_relationships(table_relationships);
 
         if let (Some(profile_name_clone), Some(table_name_clone)) =
             (profile_name_clone_opt, table_name_opt_clone)

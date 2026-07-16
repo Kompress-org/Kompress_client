@@ -19,13 +19,16 @@ pub struct AddLogicState {
     pub editor_keybinding_mode: EditorKeybindingMode,
     pub linked_table_names: Vec<String>,
     pub available_table_names: Vec<String>,
+    pub table_relationships: HashMap<String, Vec<String>>,
     pub table_columns_by_table: HashMap<String, Vec<String>>,
     pub table_column_types_by_table: HashMap<String, HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ScriptSuggestionKind {
-    Anchor,
+    AggregateTable { operation: String },
+    AggregateColumn { operation: String, table_name: String },
+    Anchor { target_table: String },
     RootReference,
     ColumnName {
         table_name: String,
@@ -39,7 +42,9 @@ pub struct AddLogicScriptProvider {
     current_table_name: Option<String>,
     linked_table_names: Vec<String>,
     available_table_names: Vec<String>,
+    table_relationships: HashMap<String, Vec<String>>,
     table_columns_by_table: HashMap<String, Vec<String>>,
+    table_column_types_by_table: HashMap<String, HashMap<String, String>>,
     awaiting_column_autocomplete: RefCell<Option<String>>,
 }
 
@@ -59,6 +64,7 @@ impl AddLogicState {
             editor_keybinding_mode: EditorKeybindingMode::default(),
             linked_table_names: Vec::new(),
             available_table_names: Vec::new(),
+            table_relationships: HashMap::new(),
             table_columns_by_table: HashMap::new(),
             table_column_types_by_table: HashMap::new(),
         }
@@ -101,6 +107,10 @@ impl AddLogicState {
 
     pub fn set_available_table_names(&mut self, table_names: Vec<String>) {
         self.available_table_names = table_names;
+    }
+
+    pub fn set_table_relationships(&mut self, relationships: HashMap<String, Vec<String>>) {
+        self.table_relationships = relationships;
     }
 }
 
@@ -166,7 +176,9 @@ impl AddLogicScriptProvider {
             current_table_name: None,
             linked_table_names: Vec::new(),
             available_table_names: Vec::new(),
+            table_relationships: HashMap::new(),
             table_columns_by_table: HashMap::new(),
+            table_column_types_by_table: HashMap::new(),
             awaiting_column_autocomplete: RefCell::new(None),
         }
     }
@@ -176,12 +188,16 @@ impl AddLogicScriptProvider {
         current_table_name: Option<String>,
         linked_table_names: Vec<String>,
         available_table_names: Vec<String>,
+        table_relationships: HashMap<String, Vec<String>>,
         table_columns_by_table: HashMap<String, Vec<String>>,
+        table_column_types_by_table: HashMap<String, HashMap<String, String>>,
     ) {
         self.current_table_name = current_table_name;
         self.linked_table_names = linked_table_names;
         self.available_table_names = available_table_names;
+        self.table_relationships = table_relationships;
         self.table_columns_by_table = table_columns_by_table;
+        self.table_column_types_by_table = table_column_types_by_table;
     }
 
     pub fn awaiting_column_autocomplete(&self) -> Option<String> {
@@ -230,8 +246,24 @@ impl AddLogicScriptProvider {
     }
 
     fn detect_script_suggestion_kind(query: &str) -> Option<ScriptSuggestionKind> {
-        if query.starts_with("via:") {
-            return Some(ScriptSuggestionKind::Anchor);
+        if let Some(rest) = query.strip_prefix("aggregate-table:") {
+            let (operation, _) = rest.split_once(':')?;
+            return Some(ScriptSuggestionKind::AggregateTable {
+                operation: operation.to_string(),
+            });
+        }
+        if let Some(rest) = query.strip_prefix("aggregate-column:") {
+            let mut parts = rest.splitn(3, ':');
+            return Some(ScriptSuggestionKind::AggregateColumn {
+                operation: parts.next()?.to_string(),
+                table_name: parts.next()?.to_string(),
+            });
+        }
+        if let Some(rest) = query.strip_prefix("via:") {
+            let (target_table, _) = rest.split_once(':')?;
+            return Some(ScriptSuggestionKind::Anchor {
+                target_table: target_table.to_string(),
+            });
         }
         if !query.starts_with('@') {
             return None;
@@ -258,13 +290,22 @@ impl AddLogicScriptProvider {
     fn build_root_reference_suggestions(&self, filter_text: &str) -> Vec<SuggestionItem> {
         let mut suggestions = Vec::new();
 
-        if let Some(current_table) = self.current_table_name.as_deref() {
-            if let Some(columns) = self.table_columns_by_table.get(current_table) {
-                suggestions.extend(columns.iter().map(|column| {
-                    let value = format!("@{}", column);
-                    SuggestionItem::new(format!("Same table column: {}", value), value)
-                }));
-            }
+        for operation in [
+            "sum",
+            "min",
+            "max",
+            "count",
+            "count_distinct",
+            "count_rows",
+            "exists",
+            "any",
+            "all",
+        ] {
+            let value = format!("@{}(", operation);
+            suggestions.push(SuggestionItem::new(
+                format!("Aggregate function: {}", value),
+                value,
+            ));
         }
 
         for linked_table in &self.linked_table_names {
@@ -275,17 +316,164 @@ impl AddLogicScriptProvider {
             ));
         }
 
+        if let Some(current_table) = self.current_table_name.as_deref() {
+            if let Some(columns) = self.table_columns_by_table.get(current_table) {
+                suggestions.extend(columns.iter().map(|column| {
+                    let value = format!("@{}", column);
+                    SuggestionItem::new(format!("Same table column: {}", value), value)
+                }));
+            }
+        }
+
         suggestions
             .into_iter()
             .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
             .collect()
     }
 
-    fn build_anchor_suggestions(&self, filter_text: &str) -> Vec<SuggestionItem> {
-        let filter_text = filter_text.strip_prefix("via:").unwrap_or(filter_text);
+    fn build_aggregate_table_suggestions(
+        &self,
+        operation: &str,
+        filter_text: &str,
+    ) -> Vec<SuggestionItem> {
+        let row_operation = matches!(operation, "count_rows" | "exists");
         self.available_table_names
             .iter()
-            .map(|table| SuggestionItem::new(format!("Path anchor: {}", table), table.clone()))
+            .map(|table| {
+                let value = if row_operation {
+                    format!("{} via ", table)
+                } else {
+                    format!("{}.", table)
+                };
+                SuggestionItem::new(format!("Aggregate table: {}", table), value)
+            })
+            .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
+            .collect()
+    }
+
+    fn aggregate_accepts_type(operation: &str, data_type: &str) -> bool {
+        let normalized = data_type.to_ascii_lowercase();
+        match operation {
+            "sum" | "min" | "max" => {
+                normalized == "int"
+                    || normalized == "integer"
+                    || normalized.starts_with("decimal")
+                    || normalized.starts_with("numeric")
+            }
+            "any" | "all" => normalized == "bool" || normalized == "boolean",
+            "count" | "count_distinct" => true,
+            _ => false,
+        }
+    }
+
+    fn build_aggregate_column_suggestions(
+        &self,
+        operation: &str,
+        table_name: &str,
+        filter_text: &str,
+    ) -> Vec<SuggestionItem> {
+        let Some(columns) = self.table_columns_by_table.get(table_name) else {
+            *self.awaiting_column_autocomplete.borrow_mut() = Some(table_name.to_string());
+            return Vec::new();
+        };
+        self.clear_awaiting_column_autocomplete();
+        columns
+            .iter()
+            .filter(|column| {
+                self.table_column_types_by_table
+                    .get(table_name)
+                    .and_then(|types| types.get(*column))
+                    .is_some_and(|data_type| Self::aggregate_accepts_type(operation, data_type))
+            })
+            .map(|column| {
+                SuggestionItem::new(
+                    format!("Aggregate column: {}.{}", table_name, column),
+                    format!("{} via ", column),
+                )
+            })
+            .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
+            .collect()
+    }
+
+    fn graph(&self) -> HashMap<String, Vec<String>> {
+        let mut graph = HashMap::<String, Vec<String>>::new();
+        for (source, targets) in &self.table_relationships {
+            graph.entry(source.clone()).or_default();
+            for target in targets {
+                if !graph.entry(source.clone()).or_default().contains(target) {
+                    graph.entry(source.clone()).or_default().push(target.clone());
+                }
+                if !graph.entry(target.clone()).or_default().contains(source) {
+                    graph.entry(target.clone()).or_default().push(source.clone());
+                }
+            }
+        }
+        graph
+    }
+
+    fn shortest_path_stats(
+        graph: &HashMap<String, Vec<String>>,
+        start: &str,
+        end: &str,
+    ) -> Option<(usize, usize)> {
+        if start == end {
+            return Some((0, 1));
+        }
+        let mut queue = std::collections::VecDeque::from([start.to_string()]);
+        let mut distance = HashMap::from([(start.to_string(), 0usize)]);
+        let mut paths = HashMap::from([(start.to_string(), 1usize)]);
+        while let Some(table) = queue.pop_front() {
+            let current_distance = distance[&table];
+            for next in graph.get(&table).into_iter().flatten() {
+                match distance.get(next).copied() {
+                    None => {
+                        distance.insert(next.clone(), current_distance + 1);
+                        paths.insert(next.clone(), paths[&table]);
+                        queue.push_back(next.clone());
+                    }
+                    Some(known) if known == current_distance + 1 => {
+                        let count = paths[next].saturating_add(paths[&table]).min(2);
+                        paths.insert(next.clone(), count);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Some((*distance.get(end)?, *paths.get(end)?))
+    }
+
+    fn build_anchor_suggestions(&self, target_table: &str, filter_text: &str) -> Vec<SuggestionItem> {
+        let Some(source_table) = self.current_table_name.as_deref() else {
+            return Vec::new();
+        };
+        let graph = self.graph();
+        let mut candidates = self.available_table_names.clone();
+        if !candidates.iter().any(|table| table == source_table) {
+            candidates.push(source_table.to_string());
+        }
+        let mut ranked = candidates
+            .into_iter()
+            .filter_map(|anchor| {
+                let (source_distance, source_paths) =
+                    Self::shortest_path_stats(&graph, source_table, &anchor)?;
+                let (target_distance, target_paths) =
+                    Self::shortest_path_stats(&graph, &anchor, target_table)?;
+                if source_paths != 1 || target_paths != 1 {
+                    return None;
+                }
+                let degree = graph.get(&anchor).map_or(0, Vec::len);
+                Some((source_distance + target_distance, std::cmp::Reverse(degree), anchor))
+            })
+            .collect::<Vec<_>>();
+        ranked.sort();
+        ranked
+            .into_iter()
+            .map(|(distance, std::cmp::Reverse(degree), anchor)| {
+                SuggestionItem::new(
+                    format!("Path anchor: {} (route {}, connections {})", anchor, distance, degree),
+                    format!("{})", anchor),
+                )
+            })
             .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
             .collect()
     }
@@ -343,16 +531,59 @@ impl DataProvider for AddLogicScriptProvider {
         let line = self.field_value(field_index);
         let cursor_byte = Self::char_to_byte_idx(line, cursor_char);
         let before_cursor = &line[..cursor_byte];
-        if let Some(via_byte) = before_cursor.rfind(" via ") {
-            let anchor_byte = via_byte + " via ".len();
-            if before_cursor[..via_byte].rfind('@').is_some()
-                && !before_cursor[anchor_byte..].contains(')')
-            {
-                let anchor_start = line[..anchor_byte].chars().count();
-                return Some(SuggestionQuery::with_replace_range(
-                    format!("via:{}", &before_cursor[anchor_byte..]),
-                    (anchor_start, cursor_char),
-                ));
+        if let Some(aggregate_byte) = before_cursor.rfind('@') {
+            let aggregate = &before_cursor[aggregate_byte + 1..];
+            if let Some((operation, argument)) = aggregate.split_once('(') {
+                let supported = matches!(
+                    operation,
+                    "sum"
+                        | "min"
+                        | "max"
+                        | "count"
+                        | "count_distinct"
+                        | "count_rows"
+                        | "exists"
+                        | "any"
+                        | "all"
+                );
+                if supported && !argument.contains(')') {
+                    let argument_byte = aggregate_byte + 1 + operation.len() + 1;
+                    let argument_start = line[..argument_byte].chars().count();
+                    if let Some((reference, anchor_filter)) = argument.split_once(" via ") {
+                        let target_table = reference.split_once('.').map_or(reference, |pair| pair.0);
+                        let anchor_byte = argument_byte + reference.len() + " via ".len();
+                        let anchor_start = line[..anchor_byte].chars().count();
+                        let mut replace_end = cursor_char;
+                        if line[cursor_byte..].starts_with(')') {
+                            replace_end += 1;
+                        }
+                        return Some(SuggestionQuery::with_replace_range(
+                            format!("via:{}:{}", target_table, anchor_filter),
+                            (anchor_start, replace_end),
+                        ));
+                    }
+                    if matches!(operation, "count_rows" | "exists") {
+                        return Some(SuggestionQuery::with_replace_range(
+                            format!("aggregate-table:{}:{}", operation, argument),
+                            (argument_start, cursor_char),
+                        ));
+                    }
+                    if let Some((table_name, column_filter)) = argument.split_once('.') {
+                        let column_byte = argument_byte + table_name.len() + 1;
+                        let column_start = line[..column_byte].chars().count();
+                        return Some(SuggestionQuery::with_replace_range(
+                            format!(
+                                "aggregate-column:{}:{}:{}",
+                                operation, table_name, column_filter
+                            ),
+                            (column_start, cursor_char),
+                        ));
+                    }
+                    return Some(SuggestionQuery::with_replace_range(
+                        format!("aggregate-table:{}:{}", operation, argument),
+                        (argument_start, cursor_char),
+                    ));
+                }
             }
         }
         let replace_range = Self::token_replace_range(line, cursor_char);
@@ -371,7 +602,21 @@ impl DataProvider for AddLogicScriptProvider {
         self.clear_awaiting_column_autocomplete();
 
         match Self::detect_script_suggestion_kind(query) {
-            Some(ScriptSuggestionKind::Anchor) => self.build_anchor_suggestions(query),
+            Some(ScriptSuggestionKind::AggregateTable { operation }) => {
+                let filter = query.rsplit_once(':').map_or("", |pair| pair.1);
+                self.build_aggregate_table_suggestions(&operation, filter)
+            }
+            Some(ScriptSuggestionKind::AggregateColumn {
+                operation,
+                table_name,
+            }) => {
+                let filter = query.rsplit_once(':').map_or("", |pair| pair.1);
+                self.build_aggregate_column_suggestions(&operation, &table_name, filter)
+            }
+            Some(ScriptSuggestionKind::Anchor { target_table }) => {
+                let filter = query.rsplit_once(':').map_or("", |pair| pair.1);
+                self.build_anchor_suggestions(&target_table, filter)
+            }
             Some(ScriptSuggestionKind::RootReference) => {
                 self.build_root_reference_suggestions(query)
             }
