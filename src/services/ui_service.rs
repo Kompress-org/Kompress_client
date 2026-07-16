@@ -49,6 +49,7 @@ impl UiService {
                 !col.is_primary_key
                     && col.name != "deleted"
                     && col.name != "created_at"
+                    && col.name != "row_revision"
                     && !col.name.ends_with("_id") // Filter out ALL potential links
             })
             .map(|col| FieldDefinition {

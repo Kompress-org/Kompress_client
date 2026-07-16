@@ -438,7 +438,11 @@ fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) ->
         return Some(crate::tr!("error-identifier-charset", "label" => label.to_string()));
     }
     if reject_table_reserved
-        && (value == "id" || value == "deleted" || value == "created_at" || value.ends_with("_id"))
+        && (value == "id"
+            || value == "deleted"
+            || value == "created_at"
+            || value == "row_revision"
+            || value.ends_with("_id"))
     {
         return Some(crate::tr!("error-identifier-reserved-table", "label" => label.to_string()));
     }

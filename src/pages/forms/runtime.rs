@@ -18,6 +18,7 @@ pub struct AsyncComputedFieldUpdate {
     pub path: String,
     pub editor_instance: EditorInstanceId,
     pub version: u64,
+    pub row_revision: Option<i64>,
     pub values: Vec<(usize, String)>,
     pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
     pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
@@ -207,6 +208,20 @@ pub fn schedule_full_computed_refresh_for_instance(
     app_state: &mut AppState,
     editor_instance: &EditorInstanceId,
 ) -> bool {
+    schedule_full_computed_refresh_for_instance_with_revision(
+        grpc_client,
+        app_state,
+        editor_instance,
+        None,
+    )
+}
+
+pub fn schedule_full_computed_refresh_for_instance_with_revision(
+    grpc_client: &GrpcClient,
+    app_state: &mut AppState,
+    editor_instance: &EditorInstanceId,
+    row_revision: Option<i64>,
+) -> bool {
     let has_scripts = app_state
         .editor_for_instance_ref(editor_instance)
         .map(|editor| !editor.data_provider().table_scripts.is_empty())
@@ -239,6 +254,7 @@ pub fn schedule_full_computed_refresh_for_instance(
     tokio::spawn(async move {
         let mut update = compute_full_script_update(path, version, grpc_client, snapshot).await;
         update.editor_instance = editor_instance;
+        update.row_revision = row_revision;
         let _ = sender.send(update);
     });
 
@@ -369,6 +385,7 @@ pub fn schedule_local_recompute(
             path,
             editor_instance,
             version,
+            row_revision: None,
             values,
             related_row_cache: None,
             table_column_types: None,
@@ -466,6 +483,12 @@ pub fn process_pending_updates(app_state: &mut AppState) -> (bool, Vec<String>) 
         let form_state = editor.data_provider_mut();
         if update.version != form_state.computed_recompute_version {
             continue;
+        }
+
+        if update.error.is_none() {
+            if let Some(row_revision) = update.row_revision {
+                form_state.row_revision = row_revision;
+            }
         }
 
         if let Some(related_row_cache) = update.related_row_cache {

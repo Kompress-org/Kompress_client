@@ -428,7 +428,7 @@ error-identifier-underscore = { $label } nemůže začínat podtržítkem
 error-identifier-number = { $label } nemůže začínat číslem
 error-identifier-too-long = { $label } překračuje limit 63 znaků
 error-identifier-charset = { $label } může obsahovat pouze malá písmena, čísla a podtržítka
-error-identifier-reserved-table = { $label } nemůže být 'id', 'deleted', 'created_at' ani končit na '_id'
+error-identifier-reserved-table = { $label } nemůže být 'id', 'deleted', 'created_at', 'row_revision' ani končit na '_id'
 error-invalid-field-type = Neplatný typ pole: { $type }
 error-invalid-decimal-format = Neplatný formát decimal. Očekává se decimal(precision, scale)
 error-precision-min = Precision musí být >= 1

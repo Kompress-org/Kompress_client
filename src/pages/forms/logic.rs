@@ -104,6 +104,66 @@ fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
         .is_some_and(|reason| reason == expected_reason)
 }
 
+fn with_latest_row_details(
+    error: anyhow::Error,
+    form_state: &FormState,
+    latest: &HashMap<String, String>,
+) -> anyhow::Error {
+    let differences = form_state
+        .fields
+        .iter()
+        .zip(form_state.baseline_values.iter())
+        .zip(form_state.values.iter())
+        .filter_map(|((field, loaded), edited)| {
+            let current = latest.get(&field.data_key).cloned().unwrap_or_default();
+            (current != *loaded).then(|| {
+                if edited == loaded {
+                    format!(
+                        "{}: loaded {:?}, server now has {:?}",
+                        field.original_display_name, loaded, current
+                    )
+                } else {
+                    format!(
+                        "{}: loaded {:?}, server now has {:?}, your edit is {:?}",
+                        field.original_display_name, loaded, current, edited
+                    )
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+
+    if differences.is_empty() {
+        error
+    } else {
+        error.context(format!(
+            "The latest server row differs in these fields:\n{}",
+            differences.join("\n")
+        ))
+    }
+}
+
+async fn enrich_stale_error(
+    grpc_client: &mut GrpcClient,
+    form_state: &FormState,
+    error: anyhow::Error,
+) -> anyhow::Error {
+    if !is_row_stale(&error) || form_state.id <= 0 {
+        return error;
+    }
+
+    match grpc_client
+        .get_table_data(
+            form_state.profile_name.clone(),
+            form_state.table_name.clone(),
+            form_state.id,
+        )
+        .await
+    {
+        Ok(response) => with_latest_row_details(error, form_state, &response.data),
+        Err(_) => error,
+    }
+}
+
 pub fn is_computed_preparation_error(error: &anyhow::Error) -> bool {
     error
         .chain()
@@ -166,7 +226,7 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let (response, row_revision) = grpc_client
+        let update_result = grpc_client
             .put_table_data_checked(
                 profile_name.clone(),
                 table_name.clone(),
@@ -175,7 +235,11 @@ async fn persist_form_state(
                 form_state.row_revision,
             )
             .await
-            .context("Failed to put (update) table data")?;
+            .context("Failed to put (update) table data");
+        let (response, row_revision) = match update_result {
+            Ok(result) => result,
+            Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
+        };
 
         if response.success {
             form_state.row_revision = row_revision;
@@ -200,24 +264,29 @@ pub fn schedule_recomputed_row_refreshes(
 ) {
     let recomputed = recomputed_rows
         .iter()
-        .map(|row| (row.table_name.as_str(), row.row_id))
-        .collect::<std::collections::HashSet<_>>();
+        .map(|row| ((row.table_name.as_str(), row.row_id), row.row_revision))
+        .collect::<HashMap<_, _>>();
     let matching_instances = app_state
         .form_editor
         .iter()
         .filter_map(|(instance, editor)| {
             let form_state = editor.data_provider();
-            (form_state.profile_name == profile_name
-                && recomputed.contains(&(form_state.table_name.as_str(), form_state.id)))
-            .then(|| instance.clone())
+            (form_state.profile_name == profile_name)
+                .then(|| {
+                    recomputed
+                        .get(&(form_state.table_name.as_str(), form_state.id))
+                        .map(|revision| (instance.clone(), *revision))
+                })
+                .flatten()
         })
         .collect::<Vec<_>>();
 
-    for editor_instance in matching_instances {
-        let _ = runtime::schedule_full_computed_refresh_for_instance(
+    for (editor_instance, row_revision) in matching_instances {
+        let _ = runtime::schedule_full_computed_refresh_for_instance_with_revision(
             grpc_client,
             app_state,
             &editor_instance,
+            Some(row_revision),
         );
     }
 }
@@ -884,6 +953,23 @@ fn delete_form_row(
             return;
         }
         Err(error) => {
+            let error = if is_row_stale(&error) {
+                let latest = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(grpc.get_table_data(
+                        profile_name.clone(),
+                        table_name.clone(),
+                        record_id,
+                    ))
+                });
+                match (state.form_state_for_path_ref(path), latest) {
+                    (Some(form_state), Ok(response)) => {
+                        with_latest_row_details(error, form_state, &response.data)
+                    }
+                    _ => error,
+                }
+            } else {
+                error
+            };
             state.interaction.command_message =
                 format!("Failed to delete entry {}: {}", record_id, error);
             if is_row_stale(&error) {

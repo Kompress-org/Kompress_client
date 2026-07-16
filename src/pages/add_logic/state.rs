@@ -334,7 +334,7 @@ impl AddLogicPageState {
     }
 
     fn can_reference_current_column(&self, column: &str) -> bool {
-        !matches!(column, "id" | "deleted" | "created_at")
+        !matches!(column, "id" | "deleted" | "created_at" | "row_revision")
             && column != self.state.target_column.trim()
     }
 

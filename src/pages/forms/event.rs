@@ -121,6 +121,10 @@ pub fn apply_async_save_result(
                 form_state.total_count = form_state.total_count.max(result.total_count);
                 form_state.current_position = result.current_position;
             }
+        } else if matches!(result.outcome, SaveOutcome::UpdatedExisting)
+            && form_state.id == result.id
+        {
+            form_state.row_revision = result.row_revision;
         }
     }
     app_state.clear_form_draft(&result.path, result.current_position, result.id);

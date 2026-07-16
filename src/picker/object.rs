@@ -537,7 +537,12 @@ fn build_admin_row_picker_entry(row: &AdminObjectPickerRowHit) -> PickerEntry {
     let label = format!("{}: {}", row.hit.table_name, display);
     let aggregate = content
         .iter()
-        .filter(|(key, _)| !matches!(key.as_str(), "id" | "deleted" | "created_at"))
+        .filter(|(key, _)| {
+            !matches!(
+                key.as_str(),
+                "id" | "deleted" | "created_at" | "row_revision"
+            )
+        })
         .map(|(_, value)| value.clone())
         .collect::<Vec<_>>()
         .join(" ");

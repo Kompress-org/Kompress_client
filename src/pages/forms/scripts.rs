@@ -546,6 +546,7 @@ pub async fn compute_full_script_update(
         editor_instance: crate::editor_instance::EditorInstanceId::canonical(path.clone()),
         path,
         version,
+        row_revision: None,
         values,
         related_row_cache: Some(form_state.related_row_cache),
         table_column_types: Some(form_state.table_column_types),

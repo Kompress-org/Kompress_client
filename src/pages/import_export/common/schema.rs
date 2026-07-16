@@ -12,7 +12,10 @@ pub fn importable_columns(schema: &TableStructureResponse) -> HashSet<String> {
         .columns
         .iter()
         .filter(|column| {
-            !column.is_primary_key && column.name != "id" && column.name != "created_at"
+            !column.is_primary_key
+                && column.name != "id"
+                && column.name != "created_at"
+                && column.name != "row_revision"
         })
         .map(|column| column.name.clone())
         .collect()
@@ -28,6 +31,7 @@ pub fn exportable_columns(schema: &TableStructureResponse) -> Vec<String> {
                 && column.name != "id"
                 && column.name != "deleted"
                 && column.name != "created_at"
+                && column.name != "row_revision"
         })
         .map(|column| column.name.clone())
         .collect()
