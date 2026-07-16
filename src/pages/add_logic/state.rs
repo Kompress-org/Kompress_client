@@ -91,6 +91,7 @@ impl AddLogicPageState {
         provider.sync_context(
             state.selected_table_name.clone(),
             state.linked_table_names.clone(),
+            state.available_table_names.clone(),
             state.table_columns_by_table.clone(),
         );
 
@@ -105,6 +106,7 @@ impl AddLogicPageState {
         self.script_editor.data_provider_mut().sync_context(
             self.state.selected_table_name.clone(),
             self.state.linked_table_names.clone(),
+            self.state.available_table_names.clone(),
             self.state.table_columns_by_table.clone(),
         );
     }
@@ -210,8 +212,12 @@ impl AddLogicPageState {
         self.script_editor
             .data_provider_mut()
             .set_field_value(line_idx, updated_line);
-        self.script_editor
-            .set_cursor_position(insert_cursor + insert_text.chars().count());
+        let inserted_cursor = if reference.ends_with(" via )") {
+            insert_cursor + insert_text.chars().count() - 1
+        } else {
+            insert_cursor + insert_text.chars().count()
+        };
+        self.script_editor.set_cursor_position(inserted_cursor);
         self.script_editor.dismiss_suggestions();
         self.mark_script_changed();
         if reference.ends_with('.') {
@@ -253,7 +259,7 @@ impl AddLogicPageState {
                     table_name,
                     None,
                     None,
-                    &format!("@{}({})", operation, table_name),
+                    &format!("@{}({} via )", operation, table_name),
                     "aggregate",
                 ));
             }
@@ -292,7 +298,7 @@ impl AddLogicPageState {
                             table_name,
                             Some(column),
                             column_type,
-                            &format!("@{}({}.{})", operation, table_name, column),
+                            &format!("@{}({}.{} via )", operation, table_name, column),
                             "aggregate",
                         ));
                     }

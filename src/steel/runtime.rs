@@ -137,52 +137,55 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
         }
 
         if end < chars.len() && chars[end] == '(' {
-            let mut argument_start = end + 1;
-            while argument_start < chars.len() && chars[argument_start].is_whitespace() {
-                argument_start += 1;
-            }
-            let mut argument_end = argument_start;
-            while argument_end < chars.len()
-                && (chars[argument_end].is_alphanumeric()
-                    || chars[argument_end] == '_'
-                    || chars[argument_end] == '.')
-            {
-                argument_end += 1;
-            }
-            let mut closing = argument_end;
-            while closing < chars.len() && chars[closing].is_whitespace() {
+            let argument_start = end + 1;
+            let mut closing = argument_start;
+            while closing < chars.len() && chars[closing] != ')' {
                 closing += 1;
             }
             if closing < chars.len() && chars[closing] == ')' {
-                let argument = chars[argument_start..argument_end]
+                let argument = chars[argument_start..closing]
                     .iter()
                     .collect::<String>();
-                match first.as_str() {
-                    "count_rows" | "exists"
-                        if !argument.is_empty() && !argument.contains('.') =>
-                    {
+                let parts = argument.split_whitespace().collect::<Vec<_>>();
+                let [reference, "via", anchor] = parts.as_slice() else {
+                    output.push(ch);
+                    idx += 1;
+                    continue;
+                };
+                let reference = *reference;
+                let anchor = *anchor;
+                let valid_identifier = |value: &str| {
+                    !value.is_empty()
+                        && value
+                            .chars()
+                            .all(|ch| ch.is_alphanumeric() || ch == '_')
+                };
+                if valid_identifier(anchor) {
+                    match first.as_str() {
+                        "count_rows" | "exists" if valid_identifier(reference) => {
                         let function = if first == "count_rows" {
                             "steel_related_count_rows"
                         } else {
                             "steel_related_exists"
                         };
-                        output.push_str(&format!(r#"({function} "{argument}")"#));
+                        output.push_str(&format!(r#"({function} "{reference}" "{anchor}")"#));
                         idx = closing + 1;
                         continue;
-                    }
-                    "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" => {
-                        if let Some((table, column)) = argument.split_once('.') {
-                            if !table.is_empty() && !column.is_empty() && !column.contains('.') {
+                        }
+                        "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" => {
+                            if let Some((table, column)) = reference.split_once('.') {
+                                if valid_identifier(table) && valid_identifier(column) {
                                 output.push_str(&format!(
-                                    r#"(steel_related_aggregate "{}" "{}" "{}")"#,
-                                    first, table, column
+                                    r#"(steel_related_aggregate "{}" "{}" "{}" "{}")"#,
+                                    first, table, column, anchor
                                 ));
                                 idx = closing + 1;
                                 continue;
+                                }
                             }
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
         }
@@ -398,19 +401,19 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
 
     vm.register_fn(
         "steel_related_aggregate",
-        |_operation: String, _table: String, _column: String| -> Result<SteelVal, String> {
+        |_operation: String, _table: String, _column: String, _anchor: String| -> Result<SteelVal, String> {
             Err("Related aggregates require server evaluation".to_string())
         },
     );
     vm.register_fn(
         "steel_related_count_rows",
-        |_table: String| -> Result<SteelVal, String> {
+        |_table: String, _anchor: String| -> Result<SteelVal, String> {
             Err("Related aggregates require server evaluation".to_string())
         },
     );
     vm.register_fn(
         "steel_related_exists",
-        |_table: String| -> Result<SteelVal, String> {
+        |_table: String, _anchor: String| -> Result<SteelVal, String> {
             Err("Related aggregates require server evaluation".to_string())
         },
     );
@@ -518,15 +521,16 @@ mod tests {
     fn expands_related_aggregate_shorthand() {
         assert_eq!(
             expand_script_reference_shorthand(
-                "(+ @sum(c.amount) @count_distinct(c.code))",
+                "(+ @sum(c.amount via m) @count_distinct(c.code via m))",
                 "b",
             ),
-            r#"(+ (steel_related_aggregate "sum" "c" "amount") (steel_related_aggregate "count_distinct" "c" "code"))"#
+            r#"(+ (steel_related_aggregate "sum" "c" "amount" "m") (steel_related_aggregate "count_distinct" "c" "code" "m"))"#
         );
         assert_eq!(
-            expand_script_reference_shorthand("(if @exists(c) @count_rows(c) 0)", "b"),
-            r#"(if (steel_related_exists "c") (steel_related_count_rows "c") 0)"#
+            expand_script_reference_shorthand("(if @exists(c via m) @count_rows(c via m) 0)", "b"),
+            r#"(if (steel_related_exists "c" "m") (steel_related_count_rows "c" "m") 0)"#
         );
+        assert_eq!(expand_script_reference_shorthand("@sum(c.amount)", "b"), "@sum(c.amount)");
     }
 
     #[test]

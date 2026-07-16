@@ -25,6 +25,7 @@ pub struct AddLogicState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ScriptSuggestionKind {
+    Anchor,
     RootReference,
     ColumnName {
         table_name: String,
@@ -37,6 +38,7 @@ pub struct AddLogicScriptProvider {
     text: TextAreaProvider,
     current_table_name: Option<String>,
     linked_table_names: Vec<String>,
+    available_table_names: Vec<String>,
     table_columns_by_table: HashMap<String, Vec<String>>,
     awaiting_column_autocomplete: RefCell<Option<String>>,
 }
@@ -163,6 +165,7 @@ impl AddLogicScriptProvider {
             text: TextAreaProvider::from_text(text),
             current_table_name: None,
             linked_table_names: Vec::new(),
+            available_table_names: Vec::new(),
             table_columns_by_table: HashMap::new(),
             awaiting_column_autocomplete: RefCell::new(None),
         }
@@ -172,10 +175,12 @@ impl AddLogicScriptProvider {
         &mut self,
         current_table_name: Option<String>,
         linked_table_names: Vec<String>,
+        available_table_names: Vec<String>,
         table_columns_by_table: HashMap<String, Vec<String>>,
     ) {
         self.current_table_name = current_table_name;
         self.linked_table_names = linked_table_names;
+        self.available_table_names = available_table_names;
         self.table_columns_by_table = table_columns_by_table;
     }
 
@@ -225,6 +230,9 @@ impl AddLogicScriptProvider {
     }
 
     fn detect_script_suggestion_kind(query: &str) -> Option<ScriptSuggestionKind> {
+        if query.starts_with("via:") {
+            return Some(ScriptSuggestionKind::Anchor);
+        }
         if !query.starts_with('@') {
             return None;
         }
@@ -269,6 +277,15 @@ impl AddLogicScriptProvider {
 
         suggestions
             .into_iter()
+            .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
+            .collect()
+    }
+
+    fn build_anchor_suggestions(&self, filter_text: &str) -> Vec<SuggestionItem> {
+        let filter_text = filter_text.strip_prefix("via:").unwrap_or(filter_text);
+        self.available_table_names
+            .iter()
+            .map(|table| SuggestionItem::new(format!("Path anchor: {}", table), table.clone()))
             .filter(|suggestion| Self::suggestion_matches(suggestion, filter_text))
             .collect()
     }
@@ -319,11 +336,25 @@ impl DataProvider for AddLogicScriptProvider {
     }
 
     fn suggestion_trigger(&self, _field_index: usize) -> SuggestionTrigger {
-        SuggestionTrigger::SpecialChar('@')
+        SuggestionTrigger::WhenFieldStarts
     }
 
     fn suggestion_query(&self, field_index: usize, cursor_char: usize) -> Option<SuggestionQuery> {
         let line = self.field_value(field_index);
+        let cursor_byte = Self::char_to_byte_idx(line, cursor_char);
+        let before_cursor = &line[..cursor_byte];
+        if let Some(via_byte) = before_cursor.rfind(" via ") {
+            let anchor_byte = via_byte + " via ".len();
+            if before_cursor[..via_byte].rfind('@').is_some()
+                && !before_cursor[anchor_byte..].contains(')')
+            {
+                let anchor_start = line[..anchor_byte].chars().count();
+                return Some(SuggestionQuery::with_replace_range(
+                    format!("via:{}", &before_cursor[anchor_byte..]),
+                    (anchor_start, cursor_char),
+                ));
+            }
+        }
         let replace_range = Self::token_replace_range(line, cursor_char);
         let start_byte = Self::char_to_byte_idx(line, replace_range.0);
         let end_byte = Self::char_to_byte_idx(line, replace_range.1);
@@ -340,6 +371,7 @@ impl DataProvider for AddLogicScriptProvider {
         self.clear_awaiting_column_autocomplete();
 
         match Self::detect_script_suggestion_kind(query) {
+            Some(ScriptSuggestionKind::Anchor) => self.build_anchor_suggestions(query),
             Some(ScriptSuggestionKind::RootReference) => {
                 self.build_root_reference_suggestions(query)
             }
