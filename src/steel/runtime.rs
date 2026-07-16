@@ -148,17 +148,16 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
 
             if second_end > second_start {
                 let column = chars[second_start..second_end].iter().collect::<String>();
-                if first == current_table {
-                    output.push_str(&format!(r#"(get-var "{}")"#, column));
-                } else {
-                    output.push_str(&format!(r#"(steel_get_column "{}" "{}")"#, first, column));
-                }
+                output.push_str(&format!(r#"(steel_get_column "{}" "{}")"#, first, column));
                 idx = second_end;
                 continue;
             }
         }
 
-        output.push_str(&format!(r#"(get-var "{}")"#, first));
+        output.push_str(&format!(
+            r#"(steel_get_column "{}" "{}")"#,
+            current_table, first
+        ));
         idx = cursor;
     }
 
@@ -197,17 +196,18 @@ impl ClientSteelContext {
     }
 
     fn steel_get_column(&self, table: &str, column: &str) -> Result<SteelVal, SteelVal> {
+        if table == self.current_table {
+            return self
+                .row_data
+                .get(column)
+                .cloned()
+                .map(|value| SteelVal::StringV(value.into()))
+                .ok_or_else(|| SteelVal::StringV(format!("Column {column} not found").into()));
+        }
+
         let column_type = self
             .validate_column_type(table, column)
             .ok_or_else(|| SteelVal::StringV("Column access not available".into()))?;
-
-        if table == self.current_table {
-            let value = self.row_data.get(column).cloned().unwrap_or_default();
-            return Ok(SteelVal::StringV(
-                self.convert_value_to_steel_format(&value, Some(column_type))
-                    .into(),
-            ));
-        }
 
         let fk_key = format!("{}_id", table);
         let id = self
@@ -238,13 +238,6 @@ impl ClientSteelContext {
             self.convert_value_to_steel_format(&value, column_type)
                 .into(),
         ))
-    }
-
-    fn get_var(&self, var_name: &str) -> Result<String, String> {
-        self.row_data
-            .get(var_name)
-            .cloned()
-            .ok_or_else(|| format!("Variable '{var_name}' not found"))
     }
 
     fn has_var(&self, var_name: &str) -> bool {
@@ -352,11 +345,6 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         }
     });
 
-    vm.register_fn("get-var", {
-        let ctx = Arc::clone(&context);
-        move |var_name: String| read_context(&ctx).get_var(&var_name)
-    });
-
     vm.register_fn("has-var?", {
         let ctx = Arc::clone(&context);
         move |var_name: String| read_context(&ctx).has_var(&var_name)
@@ -444,7 +432,7 @@ mod tests {
     fn expands_same_table_reference_shorthand() {
         assert_eq!(
             expand_script_reference_shorthand("(+ @amount @tax)", "invoice"),
-            r#"(+ (get-var "amount") (get-var "tax"))"#
+            r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "invoice" "tax"))"#
         );
     }
 
@@ -452,7 +440,7 @@ mod tests {
     fn expands_cross_table_reference_shorthand() {
         assert_eq!(
             expand_script_reference_shorthand("(+ @invoice.amount @department.bonus)", "invoice"),
-            r#"(+ (get-var "amount") (steel_get_column "department" "bonus"))"#
+            r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
         );
     }
 
