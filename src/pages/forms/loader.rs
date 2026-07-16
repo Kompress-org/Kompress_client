@@ -2,6 +2,7 @@
 use crate::focus_manager::Focusable;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::Router;
+use crate::ui::handlers::context::DialogPurpose;
 use crate::{
     config::binds::Config, pages::forms::runtime, services::grpc_client::GrpcClient,
     services::ui_service::UiService, state::app::state::AppState,
@@ -105,7 +106,17 @@ pub fn process_pending_form_updates(
     router: &Router,
     orchestrator: &mut ClientFocusManager,
 ) -> bool {
-    let mut needs_redraw = runtime::process_pending_updates(app_state);
+    let (mut needs_redraw, errors) = runtime::process_pending_updates(app_state);
+    if !errors.is_empty() {
+        crate::dialog::show_dialog(
+            orchestrator,
+            &crate::tr!("dialog-computed-refresh-failed-title"),
+            &errors.join("\n\n"),
+            vec![crate::tr!("common-ok")],
+            DialogPurpose::ComputedRefreshFailed,
+        );
+        needs_redraw = true;
+    }
     needs_redraw |=
         crate::pages::forms::picker::apply_pending_picker_results(app_state, router, orchestrator);
     needs_redraw |= crate::picker::object::apply_pending_admin_picker_row_results(

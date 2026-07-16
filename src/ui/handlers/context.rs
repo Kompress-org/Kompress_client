@@ -16,6 +16,7 @@ pub enum DialogPurpose {
     DeleteValidationSuccess,
     SaveFormFailed,
     ComputedValuesChanged,
+    ComputedRefreshFailed,
     ExportFailed,
     ExportSuccess,
     PrintExportSuccess,
@@ -37,6 +38,7 @@ impl DialogPurpose {
             Self::LoginFailed
                 | Self::RegisterFailed
                 | Self::SaveFormFailed
+                | Self::ComputedRefreshFailed
                 | Self::ExportFailed
                 | Self::ImportFailed
         )

@@ -134,6 +134,7 @@ dialog-save-failed-title = Save failed
 dialog-save-error-title = Save error
 dialog-computed-values-changed-title = Computed values changed
 dialog-computed-values-changed-message = Related data changed while saving. Computed fields are being refreshed with the latest server data. Review them and save again.
+dialog-computed-refresh-failed-title = Computed value unavailable
 dialog-import-success-title = Import successful
 dialog-import-failed-title = Import failed
 dialog-import-blocked-title = Import blocked

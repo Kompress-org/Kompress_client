@@ -129,6 +129,7 @@ dialog-save-failed-title = Uloženie zlyhalo
 dialog-save-error-title = Chyba uloženia
 dialog-computed-values-changed-title = Vypočítané hodnoty sa zmenili
 dialog-computed-values-changed-message = Súvisiace údaje sa počas ukladania zmenili. Vypočítané polia sa obnovujú najnovšími údajmi zo servera. Skontrolujte ich a uložte záznam znova.
+dialog-computed-refresh-failed-title = Vypočítaná hodnota nie je dostupná
 dialog-import-success-title = Import úspešný
 dialog-import-failed-title = Import zlyhal
 dialog-import-blocked-title = Import zablokovaný

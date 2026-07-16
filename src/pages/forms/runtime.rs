@@ -422,9 +422,10 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
     true
 }
 
-pub fn process_pending_updates(app_state: &mut AppState) -> bool {
+pub fn process_pending_updates(app_state: &mut AppState) -> (bool, Vec<String>) {
     let _ = flush_due_debounced_local_recompute(app_state);
     let mut needs_redraw = false;
+    let mut errors = Vec::new();
 
     while let Ok(update) = app_state
         .forms_runtime
@@ -485,6 +486,7 @@ pub fn process_pending_updates(app_state: &mut AppState) -> bool {
 
         if let Some(error) = update.error {
             tracing::error!("Computed script refresh failed for '{}': {}", update.path, error);
+            errors.push(format!("{}: {}", update.path, error));
             app_state.interaction.command_message = crate::tr!(
                 "status-computed-refresh-failed",
                 "error" => error
@@ -494,7 +496,7 @@ pub fn process_pending_updates(app_state: &mut AppState) -> bool {
         needs_redraw = true;
     }
 
-    needs_redraw
+    (needs_redraw, errors)
 }
 
 #[cfg(test)]
