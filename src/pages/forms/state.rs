@@ -759,6 +759,7 @@ mod tests {
             table_name: "customer".to_string(),
             row_display_value: "Acme".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         }];
 
         let suggestions = state.fetch_suggestions_sync(0, "ac");

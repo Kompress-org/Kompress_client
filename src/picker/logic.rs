@@ -277,6 +277,21 @@ pub fn select_picker_entry(
     };
     let current_path = form_picker.path.clone();
     let profile_name = form_picker.profile_name.clone();
+    if let Some(order_by) = orchestrator
+        .with_picker(crate::pages::forms::picker::selected_order_by_option)
+        .flatten()
+    {
+        orchestrator.with_picker_mut(|picker| {
+            let query = crate::pages::forms::picker::complete_order_by_query(
+                &picker.input_ref().text(),
+                &order_by,
+            );
+            picker.input_mut().set_text(query);
+            picker.refresh_filter();
+            crate::pages::forms::picker::schedule_active_form_picker_search(state, grpc, picker);
+        });
+        return None;
+    }
     if let Some(target) = orchestrator
         
         .with_picker(crate::pages::forms::picker::selected_target_option)
@@ -436,6 +451,7 @@ pub fn toggle_form_picker(
     grpc: &mut GrpcClient,
     path: &str,
     search_scope: crate::picker::FormPickerSearchScope,
+    default_order_by: Option<&str>,
 ) {
     if matches!(
         orchestrator.current_target(),
@@ -477,8 +493,12 @@ pub fn toggle_form_picker(
             }
         }
         crate::picker::FormPickerSearchScope::CurrentTable => {
-            let picker =
-                crate::pages::forms::picker::build_form_picker(path, &form_state, search_scope);
+            let picker = crate::pages::forms::picker::build_form_picker(
+                path,
+                &form_state,
+                search_scope,
+                default_order_by,
+            );
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
             orchestrator.with_picker_mut(|picker| {
                 crate::pages::forms::picker::schedule_active_form_picker_search(

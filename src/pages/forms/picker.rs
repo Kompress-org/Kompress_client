@@ -9,7 +9,9 @@ use crate::picker::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection};
 use anyhow::{Context, Result};
-use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
+use common::proto::komp_ac::search::{
+    ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection, search_response::Hit,
+};
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
@@ -33,7 +35,46 @@ pub struct AsyncFormPickerResult {
     pub requested_limit: u32,
     pub latest_rows_page: bool,
     pub search_results_page: bool,
+    pub position_order: bool,
+    pub order_value: String,
     pub result: Result<Vec<Hit>, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FormPickerOrder {
+    column: String,
+    direction: SearchOrderDirection,
+}
+
+impl Default for FormPickerOrder {
+    fn default() -> Self {
+        Self {
+            column: "position".to_string(),
+            direction: SearchOrderDirection::Desc,
+        }
+    }
+}
+
+impl FormPickerOrder {
+    fn is_position_order(&self) -> bool {
+        self.column.eq_ignore_ascii_case("position")
+    }
+
+    fn into_proto(self) -> SearchOrder {
+        SearchOrder {
+            column: self.column,
+            direction: self.direction as i32,
+        }
+    }
+
+    fn query_value(&self) -> String {
+        let direction = match self.direction {
+            SearchOrderDirection::Asc => "asc",
+            SearchOrderDirection::Desc => "desc",
+            SearchOrderDirection::Unspecified => unreachable!("form picker order is validated"),
+        };
+        format!("{} {}", self.column, direction)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -44,6 +85,9 @@ struct ParsedFormPickerQuery {
     target_column: Option<String>,
     target_id_query: bool,
     column_filters: Vec<String>,
+    order: FormPickerOrder,
+    order_error: Option<String>,
+    order_explicit: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -70,6 +114,7 @@ pub fn build_form_picker(
     path: &str,
     form_state: &FormState,
     search_scope: FormPickerSearchScope,
+    default_order_by: Option<&str>,
 ) -> PickerData {
     let available_columns = form_state
         .fields
@@ -100,6 +145,12 @@ pub fn build_form_picker(
         search_scope,
         available_columns,
     ));
+    if let Some(default_order_by) = default_order_by {
+        picker
+            .input_mut()
+            .set_text(format!("%order_by {}", default_order_by.trim()));
+        picker.refresh_filter();
+    }
     picker
 }
 
@@ -109,6 +160,13 @@ fn form_picker_scopes(
 ) -> Vec<PickerScope> {
     let mut scopes = vec![
         form_picker_column_scope(),
+        PickerScope::new(
+            "order_by",
+            crate::tr!("picker-order-by"),
+            vec!["order_by".to_string()],
+        )
+        .with_completion_key("order_by")
+        .with_value_replacement_completion(),
         PickerScope::new("data", crate::tr!("object-type-data"), vec!["data".to_string()])
             .with_suppressed_value_completion(),
         PickerScope::new("target", crate::tr!("object-type-target"), vec!["target".to_string()])
@@ -156,6 +214,65 @@ fn form_picker_column_suggestion_scopes() -> Vec<PickerScope> {
     vec![form_picker_column_scope()]
 }
 
+fn order_by_scope_needs_options(query: &str) -> bool {
+    parse_form_picker_command_query(query)
+        .clauses()
+        .iter()
+        .find(|clause| clause.is_command(&["order_by"]))
+        .is_some_and(|clause| clause.terms().len() < 2)
+}
+
+fn build_order_by_picker_entries(
+    query: &str,
+    context: &FormPickerQueryContext,
+) -> Vec<PickerEntry> {
+    let mut columns = vec![
+        "position".to_string(),
+        "row_display_column".to_string(),
+        "id".to_string(),
+        "created_at".to_string(),
+    ];
+    let active_table = target_value_from_query(query)
+        .and_then(|target| resolve_target_link(&target, context))
+        .map(|link| link.target_table.as_str());
+    if let Some(active_table) = active_table {
+        columns.extend(
+            context
+                .columns_by_table
+                .get(active_table)
+                .into_iter()
+                .flatten()
+                .map(|column| column.display_name.clone()),
+        );
+    } else {
+        columns.extend(context.available_columns.iter().cloned());
+    }
+    let mut seen = HashSet::new();
+    columns.retain(|column| seen.insert(column.to_ascii_lowercase()));
+
+    columns
+        .into_iter()
+        .flat_map(|column| {
+            ["asc", "desc"].into_iter().map(move |direction| {
+                let value = format!("{} {}", column, direction);
+                PickerEntry::new(
+                    value.clone(),
+                    vec![
+                        "row ordering".to_string(),
+                        format!("column    {}", column),
+                        format!("direction {}", direction),
+                    ],
+                )
+                .with_fields(vec![
+                    PickerField::new("kind", "order_by_option"),
+                    PickerField::new("order_by", &value),
+                    PickerField::new("data", &value),
+                ])
+            })
+        })
+        .collect()
+}
+
 pub fn schedule_active_form_picker_search(
     app_state: &mut AppState,
     grpc_client: &GrpcClient,
@@ -193,6 +310,17 @@ pub fn schedule_active_form_picker_search(
         picker.clear_suggestion_scopes();
     }
 
+    if order_by_scope_needs_options(&query) {
+        if let Some(form_picker) = picker.form_mode_mut() {
+            form_picker.request_id = next_request_id;
+            form_picker.last_dispatched_query = query.clone();
+            form_picker.loading = false;
+        }
+        picker.set_entries(build_order_by_picker_entries(&query, &query_context));
+        picker.empty_preview = crate::tr!("picker-select-order");
+        return;
+    }
+
     if query_matches_existing_row_option_prefix(&query, picker) {
         if let Some(form_picker) = picker.form_mode_mut() {
             form_picker.request_id = next_request_id;
@@ -204,6 +332,17 @@ pub fn schedule_active_form_picker_search(
     }
 
     let parsed_query = parse_form_picker_query(&query, &query_context);
+    if let Some(error) = parsed_query.order_error.as_deref() {
+        if let Some(form_picker) = picker.form_mode_mut() {
+            form_picker.request_id = next_request_id;
+            form_picker.last_dispatched_query = query;
+            form_picker.loading = false;
+        }
+        picker.set_entries(Vec::new());
+        picker.empty_preview = error.to_string();
+        app_state.interaction.command_message = error.to_string();
+        return;
+    }
     if target_scope_is_active(&query) && parsed_query.target_column.is_none() {
         if let Some(form_picker) = picker.form_mode_mut() {
             form_picker.last_dispatched_query = query;
@@ -270,6 +409,9 @@ pub fn schedule_active_form_picker_search(
     let target_column = parsed_query.target_column.clone();
     let target_id_query = parsed_query.target_id_query;
     let column_filters = parsed_query.column_filters.clone();
+    let position_order = parsed_query.order.is_position_order();
+    let order_value = parsed_query.order.query_value();
+    let order = parsed_query.order.clone().into_proto();
     let position_query = parse_form_row_command(&query, false);
     let query_has_input =
         !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty();
@@ -301,6 +443,7 @@ pub fn schedule_active_form_picker_search(
                 parsed_query,
                 requested_limit,
                 Some(0),
+                order,
             )
             .await
         }
@@ -316,6 +459,8 @@ pub fn schedule_active_form_picker_search(
             requested_limit,
             latest_rows_page,
             search_results_page: query_has_input,
+            position_order,
+            order_value,
             result,
         });
     });
@@ -348,6 +493,9 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let search_scope = form_picker.search_scope;
     let query_context = build_form_picker_query_context(app_state, &path, &available_columns);
     let parsed_query = parse_form_picker_query(&query, &query_context);
+    if parsed_query.order_error.is_some() {
+        return;
+    }
     if target_scope_is_active(&query) && parsed_query.target_column.is_none() {
         return;
     }
@@ -357,7 +505,7 @@ pub fn schedule_form_picker_fetch_more_if_needed(
 
     let query_has_input =
         !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty();
-    if query_has_text && !query_has_input {
+    if query_has_text && !query_has_input && !parsed_query.order_explicit {
         return;
     }
 
@@ -394,6 +542,9 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let target_column = parsed_query.target_column.clone();
     let target_id_query = parsed_query.target_id_query;
     let column_filters = parsed_query.column_filters.clone();
+    let position_order = parsed_query.order.is_position_order();
+    let order_value = parsed_query.order.query_value();
+    let order = parsed_query.order.clone().into_proto();
     let request_id = form_picker.request_id.wrapping_add(1);
     let offset = u32::try_from(form_picker.loaded_count).unwrap_or(u32::MAX);
 
@@ -415,6 +566,7 @@ pub fn schedule_form_picker_fetch_more_if_needed(
             parsed_query,
             requested_limit,
             Some(offset),
+            order,
         )
         .await
         .map_err(|error| error.to_string());
@@ -430,6 +582,8 @@ pub fn schedule_form_picker_fetch_more_if_needed(
             requested_limit,
             latest_rows_page: !query_has_input,
             search_results_page: query_has_input,
+            position_order,
+            order_value,
             result,
         });
     });
@@ -482,6 +636,8 @@ pub fn apply_pending_picker_results(
                                     &result.column_filters,
                                     &columns_by_table,
                                     &hits,
+                                    result.position_order,
+                                    &result.order_value,
                                 )
                             })
                             .unwrap_or_default();
@@ -569,6 +725,40 @@ pub fn selected_target_option(picker: &PickerData) -> Option<String> {
         .iter()
         .find(|field| field.key == "target")
         .map(|field| field.value.clone())
+}
+
+pub fn selected_order_by_option(picker: &PickerData) -> Option<String> {
+    let entry = picker.selected_entry()?;
+    entry
+        .fields
+        .iter()
+        .find(|field| field.key == "kind")
+        .filter(|field| field.value == "order_by_option")?;
+    entry
+        .fields
+        .iter()
+        .find(|field| field.key == "order_by")
+        .map(|field| field.value.clone())
+}
+
+pub fn complete_order_by_query(query: &str, order_by: &str) -> String {
+    let tokens = query.split_whitespace().collect::<Vec<_>>();
+    let Some(order_index) = tokens.iter().position(|token| *token == "%order_by") else {
+        return format!("%order_by {}", order_by);
+    };
+
+    let mut completed = tokens[..=order_index]
+        .iter()
+        .map(|token| (*token).to_string())
+        .collect::<Vec<_>>();
+    completed.extend(order_by.split_whitespace().map(str::to_string));
+    completed.extend(
+        tokens[order_index + 1..]
+            .iter()
+            .skip_while(|token| !token.starts_with('%'))
+            .map(|token| (*token).to_string()),
+    );
+    format!("{} ", completed.join(" "))
 }
 
 pub fn selected_target_row(picker: &PickerData) -> Option<(String, i64, String)> {
@@ -682,10 +872,12 @@ fn build_picker_entries(
     column_filters: &[String],
     columns_by_table: &HashMap<String, Vec<FormPickerColumnOption>>,
     hits: &[Hit],
+    position_order: bool,
+    order_value: &str,
 ) -> Vec<PickerEntry> {
     hits.iter()
         .map(|hit| {
-            build_picker_entry(
+            let mut entry = build_picker_entry(
                 current_table_name,
                 search_scope,
                 target_column,
@@ -693,7 +885,12 @@ fn build_picker_entries(
                 column_filters,
                 columns_by_table,
                 hit,
-            )
+                position_order,
+            );
+            entry
+                .fields
+                .push(PickerField::new("order_by", order_value));
+            entry
         })
         .collect()
 }
@@ -706,11 +903,16 @@ fn build_picker_entry(
     column_filters: &[String],
     columns_by_table: &HashMap<String, Vec<FormPickerColumnOption>>,
     hit: &Hit,
+    position_order: bool,
 ) -> PickerEntry {
     let content = parse_hit_content(hit);
     let content = remap_hit_content_for_display(content, hit, columns_by_table);
     let display = display_name_for_hit(hit);
-    let label = if target_column.is_some() {
+    let label = if position_order && target_column.is_none() {
+        hit.position
+            .map(|position| display_name_for_hit_with_identifier(hit, position))
+            .unwrap_or_else(|| display.clone())
+    } else if target_column.is_some() {
         format!("{}:{}", hit.table_name, hit.id)
     } else {
         match search_scope {
@@ -732,6 +934,10 @@ fn build_picker_entry(
         format!("table {}", hit.table_name),
         format!("id    {}", hit.id),
     ];
+
+    if let Some(position) = hit.position {
+        preview_lines.push(format!("position {}", position));
+    }
 
     if hit.score > 0.0 {
         preview_lines.push(format!("score {:.3}", hit.score));
@@ -836,6 +1042,7 @@ async fn perform_form_picker_search(
     parsed_query: ParsedFormPickerQuery,
     limit: u32,
     offset: Option<u32>,
+    order: SearchOrder,
 ) -> Result<Vec<Hit>> {
     let response = grpc_client
         .search(
@@ -845,6 +1052,7 @@ async fn perform_form_picker_search(
             parsed_query.must,
             Some(limit),
             offset,
+            Some(order),
         )
         .await
         .context("Form picker search failed")?;
@@ -878,6 +1086,7 @@ async fn perform_form_picker_position_lookup(
         table_name,
         row_display_value: response.row_display_value,
         row_display_column: response.row_display_column,
+        position: Some(position as u64),
     }])
 }
 
@@ -893,11 +1102,48 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     let mut column_filters = Vec::new();
     let mut table_filter = None;
     let mut target_column = None;
+    let mut order = FormPickerOrder::default();
+    let mut order_error = None;
+    let mut saw_order_by = false;
     let mut allow_numeric_id_lookup = true;
     let mut clause_index = 0usize;
 
     while clause_index < parsed.clauses().len() {
         let clause = &parsed.clauses()[clause_index];
+        if clause.is_command(&["order_by"]) {
+            if saw_order_by {
+                order_error = Some("%order_by may only be specified once".to_string());
+                clause_index += 1;
+                continue;
+            }
+            saw_order_by = true;
+            let terms = clause.terms();
+            if terms.len() != 2 {
+                order_error = Some(
+                    "%order_by requires exactly a column and direction (asc or desc)".to_string(),
+                );
+                clause_index += 1;
+                continue;
+            }
+            let direction = match terms[1].to_ascii_lowercase().as_str() {
+                "asc" => Some(SearchOrderDirection::Asc),
+                "desc" => Some(SearchOrderDirection::Desc),
+                _ => None,
+            };
+            if let Some(direction) = direction {
+                order = FormPickerOrder {
+                    column: terms[0].to_string(),
+                    direction,
+                };
+            } else {
+                order_error = Some(format!(
+                    "invalid %order_by direction '{}'; expected asc or desc",
+                    terms[1]
+                ));
+            }
+            clause_index += 1;
+            continue;
+        }
         if clause.is_command(&["target"]) {
             let target = clause.argument_or_empty().to_string();
             if let Some(link) = resolve_target_link(&target, context) {
@@ -1058,6 +1304,9 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
             target_column,
             target_id_query: true,
             column_filters,
+            order,
+            order_error,
+            order_explicit: saw_order_by,
         };
     }
 
@@ -1068,6 +1317,9 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
         target_column,
         target_id_query: false,
         column_filters,
+        order,
+        order_error,
+        order_explicit: saw_order_by,
     }
 }
 
@@ -1105,7 +1357,7 @@ pub fn parse_form_row_command(command: &str, allow_bare_number: bool) -> Option<
 }
 
 fn query_matches_existing_row_option_prefix(query: &str, picker: &PickerData) -> bool {
-    if parse_form_picker_command_query(query).has_command(&["data"]) {
+    if parse_form_picker_command_query(query).has_command(&["data", "order_by"]) {
         return false;
     }
     if parse_form_row_command(query, false).is_some() {
@@ -1400,6 +1652,7 @@ fn parse_form_picker_command_query(query: &str) -> crate::picker::query::PickerC
             PickerCommandSpec::new("table", PickerCommandArgument::Required),
             PickerCommandSpec::new("column", PickerCommandArgument::Required).with_aliases(["col"]),
             PickerCommandSpec::new("data", PickerCommandArgument::None),
+            PickerCommandSpec::new("order_by", PickerCommandArgument::None),
         ],
     )
 }
@@ -1407,10 +1660,14 @@ fn parse_form_picker_command_query(query: &str) -> crate::picker::query::PickerC
 // Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
 // When display_column is "id" or value is empty, falls back to "ID: {id}".
 fn display_name_for_hit(hit: &Hit) -> String {
+    display_name_for_hit_with_identifier(hit, hit.id)
+}
+
+fn display_name_for_hit_with_identifier(hit: &Hit, identifier: impl std::fmt::Display) -> String {
     if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
-        format!("ID: {}", hit.id)
+        format!("ID: {}", identifier)
     } else {
-        format!("{}:{}", hit.row_display_value, hit.id)
+        format!("{}:{}", hit.row_display_value, identifier)
     }
 }
 
@@ -1502,6 +1759,81 @@ mod tests {
 
     fn columns_by_table() -> HashMap<String, Vec<FormPickerColumnOption>> {
         query_context().columns_by_table
+    }
+
+    #[test]
+    fn configured_default_order_is_inserted_into_current_table_picker() {
+        let form_state = FormState::new("finance".to_string(), "invoice".to_string(), Vec::new());
+        let picker = build_form_picker(
+            "finance/invoice",
+            &form_state,
+            FormPickerSearchScope::CurrentTable,
+            Some("row_display_column asc"),
+        );
+
+        assert_eq!(
+            picker.input_ref().text(),
+            "%order_by row_display_column asc"
+        );
+    }
+
+    #[test]
+    fn builtin_position_order_keeps_picker_query_empty() {
+        let form_state = FormState::new("finance".to_string(), "invoice".to_string(), Vec::new());
+        let picker = build_form_picker(
+            "finance/invoice",
+            &form_state,
+            FormPickerSearchScope::CurrentTable,
+            None,
+        );
+
+        assert!(picker.input_ref().text().is_empty());
+    }
+
+    #[test]
+    fn form_picker_defaults_to_position_descending() {
+        let parsed = parse_form_picker_query("", &query_context());
+
+        assert_eq!(parsed.order.column, "position");
+        assert_eq!(parsed.order.direction, SearchOrderDirection::Desc);
+        assert!(parsed.order_error.is_none());
+    }
+
+    #[test]
+    fn order_by_is_parsed_without_leaking_into_search_text() {
+        let parsed =
+            parse_form_picker_query("%data acme %order_by row_display_column asc", &query_context());
+
+        assert_eq!(parsed.free_query, "acme");
+        assert_eq!(parsed.order.column, "row_display_column");
+        assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
+        assert!(parsed.order_error.is_none());
+    }
+
+    #[test]
+    fn order_by_rejects_unknown_direction() {
+        let parsed = parse_form_picker_query("%order_by created_at sideways", &query_context());
+
+        assert!(parsed.order_error.is_some_and(|error| error.contains("asc or desc")));
+    }
+
+    #[test]
+    fn order_by_options_include_columns_and_both_directions() {
+        let entries = build_order_by_picker_entries("", &query_context());
+
+        assert!(entries.iter().any(|entry| entry.label == "invoice_number asc"));
+        assert!(entries.iter().any(|entry| entry.label == "created_at desc"));
+        assert!(entries
+            .iter()
+            .any(|entry| entry.label == "row_display_column asc"));
+    }
+
+    #[test]
+    fn completing_order_by_preserves_other_query_clauses() {
+        assert_eq!(
+            complete_order_by_query("%data acme %order_by na %column city", "name asc"),
+            "%data acme %order_by name asc %column city "
+        );
     }
 
     #[test]
@@ -1693,6 +2025,7 @@ mod tests {
             table_name: "customer".to_string(),
             row_display_value: "Acme".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         };
 
         let entry = build_picker_entry(
@@ -1703,6 +2036,7 @@ mod tests {
             &["city".to_string()],
             &columns_by_table(),
             &hit,
+            false,
         );
 
         assert!(
@@ -1734,6 +2068,7 @@ mod tests {
             table_name: "invoice".to_string(),
             row_display_value: "abcdefghijklmnopqrstuvwxyz1234567890".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         };
 
         let entry = build_picker_entry(
@@ -1744,6 +2079,7 @@ mod tests {
             &[],
             &HashMap::new(),
             &hit,
+            false,
         );
         let completion = entry
             .fields
@@ -1755,6 +2091,63 @@ mod tests {
     }
 
     #[test]
+    fn position_order_keeps_display_value_and_uses_position_suffix() {
+        let hit = Hit {
+            id: 8123,
+            score: 0.0,
+            content_json: r#"{"id":8123,"name":"Acme"}"#.to_string(),
+            table_name: "invoice".to_string(),
+            row_display_value: "Acme".to_string(),
+            row_display_column: "name".to_string(),
+            position: Some(5000),
+        };
+
+        let entry = build_picker_entry(
+            "invoice",
+            FormPickerSearchScope::CurrentTable,
+            None,
+            false,
+            &[],
+            &HashMap::new(),
+            &hit,
+            true,
+        );
+
+        assert_eq!(entry.label, "Acme:5000");
+        assert!(entry.preview_lines.iter().any(|line| line == "position 5000"));
+    }
+
+    #[test]
+    fn completed_order_scope_keeps_returned_rows_visible() {
+        let hit = Hit {
+            id: 42,
+            score: 0.0,
+            content_json: r#"{"id":42,"name":"Acme"}"#.to_string(),
+            table_name: "invoice".to_string(),
+            row_display_value: "Acme".to_string(),
+            row_display_column: "name".to_string(),
+            position: Some(1),
+        };
+        let entries = build_picker_entries(
+            "invoice",
+            FormPickerSearchScope::CurrentTable,
+            None,
+            false,
+            &[],
+            &HashMap::new(),
+            &[hit],
+            false,
+            "name asc",
+        );
+        let mut picker = PickerData::with_entries(entries);
+        picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
+        picker.input_mut().set_text("%order_by name asc".to_string());
+        picker.refresh_filter();
+
+        assert_eq!(picker.filtered_len(), 1);
+    }
+
+    #[test]
     fn picker_entries_display_aliases_for_physical_content_keys() {
         let hit = Hit {
             id: 42,
@@ -1763,6 +2156,7 @@ mod tests {
             table_name: "customer".to_string(),
             row_display_value: "Acme".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         };
 
         let entry = build_picker_entry(
@@ -1773,6 +2167,7 @@ mod tests {
             &["city".to_string()],
             &columns_by_table(),
             &hit,
+            false,
         );
 
         assert!(
@@ -1799,6 +2194,7 @@ mod tests {
             table_name: "customer".to_string(),
             row_display_value: "aa".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         };
 
         let entry = build_picker_entry(
@@ -1809,6 +2205,7 @@ mod tests {
             &[],
             &columns_by_table(),
             &hit,
+            false,
         );
 
         assert_eq!(entry.label, "customer:1");
@@ -1823,6 +2220,7 @@ mod tests {
             table_name: "table_1".to_string(),
             row_display_value: "a".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         };
 
         let entry = build_picker_entry(
@@ -1833,6 +2231,7 @@ mod tests {
             &[],
             &HashMap::new(),
             &hit,
+            false,
         );
 
         assert_eq!(entry.label, "table_1:3");
@@ -1880,6 +2279,7 @@ mod tests {
             table_name: "customer".to_string(),
             row_display_value: "Acme".to_string(),
             row_display_column: "name".to_string(),
+            position: None,
         };
 
         let entry = build_picker_entry(
@@ -1890,6 +2290,7 @@ mod tests {
             &[],
             &columns_by_table(),
             &hit,
+            false,
         );
         let mut picker = PickerData::with_entries(vec![entry]);
 

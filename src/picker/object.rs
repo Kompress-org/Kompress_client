@@ -379,6 +379,7 @@ async fn perform_admin_row_search(
                 Vec::new(),
                 Some(ADMIN_PICKER_ROW_RESULT_LIMIT),
                 None,
+                None,
             )
             .await?;
 
@@ -414,6 +415,7 @@ async fn perform_admin_row_search(
                     mode: MatchMode::Fuzzy as i32,
                 }],
                 Some(ADMIN_PICKER_ROW_RESULT_LIMIT),
+                None,
                 None,
             )
             .await?;

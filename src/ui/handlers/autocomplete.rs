@@ -146,6 +146,7 @@ pub fn schedule_form_reference_suggestions(
                 Vec::new(),
                 Some(25),
                 None,
+                None,
             )
             .await
             .map(|response| response.hits)

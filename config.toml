@@ -61,6 +61,12 @@ find_file_palette_toggle = ["ff"]
 print = ["print"]
 delete = ["delete"]
 
+[picker]
+# Default ordering for the current-table form picker. Uncomment one example.
+default_order_by = "position desc"
+# default_order_by = "row_display_column asc"
+# default_order_by = "created_at desc"
+
 [i18n]
 language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Czech)
 

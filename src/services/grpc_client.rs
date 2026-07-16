@@ -9,7 +9,7 @@ use common::proto::komp_ac::document_data::{
     UpdateDocumentRequest, UpdateDocumentResponse,
     document_data_service_client::DocumentDataServiceClient,
 };
-use common::proto::komp_ac::search::{ColumnConstraint, SearchResponse};
+use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchResponse};
 use common::proto::komp_ac::table_definition::{
     PostTableDefinitionRequest, ProfileTreeResponse, RenameColumnAliasRequest,
     RenameColumnAliasResponse, TableDefinitionResponse,
@@ -571,9 +571,10 @@ impl GrpcClient {
         must: Vec<ColumnConstraint>,
         limit: Option<u32>,
         offset: Option<u32>,
+        order: Option<SearchOrder>,
     ) -> Result<SearchResponse> {
         self.search_client
-            .search(profile_name, table_name, free_query, must, limit, offset)
+            .search(profile_name, table_name, free_query, must, limit, offset, order)
             .await
     }
 }

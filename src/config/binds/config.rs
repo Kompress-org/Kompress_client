@@ -110,6 +110,49 @@ fn default_theme() -> String {
     "light".to_string()
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct PickerConfig {
+    #[serde(default = "default_picker_order_by")]
+    pub default_order_by: String,
+}
+
+fn default_picker_order_by() -> String {
+    "position desc".to_string()
+}
+
+impl Default for PickerConfig {
+    fn default() -> Self {
+        Self {
+            default_order_by: default_picker_order_by(),
+        }
+    }
+}
+
+impl PickerConfig {
+    fn validate(&self) -> Result<()> {
+        let terms = self.default_order_by.split_whitespace().collect::<Vec<_>>();
+        if terms.len() != 2 {
+            anyhow::bail!(
+                "picker.default_order_by must contain exactly a column and direction"
+            );
+        }
+        if !matches!(terms[1].to_ascii_lowercase().as_str(), "asc" | "desc") {
+            anyhow::bail!("picker.default_order_by direction must be asc or desc");
+        }
+        if terms[0].starts_with('%') {
+            anyhow::bail!("picker.default_order_by must not include the %order_by command");
+        }
+        Ok(())
+    }
+
+    pub fn is_builtin_position_order(&self) -> bool {
+        let terms = self.default_order_by.split_whitespace().collect::<Vec<_>>();
+        terms.len() == 2
+            && terms[0].eq_ignore_ascii_case("position")
+            && terms[1].eq_ignore_ascii_case("desc")
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize, Default, Clone)]
 pub struct CommandAliases {
     #[serde(default)]
@@ -254,6 +297,8 @@ pub struct Config {
     #[serde(default)]
     pub editor: EditorConfig,
     #[serde(default)]
+    pub picker: PickerConfig,
+    #[serde(default)]
     pub commands: CommandAliases,
 }
 
@@ -290,6 +335,10 @@ impl Config {
             .with_context(|| format!("Failed to read config file at {:?}", path))?;
         let config: Config = toml::from_str(&config_str)
             .with_context(|| format!("Failed to parse config file: {}", config_str))?;
+        config
+            .picker
+            .validate()
+            .context("Invalid picker configuration")?;
         Ok(config)
     }
 
@@ -424,5 +473,39 @@ custom_action = ["ctrl+x"]
         .unwrap_err();
 
         assert!(err.to_string().contains("unknown keybindings mode"));
+    }
+
+    #[test]
+    fn picker_order_defaults_to_position_descending() {
+        let config = config_from("");
+
+        assert_eq!(config.picker.default_order_by, "position desc");
+        assert!(config.picker.is_builtin_position_order());
+        assert!(config.picker.validate().is_ok());
+    }
+
+    #[test]
+    fn picker_order_accepts_column_and_direction() {
+        let config = config_from(
+            r#"
+[picker]
+default_order_by = "row_display_column asc"
+"#,
+        );
+
+        assert!(!config.picker.is_builtin_position_order());
+        assert!(config.picker.validate().is_ok());
+    }
+
+    #[test]
+    fn picker_order_rejects_invalid_direction() {
+        let config = config_from(
+            r#"
+[picker]
+default_order_by = "created_at sideways"
+"#,
+        );
+
+        assert!(config.picker.validate().is_err());
     }
 }
