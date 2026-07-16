@@ -3,7 +3,7 @@
 use crate::common::FocusManagerTestExt;
 use client::buffer::{AppView, BufferState};
 use client::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
-use client::focus_manager::{ClientFocusManager, FocusManagerExt};
+use client::focus_manager::ClientFocusManager;
 use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 use client::navigation::{Page, Router};
 

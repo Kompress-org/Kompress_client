@@ -9,7 +9,7 @@ use client::dialog::state::DialogData;
 use client::focus_manager::{
     FocusIntent, FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload,
 };
-use client::focus_manager::{ClientFocusManager, FocusManagerExt};
+use client::focus_manager::ClientFocusManager;
 use client::picker::PickerData;
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
@@ -49,7 +49,9 @@ pub fn config_with_bindings(configure: impl FnOnce(&mut ModeKeybindings)) -> Con
     Config {
         keybindings,
         colors: ColorsConfig::default(),
+        i18n: Default::default(),
         editor: EditorConfig::default(),
+        picker: Default::default(),
         commands: CommandAliases::default(),
     }
 }

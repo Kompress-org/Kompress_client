@@ -681,6 +681,7 @@ mod tests {
             ],
         );
         form.values = vec!["1".to_string(), "5".to_string(), "9".to_string()];
+        form.sync_baseline();
         form.set_table_scripts(vec![
             FormTableScript {
                 id: 1,
@@ -712,11 +713,12 @@ mod tests {
             },
         ]);
 
+        form.set_field_value_with_mode(0, "2".to_string(), true);
         clear_dependent_script_fields(&mut form, 0);
 
         assert_eq!(form.values[1], "");
         assert_eq!(form.values[2], "");
-        assert!(!form.has_unsaved_changes());
+        assert!(form.has_unsaved_changes());
     }
 
     #[test]

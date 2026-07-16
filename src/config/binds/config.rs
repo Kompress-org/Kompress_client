@@ -29,14 +29,20 @@ pub enum EditorKeybindingMode {
 }
 
 impl EditorKeybindingMode {
-    /// The tui-pages canvas preset name this mode maps to. `Default` follows Vim,
-    /// matching tui-pages' own default preset.
-    pub fn preset_name(&self) -> &'static str {
+    pub fn canvas_preset(&self) -> tui_pages::canvas::BuiltinCanvasKeybindingPreset {
         match self {
-            EditorKeybindingMode::Default | EditorKeybindingMode::Vim => "vim",
-            EditorKeybindingMode::Helix => "helix",
-            EditorKeybindingMode::Emacs => "emacs",
-            EditorKeybindingMode::Vscode => "vscode",
+            EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {
+                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Vim
+            }
+            EditorKeybindingMode::Helix => {
+                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Helix
+            }
+            EditorKeybindingMode::Emacs => {
+                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Emacs
+            }
+            EditorKeybindingMode::Vscode => {
+                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Vscode
+            }
         }
     }
 }
@@ -375,7 +381,7 @@ impl Config {
         let mut canvas = Map::new();
         canvas.insert(
             "preset".to_string(),
-            Value::String(self.editor.keybinding_mode.preset_name().to_string()),
+            Value::String(self.editor.keybinding_mode.canvas_preset().to_string()),
         );
         root.insert("canvas".to_string(), Value::Table(canvas));
 

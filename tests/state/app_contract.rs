@@ -2,8 +2,10 @@
 
 use client::config::binds::config::Config;
 use client::pages::forms::{FieldDefinition, FormState};
-use client::workspace::{EditorInstanceId, PaneId};
+use client::editor_instance::EditorInstanceId;
+use tui_pages::PaneId;
 use tui_pages::canvas::{AppMode, FormEditor};
+use tui_pages::canvas::DataProvider;
 
 use crate::common::{app_state, config_with_bindings};
 

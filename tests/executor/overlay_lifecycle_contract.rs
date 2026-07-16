@@ -23,7 +23,9 @@ fn command_resolver() -> CommandResolver {
     let config = Config {
         keybindings: ModeKeybindings::default(),
         colors: ColorsConfig::default(),
+        i18n: Default::default(),
         editor: EditorConfig::default(),
+        picker: Default::default(),
         commands: CommandAliases::default(),
     };
     command_registry::build_resolver(&config, 1000)

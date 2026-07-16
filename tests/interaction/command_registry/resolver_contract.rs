@@ -21,7 +21,9 @@ fn make_config() -> Config {
     Config {
         keybindings: ModeKeybindings::default(),
         colors: ColorsConfig::default(),
+        i18n: Default::default(),
         editor: EditorConfig::default(),
+        picker: Default::default(),
         commands: CommandAliases::default(),
     }
 }

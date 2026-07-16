@@ -4,7 +4,7 @@ use client::config::binds::config::{Config, EditorKeybindingMode};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
-use client::interaction::input_registry;
+use crate::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
 use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};

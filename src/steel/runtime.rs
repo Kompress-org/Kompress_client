@@ -493,10 +493,6 @@ fn process_string_results(results: Vec<SteelVal>) -> Result<Vec<String>, String>
 }
 
 fn wrap_script_with_bindings(script: &str, row_data: &HashMap<String, String>) -> String {
-    if row_data.is_empty() {
-        return script.to_string();
-    }
-
     let bindings = row_data
         .iter()
         .map(|(key, value)| format!(r#"({key} "{}")"#, escape_steel_string(value)))

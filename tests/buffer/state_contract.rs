@@ -19,7 +19,8 @@
 
 use client::buffer::{AppView, BufferState, PrintPreviewData};
 use client::state::pages::auth::{UserRole, normalize_view_for_role};
-use client::workspace::{EditorInstanceId, PaneId, PaneSplit};
+use client::editor_instance::EditorInstanceId;
+use tui_pages::{PaneId, PaneSplit};
 
 // =============================================================================
 // Default state
