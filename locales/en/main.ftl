@@ -132,6 +132,8 @@ print-select-source-hint = Select a source to map this target.
 dialog-save-success-title = Save successful
 dialog-save-failed-title = Save failed
 dialog-save-error-title = Save error
+dialog-computed-values-changed-title = Computed values changed
+dialog-computed-values-changed-message = Related data changed while saving. Computed fields are being refreshed with the latest server data. Review them and save again.
 dialog-import-success-title = Import successful
 dialog-import-failed-title = Import failed
 dialog-import-blocked-title = Import blocked
@@ -140,6 +142,7 @@ dialog-export-failed-title = Export failed
 
 # --- Status-bar messages (interaction.command_message) --------------------
 status-save-failed = Save failed: { $error }
+status-computed-values-refreshed = Computed values changed; review them and save again.
 status-import-failed = Import failed: { $error }
 status-export-failed = Export failed: { $error }
 status-cannot-close-only-pane = Cannot close the only pane

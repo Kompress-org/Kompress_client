@@ -6,7 +6,7 @@ use crate::editor_instance::EditorInstanceId;
 use crate::interaction::action::ResolvedAction;
 use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
-use crate::pages::forms::AsyncFormSaveResult;
+use crate::pages::forms::AsyncFormSaveCompletion;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
 use crate::pages::import_export::import::logic::ImportResult;
@@ -99,7 +99,7 @@ pub struct InteractionState {
     pub save_validation_result_sender: mpsc::Sender<Result<String>>,
     pub pending_validation_delete_result: bool,
     pub pending_validation_delete_targets: Vec<AddValidationSetDeleteTarget>,
-    pub save_form_result_sender: mpsc::Sender<Result<AsyncFormSaveResult>>,
+    pub save_form_result_sender: mpsc::Sender<AsyncFormSaveCompletion>,
     pub import_result_sender: mpsc::Sender<ImportResult>,
     pub should_exit: bool,
 }
@@ -160,7 +160,7 @@ impl AppState {
         save_table_tx: mpsc::Sender<Result<String>>,
         save_logic_tx: mpsc::Sender<Result<String>>,
         save_validation_tx: mpsc::Sender<Result<String>>,
-        save_form_tx: mpsc::Sender<Result<AsyncFormSaveResult>>,
+        save_form_tx: mpsc::Sender<AsyncFormSaveCompletion>,
         import_tx: mpsc::Sender<ImportResult>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();

@@ -97,7 +97,7 @@ pub async fn run_ui() -> Result<()> {
     let (save_validation_result_sender, mut save_validation_result_receiver) =
         mpsc::channel::<Result<String>>(1);
     let (save_form_result_sender, mut save_form_result_receiver) =
-        mpsc::channel::<Result<crate::pages::forms::AsyncFormSaveResult>>(1);
+        mpsc::channel::<crate::pages::forms::AsyncFormSaveCompletion>(1);
     let (import_result_sender, mut import_result_receiver) = mpsc::channel::<ImportResult>(1);
 
     let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;

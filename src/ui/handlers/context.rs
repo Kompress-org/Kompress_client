@@ -15,6 +15,7 @@ pub enum DialogPurpose {
     SaveValidationSuccess,
     DeleteValidationSuccess,
     SaveFormFailed,
+    ComputedValuesChanged,
     ExportFailed,
     ExportSuccess,
     PrintExportSuccess,

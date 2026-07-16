@@ -213,7 +213,7 @@ pub fn process_save_validation_result(
 }
 
 pub fn process_form_save_result(
-    receiver: &mut mpsc::Receiver<Result<crate::pages::forms::AsyncFormSaveResult>>,
+    receiver: &mut mpsc::Receiver<crate::pages::forms::AsyncFormSaveCompletion>,
     app_state: &mut AppState,
     grpc_client: &crate::services::grpc_client::GrpcClient,
     orchestrator: &mut ClientFocusManager,
@@ -229,16 +229,35 @@ pub fn process_form_save_result(
                         save_result,
                     )
                 }
-                Err(e) => {
-                    app_state.interaction.command_message =
-                        crate::tr!("status-save-failed", "error" => format!("{}", e));
-                    show_dialog(
-                        orchestrator,
-                        &crate::tr!("dialog-save-failed-title"),
-                        &format!("{:#}", e),
-                        vec![crate::tr!("common-ok")],
-                        DialogPurpose::SaveFormFailed,
-                    );
+                Err(failure) => {
+                    if crate::pages::forms::is_computed_value_mismatch(&failure.error) {
+                        let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(
+                            grpc_client,
+                            app_state,
+                            &failure.editor_instance,
+                        );
+                        app_state.interaction.command_message =
+                            crate::tr!("status-computed-values-refreshed");
+                        show_dialog(
+                            orchestrator,
+                            &crate::tr!("dialog-computed-values-changed-title"),
+                            &crate::tr!("dialog-computed-values-changed-message"),
+                            vec![crate::tr!("common-ok")],
+                            DialogPurpose::ComputedValuesChanged,
+                        );
+                    } else {
+                        app_state.interaction.command_message = crate::tr!(
+                            "status-save-failed",
+                            "error" => format!("{}", failure.error)
+                        );
+                        show_dialog(
+                            orchestrator,
+                            &crate::tr!("dialog-save-failed-title"),
+                            &format!("{:#}", failure.error),
+                            vec![crate::tr!("common-ok")],
+                            DialogPurpose::SaveFormFailed,
+                        );
+                    }
                 }
             }
             true

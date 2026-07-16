@@ -71,10 +71,16 @@ pub fn schedule_save_form(
 
     let sender = app_state.interaction.save_form_result_sender.clone();
     let mut grpc_client = grpc_client.clone();
+    let failure_editor_instance = request.editor_instance.clone();
     app_state.forms_runtime.begin_job();
 
     tokio::spawn(async move {
-        let result = logic::execute_save_request(request, &mut grpc_client).await;
+        let result = logic::execute_save_request(request, &mut grpc_client)
+            .await
+            .map_err(|error| logic::AsyncFormSaveFailure {
+                editor_instance: failure_editor_instance,
+                error,
+            });
         let _ = sender.send(result).await;
     });
 }

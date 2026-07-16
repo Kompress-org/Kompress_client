@@ -60,6 +60,28 @@ pub struct AsyncFormSaveResult {
     pub recomputed_rows: Vec<RecomputedRow>,
 }
 
+pub struct AsyncFormSaveFailure {
+    pub editor_instance: EditorInstanceId,
+    pub error: anyhow::Error,
+}
+
+pub type AsyncFormSaveCompletion =
+    std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
+
+pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .and_then(|status| {
+            status
+                .metadata()
+                .get(common::grpc_error::ERROR_REASON_METADATA_KEY)
+        })
+        .is_some_and(|reason| {
+            reason == common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON
+        })
+}
+
 async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
@@ -895,6 +917,23 @@ mod tests {
     use crate::pages::forms::FieldDefinition;
     use crate::pages::forms::FormState;
     use crate::state::app::state::AppState;
+
+    #[test]
+    fn recognizes_computed_value_mismatch_status_through_error_context() {
+        let mut status = tonic::Status::failed_precondition("computed value changed");
+        status.metadata_mut().insert(
+            common::grpc_error::ERROR_REASON_METADATA_KEY,
+            tonic::metadata::MetadataValue::from_static(
+                common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON,
+            ),
+        );
+        let error = anyhow::Error::new(status).context("save request failed");
+
+        assert!(super::is_computed_value_mismatch(&error));
+        assert!(!super::is_computed_value_mismatch(&anyhow::anyhow!(
+            "ordinary save failure"
+        )));
+    }
 
     fn app_state() -> AppState {
         AppState::new(

@@ -127,6 +127,8 @@ print-select-source-hint = Vyberte zdroj pro namapování tohoto cíle.
 dialog-save-success-title = Uložení úspěšné
 dialog-save-failed-title = Uložení selhalo
 dialog-save-error-title = Chyba uložení
+dialog-computed-values-changed-title = Vypočítané hodnoty se změnily
+dialog-computed-values-changed-message = Související data se během ukládání změnila. Vypočítaná pole se obnovují nejnovějšími daty ze serveru. Zkontrolujte je a uložte záznam znovu.
 dialog-import-success-title = Import úspěšný
 dialog-import-failed-title = Import selhal
 dialog-import-blocked-title = Import zablokován
@@ -135,6 +137,7 @@ dialog-export-failed-title = Export selhal
 
 # --- Status-bar messages (interaction.command_message) --------------------
 status-save-failed = Uložení selhalo: { $error }
+status-computed-values-refreshed = Vypočítané hodnoty se změnily; zkontrolujte je a uložte záznam znovu.
 status-import-failed = Import selhal: { $error }
 status-export-failed = Export selhal: { $error }
 status-cannot-close-only-pane = Nelze zavřít jediný panel
