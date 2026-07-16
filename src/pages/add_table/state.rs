@@ -327,6 +327,9 @@ impl ActionHandler for AddTablePageState {
                     let item_count = match section {
                         0 => self.column_count(),
                         1 => self.link_count(),
+                        2 if self.state.step == AddTableStep::Options => {
+                            self.row_display_candidate_count()
+                        }
                         _ => 0,
                     };
                     if item_count == 0 {

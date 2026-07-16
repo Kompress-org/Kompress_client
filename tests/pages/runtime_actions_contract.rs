@@ -3,12 +3,12 @@
 use client::executor::action::AppAction;
 use client::buffer::AppView;
 use client::executor::handler::ActionHandler;
-use client::focus_manager::{FocusTarget, Focusable};
+use client::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use client::pages::add_logic::state::{AddLogicPageState, AddLogicSection};
-use client::pages::add_table::data::ColumnDefinition;
+use client::pages::add_table::data::{AddTableStep, ColumnDefinition};
 use client::pages::add_table::state::{AddTablePageState, AddTableSection};
 use client::pages::add_validation::state::{
     ADD_VALIDATION_COLUMNS_SECTION, AddValidationPageState,
@@ -174,6 +174,62 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
         result.focus_intent,
         Some(FocusIntent::EnterSection { item_count }) if item_count == page.state.columns.len()
     ));
+}
+
+#[test]
+fn add_table_selecting_preview_enters_display_candidates() {
+    let mut page = AddTablePageState::new("profile".to_string());
+    page.state.step = AddTableStep::Options;
+    page.state.columns.push(ColumnDefinition {
+        name: "name".to_string(),
+        data_type: "text".to_string(),
+        indexed: false,
+        recompute_on_dependency_change: false,
+        money_mode: client::pages::add_table::data::MoneyMode::Exact,
+        selected: false,
+    });
+
+    let result = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Section(AddTableSection::Preview as usize),
+            &select_action(),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.focus_intent,
+        Some(FocusIntent::EnterSection { item_count })
+            if item_count == page.state.row_display_candidate_count()
+    ));
+}
+
+#[test]
+fn add_table_selecting_preview_item_changes_display_column() {
+    let mut page = AddTablePageState::new("profile".to_string());
+    page.state.step = AddTableStep::Options;
+    page.state.columns.push(ColumnDefinition {
+        name: "name".to_string(),
+        data_type: "text".to_string(),
+        indexed: false,
+        recompute_on_dependency_change: false,
+        money_mode: client::pages::add_table::data::MoneyMode::Exact,
+        selected: false,
+    });
+    page.sync_editor_from_state();
+
+    page.handle_action(
+        &app_state(),
+        &FocusTarget::SectionItem {
+            section: AddTableSection::Preview as usize,
+            item: 1,
+        },
+        &select_action(),
+    )
+    .unwrap();
+
+    assert_eq!(page.state.row_display_column, "name");
+    assert!(page.state.has_unsaved_changes);
 }
 
 #[test]

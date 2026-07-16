@@ -1404,11 +1404,13 @@ fn parse_form_picker_command_query(query: &str) -> crate::picker::query::PickerC
     )
 }
 
+// Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
+// When display_column is "id" or value is empty, falls back to "ID: {id}".
 fn display_name_for_hit(hit: &Hit) -> String {
     if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
         format!("ID: {}", hit.id)
     } else {
-        format!("{} | ID: {}", hit.row_display_value, hit.id)
+        format!("{}:{}", hit.row_display_value, hit.id)
     }
 }
 
@@ -2014,13 +2016,13 @@ mod tests {
 
     #[test]
     fn exact_raw_row_option_query_keeps_existing_selection() {
-        let entry = PickerEntry::new("apple | ID: 3", vec![]).with_fields(vec![
+        let entry = PickerEntry::new("apple:3", vec![]).with_fields(vec![
             PickerField::new("record_id", "3"),
             PickerField::new("table", "invoice"),
         ]);
         let mut picker = PickerData::with_entries(vec![entry]);
         picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
-        picker.input_mut().set_text("apple | ID: 3");
+        picker.input_mut().set_text("apple:3");
         picker.refresh_filter();
 
         assert!(query_matches_existing_row_option_prefix(
@@ -2048,7 +2050,7 @@ mod tests {
 
     #[test]
     fn partial_raw_row_option_query_keeps_existing_selection_options() {
-        let entry = PickerEntry::new("apple | ID: 3", vec![]).with_fields(vec![
+        let entry = PickerEntry::new("apple:3", vec![]).with_fields(vec![
             PickerField::new("record_id", "3"),
             PickerField::new("table", "invoice"),
         ]);
@@ -2083,7 +2085,7 @@ mod tests {
 
     #[test]
     fn long_row_option_query_matches_bounded_completion_text() {
-        let entry = PickerEntry::new("abcdefghijklmnopqrstuvwxyz1234567890 | ID: 3", vec![])
+        let entry = PickerEntry::new("abcdefghijklmnopqrstuvwxyz1234567890:3", vec![])
             .with_fields(vec![
                 PickerField::new("record_id", "3"),
                 PickerField::new("table", "invoice"),

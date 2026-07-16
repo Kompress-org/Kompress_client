@@ -233,11 +233,13 @@ impl FormState {
         Ok(())
     }
 
+    /// Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
+    /// When display_column is "id" or value is empty, falls back to "ID: {id}".
     pub fn get_display_name_for_hit(&self, hit: &Hit) -> String {
         if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
             format!("ID: {}", hit.id)
         } else {
-            format!("{} | ID: {}", hit.row_display_value, hit.id)
+            format!("{}:{}", hit.row_display_value, hit.id)
         }
     }
 
@@ -766,13 +768,13 @@ mod tests {
         let cursor = state.accept_suggestion(
             0,
             0,
-            &SuggestionItem::new("Acme | ID: 42", "42"),
+            &SuggestionItem::new("Acme:42", "42"),
             &SuggestionQuery::whole_field("ac"),
         );
 
         assert_eq!(cursor, 2);
         assert_eq!(state.field_value(0), "42");
-        assert_eq!(state.display_value(0), Some("Acme | ID: 42"));
+        assert_eq!(state.display_value(0), Some("Acme:42"));
         assert!(state.has_unsaved_changes());
     }
 }

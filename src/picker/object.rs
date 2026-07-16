@@ -589,11 +589,13 @@ fn parse_row_content(hit: &Hit) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
+// Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
+// When display_column is "id" or value is empty, falls back to "ID: {id}".
 fn row_display_name(hit: &Hit) -> String {
     if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
         format!("ID: {}", hit.id)
     } else {
-        format!("{} | ID: {}", hit.row_display_value, hit.id)
+        format!("{}:{}", hit.row_display_value, hit.id)
     }
 }
 
