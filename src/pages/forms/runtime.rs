@@ -189,6 +189,10 @@ pub fn schedule_full_computed_refresh(
     app_state: &mut AppState,
     path: &str,
 ) -> bool {
+    // TODO(multiclient-computed-refresh): A future server row-change subscription should route a
+    // matching displayed-row invalidation through this function. The event carries identity and
+    // revision only; this path remains responsible for fresh DataFusion hydration and Steel
+    // evaluation. See server/docs/multiclient_computed_refresh.md.
     let editor_instance = app_state.editor_instance_for_path(path);
     let has_scripts = app_state
         .editor_for_instance_ref(&editor_instance)

@@ -83,6 +83,11 @@ pub async fn ensure_form_loaded_and_count(
             }
         }
         app_state.apply_form_draft_for_current_row(&path);
+        if let Some(editor) = app_state.editor_for_instance(&editor_instance) {
+            runtime::refresh_computed_form(grpc_client, editor, false)
+                .await
+                .context("Failed to hydrate computed script dependencies")?;
+        }
         let focus_targets = app_state
             .editor_for_instance_ref(&editor_instance)
             .map(|editor| editor.data_provider().focus_targets())
@@ -90,7 +95,6 @@ pub async fn ensure_form_loaded_and_count(
         orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
     }
 
-    let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, &path);
     let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, profile);
 
     Ok(())

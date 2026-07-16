@@ -28,6 +28,10 @@ pub fn related_row_cache_key(table: &str, id: i64) -> String {
     format!("{table}:{id}")
 }
 
+pub fn aggregate_cache_key(operation: &str, table: &str, column: &str, anchor: &str) -> String {
+    format!("aggregate:{operation}:{table}:{column}:{anchor}")
+}
+
 pub fn warm_client_runtime() {
     static WARM_CLIENT_RUNTIME: Once = Once::new();
 
@@ -297,6 +301,25 @@ impl ClientSteelContext {
     fn has_var(&self, var_name: &str) -> bool {
         self.row_data.contains_key(var_name)
     }
+
+    fn aggregate_value(
+        &self,
+        operation: &str,
+        table: &str,
+        column: &str,
+        anchor: &str,
+    ) -> Result<&str, String> {
+        self.related_row_cache
+            .get(&aggregate_cache_key(operation, table, column, anchor))
+            .and_then(|entry| entry.get("value"))
+            .map(String::as_str)
+            .ok_or_else(|| {
+                format!(
+                    "Aggregate value is not hydrated: {}({}.{} via {})",
+                    operation, table, column, anchor
+                )
+            })
+    }
 }
 
 impl ClientSteelRuntime {
@@ -401,20 +424,39 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
 
     vm.register_fn(
         "steel_related_aggregate",
-        |_operation: String, _table: String, _column: String, _anchor: String| -> Result<SteelVal, String> {
-            Err("Related aggregates require server evaluation".to_string())
+        {
+            let ctx = Arc::clone(&context);
+            move |operation: String, table: String, column: String, anchor: String| -> Result<SteelVal, String> {
+                let context = read_context(&ctx);
+                let value = context.aggregate_value(&operation, &table, &column, &anchor)?;
+                if matches!(operation.as_str(), "any" | "all") {
+                    Ok(SteelVal::BoolV(matches!(value, "true" | "t" | "1")))
+                } else {
+                    Ok(SteelVal::StringV(value.to_string().into()))
+                }
+            }
         },
     );
     vm.register_fn(
         "steel_related_count_rows",
-        |_table: String, _anchor: String| -> Result<SteelVal, String> {
-            Err("Related aggregates require server evaluation".to_string())
+        {
+            let ctx = Arc::clone(&context);
+            move |table: String, anchor: String| -> Result<SteelVal, String> {
+                let context = read_context(&ctx);
+                let value = context.aggregate_value("count_rows", &table, "", &anchor)?;
+                Ok(SteelVal::StringV(value.to_string().into()))
+            }
         },
     );
     vm.register_fn(
         "steel_related_exists",
-        |_table: String, _anchor: String| -> Result<SteelVal, String> {
-            Err("Related aggregates require server evaluation".to_string())
+        {
+            let ctx = Arc::clone(&context);
+            move |table: String, anchor: String| -> Result<SteelVal, String> {
+                let context = read_context(&ctx);
+                let value = context.aggregate_value("exists", &table, "", &anchor)?;
+                Ok(SteelVal::BoolV(matches!(value, "true" | "t" | "1")))
+            }
         },
     );
 
@@ -539,6 +581,23 @@ mod tests {
             expand_script_reference_shorthand(r#""@sum(c.amount)""#, "b"),
             r#""@sum(c.amount)""#
         );
+    }
+
+    #[test]
+    fn executes_related_aggregate_from_hydrated_cache() {
+        let cache_key = aggregate_cache_key("sum", "d", "amount", "m");
+        let result = execute_client_script(
+            "(+ @sum(d.amount via m) @fee)",
+            "b",
+            HashMap::from([("fee".to_string(), "4".to_string())]),
+            HashMap::from([(
+                cache_key,
+                HashMap::from([("value".to_string(), "6".to_string())]),
+            )]),
+            HashMap::new(),
+        );
+
+        assert_eq!(result.as_deref(), Some("10"));
     }
 
     #[test]

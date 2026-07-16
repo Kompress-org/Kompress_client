@@ -62,7 +62,13 @@ impl From<StoredTableScript> for FormTableScript {
             .collect();
         let client_evaluable = dependencies
             .iter()
-            .all(|dep| matches!(dep.kind, FormScriptDependencyKind::ColumnAccess { .. }));
+            .all(|dep| {
+                matches!(
+                    dep.kind,
+                    FormScriptDependencyKind::ColumnAccess { .. }
+                        | FormScriptDependencyKind::RelatedAggregate { .. }
+                )
+            });
 
         Self {
             id: value.id,
@@ -203,6 +209,57 @@ pub async fn refresh_script_context(
     }
 
     let mut required_rows = HashSet::new();
+    let aggregate_cache_keys = form_state
+        .table_scripts
+        .iter()
+        .flat_map(|script| script.dependencies.iter())
+        .filter_map(|dependency| match &dependency.kind {
+            FormScriptDependencyKind::RelatedAggregate {
+                operation,
+                column,
+                via_table,
+            } => Some(crate::steel::aggregate_cache_key(
+                operation,
+                &dependency.target_table,
+                column.as_deref().unwrap_or(""),
+                via_table,
+            )),
+            _ => None,
+        })
+        .collect::<HashSet<_>>();
+    required_rows.extend(aggregate_cache_keys.iter().cloned());
+    for cache_key in &aggregate_cache_keys {
+        form_state.related_row_cache.remove(cache_key);
+    }
+    if !aggregate_cache_keys.is_empty() {
+        let row_data = form_state
+            .fields
+            .iter()
+            .zip(form_state.values.iter())
+            .map(|(field, value)| (field.data_key.clone(), value.clone()))
+            .collect::<HashMap<_, _>>();
+        let response = grpc_client
+            .get_script_dependency_values(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+                form_state.id,
+                row_data,
+            )
+            .await?;
+        for value in response.values {
+            let cache_key = crate::steel::aggregate_cache_key(
+                &value.operation,
+                &value.target_table,
+                &value.column,
+                &value.via_table,
+            );
+            required_rows.insert(cache_key.clone());
+            form_state.related_row_cache.insert(
+                cache_key,
+                HashMap::from([("value".to_string(), value.value)]),
+            );
+        }
+    }
     let related_tables = form_state
         .table_scripts
         .iter()
@@ -252,6 +309,7 @@ pub async fn refresh_script_context(
                         }
                     }
                 }
+                FormScriptDependencyKind::RelatedAggregate { .. } => {}
                 _ => {}
             }
         }

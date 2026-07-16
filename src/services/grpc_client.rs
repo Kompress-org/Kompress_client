@@ -16,7 +16,8 @@ use common::proto::komp_ac::table_definition::{
     table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
-    GetTableScriptsRequest, GetTableScriptsResponse, PostTableScriptRequest, TableScriptResponse,
+    GetScriptDependencyValuesRequest, GetScriptDependencyValuesResponse, GetTableScriptsRequest,
+    GetTableScriptsResponse, PostTableScriptRequest, TableScriptResponse,
     table_script_client::TableScriptClient,
 };
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
@@ -101,6 +102,26 @@ impl GrpcClient {
 
     pub fn set_auth_token(&mut self, auth_token: Option<String>) {
         self.auth_token = auth_token;
+    }
+
+    pub async fn get_script_dependency_values(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        row_id: i64,
+        row_data: HashMap<String, String>,
+    ) -> Result<GetScriptDependencyValuesResponse> {
+        let response = self
+            .table_script_client
+            .get_script_dependency_values(Request::new(GetScriptDependencyValuesRequest {
+                profile_name,
+                table_name,
+                row_id,
+                row_data,
+            }))
+            .await
+            .context("gRPC GetScriptDependencyValues call failed")?;
+        Ok(response.into_inner())
     }
 
     fn tables_data_request<T>(&self, message: T) -> Result<Request<T>> {
