@@ -22,6 +22,7 @@ define_buttons!(AddTableButton {
 pub enum AddTableSection {
     Columns,
     Relations,
+    Preview,
 }
 
 #[derive(Debug)]
@@ -83,8 +84,13 @@ impl AddTablePageState {
         self.state.links.len()
     }
 
+    pub fn row_display_candidate_count(&self) -> usize {
+        self.state.row_display_candidate_count()
+    }
+
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
         self.state.column_table_state.select(None);
+        self.state.preview_table_state.select(None);
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
@@ -96,13 +102,28 @@ impl AddTablePageState {
                 } else {
                     *item
                 };
-                self.state.column_table_state.select(Some(table_selection));
+                if self.state.step == AddTableStep::Columns {
+                    self.state.preview_table_state.select(Some(table_selection));
+                } else {
+                    self.state.column_table_state.select(Some(table_selection));
+                }
                 self.state.focused_column_index = Some(*item);
             }
             Some(FocusTarget::SectionItem { section: 1, item })
                 if *item < self.state.links.len() =>
             {
                 self.state.link_table_state.select(Some(*item));
+            }
+            Some(FocusTarget::SectionItem { section: 2, item })
+                if self.state.step == AddTableStep::Options
+                    && *item < self.state.row_display_candidate_count() =>
+            {
+                let preview_row = if *item == 0 {
+                    0
+                } else {
+                    self.state.preview_user_column_offset() + *item - 1
+                };
+                self.state.preview_table_state.select(Some(preview_row));
             }
             _ => {}
         }
@@ -150,6 +171,7 @@ impl AddTablePageState {
                         self.state.has_unsaved_changes = true;
                     }
                 }
+                2 => self.state.select_row_display_candidate(item),
                 _ => {}
             },
         }
@@ -360,6 +382,7 @@ impl Focusable for AddTablePageState {
             AddTableStep::Options => PageFocusBuilder::new()
                 .section(AddTableSection::Columns as usize)
                 .section(AddTableSection::Relations as usize)
+                .section(AddTableSection::Preview as usize)
                 .button(AddTableButton::Back.index())
                 .button(AddTableButton::Save.index())
                 .button(AddTableButton::Cancel.index())

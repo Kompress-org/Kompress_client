@@ -362,19 +362,25 @@ fn render_definition_preview(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let has_focus = state.state.step == AddTableStep::Columns
-        && section_has_focus(focus_query, AddTableSection::Columns as usize);
+    let has_focus = (state.state.step == AddTableStep::Columns
+        && section_has_focus(focus_query, AddTableSection::Columns as usize))
+        || (state.state.step == AddTableStep::Options
+            && section_has_focus(focus_query, AddTableSection::Preview as usize));
     let block = Pane::new("Table definition preview")
         .focused(has_focus)
         .block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let rows = preview_rows(&state.state, theme);
+    let rows = preview_rows(&state.state, state.state.step, theme);
     let table = Table::new(
         rows,
         [
-            Constraint::Length(5),
+            Constraint::Length(if state.state.step == AddTableStep::Options {
+                9
+            } else {
+                5
+            }),
             Constraint::Percentage(28),
             Constraint::Percentage(22),
             Constraint::Percentage(16),
@@ -383,7 +389,11 @@ fn render_definition_preview(
     )
     .header(table_header(
         [
-            crate::tr!("table-header-sel"),
+            if state.state.step == AddTableStep::Options {
+                "Display".to_string()
+            } else {
+                crate::tr!("table-header-sel")
+            },
             crate::tr!("table-header-column"),
             crate::tr!("table-header-type"),
             crate::tr!("table-header-option"),
@@ -394,17 +404,30 @@ fn render_definition_preview(
     .row_highlight_style(row_highlight_style(theme))
     .highlight_symbol("");
 
-    if state.state.step == AddTableStep::Columns {
-        f.render_stateful_widget(table, inner, &mut state.state.column_table_state);
+    if has_focus {
+        f.render_stateful_widget(table, inner, &mut state.state.preview_table_state);
     } else {
         f.render_widget(table, inner);
     }
     None
 }
 
-fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
+fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) -> Vec<Row<'a>> {
     let mut rows = vec![
-        preview_row(theme, "", "id", "BIGSERIAL", "primary key", "system"),
+        preview_row(
+            theme,
+            if step == AddTableStep::Options && state.row_display_column == "id" {
+                "[x]"
+            } else if step == AddTableStep::Options {
+                "[ ]"
+            } else {
+                ""
+            },
+            "id",
+            "BIGSERIAL",
+            "primary key",
+            "system",
+        ),
         preview_row(theme, "", "deleted", "BOOLEAN", "default false", "system"),
     ];
 
@@ -446,9 +469,20 @@ fn preview_rows<'a>(state: &AddTableState, theme: &Theme) -> Vec<Row<'a>> {
                 (false, true) => column.money_mode.label().to_string(),
                 (false, false) => String::new(),
             };
+            let mark = if step == AddTableStep::Options {
+                if column.name == state.row_display_column {
+                    "[x]"
+                } else {
+                    "[ ]"
+                }
+            } else if column.selected {
+                "[*]"
+            } else {
+                "[ ]"
+            };
             preview_row(
                 theme,
-                if column.selected { "[*]" } else { "[ ]" },
+                mark,
                 &column.name,
                 &column.data_type,
                 &option,

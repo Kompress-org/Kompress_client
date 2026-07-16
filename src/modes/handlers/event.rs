@@ -616,6 +616,7 @@ fn section_item_count(router: &Router, app_state: &AppState, section: usize) -> 
         Page::AddTable(state) => match section {
             0 => state.column_count(),
             1 => state.link_count(),
+            2 => state.row_display_candidate_count(),
             _ => 0,
         },
         Page::AddValidation(state) => match section {

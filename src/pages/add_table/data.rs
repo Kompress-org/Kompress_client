@@ -171,6 +171,7 @@ pub struct AddTableState {
     pub profile_name_input: String,
     pub creating_new_profile: bool,
     pub table_name: String,
+    pub row_display_column: String,
     pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
@@ -183,6 +184,7 @@ pub struct AddTableState {
     pub relations_loaded_for_profile: Option<String>,
     pub focused_column_index: Option<usize>,
     pub column_table_state: TableState,
+    pub preview_table_state: TableState,
     pub link_table_state: TableState,
     pub has_unsaved_changes: bool,
     /// Existing profile names, used to power Profile-name suggestions.
@@ -201,6 +203,7 @@ impl Default for AddTableState {
             profile_name_input: String::new(),
             creating_new_profile: false,
             table_name: String::new(),
+            row_display_column: "id".to_string(),
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
@@ -213,6 +216,7 @@ impl Default for AddTableState {
             relations_loaded_for_profile: None,
             focused_column_index: None,
             column_table_state: TableState::default(),
+            preview_table_state: TableState::default(),
             link_table_state: TableState::default(),
             has_unsaved_changes: false,
             available_profiles: Vec::new(),
@@ -314,7 +318,14 @@ impl AddTableState {
             return Err(crate::tr!("error-no-columns-marked"));
         }
 
+        let display_column_was_deleted = self
+            .columns
+            .iter()
+            .any(|column| column.selected && column.name == self.row_display_column);
         self.columns.retain(|column| !column.selected);
+        if display_column_was_deleted {
+            self.row_display_column = "id".to_string();
+        }
         self.has_unsaved_changes = true;
 
         let next_selection = if self.columns.is_empty() {
@@ -405,6 +416,22 @@ impl AddTableState {
             .iter()
             .filter(|link| link.mode.is_active())
             .count()
+    }
+
+    pub fn row_display_candidate_count(&self) -> usize {
+        1 + self.columns.len()
+    }
+
+    pub fn select_row_display_candidate(&mut self, index: usize) {
+        let selected = if index == 0 {
+            Some("id")
+        } else {
+            self.columns.get(index - 1).map(|column| column.name.as_str())
+        };
+        if let Some(selected) = selected {
+            self.row_display_column = selected.to_string();
+            self.has_unsaved_changes = true;
+        }
     }
 }
 
@@ -587,6 +614,35 @@ mod tests {
 
         assert!(state.columns[0].recompute_on_dependency_change);
         assert_eq!(state.column_recompute_input, "no");
+    }
+
+    #[test]
+    fn row_display_column_defaults_to_id_and_selects_a_user_column() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "name".to_string();
+        state.column_type_input = "text".to_string();
+        state.add_column_from_inputs();
+
+        assert_eq!(state.row_display_column, "id");
+        assert_eq!(state.row_display_candidate_count(), 2);
+
+        state.select_row_display_candidate(1);
+
+        assert_eq!(state.row_display_column, "name");
+    }
+
+    #[test]
+    fn deleting_the_row_display_column_resets_it_to_id() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "name".to_string();
+        state.column_type_input = "text".to_string();
+        state.add_column_from_inputs();
+        state.select_row_display_candidate(1);
+        state.toggle_column_selected(0);
+
+        state.delete_selected_columns().unwrap();
+
+        assert_eq!(state.row_display_column, "id");
     }
 
     #[test]

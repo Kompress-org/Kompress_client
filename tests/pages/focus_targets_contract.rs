@@ -144,6 +144,7 @@ fn add_table_options_step_removes_canvas_fields() {
         vec![
             FocusTarget::Section(AddTableSection::Columns as usize),
             FocusTarget::Section(AddTableSection::Relations as usize),
+            FocusTarget::Section(AddTableSection::Preview as usize),
             FocusTarget::Button(AddTableButton::Back.index()),
             FocusTarget::Button(AddTableButton::Save.index()),
             FocusTarget::Button(AddTableButton::Cancel.index()),

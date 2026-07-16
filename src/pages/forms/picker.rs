@@ -709,7 +709,7 @@ fn build_picker_entry(
 ) -> PickerEntry {
     let content = parse_hit_content(hit);
     let content = remap_hit_content_for_display(content, hit, columns_by_table);
-    let display = display_name_from_content(hit.id, &content);
+    let display = display_name_for_hit(hit);
     let label = if target_column.is_some() {
         format!("{}:{}", hit.table_name, hit.id)
     } else {
@@ -876,6 +876,8 @@ async fn perform_form_picker_position_lookup(
         score: 1.0,
         content_json,
         table_name,
+        row_display_value: response.row_display_value,
+        row_display_column: response.row_display_column,
     }])
 }
 
@@ -1402,26 +1404,11 @@ fn parse_form_picker_command_query(query: &str) -> crate::picker::query::PickerC
     )
 }
 
-fn display_name_from_content(id: i64, content_map: &HashMap<String, String>) -> String {
-    let mut keys: Vec<_> = content_map
-        .keys()
-        .filter(|key| !PICKER_IGNORED_KEYS.contains(&key.as_str()))
-        .collect();
-    keys.sort();
-
-    let values = keys
-        .iter()
-        .filter_map(|key| content_map.get(*key))
-        .filter(|value| !value.is_empty())
-        .take(1)
-        .collect::<Vec<_>>();
-
-    let display_part = values.first().map(|value| value.as_str()).unwrap_or("");
-    if display_part.is_empty() {
-        format!(":{}", id)
+fn display_name_for_hit(hit: &Hit) -> String {
+    if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
+        format!("ID: {}", hit.id)
     } else {
-        // format!("{} | ID: {}", display_part, id)
-        format!("{}:{}", display_part, id)
+        format!("{} | ID: {}", hit.row_display_value, hit.id)
     }
 }
 
@@ -1702,6 +1689,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"name":"Acme","city":"Bratislava"}"#.to_string(),
             table_name: "customer".to_string(),
+            row_display_value: "Acme".to_string(),
+            row_display_column: "name".to_string(),
         };
 
         let entry = build_picker_entry(
@@ -1741,6 +1730,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"name":"abcdefghijklmnopqrstuvwxyz1234567890"}"#.to_string(),
             table_name: "invoice".to_string(),
+            row_display_value: "abcdefghijklmnopqrstuvwxyz1234567890".to_string(),
+            row_display_column: "name".to_string(),
         };
 
         let entry = build_picker_entry(
@@ -1768,6 +1759,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"1":"Acme","2":"Bratislava"}"#.to_string(),
             table_name: "customer".to_string(),
+            row_display_value: "Acme".to_string(),
+            row_display_column: "name".to_string(),
         };
 
         let entry = build_picker_entry(
@@ -1802,6 +1795,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":1,"name":"aa"}"#.to_string(),
             table_name: "customer".to_string(),
+            row_display_value: "aa".to_string(),
+            row_display_column: "name".to_string(),
         };
 
         let entry = build_picker_entry(
@@ -1824,6 +1819,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":3,"name":"a"}"#.to_string(),
             table_name: "table_1".to_string(),
+            row_display_value: "a".to_string(),
+            row_display_column: "name".to_string(),
         };
 
         let entry = build_picker_entry(
@@ -1879,6 +1876,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":3,"1":"Acme"}"#.to_string(),
             table_name: "customer".to_string(),
+            row_display_value: "Acme".to_string(),
+            row_display_column: "name".to_string(),
         };
 
         let entry = build_picker_entry(

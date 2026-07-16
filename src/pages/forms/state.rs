@@ -13,15 +13,6 @@ use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger
 #[cfg(feature = "validation")]
 use unicode_width::UnicodeWidthChar;
 
-fn json_value_to_string(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Number(n) => n.to_string(),
-        serde_json::Value::Bool(b) => b.to_string(),
-        _ => String::new(),
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct FieldDefinition {
     pub original_display_name: String,
@@ -243,37 +234,10 @@ impl FormState {
     }
 
     pub fn get_display_name_for_hit(&self, hit: &Hit) -> String {
-        if let Ok(content_map) =
-            serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
-        {
-            const IGNORED_KEYS: &[&str] = &["id", "deleted", "created_at"];
-            let mut keys: Vec<_> = content_map
-                .keys()
-                .filter(|k| !IGNORED_KEYS.contains(&k.as_str()))
-                .cloned()
-                .collect();
-            keys.sort();
-
-            let values: Vec<_> = keys
-                .iter()
-                .map(|key| {
-                    content_map
-                        .get(key)
-                        .map(json_value_to_string)
-                        .unwrap_or_default()
-                })
-                .filter(|s| !s.is_empty())
-                .take(1)
-                .collect();
-
-            let display_part = values.first().cloned().unwrap_or_default();
-            if display_part.is_empty() {
-                format!("ID: {}", hit.id)
-            } else {
-                format!("{} | ID: {}", display_part, hit.id)
-            }
+        if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
+            format!("ID: {}", hit.id)
         } else {
-            format!("ID: {} (parse error)", hit.id)
+            format!("{} | ID: {}", hit.row_display_value, hit.id)
         }
     }
 
@@ -791,6 +755,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"name":"Acme"}"#.to_string(),
             table_name: "customer".to_string(),
+            row_display_value: "Acme".to_string(),
+            row_display_column: "name".to_string(),
         }];
 
         let suggestions = state.fetch_suggestions_sync(0, "ac");

@@ -77,6 +77,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             indexes: Vec::new(),
             links: Vec::new(),
             base_currency: String::new(),
+            row_display_column: "id".to_string(),
         })
         .await?;
 

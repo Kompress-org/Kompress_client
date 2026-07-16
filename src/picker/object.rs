@@ -531,7 +531,7 @@ fn resolve_column_search_targets(
 
 fn build_admin_row_picker_entry(row: &AdminObjectPickerRowHit) -> PickerEntry {
     let content = parse_row_content(&row.hit);
-    let display = row_display_name(&row.hit, &content);
+    let display = row_display_name(&row.hit);
     let label = format!("{}: {}", row.hit.table_name, display);
     let aggregate = content
         .iter()
@@ -589,21 +589,12 @@ fn parse_row_content(hit: &Hit) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
-fn row_display_name(hit: &Hit, content: &HashMap<String, String>) -> String {
-    let mut values = content
-        .iter()
-        .filter(|(key, value)| {
-            !matches!(key.as_str(), "id" | "deleted" | "created_at") && !value.is_empty()
-        })
-        .map(|(_, value)| value.clone())
-        .collect::<Vec<_>>();
-    values.sort();
-
-    values
-        .first()
-        // .map(|value| format!("{} | ID: {}", value, hit.id))
-        .map(|value| format!("{}:{}", value, hit.id))
-        .unwrap_or_else(|| format!(":{}", hit.id))
+fn row_display_name(hit: &Hit) -> String {
+    if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
+        format!("ID: {}", hit.id)
+    } else {
+        format!("{} | ID: {}", hit.row_display_value, hit.id)
+    }
 }
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
@@ -895,11 +886,13 @@ mod tests {
                             id: 1,
                             name: "invoice".to_string(),
                             depends_on: vec!["customer".to_string(), "department".to_string()],
+                            row_display_column: "id".to_string(),
                         },
                         Table {
                             id: 2,
                             name: "customer".to_string(),
                             depends_on: vec![],
+                            row_display_column: "id".to_string(),
                         },
                     ],
                 },
@@ -909,6 +902,7 @@ mod tests {
                         id: 3,
                         name: "shipment".to_string(),
                         depends_on: vec![],
+                        row_display_column: "id".to_string(),
                     }],
                 },
             ],
