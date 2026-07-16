@@ -45,6 +45,7 @@ async fn test_partial_update_preserves_other_fields(
             context.table_name.clone(),
             created_id,
             partial_update,
+            1,
         )
         .await
         .expect("Partial update failed");
@@ -229,7 +230,7 @@ async fn test_concurrent_updates_on_same_record(
                 create_string_value(&final_value),
             );
             client_clone
-                .put_table_data(profile_name, table_name, record_id, update_data)
+                .put_table_data(profile_name, table_name, record_id, update_data, 1)
                 .await
         });
         handles.push(handle);

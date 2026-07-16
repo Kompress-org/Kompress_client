@@ -111,6 +111,7 @@ async fn test_steel_script_validation_on_update(#[future] form_test_context: For
             context.table_name.clone(),
             record_id,
             invalid_update,
+            1,
         ).await;
 
         match update_result {
@@ -422,6 +423,7 @@ async fn test_update_deleted_record_behavior(#[future] form_test_context: FormTe
             context.profile_name.clone(),
             context.table_name.clone(),
             record_id,
+            1,
         ).await;
 
         assert!(delete_result.is_ok(), "Delete should succeed");
@@ -436,6 +438,7 @@ async fn test_update_deleted_record_behavior(#[future] form_test_context: FormTe
             context.table_name.clone(),
             record_id,
             update_data,
+            1,
         ).await;
 
         match update_result {
@@ -489,6 +492,7 @@ async fn test_delete_already_deleted_record(#[future] form_test_context: FormTes
             context.profile_name.clone(),
             context.table_name.clone(),
             record_id,
+            1,
         ).await;
         assert!(delete_result1.is_ok(), "First delete should succeed");
 
@@ -497,6 +501,7 @@ async fn test_delete_already_deleted_record(#[future] form_test_context: FormTes
             context.profile_name.clone(),
             context.table_name.clone(),
             record_id,
+            1,
         ).await;
 
         assert!(delete_result2.is_ok(), "Second delete should succeed (idempotent)");

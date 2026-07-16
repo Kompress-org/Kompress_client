@@ -47,26 +47,6 @@ use tonic::Request;
 use tonic::metadata::MetadataValue;
 use tonic::transport::{Channel, Endpoint};
 
-fn attach_expected_revision<T>(request: &mut Request<T>, expected_revision: i64) -> Result<()> {
-    request.metadata_mut().insert(
-        common::grpc_error::EXPECTED_ROW_REVISION_METADATA_KEY,
-        MetadataValue::try_from(expected_revision.to_string())
-            .context("Failed to encode expected row revision")?,
-    );
-    Ok(())
-}
-
-fn response_row_revision<T>(response: &tonic::Response<T>) -> Result<i64> {
-    response
-        .metadata()
-        .get(common::grpc_error::ROW_REVISION_METADATA_KEY)
-        .context("Mutation response did not include a row revision")?
-        .to_str()
-        .context("Mutation response contained an invalid row revision")?
-        .parse::<i64>()
-        .context("Mutation response contained an invalid row revision")
-}
-
 #[derive(Clone)]
 pub struct GrpcClient {
     channel: Channel,
@@ -469,35 +449,15 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
         record_id: i64,
-    ) -> Result<DeleteTableDataResponse> {
-        let grpc_request = DeleteTableDataRequest {
-            profile_name,
-            table_name,
-            record_id,
-        };
-        let request = self.tables_data_request(grpc_request)?;
-        let response = self
-            .tables_data_client
-            .delete_table_data(request)
-            .await
-            .context("gRPC DeleteTableData call failed")?;
-        Ok(response.into_inner())
-    }
-
-    pub async fn delete_table_data_checked(
-        &mut self,
-        profile_name: String,
-        table_name: String,
-        record_id: i64,
         expected_revision: i64,
     ) -> Result<DeleteTableDataResponse> {
         let grpc_request = DeleteTableDataRequest {
             profile_name,
             table_name,
             record_id,
+            expected_revision,
         };
-        let mut request = self.tables_data_request(grpc_request)?;
-        attach_expected_revision(&mut request, expected_revision)?;
+        let request = self.tables_data_request(grpc_request)?;
         let response = self
             .tables_data_client
             .delete_table_data(request)
@@ -526,27 +486,6 @@ impl GrpcClient {
         Ok(response.into_inner())
     }
 
-    pub async fn post_table_data_with_revision(
-        &mut self,
-        profile_name: String,
-        table_name: String,
-        data: HashMap<String, Value>,
-    ) -> Result<(PostTableDataResponse, i64)> {
-        let grpc_request = PostTableDataRequest {
-            profile_name,
-            table_name,
-            data,
-        };
-        let request = self.tables_data_request(grpc_request)?;
-        let response = self
-            .tables_data_client
-            .post_table_data(request)
-            .await
-            .context("gRPC PostTableData call failed")?;
-        let row_revision = response_row_revision(&response)?;
-        Ok((response.into_inner(), row_revision))
-    }
-
     pub async fn post_table_data_bulk(
         &mut self,
         request: PostTableDataBulkRequest,
@@ -566,12 +505,14 @@ impl GrpcClient {
         table_name: String,
         id: i64,
         data: HashMap<String, Value>,
+        expected_revision: i64,
     ) -> Result<PutTableDataResponse> {
         let grpc_request = PutTableDataRequest {
             profile_name,
             table_name,
             id,
             data,
+            expected_revision,
         };
         let request = self.tables_data_request(grpc_request)?;
         let response = self
@@ -580,31 +521,6 @@ impl GrpcClient {
             .await
             .context("gRPC PutTableData call failed")?;
         Ok(response.into_inner())
-    }
-
-    pub async fn put_table_data_checked(
-        &mut self,
-        profile_name: String,
-        table_name: String,
-        id: i64,
-        data: HashMap<String, Value>,
-        expected_revision: i64,
-    ) -> Result<(PutTableDataResponse, i64)> {
-        let grpc_request = PutTableDataRequest {
-            profile_name,
-            table_name,
-            id,
-            data,
-        };
-        let mut request = self.tables_data_request(grpc_request)?;
-        attach_expected_revision(&mut request, expected_revision)?;
-        let response = self
-            .tables_data_client
-            .put_table_data(request)
-            .await
-            .context("gRPC PutTableData call failed")?;
-        let row_revision = response_row_revision(&response)?;
-        Ok((response.into_inner(), row_revision))
     }
 
     pub async fn save_document(

@@ -323,6 +323,7 @@ async fn test_put_table_data_success(#[future] populated_test_context: FormTestC
             context.table_name.clone(),
             created_id,
             update_data,
+            1,
         ).await;
 
         match put_result {
@@ -353,6 +354,7 @@ async fn test_put_table_data_nonexistent_id(#[future] form_test_context: FormTes
         context.table_name.clone(),
         nonexistent_id,
         update_data,
+        1,
     ).await;
 
     assert!(result.is_err(), "PUT should fail for nonexistent ID");
@@ -382,6 +384,7 @@ async fn test_delete_table_data_success(#[future] populated_test_context: FormTe
             context.profile_name.clone(),
             context.table_name.clone(),
             created_id,
+            1,
         ).await;
 
         match delete_result {
@@ -407,6 +410,7 @@ async fn test_delete_table_data_nonexistent_id(#[future] form_test_context: Form
         context.profile_name.clone(),
         context.table_name.clone(),
         nonexistent_id,
+        1,
     ).await;
 
     // DELETE should succeed even for nonexistent IDs (idempotent operation)
@@ -532,6 +536,7 @@ async fn test_soft_delete_behavior_comprehensive(#[future] form_test_context: Fo
             context.profile_name.clone(),
             context.table_name.clone(),
             record_id,
+            1,
         ).await;
 
         assert!(delete_result.is_ok(), "Delete operation should succeed");
@@ -708,6 +713,7 @@ async fn test_complete_crud_workflow(#[future] form_test_context: FormTestContex
         context.table_name.clone(),
         created_id,
         update_data,
+        1,
     ).await;
 
     let put_response = put_result.expect("Workflow PUT should succeed");
@@ -733,6 +739,7 @@ async fn test_complete_crud_workflow(#[future] form_test_context: FormTestContex
         context.profile_name.clone(),
         context.table_name.clone(),
         created_id,
+        1,
     ).await;
 
     let delete_response = delete_result.expect("Workflow DELETE should succeed");

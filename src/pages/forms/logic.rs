@@ -199,14 +199,14 @@ async fn persist_form_state(
         || (form_state.total_count == 0 && form_state.current_position == 1);
 
     let (outcome, recomputed_rows) = if is_new_entry {
-        let (response, row_revision) = grpc_client
-            .post_table_data_with_revision(profile_name.clone(), table_name.clone(), converted_data)
+        let response = grpc_client
+            .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
             .await
             .context("Failed to post new table data")?;
 
         if response.success {
             form_state.id = response.inserted_id;
-            form_state.row_revision = row_revision;
+            form_state.row_revision = response.row_revision;
             form_state.total_count += 1;
             form_state.current_position = form_state.total_count;
             form_state.has_unsaved_changes = false;
@@ -227,7 +227,7 @@ async fn persist_form_state(
             ));
         }
         let update_result = grpc_client
-            .put_table_data_checked(
+            .put_table_data(
                 profile_name.clone(),
                 table_name.clone(),
                 form_state.id,
@@ -236,13 +236,13 @@ async fn persist_form_state(
             )
             .await
             .context("Failed to put (update) table data");
-        let (response, row_revision) = match update_result {
+        let response = match update_result {
             Ok(result) => result,
             Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
         };
 
         if response.success {
-            form_state.row_revision = row_revision;
+            form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
             (SaveOutcome::UpdatedExisting, response.recomputed_rows)
         } else {
@@ -934,7 +934,7 @@ fn delete_form_row(
     };
 
     let delete_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.delete_table_data_checked(
+        tokio::runtime::Handle::current().block_on(grpc.delete_table_data(
             profile_name.clone(),
             table_name.clone(),
             record_id,
