@@ -68,6 +68,17 @@ pub struct AsyncFormSaveFailure {
 pub type AsyncFormSaveCompletion =
     std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
 
+#[derive(Debug)]
+struct ComputedPreparationError(String);
+
+impl std::fmt::Display for ComputedPreparationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ComputedPreparationError {}
+
 pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
     error
         .chain()
@@ -80,6 +91,12 @@ pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
         .is_some_and(|reason| {
             reason == common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON
         })
+}
+
+pub fn is_computed_preparation_error(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| cause.downcast_ref::<ComputedPreparationError>().is_some())
 }
 
 async fn persist_form_state(
@@ -230,8 +247,11 @@ pub async fn execute_save_request(
     let profile_name = form_state.profile_name.clone();
 
     if !form_state.table_scripts.is_empty() {
-        scripts::refresh_script_context(grpc_client, &mut form_state).await?;
-        scripts::recompute_script_fields(&mut form_state, true);
+        scripts::refresh_script_context(grpc_client, &mut form_state)
+            .await
+            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
+        scripts::recompute_script_fields(&mut form_state, true)
+            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error)))?;
     }
 
     let (outcome, recomputed_rows) =

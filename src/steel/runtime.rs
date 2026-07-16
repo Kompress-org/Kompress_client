@@ -54,7 +54,7 @@ pub fn execute_client_script(
     row_data: HashMap<String, String>,
     related_row_cache: HashMap<String, HashMap<String, String>>,
     table_column_types: HashMap<String, HashMap<String, String>>,
-) -> Option<String> {
+) -> Result<Option<String>, String> {
     let runtime = shared_runtime();
     let mut runtime = match runtime.lock() {
         Ok(guard) => guard,
@@ -290,7 +290,12 @@ impl ClientSteelContext {
             .get(&cache_key)
             .and_then(|row| row.get(column))
             .cloned()
-            .unwrap_or_default();
+            .ok_or_else(|| {
+                SteelVal::StringV(
+                    format!("Related value is not hydrated: {table}.{column} for row {id}")
+                        .into(),
+                )
+            })?;
 
         Ok(SteelVal::StringV(
             self.convert_value_to_steel_format(&value, column_type)
@@ -344,7 +349,7 @@ impl ClientSteelRuntime {
         row_data: HashMap<String, String>,
         related_row_cache: HashMap<String, HashMap<String, String>>,
         table_column_types: HashMap<String, HashMap<String, String>>,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, String> {
         let script = prepare_runtime_script(script, current_table);
         let script = wrap_script_with_bindings(&script, &row_data);
 
@@ -359,15 +364,15 @@ impl ClientSteelRuntime {
             };
         }
 
-        let results = self.vm.compile_and_run_raw_program(script).ok();
+        let results = self.vm.compile_and_run_raw_program(script);
 
         self.reset_runtime_state();
         *write_context(&self.context) = ClientSteelContext::default();
 
-        let results = results?;
-        process_string_results(results)
-            .and_then(|mut strings| strings.pop())
-            .map(|value| value.trim().to_string())
+        let results = results.map_err(|error| error.to_string())?;
+        Ok(process_string_results(results)?
+            .pop()
+            .map(|value| value.trim().to_string()))
     }
 
     fn reset_runtime_state(&mut self) {
@@ -429,7 +434,9 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
             move |operation: String, table: String, column: String, anchor: String| -> Result<SteelVal, String> {
                 let context = read_context(&ctx);
                 let value = context.aggregate_value(&operation, &table, &column, &anchor)?;
-                if matches!(operation.as_str(), "any" | "all") {
+                if value.is_empty() {
+                    Ok(SteelVal::StringV(String::new().into()))
+                } else if matches!(operation.as_str(), "any" | "all") {
                     Ok(SteelVal::BoolV(matches!(value, "true" | "t" | "1")))
                 } else {
                     Ok(SteelVal::StringV(value.to_string().into()))
@@ -470,7 +477,7 @@ fn register_decimal_math_functions(vm: &mut Engine) {
     FunctionRegistry::register_all(vm);
 }
 
-fn process_string_results(results: Vec<SteelVal>) -> Option<Vec<String>> {
+fn process_string_results(results: Vec<SteelVal>) -> Result<Vec<String>, String> {
     let mut strings = Vec::new();
     for result in results {
         let value = match result {
@@ -478,11 +485,11 @@ fn process_string_results(results: Vec<SteelVal>) -> Option<Vec<String>> {
             SteelVal::NumV(n) => n.to_string(),
             SteelVal::IntV(i) => i.to_string(),
             SteelVal::BoolV(b) => b.to_string(),
-            _ => return None,
+            value => return Err(format!("Unsupported Steel script result: {value:?}")),
         };
         strings.push(value);
     }
-    Some(strings)
+    Ok(strings)
 }
 
 fn wrap_script_with_bindings(script: &str, row_data: &HashMap<String, String>) -> String {
@@ -597,7 +604,24 @@ mod tests {
             HashMap::new(),
         );
 
-        assert_eq!(result.as_deref(), Some("10"));
+        assert_eq!(result.expect("script should execute").as_deref(), Some("10"));
+    }
+
+    #[test]
+    fn preserves_empty_aggregate_as_no_value() {
+        let cache_key = aggregate_cache_key("sum", "d", "amount", "m");
+        let result = execute_client_script(
+            "@sum(d.amount via m)",
+            "b",
+            HashMap::new(),
+            HashMap::from([(
+                cache_key,
+                HashMap::from([("value".to_string(), String::new())]),
+            )]),
+            HashMap::new(),
+        );
+
+        assert_eq!(result.expect("script should execute").as_deref(), Some(""));
     }
 
     #[test]
@@ -617,8 +641,8 @@ mod tests {
             HashMap::new(),
         );
 
-        assert_eq!(first.as_deref(), Some("bar"));
-        assert_eq!(second, None);
+        assert_eq!(first.expect("script should execute").as_deref(), Some("bar"));
+        assert!(second.is_err());
     }
 
     #[test]
@@ -638,7 +662,7 @@ mod tests {
             HashMap::new(),
         );
 
-        assert_eq!(first.as_deref(), Some("x"));
-        assert_eq!(second, None);
+        assert_eq!(first.expect("script should execute").as_deref(), Some("x"));
+        assert!(second.is_err());
     }
 }

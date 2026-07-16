@@ -143,6 +143,7 @@ dialog-export-failed-title = Export failed
 # --- Status-bar messages (interaction.command_message) --------------------
 status-save-failed = Save failed: { $error }
 status-computed-values-refreshed = Computed values changed; review them and save again.
+status-computed-refresh-failed = Computed value is unavailable: { $error }
 status-import-failed = Import failed: { $error }
 status-export-failed = Export failed: { $error }
 status-cannot-close-only-pane = Cannot close the only pane

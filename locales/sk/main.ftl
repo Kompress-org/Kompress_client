@@ -138,6 +138,7 @@ dialog-export-failed-title = Export zlyhal
 # --- Status-bar messages (interaction.command_message) --------------------
 status-save-failed = Uloženie zlyhalo: { $error }
 status-computed-values-refreshed = Vypočítané hodnoty sa zmenili; skontrolujte ich a uložte záznam znova.
+status-computed-refresh-failed = Vypočítaná hodnota nie je dostupná: { $error }
 status-import-failed = Import zlyhal: { $error }
 status-export-failed = Export zlyhal: { $error }
 status-cannot-close-only-pane = Nemožno zatvoriť jediný panel

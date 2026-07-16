@@ -22,6 +22,7 @@ pub struct AsyncComputedFieldUpdate {
     pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
     pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
     pub register_computed_fields: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -179,7 +180,11 @@ pub async fn refresh_computed_form(
         .invalidate_pending_computed_recompute();
     crate::pages::forms::scripts::refresh_script_context(grpc_client, editor.data_provider_mut())
         .await?;
-    crate::pages::forms::scripts::recompute_script_fields(editor.data_provider_mut(), mark_unsaved);
+    crate::pages::forms::scripts::recompute_script_fields(
+        editor.data_provider_mut(),
+        mark_unsaved,
+    )
+    .map_err(anyhow::Error::msg)?;
     apply_computed_field_registration(editor);
     Ok(())
 }
@@ -359,7 +364,7 @@ pub fn schedule_local_recompute(
     app_state.forms_runtime.begin_job();
 
     tokio::task::spawn_blocking(move || {
-        let values = compute_script_field_updates(form_state);
+        let (values, error) = compute_script_field_updates(form_state);
         let _ = sender.send(AsyncComputedFieldUpdate {
             path,
             editor_instance,
@@ -368,6 +373,7 @@ pub fn schedule_local_recompute(
             related_row_cache: None,
             table_column_types: None,
             register_computed_fields: false,
+            error,
         });
     });
 }
@@ -475,6 +481,14 @@ pub fn process_pending_updates(app_state: &mut AppState) -> bool {
 
         if update.register_computed_fields {
             apply_computed_field_registration(editor);
+        }
+
+        if let Some(error) = update.error {
+            tracing::error!("Computed script refresh failed for '{}': {}", update.path, error);
+            app_state.interaction.command_message = crate::tr!(
+                "status-computed-refresh-failed",
+                "error" => error
+            );
         }
 
         needs_redraw = true;

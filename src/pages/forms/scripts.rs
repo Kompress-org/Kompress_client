@@ -153,14 +153,23 @@ impl ComputedProvider for FormComputedProvider {
             })
             .collect::<HashMap<_, _>>();
 
-        crate::steel::execute_client_script(
+        match crate::steel::execute_client_script(
             &script.script,
             &self.current_table,
             row_data,
             self.related_row_cache.clone(),
             self.table_column_types.clone(),
-        )
-        .unwrap_or_default()
+        ) {
+            Ok(value) => value.unwrap_or_default(),
+            Err(error) => {
+                tracing::error!(
+                    "Computed script for '{}' failed: {}",
+                    script.target_column,
+                    error
+                );
+                String::new()
+            }
+        }
     }
 
     fn handles_field(&self, field_index: usize) -> bool {
@@ -322,7 +331,10 @@ pub async fn refresh_script_context(
     Ok(())
 }
 
-pub fn recompute_script_fields(form_state: &mut FormState, mark_unsaved: bool) {
+pub fn recompute_script_fields(
+    form_state: &mut FormState,
+    mark_unsaved: bool,
+) -> std::result::Result<(), String> {
     let scripts = form_state
         .table_scripts
         .iter()
@@ -331,9 +343,10 @@ pub fn recompute_script_fields(form_state: &mut FormState, mark_unsaved: bool) {
         .collect::<Vec<_>>();
 
     if scripts.is_empty() {
-        return;
+        return Ok(());
     }
 
+    let mut errors = HashSet::new();
     let max_passes = scripts.len().max(1) * 3;
     for _ in 0..max_passes {
         let mut changed_in_pass = false;
@@ -354,14 +367,19 @@ pub fn recompute_script_fields(form_state: &mut FormState, mark_unsaved: bool) {
                 .map(|(field, value)| (field.data_key.clone(), value.clone()))
                 .collect::<HashMap<_, _>>();
 
-            let computed_value = crate::steel::execute_client_script(
+            let computed_value = match crate::steel::execute_client_script(
                 &script.script,
                 &form_state.table_name,
                 row_data,
                 form_state.related_row_cache.clone(),
                 form_state.table_column_types.clone(),
-            )
-            .unwrap_or_default();
+            ) {
+                Ok(value) => value.unwrap_or_default(),
+                Err(error) => {
+                    errors.insert(format!("{}: {}", script.target_column, error));
+                    String::new()
+                }
+            };
 
             if form_state.values.get(target_index) != Some(&computed_value) {
                 form_state.set_field_value_with_mode(target_index, computed_value, mark_unsaved);
@@ -372,6 +390,14 @@ pub fn recompute_script_fields(form_state: &mut FormState, mark_unsaved: bool) {
         if !changed_in_pass {
             break;
         }
+    }
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        let mut errors = errors.into_iter().collect::<Vec<_>>();
+        errors.sort();
+        Err(errors.join("; "))
     }
 }
 
@@ -465,14 +491,16 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
     }
 }
 
-pub fn compute_script_field_updates(mut form_state: FormState) -> Vec<(usize, String)> {
+pub fn compute_script_field_updates(
+    mut form_state: FormState,
+) -> (Vec<(usize, String)>, Option<String>) {
     if form_state.table_scripts.is_empty() {
-        return Vec::new();
+        return (Vec::new(), None);
     }
 
-    recompute_script_fields(&mut form_state, false);
+    let error = recompute_script_fields(&mut form_state, false).err();
 
-    form_state
+    let values = form_state
         .fields
         .iter()
         .enumerate()
@@ -484,7 +512,8 @@ pub fn compute_script_field_updates(mut form_state: FormState) -> Vec<(usize, St
                 .cloned()
                 .map(|value| (index, value))
         })
-        .collect()
+        .collect();
+    (values, error)
 }
 
 pub async fn compute_full_script_update(
@@ -493,8 +522,25 @@ pub async fn compute_full_script_update(
     mut grpc_client: GrpcClient,
     mut form_state: FormState,
 ) -> AsyncComputedFieldUpdate {
-    let _ = refresh_script_context(&mut grpc_client, &mut form_state).await;
-    let values = compute_script_field_updates(form_state.clone());
+    let (values, error) = match refresh_script_context(&mut grpc_client, &mut form_state).await {
+        Ok(()) => compute_script_field_updates(form_state.clone()),
+        Err(error) => {
+            let client_targets = form_state
+                .table_scripts
+                .iter()
+                .filter(|script| script.client_evaluable)
+                .map(|script| script.target_column.as_str())
+                .collect::<HashSet<_>>();
+            let values = form_state
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| client_targets.contains(field.data_key.as_str()))
+                .map(|(index, _)| (index, String::new()))
+                .collect();
+            (values, Some(error.to_string()))
+        }
+    };
 
     AsyncComputedFieldUpdate {
         editor_instance: crate::editor_instance::EditorInstanceId::canonical(path.clone()),
@@ -504,6 +550,7 @@ pub async fn compute_full_script_update(
         related_row_cache: Some(form_state.related_row_cache),
         table_column_types: Some(form_state.table_column_types),
         register_computed_fields: true,
+        error,
     }
 }
 
@@ -566,7 +613,7 @@ mod tests {
             client_evaluable: true,
         }]);
 
-        recompute_script_fields(&mut form, true);
+        recompute_script_fields(&mut form, true).expect("script should recompute");
 
         assert_eq!(form.values[2], "3");
         assert!(form.fields[2].is_computed);
@@ -616,7 +663,7 @@ mod tests {
             client_evaluable: true,
         }]);
 
-        recompute_script_fields(&mut form, true);
+        recompute_script_fields(&mut form, true).expect("script should recompute");
 
         assert_eq!(form.values[2], "7");
     }

@@ -246,6 +246,13 @@ pub fn process_form_save_result(
                             DialogPurpose::ComputedValuesChanged,
                         );
                     } else {
+                        if crate::pages::forms::is_computed_preparation_error(&failure.error) {
+                            let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(
+                                grpc_client,
+                                app_state,
+                                &failure.editor_instance,
+                            );
+                        }
                         app_state.interaction.command_message = crate::tr!(
                             "status-save-failed",
                             "error" => format!("{}", failure.error)
