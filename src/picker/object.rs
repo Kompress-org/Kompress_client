@@ -781,6 +781,17 @@ fn script_dependency_summary(
         FormScriptDependencyKind::SqlQuery { query_fragment } => {
             format!("sql {}", query_fragment)
         }
+        FormScriptDependencyKind::RelatedAggregate {
+            operation,
+            column,
+            via_table,
+        } => match column {
+            Some(column) => format!(
+                "{}({}.{}) via {}",
+                operation, dependency.target_table, column, via_table
+            ),
+            None => format!("{}({}) via {}", operation, dependency.target_table, via_table),
+        },
     }
 }
 

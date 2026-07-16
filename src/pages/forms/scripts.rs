@@ -28,6 +28,11 @@ pub struct FormScriptDependency {
 #[derive(Debug, Clone)]
 pub enum FormScriptDependencyKind {
     ColumnAccess { column: String },
+    RelatedAggregate {
+        operation: String,
+        column: Option<String>,
+        via_table: String,
+    },
     SqlQuery { query_fragment: String },
 }
 
@@ -57,7 +62,7 @@ impl From<StoredTableScript> for FormTableScript {
             .collect();
         let client_evaluable = dependencies
             .iter()
-            .all(|dep| !matches!(dep.kind, FormScriptDependencyKind::SqlQuery { .. }));
+            .all(|dep| matches!(dep.kind, FormScriptDependencyKind::ColumnAccess { .. }));
 
         Self {
             id: value.id,
@@ -74,6 +79,11 @@ impl From<StoredTableScript> for FormTableScript {
 impl From<PbScriptDependency> for FormScriptDependency {
     fn from(value: PbScriptDependency) -> Self {
         let kind = match value.dependency_type.as_str() {
+            "related_aggregate" => FormScriptDependencyKind::RelatedAggregate {
+                operation: value.operation,
+                column: (!value.column.is_empty()).then_some(value.column),
+                via_table: value.via_table,
+            },
             "sql_query" => FormScriptDependencyKind::SqlQuery {
                 query_fragment: value.query_fragment,
             },
@@ -172,7 +182,8 @@ impl ComputedProvider for FormComputedProvider {
                         deps.push(*index);
                     }
                 }
-                FormScriptDependencyKind::SqlQuery { .. } => {}
+                FormScriptDependencyKind::SqlQuery { .. }
+                | FormScriptDependencyKind::RelatedAggregate { .. } => {}
             }
         }
 
@@ -342,6 +353,7 @@ fn script_depends_on_field(
             format!("{}_id", dep.target_table) == changed_field_key
         }
         FormScriptDependencyKind::SqlQuery { .. }
+        | FormScriptDependencyKind::RelatedAggregate { .. }
         | FormScriptDependencyKind::ColumnAccess { .. } => false,
     })
 }

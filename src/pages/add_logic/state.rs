@@ -247,6 +247,17 @@ impl AddLogicPageState {
         for table_name in &self.state.available_table_names {
             table_entries.push(Self::build_table_picker_entry(table_name));
 
+            for (operation, label) in [("count_rows", "related row count"), ("exists", "related row existence")] {
+                linked_column_entries.push(Self::build_reference_picker_entry(
+                    label,
+                    table_name,
+                    None,
+                    None,
+                    &format!("@{}({})", operation, table_name),
+                    "aggregate",
+                ));
+            }
+
             linked_column_entries.push(Self::build_reference_picker_entry(
                 "linked table prefix",
                 table_name,
@@ -266,6 +277,25 @@ impl AddLogicPageState {
                         &format!("@{}.{}", table_name, column),
                         "dependency",
                     ));
+
+                    let column_type = self.state.column_type_for(table_name, column);
+                    let normalized_type = column_type.unwrap_or_default().to_ascii_lowercase();
+                    let mut operations = vec!["count", "count_distinct"];
+                    if normalized_type == "int" || normalized_type.starts_with("decimal(") {
+                        operations.splice(0..0, ["sum", "min", "max"]);
+                    } else if normalized_type == "boolean" {
+                        operations.splice(0..0, ["any", "all"]);
+                    }
+                    for operation in operations {
+                        linked_column_entries.push(Self::build_reference_picker_entry(
+                            "related aggregate",
+                            table_name,
+                            Some(column),
+                            column_type,
+                            &format!("@{}({}.{})", operation, table_name, column),
+                            "aggregate",
+                        ));
+                    }
                 }
             }
         }

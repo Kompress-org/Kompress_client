@@ -135,6 +135,57 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
             idx += 1;
             continue;
         }
+
+        if end < chars.len() && chars[end] == '(' {
+            let mut argument_start = end + 1;
+            while argument_start < chars.len() && chars[argument_start].is_whitespace() {
+                argument_start += 1;
+            }
+            let mut argument_end = argument_start;
+            while argument_end < chars.len()
+                && (chars[argument_end].is_alphanumeric()
+                    || chars[argument_end] == '_'
+                    || chars[argument_end] == '.')
+            {
+                argument_end += 1;
+            }
+            let mut closing = argument_end;
+            while closing < chars.len() && chars[closing].is_whitespace() {
+                closing += 1;
+            }
+            if closing < chars.len() && chars[closing] == ')' {
+                let argument = chars[argument_start..argument_end]
+                    .iter()
+                    .collect::<String>();
+                match first.as_str() {
+                    "count_rows" | "exists"
+                        if !argument.is_empty() && !argument.contains('.') =>
+                    {
+                        let function = if first == "count_rows" {
+                            "steel_related_count_rows"
+                        } else {
+                            "steel_related_exists"
+                        };
+                        output.push_str(&format!(r#"({function} "{argument}")"#));
+                        idx = closing + 1;
+                        continue;
+                    }
+                    "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" => {
+                        if let Some((table, column)) = argument.split_once('.') {
+                            if !table.is_empty() && !column.is_empty() && !column.contains('.') {
+                                output.push_str(&format!(
+                                    r#"(steel_related_aggregate "{}" "{}" "{}")"#,
+                                    first, table, column
+                                ));
+                                idx = closing + 1;
+                                continue;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         let cursor = end;
 
         if cursor < chars.len() && chars[cursor] == '.' {
@@ -345,6 +396,25 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         }
     });
 
+    vm.register_fn(
+        "steel_related_aggregate",
+        |_operation: String, _table: String, _column: String| -> Result<SteelVal, String> {
+            Err("Related aggregates require server evaluation".to_string())
+        },
+    );
+    vm.register_fn(
+        "steel_related_count_rows",
+        |_table: String| -> Result<SteelVal, String> {
+            Err("Related aggregates require server evaluation".to_string())
+        },
+    );
+    vm.register_fn(
+        "steel_related_exists",
+        |_table: String| -> Result<SteelVal, String> {
+            Err("Related aggregates require server evaluation".to_string())
+        },
+    );
+
     vm.register_fn("has-var?", {
         let ctx = Arc::clone(&context);
         move |var_name: String| read_context(&ctx).has_var(&var_name)
@@ -441,6 +511,29 @@ mod tests {
         assert_eq!(
             expand_script_reference_shorthand("(+ @invoice.amount @department.bonus)", "invoice"),
             r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
+        );
+    }
+
+    #[test]
+    fn expands_related_aggregate_shorthand() {
+        assert_eq!(
+            expand_script_reference_shorthand(
+                "(+ @sum(c.amount) @count_distinct(c.code))",
+                "b",
+            ),
+            r#"(+ (steel_related_aggregate "sum" "c" "amount") (steel_related_aggregate "count_distinct" "c" "code"))"#
+        );
+        assert_eq!(
+            expand_script_reference_shorthand("(if @exists(c) @count_rows(c) 0)", "b"),
+            r#"(if (steel_related_exists "c") (steel_related_count_rows "c") 0)"#
+        );
+    }
+
+    #[test]
+    fn does_not_expand_aggregate_text_inside_strings() {
+        assert_eq!(
+            expand_script_reference_shorthand(r#""@sum(c.amount)""#, "b"),
+            r#""@sum(c.amount)""#
         );
     }
 
