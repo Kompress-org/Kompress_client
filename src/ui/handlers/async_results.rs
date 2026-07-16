@@ -245,6 +245,36 @@ pub fn process_form_save_result(
                             vec![crate::tr!("common-ok")],
                             DialogPurpose::ComputedValuesChanged,
                         );
+                    } else if crate::pages::forms::is_row_stale(&failure.error) {
+                        app_state.interaction.command_message = crate::tr!(
+                            "status-save-failed",
+                            "error" => format!("{}", failure.error)
+                        );
+                        show_dialog(
+                            orchestrator,
+                            &crate::tr!("dialog-row-stale-title"),
+                            &format!("{:#}", failure.error),
+                            vec![crate::tr!("common-ok")],
+                            DialogPurpose::RowStale,
+                        );
+                    } else if crate::pages::forms::is_row_id_conflict(&failure.error) {
+                        app_state.pending_post_as_new_path =
+                            Some(failure.editor_instance.path().to_string());
+                        app_state.interaction.command_message = crate::tr!(
+                            "status-save-failed",
+                            "error" => format!("{}", failure.error)
+                        );
+                        show_dialog(
+                            orchestrator,
+                            &crate::tr!("dialog-row-id-conflict-title"),
+                            &format!(
+                                "{:#}\n\n{}",
+                                failure.error,
+                                crate::tr!("dialog-row-id-conflict-message")
+                            ),
+                            vec![crate::tr!("common-create-new"), crate::tr!("common-cancel")],
+                            DialogPurpose::ConfirmPostAsNew,
+                        );
                     } else {
                         if crate::pages::forms::is_computed_preparation_error(&failure.error) {
                             let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(

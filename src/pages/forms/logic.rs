@@ -51,6 +51,7 @@ pub struct AsyncFormSaveResult {
     pub outcome: SaveOutcome,
     pub edit_version: u64,
     pub id: i64,
+    pub row_revision: i64,
     pub total_count: u64,
     pub current_position: u64,
     pub values: Vec<String>,
@@ -80,6 +81,18 @@ impl std::fmt::Display for ComputedPreparationError {
 impl std::error::Error for ComputedPreparationError {}
 
 pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON)
+}
+
+pub fn is_row_stale(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::ROW_STALE_REASON)
+}
+
+pub fn is_row_id_conflict(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::ROW_ID_CONFLICT_REASON)
+}
+
+fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
     error
         .chain()
         .find_map(|cause| cause.downcast_ref::<tonic::Status>())
@@ -88,9 +101,7 @@ pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
                 .metadata()
                 .get(common::grpc_error::ERROR_REASON_METADATA_KEY)
         })
-        .is_some_and(|reason| {
-            reason == common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON
-        })
+        .is_some_and(|reason| reason == expected_reason)
 }
 
 pub fn is_computed_preparation_error(error: &anyhow::Error) -> bool {
@@ -128,13 +139,14 @@ async fn persist_form_state(
         || (form_state.total_count == 0 && form_state.current_position == 1);
 
     let (outcome, recomputed_rows) = if is_new_entry {
-        let response = grpc_client
-            .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
+        let (response, row_revision) = grpc_client
+            .post_table_data_with_revision(profile_name.clone(), table_name.clone(), converted_data)
             .await
             .context("Failed to post new table data")?;
 
         if response.success {
             form_state.id = response.inserted_id;
+            form_state.row_revision = row_revision;
             form_state.total_count += 1;
             form_state.current_position = form_state.total_count;
             form_state.has_unsaved_changes = false;
@@ -154,17 +166,19 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let response = grpc_client
-            .put_table_data(
+        let (response, row_revision) = grpc_client
+            .put_table_data_checked(
                 profile_name.clone(),
                 table_name.clone(),
                 form_state.id,
                 converted_data,
+                form_state.row_revision,
             )
             .await
             .context("Failed to put (update) table data")?;
 
         if response.success {
+            form_state.row_revision = row_revision;
             form_state.has_unsaved_changes = false;
             (SaveOutcome::UpdatedExisting, response.recomputed_rows)
         } else {
@@ -263,6 +277,7 @@ pub async fn execute_save_request(
         outcome,
         edit_version: request.edit_version,
         id: form_state.id,
+        row_revision: form_state.row_revision,
         total_count: form_state.total_count,
         current_position: form_state.current_position,
         values: form_state.values,
@@ -755,6 +770,7 @@ pub fn handle_key_side_effects(
 pub fn handle_side_effect(
     state: &mut crate::state::app::state::AppState,
     grpc: &mut crate::services::grpc_client::GrpcClient,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
     intent: AppAction,
 ) {
     match intent {
@@ -769,6 +785,15 @@ pub fn handle_side_effect(
             if let Err(error) = saved {
                 state.interaction.command_message =
                     crate::tr!("status-save-failed", "error" => error.to_string());
+                if is_row_stale(&error) {
+                    crate::dialog::functions::show_dialog(
+                        orchestrator,
+                        &crate::tr!("dialog-row-stale-title"),
+                        &format!("{:#}", error),
+                        vec![crate::tr!("common-ok")],
+                        crate::ui::handlers::context::DialogPurpose::RowStale,
+                    );
+                }
             } else {
                 change_position(state, &path, delta);
             }
@@ -814,7 +839,7 @@ pub fn handle_side_effect(
             }
         }
         AppAction::TriggerDeleteFormRow { path, record_id } => {
-            delete_form_row(state, grpc, &path, record_id);
+            delete_form_row(state, grpc, orchestrator, &path, record_id);
         }
         _ => {}
     }
@@ -823,14 +848,16 @@ pub fn handle_side_effect(
 fn delete_form_row(
     state: &mut crate::state::app::state::AppState,
     grpc: &mut crate::services::grpc_client::GrpcClient,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
     path: &str,
     record_id: i64,
 ) {
-    let Some((profile_name, table_name, position)) = state.form_state_for_path_ref(path).map(|fs| {
+    let Some((profile_name, table_name, position, expected_revision)) = state.form_state_for_path_ref(path).map(|fs| {
         (
             fs.profile_name.clone(),
             fs.table_name.clone(),
             fs.current_position,
+            fs.row_revision,
         )
     }) else {
         state.interaction.command_message = "Current form row is not loaded.".to_string();
@@ -838,10 +865,11 @@ fn delete_form_row(
     };
 
     let delete_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.delete_table_data(
+        tokio::runtime::Handle::current().block_on(grpc.delete_table_data_checked(
             profile_name.clone(),
             table_name.clone(),
             record_id,
+            expected_revision,
         ))
     });
 
@@ -858,6 +886,15 @@ fn delete_form_row(
         Err(error) => {
             state.interaction.command_message =
                 format!("Failed to delete entry {}: {}", record_id, error);
+            if is_row_stale(&error) {
+                crate::dialog::functions::show_dialog(
+                    orchestrator,
+                    &crate::tr!("dialog-row-stale-title"),
+                    &format!("{:#}", error),
+                    vec![crate::tr!("common-ok")],
+                    crate::ui::handlers::context::DialogPurpose::RowStale,
+                );
+            }
             return;
         }
     };

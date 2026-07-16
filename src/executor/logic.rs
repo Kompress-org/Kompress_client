@@ -1229,11 +1229,11 @@ impl ActionExecutor {
 
                 // Form-level
                 KeybindAction::Save => {
-                    global_handlers::save_form(state, grpc, router);
+                    global_handlers::save_form(state, grpc, orchestrator, router);
                     None
                 }
                 KeybindAction::Revert => {
-                    global_handlers::revert_form(state, grpc, router);
+                    global_handlers::revert_form(state, grpc, orchestrator, router);
                     None
                 }
                 KeybindAction::SaveAndQuit => {
@@ -1660,13 +1660,14 @@ impl ActionExecutor {
                 path: _,
                 record_id: _,
             } => {
-                crate::pages::forms::logic::handle_side_effect(state, grpc, action);
+                crate::pages::forms::logic::handle_side_effect(state, grpc, orchestrator, action);
                 None
             }
             AppAction::FormChangePosition { path, delta } => {
                 crate::pages::forms::logic::handle_side_effect(
                     state,
                     grpc,
+                    orchestrator,
                     AppAction::FormChangePosition { path, delta },
                 );
                 None

@@ -15,23 +15,35 @@ pub fn toggle_sidebar(state: &mut AppState) {
     state.ui.show_sidebar = !state.ui.show_sidebar;
 }
 
-pub fn save_form(state: &mut AppState, grpc: &mut GrpcClient, router: &Router) {
+pub fn save_form(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
+    router: &Router,
+) {
     if let Page::Form(path) = &router.current {
         debug!("save_form for path: {}", path);
         crate::pages::forms::logic::handle_side_effect(
             state,
             grpc,
+            orchestrator,
             crate::executor::action::AppAction::FormSave { path: path.clone() },
         );
     }
 }
 
-pub fn revert_form(state: &mut AppState, grpc: &mut GrpcClient, router: &Router) {
+pub fn revert_form(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
+    router: &Router,
+) {
     if let Page::Form(path) = &router.current {
         debug!("revert_form for path: {}", path);
         crate::pages::forms::logic::handle_side_effect(
             state,
             grpc,
+            orchestrator,
             crate::executor::action::AppAction::FormRevert { path: path.clone() },
         );
     }

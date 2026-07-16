@@ -99,6 +99,7 @@ pub fn apply_async_save_result(
 
         if unchanged_since_save {
             form_state.id = result.id;
+            form_state.row_revision = result.row_revision;
             form_state.total_count = result.total_count;
             form_state.current_position = result.current_position;
             form_state.values = result.values;
@@ -116,6 +117,7 @@ pub fn apply_async_save_result(
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
             if form_state.id == 0 {
                 form_state.id = id;
+                form_state.row_revision = result.row_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
                 form_state.current_position = result.current_position;
             }
@@ -143,6 +145,7 @@ pub fn apply_async_save_result(
             }
 
             form_state.id = id;
+            form_state.row_revision = result.row_revision;
             form_state.total_count = total_count;
             form_state.current_position = current_position;
             form_state.values = values.clone();

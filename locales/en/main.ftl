@@ -15,6 +15,7 @@ common-close = Close
 common-yes = Yes
 common-no = No
 common-save = Save
+common-create-new = Create new
 common-edit = Edit
 common-back = Back
 common-submit = Submit
@@ -131,6 +132,9 @@ print-select-source-hint = Select a source to map this target.
 # --- Save / Import / Export result dialogs (async_results, *_logic) --------
 dialog-save-success-title = Save successful
 dialog-save-failed-title = Save failed
+dialog-row-stale-title = Row changed on the server
+dialog-row-id-conflict-title = Row ID already occupied
+dialog-row-id-conflict-message = Create this data as a new row with a newly allocated ID?
 dialog-save-error-title = Save error
 dialog-computed-values-changed-title = Computed values changed
 dialog-computed-values-changed-message = Related data changed while saving. Computed fields are being refreshed with the latest server data. Review them and save again.
@@ -143,6 +147,7 @@ dialog-export-failed-title = Export failed
 
 # --- Status-bar messages (interaction.command_message) --------------------
 status-save-failed = Save failed: { $error }
+status-save-cancelled = Save cancelled
 status-computed-values-refreshed = Computed values changed; review them and save again.
 status-computed-refresh-failed = Computed value is unavailable: { $error }
 status-import-failed = Import failed: { $error }

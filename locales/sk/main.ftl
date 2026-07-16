@@ -10,6 +10,7 @@ common-close = Zavrieť
 common-yes = Áno
 common-no = Nie
 common-save = Uložiť
+common-create-new = Vytvoriť nový
 common-edit = Upraviť
 common-back = Späť
 common-submit = Odoslať
@@ -126,6 +127,9 @@ print-select-source-hint = Vyberte zdroj na namapovanie tohto cieľa.
 # --- Save / Import / Export result dialogs (async_results, *_logic) --------
 dialog-save-success-title = Uloženie úspešné
 dialog-save-failed-title = Uloženie zlyhalo
+dialog-row-stale-title = Riadok sa zmenil na serveri
+dialog-row-id-conflict-title = ID riadka je už obsadené
+dialog-row-id-conflict-message = Vytvoriť tieto údaje ako nový riadok s novo prideleným ID?
 dialog-save-error-title = Chyba uloženia
 dialog-computed-values-changed-title = Vypočítané hodnoty sa zmenili
 dialog-computed-values-changed-message = Súvisiace údaje sa počas ukladania zmenili. Vypočítané polia sa obnovujú najnovšími údajmi zo servera. Skontrolujte ich a uložte záznam znova.
@@ -138,6 +142,7 @@ dialog-export-failed-title = Export zlyhal
 
 # --- Status-bar messages (interaction.command_message) --------------------
 status-save-failed = Uloženie zlyhalo: { $error }
+status-save-cancelled = Ukladanie zrušené
 status-computed-values-refreshed = Vypočítané hodnoty sa zmenili; skontrolujte ich a uložte záznam znova.
 status-computed-refresh-failed = Vypočítaná hodnota nie je dostupná: { $error }
 status-import-failed = Import zlyhal: { $error }

@@ -98,6 +98,18 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-deletion-cancelled");
             }
 
+            Some(DialogPurpose::ConfirmPostAsNew) => {
+                if index == 0 {
+                    if let Some(path) = state.pending_post_as_new_path.take() {
+                        return Some(AppAction::FormSave { path });
+                    }
+                    return None;
+                }
+
+                state.pending_post_as_new_path = None;
+                state.interaction.command_message = crate::tr!("status-save-cancelled");
+            }
+
             Some(DialogPurpose::ConfirmDeleteValidationLibraryItems) => {
                 if index == 0 {
                     let targets = state.interaction.pending_validation_delete_targets.clone();

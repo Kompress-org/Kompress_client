@@ -149,6 +149,7 @@ pub struct AppState {
     pub forms_runtime: FormRuntime,
     pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
     pub pending_form_delete: Option<PendingFormDelete>,
+    pub pending_post_as_new_path: Option<String>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
 }
@@ -209,6 +210,7 @@ impl AppState {
             forms_runtime: FormRuntime::new(),
             pending_form_picker_selection: None,
             pending_form_delete: None,
+            pending_post_as_new_path: None,
 
             #[cfg(feature = "ui-debug")]
             debug_state: None,

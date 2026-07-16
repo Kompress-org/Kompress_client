@@ -27,6 +27,7 @@ pub struct FieldDefinition {
 #[derive(Debug, Clone)]
 pub struct FormState {
     pub id: i64,
+    pub row_revision: i64,
     pub profile_name: String,
     pub table_name: String,
     pub total_count: u64,
@@ -92,6 +93,7 @@ impl FormState {
         let len = values.len();
         FormState {
             id: 0,
+            row_revision: 0,
             profile_name,
             table_name,
             total_count: 0,
@@ -260,6 +262,7 @@ impl FormState {
 
     pub fn reset_to_empty(&mut self) {
         self.id = 0;
+        self.row_revision = 0;
         self.values.iter_mut().for_each(|v| v.clear());
         self.bump_edit_version();
         self.sync_baseline();
@@ -307,6 +310,11 @@ impl FormState {
         } else {
             self.id = 0;
         }
+
+        self.row_revision = response_data
+            .get("row_revision")
+            .and_then(|revision| revision.parse::<i64>().ok())
+            .unwrap_or(0);
 
         self.current_position = record.position;
         self.sync_baseline();
