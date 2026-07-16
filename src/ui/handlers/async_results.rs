@@ -215,6 +215,7 @@ pub fn process_save_validation_result(
 pub fn process_form_save_result(
     receiver: &mut mpsc::Receiver<Result<crate::pages::forms::AsyncFormSaveResult>>,
     app_state: &mut AppState,
+    grpc_client: &crate::services::grpc_client::GrpcClient,
     orchestrator: &mut ClientFocusManager,
 ) -> bool {
     match receiver.try_recv() {
@@ -222,7 +223,11 @@ pub fn process_form_save_result(
             app_state.forms_runtime.finish_job();
             match result {
                 Ok(save_result) => {
-                    crate::pages::forms::apply_async_save_result(app_state, save_result)
+                    crate::pages::forms::apply_async_save_result(
+                        app_state,
+                        grpc_client,
+                        save_result,
+                    )
                 }
                 Err(e) => {
                     app_state.interaction.command_message =

@@ -194,8 +194,16 @@ pub fn schedule_full_computed_refresh(
     // revision only; this path remains responsible for fresh DataFusion hydration and Steel
     // evaluation. See server/docs/multiclient_computed_refresh.md.
     let editor_instance = app_state.editor_instance_for_path(path);
+    schedule_full_computed_refresh_for_instance(grpc_client, app_state, &editor_instance)
+}
+
+pub fn schedule_full_computed_refresh_for_instance(
+    grpc_client: &GrpcClient,
+    app_state: &mut AppState,
+    editor_instance: &EditorInstanceId,
+) -> bool {
     let has_scripts = app_state
-        .editor_for_instance_ref(&editor_instance)
+        .editor_for_instance_ref(editor_instance)
         .map(|editor| !editor.data_provider().table_scripts.is_empty())
         .unwrap_or(false);
 
@@ -205,9 +213,9 @@ pub fn schedule_full_computed_refresh(
 
     app_state
         .forms_runtime
-        .clear_pending_local_recompute(&editor_instance);
+        .clear_pending_local_recompute(editor_instance);
 
-    let Some(editor) = app_state.editor_for_instance(&editor_instance) else {
+    let Some(editor) = app_state.editor_for_instance(editor_instance) else {
         return false;
     };
 
@@ -218,7 +226,7 @@ pub fn schedule_full_computed_refresh(
     };
 
     let sender = app_state.forms_runtime.computed_result_sender.clone();
-    let path = path.to_string();
+    let path = editor_instance.path().to_string();
     let editor_instance = editor_instance.clone();
     let grpc_client = grpc_client.clone();
     app_state.forms_runtime.begin_job();

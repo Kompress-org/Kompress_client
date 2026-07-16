@@ -79,7 +79,11 @@ pub fn schedule_save_form(
     });
 }
 
-pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveResult) {
+pub fn apply_async_save_result(
+    app_state: &mut AppState,
+    grpc_client: &crate::services::grpc_client::GrpcClient,
+    result: AsyncFormSaveResult,
+) {
     let mut saved_values = None;
     if let Some(form_state) = app_state
         .editor_for_instance(&result.editor_instance)
@@ -147,4 +151,10 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
         SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
     };
+    logic::schedule_recomputed_row_refreshes(
+        grpc_client,
+        app_state,
+        &result.profile_name,
+        &result.recomputed_rows,
+    );
 }
