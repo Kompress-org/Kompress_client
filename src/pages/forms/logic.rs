@@ -6,6 +6,7 @@ use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAct
 use crate::navigation::Page;
 use crate::pages::forms::runtime;
 use crate::pages::forms::scripts;
+use crate::pages::forms::scripts::ScriptDependencyCache;
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::validate_form_before_save;
 use crate::pages::forms::{FormState, LoadedFormRecord};
@@ -56,6 +57,7 @@ pub struct AsyncFormSaveResult {
     pub current_position: u64,
     pub values: Vec<String>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
+    pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub profile_name: String,
     pub recomputed_rows: Vec<RecomputedRow>,
@@ -351,6 +353,7 @@ pub async fn execute_save_request(
         current_position: form_state.current_position,
         values: form_state.values,
         related_row_cache: form_state.related_row_cache,
+        script_dependency_cache: form_state.script_dependency_cache,
         table_column_types: form_state.table_column_types,
         profile_name,
         recomputed_rows,

@@ -1,7 +1,7 @@
 // src/pages/forms/state.rs
 
 use crate::focus_manager::{FocusTarget, Focusable};
-use crate::pages::forms::scripts::FormTableScript;
+use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::GrpcClient;
 use common::proto::komp_ac::search::search_response::Hit;
 #[cfg(feature = "validation")]
@@ -47,6 +47,7 @@ pub struct FormState {
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
+    pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub table_base_currencies: HashMap<String, String>,
     pub computed_recompute_version: u64,
@@ -111,6 +112,7 @@ impl FormState {
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
+            script_dependency_cache: ScriptDependencyCache::default(),
             table_column_types,
             table_base_currencies: HashMap::new(),
             computed_recompute_version: 0,
@@ -276,6 +278,7 @@ impl FormState {
         self.deactivate_autocomplete();
         self.link_display_map.clear();
         self.related_row_cache.clear();
+        self.script_dependency_cache = ScriptDependencyCache::default();
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) {

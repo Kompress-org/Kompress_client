@@ -3,7 +3,8 @@ use crate::picker::object::AsyncAdminObjectPickerRowsResult;
 use crate::pages::forms::FormState;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
-    apply_computed_field_registration, compute_full_script_update, compute_script_field_updates,
+    ScriptDependencyCache, apply_computed_field_registration, compute_full_script_update,
+    compute_script_field_updates,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -21,6 +22,7 @@ pub struct AsyncComputedFieldUpdate {
     pub row_revision: Option<i64>,
     pub values: Vec<(usize, String)>,
     pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
+    pub script_dependency_cache: Option<ScriptDependencyCache>,
     pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
     pub register_computed_fields: bool,
     pub error: Option<String>,
@@ -388,6 +390,7 @@ pub fn schedule_local_recompute(
             row_revision: None,
             values,
             related_row_cache: None,
+            script_dependency_cache: None,
             table_column_types: None,
             register_computed_fields: false,
             error,
@@ -493,6 +496,10 @@ pub fn process_pending_updates(app_state: &mut AppState) -> (bool, Vec<String>) 
 
         if let Some(related_row_cache) = update.related_row_cache {
             form_state.related_row_cache = related_row_cache;
+        }
+
+        if let Some(script_dependency_cache) = update.script_dependency_cache {
+            form_state.script_dependency_cache = script_dependency_cache;
         }
 
         if let Some(table_column_types) = update.table_column_types {

@@ -17,8 +17,8 @@ use common::proto::komp_ac::table_definition::{
     table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
-    GetScriptDependencyValuesRequest, GetScriptDependencyValuesResponse, GetTableScriptsRequest,
-    GetTableScriptsResponse, PostTableScriptRequest, TableScriptResponse,
+    GetTableScriptsRequest, GetTableScriptsResponse, HydrateScriptDependenciesRequest,
+    HydrateScriptDependenciesResponse, PostTableScriptRequest, TableScriptResponse,
     table_script_client::TableScriptClient,
 };
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
@@ -105,23 +105,23 @@ impl GrpcClient {
         self.auth_token = auth_token;
     }
 
-    pub async fn get_script_dependency_values(
+    pub async fn hydrate_script_dependencies(
         &mut self,
         profile_name: String,
         table_name: String,
         row_id: i64,
         row_data: HashMap<String, String>,
-    ) -> Result<GetScriptDependencyValuesResponse> {
+    ) -> Result<HydrateScriptDependenciesResponse> {
         let response = self
             .table_script_client
-            .get_script_dependency_values(Request::new(GetScriptDependencyValuesRequest {
+            .hydrate_script_dependencies(Request::new(HydrateScriptDependenciesRequest {
                 profile_name,
                 table_name,
                 row_id,
                 row_data,
             }))
             .await
-            .context("gRPC GetScriptDependencyValues call failed")?;
+            .context("gRPC HydrateScriptDependencies call failed")?;
         Ok(response.into_inner())
     }
 

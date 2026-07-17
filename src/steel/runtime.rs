@@ -37,14 +37,6 @@ struct ClientSteelRuntime {
     baseline: GlobalCheckpoint,
 }
 
-pub fn related_row_cache_key(table: &str, id: i64) -> String {
-    format!("{table}:{id}")
-}
-
-pub fn aggregate_cache_key(operation: &str, table: &str, column: &str, anchor: &str) -> String {
-    format!("aggregate:{operation}:{table}:{column}:{anchor}")
-}
-
 pub fn warm_client_runtime() {
     static WARM_CLIENT_RUNTIME: Once = Once::new();
 

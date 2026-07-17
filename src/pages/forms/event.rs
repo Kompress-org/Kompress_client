@@ -104,6 +104,7 @@ pub fn apply_async_save_result(
             form_state.current_position = result.current_position;
             form_state.values = result.values;
             form_state.related_row_cache = result.related_row_cache;
+            form_state.script_dependency_cache = result.script_dependency_cache;
             form_state.table_column_types = result.table_column_types;
             form_state.sync_baseline();
             saved_values = Some((
@@ -112,6 +113,7 @@ pub fn apply_async_save_result(
                 form_state.current_position,
                 form_state.values.clone(),
                 form_state.related_row_cache.clone(),
+                form_state.script_dependency_cache.clone(),
                 form_state.table_column_types.clone(),
             ));
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
@@ -135,6 +137,7 @@ pub fn apply_async_save_result(
         current_position,
         values,
         related_row_cache,
+        script_dependency_cache,
         table_column_types,
     )) = saved_values
     {
@@ -154,6 +157,7 @@ pub fn apply_async_save_result(
             form_state.current_position = current_position;
             form_state.values = values.clone();
             form_state.related_row_cache = related_row_cache.clone();
+            form_state.script_dependency_cache = script_dependency_cache.clone();
             form_state.table_column_types = table_column_types.clone();
             form_state.sync_baseline();
         }

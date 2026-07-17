@@ -37,12 +37,25 @@ pub enum FormScriptDependencyKind {
     Unsupported { dependency_type: String },
 }
 
+#[derive(Debug, Clone)]
+struct HydratedScriptValue {
+    value: String,
+    field_type: Option<String>,
+    base_currency: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ScriptDependencyCache {
+    column_values: HashMap<(String, i64, String), HydratedScriptValue>,
+    aggregate_values: HashMap<(String, String, String, String), HydratedScriptValue>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct FormComputedProvider {
     current_table: String,
     field_index_by_key: HashMap<String, usize>,
     scripts_by_target_index: HashMap<usize, FormTableScript>,
-    related_row_cache: HashMap<String, HashMap<String, String>>,
+    script_dependency_cache: ScriptDependencyCache,
     table_column_types: HashMap<String, HashMap<String, String>>,
     table_base_currencies: HashMap<String, String>,
 }
@@ -114,7 +127,7 @@ fn prepare_client_script_context(
     script: &FormTableScript,
     current_table: &str,
     row_data: &HashMap<String, String>,
-    related_row_cache: &HashMap<String, HashMap<String, String>>,
+    dependency_cache: &ScriptDependencyCache,
     table_column_types: &HashMap<String, HashMap<String, String>>,
     table_base_currencies: &HashMap<String, String>,
 ) -> std::result::Result<crate::steel::ClientSteelContext, String> {
@@ -124,29 +137,28 @@ fn prepare_client_script_context(
     for dependency in &script.dependencies {
         match &dependency.kind {
             FormScriptDependencyKind::ColumnAccess { column } => {
-                let field_type = table_column_types
-                    .get(&dependency.target_table)
-                    .and_then(|columns| columns.get(column))
-                    .ok_or_else(|| {
-                        format!(
-                            "Declared script input '{}.{}' has no type metadata",
-                            dependency.target_table, column
-                        )
-                    })?;
-                if crate::steel::is_prohibited_type(field_type) {
-                    return Err(format!(
-                        "Script input '{}.{}' has a prohibited type",
-                        dependency.target_table, column
-                    ));
-                }
-
-                let value = if dependency.target_table == current_table {
-                    row_data.get(column).cloned().ok_or_else(|| {
-                        format!(
-                            "Declared script input '{}.{}' is missing from the row snapshot",
-                            dependency.target_table, column
-                        )
-                    })?
+                let (value, field_type, base_currency) = if dependency.target_table == current_table {
+                    let field_type = table_column_types
+                        .get(&dependency.target_table)
+                        .and_then(|columns| columns.get(column))
+                        .ok_or_else(|| {
+                            format!(
+                                "Declared script input '{}.{}' has no type metadata",
+                                dependency.target_table, column
+                            )
+                        })?;
+                    (
+                        row_data.get(column).cloned().ok_or_else(|| {
+                            format!(
+                                "Declared script input '{}.{}' is missing from the row snapshot",
+                                dependency.target_table, column
+                            )
+                        })?,
+                        field_type.as_str(),
+                        table_base_currencies
+                            .get(&dependency.target_table)
+                            .map(String::as_str),
+                    )
                 } else {
                     let foreign_key = format!("{}_id", dependency.target_table);
                     let row_id = row_data
@@ -159,27 +171,37 @@ fn prepare_client_script_context(
                         })?
                         .parse::<i64>()
                         .map_err(|_| format!("Foreign key '{}' is not a valid row id", foreign_key))?;
-                    related_row_cache
-                        .get(&crate::steel::related_row_cache_key(
-                            &dependency.target_table,
-                            row_id,
-                        ))
-                        .and_then(|row| row.get(column))
-                        .cloned()
+                    let hydrated = dependency_cache
+                        .column_values
+                        .get(&(dependency.target_table.clone(), row_id, column.clone()))
                         .ok_or_else(|| {
                             format!(
                                 "Related value is not hydrated: {}.{} for row {}",
                                 dependency.target_table, column, row_id
                             )
-                        })?
+                        })?;
+                    (
+                        hydrated.value.clone(),
+                        hydrated.field_type.as_deref().ok_or_else(|| {
+                            format!(
+                                "Hydrated script input '{}.{}' has no type metadata",
+                                dependency.target_table, column
+                            )
+                        })?,
+                        hydrated.base_currency.as_deref(),
+                    )
                 };
+                if crate::steel::is_prohibited_type(field_type) {
+                    return Err(format!(
+                        "Script input '{}.{}' has a prohibited type",
+                        dependency.target_table, column
+                    ));
+                }
 
                 let value = crate::steel::script_value(
                     &value,
                     Some(field_type),
-                    table_base_currencies
-                        .get(&dependency.target_table)
-                        .map(String::as_str),
+                    base_currency,
                 )?;
                 column_values.insert(
                     (dependency.target_table.clone(), column.clone()),
@@ -206,16 +228,14 @@ fn prepare_client_script_context(
                 }
 
                 let column_name = column.as_deref().unwrap_or("");
-                let cache_key = crate::steel::aggregate_cache_key(
-                    operation,
-                    &dependency.target_table,
-                    column_name,
-                    via_table,
-                );
-                let value = related_row_cache
-                    .get(&cache_key)
-                    .and_then(|entry| entry.get("value"))
-                    .cloned()
+                let hydrated = dependency_cache
+                    .aggregate_values
+                    .get(&(
+                        operation.clone(),
+                        dependency.target_table.clone(),
+                        column_name.to_string(),
+                        via_table.clone(),
+                    ))
                     .ok_or_else(|| {
                         format!(
                             "Aggregate value is not hydrated: {}({}.{} via {})",
@@ -223,37 +243,21 @@ fn prepare_client_script_context(
                         )
                     })?;
 
-                let field_type = column
-                    .as_ref()
-                    .map(|column| {
-                        table_column_types
-                            .get(&dependency.target_table)
-                            .and_then(|columns| columns.get(column))
-                            .map(String::as_str)
-                            .ok_or_else(|| {
-                                format!(
-                                    "Declared aggregate input '{}.{}' has no type metadata",
-                                    dependency.target_table, column
-                                )
-                            })
-                    })
-                    .transpose()?;
+                let field_type = hydrated.field_type.as_deref();
 
-                let value = if !value.is_empty()
+                let value = if !hydrated.value.is_empty()
                     && matches!(operation.as_str(), "sum" | "min" | "max")
                     && field_type.is_some_and(|field_type| {
                         crate::steel::normalize_data_type(field_type) == "MONEY"
                     })
                 {
                     crate::steel::script_value(
-                        &value,
+                        &hydrated.value,
                         field_type,
-                        table_base_currencies
-                            .get(&dependency.target_table)
-                            .map(String::as_str),
+                        hydrated.base_currency.as_deref(),
                     )?
                 } else {
-                    crate::steel::ScriptValue::Plain(value)
+                    crate::steel::ScriptValue::Plain(hydrated.value.clone())
                 };
                 aggregate_values.insert(
                     (
@@ -323,7 +327,7 @@ impl FormComputedProvider {
             current_table: form_state.table_name.clone(),
             field_index_by_key,
             scripts_by_target_index,
-            related_row_cache: form_state.related_row_cache.clone(),
+            script_dependency_cache: form_state.script_dependency_cache.clone(),
             table_column_types: form_state.table_column_types.clone(),
             table_base_currencies: form_state.table_base_currencies.clone(),
         }
@@ -351,7 +355,7 @@ impl ComputedProvider for FormComputedProvider {
             script,
             &self.current_table,
             &row_data,
-            &self.related_row_cache,
+            &self.script_dependency_cache,
             &self.table_column_types,
             &self.table_base_currencies,
         );
@@ -415,121 +419,64 @@ pub async fn refresh_script_context(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
 ) -> Result<()> {
-    if form_state.table_scripts.is_empty() {
-        form_state.related_row_cache.clear();
-        return Ok(());
-    }
-
-    let mut required_rows = HashSet::new();
-    let aggregate_cache_keys = form_state
-        .table_scripts
-        .iter()
-        .flat_map(|script| script.dependencies.iter())
-        .filter_map(|dependency| match &dependency.kind {
-            FormScriptDependencyKind::RelatedAggregate {
-                operation,
-                column,
-                via_table,
-            } => Some(crate::steel::aggregate_cache_key(
-                operation,
-                &dependency.target_table,
-                column.as_deref().unwrap_or(""),
-                via_table,
-            )),
-            _ => None,
-        })
-        .collect::<HashSet<_>>();
-    required_rows.extend(aggregate_cache_keys.iter().cloned());
-    for cache_key in &aggregate_cache_keys {
-        form_state.related_row_cache.remove(cache_key);
-    }
-    if !aggregate_cache_keys.is_empty() {
-        let row_data = form_state
-            .fields
-            .iter()
-            .zip(form_state.values.iter())
-            .map(|(field, value)| (field.data_key.clone(), value.clone()))
-            .collect::<HashMap<_, _>>();
-        let response = grpc_client
-            .get_script_dependency_values(
-                form_state.profile_name.clone(),
-                form_state.table_name.clone(),
-                form_state.id,
-                row_data,
-            )
-            .await?;
-        for value in response.values {
-            let cache_key = crate::steel::aggregate_cache_key(
-                &value.operation,
-                &value.target_table,
-                &value.column,
-                &value.via_table,
-            );
-            required_rows.insert(cache_key.clone());
-            form_state.related_row_cache.insert(
-                cache_key,
-                HashMap::from([("value".to_string(), value.value)]),
-            );
-        }
-    }
-    let related_tables = form_state
-        .table_scripts
-        .iter()
-        .flat_map(|script| script.dependencies.iter())
-        .filter(|dep| dep.target_table != form_state.table_name)
-        .map(|dep| dep.target_table.clone())
-        .collect::<HashSet<_>>();
-
-    for table in related_tables {
-        form_state
-            .ensure_table_type_cache(grpc_client, &table)
-            .await?;
-    }
-
-    for script in form_state
+    let needs_hydration = form_state
         .table_scripts
         .iter()
         .filter(|script| script.client_evaluable)
-    {
-        for dep in &script.dependencies {
-            match &dep.kind {
-                FormScriptDependencyKind::ColumnAccess { .. }
-                    if dep.target_table != form_state.table_name =>
-                {
-                    let fk_key = format!("{}_id", dep.target_table);
-                    let Some(id) = form_state
-                        .field_value_by_key(&fk_key)
-                        .and_then(|value| value.parse::<i64>().ok())
-                    else {
-                        continue;
-                    };
-
-                    let cache_key = crate::steel::related_row_cache_key(&dep.target_table, id);
-                    required_rows.insert(cache_key.clone());
-                    if !form_state.related_row_cache.contains_key(&cache_key) {
-                        if let Ok(response) = grpc_client
-                            .get_table_data(
-                                form_state.profile_name.clone(),
-                                dep.target_table.clone(),
-                                id,
-                            )
-                            .await
-                        {
-                            form_state
-                                .related_row_cache
-                                .insert(cache_key, response.data);
-                        }
-                    }
-                }
-                FormScriptDependencyKind::RelatedAggregate { .. } => {}
-                _ => {}
-            }
-        }
+        .flat_map(|script| script.dependencies.iter())
+        .any(|dependency| {
+            matches!(dependency.kind, FormScriptDependencyKind::RelatedAggregate { .. })
+                || matches!(dependency.kind, FormScriptDependencyKind::ColumnAccess { .. })
+                    && dependency.target_table != form_state.table_name
+        });
+    if !needs_hydration {
+        form_state.script_dependency_cache = ScriptDependencyCache::default();
+        return Ok(());
     }
 
-    form_state
-        .related_row_cache
-        .retain(|key, _| required_rows.contains(key));
+    let row_data = form_state
+        .fields
+        .iter()
+        .zip(form_state.values.iter())
+        .map(|(field, value)| (field.data_key.clone(), value.clone()))
+        .collect::<HashMap<_, _>>();
+    let response = grpc_client
+        .hydrate_script_dependencies(
+            form_state.profile_name.clone(),
+            form_state.table_name.clone(),
+            form_state.id,
+            row_data,
+        )
+        .await?;
+    let mut cache = ScriptDependencyCache::default();
+    for column in response.columns {
+        cache.column_values.insert(
+            (column.target_table, column.row_id, column.column),
+            HydratedScriptValue {
+                value: column.value,
+                field_type: (!column.field_type.is_empty()).then_some(column.field_type),
+                base_currency: (!column.base_currency.is_empty())
+                    .then_some(column.base_currency),
+            },
+        );
+    }
+    for aggregate in response.aggregates {
+        cache.aggregate_values.insert(
+            (
+                aggregate.operation,
+                aggregate.target_table,
+                aggregate.column,
+                aggregate.via_table,
+            ),
+            HydratedScriptValue {
+                value: aggregate.value,
+                field_type: (!aggregate.field_type.is_empty()).then_some(aggregate.field_type),
+                base_currency: (!aggregate.base_currency.is_empty())
+                    .then_some(aggregate.base_currency),
+            },
+        );
+    }
+    form_state.script_dependency_cache = cache;
 
     Ok(())
 }
@@ -574,7 +521,7 @@ pub fn recompute_script_fields(
                 script,
                 &form_state.table_name,
                 &row_data,
-                &form_state.related_row_cache,
+                &form_state.script_dependency_cache,
                 &form_state.table_column_types,
                 &form_state.table_base_currencies,
             );
@@ -761,6 +708,7 @@ pub async fn compute_full_script_update(
         row_revision: None,
         values,
         related_row_cache: Some(form_state.related_row_cache),
+        script_dependency_cache: Some(form_state.script_dependency_cache),
         table_column_types: Some(form_state.table_column_types),
         register_computed_fields: true,
         error,
@@ -786,6 +734,30 @@ mod tests {
             is_link,
             is_computed: false,
             link_target_table: None,
+        }
+    }
+
+    fn aggregate_dependency_cache(
+        operation: &str,
+        value: &str,
+        field_type: Option<&str>,
+        base_currency: Option<&str>,
+    ) -> ScriptDependencyCache {
+        ScriptDependencyCache {
+            aggregate_values: HashMap::from([(
+                (
+                    operation.to_string(),
+                    "items".to_string(),
+                    "price".to_string(),
+                    "invoice".to_string(),
+                ),
+                HydratedScriptValue {
+                    value: value.to_string(),
+                    field_type: field_type.map(str::to_string),
+                    base_currency: base_currency.map(str::to_string),
+                },
+            )]),
+            ..ScriptDependencyCache::default()
         }
     }
 
@@ -864,9 +836,13 @@ mod tests {
             "department".to_string(),
             HashMap::from([("bonus".to_string(), "NUMERIC(10,2)".to_string())]),
         );
-        form.related_row_cache.insert(
-            "department:7".to_string(),
-            HashMap::from([("bonus".to_string(), "2".to_string())]),
+        form.script_dependency_cache.column_values.insert(
+            ("department".to_string(), 7, "bonus".to_string()),
+            HydratedScriptValue {
+                value: "2".to_string(),
+                field_type: Some("NUMERIC(10,2)".to_string()),
+                base_currency: None,
+            },
         );
         form.set_table_scripts(vec![FormTableScript {
             id: 2,
@@ -929,7 +905,7 @@ mod tests {
             &script,
             "invoice",
             &row_data,
-            &HashMap::new(),
+            &ScriptDependencyCache::default(),
             &table_column_types,
             &HashMap::new(),
         )
@@ -958,16 +934,8 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let cache_key = crate::steel::aggregate_cache_key(
-            "count",
-            "items",
-            "price",
-            "invoice",
-        );
-        let related_row_cache = HashMap::from([(
-            cache_key,
-            HashMap::from([("value".to_string(), "3".to_string())]),
-        )]);
+        let dependency_cache =
+            aggregate_dependency_cache("count", "3", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -978,7 +946,7 @@ mod tests {
             &script,
             "invoice",
             &HashMap::new(),
-            &related_row_cache,
+            &dependency_cache,
             &table_column_types,
             &table_base_currencies,
         )
@@ -1007,16 +975,8 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let cache_key = crate::steel::aggregate_cache_key(
-            "min",
-            "items",
-            "price",
-            "invoice",
-        );
-        let related_row_cache = HashMap::from([(
-            cache_key,
-            HashMap::from([("value".to_string(), String::new())]),
-        )]);
+        let dependency_cache =
+            aggregate_dependency_cache("min", "", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -1027,7 +987,7 @@ mod tests {
             &script,
             "invoice",
             &HashMap::new(),
-            &related_row_cache,
+            &dependency_cache,
             &table_column_types,
             &table_base_currencies,
         )
@@ -1056,16 +1016,8 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let cache_key = crate::steel::aggregate_cache_key(
-            "sum",
-            "items",
-            "price",
-            "invoice",
-        );
-        let related_row_cache = HashMap::from([(
-            cache_key,
-            HashMap::from([("value".to_string(), "12.5".to_string())]),
-        )]);
+        let dependency_cache =
+            aggregate_dependency_cache("sum", "12.5", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -1079,7 +1031,7 @@ mod tests {
             &script,
             "invoice",
             &HashMap::new(),
-            &related_row_cache,
+            &dependency_cache,
             &table_column_types,
             &table_base_currencies,
         )
@@ -1119,7 +1071,7 @@ mod tests {
             &script,
             "invoice",
             &row_data,
-            &HashMap::new(),
+            &ScriptDependencyCache::default(),
             &table_column_types,
             &HashMap::new(),
         )
