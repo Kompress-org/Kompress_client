@@ -34,6 +34,7 @@ pub enum FormScriptDependencyKind {
         via_table: String,
     },
     SqlQuery { query_fragment: String },
+    Unsupported { dependency_type: String },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -94,8 +95,11 @@ impl From<PbScriptDependency> for FormScriptDependency {
             "sql_query" => FormScriptDependencyKind::SqlQuery {
                 query_fragment: value.query_fragment,
             },
-            _ => FormScriptDependencyKind::ColumnAccess {
+            "column_access" => FormScriptDependencyKind::ColumnAccess {
                 column: value.column,
+            },
+            _ => FormScriptDependencyKind::Unsupported {
+                dependency_type: value.dependency_type,
             },
         };
 
@@ -104,6 +108,194 @@ impl From<PbScriptDependency> for FormScriptDependency {
             kind,
         }
     }
+}
+
+fn prepare_client_script_context(
+    script: &FormTableScript,
+    current_table: &str,
+    row_data: &HashMap<String, String>,
+    related_row_cache: &HashMap<String, HashMap<String, String>>,
+    table_column_types: &HashMap<String, HashMap<String, String>>,
+    table_base_currencies: &HashMap<String, String>,
+) -> std::result::Result<crate::steel::ClientSteelContext, String> {
+    let mut column_values = HashMap::new();
+    let mut aggregate_values = HashMap::new();
+
+    for dependency in &script.dependencies {
+        match &dependency.kind {
+            FormScriptDependencyKind::ColumnAccess { column } => {
+                let field_type = table_column_types
+                    .get(&dependency.target_table)
+                    .and_then(|columns| columns.get(column))
+                    .ok_or_else(|| {
+                        format!(
+                            "Declared script input '{}.{}' has no type metadata",
+                            dependency.target_table, column
+                        )
+                    })?;
+                if crate::steel::is_prohibited_type(field_type) {
+                    return Err(format!(
+                        "Script input '{}.{}' has a prohibited type",
+                        dependency.target_table, column
+                    ));
+                }
+
+                let value = if dependency.target_table == current_table {
+                    row_data.get(column).cloned().ok_or_else(|| {
+                        format!(
+                            "Declared script input '{}.{}' is missing from the row snapshot",
+                            dependency.target_table, column
+                        )
+                    })?
+                } else {
+                    let foreign_key = format!("{}_id", dependency.target_table);
+                    let row_id = row_data
+                        .get(&foreign_key)
+                        .ok_or_else(|| {
+                            format!(
+                                "Declared script input '{}.{}' requires missing foreign key '{}'",
+                                dependency.target_table, column, foreign_key
+                            )
+                        })?
+                        .parse::<i64>()
+                        .map_err(|_| format!("Foreign key '{}' is not a valid row id", foreign_key))?;
+                    related_row_cache
+                        .get(&crate::steel::related_row_cache_key(
+                            &dependency.target_table,
+                            row_id,
+                        ))
+                        .and_then(|row| row.get(column))
+                        .cloned()
+                        .ok_or_else(|| {
+                            format!(
+                                "Related value is not hydrated: {}.{} for row {}",
+                                dependency.target_table, column, row_id
+                            )
+                        })?
+                };
+
+                let value = crate::steel::script_value(
+                    &value,
+                    Some(field_type),
+                    table_base_currencies
+                        .get(&dependency.target_table)
+                        .map(String::as_str),
+                )?;
+                column_values.insert(
+                    (dependency.target_table.clone(), column.clone()),
+                    value,
+                );
+            }
+            FormScriptDependencyKind::RelatedAggregate {
+                operation,
+                column,
+                via_table,
+            } => {
+                let valid_arguments = match operation.as_str() {
+                    "count_rows" | "exists" => column.is_none(),
+                    "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" => {
+                        column.is_some()
+                    }
+                    _ => false,
+                };
+                if !valid_arguments {
+                    return Err(format!(
+                        "Aggregate '{}' has invalid column arguments",
+                        operation
+                    ));
+                }
+
+                let column_name = column.as_deref().unwrap_or("");
+                let cache_key = crate::steel::aggregate_cache_key(
+                    operation,
+                    &dependency.target_table,
+                    column_name,
+                    via_table,
+                );
+                let value = related_row_cache
+                    .get(&cache_key)
+                    .and_then(|entry| entry.get("value"))
+                    .cloned()
+                    .ok_or_else(|| {
+                        format!(
+                            "Aggregate value is not hydrated: {}({}.{} via {})",
+                            operation, dependency.target_table, column_name, via_table
+                        )
+                    })?;
+
+                let field_type = column
+                    .as_ref()
+                    .map(|column| {
+                        table_column_types
+                            .get(&dependency.target_table)
+                            .and_then(|columns| columns.get(column))
+                            .map(String::as_str)
+                            .ok_or_else(|| {
+                                format!(
+                                    "Declared aggregate input '{}.{}' has no type metadata",
+                                    dependency.target_table, column
+                                )
+                            })
+                    })
+                    .transpose()?;
+
+                let value = if !value.is_empty()
+                    && matches!(operation.as_str(), "sum" | "min" | "max")
+                    && field_type.is_some_and(|field_type| {
+                        crate::steel::normalize_data_type(field_type) == "MONEY"
+                    })
+                {
+                    crate::steel::script_value(
+                        &value,
+                        field_type,
+                        table_base_currencies
+                            .get(&dependency.target_table)
+                            .map(String::as_str),
+                    )?
+                } else {
+                    crate::steel::ScriptValue::Plain(value)
+                };
+                aggregate_values.insert(
+                    (
+                        operation.clone(),
+                        dependency.target_table.clone(),
+                        column.clone().unwrap_or_default(),
+                        via_table.clone(),
+                    ),
+                    value,
+                );
+            }
+            FormScriptDependencyKind::SqlQuery { .. } => {
+                return Err("SQL dependencies cannot be evaluated by the client".to_string());
+            }
+            FormScriptDependencyKind::Unsupported { dependency_type } => {
+                return Err(format!(
+                    "Unsupported client script dependency type '{}'",
+                    dependency_type
+                ));
+            }
+        }
+    }
+
+    let target_money_currency = if crate::steel::normalize_data_type(&script.target_column_type)
+        == "MONEY"
+    {
+        Some(
+            table_base_currencies
+                .get(current_table)
+                .cloned()
+                .ok_or_else(|| "Money target table has no base currency".to_string())?,
+        )
+    } else {
+        None
+    };
+
+    Ok(crate::steel::ClientSteelContext::new(
+        column_values,
+        aggregate_values,
+        row_data.keys().cloned().collect(),
+        target_money_currency,
+    ))
 }
 
 impl FormComputedProvider {
@@ -155,15 +347,21 @@ impl ComputedProvider for FormComputedProvider {
             })
             .collect::<HashMap<_, _>>();
 
-        match crate::steel::execute_client_script_typed(
-            &script.script,
+        let context = prepare_client_script_context(
+            script,
             &self.current_table,
-            row_data,
-            self.related_row_cache.clone(),
-            self.table_column_types.clone(),
-            self.table_base_currencies.clone(),
-            &script.target_column_type,
-        ) {
+            &row_data,
+            &self.related_row_cache,
+            &self.table_column_types,
+            &self.table_base_currencies,
+        );
+        match context.and_then(|context| {
+            crate::steel::execute_client_script_typed(
+                &script.script,
+                &self.current_table,
+                context,
+            )
+        }) {
             Ok(value) => value.unwrap_or_default(),
             Err(error) => {
                 tracing::error!(
@@ -202,6 +400,7 @@ impl ComputedProvider for FormComputedProvider {
                     }
                 }
                 FormScriptDependencyKind::SqlQuery { .. }
+                | FormScriptDependencyKind::Unsupported { .. }
                 | FormScriptDependencyKind::RelatedAggregate { .. } => {}
             }
         }
@@ -371,15 +570,21 @@ pub fn recompute_script_fields(
                 .map(|(field, value)| (field.data_key.clone(), value.clone()))
                 .collect::<HashMap<_, _>>();
 
-            let computed_value = match crate::steel::execute_client_script_typed(
-                &script.script,
+            let context = prepare_client_script_context(
+                script,
                 &form_state.table_name,
-                row_data,
-                form_state.related_row_cache.clone(),
-                form_state.table_column_types.clone(),
-                form_state.table_base_currencies.clone(),
-                &script.target_column_type,
-            ) {
+                &row_data,
+                &form_state.related_row_cache,
+                &form_state.table_column_types,
+                &form_state.table_base_currencies,
+            );
+            let computed_value = match context.and_then(|context| {
+                crate::steel::execute_client_script_typed(
+                    &script.script,
+                    &form_state.table_name,
+                    context,
+                )
+            }) {
                 Ok(value) => value.unwrap_or_default(),
                 Err(error) => {
                     errors.insert(format!("{}: {}", script.target_column, error));
@@ -443,6 +648,7 @@ fn script_depends_on_field(
             format!("{}_id", dep.target_table) == changed_field_key
         }
         FormScriptDependencyKind::SqlQuery { .. }
+        | FormScriptDependencyKind::Unsupported { .. }
         | FormScriptDependencyKind::RelatedAggregate { .. }
         | FormScriptDependencyKind::ColumnAccess { .. } => false,
     })
@@ -595,6 +801,14 @@ mod tests {
             ],
         );
         form.values = vec!["1".to_string(), "2".to_string(), String::new()];
+        form.table_column_types.insert(
+            "invoice".to_string(),
+            HashMap::from([
+                ("left".to_string(), "NUMERIC(10,2)".to_string()),
+                ("right".to_string(), "NUMERIC(10,2)".to_string()),
+                ("total".to_string(), "NUMERIC(10,2)".to_string()),
+            ]),
+        );
         form.set_table_scripts(vec![FormTableScript {
             id: 1,
             target_column: "total".to_string(),
@@ -639,6 +853,14 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "5".to_string(), String::new()];
         form.table_column_types.insert(
+            "invoice".to_string(),
+            HashMap::from([
+                ("department_id".to_string(), "BIGINT".to_string()),
+                ("amount".to_string(), "NUMERIC(10,2)".to_string()),
+                ("total".to_string(), "NUMERIC(10,2)".to_string()),
+            ]),
+        );
+        form.table_column_types.insert(
             "department".to_string(),
             HashMap::from([("bonus".to_string(), "NUMERIC(10,2)".to_string())]),
         );
@@ -673,6 +895,263 @@ mod tests {
         recompute_script_fields(&mut form, true).expect("script should recompute");
 
         assert_eq!(form.values[2], "7");
+    }
+
+    #[test]
+    fn prepared_context_exposes_only_declared_columns() {
+        let script = FormTableScript {
+            id: 1,
+            target_column: "total".to_string(),
+            target_column_type: "TEXT".to_string(),
+            script: r#"(steel_get_column "invoice" "secret")"#.to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "invoice".to_string(),
+                kind: FormScriptDependencyKind::ColumnAccess {
+                    column: "amount".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        };
+        let row_data = HashMap::from([
+            ("amount".to_string(), "10".to_string()),
+            ("secret".to_string(), "hidden".to_string()),
+        ]);
+        let table_column_types = HashMap::from([(
+            "invoice".to_string(),
+            HashMap::from([
+                ("amount".to_string(), "NUMERIC(10,2)".to_string()),
+                ("secret".to_string(), "TEXT".to_string()),
+            ]),
+        )]);
+
+        let context = prepare_client_script_context(
+            &script,
+            "invoice",
+            &row_data,
+            &HashMap::new(),
+            &table_column_types,
+            &HashMap::new(),
+        )
+        .expect("declared dependency should prepare");
+        let error = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
+            .expect_err("undeclared column must not be exposed");
+
+        assert!(error.contains("undeclared column"));
+    }
+
+    #[test]
+    fn count_over_money_is_a_plain_decimal_value() {
+        let script = FormTableScript {
+            id: 1,
+            target_column: "item_count".to_string(),
+            target_column_type: "NUMERIC(10,2)".to_string(),
+            script: r#"(+ @count(items.price via invoice) "1")"#.to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "items".to_string(),
+                kind: FormScriptDependencyKind::RelatedAggregate {
+                    operation: "count".to_string(),
+                    column: Some("price".to_string()),
+                    via_table: "invoice".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        };
+        let cache_key = crate::steel::aggregate_cache_key(
+            "count",
+            "items",
+            "price",
+            "invoice",
+        );
+        let related_row_cache = HashMap::from([(
+            cache_key,
+            HashMap::from([("value".to_string(), "3".to_string())]),
+        )]);
+        let table_column_types = HashMap::from([(
+            "items".to_string(),
+            HashMap::from([("price".to_string(), "money".to_string())]),
+        )]);
+        let table_base_currencies = HashMap::from([("items".to_string(), "EUR".to_string())]);
+
+        let context = prepare_client_script_context(
+            &script,
+            "invoice",
+            &HashMap::new(),
+            &related_row_cache,
+            &table_column_types,
+            &table_base_currencies,
+        )
+        .expect("money count should prepare as a plain value");
+        let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
+            .expect("plain count should support decimal arithmetic");
+
+        assert_eq!(result.as_deref(), Some("4"));
+    }
+
+    #[test]
+    fn empty_money_min_stays_empty_instead_of_becoming_money() {
+        let script = FormTableScript {
+            id: 1,
+            target_column: "minimum".to_string(),
+            target_column_type: "TEXT".to_string(),
+            script: "@min(items.price via invoice)".to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "items".to_string(),
+                kind: FormScriptDependencyKind::RelatedAggregate {
+                    operation: "min".to_string(),
+                    column: Some("price".to_string()),
+                    via_table: "invoice".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        };
+        let cache_key = crate::steel::aggregate_cache_key(
+            "min",
+            "items",
+            "price",
+            "invoice",
+        );
+        let related_row_cache = HashMap::from([(
+            cache_key,
+            HashMap::from([("value".to_string(), String::new())]),
+        )]);
+        let table_column_types = HashMap::from([(
+            "items".to_string(),
+            HashMap::from([("price".to_string(), "money".to_string())]),
+        )]);
+        let table_base_currencies = HashMap::from([("items".to_string(), "EUR".to_string())]);
+
+        let context = prepare_client_script_context(
+            &script,
+            "invoice",
+            &HashMap::new(),
+            &related_row_cache,
+            &table_column_types,
+            &table_base_currencies,
+        )
+        .expect("empty money minimum should prepare");
+        let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
+            .expect("empty money minimum should remain a plain empty value");
+
+        assert_eq!(result.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn money_sum_is_typed_and_checked_against_target_currency() {
+        let script = FormTableScript {
+            id: 1,
+            target_column: "total".to_string(),
+            target_column_type: "money".to_string(),
+            script: "@sum(items.price via invoice)".to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "items".to_string(),
+                kind: FormScriptDependencyKind::RelatedAggregate {
+                    operation: "sum".to_string(),
+                    column: Some("price".to_string()),
+                    via_table: "invoice".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        };
+        let cache_key = crate::steel::aggregate_cache_key(
+            "sum",
+            "items",
+            "price",
+            "invoice",
+        );
+        let related_row_cache = HashMap::from([(
+            cache_key,
+            HashMap::from([("value".to_string(), "12.5".to_string())]),
+        )]);
+        let table_column_types = HashMap::from([(
+            "items".to_string(),
+            HashMap::from([("price".to_string(), "money".to_string())]),
+        )]);
+        let table_base_currencies = HashMap::from([
+            ("invoice".to_string(), "EUR".to_string()),
+            ("items".to_string(), "EUR".to_string()),
+        ]);
+
+        let context = prepare_client_script_context(
+            &script,
+            "invoice",
+            &HashMap::new(),
+            &related_row_cache,
+            &table_column_types,
+            &table_base_currencies,
+        )
+        .expect("money sum should prepare as money");
+        let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
+            .expect("matching money aggregate should satisfy money target");
+
+        assert_eq!(result.as_deref(), Some("12.5"));
+    }
+
+    #[test]
+    fn prohibited_same_table_dependency_is_rejected_before_execution() {
+        let script = FormTableScript {
+            id: 1,
+            target_column: "copy".to_string(),
+            target_column_type: "TEXT".to_string(),
+            script: "@created_at".to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "invoice".to_string(),
+                kind: FormScriptDependencyKind::ColumnAccess {
+                    column: "created_at".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        };
+        let row_data = HashMap::from([(
+            "created_at".to_string(),
+            "2026-07-17T00:00:00Z".to_string(),
+        )]);
+        let table_column_types = HashMap::from([(
+            "invoice".to_string(),
+            HashMap::from([("created_at".to_string(), "TIMESTAMPTZ".to_string())]),
+        )]);
+
+        let error = prepare_client_script_context(
+            &script,
+            "invoice",
+            &row_data,
+            &HashMap::new(),
+            &table_column_types,
+            &HashMap::new(),
+        )
+        .expect_err("prohibited type must not enter the Steel context");
+
+        assert!(error.contains("prohibited type"));
+    }
+
+    #[test]
+    fn unknown_dependency_type_disables_client_evaluation() {
+        let script = FormTableScript::from(StoredTableScript {
+            id: 1,
+            target_column: "total".to_string(),
+            target_column_type: "TEXT".to_string(),
+            script: "\"value\"".to_string(),
+            description: String::new(),
+            dependencies: vec![PbScriptDependency {
+                target_table: "invoice".to_string(),
+                dependency_type: "future_dependency".to_string(),
+                column: String::new(),
+                query_fragment: String::new(),
+                operation: String::new(),
+                via_table: String::new(),
+            }],
+            recompute_on_dependency_change: false,
+        });
+
+        assert!(!script.client_evaluable);
+        assert!(matches!(
+            script.dependencies[0].kind,
+            FormScriptDependencyKind::Unsupported { .. }
+        ));
     }
 
     #[test]

@@ -291,7 +291,11 @@ impl AddLogicPageState {
                     let column_type = self.state.column_type_for(table_name, column);
                     let normalized_type = column_type.unwrap_or_default().to_ascii_lowercase();
                     let mut operations = vec!["count", "count_distinct"];
-                    if normalized_type == "int" || normalized_type.starts_with("decimal(") {
+                    if normalized_type == "int"
+                        || normalized_type == "money"
+                        || normalized_type.starts_with("decimal(")
+                        || normalized_type.starts_with("numeric(")
+                    {
                         operations.splice(0..0, ["sum", "min", "max"]);
                     } else if normalized_type == "boolean" {
                         operations.splice(0..0, ["any", "all"]);
@@ -1025,6 +1029,7 @@ mod tests {
             "project",
             vec![
                 ("budget".to_string(), "numeric".to_string()),
+                ("price".to_string(), "money".to_string()),
                 ("approved".to_string(), "boolean".to_string()),
             ],
         );
@@ -1054,6 +1059,11 @@ mod tests {
             .suggestions()
             .iter()
             .any(|suggestion| suggestion.value_to_store == "budget via "));
+        assert!(page
+            .script_editor
+            .suggestions()
+            .iter()
+            .any(|suggestion| suggestion.value_to_store == "price via "));
         assert!(!page
             .script_editor
             .suggestions()
@@ -1071,6 +1081,27 @@ mod tests {
             page.script_editor.current_text(),
             "@sum(project.budget via department)"
         );
+    }
+
+    #[test]
+    fn dependency_picker_offers_money_aggregates() {
+        let mut page = make_page();
+        page.state.set_table_columns_with_types(
+            "project",
+            vec![("price".to_string(), "money".to_string())],
+        );
+
+        let mut picker = page.build_dependency_picker();
+        picker
+            .input
+            .set_text("%table project %kind aggregate".to_string());
+        AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
+        assert!(picker.source_entries.iter().any(|entry| {
+            entry.fields.iter().any(|field| {
+                field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD
+                    && field.value == "@sum(project.price via )"
+            })
+        }));
     }
 
     #[test]

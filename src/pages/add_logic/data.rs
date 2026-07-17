@@ -357,6 +357,7 @@ impl AddLogicScriptProvider {
             "sum" | "min" | "max" => {
                 normalized == "int"
                     || normalized == "integer"
+                    || normalized == "money"
                     || normalized.starts_with("decimal")
                     || normalized.starts_with("numeric")
             }

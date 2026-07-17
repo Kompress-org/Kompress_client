@@ -1,7 +1,7 @@
 use regex::Regex;
 use rust_decimal::Decimal;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use steel::rvals::{FromSteelVal, IntoSteelVal, SteelVal};
 use steel::steel_vm::engine::{Engine, GlobalCheckpoint};
@@ -18,12 +18,17 @@ const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
 type SharedClientSteelContext = Arc<RwLock<ClientSteelContext>>;
 
 #[derive(Debug, Clone, Default)]
-struct ClientSteelContext {
-    current_table: String,
-    row_data: HashMap<String, String>,
-    related_row_cache: HashMap<String, HashMap<String, String>>,
-    table_column_types: HashMap<String, HashMap<String, String>>,
-    table_base_currencies: HashMap<String, String>,
+pub(crate) struct ClientSteelContext {
+    column_values: HashMap<(String, String), ScriptValue>,
+    aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
+    present_variables: HashSet<String>,
+    target_money_currency: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum ScriptValue {
+    Plain(String),
+    Money(SteelMoney),
 }
 
 struct ClientSteelRuntime {
@@ -56,47 +61,19 @@ pub fn warm_client_runtime() {
     });
 }
 
-pub fn execute_client_script(
+pub(crate) fn execute_client_script_typed(
     script: &str,
     current_table: &str,
-    row_data: HashMap<String, String>,
-    related_row_cache: HashMap<String, HashMap<String, String>>,
-    table_column_types: HashMap<String, HashMap<String, String>>,
+    context: ClientSteelContext,
 ) -> Result<Option<String>, String> {
-    execute_client_script_typed(
-        script,
-        current_table,
-        row_data,
-        related_row_cache,
-        table_column_types,
-        HashMap::new(),
-        "",
-    )
-}
-
-pub fn execute_client_script_typed(
-    script: &str,
-    current_table: &str,
-    row_data: HashMap<String, String>,
-    related_row_cache: HashMap<String, HashMap<String, String>>,
-    table_column_types: HashMap<String, HashMap<String, String>>,
-    table_base_currencies: HashMap<String, String>,
-    target_column_type: &str,
-) -> Result<Option<String>, String> {
+    super::script_safety::validate_script_is_read_only(script)
+        .map_err(|error| format!("Unsafe Steel script rejected: {error}"))?;
     let runtime = shared_runtime();
     let mut runtime = match runtime.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     };
-    runtime.execute(
-        script,
-        current_table,
-        row_data,
-        related_row_cache,
-        table_column_types,
-        table_base_currencies,
-        target_column_type,
-    )
+    runtime.execute(script, current_table, context)
 }
 
 pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> String {
@@ -253,110 +230,34 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
 }
 
 impl ClientSteelContext {
-    fn get_column_type(&self, table_name: &str, column_name: &str) -> Option<&str> {
-        self.table_column_types
-            .get(table_name)
-            .and_then(|columns| columns.get(column_name))
-            .map(|ty| ty.as_str())
-    }
-
-    fn convert_value_to_steel_format(&self, value: &str, column_type: Option<&str>) -> String {
-        let Some(column_type) = column_type else {
-            return value.to_string();
-        };
-
-        match normalize_data_type(column_type).as_str() {
-            "BOOLEAN" | "BOOL" => match value.to_lowercase().as_str() {
-                "true" | "t" | "1" | "yes" | "on" => "#true".to_string(),
-                "false" | "f" | "0" | "no" | "off" => "#false".to_string(),
-                _ => value.to_string(),
-            },
-            _ => value.to_string(),
+    pub(crate) fn new(
+        column_values: HashMap<(String, String), ScriptValue>,
+        aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
+        present_variables: HashSet<String>,
+        target_money_currency: Option<String>,
+    ) -> Self {
+        Self {
+            column_values,
+            aggregate_values,
+            present_variables,
+            target_money_currency,
         }
-    }
-
-    fn validate_column_type(&self, table_name: &str, column_name: &str) -> Option<&str> {
-        let column_type = self.get_column_type(table_name, column_name)?;
-        if is_prohibited_type(column_type) {
-            return None;
-        }
-        Some(column_type)
-    }
-
-    fn value_to_steel(
-        &self,
-        table: &str,
-        value: String,
-        column_type: Option<&str>,
-    ) -> Result<SteelVal, SteelVal> {
-        if column_type.is_some_and(|column_type| normalize_data_type(column_type) == "MONEY") {
-            let currency = self.table_base_currencies.get(table).ok_or_else(|| {
-                SteelVal::StringV(format!("Money table '{}' has no base currency", table).into())
-            })?;
-            let amount = Decimal::from_str(&value).map_err(|_| {
-                SteelVal::StringV(format!("Invalid money amount: {}", value).into())
-            })?;
-            return SteelMoney::new(amount, currency)
-                .and_then(|money| money.into_steelval().map_err(|error| error.to_string()))
-                .map_err(|error| SteelVal::StringV(error.into()));
-        }
-
-        Ok(SteelVal::StringV(
-            self.convert_value_to_steel_format(&value, column_type)
-                .into(),
-        ))
     }
 
     fn steel_get_column(&self, table: &str, column: &str) -> Result<SteelVal, SteelVal> {
-        if table == self.current_table {
-            let column_type = self.validate_column_type(table, column);
-            return self
-                .row_data
-                .get(column)
-                .cloned()
-                .ok_or_else(|| SteelVal::StringV(format!("Column {column} not found").into()))
-                .and_then(|value| self.value_to_steel(table, value, column_type))
-        }
-
-        let column_type = self
-            .validate_column_type(table, column)
-            .ok_or_else(|| SteelVal::StringV("Column access not available".into()))?;
-
-        let fk_key = format!("{}_id", table);
-        let id = self
-            .row_data
-            .get(&fk_key)
-            .and_then(|value| value.parse::<i64>().ok())
-            .ok_or_else(|| SteelVal::StringV("Foreign key not available".into()))?;
-
-        self.lookup_related_value(table, id, column, Some(column_type))
-    }
-
-    fn lookup_related_value(
-        &self,
-        table: &str,
-        id: i64,
-        column: &str,
-        column_type: Option<&str>,
-    ) -> Result<SteelVal, SteelVal> {
-        let cache_key = related_row_cache_key(table, id);
-        let value = self
-            .related_row_cache
-            .get(&cache_key)
-            .and_then(|row| row.get(column))
+        self.column_values
+            .get(&(table.to_string(), column.to_string()))
             .cloned()
             .ok_or_else(|| {
                 SteelVal::StringV(
-                    format!("Related value is not hydrated: {table}.{column} for row {id}")
-                        .into(),
+                    format!("Script requested undeclared column '{table}.{column}'").into(),
                 )
-            })?;
-
-        self.value_to_steel(table, value, column_type)
+            })?
+            .into_steel_value()
     }
 
     fn has_var(&self, var_name: &str) -> bool {
-        self.row_data.contains_key(var_name)
+        self.present_variables.contains(var_name)
     }
 
     fn aggregate_value(
@@ -365,17 +266,36 @@ impl ClientSteelContext {
         table: &str,
         column: &str,
         anchor: &str,
-    ) -> Result<&str, String> {
-        self.related_row_cache
-            .get(&aggregate_cache_key(operation, table, column, anchor))
-            .and_then(|entry| entry.get("value"))
-            .map(String::as_str)
+    ) -> Result<ScriptValue, String> {
+        self.aggregate_values
+            .get(&(
+                operation.to_string(),
+                table.to_string(),
+                column.to_string(),
+                anchor.to_string(),
+            ))
+            .cloned()
             .ok_or_else(|| {
                 format!(
-                    "Aggregate value is not hydrated: {}({}.{} via {})",
-                    operation, table, column, anchor
+                    "Script requested undeclared aggregate '{}' on '{}' via '{}'",
+                    operation, table, anchor
                 )
             })
+    }
+
+    fn target_money_currency(&self) -> Option<&str> {
+        self.target_money_currency.as_deref()
+    }
+}
+
+impl ScriptValue {
+    fn into_steel_value(self) -> Result<SteelVal, SteelVal> {
+        match self {
+            Self::Plain(value) => Ok(SteelVal::StringV(value.into())),
+            Self::Money(value) => value
+                .into_steelval()
+                .map_err(|error| SteelVal::StringV(error.to_string().into())),
+        }
     }
 }
 
@@ -399,26 +319,13 @@ impl ClientSteelRuntime {
         &mut self,
         script: &str,
         current_table: &str,
-        row_data: HashMap<String, String>,
-        related_row_cache: HashMap<String, HashMap<String, String>>,
-        table_column_types: HashMap<String, HashMap<String, String>>,
-        table_base_currencies: HashMap<String, String>,
-        target_column_type: &str,
+        context: ClientSteelContext,
     ) -> Result<Option<String>, String> {
         let script = prepare_runtime_script(script, current_table);
-        let script = wrap_script_with_bindings(&script, &row_data);
+        let target_money_currency = context.target_money_currency().map(str::to_string);
 
         self.reset_runtime_state();
-        {
-            let mut context = write_context(&self.context);
-            *context = ClientSteelContext {
-                current_table: current_table.to_string(),
-                row_data,
-                related_row_cache,
-                table_column_types,
-                table_base_currencies: table_base_currencies.clone(),
-            };
-        }
+        *write_context(&self.context) = context;
 
         let results = self.vm.compile_and_run_raw_program(script);
 
@@ -426,17 +333,7 @@ impl ClientSteelRuntime {
         *write_context(&self.context) = ClientSteelContext::default();
 
         let results = results.map_err(|error| error.to_string())?;
-        let target_money_currency = if normalize_data_type(target_column_type) == "MONEY" {
-            Some(
-                table_base_currencies
-                    .get(current_table)
-                    .ok_or_else(|| "Money target table has no base currency".to_string())?
-                    .as_str(),
-            )
-        } else {
-            None
-        };
-        Ok(process_string_results(results, target_money_currency)?
+        Ok(process_string_results(results, target_money_currency.as_deref())?
             .pop()
             .map(|value| value.trim().to_string()))
     }
@@ -500,14 +397,13 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
             move |operation: String, table: String, column: String, anchor: String| -> Result<SteelVal, String> {
                 let context = read_context(&ctx);
                 let value = context.aggregate_value(&operation, &table, &column, &anchor)?;
-                if value.is_empty() {
-                    Ok(SteelVal::StringV(String::new().into()))
-                } else if matches!(operation.as_str(), "any" | "all") {
-                    Ok(SteelVal::BoolV(matches!(value, "true" | "t" | "1")))
+                if matches!(operation.as_str(), "any" | "all") {
+                    let ScriptValue::Plain(value) = value else {
+                        return Err("Boolean aggregate unexpectedly returned money".to_string());
+                    };
+                    Ok(SteelVal::BoolV(matches!(value.as_str(), "true" | "t" | "1")))
                 } else {
-                    let column_type = context.get_column_type(&table, &column);
-                    context.value_to_steel(&table, value.to_string(), column_type)
-                        .map_err(|error| error.to_string())
+                    value.into_steel_value().map_err(|error| error.to_string())
                 }
             }
         },
@@ -519,7 +415,7 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
             move |table: String, anchor: String| -> Result<SteelVal, String> {
                 let context = read_context(&ctx);
                 let value = context.aggregate_value("count_rows", &table, "", &anchor)?;
-                Ok(SteelVal::StringV(value.to_string().into()))
+                value.into_steel_value().map_err(|error| error.to_string())
             }
         },
     );
@@ -530,7 +426,10 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
             move |table: String, anchor: String| -> Result<SteelVal, String> {
                 let context = read_context(&ctx);
                 let value = context.aggregate_value("exists", &table, "", &anchor)?;
-                Ok(SteelVal::BoolV(matches!(value, "true" | "t" | "1")))
+                let ScriptValue::Plain(value) = value else {
+                    return Err("Exists aggregate unexpectedly returned money".to_string());
+                };
+                Ok(SteelVal::BoolV(matches!(value.as_str(), "true" | "t" | "1")))
             }
         },
     );
@@ -592,25 +491,6 @@ fn process_string_results(
     Ok(strings)
 }
 
-fn wrap_script_with_bindings(script: &str, row_data: &HashMap<String, String>) -> String {
-    let bindings = row_data
-        .iter()
-        .map(|(key, value)| format!(r#"({key} "{}")"#, escape_steel_string(value)))
-        .collect::<Vec<_>>()
-        .join(" ");
-
-    format!("(let ({bindings}) {script})")
-}
-
-fn escape_steel_string(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t")
-}
-
 fn script_needs_decimal_transform(script: &str) -> bool {
     if script.contains('$') {
         return true;
@@ -625,7 +505,7 @@ fn script_needs_decimal_transform(script: &str) -> bool {
     pattern.is_match(script)
 }
 
-fn normalize_data_type(data_type: &str) -> String {
+pub(crate) fn normalize_data_type(data_type: &str) -> String {
     data_type
         .to_uppercase()
         .split('(')
@@ -635,16 +515,53 @@ fn normalize_data_type(data_type: &str) -> String {
         .to_string()
 }
 
-fn is_prohibited_type(data_type: &str) -> bool {
+pub(crate) fn is_prohibited_type(data_type: &str) -> bool {
     let normalized_type = normalize_data_type(data_type);
     PROHIBITED_TYPES
         .iter()
         .any(|prohibited| normalized_type.starts_with(prohibited))
 }
 
+pub(crate) fn script_value(
+    value: &str,
+    field_type: Option<&str>,
+    base_currency: Option<&str>,
+) -> Result<ScriptValue, String> {
+    if field_type.is_some_and(|field_type| normalize_data_type(field_type) == "MONEY") {
+        let currency = base_currency.ok_or_else(|| "Money script input has no base currency".to_string())?;
+        let amount = Decimal::from_str(value)
+            .map_err(|_| format!("Invalid stored money amount: {value}"))?;
+        return SteelMoney::new(amount, currency).map(ScriptValue::Money);
+    }
+
+    let value = match field_type.map(normalize_data_type).as_deref() {
+        Some("BOOLEAN" | "BOOL") => match value.to_ascii_lowercase().as_str() {
+            "true" | "t" | "1" | "yes" | "on" => "#true".to_string(),
+            "false" | "f" | "0" | "no" | "off" => "#false".to_string(),
+            _ => value.to_string(),
+        },
+        _ => value.to_string(),
+    };
+    Ok(ScriptValue::Plain(value))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn context(
+        column_values: HashMap<(String, String), ScriptValue>,
+        aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
+        present_variables: &[&str],
+        target_money_currency: Option<&str>,
+    ) -> ClientSteelContext {
+        ClientSteelContext::new(
+            column_values,
+            aggregate_values,
+            present_variables.iter().map(|value| (*value).to_string()).collect(),
+            target_money_currency.map(str::to_string),
+        )
+    }
 
     #[test]
     fn expands_same_table_reference_shorthand() {
@@ -687,17 +604,27 @@ mod tests {
     }
 
     #[test]
-    fn executes_related_aggregate_from_hydrated_cache() {
-        let cache_key = aggregate_cache_key("sum", "d", "amount", "m");
-        let result = execute_client_script(
+    fn executes_related_aggregate_from_prepared_context() {
+        let result = execute_client_script_typed(
             "(+ @sum(d.amount via m) @fee)",
             "b",
-            HashMap::from([("fee".to_string(), "4".to_string())]),
-            HashMap::from([(
-                cache_key,
-                HashMap::from([("value".to_string(), "6".to_string())]),
-            )]),
-            HashMap::new(),
+            context(
+                HashMap::from([(
+                    ("b".to_string(), "fee".to_string()),
+                    ScriptValue::Plain("4".to_string()),
+                )]),
+                HashMap::from([(
+                    (
+                        "sum".to_string(),
+                        "d".to_string(),
+                        "amount".to_string(),
+                        "m".to_string(),
+                    ),
+                    ScriptValue::Plain("6".to_string()),
+                )]),
+                &["fee"],
+                None,
+            ),
         );
 
         assert_eq!(result.expect("script should execute").as_deref(), Some("10"));
@@ -705,76 +632,62 @@ mod tests {
 
     #[test]
     fn preserves_empty_aggregate_as_no_value() {
-        let cache_key = aggregate_cache_key("sum", "d", "amount", "m");
-        let result = execute_client_script(
+        let result = execute_client_script_typed(
             "@sum(d.amount via m)",
             "b",
-            HashMap::new(),
-            HashMap::from([(
-                cache_key,
-                HashMap::from([("value".to_string(), String::new())]),
-            )]),
-            HashMap::new(),
+            context(
+                HashMap::new(),
+                HashMap::from([(
+                    (
+                        "sum".to_string(),
+                        "d".to_string(),
+                        "amount".to_string(),
+                        "m".to_string(),
+                    ),
+                    ScriptValue::Plain(String::new()),
+                )]),
+                &[],
+                None,
+            ),
         );
 
         assert_eq!(result.expect("script should execute").as_deref(), Some(""));
     }
 
     #[test]
-    fn row_bindings_do_not_leak_between_runs() {
-        let first = execute_client_script(
+    fn row_values_are_not_exposed_as_bare_bindings() {
+        let result = execute_client_script_typed(
             "foo",
             "invoice",
-            HashMap::from([("foo".to_string(), "bar".to_string())]),
-            HashMap::new(),
-            HashMap::new(),
-        );
-        let second = execute_client_script(
-            "foo",
-            "invoice",
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            context(HashMap::new(), HashMap::new(), &["foo"], None),
         );
 
-        assert_eq!(first.expect("script should execute").as_deref(), Some("bar"));
-        assert!(second.is_err());
+        assert!(result.is_err());
     }
 
     #[test]
-    fn script_globals_do_not_leak_between_runs() {
-        let first = execute_client_script(
+    fn script_global_definitions_are_rejected() {
+        let result = execute_client_script_typed(
             r#"(begin (define leaked "x") leaked)"#,
             "invoice",
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-        );
-        let second = execute_client_script(
-            "leaked",
-            "invoice",
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            ClientSteelContext::default(),
         );
 
-        assert_eq!(first.expect("script should execute").as_deref(), Some("x"));
-        assert!(second.is_err());
+        assert!(result.is_err());
     }
 
     #[test]
     fn money_uses_explicit_operations_and_preserves_currency() {
+        let price = script_value("10", Some("money"), Some("EUR")).unwrap();
         let result = execute_client_script_typed(
             r#"(money-mul (steel_get_column "invoice" "price") (+ "1" "1.5"))"#,
             "invoice",
-            HashMap::from([("price".to_string(), "10".to_string())]),
-            HashMap::new(),
-            HashMap::from([(
-                "invoice".to_string(),
-                HashMap::from([("price".to_string(), "money".to_string())]),
-            )]),
-            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
-            "money",
+            context(
+                HashMap::from([(("invoice".to_string(), "price".to_string()), price)]),
+                HashMap::new(),
+                &["price"],
+                Some("EUR"),
+            ),
         )
         .expect("money script should execute");
 
@@ -783,17 +696,16 @@ mod tests {
 
     #[test]
     fn decimal_arithmetic_cannot_consume_money() {
+        let price = script_value("10", Some("money"), Some("EUR")).unwrap();
         let result = execute_client_script_typed(
             r#"(+ (steel_get_column "invoice" "price") "1")"#,
             "invoice",
-            HashMap::from([("price".to_string(), "10".to_string())]),
-            HashMap::new(),
-            HashMap::from([(
-                "invoice".to_string(),
-                HashMap::from([("price".to_string(), "money".to_string())]),
-            )]),
-            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
-            "money",
+            context(
+                HashMap::from([(("invoice".to_string(), "price".to_string()), price)]),
+                HashMap::new(),
+                &["price"],
+                Some("EUR"),
+            ),
         );
 
         assert!(result.is_err());
@@ -801,17 +713,16 @@ mod tests {
 
     #[test]
     fn money_amount_can_feed_decimal_arithmetic() {
+        let price = script_value("10", Some("money"), Some("EUR")).unwrap();
         let result = execute_client_script_typed(
             r#"(+ (money-amount (steel_get_column "invoice" "price") "EUR") "2.5")"#,
             "invoice",
-            HashMap::from([("price".to_string(), "10".to_string())]),
-            HashMap::new(),
-            HashMap::from([(
-                "invoice".to_string(),
-                HashMap::from([("price".to_string(), "money".to_string())]),
-            )]),
-            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
-            "decimal(10,2)",
+            context(
+                HashMap::from([(("invoice".to_string(), "price".to_string()), price)]),
+                HashMap::new(),
+                &["price"],
+                None,
+            ),
         )
         .expect("money amount should feed decimal arithmetic");
 
@@ -820,17 +731,16 @@ mod tests {
 
     #[test]
     fn money_amount_rejects_unexpected_currency() {
+        let price = script_value("10", Some("money"), Some("EUR")).unwrap();
         let result = execute_client_script_typed(
             r#"(money-amount (steel_get_column "invoice" "price") "USD")"#,
             "invoice",
-            HashMap::from([("price".to_string(), "10".to_string())]),
-            HashMap::new(),
-            HashMap::from([(
-                "invoice".to_string(),
-                HashMap::from([("price".to_string(), "money".to_string())]),
-            )]),
-            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
-            "decimal(10,2)",
+            context(
+                HashMap::from([(("invoice".to_string(), "price".to_string()), price)]),
+                HashMap::new(),
+                &["price"],
+                None,
+            ),
         );
 
         assert!(result.is_err());

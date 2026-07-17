@@ -797,6 +797,9 @@ fn script_dependency_summary(
             ),
             None => format!("{}({}) via {}", operation, dependency.target_table, via_table),
         },
+        FormScriptDependencyKind::Unsupported { dependency_type } => {
+            format!("unsupported {}", dependency_type)
+        }
     }
 }
 
