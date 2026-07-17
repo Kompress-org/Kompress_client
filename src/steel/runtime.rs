@@ -802,7 +802,7 @@ mod tests {
     #[test]
     fn money_amount_can_feed_decimal_arithmetic() {
         let result = execute_client_script_typed(
-            r#"(+ (money-amount (steel_get_column "invoice" "price")) "2.5")"#,
+            r#"(+ (money-amount (steel_get_column "invoice" "price") "EUR") "2.5")"#,
             "invoice",
             HashMap::from([("price".to_string(), "10".to_string())]),
             HashMap::new(),
@@ -816,6 +816,24 @@ mod tests {
         .expect("money amount should feed decimal arithmetic");
 
         assert_eq!(result.as_deref(), Some("12.5"));
+    }
+
+    #[test]
+    fn money_amount_rejects_unexpected_currency() {
+        let result = execute_client_script_typed(
+            r#"(money-amount (steel_get_column "invoice" "price") "USD")"#,
+            "invoice",
+            HashMap::from([("price".to_string(), "10".to_string())]),
+            HashMap::new(),
+            HashMap::from([(
+                "invoice".to_string(),
+                HashMap::from([("price".to_string(), "money".to_string())]),
+            )]),
+            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
+            "decimal(10,2)",
+        );
+
+        assert!(result.is_err());
     }
 
 }
