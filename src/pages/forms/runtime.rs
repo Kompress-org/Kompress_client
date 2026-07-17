@@ -204,7 +204,7 @@ pub fn schedule_full_computed_refresh(
 ) -> bool {
     // TODO(multiclient-computed-refresh): A future server row-change subscription should route a
     // matching displayed-row invalidation through this function. The event carries identity and
-    // revision only; this path remains responsible for fresh DataFusion hydration and Steel
+    // revision only; this path remains responsible for fresh SQLx hydration and Steel
     // evaluation. See server/docs/multiclient_computed_refresh.md.
     let editor_instance = app_state.editor_instance_for_path(path);
     schedule_full_computed_refresh_for_instance(grpc_client, app_state, &editor_instance)
