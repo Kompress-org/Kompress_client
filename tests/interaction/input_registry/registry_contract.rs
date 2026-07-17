@@ -60,7 +60,6 @@ mod system_defaults {
     fn system_defaults_has_required_modes() {
         let reg = input_registry::system_defaults();
         assert!(reg.maps.contains_key("general"), "Should have general mode");
-        assert!(reg.maps.contains_key("common"), "Should have common mode");
         assert!(reg.maps.contains_key("command"), "Should have command mode");
         assert!(reg.maps.contains_key("picker"), "Should have picker mode");
         assert!(reg.maps.contains_key("palette"), "Should have palette mode");
@@ -94,21 +93,24 @@ mod system_defaults {
     }
 
     #[test]
-    fn system_defaults_common_has_shared_navigation() {
+    fn system_defaults_common_has_no_overrides() {
         let reg = input_registry::system_defaults();
-        let common = reg.maps.get("common").unwrap();
 
         // Ctrl+C is deliberately NOT mapped to quit — it would prevent normal
-        // text editing in canvas INS mode. Use Ctrl+Q / :q / q to quit instead.
+        // text editing in canvas INS mode. Use :q / q to quit instead.
         let ctrl_c_seq = vec![key_chord(KeyCode::Char('c'), KeyModifiers::CONTROL)];
         assert!(
-            !common.bindings.contains_key(&ctrl_c_seq),
+            reg.maps
+                .get("common")
+                .is_none_or(|common| !common.bindings.contains_key(&ctrl_c_seq)),
             "Ctrl+C should NOT be bound to a global action"
         );
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
         assert!(
-            !common.bindings.contains_key(&esc_seq),
+            reg.maps
+                .get("common")
+                .is_none_or(|common| !common.bindings.contains_key(&esc_seq)),
             "Esc should be inherited from general nav_esc"
         );
     }
@@ -159,11 +161,12 @@ mod system_defaults {
         config.editor.keybinding_mode = EditorKeybindingMode::Emacs;
 
         let reg = input_registry::load_from_config(&config);
-        let insert = reg.maps.get("ins").unwrap();
         let ctrl_f_seq = vec![key_chord(KeyCode::Char('f'), KeyModifiers::CONTROL)];
 
         assert!(
-            insert.bindings.get(&ctrl_f_seq).is_none(),
+            reg.maps
+                .get("ins")
+                .is_none_or(|insert| !insert.bindings.contains_key(&ctrl_f_seq)),
             "canvas editing commands must not be mirrored into the global ins map"
         );
     }
@@ -186,11 +189,15 @@ mod system_defaults {
             let reg = input_registry::load_from_config(&config);
 
             assert!(
-                reg.maps.get("ins").unwrap().bindings.is_empty(),
+                reg.maps
+                    .get("ins")
+                    .is_none_or(|insert| insert.bindings.is_empty()),
                 "ins map must not carry canvas preset defaults"
             );
             assert!(
-                reg.maps.get("sel").unwrap().bindings.is_empty(),
+                reg.maps
+                    .get("sel")
+                    .is_none_or(|select| select.bindings.is_empty()),
                 "sel map must not carry canvas preset defaults"
             );
         }

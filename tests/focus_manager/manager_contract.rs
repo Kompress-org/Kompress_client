@@ -333,6 +333,7 @@ fn activate_enters_registered_section() {
         0,
     ));
     fm.leave_section();
+    fm.set_section_items(vec![(0, 3)]);
 
     fm.apply_client_focus_intent(client::focus_manager::FocusIntent::Activate);
 

@@ -218,7 +218,12 @@ impl BufferState {
         let existing_pos = self.existing_position_for_view(&view);
         match existing_pos {
             Some(pos) => {
-                self.history[pos] = view.clone();
+                if !matches!(
+                    (&self.history[pos], &view),
+                    (AppView::FormBuffer { .. }, AppView::Form(_))
+                ) {
+                    self.history[pos] = view.clone();
+                }
                 self.active_index = pos;
             }
             None => {

@@ -18,7 +18,7 @@ use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::admin::admin::state::{AdminButton, AdminSection};
-use client::pages::admin::main::state::NonAdminSection;
+use client::pages::admin::main::state::{NonAdminButton, NonAdminSection};
 use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
@@ -100,6 +100,8 @@ fn admin_default_focus_targets_are_exact() {
             FocusTarget::Button(AdminButton::AddValidation.index()),
             FocusTarget::Button(AdminButton::AddRule.index()),
             FocusTarget::Button(AdminButton::AddTable.index()),
+            FocusTarget::Button(AdminButton::Import.index()),
+            FocusTarget::Button(AdminButton::Export.index()),
             FocusTarget::Button(AdminButton::Logout.index()),
         ]
     );
@@ -109,7 +111,11 @@ fn admin_default_focus_targets_are_exact() {
 fn non_admin_default_focus_targets_are_exact() {
     assert_eq!(
         NonAdminState::default().focus_targets(),
-        vec![FocusTarget::Section(NonAdminSection::Profiles as usize)]
+        vec![
+            FocusTarget::Section(NonAdminSection::Profiles as usize),
+            FocusTarget::Button(NonAdminButton::Print.index()),
+            FocusTarget::Button(NonAdminButton::Return.index()),
+        ]
     );
 }
 
@@ -125,6 +131,7 @@ fn add_table_columns_step_focus_targets_are_exact() {
             FocusTarget::CanvasField(2),
             FocusTarget::CanvasField(3),
             FocusTarget::CanvasField(4),
+            FocusTarget::CanvasField(5),
             FocusTarget::Button(AddTableButton::AddColumn.index()),
             FocusTarget::Section(AddTableSection::Columns as usize),
             FocusTarget::Button(AddTableButton::Continue.index()),
@@ -222,13 +229,14 @@ fn add_validation_set_default_focus_targets_are_exact() {
             FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
             FocusTarget::Button(AddValidationSetButton::NewSet.index()),
             FocusTarget::Button(AddValidationSetButton::GlobalRule.index()),
+            FocusTarget::Button(AddValidationSetButton::Remove.index()),
             FocusTarget::Button(AddValidationSetButton::Cancel.index()),
         ]
     );
 }
 
 #[test]
-fn add_logic_focus_targets_include_internal_script_editor_last() {
+fn add_logic_focus_targets_include_internal_script_editor() {
     let targets = AddLogicPageState::new(
         "profile".to_string(),
         1,
@@ -242,13 +250,13 @@ fn add_logic_focus_targets_include_internal_script_editor_last() {
         vec![
             FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
+            FocusTarget::InternalCanvasField(2),
             FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
             FocusTarget::Button(AddLogicButton::Save.index()),
             FocusTarget::Button(AddLogicButton::Cancel.index()),
-            FocusTarget::InternalCanvasField(2),
         ]
     );
-    assert!(!targets.last().unwrap().is_top_level_navigable());
+    assert!(!targets[2].is_top_level_navigable());
 }
 
 #[test]

@@ -139,9 +139,9 @@ fn add_logic_preview_focus_is_section_and_script_editor_is_internal_canvas() {
             .iter()
             .any(|target| matches!(target, FocusTarget::Section(_)))
     );
-    assert!(matches!(
-        targets.last(),
-        Some(FocusTarget::InternalCanvasField(_))
-    ));
-    assert!(!targets.last().unwrap().is_top_level_navigable());
+    let script_editor = targets
+        .iter()
+        .find(|target| matches!(target, FocusTarget::InternalCanvasField(_)))
+        .expect("script editor should be an internal canvas field");
+    assert!(!script_editor.is_top_level_navigable());
 }

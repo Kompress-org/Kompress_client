@@ -184,34 +184,19 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
 // =============================================================================
 
 #[rstest]
-fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipeline) {
+fn test_common_save_actions(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["common".to_string()];
 
-    // Test quit (ctrl+q)
+    // Test save (ctrl+s)
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('q'), KeyModifiers::CONTROL),
+        key_event(KeyCode::Char('s'), KeyModifiers::CONTROL),
         modes.clone(),
         &test_config,
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::ForceQuit))
-    ));
-
-    // Test force_quit (ctrl+shift+q)
-    let response = TestProcess::process(
-        &mut test_pipeline,
-        key_event(
-            KeyCode::Char('q'),
-            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
-        ),
-        modes.clone(),
-        &test_config,
-    );
-    assert!(matches!(
-        response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::ForceQuit))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Save))
     ));
 
     // Test save_and_quit (ctrl+shift+s)
@@ -231,8 +216,8 @@ fn test_common_quit_actions(test_config: Config, mut test_pipeline: InputPipelin
 }
 
 #[rstest]
-fn test_common_toggle_actions(test_config: Config, mut test_pipeline: InputPipeline) {
-    let modes = vec!["common".to_string()];
+fn test_global_toggle_actions(test_config: Config, mut test_pipeline: InputPipeline) {
+    let modes = vec!["global".to_string()];
 
     // Test toggle_sidebar (ctrl+t)
     let response = TestProcess::process(
