@@ -11,8 +11,9 @@ use common::proto::komp_ac::document_data::{
 };
 use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchResponse};
 use common::proto::komp_ac::table_definition::{
-    PostTableDefinitionRequest, ProfileTreeResponse, RenameColumnAliasRequest,
-    RenameColumnAliasResponse, TableDefinitionResponse,
+    GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
+    ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
+    TableDefinitionResponse,
     table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
@@ -322,6 +323,18 @@ impl GrpcClient {
             .get_profile_tree(request)
             .await
             .context("gRPC GetProfileTree call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn get_profile_details(
+        &mut self,
+        profile_name: String,
+    ) -> Result<GetProfileDetailsResponse> {
+        let response = self
+            .table_definition_client
+            .get_profile_details(Request::new(GetProfileDetailsRequest { profile_name }))
+            .await
+            .context("gRPC GetProfileDetails call failed")?;
         Ok(response.into_inner())
     }
 

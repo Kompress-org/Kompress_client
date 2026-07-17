@@ -35,6 +35,31 @@ impl UiService {
             .insert(cache_key, Arc::new(table_structure.clone()));
         tracing::info!("Schema for '{}.{}' cached.", profile_name, table_name);
 
+        let profile_details = grpc_client
+            .get_profile_details(profile_name.to_string())
+            .await
+            .context(format!("Failed to get logical table metadata for {}", profile_name))?;
+        let table_column_types = profile_details
+            .tables
+            .iter()
+            .map(|table| {
+                (
+                    table.name.clone(),
+                    table
+                        .columns
+                        .iter()
+                        .map(|column| (column.name.clone(), column.field_type.clone()))
+                        .collect::<std::collections::HashMap<_, _>>(),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let table_base_currencies = profile_details
+            .tables
+            .iter()
+            .filter(|table| !table.base_currency.is_empty())
+            .map(|table| (table.name.clone(), table.base_currency.clone()))
+            .collect::<std::collections::HashMap<_, _>>();
+
         let table_scripts: Vec<FormTableScript> = grpc_client
             .get_table_scripts(profile_name.to_string(), table_name.to_string())
             .await
@@ -119,6 +144,15 @@ impl UiService {
         }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+        if let Some(current_types) = table_column_types.get(table_name) {
+            for field in &mut form_state.fields {
+                if let Some(logical_type) = current_types.get(&field.data_key) {
+                    field.data_type = logical_type.clone();
+                }
+            }
+        }
+        form_state.table_column_types = table_column_types;
+        form_state.table_base_currencies = table_base_currencies;
         form_state.set_table_scripts(table_scripts);
 
         #[cfg(feature = "validation")]

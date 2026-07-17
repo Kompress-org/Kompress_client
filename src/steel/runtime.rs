@@ -1,11 +1,18 @@
 use regex::Regex;
+use rust_decimal::Decimal;
+use std::str::FromStr;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
-use steel::rvals::SteelVal;
+use steel::rvals::{FromSteelVal, IntoSteelVal, SteelVal};
 use steel::steel_vm::engine::{Engine, GlobalCheckpoint};
 use steel::steel_vm::register_fn::RegisterFn;
 use steel_decimal::SteelDecimal;
 use steel_decimal::registry::FunctionRegistry;
+
+use super::money::{
+    money_abs, money_add, money_div, money_eq, money_gt, money_gte, money_lt, money_lte,
+    money_mul, money_new, money_sub, SteelMoney,
+};
 
 const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
 type SharedClientSteelContext = Arc<RwLock<ClientSteelContext>>;
@@ -16,6 +23,7 @@ struct ClientSteelContext {
     row_data: HashMap<String, String>,
     related_row_cache: HashMap<String, HashMap<String, String>>,
     table_column_types: HashMap<String, HashMap<String, String>>,
+    table_base_currencies: HashMap<String, String>,
 }
 
 struct ClientSteelRuntime {
@@ -55,6 +63,26 @@ pub fn execute_client_script(
     related_row_cache: HashMap<String, HashMap<String, String>>,
     table_column_types: HashMap<String, HashMap<String, String>>,
 ) -> Result<Option<String>, String> {
+    execute_client_script_typed(
+        script,
+        current_table,
+        row_data,
+        related_row_cache,
+        table_column_types,
+        HashMap::new(),
+        "",
+    )
+}
+
+pub fn execute_client_script_typed(
+    script: &str,
+    current_table: &str,
+    row_data: HashMap<String, String>,
+    related_row_cache: HashMap<String, HashMap<String, String>>,
+    table_column_types: HashMap<String, HashMap<String, String>>,
+    table_base_currencies: HashMap<String, String>,
+    target_column_type: &str,
+) -> Result<Option<String>, String> {
     let runtime = shared_runtime();
     let mut runtime = match runtime.lock() {
         Ok(guard) => guard,
@@ -66,6 +94,8 @@ pub fn execute_client_script(
         row_data,
         related_row_cache,
         table_column_types,
+        table_base_currencies,
+        target_column_type,
     )
 }
 
@@ -253,14 +283,39 @@ impl ClientSteelContext {
         Some(column_type)
     }
 
+    fn value_to_steel(
+        &self,
+        table: &str,
+        value: String,
+        column_type: Option<&str>,
+    ) -> Result<SteelVal, SteelVal> {
+        if column_type.is_some_and(|column_type| normalize_data_type(column_type) == "MONEY") {
+            let currency = self.table_base_currencies.get(table).ok_or_else(|| {
+                SteelVal::StringV(format!("Money table '{}' has no base currency", table).into())
+            })?;
+            let amount = Decimal::from_str(&value).map_err(|_| {
+                SteelVal::StringV(format!("Invalid money amount: {}", value).into())
+            })?;
+            return SteelMoney::new(amount, currency)
+                .and_then(|money| money.into_steelval().map_err(|error| error.to_string()))
+                .map_err(|error| SteelVal::StringV(error.into()));
+        }
+
+        Ok(SteelVal::StringV(
+            self.convert_value_to_steel_format(&value, column_type)
+                .into(),
+        ))
+    }
+
     fn steel_get_column(&self, table: &str, column: &str) -> Result<SteelVal, SteelVal> {
         if table == self.current_table {
+            let column_type = self.validate_column_type(table, column);
             return self
                 .row_data
                 .get(column)
                 .cloned()
-                .map(|value| SteelVal::StringV(value.into()))
-                .ok_or_else(|| SteelVal::StringV(format!("Column {column} not found").into()));
+                .ok_or_else(|| SteelVal::StringV(format!("Column {column} not found").into()))
+                .and_then(|value| self.value_to_steel(table, value, column_type))
         }
 
         let column_type = self
@@ -297,10 +352,7 @@ impl ClientSteelContext {
                 )
             })?;
 
-        Ok(SteelVal::StringV(
-            self.convert_value_to_steel_format(&value, column_type)
-                .into(),
-        ))
+        self.value_to_steel(table, value, column_type)
     }
 
     fn has_var(&self, var_name: &str) -> bool {
@@ -333,6 +385,7 @@ impl ClientSteelRuntime {
         let mut vm = Engine::new();
         register_steel_functions(&mut vm, Arc::clone(&context));
         register_decimal_math_functions(&mut vm);
+        register_money_functions(&mut vm);
         let baseline = vm.environment_offset();
 
         Self {
@@ -349,6 +402,8 @@ impl ClientSteelRuntime {
         row_data: HashMap<String, String>,
         related_row_cache: HashMap<String, HashMap<String, String>>,
         table_column_types: HashMap<String, HashMap<String, String>>,
+        table_base_currencies: HashMap<String, String>,
+        target_column_type: &str,
     ) -> Result<Option<String>, String> {
         let script = prepare_runtime_script(script, current_table);
         let script = wrap_script_with_bindings(&script, &row_data);
@@ -361,6 +416,7 @@ impl ClientSteelRuntime {
                 row_data,
                 related_row_cache,
                 table_column_types,
+                table_base_currencies: table_base_currencies.clone(),
             };
         }
 
@@ -370,7 +426,17 @@ impl ClientSteelRuntime {
         *write_context(&self.context) = ClientSteelContext::default();
 
         let results = results.map_err(|error| error.to_string())?;
-        Ok(process_string_results(results)?
+        let target_money_currency = if normalize_data_type(target_column_type) == "MONEY" {
+            Some(
+                table_base_currencies
+                    .get(current_table)
+                    .ok_or_else(|| "Money target table has no base currency".to_string())?
+                    .as_str(),
+            )
+        } else {
+            None
+        };
+        Ok(process_string_results(results, target_money_currency)?
             .pop()
             .map(|value| value.trim().to_string()))
     }
@@ -439,7 +505,9 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
                 } else if matches!(operation.as_str(), "any" | "all") {
                     Ok(SteelVal::BoolV(matches!(value, "true" | "t" | "1")))
                 } else {
-                    Ok(SteelVal::StringV(value.to_string().into()))
+                    let column_type = context.get_column_type(&table, &column);
+                    context.value_to_steel(&table, value.to_string(), column_type)
+                        .map_err(|error| error.to_string())
                 }
             }
         },
@@ -477,15 +545,46 @@ fn register_decimal_math_functions(vm: &mut Engine) {
     FunctionRegistry::register_all(vm);
 }
 
-fn process_string_results(results: Vec<SteelVal>) -> Result<Vec<String>, String> {
+fn register_money_functions(vm: &mut Engine) {
+    vm.register_type::<SteelMoney>("money?");
+    vm.register_fn("money-new", money_new);
+    vm.register_fn("money-add", money_add);
+    vm.register_fn("money-sub", money_sub);
+    vm.register_fn("money-mul", money_mul);
+    vm.register_fn("money-div", money_div);
+    vm.register_fn("money-abs", money_abs);
+    vm.register_fn("money-eq", money_eq);
+    vm.register_fn("money-gt", money_gt);
+    vm.register_fn("money-gte", money_gte);
+    vm.register_fn("money-lt", money_lt);
+    vm.register_fn("money-lte", money_lte);
+}
+
+fn process_string_results(
+    results: Vec<SteelVal>,
+    target_money_currency: Option<&str>,
+) -> Result<Vec<String>, String> {
     let mut strings = Vec::new();
     for result in results {
-        let value = match result {
-            SteelVal::StringV(s) => s.to_string(),
-            SteelVal::NumV(n) => n.to_string(),
-            SteelVal::IntV(i) => i.to_string(),
-            SteelVal::BoolV(b) => b.to_string(),
-            value => return Err(format!("Unsupported Steel script result: {value:?}")),
+        let value = if let Some(expected_currency) = target_money_currency {
+            let money = SteelMoney::from_steelval(&result)
+                .map_err(|_| format!("Money target requires a money result, got {result:?}"))?;
+            if money.currency_code() != expected_currency {
+                return Err(format!(
+                    "Money target uses {}, but script returned {}",
+                    expected_currency,
+                    money.currency_code()
+                ));
+            }
+            money.amount().to_string()
+        } else {
+            match result {
+                SteelVal::StringV(s) => s.to_string(),
+                SteelVal::NumV(n) => n.to_string(),
+                SteelVal::IntV(i) => i.to_string(),
+                SteelVal::BoolV(b) => b.to_string(),
+                value => return Err(format!("Unsupported Steel script result: {value:?}")),
+            }
         };
         strings.push(value);
     }
@@ -661,4 +760,42 @@ mod tests {
         assert_eq!(first.expect("script should execute").as_deref(), Some("x"));
         assert!(second.is_err());
     }
+
+    #[test]
+    fn money_uses_explicit_operations_and_preserves_currency() {
+        let result = execute_client_script_typed(
+            r#"(money-mul (steel_get_column "invoice" "price") (+ "1" "1.5"))"#,
+            "invoice",
+            HashMap::from([("price".to_string(), "10".to_string())]),
+            HashMap::new(),
+            HashMap::from([(
+                "invoice".to_string(),
+                HashMap::from([("price".to_string(), "money".to_string())]),
+            )]),
+            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
+            "money",
+        )
+        .expect("money script should execute");
+
+        assert_eq!(result.as_deref(), Some("25.0"));
+    }
+
+    #[test]
+    fn decimal_arithmetic_cannot_consume_money() {
+        let result = execute_client_script_typed(
+            r#"(+ (steel_get_column "invoice" "price") "1")"#,
+            "invoice",
+            HashMap::from([("price".to_string(), "10".to_string())]),
+            HashMap::new(),
+            HashMap::from([(
+                "invoice".to_string(),
+                HashMap::from([("price".to_string(), "money".to_string())]),
+            )]),
+            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
+            "money",
+        );
+
+        assert!(result.is_err());
+    }
+
 }

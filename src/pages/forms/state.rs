@@ -48,6 +48,7 @@ pub struct FormState {
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub table_base_currencies: HashMap<String, String>,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
     // Server-owned validation documents translated into canvas runtime config
@@ -111,6 +112,7 @@ impl FormState {
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             table_column_types,
+            table_base_currencies: HashMap::new(),
             computed_recompute_version: 0,
             edit_version: 0,
             #[cfg(feature = "validation")]

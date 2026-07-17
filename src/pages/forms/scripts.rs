@@ -43,6 +43,7 @@ pub struct FormComputedProvider {
     scripts_by_target_index: HashMap<usize, FormTableScript>,
     related_row_cache: HashMap<String, HashMap<String, String>>,
     table_column_types: HashMap<String, HashMap<String, String>>,
+    table_base_currencies: HashMap<String, String>,
 }
 
 pub fn form_scripts_from_response(value: GetTableScriptsResponse) -> Vec<FormTableScript> {
@@ -132,6 +133,7 @@ impl FormComputedProvider {
             scripts_by_target_index,
             related_row_cache: form_state.related_row_cache.clone(),
             table_column_types: form_state.table_column_types.clone(),
+            table_base_currencies: form_state.table_base_currencies.clone(),
         }
     }
 }
@@ -153,12 +155,14 @@ impl ComputedProvider for FormComputedProvider {
             })
             .collect::<HashMap<_, _>>();
 
-        match crate::steel::execute_client_script(
+        match crate::steel::execute_client_script_typed(
             &script.script,
             &self.current_table,
             row_data,
             self.related_row_cache.clone(),
             self.table_column_types.clone(),
+            self.table_base_currencies.clone(),
+            &script.target_column_type,
         ) {
             Ok(value) => value.unwrap_or_default(),
             Err(error) => {
@@ -367,12 +371,14 @@ pub fn recompute_script_fields(
                 .map(|(field, value)| (field.data_key.clone(), value.clone()))
                 .collect::<HashMap<_, _>>();
 
-            let computed_value = match crate::steel::execute_client_script(
+            let computed_value = match crate::steel::execute_client_script_typed(
                 &script.script,
                 &form_state.table_name,
                 row_data,
                 form_state.related_row_cache.clone(),
                 form_state.table_column_types.clone(),
+                form_state.table_base_currencies.clone(),
+                &script.target_column_type,
             ) {
                 Ok(value) => value.unwrap_or_default(),
                 Err(error) => {
