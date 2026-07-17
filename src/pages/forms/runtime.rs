@@ -19,13 +19,22 @@ pub struct AsyncComputedFieldUpdate {
     pub path: String,
     pub editor_instance: EditorInstanceId,
     pub version: u64,
+    pub kind: ComputedFieldUpdateKind,
+    pub outcome: std::result::Result<ComputedFieldApplication, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComputedFieldUpdateKind {
+    Local,
+    Hydrated,
+}
+
+#[derive(Debug, Clone)]
+pub struct ComputedFieldApplication {
     pub row_revision: Option<i64>,
     pub values: Vec<(usize, String)>,
-    pub related_row_cache: Option<HashMap<String, HashMap<String, String>>>,
     pub script_dependency_cache: Option<ScriptDependencyCache>,
-    pub table_column_types: Option<HashMap<String, HashMap<String, String>>>,
     pub register_computed_fields: bool,
-    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -178,16 +187,12 @@ pub async fn refresh_computed_form(
         return Ok(());
     }
 
-    editor
-        .data_provider_mut()
-        .invalidate_pending_computed_recompute();
-    crate::pages::forms::scripts::refresh_script_context(grpc_client, editor.data_provider_mut())
-        .await?;
-    crate::pages::forms::scripts::recompute_script_fields(
-        editor.data_provider_mut(),
-        mark_unsaved,
-    )
-    .map_err(anyhow::Error::msg)?;
+    editor.data_provider_mut().invalidate_pending_computed_recompute();
+    let mut candidate = editor.data_provider().clone();
+    crate::pages::forms::scripts::refresh_script_context(grpc_client, &mut candidate).await?;
+    crate::pages::forms::scripts::recompute_script_fields(&mut candidate, mark_unsaved)
+        .map_err(anyhow::Error::msg)?;
+    *editor.data_provider_mut() = candidate;
     apply_computed_field_registration(editor);
     Ok(())
 }
@@ -256,7 +261,9 @@ pub fn schedule_full_computed_refresh_for_instance_with_revision(
     tokio::spawn(async move {
         let mut update = compute_full_script_update(path, version, grpc_client, snapshot).await;
         update.editor_instance = editor_instance;
-        update.row_revision = row_revision;
+        if let Ok(application) = &mut update.outcome {
+            application.row_revision = row_revision;
+        }
         let _ = sender.send(update);
     });
 
@@ -383,17 +390,21 @@ pub fn schedule_local_recompute(
 
     tokio::task::spawn_blocking(move || {
         let (values, error) = compute_script_field_updates(form_state);
+        let outcome = match error {
+            Some(error) => Err(error),
+            None => Ok(ComputedFieldApplication {
+                row_revision: None,
+                values,
+                script_dependency_cache: None,
+                register_computed_fields: false,
+            }),
+        };
         let _ = sender.send(AsyncComputedFieldUpdate {
             path,
             editor_instance,
             version,
-            row_revision: None,
-            values,
-            related_row_cache: None,
-            script_dependency_cache: None,
-            table_column_types: None,
-            register_computed_fields: false,
-            error,
+            kind: ComputedFieldUpdateKind::Local,
+            outcome,
         });
     });
 }
@@ -442,10 +453,14 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
     true
 }
 
-pub fn process_pending_updates(app_state: &mut AppState) -> (bool, Vec<String>) {
+pub fn process_pending_updates(
+    app_state: &mut AppState,
+    grpc_client: &GrpcClient,
+) -> (bool, Vec<String>) {
     let _ = flush_due_debounced_local_recompute(app_state);
     let mut needs_redraw = false;
     let mut errors = Vec::new();
+    let mut hydration_retries = Vec::new();
 
     while let Ok(update) = app_state
         .forms_runtime
@@ -485,45 +500,46 @@ pub fn process_pending_updates(app_state: &mut AppState) -> (bool, Vec<String>) 
 
         let form_state = editor.data_provider_mut();
         if update.version != form_state.computed_recompute_version {
+            if update.kind == ComputedFieldUpdateKind::Hydrated {
+                hydration_retries.push(update.editor_instance);
+            }
             continue;
         }
 
-        if update.error.is_none() {
-            if let Some(row_revision) = update.row_revision {
-                form_state.row_revision = row_revision;
+        match update.outcome {
+            Ok(application) => {
+                if let Some(row_revision) = application.row_revision {
+                    form_state.row_revision = row_revision;
+                }
+                if let Some(script_dependency_cache) = application.script_dependency_cache {
+                    form_state.script_dependency_cache = script_dependency_cache;
+                }
+                for (index, value) in application.values {
+                    form_state.set_field_value_with_mode(index, value, false);
+                }
+                if application.register_computed_fields {
+                    apply_computed_field_registration(editor);
+                }
+            }
+            Err(error) => {
+                tracing::error!("Computed script refresh failed for '{}': {}", update.path, error);
+                errors.push(format!("{}: {}", update.path, error));
+                app_state.interaction.command_message = crate::tr!(
+                    "status-computed-refresh-failed",
+                    "error" => error
+                );
             }
         }
 
-        if let Some(related_row_cache) = update.related_row_cache {
-            form_state.related_row_cache = related_row_cache;
-        }
-
-        if let Some(script_dependency_cache) = update.script_dependency_cache {
-            form_state.script_dependency_cache = script_dependency_cache;
-        }
-
-        if let Some(table_column_types) = update.table_column_types {
-            form_state.table_column_types = table_column_types;
-        }
-
-        for (index, value) in update.values {
-            form_state.set_field_value_with_mode(index, value, false);
-        }
-
-        if update.register_computed_fields {
-            apply_computed_field_registration(editor);
-        }
-
-        if let Some(error) = update.error {
-            tracing::error!("Computed script refresh failed for '{}': {}", update.path, error);
-            errors.push(format!("{}: {}", update.path, error));
-            app_state.interaction.command_message = crate::tr!(
-                "status-computed-refresh-failed",
-                "error" => error
-            );
-        }
-
         needs_redraw = true;
+    }
+
+    for editor_instance in hydration_retries {
+        let _ = schedule_full_computed_refresh_for_instance(
+            grpc_client,
+            app_state,
+            &editor_instance,
+        );
     }
 
     (needs_redraw, errors)

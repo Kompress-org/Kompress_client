@@ -102,11 +102,12 @@ pub async fn ensure_form_loaded_and_count(
 }
 
 pub fn process_pending_form_updates(
+    grpc_client: &GrpcClient,
     app_state: &mut AppState,
     router: &Router,
     orchestrator: &mut ClientFocusManager,
 ) -> bool {
-    let (mut needs_redraw, errors) = runtime::process_pending_updates(app_state);
+    let (mut needs_redraw, errors) = runtime::process_pending_updates(app_state, grpc_client);
     if !errors.is_empty() {
         crate::dialog::show_dialog(
             orchestrator,

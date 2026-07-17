@@ -1,5 +1,7 @@
 use crate::pages::forms::FormState;
-use crate::pages::forms::runtime::AsyncComputedFieldUpdate;
+use crate::pages::forms::runtime::{
+    AsyncComputedFieldUpdate, ComputedFieldApplication, ComputedFieldUpdateKind,
+};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::Result;
 use common::proto::komp_ac::table_script::{
@@ -657,7 +659,9 @@ pub fn compute_script_field_updates(
         return (Vec::new(), None);
     }
 
-    let error = recompute_script_fields(&mut form_state, false).err();
+    if let Err(error) = recompute_script_fields(&mut form_state, false) {
+        return (Vec::new(), Some(error));
+    }
 
     let values = form_state
         .fields
@@ -672,7 +676,7 @@ pub fn compute_script_field_updates(
                 .map(|value| (index, value))
         })
         .collect();
-    (values, error)
+    (values, None)
 }
 
 pub async fn compute_full_script_update(
@@ -681,37 +685,28 @@ pub async fn compute_full_script_update(
     mut grpc_client: GrpcClient,
     mut form_state: FormState,
 ) -> AsyncComputedFieldUpdate {
-    let (values, error) = match refresh_script_context(&mut grpc_client, &mut form_state).await {
-        Ok(()) => compute_script_field_updates(form_state.clone()),
-        Err(error) => {
-            let client_targets = form_state
-                .table_scripts
-                .iter()
-                .filter(|script| script.client_evaluable)
-                .map(|script| script.target_column.as_str())
-                .collect::<HashSet<_>>();
-            let values = form_state
-                .fields
-                .iter()
-                .enumerate()
-                .filter(|(_, field)| client_targets.contains(field.data_key.as_str()))
-                .map(|(index, _)| (index, String::new()))
-                .collect();
-            (values, Some(error.to_string()))
+    let outcome = match refresh_script_context(&mut grpc_client, &mut form_state).await {
+        Ok(()) => {
+            let (values, error) = compute_script_field_updates(form_state.clone());
+            match error {
+                Some(error) => Err(error),
+                None => Ok(ComputedFieldApplication {
+                    row_revision: None,
+                    values,
+                    script_dependency_cache: Some(form_state.script_dependency_cache),
+                    register_computed_fields: true,
+                }),
+            }
         }
+        Err(error) => Err(error.to_string()),
     };
 
     AsyncComputedFieldUpdate {
         editor_instance: crate::editor_instance::EditorInstanceId::canonical(path.clone()),
         path,
         version,
-        row_revision: None,
-        values,
-        related_row_cache: Some(form_state.related_row_cache),
-        script_dependency_cache: Some(form_state.script_dependency_cache),
-        table_column_types: Some(form_state.table_column_types),
-        register_computed_fields: true,
-        error,
+        kind: ComputedFieldUpdateKind::Hydrated,
+        outcome,
     }
 }
 
@@ -1187,5 +1182,37 @@ mod tests {
         clear_dependent_script_fields(&mut form, 0);
 
         assert_eq!(form.values[1], "");
+    }
+
+    #[test]
+    fn failed_script_calculation_publishes_no_partial_values() {
+        let mut form = FormState::new(
+            "finance".to_string(),
+            "invoice".to_string(),
+            vec![
+                make_field("department_id", "BIGINT", true),
+                make_field("total", "NUMERIC(10,2)", false),
+            ],
+        );
+        form.values = vec!["7".to_string(), "42".to_string()];
+        form.set_table_scripts(vec![FormTableScript {
+            id: 1,
+            target_column: "total".to_string(),
+            target_column_type: "NUMERIC(10,2)".to_string(),
+            script: r#"(steel_get_column "department" "bonus")"#.to_string(),
+            description: String::new(),
+            dependencies: vec![FormScriptDependency {
+                target_table: "department".to_string(),
+                kind: FormScriptDependencyKind::ColumnAccess {
+                    column: "bonus".to_string(),
+                },
+            }],
+            client_evaluable: true,
+        }]);
+
+        let (values, error) = compute_script_field_updates(form);
+
+        assert!(values.is_empty());
+        assert!(error.is_some_and(|error| error.contains("not hydrated")));
     }
 }
