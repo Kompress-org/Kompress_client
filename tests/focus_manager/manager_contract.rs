@@ -308,7 +308,7 @@ fn enter_section_creates_section_context() {
     fm.enter_section(3); // Section has 3 items
 
     assert!(fm.is_inside_section());
-    let (section_id, item_index, _) = fm.current_section().unwrap();
+    let (section_id, item_index) = fm.current_section().unwrap();
     assert_eq!(section_id, 0);
     assert_eq!(item_index, 0);
 }
@@ -338,10 +338,9 @@ fn activate_enters_registered_section() {
     fm.apply_client_focus_intent(client::focus_manager::FocusIntent::Activate);
 
     assert!(fm.is_inside_section());
-    let (section_id, item_index, item_count) = fm.current_section().unwrap();
+    let (section_id, item_index) = fm.current_section().unwrap();
     assert_eq!(section_id, 0);
     assert_eq!(item_index, 0);
-    assert_eq!(item_count, 3);
 }
 
 #[test]
@@ -409,7 +408,7 @@ fn set_section_item_creates_section_context() {
 
     // Should be inside section with the specified item
     assert!(fm.is_inside_section());
-    let (section_id, item_index, _) = fm.current_section().unwrap();
+    let (section_id, item_index) = fm.current_section().unwrap();
     assert_eq!(section_id, 0);
     assert_eq!(item_index, 1);
 }
@@ -819,7 +818,7 @@ fn enter_section_at_sets_correct_state() {
     fm.enter_section_at(1, 5, 3); // Enter section 1 at item 3
 
     assert!(fm.is_inside_section());
-    let (section_id, item_index, _) = fm.current_section().unwrap();
+    let (section_id, item_index) = fm.current_section().unwrap();
     assert_eq!(section_id, 1);
     assert_eq!(item_index, 3);
 }
@@ -831,7 +830,7 @@ fn enter_section_at_clamps_index_to_valid_range() {
 
     fm.enter_section_at(0, 3, 99); // Try to start at item 99, but max is 2
 
-    let (_, item_index, _) = fm.current_section().unwrap();
+    let (_, item_index) = fm.current_section().unwrap();
     assert_eq!(item_index, 2); // Should clamp to last valid item
 }
 

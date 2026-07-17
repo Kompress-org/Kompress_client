@@ -31,7 +31,6 @@ pub trait FocusManagerExt {
     fn current_with_canvas(&self, canvas_field: Option<usize>) -> Option<FocusTarget>;
     fn client_targets(&self) -> Vec<FocusTarget>;
     fn client_index(&self) -> usize;
-    fn current_section(&self) -> Option<(usize, usize, usize)>;
 }
 
 impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
@@ -209,13 +208,6 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
                 .unwrap_or(0),
             None => 0,
         }
-    }
-
-    fn current_section(&self) -> Option<(usize, usize, usize)> {
-        let Some(tui_pages::FocusTarget::SectionItem { section, item }) = self.current() else {
-            return None;
-        };
-        Some((section, item, item.saturating_add(1)))
     }
 }
 
