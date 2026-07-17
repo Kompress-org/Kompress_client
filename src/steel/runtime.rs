@@ -10,8 +10,8 @@ use steel_decimal::SteelDecimal;
 use steel_decimal::registry::FunctionRegistry;
 
 use super::money::{
-    money_abs, money_add, money_div, money_eq, money_gt, money_gte, money_lt, money_lte,
-    money_mul, money_new, money_sub, SteelMoney,
+    money_abs, money_add, money_amount, money_div, money_eq, money_gt, money_gte, money_lt,
+    money_lte, money_mul, money_new, money_sub, SteelMoney,
 };
 
 const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
@@ -553,6 +553,7 @@ fn register_money_functions(vm: &mut Engine) {
     vm.register_fn("money-mul", money_mul);
     vm.register_fn("money-div", money_div);
     vm.register_fn("money-abs", money_abs);
+    vm.register_fn("money-amount", money_amount);
     vm.register_fn("money-eq", money_eq);
     vm.register_fn("money-gt", money_gt);
     vm.register_fn("money-gte", money_gte);
@@ -796,6 +797,25 @@ mod tests {
         );
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn money_amount_can_feed_decimal_arithmetic() {
+        let result = execute_client_script_typed(
+            r#"(+ (money-amount (steel_get_column "invoice" "price")) "2.5")"#,
+            "invoice",
+            HashMap::from([("price".to_string(), "10".to_string())]),
+            HashMap::new(),
+            HashMap::from([(
+                "invoice".to_string(),
+                HashMap::from([("price".to_string(), "money".to_string())]),
+            )]),
+            HashMap::from([("invoice".to_string(), "EUR".to_string())]),
+            "decimal(10,2)",
+        )
+        .expect("money amount should feed decimal arithmetic");
+
+        assert_eq!(result.as_deref(), Some("12.5"));
     }
 
 }
