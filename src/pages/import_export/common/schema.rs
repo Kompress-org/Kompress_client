@@ -16,6 +16,7 @@ pub fn importable_columns(schema: &TableStructureResponse) -> HashSet<String> {
                 && column.name != "id"
                 && column.name != "created_at"
                 && column.name != "row_revision"
+                && !column.read_only
         })
         .map(|column| column.name.clone())
         .collect()
@@ -76,4 +77,45 @@ pub fn csv_value_to_proto(raw: &str, data_type: &str) -> Result<Value> {
     };
 
     Ok(Value { kind: Some(kind) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{exportable_columns, importable_columns};
+    use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
+
+    fn column(name: &str, read_only: bool) -> TableColumn {
+        TableColumn {
+            name: name.to_string(),
+            read_only,
+            ..TableColumn::default()
+        }
+    }
+
+    #[test]
+    fn phone_import_accepts_input_fields_and_export_keeps_detected_fields() {
+        let schema = TableStructureResponse {
+            columns: vec![
+                column("work_phone", false),
+                column("work_phone_extension", false),
+                column("work_phone_type", true),
+                column("work_phone_country", true),
+                column("work_phone_calling_code", true),
+            ],
+        };
+
+        let importable = importable_columns(&schema);
+        assert!(importable.contains("work_phone"));
+        assert!(importable.contains("work_phone_extension"));
+        assert!(!importable.contains("work_phone_type"));
+        assert!(!importable.contains("work_phone_country"));
+        assert!(!importable.contains("work_phone_calling_code"));
+
+        let exportable = exportable_columns(&schema);
+        assert!(exportable.contains(&"work_phone".to_string()));
+        assert!(exportable.contains(&"work_phone_extension".to_string()));
+        assert!(exportable.contains(&"work_phone_type".to_string()));
+        assert!(exportable.contains(&"work_phone_country".to_string()));
+        assert!(exportable.contains(&"work_phone_calling_code".to_string()));
+    }
 }
