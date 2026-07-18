@@ -8,155 +8,320 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+---
+
+## [0.8.27] — 2026-07-18
+
+### Added
+
+- **Currency exchange rate system** — live exchange rate data is now fetched and applied
+  to monetary fields, enabling multi-currency calculations within the application.
+- **Type-safe currency in scripts** — Steel scripts now enforce currency type safety,
+  preventing arithmetic between mismatched currency types at the script level.
+
+### Changed
+
+- **Steel runtime optimized** — the embedded Steel Scheme runtime underwent significant
+  optimization: the Datafusion dependency was removed from Steel's dependency tree,
+  reducing compile time and binary size. Steel VM no longer manages database operations
+  directly; all DB interaction is now handled on the client side and passed to scripts
+  as data.
+- **Money type migrated to decimal** — the `money` type was replaced with `decimal` for
+  precise financial arithmetic, ensuring correct rounding behavior in all monetary
+  calculations.
+- **Currency system overhauled** — the previous exchange currencies implementation was
+  replaced with a new currency architecture built on the decimal type, improving
+  accuracy and maintainability.
+
+---
+
+## [0.8.26] — 2026-07-17
+
+### Added
+
+- **Cross-table indirect foreign key references** — the relationship system now supports
+  navigating through multiple FK hops (e.g., Table A → Table B → Table C), enabling
+  computed fields and pickers to reference data from indirectly related tables.
+- **Multi-client setup** — the client architecture now supports multiple concurrent
+  client instances, enabling side-by-side workflows and multi-profile management.
+- **Picker order-by support** — picker results can now be ordered by specified columns,
+  improving navigation in large datasets.
+- **Client-side cache clearing for cross-table references** — when cross-table FK
+  references change, the client cache is automatically invalidated to prevent stale
+  data from appearing in pickers and computed fields.
+
+### Changed
+
+- **Currency field positioning** — in the Add Table page, currency type selection was
+  moved to a more logical position in the column configuration flow.
+- **Error propagation in cross-table references** — errors from indirect FK resolution
+  are now properly propagated to the UI, with clear diagnostic messages.
+
+---
+
+## [0.8.25] — 2026-07-16
+
+### Added
+
+- **Picker display column selection** — the Add Table page now lets users select which
+  column is used as the display label when the picker previews related rows.
+
+### Changed
+
+- **`get-var` removed** — the legacy `get-var` function was removed entirely, as its
+  functionality is fully superseded by the `@` syntax in logic page definitions.
+- **Picker entry format restored** — the picker entry display format reverted from
+  `{} | ID: {}` back to the original `{}:{}` format for cleaner readability.
+
+---
+
+## [0.8.24] — 2026-07-16
+
+### Added
+
+- **Auto-recomputation fields** — fields can now be marked for automatic
+  recomputation. When any of a field's dependencies change, the field's script
+  automatically re-executes, keeping computed values up to date without manual
+  intervention.
+- **Row display column** — table definitions now include a designated display column
+  used by pickers and cross-references to show human-readable row labels.
+
+### Removed
+
+- **Steel SQL removed** — the embedded SQL integration within Steel scripts was removed,
+  simplifying the scripting layer. All data access now goes through the client's gRPC
+  services and is passed to scripts as structured data.
+
+---
+
+## [0.8.23] — 2026-07-15
+
+### Added
+
+- **Mutable/immutable field mode** — table columns can now be marked as mutable
+  (automatically updated by changes in other tables) or immutable (only changeable via
+  direct POST/PUT operations), giving administrators fine-grained control over data
+  integrity.
+- **Automatic `get_var` via `@` syntax** — the logic page now automatically resolves
+  `@variable` references to their corresponding values, eliminating the need for
+  explicit `get_var` calls in scripts.
+- **Index-based column dependency system** — column dependencies in scripts are now
+  tracked by index rather than by name, improving performance and reducing ambiguity.
+
+### Changed
+
+- **Pane compatibility layer removed** — the backward-compatibility layer for the pane
+  system was removed following the pane centralization in v0.8.22.
+
+---
+
+## [0.8.22] — 2026-07-13
+
+### Added
+
+- **Money type system** — a dedicated `money` data type was introduced for table
+  columns, with proper formatting, parsing, and arithmetic support throughout the UI.
+- **Money parameters in Add Table** — the Add Table page now supports configuring money
+  parameters (currency, precision) per column.
+- **Currency dropdown expanded** — the currency selection dropdown now includes a
+  broader set of world currencies.
+- **Diagnostics system** — form validation errors now display inline diagnostics,
+  showing the specific field and nature of the error directly in the form editor.
+- **Dynamic text wrapping** — text input fields now support configurable word wrapping,
+  improving readability for long-form data entry.
+- **Max-width accounting for masks** — input field width calculations now account for
+  mask characters, ensuring the full masked value fits within the visible area.
+
+### Changed
+
+- **Pane system unified** — the pane/window-split system was centralized into a single
+  component hierarchy, replacing the previous fragmented implementation. All pane types
+  now share a common rendering and event-handling pipeline.
+- **Top bar redesigned** — the top bar layout was updated for better information
+  hierarchy, showing the active profile, table, and buffer state more clearly.
+- **Border cleanup** — unnecessary borders removed from various UI elements for a
+  cleaner appearance.
+- **Empty-value clearing policy** — required input fields now properly clear empty
+  values on blur, preventing submission of blank required fields.
+
+### Fixed
+
+- **Form error display** — errors in form fields are now properly rendered with visual
+  indicators (border color changes, inline messages) instead of only appearing in logs.
+- **Wrapping behavior** — text wrapping now correctly handles edge cases with
+  multi-byte characters and narrow terminal widths.
+
+---
+
+## [0.8.21] — 2026-07-09
+
+### Added
+
+- **Form field masks** — input masks are now available for form fields, enforcing
+  input format constraints (e.g., phone numbers, tax IDs) at the UI level with visual
+  feedback.
+- **Form entry deletion** — entries/rows can now be deleted from the forms page with
+  proper confirmation and undo support.
+- **Validation rule/set deletion** — validation rules and rule sets can now be deleted
+  from the Add Validation page, with cascade handling for rules assigned to columns.
+- **Server-side RBAC integration** — the client now uses server-enforced
+  role-based access control (RBAC) to determine available actions and page access,
+  rather than relying solely on client-side role checks.
+- **Picker fetch cap** — the picker overlay now caps the number of fetched results,
+  preventing performance degradation when browsing large tables.
+- **Picker pagination** — picker results can now load more entries on demand when
+  reaching the end of the current result set.
+
+### Changed
+
+- **Text wrapping in forms** — form text inputs now wrap text correctly within their
+  allocated width, improving editing experience for long content.
+- **Picker vim-style navigation** — the picker overlay now supports Vim-style `j`/`k`
+  navigation for row selection in addition to arrow keys.
+
+### Fixed
+
+- **Picker command bar escape** — pressing `:` in the picker no longer escapes to the
+  command bar; it correctly inserts the colon character into the search query.
+
+---
+
+## [0.8.20] — 2026-07-08
+
+### Added
+
+- **Documents page** — a dedicated Documents page for managing document templates and
+  generated documents, fully integrated with the backend via gRPC.
+- **Editable document preview** — document previews are now interactive, allowing
+  in-line edits before final generation.
+- **Page renaming** — print preview and document pages can be renamed within the buffer
+  tab system.
+
+### Changed
+
+- **Backend integration for documents** — the Documents page now communicates
+  correctly with the backend for template fetching, data merging, and document
+  storage.
+- **Preview page split** — the generic preview page was split into distinct Print
+  Preview and Document Preview pages with appropriate UIs.
+
+---
+
+## [0.8.19] — 2026-07-06
+
+### Added
+
+- **Print preview page** — a dedicated print preview page shows a rendered preview of
+  how the document will appear when printed or exported, with navigation controls.
+- **Template-based document export** — text templates can now be populated with live
+  data and exported as filled-in text files.
+- **Snapshot system for documents** — document snapshots capture the state of form
+  data at the time of generation, ensuring printed documents remain consistent even
+  if the underlying data changes.
+
+### Changed
+
+- **Preview page improved** — the print preview UI was refined with proper scrolling,
+  zoom indicators, and page-break visualization.
+
+---
+
+## [0.8.18] — 2026-07-05
+
+### Added
+
+- **Print page** — a new Print page for generating formatted document output, with
+  support for Typst templates and configurable layouts.
+- **Print page buffer integration** — the Print page is now part of the forms buffer
+  system, allowing users to switch between form editing and print preview within the
+  same tab group.
+- **Pane movement in print pages** — pane-split navigation works within the print
+  workflow, enabling comparison views.
+
+### Changed
+
+- **Typst template discovery** — finding Typst template files is now behind a feature
+  flag, making the feature opt-in until the template system is fully stabilized.
+
+---
+
+## [0.8.17] — 2026-07-05
+
+### Added
+
+- **Buffer tab system redesigned** — the buffer/tab system was rewritten to properly
+  track unsaved changes per buffer, with visual indicators (modified dot, changed
+  tab color).
+- **Discard-changes dialog** — navigating away from a buffer with unsaved changes now
+  prompts a confirmation dialog with options to save, discard, or cancel.
+- **Unsaved change highlighting** — the buffer tab and dialog buttons highlight when
+  there are unsaved changes, making it clear which buffers need attention.
+
+### Changed
+
+- **Recalculation engine** — the automatic recalculation system now works correctly,
+  updating computed fields when their dependencies change.
+
+---
+
+## [0.8.16] — 2026-07-03
+
+### Added
+
+- **Unsaved buffer tracking** — the buffer system now tracks which buffers have
+  unsaved changes, with visual indicators in the tab bar.
+
+### Changed
+
+- **Picker navigation improved** — picker rows can now be navigated using Vim-style
+  `j`/`k` bindings, and the picker no longer captures `:` for command-bar escape,
+  improving the search UX.
+- **Default mode for Import/Export** — the Import and Export pages now start in
+  normal mode by default instead of insert mode.
+- **Ctrl+C binding removed** — the default Ctrl+C keybinding was removed to prevent
+  conflicts with terminal copy operations.
+
+---
+
+## [0.8.15] — 2026-06-29
+
+### Added
+
+- **Form save and revert actions** — new navigation actions for saving or reverting
+  changes to the current form entry.
+- **Unsaved-changes dialog** — a confirmation dialog appears when attempting to
+  navigate away from a form with unsaved edits, preventing accidental data loss.
+- **Forms-page-only dialog guard** — the unsaved-changes dialog is now only triggered
+  on the forms page, avoiding unnecessary prompts on other pages.
+
+---
+
+## [0.8.14] — 2026-06-27
+
+### Added
+
+- **Localization system (i18n)** — a full internationalization framework was integrated
+  using the Fluent localization system (`fluent-rs`). All user-facing strings are
+  externalized into `.ftl` files in the `locales/` directory.
+- **Multi-language translations** — initial translations were added covering the entire
+  UI surface, with support for runtime locale switching.
+
+### Changed
+
+- **Fluent integration** — the translation pipeline uses Fluent's message formatting
+  with support for plurals, gender, and variable interpolation.
+
+---
+
 ## [0.8.13] — 2026-06-22
 
 ### Changed
 
-- **Canvas cursor rendering simplified** — all form pages (`add_logic`, `add_table`,
-  `add_validation_rule`, `add_validation_set`, `import`, `export`, `login`, `register`)
-  now use explicit `render_canvas()` / `render_canvas_without_cursor()` calls branched on
-  `focus_query.is_on_canvas()` instead of `render_canvas_with_options()` with
-  `CanvasDisplayOptions`. This aligns with the upstream tui-canvas v0.8.12 removal of
-  the `draw_cursor` builder toggle and tui-pages v0.8.12 making render functions default
-  to cursorless rendering.
-
----
-
-## [Unreleased] — 2026-06-19
-
-### Added
-
-- **Catppuccin theme family** — four Catppuccin themes (Latte, Frappe, Macchiato, Mocha)
-  added as self-contained `.toml` theme files in `themes/`, parsed via `tui-pages`'
-  Helix-compatible theme engine.
-- **Gruvbox theme** — added the Gruvbox color scheme as a bundled theme file
-  (`themes/gruvbox.toml`).
-- **Runtime theme switching** — themes can now be changed at runtime via the `:theme
-  <name>` command (e.g., `:theme gruvbox`, `:theme catppuccin_mocha`). The command bar
-  prints a confirmation or error message on the status line after switching.
-- **Command palette overlay** — a searchable keybinding reference is now available as a
-  modal overlay, listing all registered keybindings grouped by mode.
-- **Multi-table selection** in the Admin page — admins can now browse and select across
-  multiple tables from a unified picker interface.
-- **Adaptive button layout** — the admin page now renders buttons in two structured rows
-  using proper bordered button widgets, preventing overflow and improving visual
-  hierarchy.
-
-### Changed
-
-- **Theme architecture redesigned** — the client `Theme` struct was rewritten around
-  `tui_pages::Theme` and `tui_pages::ThemeStyles`, replacing the previous flat `Color`
-  fields (`bg`, `fg`, `accent`, `highlight`, etc.) with semantic `Style` fields
-  (`app_bg`, `text`, `selection`, `active_item`, `warning`, `error`, `success`, etc.).
-  All components now use these semantic styles directly, eliminating ad-hoc
-  `Style::default().fg(theme.highlight)` patterns throughout the codebase.
-- **Button system unified** — a single `render_button()` function in
-  `src/components/common/button.rs` now handles all button rendering across the
-  application. Focused buttons pick up the `active_item` accent color with
-  `Modifier::BOLD`. All pages (admin, intro, login, register, add_table, add_logic,
-  add_validation, import, export) and the dialog system use this unified style.
-- **Dialog button integration** — dialogs now render via
-  `tui_pages::render_dialog_with_button_renderer()`, passing the client's
-  `render_button()` so dialog buttons match the application's unified button style.
-  The `DialogTheme` is now derived from `tui_pages::ThemeStyles`.
-- **Canvas theme delegation** — removed the client's custom `impl CanvasTheme for Theme`.
-  All `render_canvas()` calls now pass `&DefaultCanvasTheme`, deferring cursor/selection
-  colors to `tui-canvas`'s built-in defaults. The client no longer overrides canvas
-  styling per the user theme selection.
-- **Input ownership migrated to `tui-pages`** — the input pipeline (`InputPipeline`,
-  `CommandResolver`, `FocusManager`) is now fully owned by the `tui-pages` crate
-  (v0.8.10). The client-side `focus_manager/` module was reduced to a thin adapter
-  layer.
-- **Editor mode resolution deduplicated** — `editor_key_mode` / `get_editor_mode` and
-  `accepts_text_input` were duplicated across `event.rs` and `logic.rs` with identical
-  page-matching logic. They now share a single `current_editor_mode()` function and
-  delegate canvas-mode checks to `tui_pages::canvas::accepts_text_input()` and
-  `modes_for_app_mode()` instead of manual `AppMode` → `KeyMode` mappings.
-- **Config system simplified** — removed redundant configuration fields; the client now
-  uses `tui-pages`' built-in alias system for mapping functions to keybindings of other
-  functions.
-- **Escape command aliasing** — all `Esc`-related commands are now properly routed
-  through `tui-pages`' alias mechanism, eliminating a class of focus-ordering bugs.
-- **Dependency path updated** — switched from a local path dependency for `tui-pages` to
-  the published crate on `crates.io`, with version bumped from `0.8.5` to `0.8.10`.
-- **Picker overlay** redesigned to use a single-pane layout for improved focus flow.
-
-### Removed
-
-- **Legacy focus manager wrapper** — the redundant client-side focus manager that only
-  delegated to `tui-pages` was removed. The client now uses
-  `tui_pages::FocusIntent<OverlayKind, OverlayPayload>` directly, eliminating an
-  unnecessary abstraction layer.
-
-### Fixed
-
-- **Status bar rendering** — the status line now correctly renders with
-  `theme.statusline` background styling, fixing a display issue where the bar could
-  appear unstyled.
-- **Unsafe data range access** — fixed an out-of-bounds panic when accessing field data
-  ranges on edge-case table schemas.
-- **Parse error on plus sign** — removed an extraneous `+` character that caused a TOML
-  parse error in the config binding definitions.
-- **Diff indicator logic** — the `[+]` change-marker now only appears when values have
-  actually changed, not when re-saving identical values.
-
----
-
-## [0.8.12] — 2026-06-22
-
-### Added
-
-- **Terminal-agnostic cursor management** — terminal cursor behavior is now centralized in
-  `run_ui()` with context-aware styles: Active block cursor for picker and find-file
-  palette overlays, invisible cursor when canvas is focused (canvas renders its own
-  cursor cell), and underscore cursor when command bar is focused.
-- **Canvas cursor ownership control** — all form pages (forms, add_table,
-  add_validation_rule, add_validation_set, add_logic, import, export, login, register)
-  now use `render_canvas_with_options()` with `draw_cursor: focus_query.is_on_canvas()`,
-  so the canvas renders its own cursor cell inline only when focused.
-- **Per-widget cursor styles** — `TextArea`, `TextInput`, and `CommandLine` widgets now
-  receive `cursor_styles(normal, insert, select)` from the application theme for
-  consistent mode-aware cursor coloring.
-- **Dialog button with purpose-aware styling** — `render_dialog_button()` respects the
-  dialog's `DialogPurposeClass` (error/success/neutral), using the dialog theme's border
-  colors while keeping the application's unified button shape and label styling.
-- **Shared table/object picker module** — extracted admin object picker logic from
-  `src/pages/admin/admin/picker.rs` into a new shared `src/picker/object.rs` module
-  (1036 lines), making admin table/profile/column/script search reusable across pages.
-- **Picker command query parsing** — `src/picker/query.rs` re-exports
-  `tui_pages::picker::PickerCommandQuery` and its companion types, replacing ad-hoc
-  `split_whitespace()` scope detection with structured `has_command()`, `tokens()`, and
-  `ends_with_whitespace()` methods on parsed picker queries.
-- **Dynamic form input width** — form editor input widths now adapt to available screen
-  space instead of using a fixed width.
-
-### Changed
-
-- **Picker query parsing refactored** — all add-logic picker query handling
-  (`has_kind_scope`, `has_table_scope`, `has_via_scope`, `table_scope_value`,
-  `completed_reference_column_query_value`) migrated from raw `split_whitespace()` to
-  structured `parse_add_logic_picker_command_query()`.
-- **Admin picker code deduplicated** — `build_admin_picker()` and
-  `build_admin_picker_for_profile()` moved from `src/pages/admin/admin/picker.rs` into
-  `src/picker/object.rs`, reducing the admin picker file by ~925 lines. All call sites
-  in executor and picker logic updated to use `crate::picker::object::` paths.
-- **Picker entry display format** — entry labels no longer include a literal `| ID:`
-  prefix; the separator is now just `:`.
-- **Dialog rendering** now uses `render_dialog_error_with_button_renderer()` /
-  `render_dialog_success_with_button_renderer()` based on `DialogPurposeClass`, so error
-  dialogs render with red accent and success dialogs with green accent.
-- `tui-pages` dependency bumped from `0.8.10` to `0.8.11`.
-
-### Fixed
-
-- **Terminal cursor consistency** — cursor visibility no longer depends on terminal
-  block-cursor reversal behavior; canvas widgets draw their own cursor cells inline,
-  and the terminal cursor is hidden or shown as underscore based on focus context.
-- **Command bar cursor** — when the command bar is focused, the terminal cursor now
-  correctly shows as underscore instead of being hidden.
-- Picker autocomplete scope detection no longer incorrectly matches substrings (e.g.,
-  `%kind` no longer matches `%kindergarten`).
-- Picker autocomplete correctly handles multi-scope queries with trailing whitespace.
+- **Canvas cursor rendering simplified** — all form pages use explicit
+  `render_canvas()` / `render_canvas_without_cursor()` calls branched on
+  `focus_query.is_on_canvas()`, aligning with upstream `tui-canvas` cursor API changes.
 
 ---
 
