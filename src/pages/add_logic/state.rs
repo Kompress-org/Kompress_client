@@ -1,4 +1,3 @@
-use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
@@ -16,6 +15,7 @@ use crate::picker::{
 use crate::ui::handlers::context::DialogPurpose;
 use std::fmt;
 use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAreaState};
+use tui_pages::define_buttons;
 
 define_buttons!(AddLogicButton { Save, Cancel });
 
@@ -257,7 +257,10 @@ impl AddLogicPageState {
         for table_name in &self.state.available_table_names {
             table_entries.push(Self::build_table_picker_entry(table_name));
 
-            for (operation, label) in [("count_rows", "related row count"), ("exists", "related row existence")] {
+            for (operation, label) in [
+                ("count_rows", "related row count"),
+                ("exists", "related row existence"),
+            ] {
                 linked_column_entries.push(Self::build_reference_picker_entry(
                     label,
                     table_name,
@@ -320,16 +323,28 @@ impl AddLogicPageState {
         picker.query_placeholder = crate::tr!("picker-logic-refs-placeholder");
         picker.empty_preview = crate::tr!("picker-no-logic-refs-match");
         picker.set_scopes(vec![
-            PickerScope::new("table", crate::tr!("object-type-table"), vec!["table".to_string()])
-                .with_completion_key("table")
-                .with_value_token_limit(1),
-            PickerScope::new("column", crate::tr!("object-type-column"), vec!["column".to_string()])
-                .with_aliases(["col"])
-                .with_completion_key("column")
-                .with_value_token_limit(1),
-            PickerScope::new("kind", crate::tr!("object-type-kind"), vec!["reference_kind".to_string()])
-                .with_completion_key("reference_kind")
-                .with_value_token_limit(1),
+            PickerScope::new(
+                "table",
+                crate::tr!("object-type-table"),
+                vec!["table".to_string()],
+            )
+            .with_completion_key("table")
+            .with_value_token_limit(1),
+            PickerScope::new(
+                "column",
+                crate::tr!("object-type-column"),
+                vec!["column".to_string()],
+            )
+            .with_aliases(["col"])
+            .with_completion_key("column")
+            .with_value_token_limit(1),
+            PickerScope::new(
+                "kind",
+                crate::tr!("object-type-kind"),
+                vec!["reference_kind".to_string()],
+            )
+            .with_completion_key("reference_kind")
+            .with_value_token_limit(1),
         ]);
         let add_logic_mode =
             AddLogicPickerState::new(current_column_entries, table_entries, linked_column_entries);
@@ -613,8 +628,8 @@ impl AddLogicPageState {
             }
 
             let table_name = tokens.get(index + 1)?;
-            let table_value_is_complete = tokens.get(index + 2).is_some()
-                || parsed.ends_with_whitespace();
+            let table_value_is_complete =
+                tokens.get(index + 2).is_some() || parsed.ends_with_whitespace();
             if !table_value_is_complete {
                 return None;
             }
@@ -873,11 +888,12 @@ mod tests {
             .set_linked_table_names(vec!["department".to_string()]);
         page.state
             .set_available_table_names(vec!["department".to_string(), "project".to_string()]);
-        page.state.set_table_relationships(std::collections::HashMap::from([
-            ("invoice".to_string(), vec!["department".to_string()]),
-            ("department".to_string(), Vec::new()),
-            ("project".to_string(), vec!["department".to_string()]),
-        ]));
+        page.state
+            .set_table_relationships(std::collections::HashMap::from([
+                ("invoice".to_string(), vec!["department".to_string()]),
+                ("department".to_string(), Vec::new()),
+                ("project".to_string(), vec!["department".to_string()]),
+            ]));
         page.sync_script_editor_context_from_state();
         page.enter_script_editor();
         page.enter_script_insert_mode();
@@ -1054,21 +1070,25 @@ mod tests {
         let _ = page.script_editor.apply_suggestion();
         page.script_editor.check_suggestion_trigger();
 
-        assert!(page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store == "budget via "));
-        assert!(page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store == "price via "));
-        assert!(!page
-            .script_editor
-            .suggestions()
-            .iter()
-            .any(|suggestion| suggestion.value_to_store == "approved via "));
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "budget via ")
+        );
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "price via ")
+        );
+        assert!(
+            !page
+                .script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "approved via ")
+        );
         let _ = page.script_editor.apply_suggestion();
         page.script_editor.check_suggestion_trigger();
 

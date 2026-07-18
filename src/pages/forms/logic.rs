@@ -68,8 +68,7 @@ pub struct AsyncFormSaveFailure {
     pub error: anyhow::Error,
 }
 
-pub type AsyncFormSaveCompletion =
-    std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
+pub type AsyncFormSaveCompletion = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
 
 #[derive(Debug)]
 struct ComputedPreparationError(String);
@@ -385,25 +384,19 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
-    let (outcome, recomputed_rows, profile_name) = if let Some(fs) =
-        app_state.form_state_for_path(path)
-    {
-        let (outcome, recomputed_rows) =
-            persist_form_state(grpc_client, fs, schema.as_ref()).await?;
-        if !matches!(outcome, SaveOutcome::NoChange) {
-            fs.sync_baseline();
-        }
-        (outcome, recomputed_rows, fs.profile_name.clone())
-    } else {
-        (SaveOutcome::NoChange, Vec::new(), String::new())
-    };
+    let (outcome, recomputed_rows, profile_name) =
+        if let Some(fs) = app_state.form_state_for_path(path) {
+            let (outcome, recomputed_rows) =
+                persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+            if !matches!(outcome, SaveOutcome::NoChange) {
+                fs.sync_baseline();
+            }
+            (outcome, recomputed_rows, fs.profile_name.clone())
+        } else {
+            (SaveOutcome::NoChange, Vec::new(), String::new())
+        };
 
-    schedule_recomputed_row_refreshes(
-        grpc_client,
-        app_state,
-        &profile_name,
-        &recomputed_rows,
-    );
+    schedule_recomputed_row_refreshes(grpc_client, app_state, &profile_name, &recomputed_rows);
 
     app_state.clear_form_draft_for_current_row(path);
     Ok(outcome)
@@ -585,11 +578,9 @@ pub fn handle_form_action_with_unsaved_state(
                 delta: -1,
             })
         }
-        ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => {
-            Some(crate::pages::unsaved_close::close_buffer_or_confirm(
-                has_unsaved_changes,
-            ))
-        }
+        ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => Some(
+            crate::pages::unsaved_close::close_buffer_or_confirm(has_unsaved_changes),
+        ),
         _ => None,
     };
 
@@ -924,14 +915,16 @@ fn delete_form_row(
     path: &str,
     record_id: i64,
 ) {
-    let Some((profile_name, table_name, position, expected_revision)) = state.form_state_for_path_ref(path).map(|fs| {
-        (
-            fs.profile_name.clone(),
-            fs.table_name.clone(),
-            fs.current_position,
-            fs.row_revision,
-        )
-    }) else {
+    let Some((profile_name, table_name, position, expected_revision)) =
+        state.form_state_for_path_ref(path).map(|fs| {
+            (
+                fs.profile_name.clone(),
+                fs.table_name.clone(),
+                fs.current_position,
+                fs.row_revision,
+            )
+        })
+    else {
         state.interaction.command_message = "Current form row is not loaded.".to_string();
         return;
     };
@@ -1015,8 +1008,7 @@ fn delete_form_row(
 
     match reload_result {
         Ok(message) => {
-            state.interaction.command_message =
-                format!("Deleted entry {}. {}", record_id, message);
+            state.interaction.command_message = format!("Deleted entry {}. {}", record_id, message);
         }
         Err(error) => {
             state.interaction.command_message = format!(
@@ -1028,11 +1020,7 @@ fn delete_form_row(
     schedule_recomputed_row_refreshes(grpc, state, &profile_name, &recomputed_rows);
 }
 
-fn change_position(
-    state: &mut crate::state::app::state::AppState,
-    path: &str,
-    delta: i32,
-) {
+fn change_position(state: &mut crate::state::app::state::AppState, path: &str, delta: i32) {
     if let Some(fs) = state.form_state_for_path(path) {
         let before = fs.current_position;
         if delta > 0 && fs.current_position <= fs.total_count {
@@ -1057,11 +1045,11 @@ mod tests {
     use super::{handle_form_action, handle_form_content_changed, step_entry};
     use crate::executor::action::AppAction;
     use crate::interaction::action::{KeybindAction, ResolvedAction};
+    use crate::pages::forms::FieldDefinition;
+    use crate::pages::forms::FormState;
     use crate::pages::forms::scripts::{
         FormScriptDependency, FormScriptDependencyKind, FormTableScript,
     };
-    use crate::pages::forms::FieldDefinition;
-    use crate::pages::forms::FormState;
     use crate::state::app::state::AppState;
 
     #[test]

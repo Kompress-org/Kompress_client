@@ -1,4 +1,6 @@
-use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable};
+use crate::focus_manager::{
+    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable,
+};
 use crate::pages::add_validation::data::{AddValidationState, ColumnValidationAssignmentSource};
 use crate::pages::add_validation::state::{
     ADD_VALIDATION_LIBRARY_SECTION, AddValidationPageState, selected_library_entry_from_picker,
@@ -55,10 +57,7 @@ pub fn toggle_library_search(
     page: &mut AddValidationPageState,
     orchestrator: &mut ClientFocusManager,
 ) {
-    if matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Picker)
-    ) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -73,7 +72,6 @@ pub fn select_library_search_result(
     orchestrator: &mut ClientFocusManager,
 ) {
     let selected_entry = orchestrator
-        
         .with_picker(selected_library_entry_from_picker)
         .flatten();
 
@@ -223,7 +221,9 @@ fn parse_bool(value: &str, default: bool) -> Result<bool> {
         "" => Ok(default),
         "yes" | "true" | "1" | "on" => Ok(true),
         "no" | "false" | "0" | "off" => Ok(false),
-        other => Err(anyhow!(crate::tr!("error-invalid-boolean", "value" => format!("{}", other)))),
+        other => Err(anyhow!(
+            crate::tr!("error-invalid-boolean", "value" => format!("{}", other))
+        )),
     }
 }
 
@@ -233,10 +233,9 @@ fn parse_optional_u32(value: &str, label: &str) -> Result<Option<u32>> {
         return Ok(None);
     }
 
-    trimmed
-        .parse::<u32>()
-        .map(Some)
-        .map_err(|_| anyhow!(crate::tr!("error-must-be-positive-int", "label" => label.to_string())))
+    trimmed.parse::<u32>().map(Some).map_err(|_| {
+        anyhow!(crate::tr!("error-must-be-positive-int", "label" => label.to_string()))
+    })
 }
 
 fn parse_csv_values(value: &str) -> Vec<String> {
@@ -260,7 +259,9 @@ fn parse_count_mode(value: &str) -> Result<CountMode> {
         "" | "chars" => Ok(CountMode::Chars),
         "bytes" => Ok(CountMode::Bytes),
         "display_width" | "display width" => Ok(CountMode::DisplayWidth),
-        other => Err(anyhow!(crate::tr!("validation-invalid-count-mode", "mode" => other.to_string()))),
+        other => Err(anyhow!(
+            crate::tr!("validation-invalid-count-mode", "mode" => other.to_string())
+        )),
     }
 }
 
@@ -358,8 +359,9 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
             positions: Vec::new(),
         },
         "custom_range" => {
-            let start = parse_optional_u32(&state.rule_start_input, &crate::tr!("field-rule-start"))?
-                .ok_or_else(|| anyhow!(crate::tr!("error-rule-start-required")))?;
+            let start =
+                parse_optional_u32(&state.rule_start_input, &crate::tr!("field-rule-start"))?
+                    .ok_or_else(|| anyhow!(crate::tr!("error-rule-start-required")))?;
             let end = parse_optional_u32(&state.rule_end_input, &crate::tr!("field-rule-end"))?
                 .ok_or_else(|| anyhow!(crate::tr!("error-rule-end-required")))?;
             if start > end {
@@ -394,7 +396,8 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
     let external_validation_enabled = parse_bool(&state.external_validation_input, false)?;
 
     let min = parse_optional_u32(&state.min_length_input, &crate::tr!("field-min-length"))?;
-    let explicit_max = parse_optional_u32(&state.max_length_input, &crate::tr!("field-max-length"))?;
+    let explicit_max =
+        parse_optional_u32(&state.max_length_input, &crate::tr!("field-max-length"))?;
     let allowed_value_items = parse_csv_values(&state.allowed_values_input);
     let max = explicit_max.or_else(|| longest_value_len(&allowed_value_items));
     if let (Some(min), Some(max)) = (min, max) {
@@ -600,10 +603,9 @@ pub fn build_rule_preview_data_for_assignment_rule(
     profile_name: &str,
     rule: &ValidationRuleDefinition,
 ) -> Result<AssignmentRulePreviewData> {
-    let validation = rule
-        .validation
-        .as_ref()
-        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone())))?;
+    let validation = rule.validation.as_ref().ok_or_else(|| {
+        anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone()))
+    })?;
 
     build_rule_preview_data(
         profile_name,
@@ -677,18 +679,34 @@ fn resolve_set_item_validation<'a>(
             .validation_rules
             .iter()
             .find(|rule| rule.name == *rule_name)
-            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-not-loaded", "name" => format!("{}", rule_name))))?
+            .ok_or_else(|| {
+                anyhow!(
+                    crate::tr!("error-global-rule-not-loaded", "name" => format!("{}", rule_name))
+                )
+            })?
             .validation
             .as_ref()
-            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-no-payload", "name" => format!("{}", rule_name)))),
+            .ok_or_else(|| {
+                anyhow!(
+                    crate::tr!("error-global-rule-no-payload", "name" => format!("{}", rule_name))
+                )
+            }),
         Some(validation_set_rule_item::Source::GlobalRuleId(rule_id)) => state
             .validation_rules
             .iter()
             .find(|rule| rule.id == Some(*rule_id))
-            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-id-not-loaded", "id" => format!("{}", rule_id))))?
+            .ok_or_else(|| {
+                anyhow!(
+                    crate::tr!("error-global-rule-id-not-loaded", "id" => format!("{}", rule_id))
+                )
+            })?
             .validation
             .as_ref()
-            .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-id-no-payload", "id" => format!("{}", rule_id)))),
+            .ok_or_else(|| {
+                anyhow!(
+                    crate::tr!("error-global-rule-id-no-payload", "id" => format!("{}", rule_id))
+                )
+            }),
         Some(validation_set_rule_item::Source::InlineValidation(validation)) => Ok(validation),
         None => Err(anyhow!(crate::tr!("error-set-needs-rule-source"))),
     }
@@ -1000,7 +1018,8 @@ pub fn handle_save_side_effect(
     let save_draft = match SaveValidationDraft::try_from(&draft) {
         Ok(save_draft) => save_draft,
         Err(error) => {
-            state.interaction.command_message = crate::tr!("status-save-failed", "error" => error.to_string());
+            state.interaction.command_message =
+                crate::tr!("status-save-failed", "error" => error.to_string());
             return;
         }
     };

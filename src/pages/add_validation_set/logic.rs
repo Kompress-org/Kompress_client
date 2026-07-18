@@ -1,6 +1,8 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable};
+use crate::focus_manager::{
+    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable,
+};
 use crate::pages::add_validation::logic::{
     build_field_validation, load_state_from_field_validation,
 };
@@ -42,10 +44,7 @@ pub fn toggle_library_search(
     page: &mut AddValidationSetPageState,
     orchestrator: &mut ClientFocusManager,
 ) {
-    if matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Picker)
-    ) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -60,7 +59,6 @@ pub fn select_library_search_result(
     orchestrator: &mut ClientFocusManager,
 ) {
     let selected_entry = orchestrator
-        
         .with_picker(selected_library_entry_from_picker)
         .flatten();
 
@@ -73,23 +71,27 @@ pub fn select_library_search_result(
         if matches!(entry.kind, AddValidationSetLibraryEntryKind::GlobalRule) {
             let item = page.focus_draft_global_rule_entry(entry).unwrap_or(0);
             orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
-            orchestrator.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
-                page.focus_targets(),
-                ADD_VALIDATION_SET_SETS_SECTION,
-                page.draft_rule_item_count(),
-                item,
-            ));
+            orchestrator.apply_client_focus_intent(
+                crate::focus_manager::register_page_and_enter_section(
+                    page.focus_targets(),
+                    ADD_VALIDATION_SET_SETS_SECTION,
+                    page.draft_rule_item_count(),
+                    item,
+                ),
+            );
         }
     } else {
         page.toggle_library_entry(entry);
         let item = page.focus_library_entry(entry).unwrap_or(0);
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
-        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
-            page.focus_targets(),
-            ADD_VALIDATION_SET_SETS_SECTION,
-            page.library_item_count(),
-            item,
-        ));
+        orchestrator.apply_client_focus_intent(
+            crate::focus_manager::register_page_and_enter_section(
+                page.focus_targets(),
+                ADD_VALIDATION_SET_SETS_SECTION,
+                page.library_item_count(),
+                item,
+            ),
+        );
     }
 }
 
@@ -223,7 +225,9 @@ fn resolve_global_rule_validation_by_name<'a>(
         .reusable_rules
         .iter()
         .find(|rule| rule.name == rule_name)
-        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-not-loaded", "name" => format!("{}", rule_name))))?;
+        .ok_or_else(|| {
+            anyhow!(crate::tr!("error-global-rule-not-loaded", "name" => format!("{}", rule_name)))
+        })?;
 
     resolve_global_rule_validation(rule)
 }
@@ -236,7 +240,9 @@ fn resolve_global_rule_validation_by_id(
         .reusable_rules
         .iter()
         .find(|rule| rule.id == Some(rule_id))
-        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-id-not-loaded", "id" => format!("{}", rule_id))))?;
+        .ok_or_else(|| {
+            anyhow!(crate::tr!("error-global-rule-id-not-loaded", "id" => format!("{}", rule_id)))
+        })?;
 
     resolve_global_rule_validation(rule)
 }
@@ -244,9 +250,9 @@ fn resolve_global_rule_validation_by_id(
 fn resolve_global_rule_validation(
     rule: &ValidationRuleDefinition,
 ) -> Result<&common::proto::komp_ac::table_validation::FieldValidation> {
-    rule.validation
-        .as_ref()
-        .ok_or_else(|| anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone())))
+    rule.validation.as_ref().ok_or_else(|| {
+        anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone()))
+    })
 }
 
 pub fn build_current_rule_item(

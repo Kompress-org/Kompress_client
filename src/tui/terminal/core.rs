@@ -1,10 +1,7 @@
 // src/tui/terminal/core.rs
 
 use anyhow::Result;
-use crossterm::{
-    event::Event,
-    execute,
-};
+use crossterm::{event::Event, execute};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::io::{self, Write, stdout};
 use std::time::Duration;
@@ -54,7 +51,6 @@ impl TerminalCore {
         )?;
         Ok(())
     }
-
 }
 
 impl Drop for TerminalCore {

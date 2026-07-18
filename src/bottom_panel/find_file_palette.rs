@@ -138,8 +138,7 @@ pub fn render_find_file_palette(
 
     if path_width > 0 {
         f.render_widget(
-            Paragraph::new(path_prefix.clone())
-                .style(theme.active_item.patch(theme.app_bg)),
+            Paragraph::new(path_prefix.clone()).style(theme.active_item.patch(theme.app_bg)),
             input_chunks[1],
         );
     }
@@ -192,9 +191,7 @@ pub fn render_find_file_palette(
     {
         for _ in num_rendered_options..(final_list_area.height as usize) {
             let empty_padded_str = PADDING_CHAR.repeat(final_list_area.width as usize);
-            display_list_items.push(
-                ListItem::new(empty_padded_str).style(theme.app_bg),
-            );
+            display_list_items.push(ListItem::new(empty_padded_str).style(theme.app_bg));
         }
     }
 

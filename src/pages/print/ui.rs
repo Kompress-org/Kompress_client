@@ -5,7 +5,6 @@ use crate::pages::print::state::{
     PrintButton, PrintPreviewButton, PrintPreviewOutputSpan, PrintPreviewState, PrintSection,
     PrintState, PrintTemplateKind,
 };
-use tui_pages::canvas::{CanvasFormEditorHost, render_canvas};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -14,6 +13,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
+use tui_pages::canvas::{CanvasFormEditorHost, render_canvas};
 
 pub fn render_print_page(
     f: &mut Frame,
@@ -330,7 +330,11 @@ pub fn render_print_preview_page(
     if state.editing {
         pane_layout.activate(
             "editor",
-            if focus_query.is_on_canvas() { "data" } else { "output" },
+            if focus_query.is_on_canvas() {
+                "data"
+            } else {
+                "output"
+            },
         );
         let panes = PaneGroup::horizontal([
             PaneSpec::new("output", 45).min_size(20),
@@ -380,10 +384,13 @@ fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
         .as_deref()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or("(no category)");
-    Some(Line::from(format!(
-        " category: {} | version: {} ",
-        category, state.data.version_number
-    )).right_aligned())
+    Some(
+        Line::from(format!(
+            " category: {} | version: {} ",
+            category, state.data.version_number
+        ))
+        .right_aligned(),
+    )
 }
 
 fn focused_preview_path<'a>(
@@ -464,10 +471,7 @@ fn highlighted_preview_line(
 
         let start = highlight_start - line_start;
         let end = highlight_end - line_start;
-        line_segments.push(Span::styled(
-            line[start..end].to_string(),
-            highlight_style,
-        ));
+        line_segments.push(Span::styled(line[start..end].to_string(), highlight_style));
         text_index = highlight_end;
     }
 

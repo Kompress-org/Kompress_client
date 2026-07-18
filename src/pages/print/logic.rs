@@ -1,3 +1,4 @@
+use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
 use crate::focus_manager::{FocusManagerExt, Focusable};
@@ -8,7 +9,6 @@ use crate::picker::{
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use common::proto::komp_ac::document_data::{
     Document, GetDocumentRequest, GetDocumentVersionRequest, SaveDocumentRequest, SourceRecord,
     UpdateDocumentRequest,
@@ -146,9 +146,8 @@ pub fn handle_save_preview_action(
 
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
     app_state.interaction.command_message = message.clone();
-    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
-        page.focus_targets(),
-    ));
+    orchestrator
+        .apply_client_focus_intent(crate::focus_manager::register_page(page.focus_targets()));
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
         &message,
@@ -266,12 +265,10 @@ pub(crate) fn build_document_picker(
             .with_completion_key("schema"),
         PickerScope::new("template", "Template", vec!["template".to_string()])
             .with_completion_key("template"),
-        PickerScope::new("kind", "Kind", vec!["kind".to_string()])
-            .with_completion_key("kind"),
+        PickerScope::new("kind", "Kind", vec!["kind".to_string()]).with_completion_key("kind"),
         PickerScope::new("source", "Source", vec!["source".to_string()])
             .with_completion_key("source"),
-        PickerScope::new("data", "Data", vec!["data".to_string()])
-            .with_completion_key("data"),
+        PickerScope::new("data", "Data", vec!["data".to_string()]).with_completion_key("data"),
         PickerScope::new("id", "ID", vec!["document_id".to_string()])
             .with_completion_key("document_id"),
         PickerScope::new("version", "Version", vec!["version".to_string()])
@@ -297,7 +294,10 @@ pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
 }
 
 fn document_picker_entry(document: Document) -> PickerEntry {
-    let template_name = document.template_name.clone().unwrap_or_else(|| "(no template)".to_string());
+    let template_name = document
+        .template_name
+        .clone()
+        .unwrap_or_else(|| "(no template)".to_string());
     let schema = document
         .schema_id
         .map(|schema_id| schema_id.to_string())
@@ -324,7 +324,10 @@ fn document_picker_entry(document: Document) -> PickerEntry {
         format!("version  {}", document.version_number),
         format!("schema   {}", schema),
         format!("template {}", template_name),
-        format!("kind     {}", document.template_kind.as_deref().unwrap_or("(none)")),
+        format!(
+            "kind     {}",
+            document.template_kind.as_deref().unwrap_or("(none)")
+        ),
         format!("updated  {}", document.updated_at),
         String::new(),
         "sources".to_string(),
@@ -449,7 +452,10 @@ fn render_preview_output(
     export_json: &serde_json::Value,
 ) -> Result<(String, Option<String>), String> {
     let Some(template) = page.selected_template() else {
-        return Ok(("Select a print template to render a preview.".to_string(), None));
+        return Ok((
+            "Select a print template to render a preview.".to_string(),
+            None,
+        ));
     };
 
     match template.kind {
@@ -480,7 +486,10 @@ fn render_text_preview(
     export_json: &serde_json::Value,
 ) -> Result<(String, Option<String>), String> {
     let Some(template) = page.selected_template() else {
-        return Ok(("Select a print template to render a preview.".to_string(), None));
+        return Ok((
+            "Select a print template to render a preview.".to_string(),
+            None,
+        ));
     };
     render_text_preview_for_path(template.template_path.to_str(), export_json)
 }
@@ -491,7 +500,10 @@ fn render_text_preview_for_path(
     export_json: &serde_json::Value,
 ) -> Result<(String, Option<String>), String> {
     let Some(template_path) = template_path else {
-        return Ok(("Select a print template to render a preview.".to_string(), None));
+        return Ok((
+            "Select a print template to render a preview.".to_string(),
+            None,
+        ));
     };
     let template_path = std::path::Path::new(template_path);
     let template_text = std::fs::read_to_string(template_path).map_err(|error| {

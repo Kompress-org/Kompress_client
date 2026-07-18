@@ -26,7 +26,11 @@ pub fn render_buffer_list(
     let active_style = theme.active_item;
     let inactive_style = theme.inactive_item;
     let dirty_style = {
-        let warning_color = theme.warning.bg.or(theme.warning.fg).unwrap_or(Color::Yellow);
+        let warning_color = theme
+            .warning
+            .bg
+            .or(theme.warning.fg)
+            .unwrap_or(Color::Yellow);
         let warning_text = theme.app_bg.bg.unwrap_or(Color::Black);
         inactive_style
             .fg(warning_text)

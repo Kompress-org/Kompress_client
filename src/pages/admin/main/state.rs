@@ -1,5 +1,4 @@
 // src/pages/admin/main/state.rs
-use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
@@ -7,6 +6,7 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
+use tui_pages::define_buttons;
 
 define_buttons!(NonAdminButton { Print, Return });
 

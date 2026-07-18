@@ -98,9 +98,7 @@ fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState)
         inner.width,
     );
 
-    let table = Table::new(rows, widths)
-        .header(header)
-        .style(theme.text);
+    let table = Table::new(rows, widths).header(header).style(theme.text);
     f.render_widget(table, inner);
 }
 

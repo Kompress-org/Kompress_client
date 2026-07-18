@@ -1,4 +1,3 @@
-use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
@@ -7,6 +6,7 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, FormEditor};
+use tui_pages::define_buttons;
 
 define_buttons!(AddTableButton {
     Canvas,
@@ -183,10 +183,16 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
 
         let profile_name = self.state.effective_profile_name();
-        if let Some(error) = validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false) {
+        if let Some(error) =
+            validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
+        {
             return Ok(PageActionResult::app(save_error(error)));
         }
-        if let Some(error) = validate_identifier(&self.state.table_name, &crate::tr!("field-table-name"), true) {
+        if let Some(error) = validate_identifier(
+            &self.state.table_name,
+            &crate::tr!("field-table-name"),
+            true,
+        ) {
             return Ok(PageActionResult::app(save_error(error)));
         }
         if self.state.table_name_conflicts() {
@@ -197,12 +203,14 @@ impl AddTablePageState {
             ))));
         }
         if self.state.columns.is_empty() {
-            return Ok(PageActionResult::app(save_error(
-                crate::tr!("error-add-column-first"),
-            )));
+            return Ok(PageActionResult::app(save_error(crate::tr!(
+                "error-add-column-first"
+            ))));
         }
         for column in &self.state.columns {
-            if let Some(error) = validate_identifier(&column.name, &crate::tr!("field-column-name"), true) {
+            if let Some(error) =
+                validate_identifier(&column.name, &crate::tr!("field-column-name"), true)
+            {
                 return Ok(PageActionResult::app(save_error(error)));
             }
             if let Some(error) = validate_field_type(&column.data_type) {
@@ -219,9 +227,9 @@ impl AddTablePageState {
 
         self.state.step = AddTableStep::Options;
         self.sync_editor_from_state();
-        Ok(PageActionResult::focus(crate::focus_manager::register_page(
-            self.focus_targets(),
-        )))
+        Ok(PageActionResult::focus(
+            crate::focus_manager::register_page(self.focus_targets()),
+        ))
     }
 
     fn back_to_columns(&mut self) -> PageActionResult {
@@ -247,11 +255,17 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
         self.sync_editor_from_state();
 
-        if let Some(error) = validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false) {
+        if let Some(error) =
+            validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
+        {
             return Ok(Some(save_error(error)));
         }
 
-        if let Some(error) = validate_identifier(&self.state.table_name, &crate::tr!("field-table-name"), true) {
+        if let Some(error) = validate_identifier(
+            &self.state.table_name,
+            &crate::tr!("field-table-name"),
+            true,
+        ) {
             return Ok(Some(save_error(error)));
         }
 
@@ -282,7 +296,9 @@ impl AddTablePageState {
         }
 
         for column in &self.state.columns {
-            if let Some(error) = validate_identifier(&column.name, &crate::tr!("field-column-name"), true) {
+            if let Some(error) =
+                validate_identifier(&column.name, &crate::tr!("field-column-name"), true)
+            {
                 return Ok(Some(save_error(error)));
             }
             if let Some(error) = validate_field_type(&column.data_type) {
@@ -400,7 +416,11 @@ fn validate_base_currency(state: &AddTableState) -> Option<String> {
     }
 
     let currency = state.base_currency.trim();
-    if currency.len() != 3 || !currency.chars().all(|character| character.is_ascii_alphabetic()) {
+    if currency.len() != 3
+        || !currency
+            .chars()
+            .all(|character| character.is_ascii_alphabetic())
+    {
         return Some("Base currency must be a three-letter ISO-4217 code".to_string());
     }
     None

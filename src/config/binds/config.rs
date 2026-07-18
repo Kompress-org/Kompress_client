@@ -34,12 +34,8 @@ impl EditorKeybindingMode {
             EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {
                 tui_pages::canvas::BuiltinCanvasKeybindingPreset::Vim
             }
-            EditorKeybindingMode::Helix => {
-                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Helix
-            }
-            EditorKeybindingMode::Emacs => {
-                tui_pages::canvas::BuiltinCanvasKeybindingPreset::Emacs
-            }
+            EditorKeybindingMode::Helix => tui_pages::canvas::BuiltinCanvasKeybindingPreset::Helix,
+            EditorKeybindingMode::Emacs => tui_pages::canvas::BuiltinCanvasKeybindingPreset::Emacs,
             EditorKeybindingMode::Vscode => {
                 tui_pages::canvas::BuiltinCanvasKeybindingPreset::Vscode
             }
@@ -138,9 +134,7 @@ impl PickerConfig {
     fn validate(&self) -> Result<()> {
         let terms = self.default_order_by.split_whitespace().collect::<Vec<_>>();
         if terms.len() != 2 {
-            anyhow::bail!(
-                "picker.default_order_by must contain exactly a column and direction"
-            );
+            anyhow::bail!("picker.default_order_by must contain exactly a column and direction");
         }
         if !matches!(terms[1].to_ascii_lowercase().as_str(), "asc" | "desc") {
             anyhow::bail!("picker.default_order_by direction must be asc or desc");

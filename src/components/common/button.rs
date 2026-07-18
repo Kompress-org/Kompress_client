@@ -18,7 +18,10 @@ pub fn render_button(f: &mut Frame, area: Rect, label: &str, focused: bool, them
         // Accent colour from menu_selected (gold on dark, blue on light), bold.
         // Start from default() to avoid leaking active_item's background.
         Style::default()
-            .fg(theme.active_item.fg.unwrap_or(theme.text.fg.unwrap_or_default()))
+            .fg(theme
+                .active_item
+                .fg
+                .unwrap_or(theme.text.fg.unwrap_or_default()))
             .add_modifier(Modifier::BOLD)
     } else {
         theme.text
@@ -48,7 +51,10 @@ pub fn render_dialog_button(
 ) {
     let style = if focused {
         Style::default()
-            .fg(theme.active_item.fg.unwrap_or(theme.text.fg.unwrap_or_default()))
+            .fg(theme
+                .active_item
+                .fg
+                .unwrap_or(theme.text.fg.unwrap_or_default()))
             .add_modifier(Modifier::BOLD)
     } else {
         theme.text

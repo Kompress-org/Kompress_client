@@ -66,16 +66,38 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
     picker.query_placeholder = crate::tr!("picker-admin-placeholder");
     picker.empty_preview = crate::tr!("picker-no-admin-objects");
     picker.set_scopes(vec![
-        PickerScope::new("profile", crate::tr!("object-type-profile"), vec!["profile".to_string()])
-            .with_completion_key("profile"),
-        PickerScope::new("table", crate::tr!("object-type-table"), vec!["table".to_string()]).with_completion_key("table"),
-        PickerScope::new("dependency", crate::tr!("object-type-dependency"), vec!["dependency".to_string()])
-            .with_aliases(["dep"])
-            .with_completion_key("dependency"),
-        PickerScope::new("column", crate::tr!("object-type-column"), vec!["column".to_string()])
-            .with_aliases(["col"])
-            .with_completion_key("column"),
-        PickerScope::new("data", crate::tr!("object-type-data"), vec!["data".to_string()]).with_completion_key("data"),
+        PickerScope::new(
+            "profile",
+            crate::tr!("object-type-profile"),
+            vec!["profile".to_string()],
+        )
+        .with_completion_key("profile"),
+        PickerScope::new(
+            "table",
+            crate::tr!("object-type-table"),
+            vec!["table".to_string()],
+        )
+        .with_completion_key("table"),
+        PickerScope::new(
+            "dependency",
+            crate::tr!("object-type-dependency"),
+            vec!["dependency".to_string()],
+        )
+        .with_aliases(["dep"])
+        .with_completion_key("dependency"),
+        PickerScope::new(
+            "column",
+            crate::tr!("object-type-column"),
+            vec!["column".to_string()],
+        )
+        .with_aliases(["col"])
+        .with_completion_key("column"),
+        PickerScope::new(
+            "data",
+            crate::tr!("object-type-data"),
+            vec!["data".to_string()],
+        )
+        .with_completion_key("data"),
         PickerScope::new(
             "script",
             crate::tr!("object-type-script"),
@@ -155,7 +177,10 @@ pub fn build_admin_picker_for_profile(
     let all_table_entries = picker.source_entries.clone();
     picker.set_entries(profile_table_entries(&all_table_entries, profile_name));
     picker.set_implicit_scope("profile", profile_name);
-    picker.set_selected_source_index(find_selected_table_entry_source_index(&picker, &admin_state));
+    picker.set_selected_source_index(find_selected_table_entry_source_index(
+        &picker,
+        &admin_state,
+    ));
     picker.set_admin_object_mode(AdminObjectPickerState::new(
         profile_name.to_string(),
         all_table_entries,
@@ -344,7 +369,8 @@ pub fn apply_pending_admin_picker_row_results(
                     }
                     Err(error) => {
                         picker.set_entries(Vec::new());
-                        picker.empty_preview = crate::tr!("status-row-search-failed", "error" => error.to_string());
+                        picker.empty_preview =
+                            crate::tr!("status-row-search-failed", "error" => error.to_string());
                         app_state.interaction.command_message =
                             crate::tr!("status-row-search-failed", "error" => error.to_string());
                     }
@@ -795,7 +821,10 @@ fn script_dependency_summary(
                 "{}({}.{}) via {}",
                 operation, dependency.target_table, column, via_table
             ),
-            None => format!("{}({}) via {}", operation, dependency.target_table, via_table),
+            None => format!(
+                "{}({}) via {}",
+                operation, dependency.target_table, via_table
+            ),
         },
         FormScriptDependencyKind::Unsupported { dependency_type } => {
             format!("unsupported {}", dependency_type)

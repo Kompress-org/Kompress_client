@@ -1,9 +1,9 @@
 use crate::buffer::{AppView, BufferState};
 use crate::config::binds::Config;
-use crate::executor::logic::ActionExecutor;
 use crate::executor::canvas_widgets::{
     ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref,
 };
+use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,

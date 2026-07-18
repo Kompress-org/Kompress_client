@@ -1,5 +1,5 @@
-use crate::config::colors::themes::Theme;
 use crate::components::Pane;
+use crate::config::colors::themes::Theme;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule_picker::data::{RuleTemplate, RuleVisualKind};
 use ratatui::{
@@ -361,7 +361,11 @@ fn dynamic_examples(
                 },
             )];
             if let Some(min) = min {
-                result.push((crate::tr!("rp-at-min"), sample_text(min), crate::tr!("rp-passes")));
+                result.push((
+                    crate::tr!("rp-at-min"),
+                    sample_text(min),
+                    crate::tr!("rp-passes"),
+                ));
             }
             result
         }
@@ -386,7 +390,11 @@ fn dynamic_examples(
                     sample_text(fail_len),
                     crate::tr!("rp-fails-below", "limit" => min.to_string(), "unit" => unit.to_string()),
                 ));
-                result.push((crate::tr!("rp-at-min"), sample_text(min), crate::tr!("rp-passes")));
+                result.push((
+                    crate::tr!("rp-at-min"),
+                    sample_text(min),
+                    crate::tr!("rp-passes"),
+                ));
                 result.push((
                     crate::tr!("rp-above-min"),
                     sample_text(min.saturating_add(1)),
@@ -395,7 +403,11 @@ fn dynamic_examples(
             }
             if let Some(max) = max {
                 if Some(max) != min {
-                    result.push((crate::tr!("rp-at-max"), sample_text(max), crate::tr!("rp-passes")));
+                    result.push((
+                        crate::tr!("rp-at-max"),
+                        sample_text(max),
+                        crate::tr!("rp-passes"),
+                    ));
                 }
                 result.push((
                     crate::tr!("rp-too-long"),
@@ -430,7 +442,13 @@ fn dynamic_examples(
             let mut result = values
                 .iter()
                 .take(4)
-                .map(|value| (crate::tr!("rp-allowed"), value.clone(), crate::tr!("rp-passes")))
+                .map(|value| {
+                    (
+                        crate::tr!("rp-allowed"),
+                        value.clone(),
+                        crate::tr!("rp-passes"),
+                    )
+                })
                 .collect::<Vec<_>>();
             result.push((
                 crate::tr!("rp-other"),
@@ -472,7 +490,11 @@ fn dynamic_examples(
                     crate::tr!("rp-slot", "char" => input_char.to_string()),
                 ),
                 (crate::tr!("rp-fits"), sample, rendered),
-                (crate::tr!("rp-short"), short, crate::tr!("rp-incomplete-display")),
+                (
+                    crate::tr!("rp-short"),
+                    short,
+                    crate::tr!("rp-incomplete-display"),
+                ),
                 (
                     crate::tr!("rp-overflow"),
                     overflow,
@@ -531,10 +553,7 @@ fn render_separator(f: &mut Frame, area: Rect, theme: &Theme) {
         format!("{}{}", label, "─".repeat(area.width as usize - label_width))
     };
     f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            line,
-            theme.muted,
-        ))),
+        Paragraph::new(Line::from(Span::styled(line, theme.muted))),
         area,
     );
 }

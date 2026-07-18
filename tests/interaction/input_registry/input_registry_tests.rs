@@ -1,10 +1,10 @@
 // tests/interaction/input_registry/input_registry_tests.rs
 
+use crate::interaction::input_registry;
 use client::config::binds::config::{Config, EditorKeybindingMode};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
 };
-use crate::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
 use tui_pages::{InputPipeline as TuiInputPipeline, PipelineResponse as TuiPipelineResponse};
@@ -302,9 +302,7 @@ fn test_nor_navigation_entries(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(
-            KeybindAction::SaveAndNextEntry
-        ))
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry))
     ));
 
     let response = TestProcess::process(

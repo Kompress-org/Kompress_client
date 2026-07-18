@@ -63,9 +63,8 @@ impl CommandHandler {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
-        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_open(
-            FocusTarget::CommandBar,
-        ));
+        orchestrator
+            .apply_client_focus_intent(crate::focus_manager::focus_open(FocusTarget::CommandBar));
     }
 
     pub fn close(
@@ -211,7 +210,8 @@ pub fn handle_find_file_nav(
 
             if let Err(e) = result {
                 tracing::error!("Failed to load form: {}", e);
-                state.interaction.command_message = crate::tr!("cmdline-load-error", "error" => e.to_string());
+                state.interaction.command_message =
+                    crate::tr!("cmdline-load-error", "error" => e.to_string());
                 return Some(None);
             }
 
@@ -240,10 +240,7 @@ pub fn handle_command_bar_nav(
     navigation_state: &mut NavigationState,
 ) -> Option<Option<AppAction>> {
     // only handle when CommandBar is focused
-    if !matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::CommandBar)
-    ) {
+    if !matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar)) {
         return None;
     }
 

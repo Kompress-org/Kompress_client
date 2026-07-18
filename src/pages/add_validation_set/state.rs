@@ -1,4 +1,3 @@
-use tui_pages::define_buttons;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -16,6 +15,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use ratatui::widgets::ListState;
 use std::collections::BTreeSet;
 use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
+use tui_pages::define_buttons;
 
 define_buttons!(AddValidationSetButton {
     NewSet,
@@ -1036,7 +1036,10 @@ impl AddValidationSetPageState {
                 Some(
                     PickerEntry::new(
                         rule.name.clone(),
-                        vec![crate::tr!("validation-set-kind-global-rule"), description.clone()],
+                        vec![
+                            crate::tr!("validation-set-kind-global-rule"),
+                            description.clone(),
+                        ],
                     )
                     .with_fields(vec![
                         PickerField::new(
@@ -1782,7 +1785,10 @@ mod tests {
                 .visible_buttons()
                 .contains(&AddValidationSetButton::AddGlobalRule)
         );
-        assert!(page.visible_buttons().contains(&AddValidationSetButton::Remove));
+        assert!(
+            page.visible_buttons()
+                .contains(&AddValidationSetButton::Remove)
+        );
 
         page.start_new_set();
 
@@ -1887,7 +1893,10 @@ mod tests {
 
         let preview = page.preview_text();
 
-        assert_eq!(page.preview_title(), crate::tr!("validation-set-rule-preview-title"));
+        assert_eq!(
+            page.preview_title(),
+            crate::tr!("validation-set-rule-preview-title")
+        );
         assert!(preview.contains("Rule name: required"));
         assert!(preview.contains("Inline ValidationSetRuleItem payload"));
         assert!(!preview.contains("Set name:"));

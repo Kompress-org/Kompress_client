@@ -167,7 +167,9 @@ impl ActionExecutor {
                 // Clear the section state since we can't be "inside" a table list without a profile
                 if let Some(orch) = orchestrator {
                     if orch.is_inside_section() {
-                        orch.apply_client_focus_intent(crate::focus_manager::FocusIntent::LeaveSection);
+                        orch.apply_client_focus_intent(
+                            crate::focus_manager::FocusIntent::LeaveSection,
+                        );
                     }
                 }
                 if index == 0 {

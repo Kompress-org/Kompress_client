@@ -64,10 +64,16 @@ pub fn render_intro(
         }));
 
     let buttons = [
-        (crate::tr!("intro-btn-continue"), IntroButton::Continue.index()),
+        (
+            crate::tr!("intro-btn-continue"),
+            IntroButton::Continue.index(),
+        ),
         (crate::tr!("intro-btn-admin"), IntroButton::Admin.index()),
         (crate::tr!("intro-btn-login"), IntroButton::Login.index()),
-        (crate::tr!("intro-btn-register"), IntroButton::Register.index()),
+        (
+            crate::tr!("intro-btn-register"),
+            IntroButton::Register.index(),
+        ),
         (
             crate::tr!("intro-btn-document-archive"),
             IntroButton::DocumentArchive.index(),

@@ -1,11 +1,11 @@
 //! AppState editor and interaction contracts.
 
 use client::config::binds::config::Config;
-use client::pages::forms::{FieldDefinition, FormState};
 use client::editor_instance::EditorInstanceId;
+use client::pages::forms::{FieldDefinition, FormState};
 use tui_pages::PaneId;
-use tui_pages::canvas::{AppMode, FormEditor};
 use tui_pages::canvas::DataProvider;
+use tui_pages::canvas::{AppMode, FormEditor};
 
 use crate::common::{app_state, config_with_bindings};
 
@@ -164,11 +164,16 @@ fn form_draft_cache_restores_unsaved_row_without_switching_buffers() {
 
     state.cache_form_draft_for_path("profile/table");
     assert!(state.has_form_drafts_for_path("profile/table"));
-    assert_eq!(state.form_draft_positions_for_path("profile/table"), vec![2]);
-    assert!(!state
-        .form_state_for_path_ref("profile/table")
-        .expect("form should exist")
-        .has_unsaved_changes());
+    assert_eq!(
+        state.form_draft_positions_for_path("profile/table"),
+        vec![2]
+    );
+    assert!(
+        !state
+            .form_state_for_path_ref("profile/table")
+            .expect("form should exist")
+            .has_unsaved_changes()
+    );
 
     {
         let form = state
@@ -213,7 +218,10 @@ fn form_draft_cache_restores_unsaved_row_without_switching_buffers() {
         form.set_field_value_with_mode(0, "row 1 unsaved".to_string(), true);
     }
     state.cache_form_draft_for_path("profile/table");
-    assert_eq!(state.form_draft_positions_for_path("profile/table"), vec![1, 2]);
+    assert_eq!(
+        state.form_draft_positions_for_path("profile/table"),
+        vec![1, 2]
+    );
 }
 
 #[test]

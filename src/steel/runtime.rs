@@ -10,8 +10,8 @@ use steel_decimal::SteelDecimal;
 use steel_decimal::registry::FunctionRegistry;
 
 use super::money::{
-    money_abs, money_add, money_amount, money_div, money_eq, money_gt, money_gte, money_lt,
-    money_lte, money_mul, money_new, money_sub, SteelMoney,
+    SteelMoney, money_abs, money_add, money_amount, money_div, money_eq, money_gt, money_gte,
+    money_lt, money_lte, money_mul, money_new, money_sub,
 };
 
 const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
@@ -146,9 +146,7 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
                 closing += 1;
             }
             if closing < chars.len() && chars[closing] == ')' {
-                let argument = chars[argument_start..closing]
-                    .iter()
-                    .collect::<String>();
+                let argument = chars[argument_start..closing].iter().collect::<String>();
                 let parts = argument.split_whitespace().collect::<Vec<_>>();
                 let [reference, "via", anchor] = parts.as_slice() else {
                     output.push(ch);
@@ -158,32 +156,29 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
                 let reference = *reference;
                 let anchor = *anchor;
                 let valid_identifier = |value: &str| {
-                    !value.is_empty()
-                        && value
-                            .chars()
-                            .all(|ch| ch.is_alphanumeric() || ch == '_')
+                    !value.is_empty() && value.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
                 };
                 if valid_identifier(anchor) {
                     match first.as_str() {
                         "count_rows" | "exists" if valid_identifier(reference) => {
-                        let function = if first == "count_rows" {
-                            "steel_related_count_rows"
-                        } else {
-                            "steel_related_exists"
-                        };
-                        output.push_str(&format!(r#"({function} "{reference}" "{anchor}")"#));
-                        idx = closing + 1;
-                        continue;
+                            let function = if first == "count_rows" {
+                                "steel_related_count_rows"
+                            } else {
+                                "steel_related_exists"
+                            };
+                            output.push_str(&format!(r#"({function} "{reference}" "{anchor}")"#));
+                            idx = closing + 1;
+                            continue;
                         }
                         "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" => {
                             if let Some((table, column)) = reference.split_once('.') {
                                 if valid_identifier(table) && valid_identifier(column) {
-                                output.push_str(&format!(
-                                    r#"(steel_related_aggregate "{}" "{}" "{}" "{}")"#,
-                                    first, table, column, anchor
-                                ));
-                                idx = closing + 1;
-                                continue;
+                                    output.push_str(&format!(
+                                        r#"(steel_related_aggregate "{}" "{}" "{}" "{}")"#,
+                                        first, table, column, anchor
+                                    ));
+                                    idx = closing + 1;
+                                    continue;
                                 }
                             }
                         }
@@ -325,9 +320,11 @@ impl ClientSteelRuntime {
         *write_context(&self.context) = ClientSteelContext::default();
 
         let results = results.map_err(|error| error.to_string())?;
-        Ok(process_string_results(results, target_money_currency.as_deref())?
-            .pop()
-            .map(|value| value.trim().to_string()))
+        Ok(
+            process_string_results(results, target_money_currency.as_deref())?
+                .pop()
+                .map(|value| value.trim().to_string()),
+        )
     }
 
     fn reset_runtime_state(&mut self) {
@@ -359,10 +356,7 @@ fn write_context(
     }
 }
 
-fn prepare_runtime_script(
-    script: &str,
-    current_table: &str,
-) -> String {
+fn prepare_runtime_script(script: &str, current_table: &str) -> String {
     let script = expand_script_reference_shorthand(script, current_table);
 
     if script_needs_decimal_transform(&script) {
@@ -382,49 +376,50 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         }
     });
 
-    vm.register_fn(
-        "steel_related_aggregate",
-        {
-            let ctx = Arc::clone(&context);
-            move |operation: String, table: String, column: String, anchor: String| -> Result<SteelVal, String> {
-                let context = read_context(&ctx);
-                let value = context.aggregate_value(&operation, &table, &column, &anchor)?;
-                if matches!(operation.as_str(), "any" | "all") {
-                    let ScriptValue::Plain(value) = value else {
-                        return Err("Boolean aggregate unexpectedly returned money".to_string());
-                    };
-                    Ok(SteelVal::BoolV(matches!(value.as_str(), "true" | "t" | "1")))
-                } else {
-                    value.into_steel_value().map_err(|error| error.to_string())
-                }
-            }
-        },
-    );
-    vm.register_fn(
-        "steel_related_count_rows",
-        {
-            let ctx = Arc::clone(&context);
-            move |table: String, anchor: String| -> Result<SteelVal, String> {
-                let context = read_context(&ctx);
-                let value = context.aggregate_value("count_rows", &table, "", &anchor)?;
+    vm.register_fn("steel_related_aggregate", {
+        let ctx = Arc::clone(&context);
+        move |operation: String,
+              table: String,
+              column: String,
+              anchor: String|
+              -> Result<SteelVal, String> {
+            let context = read_context(&ctx);
+            let value = context.aggregate_value(&operation, &table, &column, &anchor)?;
+            if matches!(operation.as_str(), "any" | "all") {
+                let ScriptValue::Plain(value) = value else {
+                    return Err("Boolean aggregate unexpectedly returned money".to_string());
+                };
+                Ok(SteelVal::BoolV(matches!(
+                    value.as_str(),
+                    "true" | "t" | "1"
+                )))
+            } else {
                 value.into_steel_value().map_err(|error| error.to_string())
             }
-        },
-    );
-    vm.register_fn(
-        "steel_related_exists",
-        {
-            let ctx = Arc::clone(&context);
-            move |table: String, anchor: String| -> Result<SteelVal, String> {
-                let context = read_context(&ctx);
-                let value = context.aggregate_value("exists", &table, "", &anchor)?;
-                let ScriptValue::Plain(value) = value else {
-                    return Err("Exists aggregate unexpectedly returned money".to_string());
-                };
-                Ok(SteelVal::BoolV(matches!(value.as_str(), "true" | "t" | "1")))
-            }
-        },
-    );
+        }
+    });
+    vm.register_fn("steel_related_count_rows", {
+        let ctx = Arc::clone(&context);
+        move |table: String, anchor: String| -> Result<SteelVal, String> {
+            let context = read_context(&ctx);
+            let value = context.aggregate_value("count_rows", &table, "", &anchor)?;
+            value.into_steel_value().map_err(|error| error.to_string())
+        }
+    });
+    vm.register_fn("steel_related_exists", {
+        let ctx = Arc::clone(&context);
+        move |table: String, anchor: String| -> Result<SteelVal, String> {
+            let context = read_context(&ctx);
+            let value = context.aggregate_value("exists", &table, "", &anchor)?;
+            let ScriptValue::Plain(value) = value else {
+                return Err("Exists aggregate unexpectedly returned money".to_string());
+            };
+            Ok(SteelVal::BoolV(matches!(
+                value.as_str(),
+                "true" | "t" | "1"
+            )))
+        }
+    });
 
     vm.register_fn("has-var?", {
         let ctx = Arc::clone(&context);
@@ -520,7 +515,8 @@ pub(crate) fn script_value(
     base_currency: Option<&str>,
 ) -> Result<ScriptValue, String> {
     if field_type.is_some_and(|field_type| normalize_data_type(field_type) == "MONEY") {
-        let currency = base_currency.ok_or_else(|| "Money script input has no base currency".to_string())?;
+        let currency =
+            base_currency.ok_or_else(|| "Money script input has no base currency".to_string())?;
         let amount = Decimal::from_str(value)
             .map_err(|_| format!("Invalid stored money amount: {value}"))?;
         return SteelMoney::new(amount, currency).map(ScriptValue::Money);
@@ -550,7 +546,10 @@ mod tests {
         ClientSteelContext::new(
             column_values,
             aggregate_values,
-            present_variables.iter().map(|value| (*value).to_string()).collect(),
+            present_variables
+                .iter()
+                .map(|value| (*value).to_string())
+                .collect(),
             target_money_currency.map(str::to_string),
         )
     }
@@ -584,7 +583,10 @@ mod tests {
             expand_script_reference_shorthand("(if @exists(c via m) @count_rows(c via m) 0)", "b"),
             r#"(if (steel_related_exists "c" "m") (steel_related_count_rows "c" "m") 0)"#
         );
-        assert_eq!(expand_script_reference_shorthand("@sum(c.amount)", "b"), "@sum(c.amount)");
+        assert_eq!(
+            expand_script_reference_shorthand("@sum(c.amount)", "b"),
+            "@sum(c.amount)"
+        );
     }
 
     #[test]
@@ -619,7 +621,10 @@ mod tests {
             ),
         );
 
-        assert_eq!(result.expect("script should execute").as_deref(), Some("10"));
+        assert_eq!(
+            result.expect("script should execute").as_deref(),
+            Some("10")
+        );
     }
 
     #[test]
@@ -737,5 +742,4 @@ mod tests {
 
         assert!(result.is_err());
     }
-
 }

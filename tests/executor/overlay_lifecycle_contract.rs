@@ -55,9 +55,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     let mut orchestrator = crate::common::input_orchestrator();
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
-    orchestrator
-        
-        .register_client_page(vec![FocusTarget::Button(0)]);
+    orchestrator.register_client_page(vec![FocusTarget::Button(0)]);
     CommandHandler::open(&mut state, &mut orchestrator, &mut resolver);
     state.interaction.command_input.push_char('w');
     state.interaction.command_message = "message".to_string();
@@ -85,9 +83,7 @@ fn find_file_close_deactivates_navigation_state() {
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
     navigation.activate_find_file(vec!["profile/table".to_string()]);
-    orchestrator
-        
-        .open_client_overlay(FocusTarget::FindFilePalette);
+    orchestrator.open_client_overlay(FocusTarget::FindFilePalette);
 
     CommandHandler::close(
         orchestrator.current_target().as_ref(),

@@ -120,10 +120,8 @@ pub fn process_pending_form_updates(
     }
     needs_redraw |=
         crate::pages::forms::picker::apply_pending_picker_results(app_state, router, orchestrator);
-    needs_redraw |= crate::picker::object::apply_pending_admin_picker_row_results(
-        app_state,
-        orchestrator,
-    );
+    needs_redraw |=
+        crate::picker::object::apply_pending_admin_picker_row_results(app_state, orchestrator);
     needs_redraw
 }
 
@@ -132,8 +130,7 @@ pub async fn apply_pending_picker_selection(
     app_state: &mut AppState,
     path: &str,
 ) -> bool {
-    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await
-    {
+    match crate::pages::forms::picker::apply_pending_selection(app_state, grpc_client, path).await {
         Ok(Some(message)) => {
             app_state.interaction.command_message = message;
             true

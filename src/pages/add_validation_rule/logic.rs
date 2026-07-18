@@ -171,13 +171,15 @@ pub fn handle_save_side_effect(
         Err(error) => {
             state.interaction.command_message =
                 crate::tr!("status-save-failed", "error" => error.to_string());
-            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: crate::tr!("dialog-save-error-title"),
-                message: error.to_string(),
-                buttons: vec![crate::tr!("common-ok")],
-                purpose: Some(DialogPurpose::LoginFailed),
-                is_loading: false,
-            }));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(
+                DialogData {
+                    title: crate::tr!("dialog-save-error-title"),
+                    message: error.to_string(),
+                    buttons: vec![crate::tr!("common-ok")],
+                    purpose: Some(DialogPurpose::LoginFailed),
+                    is_loading: false,
+                },
+            ));
             return;
         }
     };

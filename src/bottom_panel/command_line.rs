@@ -73,7 +73,6 @@ pub fn render_command_line(
                 theme.styles.cursor_select,
             );
         f.render_stateful_widget(widget, prompt_and_input[1], input.input_mut());
-
     }
 
     if let Some(message_text) = message_text {

@@ -40,23 +40,27 @@ pub fn handle_registration_result(
                 crate::tr!("field-role"),
                 response.role
             );
-            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: crate::tr!("dialog-register-success-title"),
-                message: success_message.clone(),
-                buttons: vec![crate::tr!("common-ok")],
-                purpose: Some(DialogPurpose::RegisterSuccess),
-                is_loading: false,
-            }));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(
+                DialogData {
+                    title: crate::tr!("dialog-register-success-title"),
+                    message: success_message.clone(),
+                    buttons: vec![crate::tr!("common-ok")],
+                    purpose: Some(DialogPurpose::RegisterSuccess),
+                    is_loading: false,
+                },
+            ));
             info!(message = %success_message, "Registration successful");
         }
         RegisterResult::Failure(err_msg) | RegisterResult::ConnectionError(err_msg) => {
-            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: crate::tr!("dialog-register-failed-title"),
-                message: err_msg.clone(),
-                buttons: vec![crate::tr!("common-ok")],
-                purpose: Some(DialogPurpose::RegisterFailed),
-                is_loading: false,
-            }));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(
+                DialogData {
+                    title: crate::tr!("dialog-register-failed-title"),
+                    message: err_msg.clone(),
+                    buttons: vec![crate::tr!("common-ok")],
+                    purpose: Some(DialogPurpose::RegisterFailed),
+                    is_loading: false,
+                },
+            ));
             register_state.set_error_message(Some(err_msg.clone()));
             error!(error = %err_msg, "Registration failed/connection error");
         }

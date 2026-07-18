@@ -2,11 +2,11 @@
 //!
 //! Contract tests for the app InputRegistry configuration loaded into tui-pages.
 
+use crate::interaction::input_registry;
 use client::config::binds::config::{
     ColorsConfig, CommandAliases, Config, EditorConfig, EditorKeybindingMode, ModeKeybindings,
 };
 use client::interaction::action::{KeybindAction, ResolvedAction};
-use crate::interaction::input_registry;
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{KeyChord, parse_binding};
 

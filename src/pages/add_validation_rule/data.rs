@@ -101,7 +101,10 @@ impl DataProvider for AddValidationRuleState {
         // and stored for the program lifetime (the trait requires `&str`).
         static LABELS: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
-            [crate::tr!("field-rule-name"), crate::tr!("field-description")]
+            [
+                crate::tr!("field-rule-name"),
+                crate::tr!("field-description"),
+            ]
         });
         match index {
             Self::RULE_NAME_INDEX => labels[0].as_str(),

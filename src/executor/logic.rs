@@ -40,7 +40,9 @@ pub struct ActionExecutor;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ExpandedBufferTarget {
-    Real { index: usize },
+    Real {
+        index: usize,
+    },
     FormDraft {
         index: usize,
         path: String,
@@ -123,10 +125,8 @@ impl ActionExecutor {
         config: &Config,
     ) {
         // Command bar was not closed after a command was executed, but this is the fix
-        let is_command_bar_focused = matches!(
-            orchestrator.current_target(),
-            Some(FocusTarget::CommandBar)
-        );
+        let is_command_bar_focused =
+            matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar));
         if is_command_bar_focused {
             let should_close = match &resolution {
                 // Resolved keybind from command bar (Save, Quit, etc.) - but NOT CommandLine actions
@@ -457,8 +457,7 @@ impl ActionExecutor {
                 if buffer.close_active_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {
-                    state.interaction.command_message =
-                        crate::tr!("status-cannot-close-only-pane");
+                    state.interaction.command_message = crate::tr!("status-cannot-close-only-pane");
                 }
             }
             AppAction::FocusNextPane => {
@@ -476,14 +475,12 @@ impl ActionExecutor {
     }
 
     fn show_close_unsaved_buffer_dialog(orchestrator: &mut ClientFocusManager) {
-        orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
-            DialogData::new(
-                &crate::tr!("dialog-close-unsaved-buffer-title"),
-                &crate::tr!("dialog-close-unsaved-buffer-message"),
-                vec![crate::tr!("common-cancel"), crate::tr!("common-discard")],
-                crate::ui::handlers::context::DialogPurpose::ConfirmCloseUnsavedBuffer,
-            ),
-        ));
+        orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
+            &crate::tr!("dialog-close-unsaved-buffer-title"),
+            &crate::tr!("dialog-close-unsaved-buffer-message"),
+            vec![crate::tr!("common-cancel"), crate::tr!("common-discard")],
+            crate::ui::handlers::context::DialogPurpose::ConfirmCloseUnsavedBuffer,
+        )));
     }
 
     fn navigate_to_view(
@@ -695,8 +692,7 @@ impl ActionExecutor {
         orchestrator: &mut ClientFocusManager,
     ) {
         if !matches!(router.current, Page::Form(_)) {
-            state.interaction.command_message =
-                crate::tr!("status-splits-form-buffers-only");
+            state.interaction.command_message = crate::tr!("status-splits-form-buffers-only");
             return;
         }
 
@@ -711,8 +707,7 @@ impl ActionExecutor {
                             _ => active_instance.clone(),
                         });
                 if !state.clone_form_editor_instance(&source_instance, &active_instance) {
-                    state.interaction.command_message =
-                        crate::tr!("status-split-editor-failed");
+                    state.interaction.command_message = crate::tr!("status-split-editor-failed");
                 }
             }
             Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
@@ -917,13 +912,7 @@ impl ActionExecutor {
             }
 
             if let Page::PrintPreview(page) = &router.current {
-                crate::picker::logic::toggle_document_picker(
-                    state,
-                    orchestrator,
-                    grpc,
-                    page,
-                    true,
-                );
+                crate::picker::logic::toggle_document_picker(state, orchestrator, grpc, page, true);
                 return None;
             }
         }
@@ -1089,15 +1078,7 @@ impl ActionExecutor {
             | AppAction::PreviousBuffer
             | AppAction::CloseCurrentBuffer
             | AppAction::DiscardAndCloseCurrentFormRow => Some(action),
-            _ => Self::handle_app_action(
-                action,
-                state,
-                orchestrator,
-                grpc,
-                router,
-                config,
-                buffer,
-            ),
+            _ => Self::handle_app_action(action, state, orchestrator, grpc, router, config, buffer),
         }
     }
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
@@ -1113,7 +1094,9 @@ impl ActionExecutor {
         config: &Config,
     ) {
         match crate::command_palette::keybindings::build_picker(config) {
-            Ok(picker) => orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker)),
+            Ok(picker) => {
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker))
+            }
             Err(error) => {
                 state.interaction.command_message =
                     format!("Failed to open keybindings picker: {}", error);
@@ -1364,15 +1347,15 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::Print => {
                             let context = if let Page::Form(path) = &router.current {
-                                state.form_state_for_path_ref(path).map(|form_state| {
-                                    PrintContext {
+                                state
+                                    .form_state_for_path_ref(path)
+                                    .map(|form_state| PrintContext {
                                         path: path.clone(),
                                         profile_name: form_state.profile_name.clone(),
                                         table_name: form_state.table_name.clone(),
                                         row_id: form_state.id,
                                         position: form_state.current_position,
-                                    }
-                                })
+                                    })
                             } else {
                                 None
                             };
@@ -1469,7 +1452,6 @@ impl ActionExecutor {
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
                                 let completed_suggestion = orchestrator
-                                    
                                     .with_picker_mut(|picker| {
                                         if picker.input_ref().is_suggestions_active() {
                                             let _ = picker.autocomplete_selected();
@@ -1490,13 +1472,13 @@ impl ActionExecutor {
                                 }
 
                                 if let Some(selected_action) = orchestrator
-                                    
                                     .with_picker(
                                         crate::command_palette::keybindings::selected_action,
                                     )
                                     .flatten()
                                 {
-                                    orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                                    orchestrator
+                                        .apply_client_focus_intent(FocusIntent::ClearOverlay);
                                     return Self::route_global(
                                         selected_action,
                                         state,
@@ -1546,7 +1528,8 @@ impl ActionExecutor {
                                 if let Some(dialog_data) = orchestrator.get_dialog_data() {
                                     if !dialog_data.buttons.is_empty() {
                                         let purpose = orchestrator.get_dialog_purpose();
-                                        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                                        orchestrator
+                                            .apply_client_focus_intent(FocusIntent::ClearOverlay);
                                         let app_action = Self::handle_dialog_result(
                                             DialogResult::Selected { purpose, index },
                                             state,
@@ -1613,10 +1596,7 @@ impl ActionExecutor {
         }
     }
 
-    fn apply_navigation_fallback(
-        action: &ResolvedAction,
-        orchestrator: &mut ClientFocusManager,
-    ) {
+    fn apply_navigation_fallback(action: &ResolvedAction, orchestrator: &mut ClientFocusManager) {
         if orchestrator.has_overlay() {
             tracing::info!(target: "ui_focus", "Fallback BLOCKED, overlay is active");
             return;
@@ -1646,15 +1626,9 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         match action {
             AppAction::FormSave { path: _ }
-            | AppAction::FormSaveAndChangePosition {
-                path: _,
-                delta: _,
-            }
+            | AppAction::FormSaveAndChangePosition { path: _, delta: _ }
             | AppAction::FormRevert { path: _ }
-            | AppAction::FormRevertAndChangePosition {
-                path: _,
-                delta: _,
-            }
+            | AppAction::FormRevertAndChangePosition { path: _, delta: _ }
             | AppAction::FormFetchData { path: _ }
             | AppAction::TriggerDeleteFormRow {
                 path: _,
@@ -1831,10 +1805,8 @@ impl ActionExecutor {
                 None
             }
             AppAction::ConfirmDeleteFormRow { path, record_id } => {
-                state.pending_form_delete = Some(crate::state::app::state::PendingFormDelete {
-                    path,
-                    record_id,
-                });
+                state.pending_form_delete =
+                    Some(crate::state::app::state::PendingFormDelete { path, record_id });
                 orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                     crate::dialog::DialogData::new(
                         "Delete entry",

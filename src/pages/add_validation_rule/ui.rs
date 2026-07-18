@@ -1,7 +1,7 @@
+use crate::components::render_button;
 use crate::components::{
     Pane, PaneGroup, PaneLayoutContext, PaneSpec, rule_preview::render_rule_preview_panel,
 };
-use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_rule::state::{
@@ -57,7 +57,14 @@ pub fn render_add_validation_rule(
     render_header(f, main_chunks[0], theme, draft);
 
     let wide = main_chunks[1].width >= 110;
-    pane_layout.activate("main", if wide { "wide.editor" } else { "compact.editor" });
+    pane_layout.activate(
+        "main",
+        if wide {
+            "wide.editor"
+        } else {
+            "compact.editor"
+        },
+    );
     let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.editor", 58).min_size(36),

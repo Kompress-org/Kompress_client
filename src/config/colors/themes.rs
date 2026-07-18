@@ -37,7 +37,6 @@ pub struct Theme {
     pub warning: Style,
     pub error: Style,
     pub success: Style,
-
 }
 
 impl Theme {
@@ -149,9 +148,7 @@ impl Theme {
                 .fg(Color::Black)
                 .bg(Color::Rgb(152, 195, 121))
                 .add_modifier(Modifier::BOLD),
-            commandline: Style::default()
-                .fg(Color::Gray)
-                .bg(Color::Rgb(25, 25, 25)),
+            commandline: Style::default().fg(Color::Gray).bg(Color::Rgb(25, 25, 25)),
             warning: Style::default().fg(Color::Rgb(255, 180, 0)),
             error: Style::default().fg(Color::Rgb(255, 80, 80)),
             success: Style::default().fg(Color::Rgb(80, 220, 100)),
@@ -175,19 +172,13 @@ impl Theme {
             border_active: Style::default()
                 .fg(Color::Blue)
                 .add_modifier(Modifier::BOLD),
-            selection: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(0, 0, 180)),
-            active_item: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(0, 0, 180)),
+            selection: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
+            active_item: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             inactive_item: black,
             statusline: Style::default()
                 .bg(Color::Rgb(240, 240, 240))
                 .fg(Color::Black),
-            statusline_mode: Style::default()
-                .fg(Color::White)
-                .bg(Color::Rgb(0, 128, 0)),
+            statusline_mode: Style::default().fg(Color::White).bg(Color::Rgb(0, 128, 0)),
             commandline: Style::default()
                 .fg(Color::Black)
                 .bg(Color::Rgb(250, 250, 250)),

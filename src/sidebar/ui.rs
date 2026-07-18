@@ -52,10 +52,7 @@ pub fn render_sidebar(
         {
             // Add profile name as header
             items.push(ListItem::new(Line::from(vec![
-                Span::styled(
-                    format!("{} ", ICON_PROFILE),
-                    theme.border_active,
-                ),
+                Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
                 Span::styled(
                     truncate_string(&profile.name, profile_name_available_width),
                     theme.active_item,
@@ -72,10 +69,7 @@ pub fn render_sidebar(
                 };
                 items.push(ListItem::new(Line::from(vec![
                     Span::raw("  "), // Indentation
-                    Span::styled(
-                        format!("{} ", ICON_TABLE),
-                        theme.muted,
-                    ),
+                    Span::styled(format!("{} ", ICON_TABLE), theme.muted),
                     Span::styled(
                         truncate_string(display_name, table_name_available_width),
                         theme.text,
@@ -88,10 +82,7 @@ pub fn render_sidebar(
         for (profile_idx, profile) in profile_tree.profiles.iter().enumerate() {
             // Profile header - more compact
             items.push(ListItem::new(Line::from(vec![
-                Span::styled(
-                    format!("{} ", ICON_PROFILE),
-                    theme.border_active,
-                ),
+                Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
                 Span::styled(&profile.name, theme.active_item),
             ])));
             // Tables with compact prefixes
@@ -123,10 +114,7 @@ pub fn render_sidebar(
 
                 let line = vec![
                     Span::styled(prefix, theme.text),
-                    Span::styled(
-                        format!("{} ", ICON_TABLE),
-                        theme.muted,
-                    ),
+                    Span::styled(format!("{} ", ICON_TABLE), theme.muted),
                     Span::styled(
                         truncate_string(display_name, current_table_available_width),
                         theme.text,
@@ -138,10 +126,7 @@ pub fn render_sidebar(
 
             // Compact separator between profiles
             if profile_idx < profile_tree.profiles.len() - 1 {
-                items.push(ListItem::new(Line::from(Span::styled(
-                    "│",
-                    theme.muted,
-                ))));
+                items.push(ListItem::new(Line::from(Span::styled("│", theme.muted))));
             }
         }
 

@@ -87,7 +87,10 @@ fn render_target_summary(f: &mut Frame, area: Rect, theme: &Theme, page: &Import
         spans.push(Span::styled("Tables: ", theme.muted));
         spans.push(Span::styled(&page.state.target_table, theme.text));
     }
-    f.render_widget(Paragraph::new(Line::from(spans)).wrap(Wrap { trim: true }), area);
+    f.render_widget(
+        Paragraph::new(Line::from(spans)).wrap(Wrap { trim: true }),
+        area,
+    );
 }
 
 fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
@@ -96,7 +99,10 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    if preview.headers.is_empty() && preview.table_headers.is_empty() && preview.profile_header.is_empty() {
+    if preview.headers.is_empty()
+        && preview.table_headers.is_empty()
+        && preview.profile_header.is_empty()
+    {
         f.render_widget(
             Paragraph::new(crate::tr!("import-no-header"))
                 .style(theme.muted)
@@ -148,7 +154,9 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
     let widths = std::iter::repeat_n(Constraint::Min(12), column_count).collect::<Vec<_>>();
     let table = Table::new(rows, widths)
         .style(theme.text)
-        .header(Row::new(vec![Cell::from(crate::tr!("import-csv-headers-row"))]));
+        .header(Row::new(vec![Cell::from(crate::tr!(
+            "import-csv-headers-row"
+        ))]));
     f.render_widget(table, inner);
 }
 
@@ -156,31 +164,37 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
     let progress = &page.state.progress;
     let status = Paragraph::new(vec![
         Line::from(vec![
-            Span::styled(format!("{} ", crate::tr!("import-progress-status")), theme.muted),
+            Span::styled(
+                format!("{} ", crate::tr!("import-progress-status")),
+                theme.muted,
+            ),
             Span::styled(&page.state.status_message, theme.text),
         ]),
         Line::from(vec![
-            Span::styled(format!("{} ", crate::tr!("import-progress-rows")), theme.muted),
             Span::styled(
-                progress.rows_imported.to_string(),
-                theme.text,
+                format!("{} ", crate::tr!("import-progress-rows")),
+                theme.muted,
             ),
+            Span::styled(progress.rows_imported.to_string(), theme.text),
             Span::raw("  "),
-            Span::styled(format!("{} ", crate::tr!("import-progress-inserted")), theme.muted),
             Span::styled(
-                progress.inserted_ids_count.to_string(),
-                theme.text,
+                format!("{} ", crate::tr!("import-progress-inserted")),
+                theme.muted,
             ),
+            Span::styled(progress.inserted_ids_count.to_string(), theme.text),
         ]),
         Line::from(vec![
-            Span::styled(format!("{} ", crate::tr!("import-progress-last-id")), theme.muted),
             Span::styled(
-                &progress.last_source_primary_key,
-                theme.text,
+                format!("{} ", crate::tr!("import-progress-last-id")),
+                theme.muted,
             ),
+            Span::styled(&progress.last_source_primary_key, theme.text),
         ]),
         Line::from(vec![
-            Span::styled(format!("{} ", crate::tr!("import-progress-last-error")), theme.muted),
+            Span::styled(
+                format!("{} ", crate::tr!("import-progress-last-error")),
+                theme.muted,
+            ),
             Span::styled(&progress.last_error, theme.text),
         ]),
     ])

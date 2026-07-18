@@ -222,13 +222,11 @@ pub fn process_form_save_result(
         Ok(result) => {
             app_state.forms_runtime.finish_job();
             match result {
-                Ok(save_result) => {
-                    crate::pages::forms::apply_async_save_result(
-                        app_state,
-                        grpc_client,
-                        save_result,
-                    )
-                }
+                Ok(save_result) => crate::pages::forms::apply_async_save_result(
+                    app_state,
+                    grpc_client,
+                    save_result,
+                ),
                 Err(failure) => {
                     if crate::pages::forms::is_computed_value_mismatch(&failure.error) {
                         let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(

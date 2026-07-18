@@ -1,11 +1,11 @@
 use crate::editor_instance::EditorInstanceId;
-use crate::picker::object::AsyncAdminObjectPickerRowsResult;
 use crate::pages::forms::FormState;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
     ScriptDependencyCache, apply_computed_field_registration, compute_full_script_update,
     compute_script_field_updates,
 };
+use crate::picker::object::AsyncAdminObjectPickerRowsResult;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::Result;
@@ -187,7 +187,9 @@ pub async fn refresh_computed_form(
         return Ok(());
     }
 
-    editor.data_provider_mut().invalidate_pending_computed_recompute();
+    editor
+        .data_provider_mut()
+        .invalidate_pending_computed_recompute();
     let mut candidate = editor.data_provider().clone();
     crate::pages::forms::scripts::refresh_script_context(grpc_client, &mut candidate).await?;
     crate::pages::forms::scripts::recompute_script_fields(&mut candidate, mark_unsaved)
@@ -522,7 +524,11 @@ pub fn process_pending_updates(
                 }
             }
             Err(error) => {
-                tracing::error!("Computed script refresh failed for '{}': {}", update.path, error);
+                tracing::error!(
+                    "Computed script refresh failed for '{}': {}",
+                    update.path,
+                    error
+                );
                 errors.push(format!("{}: {}", update.path, error));
                 app_state.interaction.command_message = crate::tr!(
                     "status-computed-refresh-failed",
@@ -535,11 +541,8 @@ pub fn process_pending_updates(
     }
 
     for editor_instance in hydration_retries {
-        let _ = schedule_full_computed_refresh_for_instance(
-            grpc_client,
-            app_state,
-            &editor_instance,
-        );
+        let _ =
+            schedule_full_computed_refresh_for_instance(grpc_client, app_state, &editor_instance);
     }
 
     (needs_redraw, errors)

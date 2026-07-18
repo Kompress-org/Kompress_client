@@ -2,8 +2,8 @@ use client::pages::import_export::import::data::ImportData;
 use client::pages::import_export::import::logic::import_csv;
 use client::services::auth::AuthClient;
 use client::services::grpc_client::GrpcClient;
-use common::proto::komp_ac::table_definition::{ColumnDefinition, PostTableDefinitionRequest};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use common::proto::komp_ac::table_definition::{ColumnDefinition, PostTableDefinitionRequest};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -94,7 +94,10 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
         .await?;
 
     println!("import message: {message}");
-    println!("import progress rows: {}", import_state.progress.rows_imported);
+    println!(
+        "import progress rows: {}",
+        import_state.progress.rows_imported
+    );
     println!("server row count: {count}");
 
     assert_eq!(import_state.progress.rows_imported, row_count);

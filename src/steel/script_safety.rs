@@ -183,7 +183,8 @@ const FORBIDDEN_FORMS: &[&str] = &[
 ];
 
 pub(crate) fn validate_script_is_read_only(script: &str) -> Result<(), String> {
-    let mut parser = Parser::new(script).map_err(|error| format!("Script parsing failed: {error}"))?;
+    let mut parser =
+        Parser::new(script).map_err(|error| format!("Script parsing failed: {error}"))?;
     let expressions = parser
         .parse()
         .map_err(|error| format!("Script parsing failed: {error}"))?;
@@ -226,10 +227,12 @@ mod tests {
 
     #[test]
     fn ignores_forbidden_words_in_strings_and_comments() {
-        assert!(validate_script_is_read_only(
-            r#"; (define leaked "value")
+        assert!(
+            validate_script_is_read_only(
+                r#"; (define leaked "value")
 (string-append "define" "")"#
-        )
-        .is_ok());
+            )
+            .is_ok()
+        );
     }
 }

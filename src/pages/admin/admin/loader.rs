@@ -132,14 +132,12 @@ pub async fn build_profile_object_picker_with_server_data(
         .await
         .context("Failed to refresh profile tree for picker")?;
     hydrate_profile_schema_cache(grpc_client, app_state, profile_name).await;
-    Ok(
-        crate::picker::object::build_admin_picker_for_profile(
-            app_state,
-            profile_name,
-            selected_table_name,
-            &current_columns,
-        ),
-    )
+    Ok(crate::picker::object::build_admin_picker_for_profile(
+        app_state,
+        profile_name,
+        selected_table_name,
+        &current_columns,
+    ))
 }
 
 async fn hydrate_picker_schema_cache(grpc_client: &mut GrpcClient, app_state: &mut AppState) {

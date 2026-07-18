@@ -1,6 +1,6 @@
+use crate::components::render_button;
 use crate::components::rule_preview::render_rule_preview_panel;
 use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec};
-use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
@@ -81,14 +81,8 @@ pub fn render_add_validation_set(
     };
 
     render_library(f, middle_chunks[0], theme, state, picker, focus_query);
-    let suggestions_anchor = render_work_area(
-        f,
-        middle_chunks[1],
-        theme,
-        state,
-        pane_layout,
-        focus_query,
-    );
+    let suggestions_anchor =
+        render_work_area(f, middle_chunks[1], theme, state, pane_layout, focus_query);
     render_buttons(f, main_chunks[2], theme, state, focus_query);
 
     suggestions_anchor
@@ -102,7 +96,13 @@ pub fn render_add_validation_set_picker_preview(
     picker: &PickerData,
 ) {
     let Some(entry) = selected_library_entry_from_picker(picker) else {
-        render_preview_message(f, area, theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rule-selected"));
+        render_preview_message(
+            f,
+            area,
+            theme,
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-no-rule-selected"),
+        );
         return;
     };
 
@@ -118,7 +118,13 @@ pub fn render_add_validation_set_picker_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, area, theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => render_preview_message(f, area, theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rules-preview")),
+        Ok(None) => render_preview_message(
+            f,
+            area,
+            theme,
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-no-rules-preview"),
+        ),
         Err(error) => render_preview_message(
             f,
             area,
@@ -162,7 +168,8 @@ fn render_picker_set_preview(
                 .name
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("common-unnamed"));
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| crate::tr!("common-unnamed"));
             ListItem::new(Line::from(Span::styled(name.to_string(), style)))
         })
         .collect::<Vec<_>>();
@@ -179,9 +186,13 @@ fn render_picker_set_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => {
-            render_preview_message(f, chunks[1], theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rules-preview"))
-        }
+        Ok(None) => render_preview_message(
+            f,
+            chunks[1],
+            theme,
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-no-rules-preview"),
+        ),
         Err(error) => render_preview_message(
             f,
             chunks[1],
@@ -289,7 +300,11 @@ fn render_draft_rules(
             .enumerate()
             .map(|(index, entry)| {
                 let focused_row = state.draft_rule_list_state.selected() == Some(index);
-                let style = if focused_row { theme.selection } else { theme.text };
+                let style = if focused_row {
+                    theme.selection
+                } else {
+                    theme.text
+                };
                 match entry {
                     AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index } => {
                         let item = &state.state.rule_items[*rule_item_index];
@@ -297,12 +312,14 @@ fn render_draft_rules(
                             .name
                             .as_deref()
                             .filter(|value| !value.trim().is_empty())
-                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("common-unnamed"));
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| crate::tr!("common-unnamed"));
                         let description = item
                             .description
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
-                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
                         let checkbox = if state.is_private_rule_selected(*rule_item_index) {
                             "[*] "
                         } else {
@@ -311,7 +328,10 @@ fn render_draft_rules(
 
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
-                            Span::styled(format!("{} ", crate::tr!("validation-set-private-tag")), style),
+                            Span::styled(
+                                format!("{} ", crate::tr!("validation-set-private-tag")),
+                                style,
+                            ),
                             Span::styled(name.to_string(), style),
                             Span::styled(format!("  {}", description), style),
                         ]))
@@ -327,7 +347,8 @@ fn render_draft_rules(
                             .description
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
-                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
 
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
@@ -373,7 +394,11 @@ fn render_library_items(
                 .visible_entries()
                 .map(|(filtered_index, entry)| {
                     let selected = picker.selected_filtered_index == Some(filtered_index);
-                    let style = if selected { theme.selection } else { theme.text };
+                    let style = if selected {
+                        theme.selection
+                    } else {
+                        theme.text
+                    };
                     let is_seeded = library_entry_from_picker_entry(entry)
                         .is_some_and(|entry| state.is_library_entry_selected(entry));
                     let kind_label = entry
@@ -426,7 +451,11 @@ fn render_library_items(
             .enumerate()
             .map(|(index, entry)| {
                 let selected = cursor_item == Some(index);
-                let style = if selected { theme.selection } else { theme.text };
+                let style = if selected {
+                    theme.selection
+                } else {
+                    theme.text
+                };
                 let checkbox = if state.is_library_entry_selected(*entry) {
                     "[*] "
                 } else {
@@ -448,7 +477,8 @@ fn render_library_items(
                             .description
                             .as_deref()
                             .filter(|description| !description.trim().is_empty())
-                            .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| crate::tr!("validation-set-no-description-inline"));
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
                             Span::styled("[RULE] ", style),
@@ -568,9 +598,7 @@ fn render_existing_set_preview(
         .split(area);
 
     let pane_title = format!(" {} ", crate::tr!("validation-set-set-rules-pane"));
-    let block = Pane::new(pane_title)
-        .focused(section_focused)
-        .block(theme);
+    let block = Pane::new(pane_title).focused(section_focused).block(theme);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 
@@ -584,7 +612,8 @@ fn render_existing_set_preview(
                 .name
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
-                .map(|s| s.to_string()).unwrap_or_else(|| crate::tr!("common-unnamed"));
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| crate::tr!("common-unnamed"));
             ListItem::new(Line::from(Span::styled(name.to_string(), style)))
         })
         .collect::<Vec<_>>();
@@ -603,9 +632,13 @@ fn render_existing_set_preview(
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }
-        Ok(None) => {
-            render_preview_message(f, chunks[1], theme, &format!(" {} ", crate::tr!("validation-set-preview-pane")), &crate::tr!("validation-set-no-rules-preview"))
-        }
+        Ok(None) => render_preview_message(
+            f,
+            chunks[1],
+            theme,
+            &format!(" {} ", crate::tr!("validation-set-preview-pane")),
+            &crate::tr!("validation-set-no-rules-preview"),
+        ),
         Err(error) => render_preview_message(
             f,
             chunks[1],

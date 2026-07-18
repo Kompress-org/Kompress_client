@@ -1,5 +1,5 @@
-use crate::components::rule_preview::render_rule_preview_panel;
 use crate::components::render_button;
+use crate::components::rule_preview::render_rule_preview_panel;
 use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
@@ -55,7 +55,11 @@ pub fn render_add_validation(
     let wide = main_chunks[1].width >= 110;
     let preview_focused = section_has_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION);
     let active_pane = if wide {
-        if preview_focused { "wide.preview" } else { "wide.sidebar" }
+        if preview_focused {
+            "wide.preview"
+        } else {
+            "wide.sidebar"
+        }
     } else if section_has_focus(focus_query, ADD_VALIDATION_LIBRARY_SECTION) {
         "compact.library"
     } else if preview_focused {
@@ -310,7 +314,11 @@ fn render_library_items(
             .enumerate()
             .map(|(index, entry)| {
                 let focused_row = cursor_item == Some(index);
-                let style = if focused_row { theme.selection } else { theme.text };
+                let style = if focused_row {
+                    theme.selection
+                } else {
+                    theme.text
+                };
                 let marker = if state.applied_library_entry() == Some(*entry) {
                     "[*] "
                 } else {
@@ -461,9 +469,7 @@ fn render_existing_set_preview(
         .constraints([Constraint::Length(max_list_height), Constraint::Min(10)])
         .split(area);
 
-    let block = Pane::new("Set Rules")
-        .focused(section_focused)
-        .block(theme);
+    let block = Pane::new("Set Rules").focused(section_focused).block(theme);
     let inner = block.inner(chunks[0]);
     f.render_widget(block, chunks[0]);
 

@@ -1,7 +1,7 @@
 // src/dialog/ui.rs
 
-use crate::config::colors::themes::Theme;
 use crate::components::common::render_dialog_button;
+use crate::config::colors::themes::Theme;
 use crate::dialog::state::DialogData;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use ratatui::{Frame, layout::Rect};

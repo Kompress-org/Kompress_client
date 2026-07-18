@@ -33,20 +33,16 @@ pub fn handle_login_result(
             app_state.auth_state.auth_token = Some(response.access_token.clone());
             app_state.auth_state.user_id = Some(response.user_id.clone());
             app_state.auth_state.role = Some(UserRole::map_from_string(&response.role));
-            app_state.auth_state.permissions = response
-                .authorization
-                .as_ref()
-                .map(|authorization| {
-                    PermissionSet::from_pairs(
-                        authorization
-                            .permissions
-                            .iter()
-                            .map(|permission| {
-                                (permission.resource.clone(), permission.action.clone())
-                            }),
-                    )
-                })
-                .unwrap_or_default();
+            app_state.auth_state.permissions =
+                response
+                    .authorization
+                    .as_ref()
+                    .map(|authorization| {
+                        PermissionSet::from_pairs(authorization.permissions.iter().map(
+                            |permission| (permission.resource.clone(), permission.action.clone()),
+                        ))
+                    })
+                    .unwrap_or_default();
             app_state.auth_state.decoded_username = Some(response.username.clone());
 
             let data_to_store = StoredAuthData {
@@ -79,23 +75,27 @@ pub fn handle_login_result(
                 crate::tr!("field-role"),
                 response.role
             );
-            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: crate::tr!("dialog-login-success-title"),
-                message: success_message.clone(),
-                buttons: vec![crate::tr!("common-menu"), crate::tr!("common-exit")],
-                purpose: Some(DialogPurpose::LoginSuccess),
-                is_loading: false,
-            }));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(
+                DialogData {
+                    title: crate::tr!("dialog-login-success-title"),
+                    message: success_message.clone(),
+                    buttons: vec![crate::tr!("common-menu"), crate::tr!("common-exit")],
+                    purpose: Some(DialogPurpose::LoginSuccess),
+                    is_loading: false,
+                },
+            ));
             info!(message = %success_message, "Login successful");
         }
         LoginResult::Failure(err_msg) | LoginResult::ConnectionError(err_msg) => {
-            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(DialogData {
-                title: crate::tr!("dialog-login-failed-title"),
-                message: err_msg.clone(),
-                buttons: vec![crate::tr!("common-ok")],
-                purpose: Some(DialogPurpose::LoginFailed),
-                is_loading: false,
-            }));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(
+                DialogData {
+                    title: crate::tr!("dialog-login-failed-title"),
+                    message: err_msg.clone(),
+                    buttons: vec![crate::tr!("common-ok")],
+                    purpose: Some(DialogPurpose::LoginFailed),
+                    is_loading: false,
+                },
+            ));
             login_state.set_error_message(Some(err_msg.clone()));
             error!(error = %err_msg, "Login failed/connection error");
         }

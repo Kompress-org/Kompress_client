@@ -32,23 +32,27 @@ pub fn handle_export_csv_action(
                     state.last_export_path = parent.to_string_lossy().to_string();
                 }
             }
-            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-                &crate::tr!("dialog-export-success-title"),
-                &message,
-                vec![crate::tr!("common-ok")],
-                crate::ui::handlers::context::DialogPurpose::ExportSuccess,
-            )));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                DialogData::new(
+                    &crate::tr!("dialog-export-success-title"),
+                    &message,
+                    vec![crate::tr!("common-ok")],
+                    crate::ui::handlers::context::DialogPurpose::ExportSuccess,
+                ),
+            ));
         }
         Err(error) => {
             page.state.status_message =
                 crate::tr!("status-export-failed", "error" => format!("{}", error));
             state.interaction.command_message = page.state.status_message.clone();
-            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-                &crate::tr!("dialog-export-failed-title"),
-                &page.state.status_message,
-                vec![crate::tr!("common-ok")],
-                crate::ui::handlers::context::DialogPurpose::ExportFailed,
-            )));
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                DialogData::new(
+                    &crate::tr!("dialog-export-failed-title"),
+                    &page.state.status_message,
+                    vec![crate::tr!("common-ok")],
+                    crate::ui::handlers::context::DialogPurpose::ExportFailed,
+                ),
+            ));
         }
     }
     page.sync_editor_from_state();

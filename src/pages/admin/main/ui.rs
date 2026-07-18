@@ -3,8 +3,8 @@
 use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_button};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusTarget;
-use crate::pages::admin::main::state::NonAdminButton;
 use crate::pages::admin::main::NonAdminState;
+use crate::pages::admin::main::state::NonAdminButton;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::{
@@ -70,15 +70,15 @@ pub fn render_non_admin_panel(
                 (
                     "[*] ",
                     Style::default()
-                        .fg(theme.selection.fg.unwrap_or(theme.text.fg.unwrap_or(Color::White)))
+                        .fg(theme
+                            .selection
+                            .fg
+                            .unwrap_or(theme.text.fg.unwrap_or(Color::White)))
                         .bg(theme.selection.bg.unwrap_or(Color::Black))
                         .add_modifier(ratatui::style::Modifier::BOLD),
                 )
             } else if is_nav_highlighted {
-                (
-                    "> ",
-                    theme.selection,
-                )
+                ("> ", theme.selection)
             } else if is_persistently_selected {
                 ("[*] ", theme.active_item)
             } else {
@@ -155,10 +155,7 @@ fn build_profile_details_text(
         return Text::from(vec![
             Line::from(vec![
                 Span::styled("Profile: ", theme.active_item),
-                Span::styled(
-                    profile_name.to_string(),
-                    theme.text,
-                ),
+                Span::styled(profile_name.to_string(), theme.text),
             ]),
             Line::from(""),
             Line::from(Span::styled(
@@ -170,11 +167,17 @@ fn build_profile_details_text(
 
     let mut lines = vec![
         Line::from(vec![
-            Span::styled(format!("{} ", crate::tr!("admin-profile-label")), theme.active_item),
+            Span::styled(
+                format!("{} ", crate::tr!("admin-profile-label")),
+                theme.active_item,
+            ),
             Span::styled(profile.name.clone(), theme.text),
         ]),
         Line::from(""),
-        Line::from(Span::styled(crate::tr!("admin-tables-heading"), theme.active_item)),
+        Line::from(Span::styled(
+            crate::tr!("admin-tables-heading"),
+            theme.active_item,
+        )),
     ];
 
     if profile.tables.is_empty() {
@@ -196,7 +199,10 @@ fn build_profile_details_text(
                 )));
             } else {
                 lines.push(Line::from(Span::styled(
-                    format!("     {}", crate::tr!("admin-depends-on", "deps" => table.depends_on.join(", "))),
+                    format!(
+                        "     {}",
+                        crate::tr!("admin-depends-on", "deps" => table.depends_on.join(", "))
+                    ),
                     theme.muted,
                 )));
             }
@@ -232,8 +238,7 @@ fn sync_from_focus_query(
             // FocusManager is on Profiles section (pane focused, not inside list)
             // Don't change list selection - pane focus doesn't select an item
         }
-        Some(FocusTarget::Button(0)) | Some(FocusTarget::Button(1)) => {
-        }
+        Some(FocusTarget::Button(0)) | Some(FocusTarget::Button(1)) => {}
         _ => {
             // Not inside a section - list selection stays as is
         }

@@ -25,7 +25,6 @@ pub fn update_dialog(
     purpose: DialogPurpose,
 ) {
     let mut data = orchestrator
-        
         .get_dialog_data()
         .unwrap_or_else(|| DialogData::new("", "", Vec::<String>::new(), purpose));
     data.message = message.to_string();

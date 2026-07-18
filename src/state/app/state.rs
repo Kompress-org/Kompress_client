@@ -1,5 +1,6 @@
 // src/state/app/state.rs
 
+use crate::buffer::PrintPreviewData;
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
 use crate::editor_instance::EditorInstanceId;
@@ -10,7 +11,6 @@ use crate::pages::forms::AsyncFormSaveCompletion;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
 use crate::pages::import_export::import::logic::ImportResult;
-use crate::buffer::PrintPreviewData;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
@@ -351,9 +351,8 @@ impl AppState {
     }
 
     pub fn cache_form_draft_for_path(&mut self, path: &str) {
-        let Some((keys, draft, has_unsaved_changes)) = self
-            .form_state_for_path_ref(path)
-            .map(|form_state| {
+        let Some((keys, draft, has_unsaved_changes)) =
+            self.form_state_for_path_ref(path).map(|form_state| {
                 (
                     Self::draft_keys_for_form(path, form_state),
                     form_state.clone(),
@@ -426,15 +425,12 @@ impl AppState {
     }
 
     pub fn discard_form_draft_for_current_row(&mut self, path: &str) -> bool {
-        let Some((keys, baseline_values)) = self
-            .form_state_for_path_ref(path)
-            .map(|form_state| {
-                (
-                    Self::draft_keys_for_form(path, form_state),
-                    form_state.baseline_values.clone(),
-                )
-            })
-        else {
+        let Some((keys, baseline_values)) = self.form_state_for_path_ref(path).map(|form_state| {
+            (
+                Self::draft_keys_for_form(path, form_state),
+                form_state.baseline_values.clone(),
+            )
+        }) else {
             return false;
         };
 
@@ -467,8 +463,12 @@ impl AppState {
 
     pub fn has_form_drafts_for_path(&self, path: &str) -> bool {
         self.form_drafts.keys().any(|key| match key {
-            FormDraftKey::Position { path: draft_path, .. }
-            | FormDraftKey::RecordId { path: draft_path, .. } => draft_path == path,
+            FormDraftKey::Position {
+                path: draft_path, ..
+            }
+            | FormDraftKey::RecordId {
+                path: draft_path, ..
+            } => draft_path == path,
         })
     }
 

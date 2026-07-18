@@ -145,7 +145,9 @@ impl Router {
     }
 
     pub fn go_to_add_validation_set(&mut self, profile_name: String) {
-        self.set_current(Page::AddValidationSet(AddValidationSetPageState::new(profile_name)));
+        self.set_current(Page::AddValidationSet(AddValidationSetPageState::new(
+            profile_name,
+        )));
     }
 
     pub fn go_to_add_validation_rule(

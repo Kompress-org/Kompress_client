@@ -739,9 +739,11 @@ mod tests {
 
         form_state.values[0] = " \t".to_string();
         assert!(validate_form_before_save(&form_state).is_err());
-        assert!(set.canvas[0]
-            .as_ref()
-            .is_some_and(|config| config.validate_content(" \t").is_error()));
+        assert!(
+            set.canvas[0]
+                .as_ref()
+                .is_some_and(|config| config.validate_content(" \t").is_error())
+        );
     }
 
     #[test]

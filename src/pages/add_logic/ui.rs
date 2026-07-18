@@ -71,13 +71,11 @@ pub fn render_add_logic(
             .title_alignment(Alignment::Center)
             .border_style(border_style)
             .block(theme);
-        let widget = TextArea::default()
-            .block(block.clone())
-            .cursor_styles(
-                theme.styles.cursor_normal,
-                theme.styles.cursor_insert,
-                theme.styles.cursor_select,
-            );
+        let widget = TextArea::default().block(block.clone()).cursor_styles(
+            theme.styles.cursor_normal,
+            theme.styles.cursor_insert,
+            theme.styles.cursor_select,
+        );
         f.render_stateful_widget(widget, inner_area, &mut state.script_editor);
         let cursor_line = state.script_editor.current_field();
         let cursor_col = state.script_editor.display_cursor_position();
@@ -123,10 +121,7 @@ pub fn render_add_logic(
             format!("Profile: {}", state.state.profile_name),
             theme.text,
         )),
-        Line::from(Span::styled(
-            format!("Table: {}", table_label),
-            theme.text,
-        )),
+        Line::from(Span::styled(format!("Table: {}", table_label), theme.text)),
         Line::from(Span::styled(
             format!("Target Column: {}", state.state.target_column),
             theme.text,

@@ -47,7 +47,10 @@ fn intro_buttons_create_expected_actions() {
         Some(AppAction::ContinueSelectedProfile)
     ));
     assert!(matches!(
-        app_action(page.handle_button(IntroButton::DocumentArchive.index()).unwrap()),
+        app_action(
+            page.handle_button(IntroButton::DocumentArchive.index())
+                .unwrap()
+        ),
         Some(AppAction::OpenDocumentArchive)
     ));
 }

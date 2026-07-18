@@ -1,5 +1,5 @@
-use crate::focus_manager::target::{KeyMode, ModeHint};
 use crate::focus_manager::FocusTarget;
+use crate::focus_manager::target::{KeyMode, ModeHint};
 use crate::navigation::Router;
 use crate::state::app::state::AppState;
 use tui_pages::ModeId;

@@ -47,7 +47,9 @@ pub fn render_fullscreen_pane<T>(
             let is_selected = list_state.selected() == Some(idx);
             let prefix = if is_selected { "> " } else { "  " };
             let style = if is_selected {
-                Style::default().add_modifier(Modifier::BOLD).patch(theme.active_item)
+                Style::default()
+                    .add_modifier(Modifier::BOLD)
+                    .patch(theme.active_item)
             } else {
                 theme.text
             };

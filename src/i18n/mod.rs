@@ -44,10 +44,7 @@ static CURRENT: RwLock<Option<LanguageIdentifier>> = RwLock::new(None);
 /// Sets the active UI language for the whole process. Called once at startup
 /// from the loaded [`Config`](crate::config::binds::config::Config).
 pub fn set_language(language: Language) {
-    let langid: LanguageIdentifier = language
-        .langid_str()
-        .parse()
-        .unwrap_or_else(|_| en());
+    let langid: LanguageIdentifier = language.langid_str().parse().unwrap_or_else(|_| en());
     *CURRENT.write().expect("i18n locale lock poisoned") = Some(langid);
 }
 
@@ -69,7 +66,10 @@ pub fn lookup(key: &str) -> String {
 }
 
 /// Like [`lookup`] but interpolates `{ $name }` placeholders from `args`.
-pub fn lookup_args(key: &str, args: &HashMap<Cow<'static, str>, fluent_templates::fluent_bundle::FluentValue<'_>>) -> String {
+pub fn lookup_args(
+    key: &str,
+    args: &HashMap<Cow<'static, str>, fluent_templates::fluent_bundle::FluentValue<'_>>,
+) -> String {
     LOCALES
         .try_lookup_with_args(&current(), key, args)
         .unwrap_or_else(|| format!("⟪{key}⟫"))

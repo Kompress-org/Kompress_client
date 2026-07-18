@@ -48,7 +48,14 @@ pub fn render_add_table(
     render_header(f, main_chunks[0], theme, state);
 
     let wide = main_chunks[1].width >= 110;
-    pane_layout.activate("main", if wide { "wide.editor" } else { "compact.editor" });
+    pane_layout.activate(
+        "main",
+        if wide {
+            "wide.editor"
+        } else {
+            "compact.editor"
+        },
+    );
     let middle_chunks = if wide {
         PaneGroup::horizontal([
             PaneSpec::new("wide.editor", 42).min_size(36),
@@ -69,14 +76,8 @@ pub fn render_add_table(
             render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
         step_anchor.or(preview_anchor)
     } else {
-        let step_anchor = render_options_step(
-            f,
-            middle_chunks[0],
-            theme,
-            state,
-            pane_layout,
-            focus_query,
-        );
+        let step_anchor =
+            render_options_step(f, middle_chunks[0], theme, state, pane_layout, focus_query);
         let preview_anchor =
             render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
         step_anchor.or(preview_anchor)
@@ -340,14 +341,20 @@ fn render_relations(
         .collect::<Vec<_>>();
     if rows.is_empty() {
         rows.push(
-            Row::new(vec![Cell::from("none"), Cell::from(crate::tr!("table-no-existing-tables"))])
-                .style(theme.muted),
+            Row::new(vec![
+                Cell::from("none"),
+                Cell::from(crate::tr!("table-no-existing-tables")),
+            ])
+            .style(theme.muted),
         );
     }
 
     let table = Table::new(rows, [Constraint::Length(10), Constraint::Percentage(100)])
         .header(table_header(
-            [crate::tr!("table-header-mode"), crate::tr!("table-header-table")],
+            [
+                crate::tr!("table-header-mode"),
+                crate::tr!("table-header-table"),
+            ],
             theme,
         ))
         .row_highlight_style(row_highlight_style(theme))

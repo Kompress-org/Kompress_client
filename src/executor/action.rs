@@ -4,9 +4,7 @@ use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_table::data::AddTableState;
 use crate::pages::add_validation::data::AddValidationState;
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
-use crate::pages::add_validation_set::data::{
-    AddValidationSetDeleteTarget, AddValidationSetState,
-};
+use crate::pages::add_validation_set::data::{AddValidationSetDeleteTarget, AddValidationSetState};
 use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]

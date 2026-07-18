@@ -13,8 +13,7 @@ use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchRespon
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
     ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
-    TableDefinitionResponse,
-    table_definition_client::TableDefinitionClient,
+    TableDefinitionResponse, table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
     GetTableScriptsRequest, GetTableScriptsResponse, HydrateScriptDependenciesRequest,
@@ -612,7 +611,15 @@ impl GrpcClient {
         order: Option<SearchOrder>,
     ) -> Result<SearchResponse> {
         self.search_client
-            .search(profile_name, table_name, free_query, must, limit, offset, order)
+            .search(
+                profile_name,
+                table_name,
+                free_query,
+                must,
+                limit,
+                offset,
+                order,
+            )
             .await
     }
 }

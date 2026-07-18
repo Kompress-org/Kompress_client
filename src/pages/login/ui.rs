@@ -1,10 +1,10 @@
 // src/pages/login/ui.rs
 
+use crate::components::render_button;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::login::{LoginButton, LoginFormState};
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use crate::{config::colors::themes::Theme, state::app::state::AppState};
-use crate::components::render_button;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},

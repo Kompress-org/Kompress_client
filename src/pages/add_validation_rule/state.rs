@@ -1,4 +1,3 @@
-use tui_pages::define_buttons;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
@@ -11,6 +10,7 @@ use crate::pages::add_validation_rule::logic::{
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
+use tui_pages::define_buttons;
 
 define_buttons!(AddValidationRuleButton {
     SaveInline,

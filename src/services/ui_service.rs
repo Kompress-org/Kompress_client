@@ -38,7 +38,10 @@ impl UiService {
         let profile_details = grpc_client
             .get_profile_details(profile_name.to_string())
             .await
-            .context(format!("Failed to get logical table metadata for {}", profile_name))?;
+            .context(format!(
+                "Failed to get logical table metadata for {}",
+                profile_name
+            ))?;
         let table_column_types = profile_details
             .tables
             .iter()

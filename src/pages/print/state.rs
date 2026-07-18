@@ -5,10 +5,10 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
+use ratatui::widgets::ListState;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use ratatui::widgets::ListState;
 use tui_pages::canvas::{DataProvider, FormEditor};
 use tui_pages::define_buttons;
 
@@ -238,9 +238,11 @@ impl PrintPreviewField {
                 "false" => Value::Bool(false),
                 _ => Value::String(self.value.clone()),
             },
-            PrintPreviewValueKind::Number => serde_json::from_str::<serde_json::Number>(&self.value)
-                .map(Value::Number)
-                .unwrap_or_else(|_| Value::String(self.value.clone())),
+            PrintPreviewValueKind::Number => {
+                serde_json::from_str::<serde_json::Number>(&self.value)
+                    .map(Value::Number)
+                    .unwrap_or_else(|_| Value::String(self.value.clone()))
+            }
             PrintPreviewValueKind::String => Value::String(self.value.clone()),
         }
     }
@@ -508,10 +510,7 @@ impl PrintState {
                         fields.sort_by(|left, right| left.0.cmp(right.0));
                         for (field, value) in fields {
                             options.push(PrintSourceOption {
-                                label: format!(
-                                    "{array_path}[{}].{field} = {value}",
-                                    row.record_id
-                                ),
+                                label: format!("{array_path}[{}].{field} = {value}", row.record_id),
                                 source: PrintSource::SelectedArrayField {
                                     array_path: array_path.clone(),
                                     field: field.clone(),
@@ -574,12 +573,17 @@ impl PrintState {
             ));
         }
 
-        let rows = self.selected_array_rows.entry(array_path.clone()).or_default();
+        let rows = self
+            .selected_array_rows
+            .entry(array_path.clone())
+            .or_default();
         if rows
             .iter()
             .any(|row| row.table_name == table_name && row.record_id == record_id)
         {
-            return Ok(format!("{table_name}:{record_id} is already selected for {array_path}."));
+            return Ok(format!(
+                "{table_name}:{record_id} is already selected for {array_path}."
+            ));
         }
 
         rows.push(PrintSelectedRow {
@@ -615,7 +619,9 @@ impl PrintState {
                     .file_stem()
                     .and_then(|stem| stem.to_str())
                     .unwrap_or("print");
-                Ok(template.template_path.with_file_name(format!("{stem}.export.json")))
+                Ok(template
+                    .template_path
+                    .with_file_name(format!("{stem}.export.json")))
             }
         }
     }
@@ -641,46 +647,46 @@ impl PrintState {
             }
         }
 
-        let selected_array_paths = self
-            .selected_array_rows
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>();
+        let selected_array_paths = self.selected_array_rows.keys().cloned().collect::<Vec<_>>();
         for array_path in selected_array_paths {
             let Some(rows) = self.selected_array_rows.get(&array_path) else {
                 continue;
             };
-            let row_values = rows
-                .iter()
-                .map(|row| {
-                    let mut row_value = Value::Object(Map::new());
-                    for target in self.target_entries.iter().filter(|target| target.mappable) {
-                        let Some((target_array_path, field_path)) =
-                            array_child_path_and_field(&target.path)
-                        else {
-                            continue;
-                        };
-                        if target_array_path != array_path {
-                            continue;
+            let row_values =
+                rows.iter()
+                    .map(|row| {
+                        let mut row_value = Value::Object(Map::new());
+                        for target in self.target_entries.iter().filter(|target| target.mappable) {
+                            let Some((target_array_path, field_path)) =
+                                array_child_path_and_field(&target.path)
+                            else {
+                                continue;
+                            };
+                            if target_array_path != array_path {
+                                continue;
+                            }
+                            let Some(source) = self.mappings.get(&target.path) else {
+                                continue;
+                            };
+                            let value = match source {
+                                PrintSource::SelectedArrayField { field, .. } => row
+                                    .values
+                                    .get(field)
+                                    .map(|value| typed_json_value(value, &target.value_type))
+                                    .unwrap_or(Value::Null),
+                                other => source_value(other, form, &target.value_type)
+                                    .unwrap_or(Value::Null),
+                            };
+                            insert_path(&mut row_value, field_path, value);
                         }
-                        let Some(source) = self.mappings.get(&target.path) else {
-                            continue;
-                        };
-                        let value = match source {
-                            PrintSource::SelectedArrayField { field, .. } => row
-                                .values
-                                .get(field)
-                                .map(|value| typed_json_value(value, &target.value_type))
-                                .unwrap_or(Value::Null),
-                            other => source_value(other, form, &target.value_type)
-                                .unwrap_or(Value::Null),
-                        };
-                        insert_path(&mut row_value, field_path, value);
-                    }
-                    row_value
-                })
-                .collect::<Vec<_>>();
-            insert_path(&mut root, array_path.trim_end_matches("[]"), Value::Array(row_values));
+                        row_value
+                    })
+                    .collect::<Vec<_>>();
+            insert_path(
+                &mut root,
+                array_path.trim_end_matches("[]"),
+                Value::Array(row_values),
+            );
         }
 
         Ok(root)
@@ -745,11 +751,7 @@ impl PrintState {
             }
         }
 
-        let selected_array_paths = self
-            .selected_array_rows
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>();
+        let selected_array_paths = self.selected_array_rows.keys().cloned().collect::<Vec<_>>();
         for array_path in selected_array_paths {
             self.map_array_children_by_name(&array_path);
         }
@@ -787,11 +789,10 @@ impl PrintState {
 
     fn selected_focus_item(focus: &FocusTarget, section: PrintSection) -> Option<usize> {
         match focus {
-            FocusTarget::SectionItem { section: focused, item }
-                if *focused == section as usize =>
-            {
-                Some(*item)
-            }
+            FocusTarget::SectionItem {
+                section: focused,
+                item,
+            } if *focused == section as usize => Some(*item),
             _ => None,
         }
     }
@@ -818,9 +819,7 @@ impl Focusable for PrintPreviewState {
         } else if !self.is_archive_index() {
             builder = builder.button(PrintPreviewButton::Edit.index());
         }
-        builder
-            .button(PrintPreviewButton::Close.index())
-            .build()
+        builder.button(PrintPreviewButton::Close.index()).build()
     }
 }
 
@@ -850,21 +849,24 @@ impl ActionHandler for PrintState {
                         if item_count == 0 {
                             return Ok(PageActionResult::none());
                         }
-                        Ok(PageActionResult::focus(FocusIntent::EnterSection { item_count }))
+                        Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                            item_count,
+                        }))
                     }
                     _ if Self::selected_focus_item(focus, PrintSection::Templates).is_some() => {
-                        if let Some(index) = Self::selected_focus_item(focus, PrintSection::Templates)
+                        if let Some(index) =
+                            Self::selected_focus_item(focus, PrintSection::Templates)
                         {
                             self.select_template(index);
                             if self.target_count() > 0 {
                                 let target_index = self.target_list_state.selected().unwrap_or(0);
                                 self.target_list_state.select(Some(target_index));
-                                return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
-                                    FocusTarget::SectionItem {
+                                return Ok(PageActionResult::focus(
+                                    crate::focus_manager::focus_set(FocusTarget::SectionItem {
                                         section: PrintSection::Targets as usize,
                                         item: target_index,
-                                    },
-                                )));
+                                    }),
+                                ));
                             }
                         }
                         Ok(PageActionResult::none())
@@ -875,19 +877,17 @@ impl ActionHandler for PrintState {
                             self.selected_target_index = Some(index);
                             self.target_list_state.select(Some(index));
                             self.refresh_sources(app_state);
-                            if self
-                                .selected_target()
-                                .is_some_and(|target| target.mappable)
+                            if self.selected_target().is_some_and(|target| target.mappable)
                                 && self.source_count() > 0
                             {
                                 let source_index = self.source_list_state.selected().unwrap_or(0);
                                 self.source_list_state.select(Some(source_index));
-                                return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
-                                    FocusTarget::SectionItem {
+                                return Ok(PageActionResult::focus(
+                                    crate::focus_manager::focus_set(FocusTarget::SectionItem {
                                         section: PrintSection::Sources as usize,
                                         item: source_index,
-                                    },
-                                )));
+                                    }),
+                                ));
                             }
                         }
                         Ok(PageActionResult::none())
@@ -968,9 +968,9 @@ impl ActionHandler for PrintPreviewState {
         match button {
             PrintPreviewButton::Edit if !self.is_archive_index() => {
                 self.editing = true;
-                Ok(PageActionResult::focus(crate::focus_manager::register_page(
-                    self.focus_targets(),
-                )))
+                Ok(PageActionResult::focus(
+                    crate::focus_manager::register_page(self.focus_targets()),
+                ))
             }
             PrintPreviewButton::Save => Ok(PageActionResult::app(AppAction::SavePrintPreview)),
             PrintPreviewButton::Edit => Ok(PageActionResult::none()),
@@ -1040,28 +1040,29 @@ fn discover_typst_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
         return;
     };
 
-    templates.extend(entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "typ"))
-        .map(|typst_path| {
-            let sample_json_path = typst_path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .map(|stem| dir.join(format!("{stem}.json")))
-                .filter(|path| path.exists());
-            let name = typst_path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("template.typ")
-                .to_string();
-            PrintTemplate {
-                name,
-                template_path: typst_path,
-                kind: PrintTemplateKind::Typst,
-                sample_json_path,
-            }
-        })
+    templates.extend(
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "typ"))
+            .map(|typst_path| {
+                let sample_json_path = typst_path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .map(|stem| dir.join(format!("{stem}.json")))
+                    .filter(|path| path.exists());
+                let name = typst_path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("template.typ")
+                    .to_string();
+                PrintTemplate {
+                    name,
+                    template_path: typst_path,
+                    kind: PrintTemplateKind::Typst,
+                    sample_json_path,
+                }
+            }),
     );
 }
 
@@ -1074,23 +1075,24 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
         return;
     };
 
-    templates.extend(entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "txt"))
-        .map(|text_path| {
-            let name = text_path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("template.txt")
-                .to_string();
-            PrintTemplate {
-                name,
-                template_path: text_path,
-                kind: PrintTemplateKind::Text,
-                sample_json_path: None,
-            }
-        })
+    templates.extend(
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "txt"))
+            .map(|text_path| {
+                let name = text_path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("template.txt")
+                    .to_string();
+                PrintTemplate {
+                    name,
+                    template_path: text_path,
+                    kind: PrintTemplateKind::Text,
+                    sample_json_path: None,
+                }
+            }),
     );
 }
 
@@ -1163,7 +1165,12 @@ fn collect_targets(value: &Value, path: &str, depth: usize, out: &mut Vec<PrintT
                     format!("{path}.{key}")
                 };
                 if let Some(child) = map.get(key) {
-                    collect_targets(child, &next_path, depth + usize::from(!path.is_empty()), out);
+                    collect_targets(
+                        child,
+                        &next_path,
+                        depth + usize::from(!path.is_empty()),
+                        out,
+                    );
                 }
             }
         }

@@ -2,8 +2,8 @@
 
 use crate::common::FocusManagerTestExt;
 use client::buffer::{AppView, BufferState};
-use client::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
 use client::focus_manager::ClientFocusManager;
+use client::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
 use client::navigation::coordinator::{NavigationCoordinator, NavigationEvent, NavigationResult};
 use client::navigation::{Page, Router};
 
@@ -43,9 +43,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     let mut router = Router::new();
     let mut buffer = BufferState::default();
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator
-        
-        .register_client_page(vec![FocusTarget::Button(0)]);
+    orchestrator.register_client_page(vec![FocusTarget::Button(0)]);
 
     let (result, intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(AppView::Form("profile/table".to_string())),

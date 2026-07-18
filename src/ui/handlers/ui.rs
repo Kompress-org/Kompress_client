@@ -16,8 +16,8 @@ use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::{PermissionSet, UserRole};
 use crate::state::pages::auth::normalize_view_for_role;
+use crate::state::pages::auth::{PermissionSet, UserRole};
 use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::async_results::{
     process_form_save_result, process_import_result, process_login_result, process_register_result,
@@ -142,17 +142,17 @@ pub async fn run_ui() -> Result<()> {
 
             match AuthClient::with_channel(grpc_client.channel()).await {
                 Ok(mut auth_client) => {
-                    match auth_client.get_authorization(&stored_data.access_token).await {
+                    match auth_client
+                        .get_authorization(&stored_data.access_token)
+                        .await
+                    {
                         Ok(authorization) => {
                             app_state.auth_state.role =
                                 Some(UserRole::map_from_string(&authorization.role));
                             app_state.auth_state.permissions = PermissionSet::from_pairs(
-                                authorization
-                                    .permissions
-                                    .iter()
-                                    .map(|permission| {
-                                        (permission.resource.clone(), permission.action.clone())
-                                    }),
+                                authorization.permissions.iter().map(|permission| {
+                                    (permission.resource.clone(), permission.action.clone())
+                                }),
                             );
                             stored_data.role = authorization.role;
                             stored_data.permissions = app_state
@@ -174,7 +174,10 @@ pub async fn run_ui() -> Result<()> {
                     }
                 }
                 Err(e) => {
-                    error!("Failed to create auth client for authorization refresh: {}", e);
+                    error!(
+                        "Failed to create auth client for authorization refresh: {}",
+                        e
+                    );
                 }
             }
             auto_logged_in = true;
@@ -573,7 +576,8 @@ fn handle_canvas_mutation(
         field_index,
         content_changed,
         field_changed,
-    }) = mutation else {
+    }) = mutation
+    else {
         return;
     };
     let Page::Form(path) = &router.current else {
@@ -676,5 +680,4 @@ mod tests {
 
         assert!(same_navigation_target(&current, &target));
     }
-
 }

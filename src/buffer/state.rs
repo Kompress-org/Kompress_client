@@ -129,7 +129,10 @@ pub enum AppView {
         table_name: String,
     },
     Form(String),
-    FormBuffer { path: String, key: usize },
+    FormBuffer {
+        path: String,
+        key: usize,
+    },
     Scratch,
 }
 
@@ -266,11 +269,9 @@ impl BufferState {
                 let Some(document_run_id) = view.print_preview_document_run_id() else {
                     return None;
                 };
-                self.history
-                    .iter()
-                    .rposition(|candidate| {
-                        candidate.print_preview_document_run_id() == Some(document_run_id)
-                    })
+                self.history.iter().rposition(|candidate| {
+                    candidate.print_preview_document_run_id() == Some(document_run_id)
+                })
             })
             .or_else(|| {
                 let Some(path) = view.form_path() else {
@@ -393,10 +394,7 @@ impl BufferState {
             .and_then(|pane| pane.state.as_ref())
     }
 
-    pub fn open_form_buffer(
-        &mut self,
-        path: String,
-    ) -> (AppView, EditorInstanceId) {
+    pub fn open_form_buffer(&mut self, path: String) -> (AppView, EditorInstanceId) {
         self.ensure_workspace_pane();
         let key = self.workspace.next_pane_id;
         self.workspace.next_pane_id += 1;

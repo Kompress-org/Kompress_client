@@ -4,8 +4,8 @@ use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_but
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
-use crate::pages::admin::admin::state::AdminSection;
 use crate::pages::admin::AdminState;
+use crate::pages::admin::admin::state::AdminSection;
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,

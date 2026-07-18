@@ -167,18 +167,30 @@ fn form_picker_scopes(
         )
         .with_completion_key("order_by")
         .with_value_replacement_completion(),
-        PickerScope::new("data", crate::tr!("object-type-data"), vec!["data".to_string()])
-            .with_suppressed_value_completion(),
-        PickerScope::new("target", crate::tr!("object-type-target"), vec!["target".to_string()])
-            .with_completion_key("target")
-            .with_command_argument()
-            .with_suppressed_value_completion(),
+        PickerScope::new(
+            "data",
+            crate::tr!("object-type-data"),
+            vec!["data".to_string()],
+        )
+        .with_suppressed_value_completion(),
+        PickerScope::new(
+            "target",
+            crate::tr!("object-type-target"),
+            vec!["target".to_string()],
+        )
+        .with_completion_key("target")
+        .with_command_argument()
+        .with_suppressed_value_completion(),
     ];
     if matches!(search_scope, FormPickerSearchScope::ProfileWide) {
         scopes.push(
-            PickerScope::new("table", crate::tr!("object-type-table"), vec!["table".to_string()])
-                .with_completion_key("table")
-                .with_command_argument(),
+            PickerScope::new(
+                "table",
+                crate::tr!("object-type-table"),
+                vec!["table".to_string()],
+            )
+            .with_completion_key("table")
+            .with_command_argument(),
         );
     }
 
@@ -204,10 +216,14 @@ fn form_picker_scopes(
 }
 
 fn form_picker_column_scope() -> PickerScope {
-    PickerScope::new("column", crate::tr!("object-type-column"), vec!["column".to_string()])
-        .with_aliases(["col"])
-        .with_completion_key("column")
-        .with_value_token_limit(1)
+    PickerScope::new(
+        "column",
+        crate::tr!("object-type-column"),
+        vec!["column".to_string()],
+    )
+    .with_aliases(["col"])
+    .with_completion_key("column")
+    .with_value_token_limit(1)
 }
 
 fn form_picker_column_suggestion_scopes() -> Vec<PickerScope> {
@@ -482,7 +498,11 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let Some(form_picker) = picker.form_mode_ref() else {
         return;
     };
-    if !matches!(form_picker.search_scope, FormPickerSearchScope::CurrentTable) || form_picker.loading {
+    if !matches!(
+        form_picker.search_scope,
+        FormPickerSearchScope::CurrentTable
+    ) || form_picker.loading
+    {
         return;
     }
 
@@ -613,12 +633,9 @@ pub fn apply_pending_picker_results(
                 if let Some(form_picker) = picker.form_mode_mut() {
                     form_picker.loading = false;
                 }
-                let columns_by_table = build_form_picker_query_context(
-                    app_state,
-                    &result.path,
-                    &available_columns,
-                )
-                .columns_by_table;
+                let columns_by_table =
+                    build_form_picker_query_context(app_state, &result.path, &available_columns)
+                        .columns_by_table;
                 match result.result {
                     Ok(hits) => {
                         let received_len = hits.len();
@@ -649,15 +666,16 @@ pub fn apply_pending_picker_results(
                             picker.set_entries(entries);
                         }
                         if let Some(form_picker) = picker.form_mode_mut() {
-                            form_picker.loaded_count = if result.latest_rows_page || result.search_results_page {
-                                result.offset as usize + received_len
-                            } else {
-                                0
-                            };
-                            form_picker.has_more_latest_rows =
-                                result.latest_rows_page && received_len == result.requested_limit as usize;
-                            form_picker.has_more_search_rows =
-                                result.search_results_page && received_len == result.requested_limit as usize;
+                            form_picker.loaded_count =
+                                if result.latest_rows_page || result.search_results_page {
+                                    result.offset as usize + received_len
+                                } else {
+                                    0
+                                };
+                            form_picker.has_more_latest_rows = result.latest_rows_page
+                                && received_len == result.requested_limit as usize;
+                            form_picker.has_more_search_rows = result.search_results_page
+                                && received_len == result.requested_limit as usize;
                         }
                         picker.empty_preview = if hits.is_empty() {
                             crate::tr!("picker-no-rows")
@@ -673,7 +691,8 @@ pub fn apply_pending_picker_results(
                         if !result.append {
                             picker.set_entries(Vec::new());
                         }
-                        picker.empty_preview = crate::tr!("picker-search-failed", "error" => error.to_string());
+                        picker.empty_preview =
+                            crate::tr!("picker-search-failed", "error" => error.to_string());
                         app_state.interaction.command_message =
                             crate::tr!("picker-search-failed2", "error" => error.to_string());
                     }
@@ -887,9 +906,7 @@ fn build_picker_entries(
                 hit,
                 position_order,
             );
-            entry
-                .fields
-                .push(PickerField::new("order_by", order_value));
+            entry.fields.push(PickerField::new("order_by", order_value));
             entry
         })
         .collect()
@@ -1076,8 +1093,8 @@ async fn perform_form_picker_position_lookup(
         .get("id")
         .and_then(|value| value.parse::<i64>().ok())
         .context("Picker row did not include a valid id")?;
-    let content_json = serde_json::to_string(&response.data)
-        .context("Failed to serialize picker row data")?;
+    let content_json =
+        serde_json::to_string(&response.data).context("Failed to serialize picker row data")?;
 
     Ok(vec![Hit {
         id,
@@ -1801,8 +1818,10 @@ mod tests {
 
     #[test]
     fn order_by_is_parsed_without_leaking_into_search_text() {
-        let parsed =
-            parse_form_picker_query("%data acme %order_by row_display_column asc", &query_context());
+        let parsed = parse_form_picker_query(
+            "%data acme %order_by row_display_column asc",
+            &query_context(),
+        );
 
         assert_eq!(parsed.free_query, "acme");
         assert_eq!(parsed.order.column, "row_display_column");
@@ -1814,18 +1833,28 @@ mod tests {
     fn order_by_rejects_unknown_direction() {
         let parsed = parse_form_picker_query("%order_by created_at sideways", &query_context());
 
-        assert!(parsed.order_error.is_some_and(|error| error.contains("asc or desc")));
+        assert!(
+            parsed
+                .order_error
+                .is_some_and(|error| error.contains("asc or desc"))
+        );
     }
 
     #[test]
     fn order_by_options_include_columns_and_both_directions() {
         let entries = build_order_by_picker_entries("", &query_context());
 
-        assert!(entries.iter().any(|entry| entry.label == "invoice_number asc"));
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.label == "invoice_number asc")
+        );
         assert!(entries.iter().any(|entry| entry.label == "created_at desc"));
-        assert!(entries
-            .iter()
-            .any(|entry| entry.label == "row_display_column asc"));
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.label == "row_display_column asc")
+        );
     }
 
     #[test]
@@ -2114,7 +2143,12 @@ mod tests {
         );
 
         assert_eq!(entry.label, "Acme:5000");
-        assert!(entry.preview_lines.iter().any(|line| line == "position 5000"));
+        assert!(
+            entry
+                .preview_lines
+                .iter()
+                .any(|line| line == "position 5000")
+        );
     }
 
     #[test]
@@ -2141,7 +2175,9 @@ mod tests {
         );
         let mut picker = PickerData::with_entries(entries);
         picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));
-        picker.input_mut().set_text("%order_by name asc".to_string());
+        picker
+            .input_mut()
+            .set_text("%order_by name asc".to_string());
         picker.refresh_filter();
 
         assert_eq!(picker.filtered_len(), 1);
@@ -2486,8 +2522,8 @@ mod tests {
 
     #[test]
     fn long_row_option_query_matches_bounded_completion_text() {
-        let entry = PickerEntry::new("abcdefghijklmnopqrstuvwxyz1234567890:3", vec![])
-            .with_fields(vec![
+        let entry =
+            PickerEntry::new("abcdefghijklmnopqrstuvwxyz1234567890:3", vec![]).with_fields(vec![
                 PickerField::new("record_id", "3"),
                 PickerField::new("table", "invoice"),
                 PickerField::new("completion", "abcdefghijklmnopqrstuvwxyz1..."),

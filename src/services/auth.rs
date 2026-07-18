@@ -2,8 +2,7 @@
 use anyhow::{Context, Result};
 use common::proto::komp_ac::auth::{
     AuthResponse, AuthorizationSnapshot, GetAuthorizationRequest, LoginRequest, LoginResponse,
-    RegisterRequest,
-    auth_service_client::AuthServiceClient,
+    RegisterRequest, auth_service_client::AuthServiceClient,
 };
 use tonic::Request;
 use tonic::metadata::MetadataValue;

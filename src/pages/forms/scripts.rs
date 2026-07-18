@@ -29,14 +29,20 @@ pub struct FormScriptDependency {
 
 #[derive(Debug, Clone)]
 pub enum FormScriptDependencyKind {
-    ColumnAccess { column: String },
+    ColumnAccess {
+        column: String,
+    },
     RelatedAggregate {
         operation: String,
         column: Option<String>,
         via_table: String,
     },
-    SqlQuery { query_fragment: String },
-    Unsupported { dependency_type: String },
+    SqlQuery {
+        query_fragment: String,
+    },
+    Unsupported {
+        dependency_type: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -77,15 +83,13 @@ impl From<StoredTableScript> for FormTableScript {
             .into_iter()
             .map(FormScriptDependency::from)
             .collect();
-        let client_evaluable = dependencies
-            .iter()
-            .all(|dep| {
-                matches!(
-                    dep.kind,
-                    FormScriptDependencyKind::ColumnAccess { .. }
-                        | FormScriptDependencyKind::RelatedAggregate { .. }
-                )
-            });
+        let client_evaluable = dependencies.iter().all(|dep| {
+            matches!(
+                dep.kind,
+                FormScriptDependencyKind::ColumnAccess { .. }
+                    | FormScriptDependencyKind::RelatedAggregate { .. }
+            )
+        });
 
         Self {
             id: value.id,
@@ -139,7 +143,8 @@ fn prepare_client_script_context(
     for dependency in &script.dependencies {
         match &dependency.kind {
             FormScriptDependencyKind::ColumnAccess { column } => {
-                let (value, field_type, base_currency) = if dependency.target_table == current_table {
+                let (value, field_type, base_currency) = if dependency.target_table == current_table
+                {
                     let field_type = table_column_types
                         .get(&dependency.target_table)
                         .and_then(|columns| columns.get(column))
@@ -172,7 +177,9 @@ fn prepare_client_script_context(
                             )
                         })?
                         .parse::<i64>()
-                        .map_err(|_| format!("Foreign key '{}' is not a valid row id", foreign_key))?;
+                        .map_err(|_| {
+                            format!("Foreign key '{}' is not a valid row id", foreign_key)
+                        })?;
                     let hydrated = dependency_cache
                         .column_values
                         .get(&(dependency.target_table.clone(), row_id, column.clone()))
@@ -200,15 +207,8 @@ fn prepare_client_script_context(
                     ));
                 }
 
-                let value = crate::steel::script_value(
-                    &value,
-                    Some(field_type),
-                    base_currency,
-                )?;
-                column_values.insert(
-                    (dependency.target_table.clone(), column.clone()),
-                    value,
-                );
+                let value = crate::steel::script_value(&value, Some(field_type), base_currency)?;
+                column_values.insert((dependency.target_table.clone(), column.clone()), value);
             }
             FormScriptDependencyKind::RelatedAggregate {
                 operation,
@@ -251,8 +251,7 @@ fn prepare_client_script_context(
                     && matches!(operation.as_str(), "sum" | "min" | "max")
                     && field_type.is_some_and(|field_type| {
                         crate::steel::normalize_data_type(field_type) == "MONEY"
-                    })
-                {
+                    }) {
                     crate::steel::script_value(
                         &hydrated.value,
                         field_type,
@@ -283,18 +282,17 @@ fn prepare_client_script_context(
         }
     }
 
-    let target_money_currency = if crate::steel::normalize_data_type(&script.target_column_type)
-        == "MONEY"
-    {
-        Some(
-            table_base_currencies
-                .get(current_table)
-                .cloned()
-                .ok_or_else(|| "Money target table has no base currency".to_string())?,
-        )
-    } else {
-        None
-    };
+    let target_money_currency =
+        if crate::steel::normalize_data_type(&script.target_column_type) == "MONEY" {
+            Some(
+                table_base_currencies
+                    .get(current_table)
+                    .cloned()
+                    .ok_or_else(|| "Money target table has no base currency".to_string())?,
+            )
+        } else {
+            None
+        };
 
     Ok(crate::steel::ClientSteelContext::new(
         column_values,
@@ -362,11 +360,7 @@ impl ComputedProvider for FormComputedProvider {
             &self.table_base_currencies,
         );
         match context.and_then(|context| {
-            crate::steel::execute_client_script_typed(
-                &script.script,
-                &self.current_table,
-                context,
-            )
+            crate::steel::execute_client_script_typed(&script.script, &self.current_table, context)
         }) {
             Ok(value) => value.unwrap_or_default(),
             Err(error) => {
@@ -427,9 +421,13 @@ pub async fn refresh_script_context(
         .filter(|script| script.client_evaluable)
         .flat_map(|script| script.dependencies.iter())
         .any(|dependency| {
-            matches!(dependency.kind, FormScriptDependencyKind::RelatedAggregate { .. })
-                || matches!(dependency.kind, FormScriptDependencyKind::ColumnAccess { .. })
-                    && dependency.target_table != form_state.table_name
+            matches!(
+                dependency.kind,
+                FormScriptDependencyKind::RelatedAggregate { .. }
+            ) || matches!(
+                dependency.kind,
+                FormScriptDependencyKind::ColumnAccess { .. }
+            ) && dependency.target_table != form_state.table_name
         });
     if !needs_hydration {
         form_state.script_dependency_cache = ScriptDependencyCache::default();
@@ -457,8 +455,7 @@ pub async fn refresh_script_context(
             HydratedScriptValue {
                 value: column.value,
                 field_type: (!column.field_type.is_empty()).then_some(column.field_type),
-                base_currency: (!column.base_currency.is_empty())
-                    .then_some(column.base_currency),
+                base_currency: (!column.base_currency.is_empty()).then_some(column.base_currency),
             },
         );
     }
@@ -588,9 +585,7 @@ fn script_depends_on_field(
     changed_field_key: &str,
 ) -> bool {
     script.dependencies.iter().any(|dep| match &dep.kind {
-        FormScriptDependencyKind::ColumnAccess { column }
-            if dep.target_table == current_table =>
-        {
+        FormScriptDependencyKind::ColumnAccess { column } if dep.target_table == current_table => {
             column == changed_field_key
         }
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
@@ -929,8 +924,7 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let dependency_cache =
-            aggregate_dependency_cache("count", "3", Some("money"), Some("EUR"));
+        let dependency_cache = aggregate_dependency_cache("count", "3", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -970,8 +964,7 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let dependency_cache =
-            aggregate_dependency_cache("min", "", Some("money"), Some("EUR"));
+        let dependency_cache = aggregate_dependency_cache("min", "", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -1053,10 +1046,8 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let row_data = HashMap::from([(
-            "created_at".to_string(),
-            "2026-07-17T00:00:00Z".to_string(),
-        )]);
+        let row_data =
+            HashMap::from([("created_at".to_string(), "2026-07-17T00:00:00Z".to_string())]);
         let table_column_types = HashMap::from([(
             "invoice".to_string(),
             HashMap::from([("created_at".to_string(), "TIMESTAMPTZ".to_string())]),

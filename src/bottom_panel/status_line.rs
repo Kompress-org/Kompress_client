@@ -6,7 +6,11 @@ use crate::navigation::Router;
 use crate::state::app::state::AppState;
 #[cfg(not(feature = "ui-debug"))]
 use ratatui::text::{Line, Span};
-use ratatui::{Frame, layout::Rect, widgets::{Block, Paragraph}};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    widgets::{Block, Paragraph},
+};
 #[cfg(feature = "ui-debug")]
 use ratatui::{text::Text, widgets::Wrap};
 #[cfg(not(feature = "ui-debug"))]
@@ -91,8 +95,7 @@ pub fn render_status_line(
                     .wrap(Wrap { trim: true })
                     .style(theme.error)
             } else {
-                Paragraph::new(debug_state.displayed_message.as_str())
-                    .style(theme.border_active)
+                Paragraph::new(debug_state.displayed_message.as_str()).style(theme.border_active)
             };
             f.render_widget(paragraph, area);
         } else {

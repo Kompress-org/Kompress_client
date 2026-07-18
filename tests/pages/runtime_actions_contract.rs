@@ -1,7 +1,8 @@
 //! Page runtime action matrix contracts.
 
-use client::executor::action::AppAction;
 use client::buffer::AppView;
+use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
+use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
 use client::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use client::interaction::action::{
@@ -20,7 +21,6 @@ use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::forms::logic::{handle_form_action, handle_form_action_with_unsaved_state};
-use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use client::pages::print::state::{PrintPreviewButton, PrintPreviewState};
 use client::ui::handlers::context::DialogPurpose;
 
@@ -94,7 +94,13 @@ fn documents_archive_opens_latest_document_preview() {
     assert_eq!(page.data.document_run_id, 11);
     assert_eq!(page.data.data_json, r#"{"run":11}"#);
     assert!(!page.is_archive_index());
-    assert_eq!(AppView::PrintPreview { data: page.data.clone() }.display_name(), "Documents");
+    assert_eq!(
+        AppView::PrintPreview {
+            data: page.data.clone()
+        }
+        .display_name(),
+        "Documents"
+    );
     assert_eq!(
         page.focus_targets(),
         vec![
@@ -427,6 +433,8 @@ fn add_logic_selecting_script_preview_enters_internal_script_editor() {
 
     assert!(matches!(
         result.focus_intent,
-        Some(FocusIntent::Set(tui_pages::FocusTarget::InternalCanvasField(_)))
+        Some(FocusIntent::Set(
+            tui_pages::FocusTarget::InternalCanvasField(_)
+        ))
     ));
 }

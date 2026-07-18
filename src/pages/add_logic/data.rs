@@ -26,9 +26,16 @@ pub struct AddLogicState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ScriptSuggestionKind {
-    AggregateTable { operation: String },
-    AggregateColumn { operation: String, table_name: String },
-    Anchor { target_table: String },
+    AggregateTable {
+        operation: String,
+    },
+    AggregateColumn {
+        operation: String,
+        table_name: String,
+    },
+    Anchor {
+        target_table: String,
+    },
     RootReference,
     ColumnName {
         table_name: String,
@@ -130,7 +137,10 @@ impl DataProvider for AddLogicState {
         // and stored for the program lifetime (the trait requires `&str`).
         static LABELS: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
-            [crate::tr!("field-logic-name"), crate::tr!("field-description")]
+            [
+                crate::tr!("field-logic-name"),
+                crate::tr!("field-description"),
+            ]
         });
         labels.get(index).map(String::as_str).unwrap_or("")
     }
@@ -402,10 +412,16 @@ impl AddLogicScriptProvider {
             graph.entry(source.clone()).or_default();
             for target in targets {
                 if !graph.entry(source.clone()).or_default().contains(target) {
-                    graph.entry(source.clone()).or_default().push(target.clone());
+                    graph
+                        .entry(source.clone())
+                        .or_default()
+                        .push(target.clone());
                 }
                 if !graph.entry(target.clone()).or_default().contains(source) {
-                    graph.entry(target.clone()).or_default().push(source.clone());
+                    graph
+                        .entry(target.clone())
+                        .or_default()
+                        .push(source.clone());
                 }
             }
         }
@@ -443,7 +459,11 @@ impl AddLogicScriptProvider {
         Some((*distance.get(end)?, *paths.get(end)?))
     }
 
-    fn build_anchor_suggestions(&self, target_table: &str, filter_text: &str) -> Vec<SuggestionItem> {
+    fn build_anchor_suggestions(
+        &self,
+        target_table: &str,
+        filter_text: &str,
+    ) -> Vec<SuggestionItem> {
         let Some(source_table) = self.current_table_name.as_deref() else {
             return Vec::new();
         };
@@ -463,7 +483,11 @@ impl AddLogicScriptProvider {
                     return None;
                 }
                 let degree = graph.get(&anchor).map_or(0, Vec::len);
-                Some((source_distance + target_distance, std::cmp::Reverse(degree), anchor))
+                Some((
+                    source_distance + target_distance,
+                    std::cmp::Reverse(degree),
+                    anchor,
+                ))
             })
             .collect::<Vec<_>>();
         ranked.sort();
@@ -471,7 +495,10 @@ impl AddLogicScriptProvider {
             .into_iter()
             .map(|(distance, std::cmp::Reverse(degree), anchor)| {
                 SuggestionItem::new(
-                    format!("Path anchor: {} (route {}, connections {})", anchor, distance, degree),
+                    format!(
+                        "Path anchor: {} (route {}, connections {})",
+                        anchor, distance, degree
+                    ),
                     format!("{})", anchor),
                 )
             })
@@ -551,7 +578,8 @@ impl DataProvider for AddLogicScriptProvider {
                     let argument_byte = aggregate_byte + 1 + operation.len() + 1;
                     let argument_start = line[..argument_byte].chars().count();
                     if let Some((reference, anchor_filter)) = argument.split_once(" via ") {
-                        let target_table = reference.split_once('.').map_or(reference, |pair| pair.0);
+                        let target_table =
+                            reference.split_once('.').map_or(reference, |pair| pair.0);
                         let anchor_byte = argument_byte + reference.len() + " via ".len();
                         let anchor_start = line[..anchor_byte].chars().count();
                         let mut replace_end = cursor_char;

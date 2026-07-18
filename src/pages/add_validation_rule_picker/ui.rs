@@ -173,10 +173,7 @@ fn render_live_form(
         .iter()
         .map(|example| {
             Line::from(vec![
-                Span::styled(
-                    format!("{}  ", example.label),
-                    theme.active_item,
-                ),
+                Span::styled(format!("{}  ", example.label), theme.active_item),
                 Span::styled(example.input, theme.text),
                 Span::styled(" -> ", theme.muted),
                 Span::styled(example.result, Style::default().fg(mask_pink)),
@@ -355,5 +352,11 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
         AddValidationRulePickerButton::Back.index(),
     ));
 
-    render_button(f, button_chunks[0], &crate::tr!("common-back"), focused, theme);
+    render_button(
+        f,
+        button_chunks[0],
+        &crate::tr!("common-back"),
+        focused,
+        theme,
+    );
 }

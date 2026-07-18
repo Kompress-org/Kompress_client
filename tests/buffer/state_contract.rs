@@ -18,8 +18,8 @@
 //! - display_name_with_context behavior
 
 use client::buffer::{AppView, BufferState, PrintPreviewData};
-use client::state::pages::auth::{UserRole, normalize_view_for_role};
 use client::editor_instance::EditorInstanceId;
+use client::state::pages::auth::{UserRole, normalize_view_for_role};
 use tui_pages::{PaneId, PaneSplit};
 
 // =============================================================================

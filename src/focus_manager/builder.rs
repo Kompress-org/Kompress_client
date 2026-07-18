@@ -70,5 +70,4 @@ impl PageFocusBuilder {
     pub fn build(self) -> Vec<FocusTarget> {
         self.targets
     }
-
 }

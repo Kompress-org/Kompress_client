@@ -1,5 +1,5 @@
-use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
+use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::pages::add_logic::data::AddLogicState;
 use crate::pages::add_logic::state::AddLogicPageState;
 use crate::services::grpc_client::GrpcClient;

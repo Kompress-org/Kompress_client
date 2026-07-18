@@ -74,7 +74,10 @@ impl NavigationCoordinator {
             Some(crate::focus_manager::register_page(targets))
         };
 
-        (NavigationResult::Navigated { to: resolved_view }, focus_intent)
+        (
+            NavigationResult::Navigated { to: resolved_view },
+            focus_intent,
+        )
     }
 
     /// Switch between buffers (next/prev)

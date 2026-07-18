@@ -1,5 +1,6 @@
 //! Page focus target contracts for the current client page states.
 
+use client::buffer::PrintPreviewData;
 use client::focus_manager::{FocusTarget, Focusable};
 use client::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use client::pages::add_table::data::AddTableStep;
@@ -24,7 +25,6 @@ use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
 use client::pages::print::state::{PrintPreviewButton, PrintPreviewState};
 use client::pages::register::{RegisterButton, RegisterFormState};
-use client::buffer::PrintPreviewData;
 
 fn assert_nonempty(targets: &[FocusTarget]) {
     assert!(!targets.is_empty(), "page should expose focus targets");

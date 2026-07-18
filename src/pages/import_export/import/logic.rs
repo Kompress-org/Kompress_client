@@ -10,8 +10,8 @@ use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::tables_data::{PostTableDataBulkRequest, PostTableDataBulkRow};
-use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::io::{BufReader, BufWriter, Write};
@@ -33,12 +33,17 @@ pub fn handle_preview_csv_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(preview_csv(&mut page.state, &mut state.profile_tree, grpc))
+        tokio::runtime::Handle::current().block_on(preview_csv(
+            &mut page.state,
+            &mut state.profile_tree,
+            grpc,
+        ))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
         Err(error) => {
-            page.state.status_message = crate::tr!("status-preview-failed", "error" => error.to_string());
+            page.state.status_message =
+                crate::tr!("status-preview-failed", "error" => error.to_string());
             state.interaction.command_message = page.state.status_message.clone();
         }
     }
@@ -52,12 +57,17 @@ pub fn handle_export_head_action(
 ) {
     page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(export_import_head(&mut page.state, &mut state.profile_tree, grpc))
+        tokio::runtime::Handle::current().block_on(export_import_head(
+            &mut page.state,
+            &mut state.profile_tree,
+            grpc,
+        ))
     });
     match result {
         Ok(message) => state.interaction.command_message = message,
         Err(error) => {
-            page.state.status_message = crate::tr!("status-export-head-failed", "error" => error.to_string());
+            page.state.status_message =
+                crate::tr!("status-export-head-failed", "error" => error.to_string());
             state.interaction.command_message = page.state.status_message.clone();
         }
     }
@@ -103,14 +113,14 @@ pub async fn export_import_head(
     let target_tables = state.target_tables();
     let export_path = resolve_export_head_path(state, &target_tables)?;
     if let Some(parent) = export_path.parent() {
-        std::fs::create_dir_all(parent).with_context(|| {
-            crate::tr!("error-export-head-dir", "path" => parent.display().to_string())
-        })?;
+        std::fs::create_dir_all(parent).with_context(
+            || crate::tr!("error-export-head-dir", "path" => parent.display().to_string()),
+        )?;
     }
 
-    let file = File::create(&export_path).with_context(|| {
-        crate::tr!("error-export-head-file", "path" => export_path.display().to_string())
-    })?;
+    let file = File::create(&export_path).with_context(
+        || crate::tr!("error-export-head-file", "path" => export_path.display().to_string()),
+    )?;
     let mut writer = BufWriter::new(file);
     let tables = load_import_tables(state, grpc, &target_tables).await?;
     let table_headers = table_header_row(&tables);
@@ -146,7 +156,8 @@ pub async fn preview_csv(
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let resolved = resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
+    let resolved =
+        resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     let mut rows = Vec::new();
     while rows.len() < PREVIEW_ROW_LIMIT {
         let Some(row) = reader.next_record()? else {
@@ -181,7 +192,8 @@ pub async fn import_csv(
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let resolved = resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
+    let resolved =
+        resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     state.preview = CsvPreview {
         profile_header: profile_header_row(&state.target_profile),
         table_headers: resolved.header.table_headers.clone(),
@@ -328,7 +340,9 @@ async fn resolve_selected_target(
             state.source_table = state.target_table.clone();
             Ok(())
         }
-        [] => bail!(crate::tr!("error-no-profile-for-tables", "tables" => target_tables.join(", "))),
+        [] => {
+            bail!(crate::tr!("error-no-profile-for-tables", "tables" => target_tables.join(", ")))
+        }
         profiles => bail!(
             "Target profile is ambiguous for table(s) {}: {}",
             target_tables.join(", "),
@@ -371,21 +385,24 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
             if !profile_has_tables(profile, &selected_tables) {
                 continue;
             }
-            let tables = load_import_tables_for_profile(
-                profile.name.clone(),
-                grpc,
-                &selected_tables,
-            )
-            .await?;
+            let tables =
+                load_import_tables_for_profile(profile.name.clone(), grpc, &selected_tables)
+                    .await?;
             if let Some(header) = match_selected_header(&first, &mut second, &tables, reader)? {
                 candidates.push((profile.name.clone(), tables, header));
             }
         }
     } else {
         for profile in profiles {
-            if let Some((tables, header)) =
-                infer_multi_table_header(profile.name.clone(), grpc, profile, &first, &mut second, reader)
-                    .await?
+            if let Some((tables, header)) = infer_multi_table_header(
+                profile.name.clone(),
+                grpc,
+                profile,
+                &first,
+                &mut second,
+                reader,
+            )
+            .await?
             {
                 candidates.push((profile.name.clone(), tables, header));
             }
@@ -393,7 +410,8 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
             for table in &profile.tables {
                 let table_names = vec![table.name.clone()];
                 let tables =
-                    load_import_tables_for_profile(profile.name.clone(), grpc, &table_names).await?;
+                    load_import_tables_for_profile(profile.name.clone(), grpc, &table_names)
+                        .await?;
                 if first == column_header_row(&tables) {
                     candidates.push((
                         profile.name.clone(),
@@ -503,7 +521,9 @@ fn candidate_profiles<'a>(
         .filter(|profile| profile.name == selected_profile)
         .collect::<Vec<_>>();
     if profiles.is_empty() {
-        bail!(crate::tr!("error-selected-profile-unavailable", "name" => format!("{}", selected_profile)));
+        bail!(
+            crate::tr!("error-selected-profile-unavailable", "name" => format!("{}", selected_profile))
+        );
     }
     Ok(profiles)
 }
@@ -512,12 +532,9 @@ fn profile_has_tables(
     profile: &common::proto::komp_ac::table_definition::profile_tree_response::Profile,
     table_names: &[String],
 ) -> bool {
-    table_names.iter().all(|table_name| {
-        profile
-            .tables
-            .iter()
-            .any(|table| table.name == *table_name)
-    })
+    table_names
+        .iter()
+        .all(|table_name| profile.tables.iter().any(|table| table.name == *table_name))
 }
 
 fn match_selected_header<R: std::io::BufRead>(
@@ -529,10 +546,12 @@ fn match_selected_header<R: std::io::BufRead>(
     if tables.len() == 1 {
         if first == table_header_row(tables) {
             let second = read_second_header(second, reader)?;
-            return Ok((second == &column_header_row(tables)).then(|| ImportHeader {
-                table_headers: first.to_vec(),
-                columns: second.clone(),
-            }));
+            return Ok(
+                (second == &column_header_row(tables)).then(|| ImportHeader {
+                    table_headers: first.to_vec(),
+                    columns: second.clone(),
+                }),
+            );
         }
 
         return Ok((first == column_header_row(tables)).then(|| ImportHeader {
@@ -546,10 +565,12 @@ fn match_selected_header<R: std::io::BufRead>(
     }
     let second = read_second_header(second, reader)?;
 
-    Ok((second == &column_header_row(tables)).then(|| ImportHeader {
-        table_headers: first.to_vec(),
-        columns: second.clone(),
-    }))
+    Ok(
+        (second == &column_header_row(tables)).then(|| ImportHeader {
+            table_headers: first.to_vec(),
+            columns: second.clone(),
+        }),
+    )
 }
 
 async fn infer_multi_table_header<R: std::io::BufRead>(
@@ -741,10 +762,7 @@ fn resolve_export_head_path(state: &ImportData, target_tables: &[String]) -> Res
 }
 
 fn path_points_to_directory(path: &Path) -> bool {
-    path.is_dir()
-        || path
-            .to_string_lossy()
-            .ends_with(std::path::MAIN_SEPARATOR)
+    path.is_dir() || path.to_string_lossy().ends_with(std::path::MAIN_SEPARATOR)
 }
 
 fn concise_slug(profile: &str, tables: &[String]) -> String {

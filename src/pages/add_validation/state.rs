@@ -1,4 +1,3 @@
-use tui_pages::define_buttons;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
@@ -14,6 +13,7 @@ use crate::ui::handlers::context::DialogPurpose;
 use common::proto::komp_ac::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
 use tui_pages::canvas::{AppMode, FormEditor};
+use tui_pages::define_buttons;
 
 define_buttons!(AddValidationButton {
     Save,
@@ -849,7 +849,10 @@ impl AddValidationPageState {
                 Some(
                     PickerEntry::new(
                         rule.name.clone(),
-                        vec![crate::tr!("validation-set-kind-global-rule"), description.clone()],
+                        vec![
+                            crate::tr!("validation-set-kind-global-rule"),
+                            description.clone(),
+                        ],
                     )
                     .with_fields(vec![
                         PickerField::new(

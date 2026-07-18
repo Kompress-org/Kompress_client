@@ -47,8 +47,7 @@ pub fn refresh_add_logic_picker_after_query_change(
                         page.sync_script_editor_context_from_state();
                     }
                     Err(error) => {
-                        state.interaction.command_message =
-                            crate::tr!("status-load-columns-failed", "table" => table_name.to_string(), "error" => error.to_string());
+                        state.interaction.command_message = crate::tr!("status-load-columns-failed", "table" => table_name.to_string(), "error" => error.to_string());
                         return;
                     }
                 }
@@ -89,14 +88,10 @@ pub fn select_picker_entry(
     router: &mut Router,
 ) -> Option<AppAction> {
     let add_logic_reference = orchestrator
-        
         .with_picker(AddLogicPageState::selected_dependency_reference)
         .flatten();
 
-    let add_logic_table = orchestrator
-        
-        .with_picker(selected_add_logic_table)
-        .flatten();
+    let add_logic_table = orchestrator.with_picker(selected_add_logic_table).flatten();
 
     if let Some(table_name) = add_logic_table {
         let columns = if let Page::AddLogic(page) = &mut router.current {
@@ -138,8 +133,7 @@ pub fn select_picker_entry(
                         Some((columns, column_types))
                     }
                     Err(error) => {
-                        state.interaction.command_message =
-                            crate::tr!("status-load-columns-failed", "table" => table_name.to_string(), "error" => error.to_string());
+                        state.interaction.command_message = crate::tr!("status-load-columns-failed", "table" => table_name.to_string(), "error" => error.to_string());
                         None
                     }
                 }
@@ -186,9 +180,7 @@ pub fn select_picker_entry(
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         let document = tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(grpc.get_document(
-                common::proto::komp_ac::document_data::GetDocumentRequest {
-                    document_id,
-                },
+                common::proto::komp_ac::document_data::GetDocumentRequest { document_id },
             ))
         });
         match document {
@@ -293,7 +285,6 @@ pub fn select_picker_entry(
         return None;
     }
     if let Some(target) = orchestrator
-        
         .with_picker(crate::pages::forms::picker::selected_target_option)
         .flatten()
     {
@@ -306,7 +297,6 @@ pub fn select_picker_entry(
     }
 
     if let Some((target, column)) = orchestrator
-        
         .with_picker(crate::pages::forms::picker::selected_target_column_option)
         .flatten()
     {
@@ -321,7 +311,6 @@ pub fn select_picker_entry(
     }
 
     if let Some((target_column, record_id, display_label)) = orchestrator
-        
         .with_picker(crate::pages::forms::picker::selected_target_row)
         .flatten()
     {
@@ -363,7 +352,6 @@ pub fn select_picker_entry(
     }
 
     let (table_name, record_id) = orchestrator
-        
         .with_picker(crate::pages::forms::picker::selected_hit_target)
         .flatten()?;
     let target_path = format!("{}/{}", profile_name, table_name);
@@ -422,10 +410,7 @@ pub fn toggle_add_logic_dependency_picker(
     orchestrator: &mut ClientFocusManager,
     page: &mut AddLogicPageState,
 ) {
-    if matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Picker)
-    ) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -453,10 +438,7 @@ pub fn toggle_form_picker(
     search_scope: crate::picker::FormPickerSearchScope,
     default_order_by: Option<&str>,
 ) {
-    if matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Picker)
-    ) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -486,7 +468,8 @@ pub fn toggle_form_picker(
             });
 
             match picker_result {
-                Ok(picker) => orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker)),
+                Ok(picker) => orchestrator
+                    .apply_client_focus_intent(crate::focus_manager::show_picker(picker)),
                 Err(error) => {
                     state.interaction.command_message = format!("Failed to open picker: {}", error);
                 }
@@ -604,7 +587,8 @@ pub fn toggle_document_picker(
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
         }
         Err(error) => {
-            state.interaction.command_message = format!("Failed to open document picker: {}", error);
+            state.interaction.command_message =
+                format!("Failed to open document picker: {}", error);
         }
     }
 }

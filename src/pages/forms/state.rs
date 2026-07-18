@@ -618,21 +618,24 @@ mod tests {
 
         state.set_validation_rules(
             vec![None],
-            vec![Some(common::proto::komp_ac::table_validation::FieldValidation {
-                data_key: "code".to_string(),
-                limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
-                    min: 0,
-                    max: 12,
-                    warn_at: None,
-                    count_mode: common::proto::komp_ac::table_validation::CountMode::Chars as i32,
-                }),
-                pattern: None,
-                allowed_values: None,
-                external_validation_enabled: false,
-                mask: None,
-                required: false,
-                locked: false,
-            })],
+            vec![Some(
+                common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: "code".to_string(),
+                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                        min: 0,
+                        max: 12,
+                        warn_at: None,
+                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                            as i32,
+                    }),
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: None,
+                    required: false,
+                    locked: false,
+                },
+            )],
         );
 
         assert_eq!(state.max_input_width_for_field(0), Some(12));
@@ -657,25 +660,28 @@ mod tests {
 
         state.set_validation_rules(
             vec![None],
-            vec![Some(common::proto::komp_ac::table_validation::FieldValidation {
-                data_key: "phone".to_string(),
-                limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
-                    min: 0,
-                    max: 10,
-                    warn_at: None,
-                    count_mode: common::proto::komp_ac::table_validation::CountMode::Chars as i32,
-                }),
-                pattern: None,
-                allowed_values: None,
-                external_validation_enabled: false,
-                mask: Some(common::proto::komp_ac::table_validation::DisplayMask {
-                    pattern: "(###) ###-####".to_string(),
-                    input_char: "#".to_string(),
-                    template_char: None,
-                }),
-                required: false,
-                locked: false,
-            })],
+            vec![Some(
+                common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: "phone".to_string(),
+                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                        min: 0,
+                        max: 10,
+                        warn_at: None,
+                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                            as i32,
+                    }),
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: Some(common::proto::komp_ac::table_validation::DisplayMask {
+                        pattern: "(###) ###-####".to_string(),
+                        input_char: "#".to_string(),
+                        template_char: None,
+                    }),
+                    required: false,
+                    locked: false,
+                },
+            )],
         );
 
         assert_eq!(state.max_input_width_for_field(0), Some(14));
@@ -700,21 +706,24 @@ mod tests {
 
         state.set_validation_rules(
             vec![None],
-            vec![Some(common::proto::komp_ac::table_validation::FieldValidation {
-                data_key: "code".to_string(),
-                limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
-                    min: 0,
-                    max: 0,
-                    warn_at: None,
-                    count_mode: common::proto::komp_ac::table_validation::CountMode::Chars as i32,
-                }),
-                pattern: None,
-                allowed_values: None,
-                external_validation_enabled: false,
-                mask: None,
-                required: false,
-                locked: false,
-            })],
+            vec![Some(
+                common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: "code".to_string(),
+                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                        min: 0,
+                        max: 0,
+                        warn_at: None,
+                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                            as i32,
+                    }),
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: None,
+                    required: false,
+                    locked: false,
+                },
+            )],
         );
 
         assert_eq!(state.max_input_width_for_field(0), None);

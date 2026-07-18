@@ -81,14 +81,13 @@ impl PaneGroupState {
             return false;
         }
         for (pane_id, size) in &self.last_sizes {
-            self.weights.insert(pane_id.clone(), u32::from(*size).max(1));
+            self.weights
+                .insert(pane_id.clone(), u32::from(*size).max(1));
         }
         self.weights
             .insert(id.to_string(), (i32::from(current) + applied) as u32);
-        self.weights.insert(
-            neighbor_id.clone(),
-            (i32::from(neighbor) - applied) as u32,
-        );
+        self.weights
+            .insert(neighbor_id.clone(), (i32::from(neighbor) - applied) as u32);
         true
     }
 
@@ -124,12 +123,7 @@ impl PaneLayoutStore {
     ///
     /// No keybinding or event handler calls this method at present. Rendering
     /// only records active panes and reads the resulting layout state.
-    pub fn apply(
-        &mut self,
-        owner: &str,
-        action: PaneLayoutAction,
-        resize_step: u16,
-    ) -> bool {
+    pub fn apply(&mut self, owner: &str, action: PaneLayoutAction, resize_step: u16) -> bool {
         let Some(active) = self.active.get(owner).cloned() else {
             return false;
         };
@@ -151,9 +145,7 @@ impl PaneLayoutStore {
             {
                 state.resize(&active.pane, -(resize_step.min(i16::MAX as u16) as i16))
             }
-            PaneLayoutAction::GrowVertical
-                if state.last_direction == Some(Direction::Vertical) =>
-            {
+            PaneLayoutAction::GrowVertical if state.last_direction == Some(Direction::Vertical) => {
                 state.resize(&active.pane, resize_step.min(i16::MAX as u16) as i16)
             }
             PaneLayoutAction::ShrinkVertical
@@ -261,12 +253,7 @@ impl<'a> PaneGroup<'a> {
         self
     }
 
-    pub fn split(
-        &self,
-        area: Rect,
-        context: &mut PaneLayoutContext<'_>,
-        group: &str,
-    ) -> Vec<Rect> {
+    pub fn split(&self, area: Rect, context: &mut PaneLayoutContext<'_>, group: &str) -> Vec<Rect> {
         if self.panes.is_empty() {
             return Vec::new();
         }
@@ -302,11 +289,7 @@ impl<'a> PaneGroup<'a> {
     }
 }
 
-fn allocate_sizes(
-    available: u16,
-    panes: &[PaneSpec<'_>],
-    state: &mut PaneGroupState,
-) -> Vec<u16> {
+fn allocate_sizes(available: u16, panes: &[PaneSpec<'_>], state: &mut PaneGroupState) -> Vec<u16> {
     let minimum_total = panes
         .iter()
         .map(|pane| pane.min_size)
@@ -429,22 +412,11 @@ mod tests {
     #[test]
     fn stable_ids_remember_resized_panes() {
         let mut store = PaneLayoutStore::default();
-        let group = PaneGroup::horizontal([
-            PaneSpec::new("left", 1),
-            PaneSpec::new("right", 1),
-        ]);
-        group.split(
-            Rect::new(0, 0, 40, 10),
-            &mut store.context("test"),
-            "main",
-        );
+        let group = PaneGroup::horizontal([PaneSpec::new("left", 1), PaneSpec::new("right", 1)]);
+        group.split(Rect::new(0, 0, 40, 10), &mut store.context("test"), "main");
 
         assert!(store.apply("test", PaneLayoutAction::GrowHorizontal, 10));
-        let resized = group.split(
-            Rect::new(0, 0, 40, 10),
-            &mut store.context("test"),
-            "main",
-        );
+        let resized = group.split(Rect::new(0, 0, 40, 10), &mut store.context("test"), "main");
 
         assert!(resized[0].width > resized[1].width);
         assert_eq!(resized[0].width, 30);
@@ -458,11 +430,7 @@ mod tests {
             PaneSpec::new("bottom", 1).min_size(4),
         ]);
 
-        let areas = group.split(
-            Rect::new(0, 0, 20, 20),
-            &mut store.context("test"),
-            "main",
-        );
+        let areas = group.split(Rect::new(0, 0, 20, 20), &mut store.context("test"), "main");
 
         assert!(areas[0].height >= 8);
         assert!(areas[1].height >= 4);
@@ -471,41 +439,22 @@ mod tests {
     #[test]
     fn equalize_and_reset_apply_to_the_active_group() {
         let mut store = PaneLayoutStore::default();
-        let group = PaneGroup::horizontal([
-            PaneSpec::new("left", 1),
-            PaneSpec::new("right", 3),
-        ]);
-        group.split(
-            Rect::new(0, 0, 40, 10),
-            &mut store.context("test"),
-            "main",
-        );
+        let group = PaneGroup::horizontal([PaneSpec::new("left", 1), PaneSpec::new("right", 3)]);
+        group.split(Rect::new(0, 0, 40, 10), &mut store.context("test"), "main");
 
         assert!(store.apply("test", PaneLayoutAction::Equalize, 2));
-        let equal = group.split(
-            Rect::new(0, 0, 40, 10),
-            &mut store.context("test"),
-            "main",
-        );
+        let equal = group.split(Rect::new(0, 0, 40, 10), &mut store.context("test"), "main");
         assert_eq!([equal[0].width, equal[1].width], [20, 20]);
 
         assert!(store.apply("test", PaneLayoutAction::Reset, 2));
-        let reset = group.split(
-            Rect::new(0, 0, 40, 10),
-            &mut store.context("test"),
-            "main",
-        );
+        let reset = group.split(Rect::new(0, 0, 40, 10), &mut store.context("test"), "main");
         assert_eq!([reset[0].width, reset[1].width], [10, 30]);
     }
 
     #[test]
     fn resize_actions_only_apply_to_matching_orientation() {
         let mut store = PaneLayoutStore::default();
-        PaneGroup::vertical([
-            PaneSpec::new("top", 1),
-            PaneSpec::new("bottom", 1),
-        ])
-        .split(
+        PaneGroup::vertical([PaneSpec::new("top", 1), PaneSpec::new("bottom", 1)]).split(
             Rect::new(0, 0, 20, 20),
             &mut store.context("test"),
             "main",

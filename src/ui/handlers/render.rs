@@ -144,7 +144,9 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
-                pane_layout.as_mut().expect("non-admin has a pane layout owner"),
+                pane_layout
+                    .as_mut()
+                    .expect("non-admin has a pane layout owner"),
                 &focus_query,
             );
             None
@@ -167,22 +169,24 @@ pub fn render_ui(
                 main_content_area,
                 theme,
                 state,
-                pane_layout.as_mut().expect("print preview has a pane layout owner"),
+                pane_layout
+                    .as_mut()
+                    .expect("print preview has a pane layout owner"),
                 &focus_query,
             );
             None
         }
-        Page::AddValidation(state) => {
-            render_add_validation(
-                f,
-                main_content_area,
-                theme,
-                app_state,
-                state,
-                pane_layout.as_mut().expect("add validation has a pane layout owner"),
-                &focus_query,
-            )
-        }
+        Page::AddValidation(state) => render_add_validation(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            pane_layout
+                .as_mut()
+                .expect("add validation has a pane layout owner"),
+            &focus_query,
+        ),
         Page::AddValidationSet(state) => render_add_validation_set(
             f,
             main_content_area,
@@ -190,20 +194,22 @@ pub fn render_ui(
             app_state,
             state,
             None,
-            pane_layout.as_mut().expect("validation set has a pane layout owner"),
+            pane_layout
+                .as_mut()
+                .expect("validation set has a pane layout owner"),
             &focus_query,
         ),
-        Page::AddValidationRule(state) => {
-            render_add_validation_rule(
-                f,
-                main_content_area,
-                theme,
-                app_state,
-                state,
-                pane_layout.as_mut().expect("validation rule has a pane layout owner"),
-                &focus_query,
-            )
-        }
+        Page::AddValidationRule(state) => render_add_validation_rule(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            pane_layout
+                .as_mut()
+                .expect("validation rule has a pane layout owner"),
+            &focus_query,
+        ),
         Page::AddValidationRulePicker(state) => {
             render_add_validation_rule_picker(
                 f,
@@ -211,7 +217,9 @@ pub fn render_ui(
                 theme,
                 app_state,
                 state,
-                pane_layout.as_mut().expect("rule picker has a pane layout owner"),
+                pane_layout
+                    .as_mut()
+                    .expect("rule picker has a pane layout owner"),
                 &focus_query,
             );
             None
@@ -219,17 +227,17 @@ pub fn render_ui(
         Page::AddLogic(state) => {
             render_add_logic(f, main_content_area, theme, app_state, state, &focus_query)
         }
-        Page::AddTable(state) => {
-            render_add_table(
-                f,
-                main_content_area,
-                theme,
-                app_state,
-                state,
-                pane_layout.as_mut().expect("add table has a pane layout owner"),
-                &focus_query,
-            )
-        }
+        Page::AddTable(state) => render_add_table(
+            f,
+            main_content_area,
+            theme,
+            app_state,
+            state,
+            pane_layout
+                .as_mut()
+                .expect("add table has a pane layout owner"),
+            &focus_query,
+        ),
         Page::Import(state) => crate::pages::import_export::import::ui::render_import(
             f,
             main_content_area,
@@ -418,18 +426,16 @@ fn render_split_pane(
     draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     match &pane.view {
-        AppView::Form(path) | AppView::FormBuffer { path, .. } => {
-            render_form_buffer(
-                f,
-                area,
-                app_state,
-                path,
-                editor_instance,
-                theme,
-                focused,
-                draw_cursor,
-            )
-        }
+        AppView::Form(path) | AppView::FormBuffer { path, .. } => render_form_buffer(
+            f,
+            area,
+            app_state,
+            path,
+            editor_instance,
+            theme,
+            focused,
+            draw_cursor,
+        ),
         view => {
             render_unsupported_split_pane(
                 f,
@@ -448,10 +454,7 @@ fn render_vertical_split_separator(f: &mut Frame, area: Rect, theme: &Theme) {
         .take(area.height as usize)
         .collect::<Vec<_>>()
         .join("\n");
-    f.render_widget(
-        Paragraph::new(separator).style(theme.border),
-        area,
-    );
+    f.render_widget(Paragraph::new(separator).style(theme.border), area);
 }
 
 fn centered_form_area(area: Rect) -> Rect {
@@ -538,10 +541,7 @@ fn render_unsupported_split_pane(
         vertical: 1,
     });
     f.render_widget(block, area);
-    f.render_widget(
-        Paragraph::new(crate::tr!("pane-form-buffers-only")),
-        inner,
-    );
+    f.render_widget(Paragraph::new(crate::tr!("pane-form-buffers-only")), inner);
 }
 
 fn render_canvas_suggestions_overlay(
