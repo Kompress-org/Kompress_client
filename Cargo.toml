@@ -37,6 +37,7 @@ steel-decimal = "1.0.3"
 fluent-templates = "0.14.0"
 unic-langid = "0.9.6"
 jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }
+nucleo = { workspace = true }
 
 [features]
 default = ["text-template", "validation", "validation-diagnostics"]

@@ -110,7 +110,7 @@ fn register_submit_with_empty_fields_shows_dialog() {
             && password.is_empty()
             && password_confirmation.is_empty()
             && role.is_empty()
-            && timezone == "UTC"
+            && timezone.is_empty()
     ));
 }
 

@@ -35,7 +35,7 @@ impl Default for RegisterState {
             password: String::new(),
             password_confirmation: String::new(),
             role: String::new(),
-            timezone: "UTC".to_string(),
+            timezone: String::new(),
             error_message: None,
             has_unsaved_changes: false,
             app_mode: tui_pages::canvas::AppMode::Ins,
@@ -100,10 +100,10 @@ impl DataProvider for RegisterState {
         let labels = LABELS.get_or_init(|| {
             [
                 crate::tr!("field-username"),
-                crate::tr!("field-email-optional"),
+                crate::tr!("field-email"),
                 crate::tr!("field-password-optional"),
                 crate::tr!("field-confirm-password"),
-                crate::tr!("field-role-optional"),
+                crate::tr!("field-role"),
                 crate::tr!("field-timezone"),
             ]
         });
@@ -244,7 +244,7 @@ impl RegisterFormState {
         self.state.password.clear();
         self.state.password_confirmation.clear();
         self.state.role.clear();
-        self.state.timezone = "UTC".to_string();
+        self.state.timezone.clear();
         self.state.error_message = None;
         self.state.has_unsaved_changes = false;
     }
