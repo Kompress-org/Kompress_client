@@ -6,7 +6,7 @@ use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
-use crate::pages::register::suggestions::role_suggestions_sync;
+use crate::pages::register::suggestions::{role_suggestions_sync, timezone_suggestions_sync};
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, DataProvider, FormEditor};
 use tui_pages::define_buttons;
@@ -21,6 +21,7 @@ pub struct RegisterState {
     pub password: String,
     pub password_confirmation: String,
     pub role: String,
+    pub timezone: String,
     pub error_message: Option<String>,
     pub has_unsaved_changes: bool,
     pub app_mode: tui_pages::canvas::AppMode,
@@ -34,6 +35,7 @@ impl Default for RegisterState {
             password: String::new(),
             password_confirmation: String::new(),
             role: String::new(),
+            timezone: "UTC".to_string(),
             error_message: None,
             has_unsaved_changes: false,
             app_mode: tui_pages::canvas::AppMode::Ins,
@@ -56,6 +58,7 @@ impl RegisterState {
             2 => &self.password,
             3 => &self.password_confirmation,
             4 => &self.role,
+            5 => &self.timezone,
             _ => "",
         }
     }
@@ -67,6 +70,7 @@ impl RegisterState {
             2 => &mut self.password,
             3 => &mut self.password_confirmation,
             4 => &mut self.role,
+            5 => &mut self.timezone,
             _ => panic!("Invalid current_field index in RegisterState"),
         }
     }
@@ -86,13 +90,13 @@ impl RegisterState {
 
 impl DataProvider for RegisterState {
     fn field_count(&self) -> usize {
-        5
+        6
     }
 
     fn field_name(&self, index: usize) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
-        static LABELS: std::sync::OnceLock<[String; 5]> = std::sync::OnceLock::new();
+        static LABELS: std::sync::OnceLock<[String; 6]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
             [
                 crate::tr!("field-username"),
@@ -100,10 +104,11 @@ impl DataProvider for RegisterState {
                 crate::tr!("field-password-optional"),
                 crate::tr!("field-confirm-password"),
                 crate::tr!("field-role-optional"),
+                crate::tr!("field-timezone"),
             ]
         });
         match index {
-            0..=4 => labels[index].as_str(),
+            0..=5 => labels[index].as_str(),
             _ => "",
         }
     }
@@ -115,6 +120,7 @@ impl DataProvider for RegisterState {
             2 => &self.password,
             3 => &self.password_confirmation,
             4 => &self.role,
+            5 => &self.timezone,
             _ => "",
         }
     }
@@ -126,17 +132,18 @@ impl DataProvider for RegisterState {
             2 => self.password = value,
             3 => self.password_confirmation = value,
             4 => self.role = value,
+            5 => self.timezone = value,
             _ => {}
         }
         self.has_unsaved_changes = true;
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        field_index == 4 // only Role field supports suggestions
+        matches!(field_index, 4 | 5)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> tui_pages::canvas::SuggestionTrigger {
-        if field_index == 4 {
+        if matches!(field_index, 4 | 5) {
             tui_pages::canvas::SuggestionTrigger::WhenFieldStarts
         } else {
             tui_pages::canvas::SuggestionTrigger::None
@@ -148,10 +155,10 @@ impl DataProvider for RegisterState {
         field_index: usize,
         query: &str,
     ) -> Vec<tui_pages::canvas::SuggestionItem> {
-        if field_index == 4 {
-            role_suggestions_sync(query)
-        } else {
-            Vec::new()
+        match field_index {
+            4 => role_suggestions_sync(query),
+            5 => timezone_suggestions_sync(query),
+            _ => Vec::new(),
         }
     }
 }
@@ -213,6 +220,10 @@ impl RegisterFormState {
         &mut self.state.role
     }
 
+    pub fn timezone(&self) -> &str {
+        &self.state.timezone
+    }
+
     pub fn error_message(&self) -> Option<&String> {
         self.state.error_message.as_ref()
     }
@@ -233,6 +244,7 @@ impl RegisterFormState {
         self.state.password.clear();
         self.state.password_confirmation.clear();
         self.state.role.clear();
+        self.state.timezone = "UTC".to_string();
         self.state.error_message = None;
         self.state.has_unsaved_changes = false;
     }
@@ -244,6 +256,7 @@ impl RegisterFormState {
         let password = self.password().trim().to_string();
         let password_confirmation = self.password_confirmation().trim().to_string();
         let role = self.role().trim().to_string();
+        let timezone = self.timezone().trim().to_string();
 
         Ok(Some(AppAction::TriggerRegister {
             username,
@@ -251,6 +264,7 @@ impl RegisterFormState {
             password,
             password_confirmation,
             role,
+            timezone,
         }))
     }
 
@@ -354,7 +368,7 @@ impl Focusable for RegisterFormState {
     // }
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .canvas_fields(5)
+            .canvas_fields(6)
             .button(RegisterButton::Register.index())
             .button(RegisterButton::Return.index())
             .build()

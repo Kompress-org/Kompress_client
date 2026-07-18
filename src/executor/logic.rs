@@ -1662,6 +1662,7 @@ impl ActionExecutor {
                 password,
                 password_confirmation,
                 role,
+                timezone,
             } => {
                 crate::pages::register::logic::handle_register_side_effect(
                     username,
@@ -1669,6 +1670,7 @@ impl ActionExecutor {
                     password,
                     password_confirmation,
                     role,
+                    timezone,
                     state,
                     grpc,
                     orchestrator,

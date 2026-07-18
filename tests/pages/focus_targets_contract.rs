@@ -82,6 +82,7 @@ fn register_default_focus_targets_are_exact() {
             FocusTarget::CanvasField(2),
             FocusTarget::CanvasField(3),
             FocusTarget::CanvasField(4),
+            FocusTarget::CanvasField(5),
             FocusTarget::Button(RegisterButton::Register.index()),
             FocusTarget::Button(RegisterButton::Return.index()),
         ]

@@ -304,6 +304,7 @@ field-email-optional = Email (Optional)
 field-password-optional = Password (Optional)
 field-confirm-password = Confirm Password
 field-role-optional = Role (Optional)
+field-timezone = Timezone
 register-success-heading = Registration Successful!
 login-success-heading = Login Successful!
 

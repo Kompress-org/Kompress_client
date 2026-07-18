@@ -32,6 +32,7 @@ async fn admin_client() -> anyhow::Result<GrpcClient> {
         Some(password.to_string()),
         Some(password.to_string()),
         Some("admin".to_string()),
+        "UTC".to_string(),
     )
     .await?;
     let login = auth.login(username, password.to_string()).await?;

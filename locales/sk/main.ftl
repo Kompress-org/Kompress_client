@@ -299,6 +299,7 @@ field-email-optional = E-mail (voliteľné)
 field-password-optional = Heslo (voliteľné)
 field-confirm-password = Potvrdiť heslo
 field-role-optional = Rola (voliteľné)
+field-timezone = Časové pásmo
 register-success-heading = Registrácia úspešná!
 login-success-heading = Prihlásenie úspešné!
 

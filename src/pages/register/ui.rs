@@ -42,7 +42,7 @@ pub fn render_register(
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(7), // Form (5 fields + padding)
+            Constraint::Length(8), // Form (6 fields + padding)
             Constraint::Length(1), // Help text line
             Constraint::Length(1), // Error message
             Constraint::Length(3), // Buttons

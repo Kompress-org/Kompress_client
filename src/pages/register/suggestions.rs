@@ -15,3 +15,30 @@ pub fn role_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
         })
         .collect()
 }
+
+pub fn timezone_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
+    let query = query.to_lowercase();
+    jiff::tz::db()
+        .available()
+        .filter(|timezone| {
+            query.is_empty() || timezone.as_str().to_lowercase().starts_with(&query)
+        })
+        .map(|timezone| SuggestionItem {
+            display_text: timezone.to_string(),
+            value_to_store: timezone.to_string(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::timezone_suggestions_sync;
+
+    #[test]
+    fn timezone_suggestions_filter_iana_names_case_insensitively() {
+        let suggestions = timezone_suggestions_sync("europe/brat");
+
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].value_to_store, "Europe/Bratislava");
+    }
+}

@@ -22,6 +22,7 @@ pub enum AppAction {
         password: String,
         password_confirmation: String,
         role: String,
+        timezone: String,
     },
     /// Request to show a global dialog box
     ShowDialog {

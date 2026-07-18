@@ -36,6 +36,7 @@ steel-core = { version = "0.8.2", features = ["anyhow", "dylibs", "sync"] }
 steel-decimal = "1.0.3"
 fluent-templates = "0.14.0"
 unic-langid = "0.9.6"
+jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }
 
 [features]
 default = ["text-template", "validation", "validation-diagnostics"]

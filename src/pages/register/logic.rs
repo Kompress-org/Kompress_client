@@ -78,6 +78,7 @@ pub fn handle_register_side_effect(
     p: String,
     pc: String,
     r: String,
+    timezone: String,
     state: &mut AppState,
     grpc: &mut GrpcClient,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
@@ -103,7 +104,14 @@ pub fn handle_register_side_effect(
             let role_opt = if rl.is_empty() { None } else { Some(rl) };
 
             let res = client
-                .register(un.clone(), em, password_opt, password_conf_opt, role_opt)
+                .register(
+                    un.clone(),
+                    em,
+                    password_opt,
+                    password_conf_opt,
+                    role_opt,
+                    timezone,
+                )
                 .await;
 
             let outcome = match res {
