@@ -547,7 +547,9 @@ impl DataProvider for FormState {
 
     fn jiff_field_type(&self, index: usize) -> Option<tui_pages::canvas::JiffFieldType> {
         let field = self.fields.get(index)?;
-        tui_pages::canvas::JiffFieldType::from_logical_type(&field.data_type)
+        tui_pages::canvas::JiffFieldType::from_logical_type_with_authenticated_user_timezone(
+            &field.data_type,
+        )
     }
 
     // Provide the per-field canvas validation config derived from the

@@ -660,7 +660,9 @@ impl AddValidationPageState {
             .table_column_types
             .get(&self.state.target_column)
             .is_some_and(|field_type| {
-                tui_pages::canvas::JiffFieldType::is_automatic_logical_type(field_type)
+                tui_pages::canvas::JiffFieldType::is_automatic_logical_type_with_authenticated_user_timezone(
+                    field_type,
+                )
             })
     }
 

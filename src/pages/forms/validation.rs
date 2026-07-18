@@ -53,7 +53,9 @@ pub fn build_form_validation_set(
         if fields
             .get(index)
             .and_then(|field| {
-                tui_pages::canvas::JiffFieldType::from_logical_type(&field.data_type)
+                tui_pages::canvas::JiffFieldType::from_logical_type_with_authenticated_user_timezone(
+                    &field.data_type,
+                )
             })
             .is_some()
             && validation.mask.is_some()
