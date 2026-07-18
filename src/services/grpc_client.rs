@@ -3,6 +3,11 @@
 use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
+use common::proto::komp_ac::currency_conversion::{
+    ConvertCurrencyRequest, ConvertCurrencyResponse, ListRequiredCurrenciesRequest,
+    ListRequiredCurrenciesResponse, ResolveRateRequest, ResolvedFxRate,
+    currency_conversion_client::CurrencyConversionClient,
+};
 use common::proto::komp_ac::document_data::{
     GetDocumentRequest, GetDocumentResponse, GetDocumentVersionRequest, GetDocumentVersionResponse,
     GetDocumentsRequest, GetDocumentsResponse, SaveDocumentRequest, SaveDocumentResponse,
@@ -54,6 +59,7 @@ pub struct GrpcClient {
     table_structure_client: TableStructureServiceClient<Channel>,
     table_definition_client: TableDefinitionClient<Channel>,
     table_script_client: TableScriptClient<Channel>,
+    currency_conversion_client: CurrencyConversionClient<Channel>,
     tables_data_client: TablesDataClient<Channel>,
     document_data_client: DocumentDataServiceClient<Channel>,
     search_client: SearchGrpc,
@@ -78,6 +84,7 @@ impl GrpcClient {
         let table_structure_client = TableStructureServiceClient::new(channel.clone());
         let table_definition_client = TableDefinitionClient::new(channel.clone());
         let table_script_client = TableScriptClient::new(channel.clone());
+        let currency_conversion_client = CurrencyConversionClient::new(channel.clone());
         let tables_data_client = TablesDataClient::new(channel.clone());
         let document_data_client = DocumentDataServiceClient::new(channel.clone());
         let search_client = SearchGrpc::new(channel.clone());
@@ -88,6 +95,7 @@ impl GrpcClient {
             table_structure_client,
             table_definition_client,
             table_script_client,
+            currency_conversion_client,
             tables_data_client,
             document_data_client,
             search_client,
@@ -122,6 +130,39 @@ impl GrpcClient {
             }))
             .await
             .context("gRPC HydrateScriptDependencies call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn convert_currency(
+        &mut self,
+        request: ConvertCurrencyRequest,
+    ) -> Result<ConvertCurrencyResponse> {
+        let response = self
+            .currency_conversion_client
+            .convert_currency(Request::new(request))
+            .await
+            .context("gRPC ConvertCurrency call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn resolve_currency_rate(
+        &mut self,
+        request: ResolveRateRequest,
+    ) -> Result<ResolvedFxRate> {
+        let response = self
+            .currency_conversion_client
+            .resolve_rate(Request::new(request))
+            .await
+            .context("gRPC ResolveRate call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn list_required_currencies(&mut self) -> Result<ListRequiredCurrenciesResponse> {
+        let response = self
+            .currency_conversion_client
+            .list_required_currencies(Request::new(ListRequiredCurrenciesRequest {}))
+            .await
+            .context("gRPC ListRequiredCurrencies call failed")?;
         Ok(response.into_inner())
     }
 

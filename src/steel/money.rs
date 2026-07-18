@@ -1,5 +1,5 @@
 use rust_decimal::Decimal;
-use rusty_money::{iso, Money};
+use rusty_money::{iso, ExchangeRate, Money};
 use std::str::FromStr;
 use steel::rvals::Custom;
 
@@ -82,6 +82,32 @@ pub fn money_amount(money: SteelMoney, expected_currency: String) -> Result<Stri
         ));
     }
     Ok(value.amount().to_string())
+}
+
+pub(crate) fn convert_money(
+    money: SteelMoney,
+    target_currency: &str,
+    rate: Decimal,
+) -> Result<SteelMoney, String> {
+    let normalized = target_currency.to_ascii_uppercase();
+    let target = iso::find(&normalized)
+        .ok_or_else(|| format!("Unknown ISO-4217 currency: {}", target_currency))?;
+    if money.currency == target {
+        if rate != Decimal::ONE {
+            return Err(format!(
+                "Identity conversion {} to {} requires rate 1, got {}",
+                money.currency.iso_alpha_code,
+                target.iso_alpha_code,
+                rate
+            ));
+        }
+        return Ok(money);
+    }
+    let converted = ExchangeRate::new(money.currency, target, rate)
+        .map_err(|error| error.to_string())?
+        .convert(&money.as_money())
+        .map_err(|error| error.to_string())?;
+    SteelMoney::new(*converted.amount(), converted.currency().iso_alpha_code)
 }
 
 pub fn money_eq(left: SteelMoney, right: SteelMoney) -> Result<bool, String> {

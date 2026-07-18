@@ -797,6 +797,18 @@ fn script_dependency_summary(
             ),
             None => format!("{}({}) via {}", operation, dependency.target_table, via_table),
         },
+        FormScriptDependencyKind::FxConversion {
+            from_currency,
+            to_currency,
+            source,
+            as_of_date,
+        } => format!(
+            "fx {} to {} from {} as of {}",
+            from_currency,
+            to_currency,
+            source,
+            if as_of_date.is_empty() { "latest" } else { as_of_date }
+        ),
         FormScriptDependencyKind::Unsupported { dependency_type } => {
             format!("unsupported {}", dependency_type)
         }
