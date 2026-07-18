@@ -48,6 +48,7 @@ impl AuthClient {
         password_confirmation: Option<String>,
         role: Option<String>,
         timezone: String,
+        phone_country: String,
     ) -> Result<AuthResponse> {
         let request = Request::new(RegisterRequest {
             username,
@@ -56,6 +57,7 @@ impl AuthClient {
             password_confirmation: password_confirmation.unwrap_or_default(),
             role: role.unwrap_or_default(),
             timezone,
+            phone_country,
         });
         let response = self.client.register(request).await?.into_inner();
         Ok(response)

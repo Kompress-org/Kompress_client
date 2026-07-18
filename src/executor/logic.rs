@@ -1663,6 +1663,7 @@ impl ActionExecutor {
                 password_confirmation,
                 role,
                 timezone,
+                phone_country,
             } => {
                 crate::pages::register::logic::handle_register_side_effect(
                     username,
@@ -1671,6 +1672,7 @@ impl ActionExecutor {
                     password_confirmation,
                     role,
                     timezone,
+                    phone_country,
                     state,
                     grpc,
                     orchestrator,

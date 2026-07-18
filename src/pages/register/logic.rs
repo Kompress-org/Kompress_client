@@ -79,6 +79,7 @@ pub fn handle_register_side_effect(
     pc: String,
     r: String,
     timezone: String,
+    phone_country: String,
     state: &mut AppState,
     grpc: &mut GrpcClient,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
@@ -111,6 +112,7 @@ pub fn handle_register_side_effect(
                     password_conf_opt,
                     role_opt,
                     timezone,
+                    phone_country,
                 )
                 .await;
 

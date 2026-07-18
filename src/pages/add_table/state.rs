@@ -480,6 +480,7 @@ fn validate_field_type(field_type: &str) -> Option<String> {
         "text",
         "boolean",
         "timestamptz",
+        "phone",
         "money",
         "int",
         "bigint",

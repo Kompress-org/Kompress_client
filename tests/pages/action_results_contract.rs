@@ -105,12 +105,14 @@ fn register_submit_with_empty_fields_shows_dialog() {
             password_confirmation,
             role,
             timezone,
+            phone_country,
         }) if username.is_empty()
             && email.is_empty()
             && password.is_empty()
             && password_confirmation.is_empty()
             && role.is_empty()
             && timezone.is_empty()
+            && phone_country.is_empty()
     ));
 }
 

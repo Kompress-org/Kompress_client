@@ -305,6 +305,7 @@ field-password-optional = Password (Optional)
 field-confirm-password = Confirm Password
 field-role-optional = Role (Optional)
 field-timezone = Timezone
+field-phone-country = Phone country (ISO code)
 register-success-heading = Registration Successful!
 login-success-heading = Login Successful!
 

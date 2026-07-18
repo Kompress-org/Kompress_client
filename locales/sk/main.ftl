@@ -300,6 +300,7 @@ field-password-optional = Heslo (voliteľné)
 field-confirm-password = Potvrdiť heslo
 field-role-optional = Rola (voliteľné)
 field-timezone = Časové pásmo
+field-phone-country = Krajina telefónneho čísla (ISO kód)
 register-success-heading = Registrácia úspešná!
 login-success-heading = Prihlásenie úspešné!
 

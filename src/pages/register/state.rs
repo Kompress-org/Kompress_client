@@ -22,6 +22,7 @@ pub struct RegisterState {
     pub password_confirmation: String,
     pub role: String,
     pub timezone: String,
+    pub phone_country: String,
     pub error_message: Option<String>,
     pub has_unsaved_changes: bool,
     pub app_mode: tui_pages::canvas::AppMode,
@@ -36,6 +37,7 @@ impl Default for RegisterState {
             password_confirmation: String::new(),
             role: String::new(),
             timezone: String::new(),
+            phone_country: String::new(),
             error_message: None,
             has_unsaved_changes: false,
             app_mode: tui_pages::canvas::AppMode::Ins,
@@ -59,6 +61,7 @@ impl RegisterState {
             3 => &self.password_confirmation,
             4 => &self.role,
             5 => &self.timezone,
+            6 => &self.phone_country,
             _ => "",
         }
     }
@@ -71,6 +74,7 @@ impl RegisterState {
             3 => &mut self.password_confirmation,
             4 => &mut self.role,
             5 => &mut self.timezone,
+            6 => &mut self.phone_country,
             _ => panic!("Invalid current_field index in RegisterState"),
         }
     }
@@ -90,13 +94,13 @@ impl RegisterState {
 
 impl DataProvider for RegisterState {
     fn field_count(&self) -> usize {
-        6
+        7
     }
 
     fn field_name(&self, index: usize) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
-        static LABELS: std::sync::OnceLock<[String; 6]> = std::sync::OnceLock::new();
+        static LABELS: std::sync::OnceLock<[String; 7]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
             [
                 crate::tr!("field-username"),
@@ -105,10 +109,11 @@ impl DataProvider for RegisterState {
                 crate::tr!("field-confirm-password"),
                 crate::tr!("field-role"),
                 crate::tr!("field-timezone"),
+                crate::tr!("field-phone-country"),
             ]
         });
         match index {
-            0..=5 => labels[index].as_str(),
+            0..=6 => labels[index].as_str(),
             _ => "",
         }
     }
@@ -121,6 +126,7 @@ impl DataProvider for RegisterState {
             3 => &self.password_confirmation,
             4 => &self.role,
             5 => &self.timezone,
+            6 => &self.phone_country,
             _ => "",
         }
     }
@@ -133,6 +139,7 @@ impl DataProvider for RegisterState {
             3 => self.password_confirmation = value,
             4 => self.role = value,
             5 => self.timezone = value,
+            6 => self.phone_country = value,
             _ => {}
         }
         self.has_unsaved_changes = true;
@@ -245,6 +252,7 @@ impl RegisterFormState {
         self.state.password_confirmation.clear();
         self.state.role.clear();
         self.state.timezone.clear();
+        self.state.phone_country.clear();
         self.state.error_message = None;
         self.state.has_unsaved_changes = false;
     }
@@ -257,6 +265,7 @@ impl RegisterFormState {
         let password_confirmation = self.password_confirmation().trim().to_string();
         let role = self.role().trim().to_string();
         let timezone = self.timezone().trim().to_string();
+        let phone_country = self.state.phone_country.trim().to_ascii_uppercase();
 
         Ok(Some(AppAction::TriggerRegister {
             username,
@@ -265,6 +274,7 @@ impl RegisterFormState {
             password_confirmation,
             role,
             timezone,
+            phone_country,
         }))
     }
 
