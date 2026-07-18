@@ -5,7 +5,6 @@ use tracing::{error, info, warn};
 
 use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
-use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::table_validation::TableValidationResponse;
 
@@ -13,11 +12,22 @@ async fn fetch_table_context(
     grpc_client: &mut GrpcClient,
     profile_name: &str,
     table_name: &str,
-) -> Result<(TableValidationResponse, Vec<String>)> {
+) -> Result<(TableValidationResponse, Vec<(String, String)>)> {
     let validation_response = grpc_client
         .get_table_validation(profile_name.to_string(), table_name.to_string())
         .await?;
-    let columns = UiService::fetch_columns_for_table(grpc_client, profile_name, table_name).await?;
+    let details = grpc_client
+        .get_profile_details(profile_name.to_string())
+        .await?;
+    let columns = details
+        .tables
+        .into_iter()
+        .find(|table| table.name == table_name)
+        .ok_or_else(|| anyhow::anyhow!("Table '{}' was not found in profile details", table_name))?
+        .columns
+        .into_iter()
+        .map(|column| (column.name, column.field_type))
+        .collect();
     Ok((validation_response, columns))
 }
 
@@ -89,7 +99,8 @@ pub async fn process_pending_validation_fetch(
                     match fetch_table_context(grpc_client, &profile_name, &table_name).await {
                         Ok((response, columns)) => {
                             let validation_count = response.fields.len();
-                            let load_warning = page.set_table_context(columns, response.fields);
+                            let load_warning =
+                                page.set_table_context_with_types(columns, response.fields);
                             loaded_context_message(
                                 page.state.table_columns.len(),
                                 validation_count,
@@ -162,7 +173,7 @@ pub async fn refresh_active_validation_page_context(
         match fetch_table_context(grpc_client, &profile_name, &table_name).await {
             Ok((response, columns)) => {
                 let validation_count = response.fields.len();
-                let load_warning = page.set_table_context(columns, response.fields);
+                let load_warning = page.set_table_context_with_types(columns, response.fields);
                 let message = loaded_context_message(
                     page.state.table_columns.len(),
                     validation_count,

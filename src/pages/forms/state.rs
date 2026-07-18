@@ -545,6 +545,11 @@ impl DataProvider for FormState {
             .map(|value| value.as_str())
     }
 
+    fn jiff_field_type(&self, index: usize) -> Option<tui_pages::canvas::JiffFieldType> {
+        let field = self.fields.get(index)?;
+        tui_pages::canvas::JiffFieldType::from_logical_type(&field.data_type)
+    }
+
     // Provide the per-field canvas validation config derived from the
     // server-owned table validation document.
     #[cfg(feature = "validation")]

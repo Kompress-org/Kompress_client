@@ -41,7 +41,7 @@ pub fn build_form_validation_set(
         .map(|(index, field)| (field.data_key.clone(), index))
         .collect::<HashMap<_, _>>();
 
-    for validation in validations {
+    for mut validation in validations {
         let Some(&index) = field_indexes.get(&validation.data_key) else {
             tracing::warn!(
                 "Ignoring validation for unknown form field '{}'",
@@ -49,6 +49,21 @@ pub fn build_form_validation_set(
             );
             continue;
         };
+
+        if fields
+            .get(index)
+            .and_then(|field| {
+                tui_pages::canvas::JiffFieldType::from_logical_type(&field.data_type)
+            })
+            .is_some()
+            && validation.mask.is_some()
+        {
+            tracing::warn!(
+                "Ignoring display mask for automatic Jiff field '{}'",
+                validation.data_key
+            );
+            validation.mask = None;
+        }
 
         canvas[index] = build_canvas_validation_config(&validation);
         server[index] = Some(validation);

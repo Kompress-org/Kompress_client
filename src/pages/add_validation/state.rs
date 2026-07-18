@@ -255,6 +255,27 @@ impl AddValidationPageState {
         columns: Vec<String>,
         validations: Vec<FieldValidation>,
     ) -> Option<String> {
+        self.state.table_column_types.clear();
+        self.set_table_context_inner(columns, validations)
+    }
+
+    pub fn set_table_context_with_types(
+        &mut self,
+        columns: Vec<(String, String)>,
+        validations: Vec<FieldValidation>,
+    ) -> Option<String> {
+        self.state.table_column_types = columns.iter().cloned().collect();
+        self.set_table_context_inner(
+            columns.into_iter().map(|(column, _)| column).collect(),
+            validations,
+        )
+    }
+
+    fn set_table_context_inner(
+        &mut self,
+        columns: Vec<String>,
+        validations: Vec<FieldValidation>,
+    ) -> Option<String> {
         self.state.loaded_table_context_id = self.state.selected_table_id;
         let previous_assignments = std::mem::take(&mut self.state.column_assignments);
         self.state.table_columns = columns;
@@ -504,21 +525,20 @@ impl AddValidationPageState {
                     index,
                 }),
         );
+        if self.selected_column_uses_automatic_jiff_input() {
+            entries.retain(|entry| !self.library_entry_contains_mask(*entry));
+        }
         entries
     }
 
     pub fn library_item_count(&self) -> usize {
-        self.state.validation_sets.len() + self.state.validation_rules.len()
+        self.library_entries().len()
     }
 
     pub fn library_entry_position(&self, entry: AddValidationLibraryEntry) -> Option<usize> {
-        match entry.kind {
-            AddValidationLibraryEntryKind::ValidationSet => Some(entry.index),
-            AddValidationLibraryEntryKind::GlobalRule => {
-                Some(self.state.validation_sets.len() + entry.index)
-            }
-        }
-        .filter(|position| *position < self.library_item_count())
+        self.library_entries()
+            .iter()
+            .position(|candidate| *candidate == entry)
     }
 
     fn assignment_source_for_entry(
@@ -588,6 +608,11 @@ impl AddValidationPageState {
         if self.selected_column_has_stored_validation() {
             return false;
         }
+        if self.selected_column_uses_automatic_jiff_input()
+            && self.library_entry_contains_mask(entry)
+        {
+            return false;
+        }
 
         self.library_list_state
             .select(self.library_entry_position(entry));
@@ -628,6 +653,32 @@ impl AddValidationPageState {
         self.state.has_unsaved_changes = true;
         self.normalize_preview_rule_selection();
         true
+    }
+
+    fn selected_column_uses_automatic_jiff_input(&self) -> bool {
+        self.state
+            .table_column_types
+            .get(&self.state.target_column)
+            .is_some_and(|field_type| {
+                tui_pages::canvas::JiffFieldType::is_automatic_logical_type(field_type)
+            })
+    }
+
+    fn library_entry_contains_mask(&self, entry: AddValidationLibraryEntry) -> bool {
+        match entry.kind {
+            AddValidationLibraryEntryKind::ValidationSet => self
+                .state
+                .validation_sets
+                .get(entry.index)
+                .and_then(|set| set.resolved_validation.as_ref()),
+            AddValidationLibraryEntryKind::GlobalRule => self
+                .state
+                .validation_rules
+                .get(entry.index)
+                .and_then(|rule| rule.validation.as_ref()),
+        }
+        .and_then(|validation| validation.mask.as_ref())
+        .is_some()
     }
 
     pub fn apply_library_entry_by_position(&mut self, position: usize) -> bool {

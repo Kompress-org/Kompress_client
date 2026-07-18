@@ -2,6 +2,7 @@ use common::proto::komp_ac::table_validation::{
     FieldValidation, ValidationRuleDefinition, ValidationSetDefinition,
 };
 use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
+use std::collections::HashMap;
 
 // First element is the Fluent key for the display label; second is the stored
 // value (a stable id, never translated).
@@ -84,6 +85,7 @@ pub struct AddValidationState {
     pub loaded_table_context_id: Option<i64>,
     pub target_column: String,
     pub table_columns: Vec<String>,
+    pub table_column_types: HashMap<String, String>,
     pub table_validations: Vec<FieldValidation>,
     pub pending_validation_removal: Option<String>,
     pub column_assignments: Vec<ColumnValidationAssignment>,
@@ -141,6 +143,7 @@ impl AddValidationState {
             loaded_table_context_id: None,
             target_column: String::new(),
             table_columns: Vec::new(),
+            table_column_types: HashMap::new(),
             table_validations: Vec::new(),
             pending_validation_removal: None,
             column_assignments: Vec::new(),
