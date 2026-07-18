@@ -10,7 +10,7 @@ use steel_decimal::SteelDecimal;
 use steel_decimal::registry::FunctionRegistry;
 
 use super::money::{
-    convert_money, money_abs, money_add, money_amount, money_div, money_eq, money_gt, money_gte, money_lt,
+    money_abs, money_add, money_amount, money_div, money_eq, money_gt, money_gte, money_lt,
     money_lte, money_mul, money_new, money_sub, SteelMoney,
 };
 
@@ -23,7 +23,6 @@ pub(crate) struct ClientSteelContext {
     aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
     present_variables: HashSet<String>,
     target_money_currency: Option<String>,
-    fx_rates: HashMap<(String, String, String, String), Decimal>,
 }
 
 #[derive(Debug, Clone)]
@@ -228,14 +227,12 @@ impl ClientSteelContext {
         aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
         present_variables: HashSet<String>,
         target_money_currency: Option<String>,
-        fx_rates: HashMap<(String, String, String, String), Decimal>,
     ) -> Self {
         Self {
             column_values,
             aggregate_values,
             present_variables,
             target_money_currency,
-            fx_rates,
         }
     }
 
@@ -281,28 +278,6 @@ impl ClientSteelContext {
     fn target_money_currency(&self) -> Option<&str> {
         self.target_money_currency.as_deref()
     }
-
-    fn steel_money_convert(
-        &self,
-        money: SteelMoney,
-        to_currency: &str,
-        source: &str,
-        as_of_date: &str,
-    ) -> Result<SteelMoney, String> {
-        let key = (
-            money.currency_code().to_string(),
-            to_currency.to_ascii_uppercase(),
-            source.trim().to_string(),
-            as_of_date.trim().to_string(),
-        );
-        let rate = self.fx_rates.get(&key).copied().ok_or_else(|| {
-            format!(
-                "Script requested undeclared FX conversion {} to {} from '{}' as of '{}'",
-                key.0, key.1, key.2, key.3
-            )
-        })?;
-        convert_money(money, &key.1, rate)
-    }
 }
 
 impl ScriptValue {
@@ -322,7 +297,7 @@ impl ClientSteelRuntime {
         let mut vm = Engine::new();
         register_steel_functions(&mut vm, Arc::clone(&context));
         register_decimal_math_functions(&mut vm);
-        register_money_functions(&mut vm, Arc::clone(&context));
+        register_money_functions(&mut vm);
         let baseline = vm.environment_offset();
 
         Self {
@@ -461,7 +436,7 @@ fn register_decimal_math_functions(vm: &mut Engine) {
     FunctionRegistry::register_all(vm);
 }
 
-fn register_money_functions(vm: &mut Engine, context: SharedClientSteelContext) {
+fn register_money_functions(vm: &mut Engine) {
     vm.register_type::<SteelMoney>("money?");
     vm.register_fn("money-new", money_new);
     vm.register_fn("money-add", money_add);
@@ -470,21 +445,6 @@ fn register_money_functions(vm: &mut Engine, context: SharedClientSteelContext) 
     vm.register_fn("money-div", money_div);
     vm.register_fn("money-abs", money_abs);
     vm.register_fn("money-amount", money_amount);
-    vm.register_fn(
-        "money-convert",
-        move |money: SteelMoney,
-              to_currency: String,
-              source: String,
-              as_of_date: String|
-              -> Result<SteelMoney, String> {
-            read_context(&context).steel_money_convert(
-                money,
-                &to_currency,
-                &source,
-                &as_of_date,
-            )
-        },
-    );
     vm.register_fn("money-eq", money_eq);
     vm.register_fn("money-gt", money_gt);
     vm.register_fn("money-gte", money_gte);
@@ -592,7 +552,6 @@ mod tests {
             aggregate_values,
             present_variables.iter().map(|value| (*value).to_string()).collect(),
             target_money_currency.map(str::to_string),
-            HashMap::new(),
         )
     }
 
@@ -777,28 +736,6 @@ mod tests {
         );
 
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn money_conversion_uses_the_server_hydrated_rate() {
-        let mut context = context(HashMap::new(), HashMap::new(), &[], Some("CZK"));
-        context.fx_rates.insert(
-            (
-                "EUR".to_string(),
-                "CZK".to_string(),
-                "TEST".to_string(),
-                "2026-07-18".to_string(),
-            ),
-            Decimal::new(251, 1),
-        );
-        let result = execute_client_script_typed(
-            r#"(money-convert (money-new "EUR" "100") "CZK" "TEST" "2026-07-18")"#,
-            "invoice",
-            context,
-        )
-        .expect("hydrated money conversion should execute");
-
-        assert_eq!(result.as_deref(), Some("2510.0"));
     }
 
 }

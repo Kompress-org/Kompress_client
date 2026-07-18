@@ -35,12 +35,6 @@ pub enum FormScriptDependencyKind {
         column: Option<String>,
         via_table: String,
     },
-    FxConversion {
-        from_currency: String,
-        to_currency: String,
-        source: String,
-        as_of_date: String,
-    },
     SqlQuery { query_fragment: String },
     Unsupported { dependency_type: String },
 }
@@ -56,7 +50,6 @@ struct HydratedScriptValue {
 pub struct ScriptDependencyCache {
     column_values: HashMap<(String, i64, String), HydratedScriptValue>,
     aggregate_values: HashMap<(String, String, String, String), HydratedScriptValue>,
-    fx_rates: HashMap<(String, String, String, String), rust_decimal::Decimal>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -91,7 +84,6 @@ impl From<StoredTableScript> for FormTableScript {
                     dep.kind,
                     FormScriptDependencyKind::ColumnAccess { .. }
                         | FormScriptDependencyKind::RelatedAggregate { .. }
-                        | FormScriptDependencyKind::FxConversion { .. }
                 )
             });
 
@@ -121,12 +113,6 @@ impl From<PbScriptDependency> for FormScriptDependency {
             "column_access" => FormScriptDependencyKind::ColumnAccess {
                 column: value.column,
             },
-            "fx_conversion" => FormScriptDependencyKind::FxConversion {
-                from_currency: value.from_currency,
-                to_currency: value.to_currency,
-                source: value.source,
-                as_of_date: value.as_of_date,
-            },
             _ => FormScriptDependencyKind::Unsupported {
                 dependency_type: value.dependency_type,
             },
@@ -149,7 +135,6 @@ fn prepare_client_script_context(
 ) -> std::result::Result<crate::steel::ClientSteelContext, String> {
     let mut column_values = HashMap::new();
     let mut aggregate_values = HashMap::new();
-    let mut fx_rates = HashMap::new();
 
     for dependency in &script.dependencies {
         match &dependency.kind {
@@ -286,26 +271,6 @@ fn prepare_client_script_context(
                     value,
                 );
             }
-            FormScriptDependencyKind::FxConversion {
-                from_currency,
-                to_currency,
-                source,
-                as_of_date,
-            } => {
-                let key = (
-                    from_currency.clone(),
-                    to_currency.clone(),
-                    source.clone(),
-                    as_of_date.clone(),
-                );
-                let rate = dependency_cache.fx_rates.get(&key).copied().ok_or_else(|| {
-                    format!(
-                        "FX rate is not hydrated: {} to {} from '{}' as of '{}'",
-                        from_currency, to_currency, source, as_of_date
-                    )
-                })?;
-                fx_rates.insert(key, rate);
-            }
             FormScriptDependencyKind::SqlQuery { .. } => {
                 return Err("SQL dependencies cannot be evaluated by the client".to_string());
             }
@@ -336,7 +301,6 @@ fn prepare_client_script_context(
         aggregate_values,
         row_data.keys().cloned().collect(),
         target_money_currency,
-        fx_rates,
     ))
 }
 
@@ -443,7 +407,6 @@ impl ComputedProvider for FormComputedProvider {
                 }
                 FormScriptDependencyKind::SqlQuery { .. }
                 | FormScriptDependencyKind::Unsupported { .. }
-                | FormScriptDependencyKind::FxConversion { .. }
                 | FormScriptDependencyKind::RelatedAggregate { .. } => {}
             }
         }
@@ -465,7 +428,6 @@ pub async fn refresh_script_context(
         .flat_map(|script| script.dependencies.iter())
         .any(|dependency| {
             matches!(dependency.kind, FormScriptDependencyKind::RelatedAggregate { .. })
-                || matches!(dependency.kind, FormScriptDependencyKind::FxConversion { .. })
                 || matches!(dependency.kind, FormScriptDependencyKind::ColumnAccess { .. })
                     && dependency.target_table != form_state.table_name
         });
@@ -514,25 +476,6 @@ pub async fn refresh_script_context(
                 base_currency: (!aggregate.base_currency.is_empty())
                     .then_some(aggregate.base_currency),
             },
-        );
-    }
-    for fx_rate in response.fx_rates {
-        let rate = fx_rate.rate.parse::<rust_decimal::Decimal>().map_err(|_| {
-            anyhow::anyhow!(
-                "Hydrated FX rate for {} to {} is not an exact decimal: {}",
-                fx_rate.from_currency,
-                fx_rate.to_currency,
-                fx_rate.rate
-            )
-        })?;
-        cache.fx_rates.insert(
-            (
-                fx_rate.from_currency,
-                fx_rate.to_currency,
-                fx_rate.source,
-                fx_rate.requested_as_of_date,
-            ),
-            rate,
         );
     }
     form_state.script_dependency_cache = cache;
@@ -655,7 +598,6 @@ fn script_depends_on_field(
         }
         FormScriptDependencyKind::SqlQuery { .. }
         | FormScriptDependencyKind::Unsupported { .. }
-        | FormScriptDependencyKind::FxConversion { .. }
         | FormScriptDependencyKind::RelatedAggregate { .. }
         | FormScriptDependencyKind::ColumnAccess { .. } => false,
     })
@@ -863,53 +805,6 @@ mod tests {
 
         assert_eq!(form.values[2], "3");
         assert!(form.fields[2].is_computed);
-    }
-
-    #[test]
-    fn recomputes_money_conversion_from_hydrated_fx_dependency() {
-        let mut form = FormState::new(
-            "finance".to_string(),
-            "invoice".to_string(),
-            vec![make_field("total", "MONEY", false)],
-        );
-        form.values = vec![String::new()];
-        form.table_column_types.insert(
-            "invoice".to_string(),
-            HashMap::from([("total".to_string(), "MONEY".to_string())]),
-        );
-        form.table_base_currencies
-            .insert("invoice".to_string(), "CZK".to_string());
-        form.script_dependency_cache.fx_rates.insert(
-            (
-                "EUR".to_string(),
-                "CZK".to_string(),
-                "TEST".to_string(),
-                "2026-07-18".to_string(),
-            ),
-            rust_decimal::Decimal::new(251, 1),
-        );
-        form.set_table_scripts(vec![FormTableScript {
-            id: 2,
-            target_column: "total".to_string(),
-            target_column_type: "MONEY".to_string(),
-            script: r#"(money-convert (money-new "EUR" "100") "CZK" "TEST" "2026-07-18")"#
-                .to_string(),
-            description: String::new(),
-            dependencies: vec![FormScriptDependency {
-                target_table: String::new(),
-                kind: FormScriptDependencyKind::FxConversion {
-                    from_currency: "EUR".to_string(),
-                    to_currency: "CZK".to_string(),
-                    source: "TEST".to_string(),
-                    as_of_date: "2026-07-18".to_string(),
-                },
-            }],
-            client_evaluable: true,
-        }]);
-
-        recompute_script_fields(&mut form, true).expect("money conversion should recompute");
-
-        assert_eq!(form.values[0], "2510.0");
     }
 
     #[test]
@@ -1195,10 +1090,6 @@ mod tests {
                 query_fragment: String::new(),
                 operation: String::new(),
                 via_table: String::new(),
-                from_currency: String::new(),
-                to_currency: String::new(),
-                source: String::new(),
-                as_of_date: String::new(),
             }],
             recompute_on_dependency_change: false,
         });
