@@ -59,10 +59,6 @@ fn install_panic_hook(panic_log_path: std::path::PathBuf) {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let _ = crossterm::terminal::disable_raw_mode();
-        let _ = crossterm::execute!(
-            std::io::stdout(),
-            crossterm::event::DisableMouseCapture,
-        );
         let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::LeaveAlternateScreen,);
 
         if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -81,24 +77,6 @@ fn install_panic_hook(panic_log_path: std::path::PathBuf) {
     }));
 }
 
-/// Convert mouse controls to the same physical keys already routed through
-/// tui-pages. In particular, wheel events must remain Up/Down keys so active
-/// canvas widgets handle them through CanvasHooks before page focus sees them.
-fn mouse_key(kind: crossterm_event::MouseEventKind) -> Option<crossterm_event::KeyEvent> {
-    let code = match kind {
-        crossterm_event::MouseEventKind::ScrollUp => crossterm_event::KeyCode::Up,
-        crossterm_event::MouseEventKind::ScrollDown => crossterm_event::KeyCode::Down,
-        crossterm_event::MouseEventKind::Down(crossterm_event::MouseButton::Left) => {
-            crossterm_event::KeyCode::Enter
-        }
-        _ => return None,
-    };
-    Some(crossterm_event::KeyEvent::new(
-        code,
-        crossterm_event::KeyModifiers::NONE,
-    ))
-}
-
 pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // INITIALIZATION
@@ -113,8 +91,7 @@ pub async fn run_ui() -> Result<()> {
     crate::i18n::set_language(config.i18n.language);
     crate::steel::warm_client_runtime();
     install_panic_hook(client_paths.panic_log_file());
-    let mut terminal = TerminalCore::new(config.terminal.mouse)
-        .context("Failed to initialize terminal")?;
+    let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new()
         .await
         .context("Failed to create GrpcClient")?;
@@ -261,7 +238,6 @@ pub async fn run_ui() -> Result<()> {
     let mut prev_view_table_name = app_state.current_view_table_name.clone();
     let mut previous_terminal_size =
         crossterm::terminal::size().context("Failed to read terminal size")?;
-    let mut mouse_cursor = None;
 
     // ═══════════════════════════════════════════════════════════════════════
     // MAIN EVENT LOOP
@@ -287,18 +263,10 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
 
         if terminal.poll_event(std::time::Duration::from_millis(1))? {
-            let mut event = terminal
+            let event = terminal
                 .read_event()
                 .context("Failed to read terminal event")?;
             event_processed = true;
-
-            if let crossterm_event::Event::Mouse(mouse) = event {
-                mouse_cursor = Some(ratatui::layout::Position::new(mouse.column, mouse.row));
-                needs_redraw = true;
-                if let Some(key) = mouse_key(mouse.kind) {
-                    event = crossterm_event::Event::Key(key);
-                }
-            }
 
             // Manual overlays (CommandBar, FindFilePalette, Picker) are
             // checked first. Canvas paste is handled automatically by the
@@ -562,11 +530,6 @@ pub async fn run_ui() -> Result<()> {
                         current_fps,
                         &mut app_state,
                     );
-                    if let Some(position) = mouse_cursor
-                        && f.area().contains(position)
-                    {
-                        f.set_cursor_position(position);
-                    }
                 })
                 .context("Terminal draw call failed")?;
             {
@@ -612,25 +575,6 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
             .unwrap_or(1)
     } else {
         1
-    }
-}
-
-#[cfg(test)]
-mod mouse_tests {
-    use super::*;
-
-    #[test]
-    fn wheel_uses_arrow_keys_for_canvas_routing() {
-        assert_eq!(
-            mouse_key(crossterm_event::MouseEventKind::ScrollUp)
-                .map(|key| key.code),
-            Some(crossterm_event::KeyCode::Up)
-        );
-        assert_eq!(
-            mouse_key(crossterm_event::MouseEventKind::ScrollDown)
-                .map(|key| key.code),
-            Some(crossterm_event::KeyCode::Down)
-        );
     }
 }
 

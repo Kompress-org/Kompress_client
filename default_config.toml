@@ -80,9 +80,6 @@ language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Cz
 [editor]
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
 
-[terminal]
-mouse = true
-
 [colors]
 # theme = "gruvbox"
 # theme = "catppuccin_latte"

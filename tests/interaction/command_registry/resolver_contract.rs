@@ -25,7 +25,6 @@ fn make_config() -> Config {
         editor: EditorConfig::default(),
         picker: Default::default(),
         commands: CommandAliases::default(),
-        terminal: Default::default(),
         storage: Default::default(),
     }
 }
