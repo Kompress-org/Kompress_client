@@ -294,9 +294,6 @@ pub fn schedule_recomputed_row_refreshes(
 
 pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option<FormSaveRequest>> {
     let editor_instance = app_state.editor_instance_for_path(path);
-    if let Some(editor) = app_state.editor_for_instance(&editor_instance) {
-        editor.finish_current_jiff_edit()?;
-    }
     let Some(form_state) = app_state.form_state_for_instance_ref(&editor_instance) else {
         return Ok(None);
     };

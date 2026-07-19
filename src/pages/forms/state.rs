@@ -9,7 +9,9 @@ use common::proto::komp_ac::table_validation::FieldValidation;
 use std::collections::HashMap;
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
-use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionTrigger};
+use tui_pages::canvas::{
+    AppMode, DataProvider, FieldSemantic, JiffFieldType, SuggestionItem, SuggestionTrigger,
+};
 #[cfg(feature = "validation")]
 use unicode_width::UnicodeWidthChar;
 
@@ -33,6 +35,7 @@ pub struct FormState {
     pub total_count: u64,
     pub current_position: u64,
     pub fields: Vec<FieldDefinition>,
+    pub field_semantics: Vec<Option<JiffFieldType>>,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back
@@ -91,6 +94,12 @@ impl FormState {
 
     pub fn new(profile_name: String, table_name: String, fields: Vec<FieldDefinition>) -> Self {
         let table_column_types = Self::build_current_table_column_types(&table_name, &fields);
+        let field_semantics = fields
+            .iter()
+            .map(|field| {
+                JiffFieldType::from_logical_type_with_authenticated_user_timezone(&field.data_type)
+            })
+            .collect();
         let values = vec![String::new(); fields.len()];
         let len = values.len();
         FormState {
@@ -101,6 +110,7 @@ impl FormState {
             total_count: 0,
             current_position: 1,
             fields,
+            field_semantics,
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
@@ -545,11 +555,11 @@ impl DataProvider for FormState {
             .map(|value| value.as_str())
     }
 
-    fn jiff_field_type(&self, index: usize) -> Option<tui_pages::canvas::JiffFieldType> {
-        let field = self.fields.get(index)?;
-        tui_pages::canvas::JiffFieldType::from_logical_type_with_authenticated_user_timezone(
-            &field.data_type,
-        )
+    fn field_semantic(&self, index: usize) -> Option<&dyn FieldSemantic> {
+        self.field_semantics
+            .get(index)?
+            .as_ref()
+            .map(|semantic| semantic as &dyn FieldSemantic)
     }
 
     // Provide the per-field canvas validation config derived from the
