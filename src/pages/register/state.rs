@@ -6,7 +6,9 @@ use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
-use crate::pages::register::suggestions::{role_suggestions_sync, timezone_suggestions_sync};
+use crate::pages::register::suggestions::{
+    phone_country_suggestions_sync, role_suggestions_sync, timezone_suggestions_sync,
+};
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, DataProvider, FormEditor};
 use tui_pages::define_buttons;
@@ -146,11 +148,11 @@ impl DataProvider for RegisterState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        matches!(field_index, 4 | 5)
+        matches!(field_index, 4..=6)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> tui_pages::canvas::SuggestionTrigger {
-        if matches!(field_index, 4 | 5) {
+        if matches!(field_index, 4..=6) {
             tui_pages::canvas::SuggestionTrigger::WhenFieldStarts
         } else {
             tui_pages::canvas::SuggestionTrigger::None
@@ -165,6 +167,7 @@ impl DataProvider for RegisterState {
         match field_index {
             4 => role_suggestions_sync(query),
             5 => timezone_suggestions_sync(query),
+            6 => phone_country_suggestions_sync(query),
             _ => Vec::new(),
         }
     }
@@ -229,6 +232,10 @@ impl RegisterFormState {
 
     pub fn timezone(&self) -> &str {
         &self.state.timezone
+    }
+
+    pub fn phone_country(&self) -> &str {
+        &self.state.phone_country
     }
 
     pub fn error_message(&self) -> Option<&String> {
@@ -378,7 +385,7 @@ impl Focusable for RegisterFormState {
     // }
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .canvas_fields(6)
+            .canvas_fields(7)
             .button(RegisterButton::Register.index())
             .button(RegisterButton::Return.index())
             .build()

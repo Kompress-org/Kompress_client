@@ -29,7 +29,7 @@ pub fn handle_registration_result(
     match result {
         RegisterResult::Success(response) => {
             let success_message = format!(
-                "{}\n\n{}: {}\n{}: {}\n{}: {}\n{}: {}",
+                "{}\n\n{}: {}\n{}: {}\n{}: {}\n{}: {}\n{}: {}\n{}: {}",
                 crate::tr!("register-success-heading"),
                 crate::tr!("field-user-id"),
                 response.id,
@@ -38,7 +38,11 @@ pub fn handle_registration_result(
                 crate::tr!("field-email"),
                 response.email,
                 crate::tr!("field-role"),
-                response.role
+                response.role,
+                crate::tr!("field-timezone"),
+                register_state.timezone(),
+                crate::tr!("field-phone-country"),
+                register_state.phone_country(),
             );
             orchestrator.apply_client_focus_intent(crate::focus_manager::update_dialog(
                 DialogData {

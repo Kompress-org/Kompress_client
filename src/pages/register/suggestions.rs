@@ -41,9 +41,33 @@ pub fn timezone_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
         .collect()
 }
 
+pub fn phone_country_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
+    let query = query.trim().to_ascii_uppercase();
+    isocountry::CountryCode::iter_alpha2()
+        .filter(|code| query.is_empty() || code.alpha2().starts_with(&query))
+        .map(|code| SuggestionItem {
+            display_text: code.alpha2().to_string(),
+            value_to_store: code.alpha2().to_string(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::timezone_suggestions_sync;
+    use super::{phone_country_suggestions_sync, timezone_suggestions_sync};
+
+    #[test]
+    fn phone_country_suggestions_match_iso_codes_case_insensitively() {
+        let suggestions = phone_country_suggestions_sync("sk");
+
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].value_to_store, "SK");
+    }
+
+    #[test]
+    fn phone_country_suggestions_use_all_iso_country_codes() {
+        assert_eq!(phone_country_suggestions_sync("").len(), 249);
+    }
 
     #[test]
     fn timezone_suggestions_match_partial_city_names() {
