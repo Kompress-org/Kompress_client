@@ -401,16 +401,12 @@ impl AddTableState {
     const BASE_CURRENCY_FIELD_INDEX: usize = 7;
 
     pub fn input_field_count(&self) -> usize {
-        self.visible_input_field_indices().len()
-    }
-
-    pub fn visible_input_field_indices(&self) -> Vec<usize> {
         (0..Self::FIELD_COUNT)
             .filter(|index| {
                 self.field_visibility(*index, FieldVisibilityContext::new(None))
                     .is_visible()
             })
-            .collect()
+            .count()
     }
 
     fn is_money_column_input(&self) -> bool {
