@@ -77,6 +77,24 @@ fn install_panic_hook() {
     }));
 }
 
+/// Convert mouse controls to the same physical keys already routed through
+/// tui-pages. In particular, wheel events must remain Up/Down keys so active
+/// canvas widgets handle them through CanvasHooks before page focus sees them.
+fn mouse_key(kind: crossterm_event::MouseEventKind) -> Option<crossterm_event::KeyEvent> {
+    let code = match kind {
+        crossterm_event::MouseEventKind::ScrollUp => crossterm_event::KeyCode::Up,
+        crossterm_event::MouseEventKind::ScrollDown => crossterm_event::KeyCode::Down,
+        crossterm_event::MouseEventKind::Down(crossterm_event::MouseButton::Left) => {
+            crossterm_event::KeyCode::Enter
+        }
+        _ => return None,
+    };
+    Some(crossterm_event::KeyEvent::new(
+        code,
+        crossterm_event::KeyModifiers::NONE,
+    ))
+}
+
 pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
     // INITIALIZATION
@@ -264,27 +282,9 @@ pub async fn run_ui() -> Result<()> {
             if let crossterm_event::Event::Mouse(mouse) = event {
                 mouse_cursor = Some(ratatui::layout::Position::new(mouse.column, mouse.row));
                 needs_redraw = true;
-                event = match mouse.kind {
-                    crossterm_event::MouseEventKind::ScrollUp => {
-                        crossterm_event::Event::Key(crossterm_event::KeyEvent::new(
-                            crossterm_event::KeyCode::Up,
-                            crossterm_event::KeyModifiers::NONE,
-                        ))
-                    }
-                    crossterm_event::MouseEventKind::ScrollDown => {
-                        crossterm_event::Event::Key(crossterm_event::KeyEvent::new(
-                            crossterm_event::KeyCode::Down,
-                            crossterm_event::KeyModifiers::NONE,
-                        ))
-                    }
-                    crossterm_event::MouseEventKind::Down(
-                        crossterm_event::MouseButton::Left,
-                    ) => crossterm_event::Event::Key(crossterm_event::KeyEvent::new(
-                        crossterm_event::KeyCode::Enter,
-                        crossterm_event::KeyModifiers::NONE,
-                    )),
-                    _ => event,
-                };
+                if let Some(key) = mouse_key(mouse.kind) {
+                    event = crossterm_event::Event::Key(key);
+                }
             }
 
             // Manual overlays (CommandBar, FindFilePalette, Picker) are
@@ -599,6 +599,25 @@ fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {
             .unwrap_or(1)
     } else {
         1
+    }
+}
+
+#[cfg(test)]
+mod mouse_tests {
+    use super::*;
+
+    #[test]
+    fn wheel_uses_arrow_keys_for_canvas_routing() {
+        assert_eq!(
+            mouse_key(crossterm_event::MouseEventKind::ScrollUp)
+                .map(|key| key.code),
+            Some(crossterm_event::KeyCode::Up)
+        );
+        assert_eq!(
+            mouse_key(crossterm_event::MouseEventKind::ScrollDown)
+                .map(|key| key.code),
+            Some(crossterm_event::KeyCode::Down)
+        );
     }
 }
 

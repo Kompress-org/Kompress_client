@@ -1,10 +1,5 @@
 # config.toml
 
-[terminal]
-# Capture mouse events and show the terminal cursor at the mouse position.
-# The wheel changes focus; left-click activates the currently focused target.
-mouse = false
-
 # Global keybindings: active in every mode. Bare arrays live directly under
 # [keybindings]; mode-specific bindings go in the [keybindings.<mode>] tables.
 [keybindings]
@@ -77,6 +72,9 @@ language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Cz
 
 [editor]
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
+
+[terminal]
+mouse = true
 
 [colors]
 # theme = "gruvbox"
