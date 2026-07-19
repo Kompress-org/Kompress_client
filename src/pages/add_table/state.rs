@@ -557,7 +557,7 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 7);
+        assert_eq!(page.state.input_field_count(), 6);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
         assert_eq!(page.state.field_name(2), "Column name");
@@ -565,7 +565,6 @@ mod tests {
         assert!(page.state.supports_suggestions(3));
         assert!(page.state.supports_suggestions(4));
         assert!(page.state.supports_suggestions(5));
-        assert!(page.state.supports_suggestions(6));
     }
 
     #[test]

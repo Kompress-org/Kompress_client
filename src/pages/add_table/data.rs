@@ -396,9 +396,9 @@ impl AddTableState {
     const COLUMN_ROUNDING_FIELD_INDEX: usize = 5;
 
     pub fn input_field_count(&self) -> usize {
-        let base_count = if self.creating_new_profile { 7 } else { 6 };
+        let base_count = if self.creating_new_profile { 6 } else { 5 };
         if self.is_money_column_input() {
-            base_count + 1
+            base_count + 2
         } else {
             base_count
         }
@@ -627,7 +627,11 @@ impl DataProvider for AddTableState {
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Column type",
             Some(Self::COLUMN_INDEXING_FIELD_INDEX) => "Indexing",
             Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => "Auto-update",
-            Some(index) if index == self.base_currency_field_index() => "Base currency",
+            Some(index)
+                if self.is_money_column_input() && index == self.base_currency_field_index() =>
+            {
+                "Base currency"
+            }
             Some(Self::COLUMN_ROUNDING_FIELD_INDEX) if self.is_money_column_input() => "Rounding",
             _ => "",
         }
@@ -644,7 +648,11 @@ impl DataProvider for AddTableState {
             Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
             Some(Self::COLUMN_INDEXING_FIELD_INDEX) => &self.column_indexing_input,
             Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => &self.column_recompute_input,
-            Some(index) if index == self.base_currency_field_index() => &self.base_currency,
+            Some(index)
+                if self.is_money_column_input() && index == self.base_currency_field_index() =>
+            {
+                &self.base_currency
+            }
             Some(Self::COLUMN_ROUNDING_FIELD_INDEX) if self.is_money_column_input() => {
                 &self.column_rounding_input
             }
@@ -662,7 +670,9 @@ impl DataProvider for AddTableState {
                 Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
                 Some(Self::COLUMN_INDEXING_FIELD_INDEX) => self.column_indexing_input = value,
                 Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => self.column_recompute_input = value,
-                Some(index) if index == self.base_currency_field_index() => {
+                Some(index)
+                    if self.is_money_column_input() && index == self.base_currency_field_index() =>
+                {
                     self.base_currency = value
                 }
                 Some(Self::COLUMN_ROUNDING_FIELD_INDEX) if self.is_money_column_input() => {
@@ -677,7 +687,8 @@ impl DataProvider for AddTableState {
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.is_profile_name_field(field_index)
-            || self.field_index(field_index) == Some(self.base_currency_field_index())
+            || (self.is_money_column_input()
+                && self.field_index(field_index) == Some(self.base_currency_field_index()))
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX)
@@ -687,7 +698,8 @@ impl DataProvider for AddTableState {
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if self.is_profile_name_field(field_index)
-            || self.field_index(field_index) == Some(self.base_currency_field_index())
+            || (self.is_money_column_input()
+                && self.field_index(field_index) == Some(self.base_currency_field_index()))
             || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
             || self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX)
@@ -703,7 +715,9 @@ impl DataProvider for AddTableState {
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
-        } else if self.field_index(field_index) == Some(self.base_currency_field_index()) {
+        } else if self.is_money_column_input()
+            && self.field_index(field_index) == Some(self.base_currency_field_index())
+        {
             currency_suggestions(query)
         } else if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
             column_type_suggestions_sync(query)
@@ -750,13 +764,11 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 6);
+        assert_eq!(state.field_count(), 5);
         assert_eq!(state.field_name(3), "Indexing");
         assert_eq!(state.field_value(3), "no");
         assert_eq!(state.field_name(4), "Auto-update");
         assert_eq!(state.field_value(4), "no");
-        assert_eq!(state.field_name(5), "Base currency");
-        assert_eq!(state.field_value(5), "EUR");
 
         state.column_type_input = "money".to_string();
 
