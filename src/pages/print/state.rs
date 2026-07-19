@@ -12,8 +12,6 @@ use std::path::{Path, PathBuf};
 use tui_pages::canvas::{DataProvider, FormEditor};
 use tui_pages::define_buttons;
 
-const DEFAULT_TEMPLATE_DIR: &str = "/home/priec/Documents/programming/test/typst/generic";
-
 define_buttons!(PrintButton { Export, Cancel });
 define_buttons!(PrintPreviewButton { Edit, Save, Close });
 
@@ -433,7 +431,9 @@ fn preview_output_spans(_data: &PrintPreviewData) -> Vec<PrintPreviewOutputSpan>
 
 impl PrintState {
     pub fn new(context: Option<PrintContext>) -> Self {
-        let templates = discover_templates(Path::new(DEFAULT_TEMPLATE_DIR));
+        let templates = crate::config::storage::ClientPaths::discover()
+            .map(|paths| discover_templates(&paths.print_templates_dir()))
+            .unwrap_or_default();
         let mut state = Self {
             context,
             templates,

@@ -26,6 +26,7 @@ fn make_config() -> Config {
         picker: Default::default(),
         commands: CommandAliases::default(),
         terminal: Default::default(),
+        storage: Default::default(),
     }
 }
 

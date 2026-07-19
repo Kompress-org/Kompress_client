@@ -26,7 +26,10 @@ fn key_event(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 // keybinding mode explicitly rather than depending on whatever `config.toml`
 // currently selects (the live file may be set to helix/emacs/etc.).
 fn vim_config() -> Config {
-    let mut config = Config::load().expect("Failed to load config.toml");
+    let mut config = Config::load_from_path(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("default_config.toml"),
+    )
+    .expect("Failed to load default_config.toml");
     config.editor.keybinding_mode = EditorKeybindingMode::Vim;
     config
 }

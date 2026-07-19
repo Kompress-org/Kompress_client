@@ -3,6 +3,7 @@
 use crate::buffer::PrintPreviewData;
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
+use crate::config::storage::ClientPaths;
 use crate::editor_instance::EditorInstanceId;
 use crate::interaction::action::ResolvedAction;
 use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
@@ -19,7 +20,7 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
 use std::time::Instant;
@@ -120,6 +121,8 @@ pub struct AppState {
     // Core editor state
     pub current_dir: String,
     pub last_export_path: String,
+    pub client_paths: ClientPaths,
+    pub output_dir: PathBuf,
     pub profile_tree: ProfileTreeResponse,
     pub selected_profile: Option<String>,
     pub current_view_profile_name: Option<String>,
@@ -165,14 +168,17 @@ impl AppState {
         import_tx: mpsc::Sender<ImportResult>,
     ) -> Result<Self> {
         let current_dir = env::current_dir()?.to_string_lossy().to_string();
-        let last_export_path = current_dir.clone();
-        let theme_manager = tui_pages::ThemeManager::default_search_paths(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("themes"),
-        );
+        let client_paths = ClientPaths::discover()?;
+        let output_dir = client_paths.resolve_configured_output_dir(None);
+        let last_export_path = output_dir.to_string_lossy().to_string();
+        let theme_manager =
+            tui_pages::ThemeManager::default_search_paths(client_paths.themes_dir());
         let theme = Theme::from_theme_manager(&theme_manager);
         Ok(AppState {
             current_dir,
             last_export_path,
+            client_paths,
+            output_dir,
             profile_tree: ProfileTreeResponse::default(),
             selected_profile: None,
             current_view_profile_name: None,
@@ -226,6 +232,14 @@ impl AppState {
     pub fn load_theme(&mut self, theme_ref: &str) -> Result<()> {
         self.theme_manager.load_ref(theme_ref)?;
         self.theme = Theme::from_theme_manager(&self.theme_manager);
+        Ok(())
+    }
+
+    pub fn configure_output_directory(&mut self, config: &Config) -> Result<()> {
+        self.output_dir = self
+            .client_paths
+            .prepare_configured_output_dir(config.storage.output_dir.as_deref())?;
+        self.last_export_path = self.output_dir.to_string_lossy().to_string();
         Ok(())
     }
 

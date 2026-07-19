@@ -1,5 +1,12 @@
 # config.toml
 
+[storage]
+# User-facing exports are created here. Relative paths are resolved from this
+# config file's directory. When omitted, the client uses Downloads, Documents,
+# the home directory, or the temporary directory (in that order).
+# output_dir = "exports"
+# Print templates are loaded from the `print_templates` directory beside this file.
+
 # Global keybindings: active in every mode. Bare arrays live directly under
 # [keybindings]; mode-specific bindings go in the [keybindings.<mode>] tables.
 [keybindings]

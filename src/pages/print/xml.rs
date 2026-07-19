@@ -1,4 +1,5 @@
 use super::state::PrintState;
+use crate::config::storage::ClientPaths;
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use std::path::PathBuf;
@@ -6,6 +7,8 @@ use std::path::PathBuf;
 pub(super) fn write_xml_output(
     page: &PrintState,
     export_value: &serde_json::Value,
+    client_paths: &ClientPaths,
+    output_dir: &std::path::Path,
 ) -> Result<PathBuf, String> {
     let template = page
         .selected_template()
@@ -16,7 +19,17 @@ pub(super) fn write_xml_output(
         .and_then(|stem| stem.to_str())
         .map(xml_element_name)
         .unwrap_or_else(|| "document".to_string());
-    let output_path = template.template_path.with_extension("export.xml");
+    let output_filename = crate::config::storage::sanitise_generated_filename(&format!(
+        "{}.export.xml",
+        template
+            .template_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("document")
+    ));
+    let output_path = client_paths
+        .resolve_output_path(output_dir, None, &output_filename)
+        .map_err(|error| error.to_string())?;
     let xml = value_to_xml(&root_name, export_value)?;
     std::fs::write(&output_path, xml).map_err(|error| {
         format!(
@@ -111,7 +124,9 @@ fn xml_element_name(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{value_to_xml, xml_element_name};
+    use super::{value_to_xml, write_xml_output, xml_element_name};
+    use crate::config::storage::ClientPaths;
+    use crate::pages::print::state::{PrintState, PrintTemplate, PrintTemplateKind};
     use serde_json::json;
 
     #[test]
@@ -144,5 +159,34 @@ mod tests {
         assert_eq!(xml_element_name("invoice number"), "invoice_number");
         assert_eq!(xml_element_name("9items"), "_items");
         assert_eq!(xml_element_name(""), "document");
+    }
+
+    #[test]
+    fn xml_output_is_created_in_the_configured_output_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "komp_ac_print_xml_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        let output_dir = root.join("missing").join("exports");
+        let paths = ClientPaths::from_roots(
+            root.join("config"),
+            root.join("data"),
+            root.join("state"),
+        );
+        let mut page = PrintState::new(None);
+        page.templates = vec![PrintTemplate {
+            name: "invoice".to_string(),
+            template_path: root.join("templates").join("invoice.typ"),
+            kind: PrintTemplateKind::Typst,
+            sample_json_path: None,
+        }];
+        page.selected_template_index = Some(0);
+
+        let output = write_xml_output(&page, &json!({"id": 1}), &paths, &output_dir).unwrap();
+
+        assert_eq!(output, output_dir.join("invoice.export.xml"));
+        assert!(output.is_file());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

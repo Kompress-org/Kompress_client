@@ -12,10 +12,13 @@ use tui_pages::canvas::{BuiltinCanvasKeybindingPreset, FormEditor, TextAreaProvi
 /// and is applied immediately by `set_keybinding_preset`.
 #[test]
 fn config_keybinding_mode_drives_editor_paradigm() {
-    let cfg = client::config::binds::config::Config::load().expect("load config.toml");
+    let cfg = client::config::binds::config::Config::load_from_path(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("default_config.toml"),
+    )
+    .expect("load default_config.toml");
     let preset = cfg.editor.keybinding_mode.canvas_preset();
 
-    // The committed config.toml selects helix.
+    // The committed default_config.toml selects helix.
     assert_eq!(preset, BuiltinCanvasKeybindingPreset::Helix);
 
     let mut editor = FormEditor::new(TextAreaProvider::from_text("hello world"));

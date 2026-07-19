@@ -3,6 +3,7 @@ use lazy_static::lazy_static;
 use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -52,16 +53,19 @@ pub fn pop_next_debug_message() -> Option<(String, bool)> {
 
 /// spawn a background thread that keeps draining UI_DEBUG_BUFFER
 /// and writes messages into ui_debug.log continuously
-pub fn spawn_file_logger() {
-    let _ = std::fs::File::create("ui_debug.log");
-    thread::spawn(|| {
+pub fn spawn_file_logger(log_path: PathBuf) {
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::File::create(&log_path);
+    thread::spawn(move || {
         loop {
             // pop one message if present
             if let Some((msg, _)) = pop_next_debug_message() {
                 if let Ok(mut file) = OpenOptions::new()
                     .create(true)
                     .append(true)
-                    .open("ui_debug.log")
+                    .open(&log_path)
                 {
                     let _ = writeln!(file, "{msg}");
                 }

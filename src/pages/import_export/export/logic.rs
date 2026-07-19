@@ -1,4 +1,5 @@
 use crate::dialog::state::DialogData;
+use crate::config::storage::ClientPaths;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::write_csv_record;
 use crate::pages::import_export::common::schema::exportable_columns;
@@ -21,13 +22,22 @@ pub fn handle_export_csv_action(
     grpc: &mut GrpcClient,
 ) {
     page.sync_from_editor();
+    let client_paths = state.client_paths.clone();
+    let output_dir = state.output_dir.clone();
     let result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(export_csv(&mut page.state, grpc))
+        tokio::runtime::Handle::current().block_on(export_csv(
+            &mut page.state,
+            grpc,
+            &client_paths,
+            &output_dir,
+        ))
     });
     match result {
         Ok(message) => {
             state.interaction.command_message = message.clone();
-            if let Ok(export_path) = resolve_export_path(&page.state) {
+            if let Ok(export_path) =
+                resolve_export_path(&page.state, &client_paths, &output_dir)
+            {
                 if let Some(parent) = export_path.parent() {
                     state.last_export_path = parent.to_string_lossy().to_string();
                 }
@@ -58,32 +68,25 @@ pub fn handle_export_csv_action(
     page.sync_editor_from_state();
 }
 
-fn resolve_export_path(state: &ExportData) -> Result<PathBuf> {
+fn resolve_export_path(
+    state: &ExportData,
+    client_paths: &ClientPaths,
+    output_dir: &std::path::Path,
+) -> Result<PathBuf> {
     let filename = state.export_filename();
-    let path = PathBuf::from(&filename);
-    if path.is_absolute() {
-        return Ok(path);
-    }
-
-    let export_directory = state.export_directory.trim();
-    if export_directory.is_empty() {
-        Ok(dirs::download_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("komp_ac_exports")
-            .join(path))
-    } else {
-        let directory = PathBuf::from(export_directory);
-        if !directory.is_dir() {
-            bail!(
-                "{}",
-                crate::tr!("error-export-path-missing", "path" => directory.display().to_string())
-            );
-        }
-        Ok(directory.join(path))
-    }
+    client_paths.resolve_output_path(
+        output_dir,
+        Some(state.export_directory.as_str()),
+        &filename,
+    )
 }
 
-pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result<String> {
+pub async fn export_csv(
+    state: &mut ExportData,
+    grpc: &mut GrpcClient,
+    client_paths: &ClientPaths,
+    output_dir: &std::path::Path,
+) -> Result<String> {
     let target_tables = state.target_tables();
     if state.target_profile.trim().is_empty() || target_tables.is_empty() {
         bail!(crate::tr!("error-export-profile-table-required"));
@@ -91,15 +94,7 @@ pub async fn export_csv(state: &mut ExportData, grpc: &mut GrpcClient) -> Result
 
     let tables = load_export_tables(state, grpc, &target_tables).await?;
     let max_count = tables.iter().map(|table| table.count).max().unwrap_or(0);
-    let export_path = resolve_export_path(state)?;
-
-    if state.export_directory.trim().is_empty() {
-        if let Some(parent) = export_path.parent() {
-            std::fs::create_dir_all(parent).with_context(|| {
-                format!("Failed to create export directory '{}'", parent.display())
-            })?;
-        }
-    }
+    let export_path = resolve_export_path(state, client_paths, output_dir)?;
 
     let file = File::create(&export_path)
         .with_context(|| format!("Failed to create export file '{}'", export_path.display()))?;

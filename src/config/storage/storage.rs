@@ -32,19 +32,14 @@ pub struct StoredAuthData {
 }
 
 pub fn get_token_storage_path() -> Result<PathBuf> {
-    let state_dir = dirs::state_dir()
-        .or_else(|| dirs::home_dir().map(|home| home.join(".local").join("state")))
-        .ok_or_else(|| anyhow::anyhow!("Could not determine state directory"))?;
-
-    let app_state_dir = state_dir.join(APP_NAME);
-    fs::create_dir_all(&app_state_dir).with_context(|| {
+    let paths = super::paths::ClientPaths::discover()?;
+    fs::create_dir_all(paths.state_dir()).with_context(|| {
         format!(
             "Failed to create app state directory at {:?}",
-            app_state_dir
+            paths.state_dir()
         )
     })?;
-
-    Ok(app_state_dir.join(TOKEN_FILE_NAME))
+    Ok(paths.token_file())
 }
 
 pub fn save_auth_data(data: &StoredAuthData) -> Result<()> {

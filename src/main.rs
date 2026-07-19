@@ -14,8 +14,10 @@ async fn main() -> Result<()> {
     {
         use std::sync::Once;
         static INIT_LOGGER: Once = Once::new();
+        let debug_log_path =
+            client::config::storage::ClientPaths::discover()?.ui_debug_log_file();
 
-        INIT_LOGGER.call_once(|| {
+        INIT_LOGGER.call_once(move || {
             let writer = UiDebugWriter::new();
             let _ = tracing_subscriber::fmt()
                 .with_max_level(tracing::Level::DEBUG)
@@ -29,7 +31,7 @@ async fn main() -> Result<()> {
                 )
                 .try_init();
 
-            client::utils::debug_logger::spawn_file_logger();
+            client::utils::debug_logger::spawn_file_logger(debug_log_path);
         });
     }
 

@@ -3,6 +3,7 @@
 use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
+use crate::config::storage::ClientPaths;
 use crate::config::storage::storage::{StoredPermission, load_auth_data, save_auth_data};
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
@@ -49,9 +50,12 @@ use std::time::Duration;
 /// mode and records the panic to `client_panic.log` before delegating to the
 /// default hook. Without this, a panic while the alternate screen is active
 /// leaves the message hidden and looks like an unexplained crash.
-fn install_panic_hook() {
+fn install_panic_hook(panic_log_path: std::path::PathBuf) {
     use std::io::Write;
 
+    if let Some(parent) = panic_log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let _ = crossterm::terminal::disable_raw_mode();
@@ -64,7 +68,7 @@ fn install_panic_hook() {
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open("client_panic.log")
+            .open(&panic_log_path)
         {
             let _ = writeln!(
                 file,
@@ -100,10 +104,15 @@ pub async fn run_ui() -> Result<()> {
     // INITIALIZATION
     // ═══════════════════════════════════════════════════════════════════════
 
-    let config = Config::load().context("Failed to load configuration")?;
+    let client_paths = ClientPaths::discover().context("Failed to resolve client paths")?;
+    client_paths
+        .bootstrap_config()
+        .context("Failed to initialize client configuration")?;
+    let config = Config::load_from_path(&client_paths.config_file())
+        .context("Failed to load configuration")?;
     crate::i18n::set_language(config.i18n.language);
     crate::steel::warm_client_runtime();
-    install_panic_hook();
+    install_panic_hook(client_paths.panic_log_file());
     let mut terminal = TerminalCore::new(config.terminal.mouse)
         .context("Failed to initialize terminal")?;
     let mut grpc_client = GrpcClient::new()
@@ -138,6 +147,10 @@ pub async fn run_ui() -> Result<()> {
         import_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
+
+    app_state
+        .configure_output_directory(&config)
+        .context("Failed to initialize output directory")?;
 
     app_state
         .load_theme(&config.colors.theme)

@@ -1,6 +1,6 @@
 // src/config/colors/themes.rs
 use ratatui::style::{Color, Modifier, Style};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 // ---------------------------------------------------------------------------
 // Client Theme — the semantic source of truth.
@@ -45,7 +45,9 @@ impl Theme {
     // ------------------------------------------------------------------
 
     pub fn theme_dir() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("themes")
+        crate::config::storage::ClientPaths::discover()
+            .map(|paths| paths.themes_dir())
+            .unwrap_or_else(|_| PathBuf::from("themes"))
     }
 
     pub fn from_theme_manager(manager: &tui_pages::ThemeManager) -> Self {

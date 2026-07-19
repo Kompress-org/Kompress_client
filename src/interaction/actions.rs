@@ -342,7 +342,7 @@ mod tests {
     /// startup. Guards the registry against drift from the config file.
     #[test]
     fn shipped_config_action_names_all_resolve() {
-        let raw = include_str!("../../config.toml");
+        let raw = include_str!("../../default_config.toml");
         let client_config: crate::config::binds::config::Config =
             toml::from_str(raw).expect("config.toml parses into client Config");
         let kb_toml = client_config

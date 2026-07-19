@@ -1,4 +1,5 @@
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
+use crate::config::storage::ClientPaths;
 use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
 use crate::pages::import_export::common::schema::{
     column_type_map, csv_value_to_proto, exportable_columns,
@@ -56,11 +57,15 @@ pub fn handle_export_head_action(
     grpc: &mut GrpcClient,
 ) {
     page.sync_from_editor();
+    let client_paths = state.client_paths.clone();
+    let output_dir = state.output_dir.clone();
     let result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(export_import_head(
             &mut page.state,
             &mut state.profile_tree,
             grpc,
+            &client_paths,
+            &output_dir,
         ))
     });
     match result {
@@ -107,16 +112,14 @@ pub async fn export_import_head(
     state: &mut ImportData,
     profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
+    client_paths: &ClientPaths,
+    output_dir: &Path,
 ) -> Result<String> {
     validate_csv_path(state)?;
     resolve_selected_target(state, profile_tree, grpc).await?;
     let target_tables = state.target_tables();
-    let export_path = resolve_export_head_path(state, &target_tables)?;
-    if let Some(parent) = export_path.parent() {
-        std::fs::create_dir_all(parent).with_context(
-            || crate::tr!("error-export-head-dir", "path" => parent.display().to_string()),
-        )?;
-    }
+    let export_path =
+        resolve_export_head_path(state, &target_tables, client_paths, output_dir)?;
 
     let file = File::create(&export_path).with_context(
         || crate::tr!("error-export-head-file", "path" => export_path.display().to_string()),
@@ -732,7 +735,12 @@ fn validate_csv_path(state: &ImportData) -> Result<()> {
     Ok(())
 }
 
-fn resolve_export_head_path(state: &ImportData, target_tables: &[String]) -> Result<PathBuf> {
+fn resolve_export_head_path(
+    state: &ImportData,
+    target_tables: &[String],
+    client_paths: &ClientPaths,
+    output_dir: &Path,
+) -> Result<PathBuf> {
     if state.csv_path.trim().is_empty() {
         bail!(crate::tr!("error-csv-path-required"));
     }
@@ -750,15 +758,8 @@ fn resolve_export_head_path(state: &ImportData, target_tables: &[String]) -> Res
         format!("{}_export_head_{}.csv", stem, slug)
     };
 
-    let directory = if path_points_to_directory(&csv_path) {
-        csv_path
-    } else {
-        csv_path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."))
-    };
-    Ok(directory.join(filename))
+    let filename = crate::config::storage::sanitise_generated_filename(&filename);
+    client_paths.resolve_output_path(output_dir, None, &filename)
 }
 
 fn path_points_to_directory(path: &Path) -> bool {
@@ -825,22 +826,18 @@ fn source_primary_key(headers: &[String], row: &[String]) -> Option<String> {
         .cloned()
 }
 
-fn progress_path() -> PathBuf {
-    let mut dir = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-    dir.push("komp_ac");
-    dir.push("imports");
-    dir.push("progress.json");
-    dir
+fn progress_path() -> Result<PathBuf> {
+    Ok(ClientPaths::discover()?.import_progress_file())
 }
 
 fn load_progress() -> Result<ImportProgress> {
-    let path = progress_path();
+    let path = progress_path()?;
     let content = std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(&content)?)
 }
 
 fn save_progress(progress: &ImportProgress) -> Result<()> {
-    let path = progress_path();
+    let path = progress_path()?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -856,22 +853,38 @@ mod tests {
     #[test]
     fn export_head_path_uses_csv_stem() {
         let mut state = ImportData::new("profile".to_string(), "table".to_string());
-        state.csv_path = "/tmp/data.csv".to_string();
+        state.csv_path = "data.csv".to_string();
+        let root = std::env::temp_dir().join("komp_ac_export_head_path_stem");
+        let paths = ClientPaths::from_roots(root.clone(), root.clone(), root.clone());
 
-        let path = resolve_export_head_path(&state, &state.target_tables).unwrap();
+        let path = resolve_export_head_path(&state, &state.target_tables, &paths, &root).unwrap();
 
-        assert!(path.to_string_lossy().starts_with("/tmp/data_export_head_"));
+        assert!(path.starts_with(&root));
+        assert!(
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("data_export_head_")
+        );
         assert!(path.to_string_lossy().ends_with(".csv"));
     }
 
     #[test]
     fn export_head_path_uses_directory_when_csv_name_is_not_specified() {
         let mut state = ImportData::new("profile".to_string(), "table".to_string());
-        state.csv_path = "/tmp/".to_string();
+        state.csv_path = format!("folder{}", std::path::MAIN_SEPARATOR);
+        let root = std::env::temp_dir().join("komp_ac_export_head_path_directory");
+        let paths = ClientPaths::from_roots(root.clone(), root.clone(), root.clone());
 
-        let path = resolve_export_head_path(&state, &state.target_tables).unwrap();
+        let path = resolve_export_head_path(&state, &state.target_tables, &paths, &root).unwrap();
 
-        assert!(path.to_string_lossy().starts_with("/tmp/export_head_"));
+        assert!(path.starts_with(&root));
+        assert!(
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("export_head_")
+        );
         assert!(path.to_string_lossy().ends_with(".csv"));
     }
 }

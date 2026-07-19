@@ -61,7 +61,12 @@ pub fn handle_export_json_action(
         }
     };
 
-    let xml_path = match super::xml::write_xml_output(page, &export_json) {
+    let xml_path = match super::xml::write_xml_output(
+        page,
+        &export_json,
+        &app_state.client_paths,
+        &app_state.output_dir,
+    ) {
         Ok(path) => path,
         Err(message) => {
             show_export_failed(app_state, orchestrator, message);
@@ -69,14 +74,32 @@ pub fn handle_export_json_action(
         }
     };
 
-    let (rendered_output, output_path) = match render_preview_output(page, &export_json) {
+    let (rendered_output, _) = match render_preview_output(page, &export_json) {
         Ok(output) => output,
         Err(message) => {
             show_export_failed(app_state, orchestrator, message);
             return;
         }
     };
+    let output_path = match write_rendered_text_output(page, &rendered_output, app_state) {
+        Ok(path) => path,
+        Err(message) => {
+            show_export_failed(app_state, orchestrator, message);
+            return;
+        }
+    };
 
+    let message = match output_path.as_deref() {
+        Some(text_path) => format!(
+            "Generated print JSON saved. XML written to {}. Text written to {}.",
+            xml_path.display(),
+            text_path
+        ),
+        None => format!(
+            "Generated print JSON saved. XML written to {}.",
+            xml_path.display()
+        ),
+    };
     app_state.pending_print_preview = Some(PrintPreviewData {
         context: page.context.clone(),
         document_run_id: response.document_id,
@@ -91,10 +114,6 @@ pub fn handle_export_json_action(
         output_path,
         archive_entries: Vec::new(),
     });
-    let message = format!(
-        "Generated print JSON saved. XML written to {}.",
-        xml_path.display()
-    );
     app_state.interaction.command_message = message.clone();
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
@@ -524,14 +543,40 @@ fn render_text_preview_for_path(
         )
     })?;
     let rendered = crate::text_template::render(&template_text, export_json);
-    let output_path = template_path.with_extension("export.txt");
-    std::fs::write(&output_path, &rendered).map_err(|error| {
+    Ok((rendered, None))
+}
+
+#[cfg(feature = "text-template")]
+fn write_rendered_text_output(
+    page: &PrintState,
+    rendered: &str,
+    app_state: &AppState,
+) -> Result<Option<String>, String> {
+    let Some(template) = page.selected_template() else {
+        return Ok(None);
+    };
+    if template.kind != PrintTemplateKind::Text {
+        return Ok(None);
+    }
+    let filename = crate::config::storage::sanitise_generated_filename(&format!(
+        "{}.export.txt",
+        template
+            .template_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("document")
+    ));
+    let output_path = app_state
+        .client_paths
+        .resolve_output_path(&app_state.output_dir, None, &filename)
+        .map_err(|error| error.to_string())?;
+    std::fs::write(&output_path, rendered).map_err(|error| {
         format!(
             "Failed to write rendered text output {}: {error}",
             output_path.display()
         )
     })?;
-    Ok((rendered, Some(output_path.display().to_string())))
+    Ok(Some(output_path.display().to_string()))
 }
 
 #[cfg(not(feature = "text-template"))]
@@ -550,6 +595,15 @@ fn render_text_preview_for_path(
     Ok(("Text template preview is not enabled.".to_string(), None))
 }
 
+#[cfg(not(feature = "text-template"))]
+fn write_rendered_text_output(
+    _page: &PrintState,
+    _rendered: &str,
+    _app_state: &AppState,
+) -> Result<Option<String>, String> {
+    Ok(None)
+}
+
 fn show_export_failed(
     app_state: &mut AppState,
     orchestrator: &mut ClientFocusManager,
@@ -562,4 +616,32 @@ fn show_export_failed(
         vec![crate::tr!("common-ok")],
         crate::ui::handlers::context::DialogPurpose::ExportFailed,
     )));
+}
+
+#[cfg(all(test, feature = "text-template"))]
+mod tests {
+    use super::render_text_preview_for_path;
+
+    #[test]
+    fn rendering_a_text_preview_does_not_write_an_output_file() {
+        let root = std::env::temp_dir().join(format!(
+            "komp_ac_print_preview_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let template = root.join("invoice.txt");
+        std::fs::write(&template, "Invoice preview").unwrap();
+
+        let (rendered, output_path) = render_text_preview_for_path(
+            template.to_str(),
+            &serde_json::json!({"invoice": "2026-001"}),
+        )
+        .unwrap();
+
+        assert_eq!(rendered, "Invoice preview");
+        assert!(output_path.is_none());
+        assert!(!template.with_extension("export.txt").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

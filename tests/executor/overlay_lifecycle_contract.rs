@@ -28,6 +28,7 @@ fn command_resolver() -> CommandResolver {
         picker: Default::default(),
         commands: CommandAliases::default(),
         terminal: Default::default(),
+        storage: Default::default(),
     };
     command_registry::build_resolver(&config, 1000)
 }

@@ -39,14 +39,17 @@ impl ExportData {
         } else {
             self.target_table.clone()
         };
-        format!("{}_{}_export.csv", self.target_profile, table_part)
+        crate::config::storage::sanitise_generated_filename(&format!(
+            "{}_{}_export.csv",
+            self.target_profile, table_part
+        ))
     }
 
     pub fn export_filename(&self) -> String {
         if self.filename.trim().is_empty() {
             self.default_export_path()
         } else {
-            self.filename.trim().to_string()
+            self.filename.clone()
         }
     }
 }

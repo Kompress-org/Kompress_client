@@ -308,6 +308,14 @@ pub struct Config {
     pub commands: CommandAliases,
     #[serde(default)]
     pub terminal: TerminalConfig,
+    #[serde(default)]
+    pub storage: StorageConfig,
+}
+
+#[derive(Debug, Deserialize, Serialize, Default)]
+pub struct StorageConfig {
+    #[serde(default)]
+    pub output_dir: Option<PathBuf>,
 }
 
 fn keys_to_value(keys: &[String]) -> Value {
@@ -331,14 +339,17 @@ fn insert_keybinding_section(
 }
 
 impl Config {
-    /// The on-disk config path (the client crate's `config.toml`).
-    pub fn config_path() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("config.toml")
+    pub fn config_path() -> Result<PathBuf> {
+        Ok(crate::config::storage::ClientPaths::discover()?.config_file())
     }
 
-    /// Loads the client configuration from `config.toml`.
     pub fn load() -> Result<Self> {
-        let path = Self::config_path();
+        let paths = crate::config::storage::ClientPaths::discover()?;
+        paths.bootstrap_config()?;
+        Self::load_from_path(&paths.config_file())
+    }
+
+    pub fn load_from_path(path: &Path) -> Result<Self> {
         let config_str = std::fs::read_to_string(&path)
             .with_context(|| format!("Failed to read config file at {:?}", path))?;
         let config: Config = toml::from_str(&config_str)
