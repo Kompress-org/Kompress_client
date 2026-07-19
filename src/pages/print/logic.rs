@@ -61,6 +61,14 @@ pub fn handle_export_json_action(
         }
     };
 
+    let xml_path = match super::xml::write_xml_output(page, &export_json) {
+        Ok(path) => path,
+        Err(message) => {
+            show_export_failed(app_state, orchestrator, message);
+            return;
+        }
+    };
+
     let (rendered_output, output_path) = match render_preview_output(page, &export_json) {
         Ok(output) => output,
         Err(message) => {
@@ -83,7 +91,10 @@ pub fn handle_export_json_action(
         output_path,
         archive_entries: Vec::new(),
     });
-    let message = "Generated print JSON saved.".to_string();
+    let message = format!(
+        "Generated print JSON saved. XML written to {}.",
+        xml_path.display()
+    );
     app_state.interaction.command_message = message.clone();
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
