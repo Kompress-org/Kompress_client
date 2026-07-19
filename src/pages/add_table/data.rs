@@ -1,5 +1,7 @@
 use ratatui::widgets::TableState;
-use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
+use tui_pages::canvas::{
+    DataProvider, FieldVisibility, FieldVisibilityContext, SuggestionItem, SuggestionTrigger,
+};
 
 const COLUMN_TYPES: &[&str] = &[
     "text",
@@ -388,45 +390,36 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const TABLE_NAME_FIELD_INDEX: usize = 0;
-    const COLUMN_NAME_FIELD_INDEX: usize = 1;
-    const COLUMN_TYPE_FIELD_INDEX: usize = 2;
-    const COLUMN_INDEXING_FIELD_INDEX: usize = 3;
-    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 4;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 5;
+    const FIELD_COUNT: usize = 8;
+    const PROFILE_NAME_FIELD_INDEX: usize = 0;
+    const TABLE_NAME_FIELD_INDEX: usize = 1;
+    const COLUMN_NAME_FIELD_INDEX: usize = 2;
+    const COLUMN_TYPE_FIELD_INDEX: usize = 3;
+    const COLUMN_INDEXING_FIELD_INDEX: usize = 4;
+    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 5;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 6;
+    const BASE_CURRENCY_FIELD_INDEX: usize = 7;
 
     pub fn input_field_count(&self) -> usize {
-        let base_count = if self.creating_new_profile { 6 } else { 5 };
-        if self.is_money_column_input() {
-            base_count + 2
-        } else {
-            base_count
-        }
+        self.visible_input_field_indices().len()
+    }
+
+    pub fn visible_input_field_indices(&self) -> Vec<usize> {
+        (0..Self::FIELD_COUNT)
+            .filter(|index| {
+                self.field_visibility(*index, FieldVisibilityContext::new(None))
+                    .is_visible()
+            })
+            .collect()
     }
 
     fn is_money_column_input(&self) -> bool {
         self.column_type_input.trim().eq_ignore_ascii_case("money")
     }
 
-    fn base_currency_field_index(&self) -> usize {
-        if self.is_money_column_input() {
-            Self::COLUMN_ROUNDING_FIELD_INDEX + 1
-        } else {
-            Self::COLUMN_RECOMPUTE_FIELD_INDEX + 1
-        }
-    }
-
-    fn field_index(&self, index: usize) -> Option<usize> {
-        if self.creating_new_profile {
-            index.checked_sub(1)
-        } else {
-            Some(index)
-        }
-    }
-
     /// Whether the given canvas field is the editable Profile-name field.
     fn is_profile_name_field(&self, field_index: usize) -> bool {
-        self.creating_new_profile && field_index == 0
+        self.creating_new_profile && field_index == Self::PROFILE_NAME_FIELD_INDEX
     }
 
     pub fn add_column_from_inputs(&mut self) -> Option<String> {
@@ -613,98 +606,87 @@ impl AddTableState {
 
 impl DataProvider for AddTableState {
     fn field_count(&self) -> usize {
-        self.input_field_count()
+        Self::FIELD_COUNT
     }
 
     fn field_name(&self, index: usize) -> &str {
-        if self.creating_new_profile && index == 0 {
-            return "Profile name";
-        }
-
-        match self.field_index(index) {
-            Some(Self::TABLE_NAME_FIELD_INDEX) => "Table name",
-            Some(Self::COLUMN_NAME_FIELD_INDEX) => "Column name",
-            Some(Self::COLUMN_TYPE_FIELD_INDEX) => "Column type",
-            Some(Self::COLUMN_INDEXING_FIELD_INDEX) => "Indexing",
-            Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => "Auto-update",
-            Some(index)
-                if self.is_money_column_input() && index == self.base_currency_field_index() =>
-            {
-                "Base currency"
-            }
-            Some(Self::COLUMN_ROUNDING_FIELD_INDEX) if self.is_money_column_input() => "Rounding",
+        match index {
+            Self::PROFILE_NAME_FIELD_INDEX => "Profile name",
+            Self::TABLE_NAME_FIELD_INDEX => "Table name",
+            Self::COLUMN_NAME_FIELD_INDEX => "Column name",
+            Self::COLUMN_TYPE_FIELD_INDEX => "Column type",
+            Self::COLUMN_INDEXING_FIELD_INDEX => "Indexing",
+            Self::COLUMN_RECOMPUTE_FIELD_INDEX => "Auto-update",
+            Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
+            Self::BASE_CURRENCY_FIELD_INDEX => "Base currency",
             _ => "",
         }
     }
 
     fn field_value(&self, index: usize) -> &str {
-        if self.creating_new_profile && index == 0 {
-            return &self.profile_name_input;
-        }
-
-        match self.field_index(index) {
-            Some(Self::TABLE_NAME_FIELD_INDEX) => &self.table_name,
-            Some(Self::COLUMN_NAME_FIELD_INDEX) => &self.column_name_input,
-            Some(Self::COLUMN_TYPE_FIELD_INDEX) => &self.column_type_input,
-            Some(Self::COLUMN_INDEXING_FIELD_INDEX) => &self.column_indexing_input,
-            Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => &self.column_recompute_input,
-            Some(index)
-                if self.is_money_column_input() && index == self.base_currency_field_index() =>
-            {
-                &self.base_currency
-            }
-            Some(Self::COLUMN_ROUNDING_FIELD_INDEX) if self.is_money_column_input() => {
-                &self.column_rounding_input
-            }
+        match index {
+            Self::PROFILE_NAME_FIELD_INDEX => &self.profile_name_input,
+            Self::TABLE_NAME_FIELD_INDEX => &self.table_name,
+            Self::COLUMN_NAME_FIELD_INDEX => &self.column_name_input,
+            Self::COLUMN_TYPE_FIELD_INDEX => &self.column_type_input,
+            Self::COLUMN_INDEXING_FIELD_INDEX => &self.column_indexing_input,
+            Self::COLUMN_RECOMPUTE_FIELD_INDEX => &self.column_recompute_input,
+            Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
+            Self::BASE_CURRENCY_FIELD_INDEX => &self.base_currency,
             _ => "",
         }
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
-        if self.creating_new_profile && index == 0 {
-            self.profile_name_input = value;
-        } else {
-            match self.field_index(index) {
-                Some(Self::TABLE_NAME_FIELD_INDEX) => self.table_name = value,
-                Some(Self::COLUMN_NAME_FIELD_INDEX) => self.column_name_input = value,
-                Some(Self::COLUMN_TYPE_FIELD_INDEX) => self.column_type_input = value,
-                Some(Self::COLUMN_INDEXING_FIELD_INDEX) => self.column_indexing_input = value,
-                Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) => self.column_recompute_input = value,
-                Some(index)
-                    if self.is_money_column_input() && index == self.base_currency_field_index() =>
-                {
-                    self.base_currency = value
-                }
-                Some(Self::COLUMN_ROUNDING_FIELD_INDEX) if self.is_money_column_input() => {
-                    self.column_rounding_input = value
-                }
-                _ => return,
-            }
+        match index {
+            Self::PROFILE_NAME_FIELD_INDEX => self.profile_name_input = value,
+            Self::TABLE_NAME_FIELD_INDEX => self.table_name = value,
+            Self::COLUMN_NAME_FIELD_INDEX => self.column_name_input = value,
+            Self::COLUMN_TYPE_FIELD_INDEX => self.column_type_input = value,
+            Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
+            Self::COLUMN_RECOMPUTE_FIELD_INDEX => self.column_recompute_input = value,
+            Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
+            Self::BASE_CURRENCY_FIELD_INDEX => self.base_currency = value,
+            _ => return,
         }
 
         self.has_unsaved_changes = true;
     }
 
+    fn field_visibility(
+        &self,
+        field_index: usize,
+        _context: FieldVisibilityContext,
+    ) -> FieldVisibility {
+        match field_index {
+            Self::PROFILE_NAME_FIELD_INDEX => FieldVisibility::when(self.creating_new_profile),
+            Self::COLUMN_ROUNDING_FIELD_INDEX | Self::BASE_CURRENCY_FIELD_INDEX => {
+                FieldVisibility::when(self.is_money_column_input())
+            }
+            _ => FieldVisibility::Visible,
+        }
+    }
+
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.is_profile_name_field(field_index)
             || (self.is_money_column_input()
-                && self.field_index(field_index) == Some(self.base_currency_field_index()))
-            || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
-            || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
-            || self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX)
+                && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
+            || field_index == Self::COLUMN_TYPE_FIELD_INDEX
+            || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
+            || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
             || (self.is_money_column_input()
-                && self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX))
+                && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if self.is_profile_name_field(field_index)
             || (self.is_money_column_input()
-                && self.field_index(field_index) == Some(self.base_currency_field_index()))
-            || self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX)
-            || self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX)
-            || self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX)
+                && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
+            || field_index == Self::COLUMN_TYPE_FIELD_INDEX
+            || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
+            || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
             || (self.is_money_column_input()
-                && self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX))
+                && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
         } else {
@@ -716,17 +698,17 @@ impl DataProvider for AddTableState {
         if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
         } else if self.is_money_column_input()
-            && self.field_index(field_index) == Some(self.base_currency_field_index())
+            && field_index == Self::BASE_CURRENCY_FIELD_INDEX
         {
             currency_suggestions(query)
-        } else if self.field_index(field_index) == Some(Self::COLUMN_TYPE_FIELD_INDEX) {
+        } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
             column_type_suggestions_sync(query)
-        } else if self.field_index(field_index) == Some(Self::COLUMN_INDEXING_FIELD_INDEX) {
+        } else if field_index == Self::COLUMN_INDEXING_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
-        } else if self.field_index(field_index) == Some(Self::COLUMN_RECOMPUTE_FIELD_INDEX) {
+        } else if field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if self.is_money_column_input()
-            && self.field_index(field_index) == Some(Self::COLUMN_ROUNDING_FIELD_INDEX)
+            && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX
         {
             fixed_suggestions(query, ROUNDING_VALUES)
         } else {
@@ -764,19 +746,25 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 5);
-        assert_eq!(state.field_name(3), "Indexing");
-        assert_eq!(state.field_value(3), "no");
-        assert_eq!(state.field_name(4), "Auto-update");
+        assert_eq!(state.field_count(), 8);
+        assert_eq!(state.input_field_count(), 5);
+        assert_eq!(state.field_name(4), "Indexing");
         assert_eq!(state.field_value(4), "no");
+        assert_eq!(state.field_name(5), "Auto-update");
+        assert_eq!(state.field_value(5), "no");
+        assert_eq!(
+            state.field_visibility(6, FieldVisibilityContext::new(None)),
+            FieldVisibility::Hidden
+        );
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 7);
-        assert_eq!(state.field_name(5), "Rounding");
-        assert_eq!(state.field_value(5), "none");
-        assert_eq!(state.field_name(6), "Base currency");
-        assert_eq!(state.field_value(6), "EUR");
+        assert_eq!(state.field_count(), 8);
+        assert_eq!(state.input_field_count(), 7);
+        assert_eq!(state.field_name(6), "Rounding");
+        assert_eq!(state.field_value(6), "none");
+        assert_eq!(state.field_name(7), "Base currency");
+        assert_eq!(state.field_value(7), "EUR");
     }
 
     #[test]

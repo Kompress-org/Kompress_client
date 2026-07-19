@@ -167,7 +167,7 @@ fn render_columns_step(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let input_height = state.editor.data_provider().input_field_count() as u16 + 1;
+    let input_height = state.editor.visible_field_count() as u16 + 1;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([

@@ -389,7 +389,7 @@ impl Focusable for AddTablePageState {
         match self.state.step {
             // Columns step: the input panel (canvas fields) is on screen.
             AddTableStep::Columns => PageFocusBuilder::new()
-                .canvas_fields(self.state.input_field_count())
+                .canvas_field_indices(self.editor.navigable_field_indices())
                 .button(AddTableButton::AddColumn.index())
                 .section(AddTableSection::Columns as usize)
                 .button(AddTableButton::Continue.index())
