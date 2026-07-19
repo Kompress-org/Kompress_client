@@ -53,6 +53,7 @@ pub fn config_with_bindings(configure: impl FnOnce(&mut ModeKeybindings)) -> Con
         editor: EditorConfig::default(),
         picker: Default::default(),
         commands: CommandAliases::default(),
+        terminal: Default::default(),
     }
 }
 

@@ -13,9 +13,11 @@ pub struct TerminalCore {
 }
 
 impl TerminalCore {
-    pub fn new() -> Result<Self> {
+    pub fn new(mouse_capture: bool) -> Result<Self> {
         let input_session = CrosstermInputSession::install_with_options(
-            CrosstermInputOptions::default().with_alternate_screen(true),
+            CrosstermInputOptions::default()
+                .with_alternate_screen(true)
+                .with_mouse_capture(mouse_capture),
         )?;
         let stdout = stdout();
         let backend = CrosstermBackend::new(stdout);

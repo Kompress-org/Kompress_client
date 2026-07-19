@@ -112,6 +112,12 @@ fn default_theme() -> String {
     "light".to_string()
 }
 
+#[derive(Debug, Deserialize, Serialize, Default)]
+pub struct TerminalConfig {
+    #[serde(default)]
+    pub mouse: bool,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct PickerConfig {
     #[serde(default = "default_picker_order_by")]
@@ -300,6 +306,8 @@ pub struct Config {
     pub picker: PickerConfig,
     #[serde(default)]
     pub commands: CommandAliases,
+    #[serde(default)]
+    pub terminal: TerminalConfig,
 }
 
 fn keys_to_value(keys: &[String]) -> Value {
@@ -507,5 +515,11 @@ default_order_by = "created_at sideways"
         );
 
         assert!(config.picker.validate().is_err());
+    }
+
+    #[test]
+    fn mouse_is_disabled_by_default_and_can_be_enabled() {
+        assert!(!config_from("").terminal.mouse);
+        assert!(config_from("[terminal]\nmouse = true\n").terminal.mouse);
     }
 }
