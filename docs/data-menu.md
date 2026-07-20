@@ -92,12 +92,21 @@ adds available information such as:
 - source crate and logical type;
 - stored and formatted display values;
 - semantic display configuration;
-- relevant facts such as country code, email domain, GTIN format, or check
-  digit;
+- Jiff date/time components, weekday, ordinal day, and calendar lengths;
+- phone country, calling code, national number, detected number type, and
+  E.164, international, national, and RFC 3966 representations;
+- IBAN country, check digits, BBAN, bank and branch identifiers, and electronic
+  and paper representations;
+- email local part, domain, display name, normalized address, and `mailto` URI;
+- credit-card brand, digit count, Luhn result, and brand-specific length
+  validity;
+- GTIN format, required length, payload, check digit, and an available repair
+  candidate;
 - validity status and every semantic diagnostic.
 
-Credit-card storage is deliberately shown only as a masked last-four value.
-The full stored credit-card number is not copied into the data menu.
+Credit-card stored and display values are deliberately shown only as a masked
+last-four value. The full credit-card number is never copied into the data
+menu.
 
 Automatic rows are refreshed before each UI draw and removed when the active
 field has no supported semantic or Canvas focus is left. They are maintained

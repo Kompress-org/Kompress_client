@@ -415,10 +415,10 @@ impl AddTableState {
     const COLUMN_TYPE_FIELD_INDEX: usize = 3;
     const TEMPORAL_TYPE_FIELD_INDEX: usize = 4;
     const GTIN_TYPE_FIELD_INDEX: usize = 5;
-    const COLUMN_INDEXING_FIELD_INDEX: usize = 6;
-    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 7;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 8;
-    const BASE_CURRENCY_FIELD_INDEX: usize = 9;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 6;
+    const BASE_CURRENCY_FIELD_INDEX: usize = 7;
+    const COLUMN_INDEXING_FIELD_INDEX: usize = 8;
+    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 9;
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -845,12 +845,12 @@ mod tests {
         let mut state = AddTableState::default();
         assert_eq!(state.field_count(), 10);
         assert_eq!(state.input_field_count(), 5);
-        assert_eq!(state.field_name(6), "Indexing");
-        assert_eq!(state.field_value(6), "no");
-        assert_eq!(state.field_name(7), "Auto-update");
-        assert_eq!(state.field_value(7), "no");
+        assert_eq!(state.field_name(8), "Indexing");
+        assert_eq!(state.field_value(8), "no");
+        assert_eq!(state.field_name(9), "Auto-update");
+        assert_eq!(state.field_value(9), "no");
         assert_eq!(
-            state.field_visibility(8, FieldVisibilityContext::new(None)),
+            state.field_visibility(6, FieldVisibilityContext::new(None)),
             FieldVisibility::Hidden
         );
 
@@ -858,10 +858,12 @@ mod tests {
 
         assert_eq!(state.field_count(), 10);
         assert_eq!(state.input_field_count(), 7);
-        assert_eq!(state.field_name(8), "Rounding");
-        assert_eq!(state.field_value(8), "none");
-        assert_eq!(state.field_name(9), "Base currency");
-        assert_eq!(state.field_value(9), "EUR");
+        assert_eq!(state.field_name(6), "Rounding");
+        assert_eq!(state.field_value(6), "none");
+        assert_eq!(state.field_name(7), "Base currency");
+        assert_eq!(state.field_value(7), "EUR");
+        assert_eq!(state.field_name(8), "Indexing");
+        assert_eq!(state.field_name(9), "Auto-update");
     }
 
     #[test]

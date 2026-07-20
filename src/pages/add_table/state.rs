@@ -520,8 +520,8 @@ mod tests {
         assert_eq!(page.state.field_name(2), "Column name");
         assert!(page.state.supports_suggestions(0));
         assert!(page.state.supports_suggestions(3));
-        assert!(page.state.supports_suggestions(6));
-        assert!(page.state.supports_suggestions(7));
+        assert!(page.state.supports_suggestions(8));
+        assert!(page.state.supports_suggestions(9));
     }
 
     #[test]

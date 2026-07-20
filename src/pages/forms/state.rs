@@ -4,6 +4,10 @@ use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::GrpcClient;
 use common::proto::komp_ac::search::search_response::Hit;
+use email_address::EmailAddress;
+use iban::{Iban, IbanLike};
+use jiff::civil;
+use phonenumber::{Mode as PhoneNumberMode, metadata::DATABASE as PHONE_NUMBER_DATABASE};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
 use std::collections::HashMap;
@@ -115,50 +119,12 @@ impl ClientFieldSemantic {
 
     fn data_facts(self, raw: &str) -> Vec<(String, String)> {
         match self {
-            Self::Jiff(_) => Vec::new(),
-            Self::Phone(_) => vec![(
-                "Dialable characters".to_string(),
-                raw.chars()
-                    .filter(|character| character.is_ascii_digit() || *character == '+')
-                    .collect(),
-            )],
-            Self::Iban(_) => {
-                let compact = raw
-                    .chars()
-                    .filter(|character| !character.is_whitespace())
-                    .collect::<String>();
-                vec![
-                    (
-                        "Country code".to_string(),
-                        compact.chars().take(2).collect(),
-                    ),
-                    ("Electronic value".to_string(), compact),
-                ]
-            }
-            Self::EmailAddress(_) => vec![(
-                "Domain".to_string(),
-                raw.rsplit_once('@')
-                    .map(|(_, domain)| domain.to_string())
-                    .unwrap_or_default(),
-            )],
-            Self::CreditCard(_) => {
-                let last_four = raw.chars().rev().take(4).collect::<String>();
-                vec![(
-                    "Stored value".to_string(),
-                    if last_four.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            "•••• {}",
-                            last_four.chars().rev().collect::<String>()
-                        )
-                    },
-                )]
-            }
-            Self::Gtin(_) => vec![(
-                "Check digit".to_string(),
-                raw.chars().last().map(String::from).unwrap_or_default(),
-            )],
+            Self::Jiff(semantic) => jiff_data_facts(semantic, raw),
+            Self::Phone(semantic) => phone_data_facts(semantic, raw),
+            Self::Iban(_) => iban_data_facts(raw),
+            Self::EmailAddress(_) => email_data_facts(raw),
+            Self::CreditCard(_) => credit_card_data_facts(raw),
+            Self::Gtin(semantic) => gtin_data_facts(semantic, raw),
         }
     }
 
@@ -172,6 +138,216 @@ impl ClientFieldSemantic {
             Self::Gtin(semantic) => semantic,
         }
     }
+}
+
+fn jiff_data_facts(semantic: JiffFieldType, raw: &str) -> Vec<(String, String)> {
+    let candidate = FieldSemantic::display_value(&semantic, raw).replace(' ', "T");
+    match semantic {
+        JiffFieldType::Date => candidate
+            .parse::<civil::Date>()
+            .map(date_data_facts)
+            .unwrap_or_default(),
+        JiffFieldType::Time { .. } => candidate
+            .parse::<civil::Time>()
+            .map(time_data_facts)
+            .unwrap_or_default(),
+        JiffFieldType::RawDateTime { .. }
+        | JiffFieldType::UserDateTime { .. }
+        | JiffFieldType::Instant { .. } => candidate
+            .parse::<civil::DateTime>()
+            .map(datetime_data_facts)
+            .unwrap_or_default(),
+    }
+}
+
+fn date_data_facts(date: civil::Date) -> Vec<(String, String)> {
+    vec![
+        ("Year".to_string(), date.year().to_string()),
+        ("Month".to_string(), date.month().to_string()),
+        ("Day".to_string(), date.day().to_string()),
+        ("Weekday".to_string(), format!("{:?}", date.weekday())),
+        ("Day of year".to_string(), date.day_of_year().to_string()),
+        ("Days in month".to_string(), date.days_in_month().to_string()),
+        ("Days in year".to_string(), date.days_in_year().to_string()),
+    ]
+}
+
+fn time_data_facts(time: civil::Time) -> Vec<(String, String)> {
+    vec![
+        ("Hour".to_string(), time.hour().to_string()),
+        ("Minute".to_string(), time.minute().to_string()),
+        ("Second".to_string(), time.second().to_string()),
+        (
+            "Nanosecond".to_string(),
+            time.subsec_nanosecond().to_string(),
+        ),
+    ]
+}
+
+fn datetime_data_facts(datetime: civil::DateTime) -> Vec<(String, String)> {
+    let mut rows = date_data_facts(datetime.date());
+    rows.extend(time_data_facts(datetime.time()));
+    rows
+}
+
+fn phone_data_facts(semantic: PhoneNumberField, raw: &str) -> Vec<(String, String)> {
+    let dialable = raw
+        .chars()
+        .filter(|character| character.is_ascii_digit() || *character == '+')
+        .collect::<String>();
+    let mut rows = vec![("Dialable characters".to_string(), dialable)];
+    let Ok(number) = phonenumber::parse(semantic.default_country(), raw) else {
+        return rows;
+    };
+
+    rows.extend([
+        (
+            "Country".to_string(),
+            number
+                .country()
+                .id()
+                .map(|country| country.as_ref().to_string())
+                .unwrap_or_else(|| "Unknown".to_string()),
+        ),
+        (
+            "Calling code".to_string(),
+            format!("+{}", number.country().code()),
+        ),
+        ("National number".to_string(), number.national().to_string()),
+        (
+            "Number type".to_string(),
+            format!("{:?}", number.number_type(&PHONE_NUMBER_DATABASE)),
+        ),
+        (
+            "E.164".to_string(),
+            number.format().mode(PhoneNumberMode::E164).to_string(),
+        ),
+        (
+            "International".to_string(),
+            number
+                .format()
+                .mode(PhoneNumberMode::International)
+                .to_string(),
+        ),
+        (
+            "National".to_string(),
+            number
+                .format()
+                .mode(PhoneNumberMode::National)
+                .to_string(),
+        ),
+        (
+            "RFC 3966".to_string(),
+            number.format().mode(PhoneNumberMode::Rfc3966).to_string(),
+        ),
+    ]);
+    if let Some(extension) = number.extension() {
+        rows.push(("Extension".to_string(), extension.to_string()));
+    }
+    rows
+}
+
+fn iban_data_facts(raw: &str) -> Vec<(String, String)> {
+    let compact = raw
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .map(|character| character.to_ascii_uppercase())
+        .collect::<String>();
+    let Ok(iban) = compact.parse::<Iban>() else {
+        return Vec::new();
+    };
+
+    vec![
+        ("Country code".to_string(), iban.country_code().to_string()),
+        (
+            "Check digits".to_string(),
+            iban.check_digits_str().to_string(),
+        ),
+        ("BBAN".to_string(), iban.bban().to_string()),
+        (
+            "Bank identifier".to_string(),
+            iban.bank_identifier().unwrap_or("Not defined").to_string(),
+        ),
+        (
+            "Branch identifier".to_string(),
+            iban.branch_identifier().unwrap_or("Not defined").to_string(),
+        ),
+        (
+            "Electronic".to_string(),
+            iban.electronic_str().to_string(),
+        ),
+        ("Paper".to_string(), iban.to_string()),
+    ]
+}
+
+fn email_data_facts(raw: &str) -> Vec<(String, String)> {
+    let Ok(address) = raw.parse::<EmailAddress>() else {
+        return Vec::new();
+    };
+
+    vec![
+        ("Local part".to_string(), address.local_part().to_string()),
+        ("Domain".to_string(), address.domain().to_string()),
+        ("Display name".to_string(), address.display_part().to_string()),
+        ("Email".to_string(), address.email()),
+        ("URI".to_string(), address.to_uri()),
+    ]
+}
+
+fn credit_card_data_facts(raw: &str) -> Vec<(String, String)> {
+    let masked = masked_credit_card_value(raw);
+    let ascii_digits_only = raw.chars().all(|character| character.is_ascii_digit());
+    let mut rows = vec![
+        ("Stored value".to_string(), masked),
+        ("Digits".to_string(), raw.len().to_string()),
+    ];
+    if !raw.is_empty() && ascii_digits_only {
+        rows.push((
+            "Luhn checksum".to_string(),
+            card_validate::Validate::is_luhn_valid(raw).to_string(),
+        ));
+    }
+    if let Ok(card_type) = card_validate::Validate::evaluate_type(raw) {
+        rows.push(("Card type".to_string(), card_type.to_string()));
+        rows.push((
+            "Valid length".to_string(),
+            card_validate::Validate::is_length_valid(raw, &card_type).to_string(),
+        ));
+    }
+    rows
+}
+
+fn masked_credit_card_value(raw: &str) -> String {
+    let last_four = raw.chars().rev().take(4).collect::<String>();
+    if last_four.is_empty() {
+        String::new()
+    } else {
+        format!("•••• {}", last_four.chars().rev().collect::<String>())
+    }
+}
+
+fn gtin_data_facts(semantic: GtinField, raw: &str) -> Vec<(String, String)> {
+    let payload = raw
+        .get(..raw.len().saturating_sub(1))
+        .unwrap_or_default()
+        .to_string();
+    let check_digit = raw.chars().last().map(String::from).unwrap_or_default();
+    let repaired = match semantic.format().digits() {
+        8 => gtin_validate::gtin8::fix(raw).ok(),
+        12 => gtin_validate::gtin12::fix(raw).ok(),
+        13 => gtin_validate::gtin13::fix(raw).ok(),
+        14 => gtin_validate::gtin14::fix(raw).ok(),
+        _ => None,
+    };
+
+    let mut rows = vec![
+        ("Payload".to_string(), payload),
+        ("Check digit".to_string(), check_digit),
+    ];
+    if let Some(repaired) = repaired.filter(|repaired| repaired != raw) {
+        rows.push(("Repair candidate".to_string(), repaired));
+    }
+    rows
 }
 
 impl FieldSemantic for ClientFieldSemantic {
@@ -278,7 +454,11 @@ impl FormState {
         let raw = self.values.get(field_index)?.as_str();
         let semantic = *self.field_semantics.get(field_index)?.as_ref()?;
         let implementation = semantic.semantic();
-        let display = implementation.display_value(raw);
+        let display = if matches!(semantic, ClientFieldSemantic::CreditCard(_)) {
+            masked_credit_card_value(raw)
+        } else {
+            implementation.display_value(raw)
+        };
         let diagnostics = implementation.diagnostics(raw);
 
         let mut rows = vec![
@@ -837,19 +1017,40 @@ mod tests {
     #[test]
     fn resolves_and_reports_every_supported_typed_field() {
         let cases = [
-            ("date", "2026-07-20", "jiff"),
-            ("phone", "+421905123456", "phonenumber"),
-            ("iban", "SK3112000000198742637541", "iban_validate"),
+            ("date", "2026-07-20", "jiff", ("Year", "2026")),
+            (
+                "phone",
+                "+421905123456",
+                "phonenumber",
+                ("Country", "SK"),
+            ),
+            (
+                "iban",
+                "SK3112000000198742637541",
+                "iban_validate",
+                ("Bank identifier", "1200"),
+            ),
             (
                 "email_address",
                 "user@example.com",
                 "email_address",
+                ("Local part", "user"),
             ),
-            ("credit_card", "4539571147647251", "card_validate"),
-            ("gtin_13", "1498279802125", "gtin_validate"),
+            (
+                "credit_card",
+                "4539571147647251",
+                "card_validate",
+                ("Card type", "Visa"),
+            ),
+            (
+                "gtin_13",
+                "1498279802125",
+                "gtin_validate",
+                ("Payload", "149827980212"),
+            ),
         ];
 
-        for (data_type, value, source) in cases {
+        for (data_type, value, source, expected_fact) in cases {
             let mut state = FormState::new(
                 "profile".to_string(),
                 "table".to_string(),
@@ -863,7 +1064,36 @@ mod tests {
 
             assert!(rows.contains(&("Source crate".to_string(), source.to_string())));
             assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
+            assert!(rows.contains(&(
+                expected_fact.0.to_string(),
+                expected_fact.1.to_string()
+            )));
         }
+    }
+
+    #[test]
+    fn credit_card_menu_never_exposes_the_full_number() {
+        let card_number = "4539571147647251";
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("credit_card")],
+        );
+        state.values[0] = card_number.to_string();
+
+        let (_, rows) = state.semantic_data_menu(0).expect("credit-card data menu");
+
+        assert!(rows.contains(&(
+            "Stored value".to_string(),
+            "•••• 7251".to_string()
+        )));
+        assert!(rows.contains(&(
+            "Display value".to_string(),
+            "•••• 7251".to_string()
+        )));
+        assert!(!rows.iter().any(|(_, value)| value.contains(card_number)));
+        assert!(rows.contains(&("Luhn checksum".to_string(), "true".to_string())));
+        assert!(rows.contains(&("Valid length".to_string(), "true".to_string())));
     }
 
     #[test]
