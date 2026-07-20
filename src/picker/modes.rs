@@ -96,6 +96,7 @@ pub struct FormPickerState {
     pub table_name: String,
     pub search_scope: FormPickerSearchScope,
     pub available_columns: Vec<String>,
+    pub default_order_by: Option<String>,
     pub last_dispatched_query: String,
     pub request_id: u64,
     pub loading: bool,
@@ -111,6 +112,7 @@ impl FormPickerState {
         table_name: String,
         search_scope: FormPickerSearchScope,
         available_columns: Vec<String>,
+        default_order_by: Option<String>,
     ) -> Self {
         Self {
             path,
@@ -118,6 +120,7 @@ impl FormPickerState {
             table_name,
             search_scope,
             available_columns,
+            default_order_by,
             last_dispatched_query: String::new(),
             request_id: 0,
             loading: false,

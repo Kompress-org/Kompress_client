@@ -144,13 +144,8 @@ pub fn build_form_picker(
         form_state.table_name.clone(),
         search_scope,
         available_columns,
+        default_order_by.map(str::trim).map(str::to_string),
     ));
-    if let Some(default_order_by) = default_order_by {
-        picker
-            .input_mut()
-            .set_text(format!("%order_by {}", default_order_by.trim()));
-        picker.refresh_filter();
-    }
     picker
 }
 
@@ -304,6 +299,7 @@ pub fn schedule_active_form_picker_search(
     let profile_name = form_picker.profile_name.clone();
     let current_table_name = form_picker.table_name.clone();
     let search_scope = form_picker.search_scope;
+    let default_order_by = form_picker.default_order_by.clone();
     let last_dispatched_query = form_picker.last_dispatched_query.clone();
     let loading = form_picker.loading;
     let next_request_id = form_picker.request_id.wrapping_add(1);
@@ -347,7 +343,8 @@ pub fn schedule_active_form_picker_search(
         return;
     }
 
-    let parsed_query = parse_form_picker_query(&query, &query_context);
+    let mut parsed_query = parse_form_picker_query(&query, &query_context);
+    apply_default_order(&mut parsed_query, default_order_by.as_deref());
     if let Some(error) = parsed_query.order_error.as_deref() {
         if let Some(form_picker) = picker.form_mode_mut() {
             form_picker.request_id = next_request_id;
@@ -511,8 +508,10 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let table_name = form_picker.table_name.clone();
     let available_columns = form_picker.available_columns.clone();
     let search_scope = form_picker.search_scope;
+    let default_order_by = form_picker.default_order_by.clone();
     let query_context = build_form_picker_query_context(app_state, &path, &available_columns);
-    let parsed_query = parse_form_picker_query(&query, &query_context);
+    let mut parsed_query = parse_form_picker_query(&query, &query_context);
+    apply_default_order(&mut parsed_query, default_order_by.as_deref());
     if parsed_query.order_error.is_some() {
         return;
     }
@@ -1340,6 +1339,29 @@ fn parse_form_picker_query(query: &str, context: &FormPickerQueryContext) -> Par
     }
 }
 
+fn apply_default_order(parsed: &mut ParsedFormPickerQuery, default_order_by: Option<&str>) {
+    if parsed.order_explicit {
+        return;
+    }
+
+    let Some(default_order_by) = default_order_by else {
+        return;
+    };
+    let terms = default_order_by.split_whitespace().collect::<Vec<_>>();
+    let [column, direction] = terms.as_slice() else {
+        return;
+    };
+    let direction = match direction.to_ascii_lowercase().as_str() {
+        "asc" => SearchOrderDirection::Asc,
+        "desc" => SearchOrderDirection::Desc,
+        _ => return,
+    };
+    parsed.order = FormPickerOrder {
+        column: (*column).to_string(),
+        direction,
+    };
+}
+
 fn row_id_query_from_picker_text(
     free_query: &str,
     table_is_scoped: bool,
@@ -1779,7 +1801,7 @@ mod tests {
     }
 
     #[test]
-    fn configured_default_order_is_inserted_into_current_table_picker() {
+    fn configured_default_order_keeps_current_table_picker_query_empty() {
         let form_state = FormState::new("finance".to_string(), "invoice".to_string(), Vec::new());
         let picker = build_form_picker(
             "finance/invoice",
@@ -1788,9 +1810,10 @@ mod tests {
             Some("row_display_column asc"),
         );
 
+        assert!(picker.input_ref().text().is_empty());
         assert_eq!(
-            picker.input_ref().text(),
-            "%order_by row_display_column asc"
+            picker.form_mode_ref().unwrap().default_order_by.as_deref(),
+            Some("row_display_column asc")
         );
     }
 
@@ -1814,6 +1837,28 @@ mod tests {
         assert_eq!(parsed.order.column, "position");
         assert_eq!(parsed.order.direction, SearchOrderDirection::Desc);
         assert!(parsed.order_error.is_none());
+    }
+
+    #[test]
+    fn configured_default_order_is_applied_without_becoming_explicit() {
+        let mut parsed = parse_form_picker_query("", &query_context());
+
+        apply_default_order(&mut parsed, Some("row_display_column asc"));
+
+        assert_eq!(parsed.order.column, "row_display_column");
+        assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
+        assert!(!parsed.order_explicit);
+    }
+
+    #[test]
+    fn explicit_order_overrides_configured_default() {
+        let mut parsed = parse_form_picker_query("%order_by created_at desc", &query_context());
+
+        apply_default_order(&mut parsed, Some("row_display_column asc"));
+
+        assert_eq!(parsed.order.column, "created_at");
+        assert_eq!(parsed.order.direction, SearchOrderDirection::Desc);
+        assert!(parsed.order_explicit);
     }
 
     #[test]

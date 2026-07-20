@@ -900,8 +900,7 @@ impl ActionExecutor {
                     grpc,
                     path,
                     crate::picker::FormPickerSearchScope::CurrentTable,
-                    (!config.picker.is_builtin_position_order())
-                        .then_some(config.picker.default_order_by.as_str()),
+                    Some(config.picker.default_order_by.as_str()),
                 );
                 return None;
             }
