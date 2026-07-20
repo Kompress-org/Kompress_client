@@ -1317,10 +1317,7 @@ impl ActionExecutor {
                             if matches!(target, Some(FocusTarget::CommandBar))
                                 && state.interaction.command_input.autocomplete_selected()
                             {
-                                state
-                                    .interaction
-                                    .command_input
-                                    .refresh_completions(&command_resolver.registry);
+                                command_resolver.touch();
                             }
                             None
                         }

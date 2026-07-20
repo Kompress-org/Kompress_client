@@ -38,10 +38,9 @@ pub fn bottom_panel_constraints(
         focus_manager.current_target(),
         Some(FocusTarget::CommandBar)
     ) {
-        1 + tui_pages::completion_menu_height(
-            app_state.interaction.command_input.completions(),
-            COMMAND_COMPLETION_MAX_ROWS,
-        )
+        let completions = app_state.interaction.command_input.completions();
+        1 + tui_pages::completion_description_height(completions)
+            + tui_pages::completion_menu_height(completions, COMMAND_COMPLETION_MAX_ROWS)
     } else {
         0
     };

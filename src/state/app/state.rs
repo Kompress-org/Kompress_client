@@ -5,6 +5,8 @@ use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
 use crate::config::storage::ClientPaths;
 use crate::editor_instance::EditorInstanceId;
+use crate::interaction::action::ResolvedAction;
+use crate::interaction::actions;
 use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveCompletion;
@@ -41,6 +43,7 @@ pub struct UiState {
 pub struct CommandBarState {
     input: TextInputState,
     completions: CompletionMenuData,
+    completion_tab_active: bool,
 }
 
 impl CommandBarState {
@@ -52,6 +55,7 @@ impl CommandBarState {
         self.input.set_text("");
         self.input.enter_edit_mode();
         self.completions.clear();
+        self.completion_tab_active = false;
     }
 
     pub fn push_char(&mut self, c: char) {
@@ -75,21 +79,42 @@ impl CommandBarState {
         &self.completions
     }
 
-    pub fn completions_mut(&mut self) -> &mut CompletionMenuData {
-        &mut self.completions
+    pub fn select_next_completion(&mut self) {
+        self.completions.select_next();
+        self.completion_tab_active = false;
     }
 
-    pub fn refresh_completions<A>(&mut self, registry: &CommandRegistry<A>) {
+    pub fn select_previous_completion(&mut self) {
+        self.completions.select_previous();
+        self.completion_tab_active = false;
+    }
+
+    pub fn refresh_completions(&mut self, registry: &CommandRegistry<ResolvedAction>) {
+        let action_registry = actions::action_registry();
         let entries = registry
             .completions(self.text())
             .into_iter()
             .map(|hint| {
-                CompletionEntry::new(hint.alias, hint.action_name.replace('_', " "))
+                let description = registry
+                    .match_action(&hint.alias)
+                    .and_then(|action| {
+                        action_registry
+                            .entries()
+                            .iter()
+                            .find(|entry| entry.action == action)
+                            .map(|entry| entry.description.to_string())
+                    })
+                    .unwrap_or_else(|| hint.action_name.replace('_', " "));
+                CompletionEntry::new(hint.alias, description)
             });
         self.completions.set_entries(entries);
+        self.completion_tab_active = false;
     }
 
     pub fn autocomplete_selected(&mut self) -> bool {
+        if self.completion_tab_active {
+            self.completions.select_next();
+        }
         let Some(insert_text) = self
             .completions
             .selected_entry()
@@ -99,6 +124,7 @@ impl CommandBarState {
         };
         self.input.set_text(insert_text);
         self.input.enter_edit_mode();
+        self.completion_tab_active = true;
         true
     }
 }
@@ -110,6 +136,7 @@ impl Default for CommandBarState {
         Self {
             input,
             completions: CompletionMenuData::default(),
+            completion_tab_active: false,
         }
     }
 }
