@@ -338,10 +338,14 @@ pub async fn run_ui() -> Result<()> {
                     &mut app_state,
                     &mut grpc_client,
                 );
-                app_state.interaction.key_menu = crate::key_menu::from_input_status(
-                    event_handler.tui.input.tracker.get(),
-                    &output.status,
-                );
+                app_state.interaction.keybinding_menu = if config.key_menu.show_keybindings {
+                    crate::key_menu::from_input_status(
+                        event_handler.tui.input.tracker.get(),
+                        &output.status,
+                    )
+                } else {
+                    None
+                };
                 if get_current_position(&router, &mut app_state) != position_before_event {
                     event_handler.tui.reset_input_routing();
                 }

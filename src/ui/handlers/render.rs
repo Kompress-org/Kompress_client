@@ -406,10 +406,19 @@ pub fn render_ui(
         focus_manager,
     );
 
-    if let Some(key_menu) = app_state.interaction.key_menu.as_ref() {
-        let key_menu_theme =
-            tui_pages::KeyMenuTheme::from_theme_styles(app_state.theme_manager.styles());
-        tui_pages::render_key_menu(f, f.area(), key_menu, &key_menu_theme);
+    let key_menu_theme =
+        tui_pages::KeyMenuTheme::from_theme_styles(app_state.theme_manager.styles());
+    if !app_state.interaction.data_menu.is_empty() {
+        tui_pages::render_key_menu(
+            f,
+            f.area(),
+            app_state.interaction.data_menu.as_key_menu(),
+            &key_menu_theme,
+        );
+    }
+    if let Some(keybinding_menu) = app_state.interaction.keybinding_menu.as_ref() {
+        // Render last so keybinding hints always win in the overlapping area.
+        tui_pages::render_key_menu(f, f.area(), keybinding_menu, &key_menu_theme);
     }
 }
 

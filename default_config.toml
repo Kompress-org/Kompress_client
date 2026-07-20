@@ -74,6 +74,11 @@ delete = ["delete"]
 default_order_by = "row_display_column asc"
 # default_order_by = "created_at desc"
 
+[key_menu]
+# Show Which-Key-style hints while a multi-key binding is in progress. This
+# does not disable the keybindings themselves or the application data menu.
+show_keybindings = true
+
 [i18n]
 language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Czech)
 

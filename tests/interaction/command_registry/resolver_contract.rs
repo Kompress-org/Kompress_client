@@ -24,6 +24,7 @@ fn make_config() -> Config {
         i18n: Default::default(),
         editor: EditorConfig::default(),
         picker: Default::default(),
+        key_menu: Default::default(),
         commands: CommandAliases::default(),
         storage: Default::default(),
     }

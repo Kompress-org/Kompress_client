@@ -7,6 +7,7 @@ use crate::config::storage::ClientPaths;
 use crate::editor_instance::EditorInstanceId;
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;
+use crate::key_menu::DataMenu;
 use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveCompletion;
@@ -154,7 +155,11 @@ pub struct InteractionState {
     pub command_message: String,
     pub pending_theme_message: Option<String>,
     pub pending_command_message: Option<String>,
-    pub key_menu: Option<KeyMenuData>,
+    /// Always-available display surface for application-owned data. Push rows
+    /// with `data_menu.push(label, value)`; an empty menu stays hidden.
+    pub data_menu: DataMenu,
+    /// Transient Which-Key-style hints. These visually override `data_menu`.
+    pub keybinding_menu: Option<KeyMenuData>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
     pub save_table_result_sender: mpsc::Sender<Result<String>>,
@@ -257,7 +262,8 @@ impl AppState {
                 command_message: String::new(),
                 pending_theme_message: None,
                 pending_command_message: None,
-                key_menu: None,
+                data_menu: DataMenu::default(),
+                keybinding_menu: None,
                 login_result_sender: login_tx,
                 register_result_sender: register_tx,
                 save_table_result_sender: save_table_tx,

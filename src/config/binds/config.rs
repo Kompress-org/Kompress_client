@@ -203,6 +203,24 @@ impl Default for PickerConfig {
     }
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct KeyMenuConfig {
+    #[serde(default = "default_show_keybindings")]
+    pub show_keybindings: bool,
+}
+
+fn default_show_keybindings() -> bool {
+    true
+}
+
+impl Default for KeyMenuConfig {
+    fn default() -> Self {
+        Self {
+            show_keybindings: default_show_keybindings(),
+        }
+    }
+}
+
 impl PickerConfig {
     fn validate(&self) -> Result<()> {
         let terms = self.default_order_by.split_whitespace().collect::<Vec<_>>();
@@ -371,6 +389,8 @@ pub struct Config {
     pub editor: EditorConfig,
     #[serde(default)]
     pub picker: PickerConfig,
+    #[serde(default)]
+    pub key_menu: KeyMenuConfig,
     #[serde(default)]
     pub commands: CommandAliases,
     #[serde(default)]
@@ -588,6 +608,20 @@ sequence_timeout = 400
         assert_eq!(config.picker.default_order_by, "position desc");
         assert!(config.picker.is_builtin_position_order());
         assert!(config.picker.validate().is_ok());
+    }
+
+    #[test]
+    fn keybinding_menu_visibility_is_configurable() {
+        let default_config = config_from("");
+        assert!(default_config.key_menu.show_keybindings);
+
+        let hidden = config_from(
+            r#"
+[key_menu]
+show_keybindings = false
+"#,
+        );
+        assert!(!hidden.key_menu.show_keybindings);
     }
 
     #[test]

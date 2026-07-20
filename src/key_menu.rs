@@ -1,7 +1,54 @@
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions::action_registry;
 use crossterm::event::KeyCode;
-use tui_pages::{InputHint, KeyChord, KeyMenuData, TuiPagesStatus};
+use tui_pages::{InputHint, KeyChord, KeyMenuData, KeyMenuEntry, TuiPagesStatus};
+
+/// Persistent application data rendered in the same bottom-right surface as
+/// keybinding hints.
+///
+/// Keep this value in application state and push rows into it wherever the
+/// displayed data is produced. The renderer automatically shows a non-empty
+/// menu; keybinding hints are drawn after it and therefore take visual
+/// priority while a key sequence is in progress.
+#[derive(Debug, Clone)]
+pub struct DataMenu {
+    data: KeyMenuData,
+}
+
+impl DataMenu {
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            data: KeyMenuData::new(title, std::iter::empty::<(String, String)>()),
+        }
+    }
+
+    /// Add one row. A first row makes the data menu visible automatically.
+    pub fn push(&mut self, label: impl Into<String>, value: impl Into<String>) {
+        self.data.entries.push(KeyMenuEntry::new(label, value));
+    }
+
+    pub fn clear(&mut self) {
+        self.data.entries.clear();
+    }
+
+    pub fn set_title(&mut self, title: impl Into<String>) {
+        self.data.title = title.into();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
+
+    pub fn as_key_menu(&self) -> &KeyMenuData {
+        &self.data
+    }
+}
+
+impl Default for DataMenu {
+    fn default() -> Self {
+        Self::new("Data")
+    }
+}
 
 pub fn from_input_status(
     prefix: &[KeyChord],
@@ -106,5 +153,18 @@ mod tests {
         assert!(from_input_status(&prefix, &TuiPagesStatus::Waiting(Vec::new())).is_none());
         assert!(from_input_status(&prefix, &TuiPagesStatus::ActionHandled).is_none());
         assert!(from_input_status(&prefix, &TuiPagesStatus::Cancelled).is_none());
+    }
+
+    #[test]
+    fn data_menu_becomes_visible_after_pushing_a_row() {
+        let mut menu = DataMenu::new("Live data");
+
+        assert!(menu.is_empty());
+        menu.push("Rows", "42");
+
+        assert!(!menu.is_empty());
+        assert_eq!(menu.as_key_menu().title, "Live data");
+        assert_eq!(menu.as_key_menu().entries[0].label, "Rows");
+        assert_eq!(menu.as_key_menu().entries[0].value, "42");
     }
 }
