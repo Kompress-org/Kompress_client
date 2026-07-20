@@ -7,24 +7,7 @@ use std::path::{Path, PathBuf};
 use super::storage::APP_NAME;
 
 const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
-const BUNDLED_THEMES: &[(&str, &str)] = &[
-    (
-        "catppuccin_latte.toml",
-        include_str!("../../../runtime/themes/catppuccin_latte.toml"),
-    ),
-    (
-        "catppuccin_mocha.toml",
-        include_str!("../../../runtime/themes/catppuccin_mocha.toml"),
-    ),
-    (
-        "catppuccin_frappe.toml",
-        include_str!("../../../runtime/themes/catppuccin_frappe.toml"),
-    ),
-    (
-        "catppuccin_macchiato.toml",
-        include_str!("../../../runtime/themes/catppuccin_macchiato.toml"),
-    ),
-];
+include!(concat!(env!("OUT_DIR"), "/bundled_themes.rs"));
 
 #[derive(Debug, Clone)]
 pub struct ClientPaths {
