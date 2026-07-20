@@ -39,6 +39,26 @@ use tui_pages::canvas::{
     AppMode, CanvasMutation, DefaultCursorBehavior, update_default_cursor_style,
 };
 
+fn active_semantic_data_menu(
+    router: &Router,
+    app_state: &AppState,
+    focus: Option<&FocusTarget>,
+) -> Option<(String, Vec<(String, String)>)> {
+    if !matches!(
+        focus,
+        Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+    ) {
+        return None;
+    }
+    let Page::Form(path) = &router.current else {
+        return None;
+    };
+    let editor = app_state.editor_for_path_ref(path)?;
+    editor
+        .data_provider()
+        .semantic_data_menu(editor.current_field())
+}
+
 #[cfg(feature = "ui-debug")]
 use crate::state::app::state::DebugState;
 #[cfg(feature = "ui-debug")]
@@ -522,6 +542,18 @@ pub async fn run_ui() -> Result<()> {
                 }
                 update_default_cursor_style(cursor_behavior)
                     .context("Failed to update terminal cursor style")?;
+            }
+            let semantic_data = active_semantic_data_menu(
+                &router,
+                &app_state,
+                event_handler.tui.focus.current_target().as_ref(),
+            );
+            match semantic_data {
+                Some((title, rows)) => app_state
+                    .interaction
+                    .data_menu
+                    .set_automatic(title, rows),
+                None => app_state.interaction.data_menu.clear_automatic(),
             }
             terminal
                 .draw(|f| {

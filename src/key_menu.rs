@@ -12,35 +12,80 @@ use tui_pages::{InputHint, KeyChord, KeyMenuData, KeyMenuEntry, TuiPagesStatus};
 /// priority while a key sequence is in progress.
 #[derive(Debug, Clone)]
 pub struct DataMenu {
-    data: KeyMenuData,
+    manual_title: String,
+    manual_entries: Vec<KeyMenuEntry>,
+    automatic: Option<KeyMenuData>,
+    rendered: KeyMenuData,
 }
 
 impl DataMenu {
     pub fn new(title: impl Into<String>) -> Self {
+        let title = title.into();
         Self {
-            data: KeyMenuData::new(title, std::iter::empty::<(String, String)>()),
+            manual_title: title.clone(),
+            manual_entries: Vec::new(),
+            automatic: None,
+            rendered: KeyMenuData::new(title, std::iter::empty::<(String, String)>()),
         }
     }
 
     /// Add one row. A first row makes the data menu visible automatically.
     pub fn push(&mut self, label: impl Into<String>, value: impl Into<String>) {
-        self.data.entries.push(KeyMenuEntry::new(label, value));
+        self.manual_entries.push(KeyMenuEntry::new(label, value));
+        self.rebuild();
     }
 
     pub fn clear(&mut self) {
-        self.data.entries.clear();
+        self.manual_entries.clear();
+        self.rebuild();
     }
 
     pub fn set_title(&mut self, title: impl Into<String>) {
-        self.data.title = title.into();
+        self.manual_title = title.into();
+        self.rebuild();
+    }
+
+    /// Replace rows supplied automatically by the active typed Canvas field.
+    /// Manual rows added through [`Self::push`] remain intact.
+    pub(crate) fn set_automatic<L, V>(
+        &mut self,
+        title: impl Into<String>,
+        entries: impl IntoIterator<Item = (L, V)>,
+    ) where
+        L: Into<String>,
+        V: Into<String>,
+    {
+        self.automatic = Some(KeyMenuData::new(title, entries));
+        self.rebuild();
+    }
+
+    pub(crate) fn clear_automatic(&mut self) {
+        self.automatic = None;
+        self.rebuild();
     }
 
     pub fn is_empty(&self) -> bool {
-        self.data.is_empty()
+        self.rendered.is_empty()
     }
 
     pub fn as_key_menu(&self) -> &KeyMenuData {
-        &self.data
+        &self.rendered
+    }
+
+    fn rebuild(&mut self) {
+        let mut entries = self
+            .automatic
+            .as_ref()
+            .map(|menu| menu.entries.clone())
+            .unwrap_or_default();
+        entries.extend(self.manual_entries.iter().cloned());
+        let title = self
+            .automatic
+            .as_ref()
+            .filter(|menu| !menu.is_empty())
+            .map(|menu| menu.title.clone())
+            .unwrap_or_else(|| self.manual_title.clone());
+        self.rendered = KeyMenuData::with_entries(title, entries);
     }
 }
 
@@ -166,5 +211,22 @@ mod tests {
         assert_eq!(menu.as_key_menu().title, "Live data");
         assert_eq!(menu.as_key_menu().entries[0].label, "Rows");
         assert_eq!(menu.as_key_menu().entries[0].value, "42");
+    }
+
+    #[test]
+    fn automatic_rows_do_not_replace_manually_pushed_rows() {
+        let mut menu = DataMenu::new("Application data");
+        menu.push("Rows", "42");
+        menu.set_automatic("Typed field", [("Source crate", "jiff")]);
+
+        assert_eq!(menu.as_key_menu().title, "Typed field");
+        assert_eq!(menu.as_key_menu().entries.len(), 2);
+        assert_eq!(menu.as_key_menu().entries[0].label, "Source crate");
+        assert_eq!(menu.as_key_menu().entries[1].label, "Rows");
+
+        menu.clear_automatic();
+        assert_eq!(menu.as_key_menu().title, "Application data");
+        assert_eq!(menu.as_key_menu().entries.len(), 1);
+        assert_eq!(menu.as_key_menu().entries[0].label, "Rows");
     }
 }

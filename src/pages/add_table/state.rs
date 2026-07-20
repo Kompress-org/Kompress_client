@@ -479,71 +479,28 @@ fn validate_field_type(field_type: &str) -> Option<String> {
     if [
         "text",
         "boolean",
-        "timestamptz",
+        "date",
+        "time",
+        "instant",
+        "raw_datetime",
         "phone",
+        "iban",
+        "email_address",
+        "credit_card",
+        "gtin_8",
+        "gtin_12",
+        "gtin_13",
+        "gtin_14",
         "money",
         "int",
         "bigint",
-        "date",
     ]
     .contains(&field_type.as_str())
     {
         return None;
     }
 
-    if !field_type.starts_with("decimal(") || !field_type.ends_with(')') {
-        return Some(crate::tr!("error-invalid-field-type", "type" => field_type.clone()));
-    }
-
-    let Some(args) = field_type
-        .strip_prefix("decimal(")
-        .and_then(|value| value.strip_suffix(')'))
-    else {
-        return Some(crate::tr!("error-invalid-decimal-format"));
-    };
-
-    let Some((precision, scale)) = args.split_once(',') else {
-        return Some(crate::tr!("error-invalid-decimal-format"));
-    };
-
-    let precision = match parse_decimal_arg(precision.trim(), "precision") {
-        Ok(value) => value,
-        Err(error) => return Some(error),
-    };
-    let scale = match parse_decimal_arg(scale.trim(), "scale") {
-        Ok(value) => value,
-        Err(error) => return Some(error),
-    };
-
-    if precision < 1 {
-        return Some(crate::tr!("error-precision-min"));
-    }
-    if scale > precision {
-        return Some(crate::tr!("error-scale-gt-precision"));
-    }
-
-    None
-}
-
-fn parse_decimal_arg(value: &str, label: &str) -> Result<u32, String> {
-    if value.is_empty() {
-        return Err(crate::tr!("error-identifier-empty", "label" => label.to_string()));
-    }
-    if value.starts_with('+') || value.starts_with('-') {
-        return Err(crate::tr!("error-decimal-arg-signs", "label" => label.to_string()));
-    }
-    if value.contains('.') {
-        return Err(crate::tr!("error-decimal-arg-whole", "label" => label.to_string()));
-    }
-    if value.len() > 1 && value.starts_with('0') {
-        return Err(crate::tr!("error-decimal-arg-leading-zeros", "label" => label.to_string()));
-    }
-    if !value.chars().all(|c| c.is_ascii_digit()) {
-        return Err(crate::tr!("error-decimal-arg-invalid-chars", "label" => label.to_string()));
-    }
-    value
-        .parse::<u32>()
-        .map_err(|_| crate::tr!("error-decimal-arg-invalid", "label" => label.to_string()))
+    Some(crate::tr!("error-invalid-field-type", "type" => field_type.clone()))
 }
 
 #[cfg(test)]
@@ -563,8 +520,33 @@ mod tests {
         assert_eq!(page.state.field_name(2), "Column name");
         assert!(page.state.supports_suggestions(0));
         assert!(page.state.supports_suggestions(3));
-        assert!(page.state.supports_suggestions(4));
-        assert!(page.state.supports_suggestions(5));
+        assert!(page.state.supports_suggestions(6));
+        assert!(page.state.supports_suggestions(7));
+    }
+
+    #[test]
+    fn field_type_validation_accepts_only_server_canonical_add_table_types() {
+        for field_type in [
+            "date",
+            "time",
+            "instant",
+            "raw_datetime",
+            "phone",
+            "iban",
+            "email_address",
+            "credit_card",
+            "gtin_8",
+            "gtin_12",
+            "gtin_13",
+            "gtin_14",
+        ] {
+            assert_eq!(validate_field_type(field_type), None);
+        }
+
+        assert!(validate_field_type("temporal").is_some());
+        assert!(validate_field_type("gtin").is_some());
+        assert!(validate_field_type("timestamptz").is_some());
+        assert!(validate_field_type("decimal(10,2)").is_some());
     }
 
     #[test]

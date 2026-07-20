@@ -10,7 +10,9 @@ use std::collections::HashMap;
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
-    AppMode, DataProvider, FieldSemantic, JiffFieldType, SuggestionItem, SuggestionTrigger,
+    AppMode, CreditCardField, DataProvider, EmailAddressField, FieldSemantic,
+    FieldSemanticDiagnostic, GtinField, IbanField, JiffFieldType, PhoneNumberField,
+    SuggestionItem, SuggestionTrigger,
 };
 #[cfg(feature = "validation")]
 use unicode_width::UnicodeWidthChar;
@@ -26,6 +28,179 @@ pub struct FieldDefinition {
     pub link_target_table: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientFieldSemantic {
+    Jiff(JiffFieldType),
+    Phone(PhoneNumberField),
+    Iban(IbanField),
+    EmailAddress(EmailAddressField),
+    CreditCard(CreditCardField),
+    Gtin(GtinField),
+}
+
+impl ClientFieldSemantic {
+    fn from_logical_type(logical_type: &str) -> Option<Self> {
+        if let Some(semantic) =
+            JiffFieldType::from_logical_type_with_authenticated_user_timezone(logical_type)
+        {
+            return Some(Self::Jiff(semantic));
+        }
+        if let Some(semantic) = PhoneNumberField::from_logical_type(logical_type, None) {
+            return Some(Self::Phone(semantic));
+        }
+        if let Some(semantic) = IbanField::from_logical_type(logical_type) {
+            return Some(Self::Iban(semantic));
+        }
+        if let Some(semantic) = EmailAddressField::from_logical_type(logical_type) {
+            return Some(Self::EmailAddress(semantic));
+        }
+        if let Some(semantic) = CreditCardField::from_logical_type(logical_type) {
+            return Some(Self::CreditCard(semantic));
+        }
+        GtinField::from_logical_type(logical_type).map(Self::Gtin)
+    }
+
+    fn source_name(self) -> &'static str {
+        match self {
+            Self::Jiff(_) => "jiff",
+            Self::Phone(_) => "phonenumber",
+            Self::Iban(_) => "iban_validate",
+            Self::EmailAddress(_) => "email_address",
+            Self::CreditCard(_) => "card_validate",
+            Self::Gtin(_) => "gtin_validate",
+        }
+    }
+
+    fn configured_facts(self) -> Vec<(String, String)> {
+        match self {
+            Self::Jiff(semantic) => vec![
+                ("Semantic".to_string(), format!("{semantic:?}")),
+                ("Precision".to_string(), semantic.precision().to_string()),
+                (
+                    "Needs user timezone".to_string(),
+                    semantic.requires_authenticated_user_timezone().to_string(),
+                ),
+            ],
+            Self::Phone(semantic) => vec![
+                (
+                    "Display mode".to_string(),
+                    format!("{:?}", semantic.configured_display_mode()),
+                ),
+                (
+                    "Default country".to_string(),
+                    semantic
+                        .default_country()
+                        .map(|country| country.as_ref().to_string())
+                        .unwrap_or_else(|| "International input".to_string()),
+                ),
+            ],
+            Self::Iban(semantic) => vec![(
+                "Display mode".to_string(),
+                format!("{:?}", semantic.configured_display_mode()),
+            )],
+            Self::EmailAddress(_) => Vec::new(),
+            Self::CreditCard(semantic) => vec![(
+                "Display mode".to_string(),
+                format!("{:?}", semantic.configured_display_mode()),
+            )],
+            Self::Gtin(semantic) => vec![
+                ("Format".to_string(), semantic.format().name().to_string()),
+                (
+                    "Required digits".to_string(),
+                    semantic.format().digits().to_string(),
+                ),
+            ],
+        }
+    }
+
+    fn data_facts(self, raw: &str) -> Vec<(String, String)> {
+        match self {
+            Self::Jiff(_) => Vec::new(),
+            Self::Phone(_) => vec![(
+                "Dialable characters".to_string(),
+                raw.chars()
+                    .filter(|character| character.is_ascii_digit() || *character == '+')
+                    .collect(),
+            )],
+            Self::Iban(_) => {
+                let compact = raw
+                    .chars()
+                    .filter(|character| !character.is_whitespace())
+                    .collect::<String>();
+                vec![
+                    (
+                        "Country code".to_string(),
+                        compact.chars().take(2).collect(),
+                    ),
+                    ("Electronic value".to_string(), compact),
+                ]
+            }
+            Self::EmailAddress(_) => vec![(
+                "Domain".to_string(),
+                raw.rsplit_once('@')
+                    .map(|(_, domain)| domain.to_string())
+                    .unwrap_or_default(),
+            )],
+            Self::CreditCard(_) => {
+                let last_four = raw.chars().rev().take(4).collect::<String>();
+                vec![(
+                    "Stored value".to_string(),
+                    if last_four.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "•••• {}",
+                            last_four.chars().rev().collect::<String>()
+                        )
+                    },
+                )]
+            }
+            Self::Gtin(_) => vec![(
+                "Check digit".to_string(),
+                raw.chars().last().map(String::from).unwrap_or_default(),
+            )],
+        }
+    }
+
+    fn semantic(&self) -> &dyn FieldSemantic {
+        match self {
+            Self::Jiff(semantic) => semantic,
+            Self::Phone(semantic) => semantic,
+            Self::Iban(semantic) => semantic,
+            Self::EmailAddress(semantic) => semantic,
+            Self::CreditCard(semantic) => semantic,
+            Self::Gtin(semantic) => semantic,
+        }
+    }
+}
+
+impl FieldSemantic for ClientFieldSemantic {
+    fn normalize_value(&self, raw: &str, raw_position: usize) -> Option<(String, usize)> {
+        self.semantic().normalize_value(raw, raw_position)
+    }
+
+    fn display_value(&self, raw: &str) -> String {
+        self.semantic().display_value(raw)
+    }
+
+    fn display_position(&self, raw: &str, raw_position: usize) -> usize {
+        self.semantic().display_position(raw, raw_position)
+    }
+
+    fn preferred_width(&self) -> Option<u16> {
+        self.semantic().preferred_width()
+    }
+
+    fn diagnostics(&self, raw: &str) -> Vec<FieldSemanticDiagnostic> {
+        self.semantic().diagnostics(raw)
+    }
+
+    #[cfg(feature = "validation")]
+    fn display_mask(&self) -> Option<tui_pages::canvas::DisplayMask> {
+        self.semantic().display_mask()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FormState {
     pub id: i64,
@@ -35,7 +210,7 @@ pub struct FormState {
     pub total_count: u64,
     pub current_position: u64,
     pub fields: Vec<FieldDefinition>,
-    pub field_semantics: Vec<Option<JiffFieldType>>,
+    pub field_semantics: Vec<Option<ClientFieldSemantic>>,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back
@@ -92,12 +267,62 @@ impl FormState {
         self.autocomplete_loading = false;
     }
 
+    /// Build the automatic data-menu rows supplied by the active typed field.
+    /// Plain fields deliberately return `None` and leave manually-pushed menu
+    /// data untouched.
+    pub fn semantic_data_menu(
+        &self,
+        field_index: usize,
+    ) -> Option<(String, Vec<(String, String)>)> {
+        let field = self.fields.get(field_index)?;
+        let raw = self.values.get(field_index)?.as_str();
+        let semantic = *self.field_semantics.get(field_index)?.as_ref()?;
+        let implementation = semantic.semantic();
+        let display = implementation.display_value(raw);
+        let diagnostics = implementation.diagnostics(raw);
+
+        let mut rows = vec![
+            ("Source crate".to_string(), semantic.source_name().to_string()),
+            ("Field".to_string(), field.display_name.clone()),
+            ("Logical type".to_string(), field.data_type.clone()),
+        ];
+        if !matches!(semantic, ClientFieldSemantic::CreditCard(_)) {
+            rows.push(("Stored value".to_string(), raw.to_string()));
+        }
+        rows.push(("Display value".to_string(), display));
+        rows.push((
+            "Characters".to_string(),
+            raw.chars().count().to_string(),
+        ));
+        rows.extend(semantic.configured_facts());
+        rows.extend(semantic.data_facts(raw));
+
+        if raw.trim().is_empty() {
+            rows.push(("Status".to_string(), "Empty".to_string()));
+        } else if diagnostics.is_empty() {
+            rows.push(("Status".to_string(), "Valid".to_string()));
+        } else {
+            rows.push(("Status".to_string(), "Invalid".to_string()));
+            rows.extend(diagnostics.into_iter().enumerate().map(|(index, diagnostic)| {
+                (
+                    format!("Diagnostic {} ({:?})", index + 1, diagnostic.severity),
+                    diagnostic.message,
+                )
+            }));
+        }
+
+        Some((
+            format!("{} · {}", semantic.source_name(), field.display_name),
+            rows,
+        ))
+    }
+
     pub fn new(profile_name: String, table_name: String, fields: Vec<FieldDefinition>) -> Self {
         let table_column_types = Self::build_current_table_column_types(&table_name, &fields);
         let field_semantics = fields
             .iter()
             .map(|field| {
-                JiffFieldType::from_logical_type_with_authenticated_user_timezone(&field.data_type)
+                ClientFieldSemantic::from_logical_type(&field.data_type)
             })
             .collect();
         let values = vec![String::new(); fields.len()];
@@ -596,6 +821,50 @@ mod tests {
     use super::{FieldDefinition, FormState};
     use common::proto::komp_ac::search::search_response::Hit;
     use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
+
+    fn semantic_field(data_type: &str) -> FieldDefinition {
+        FieldDefinition {
+            original_display_name: data_type.to_string(),
+            display_name: data_type.to_string(),
+            data_key: data_type.to_string(),
+            data_type: data_type.to_string(),
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        }
+    }
+
+    #[test]
+    fn resolves_and_reports_every_supported_typed_field() {
+        let cases = [
+            ("date", "2026-07-20", "jiff"),
+            ("phone", "+421905123456", "phonenumber"),
+            ("iban", "SK3112000000198742637541", "iban_validate"),
+            (
+                "email_address",
+                "user@example.com",
+                "email_address",
+            ),
+            ("credit_card", "4539571147647251", "card_validate"),
+            ("gtin_13", "1498279802125", "gtin_validate"),
+        ];
+
+        for (data_type, value, source) in cases {
+            let mut state = FormState::new(
+                "profile".to_string(),
+                "table".to_string(),
+                vec![semantic_field(data_type)],
+            );
+            state.values[0] = value.to_string();
+
+            let (_, rows) = state
+                .semantic_data_menu(0)
+                .unwrap_or_else(|| panic!("missing semantic menu for {data_type}"));
+
+            assert!(rows.contains(&("Source crate".to_string(), source.to_string())));
+            assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
+        }
+    }
 
     #[test]
     fn forms_start_in_normal_mode() {

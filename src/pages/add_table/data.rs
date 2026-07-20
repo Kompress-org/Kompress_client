@@ -3,17 +3,27 @@ use tui_pages::canvas::{
     DataProvider, FieldVisibility, FieldVisibilityContext, SuggestionItem, SuggestionTrigger,
 };
 
-const COLUMN_TYPES: &[&str] = &[
-    "text",
-    "boolean",
-    "timestamptz",
-    "money",
-    "int",
-    "bigint",
-    "date",
-    "decimal(10,2)",
+const COLUMN_TYPES: &[(&str, &str)] = &[
+    ("text", "text"),
+    ("boolean", "boolean"),
+    ("money", "money"),
+    ("int", "int"),
+    ("temporal", "temporal"),
+    ("phone", "phone"),
+    ("iban", "iban"),
+    ("email_address", "email_address"),
+    ("credit_card", "credit_card"),
+    ("gtin", "gtin"),
+    ("bigint", "bigint"),
 ];
 
+const TEMPORAL_TYPES: &[(&str, &str)] = &[
+    ("date", "date"),
+    ("time", "time"),
+    ("instant", "instant"),
+    ("raw_datetime", "raw_datetime"),
+];
+const GTIN_TYPES: &[&str] = &["8", "12", "13", "14"];
 const ROUNDING_VALUES: &[&str] = &["none", "half-up"];
 const INDEXING_VALUES: &[&str] = &["no", "yes"];
 
@@ -21,10 +31,14 @@ fn column_type_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
     let query = query.to_lowercase();
     COLUMN_TYPES
         .iter()
-        .filter(|item| query.is_empty() || item.to_lowercase().starts_with(&query))
-        .map(|item| SuggestionItem {
-            display_text: (*item).to_string(),
-            value_to_store: (*item).to_string(),
+        .filter(|(display, value)| {
+            query.is_empty()
+                || display.to_lowercase().starts_with(&query)
+                || value.starts_with(&query)
+        })
+        .map(|(display, value)| SuggestionItem {
+            display_text: (*display).to_string(),
+            value_to_store: (*value).to_string(),
         })
         .collect()
 }
@@ -338,6 +352,8 @@ pub struct AddTableState {
     pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
+    pub temporal_type_input: String,
+    pub gtin_type_input: String,
     pub column_indexing_input: String,
     pub column_recompute_input: String,
     pub column_rounding_input: String,
@@ -370,6 +386,8 @@ impl Default for AddTableState {
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
+            temporal_type_input: String::new(),
+            gtin_type_input: String::new(),
             column_indexing_input: "no".to_string(),
             column_recompute_input: "no".to_string(),
             column_rounding_input: "none".to_string(),
@@ -390,15 +408,17 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 8;
+    const FIELD_COUNT: usize = 10;
     const PROFILE_NAME_FIELD_INDEX: usize = 0;
     const TABLE_NAME_FIELD_INDEX: usize = 1;
     const COLUMN_NAME_FIELD_INDEX: usize = 2;
     const COLUMN_TYPE_FIELD_INDEX: usize = 3;
-    const COLUMN_INDEXING_FIELD_INDEX: usize = 4;
-    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 5;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 6;
-    const BASE_CURRENCY_FIELD_INDEX: usize = 7;
+    const TEMPORAL_TYPE_FIELD_INDEX: usize = 4;
+    const GTIN_TYPE_FIELD_INDEX: usize = 5;
+    const COLUMN_INDEXING_FIELD_INDEX: usize = 6;
+    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 7;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 8;
+    const BASE_CURRENCY_FIELD_INDEX: usize = 9;
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -413,6 +433,37 @@ impl AddTableState {
         self.column_type_input.trim().eq_ignore_ascii_case("money")
     }
 
+    fn is_temporal_column_input(&self) -> bool {
+        self.column_type_input
+            .trim()
+            .eq_ignore_ascii_case("temporal")
+    }
+
+    fn is_gtin_column_input(&self) -> bool {
+        self.column_type_input.trim().eq_ignore_ascii_case("gtin")
+    }
+
+    fn canonical_column_type_input(&self) -> Option<String> {
+        let column_type = self.column_type_input.trim().to_ascii_lowercase();
+        match column_type.as_str() {
+            "temporal" => {
+                let temporal_type = self.temporal_type_input.trim().to_ascii_lowercase();
+                TEMPORAL_TYPES
+                    .iter()
+                    .any(|(_, value)| *value == temporal_type)
+                    .then_some(temporal_type)
+            }
+            "gtin" => {
+                let gtin_type = self.gtin_type_input.trim();
+                GTIN_TYPES
+                    .contains(&gtin_type)
+                    .then(|| format!("gtin_{}", gtin_type))
+            }
+            "" => None,
+            _ => Some(column_type),
+        }
+    }
+
     /// Whether the given canvas field is the editable Profile-name field.
     fn is_profile_name_field(&self, field_index: usize) -> bool {
         self.creating_new_profile && field_index == Self::PROFILE_NAME_FIELD_INDEX
@@ -420,9 +471,11 @@ impl AddTableState {
 
     pub fn add_column_from_inputs(&mut self) -> Option<String> {
         let column_name = self.column_name_input.trim().to_string();
-        let column_type = self.column_type_input.trim().to_string();
+        let Some(column_type) = self.canonical_column_type_input() else {
+            return Some(crate::tr!("error-both-name-type-required"));
+        };
 
-        if column_name.is_empty() || column_type.is_empty() {
+        if column_name.is_empty() {
             return Some(crate::tr!("error-both-name-type-required"));
         }
 
@@ -456,6 +509,8 @@ impl AddTableState {
 
         self.column_name_input.clear();
         self.column_type_input.clear();
+        self.temporal_type_input.clear();
+        self.gtin_type_input.clear();
         self.column_indexing_input = "no".to_string();
         self.column_recompute_input = "no".to_string();
         self.column_rounding_input = "none".to_string();
@@ -611,6 +666,8 @@ impl DataProvider for AddTableState {
             Self::TABLE_NAME_FIELD_INDEX => "Table name",
             Self::COLUMN_NAME_FIELD_INDEX => "Column name",
             Self::COLUMN_TYPE_FIELD_INDEX => "Column type",
+            Self::TEMPORAL_TYPE_FIELD_INDEX => "Temporal type",
+            Self::GTIN_TYPE_FIELD_INDEX => "GTIN type",
             Self::COLUMN_INDEXING_FIELD_INDEX => "Indexing",
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => "Auto-update",
             Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
@@ -625,6 +682,8 @@ impl DataProvider for AddTableState {
             Self::TABLE_NAME_FIELD_INDEX => &self.table_name,
             Self::COLUMN_NAME_FIELD_INDEX => &self.column_name_input,
             Self::COLUMN_TYPE_FIELD_INDEX => &self.column_type_input,
+            Self::TEMPORAL_TYPE_FIELD_INDEX => &self.temporal_type_input,
+            Self::GTIN_TYPE_FIELD_INDEX => &self.gtin_type_input,
             Self::COLUMN_INDEXING_FIELD_INDEX => &self.column_indexing_input,
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => &self.column_recompute_input,
             Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
@@ -638,7 +697,17 @@ impl DataProvider for AddTableState {
             Self::PROFILE_NAME_FIELD_INDEX => self.profile_name_input = value,
             Self::TABLE_NAME_FIELD_INDEX => self.table_name = value,
             Self::COLUMN_NAME_FIELD_INDEX => self.column_name_input = value,
-            Self::COLUMN_TYPE_FIELD_INDEX => self.column_type_input = value,
+            Self::COLUMN_TYPE_FIELD_INDEX => {
+                self.column_type_input = value;
+                if !self.is_temporal_column_input() {
+                    self.temporal_type_input.clear();
+                }
+                if !self.is_gtin_column_input() {
+                    self.gtin_type_input.clear();
+                }
+            }
+            Self::TEMPORAL_TYPE_FIELD_INDEX => self.temporal_type_input = value,
+            Self::GTIN_TYPE_FIELD_INDEX => self.gtin_type_input = value,
             Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => self.column_recompute_input = value,
             Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
@@ -656,6 +725,10 @@ impl DataProvider for AddTableState {
     ) -> FieldVisibility {
         match field_index {
             Self::PROFILE_NAME_FIELD_INDEX => FieldVisibility::when(self.creating_new_profile),
+            Self::TEMPORAL_TYPE_FIELD_INDEX => {
+                FieldVisibility::when(self.is_temporal_column_input())
+            }
+            Self::GTIN_TYPE_FIELD_INDEX => FieldVisibility::when(self.is_gtin_column_input()),
             Self::COLUMN_ROUNDING_FIELD_INDEX | Self::BASE_CURRENCY_FIELD_INDEX => {
                 FieldVisibility::when(self.is_money_column_input())
             }
@@ -668,6 +741,9 @@ impl DataProvider for AddTableState {
             || (self.is_money_column_input()
                 && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
+            || (self.is_temporal_column_input()
+                && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
+            || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
             || (self.is_money_column_input()
@@ -679,6 +755,9 @@ impl DataProvider for AddTableState {
             || (self.is_money_column_input()
                 && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
+            || (self.is_temporal_column_input()
+                && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
+            || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
             || (self.is_money_column_input()
@@ -699,6 +778,12 @@ impl DataProvider for AddTableState {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
             column_type_suggestions_sync(query)
+        } else if self.is_temporal_column_input()
+            && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX
+        {
+            named_suggestions(query, TEMPORAL_TYPES)
+        } else if self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX {
+            fixed_suggestions(query, GTIN_TYPES)
         } else if field_index == Self::COLUMN_INDEXING_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX {
@@ -725,6 +810,22 @@ fn fixed_suggestions(query: &str, values: &[&str]) -> Vec<SuggestionItem> {
         .collect()
 }
 
+fn named_suggestions(query: &str, values: &[(&str, &str)]) -> Vec<SuggestionItem> {
+    let query = query.to_ascii_lowercase();
+    values
+        .iter()
+        .filter(|(display, value)| {
+            query.is_empty()
+                || display.to_ascii_lowercase().starts_with(&query)
+                || value.starts_with(&query)
+        })
+        .map(|(display, value)| SuggestionItem {
+            display_text: (*display).to_string(),
+            value_to_store: (*value).to_string(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -742,25 +843,98 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 8);
+        assert_eq!(state.field_count(), 10);
         assert_eq!(state.input_field_count(), 5);
-        assert_eq!(state.field_name(4), "Indexing");
-        assert_eq!(state.field_value(4), "no");
-        assert_eq!(state.field_name(5), "Auto-update");
-        assert_eq!(state.field_value(5), "no");
+        assert_eq!(state.field_name(6), "Indexing");
+        assert_eq!(state.field_value(6), "no");
+        assert_eq!(state.field_name(7), "Auto-update");
+        assert_eq!(state.field_value(7), "no");
         assert_eq!(
-            state.field_visibility(6, FieldVisibilityContext::new(None)),
+            state.field_visibility(8, FieldVisibilityContext::new(None)),
             FieldVisibility::Hidden
         );
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 8);
+        assert_eq!(state.field_count(), 10);
         assert_eq!(state.input_field_count(), 7);
-        assert_eq!(state.field_name(6), "Rounding");
-        assert_eq!(state.field_value(6), "none");
-        assert_eq!(state.field_name(7), "Base currency");
-        assert_eq!(state.field_value(7), "EUR");
+        assert_eq!(state.field_name(8), "Rounding");
+        assert_eq!(state.field_value(8), "none");
+        assert_eq!(state.field_name(9), "Base currency");
+        assert_eq!(state.field_value(9), "EUR");
+    }
+
+    #[test]
+    fn temporal_input_adds_subtype_field_and_stores_canonical_type() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "occurred_at".to_string();
+        state.set_field_value(3, "temporal".to_string());
+
+        assert_eq!(state.input_field_count(), 6);
+        assert_eq!(state.field_name(4), "Temporal type");
+        assert_eq!(
+            state.field_visibility(4, FieldVisibilityContext::new(None)),
+            FieldVisibility::Visible
+        );
+
+        for temporal_type in ["date", "time", "instant", "raw_datetime"] {
+            state.set_field_value(4, temporal_type.to_string());
+            assert_eq!(
+                state.canonical_column_type_input().as_deref(),
+                Some(temporal_type)
+            );
+        }
+
+        state.add_column_from_inputs();
+
+        assert_eq!(state.columns[0].data_type, "raw_datetime");
+        assert!(state.temporal_type_input.is_empty());
+    }
+
+    #[test]
+    fn gtin_input_adds_subtype_field_and_stores_canonical_type() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "barcode".to_string();
+        state.set_field_value(3, "gtin".to_string());
+
+        assert_eq!(state.input_field_count(), 6);
+        assert_eq!(state.field_name(5), "GTIN type");
+
+        for (gtin_type, canonical_type) in [
+            ("8", "gtin_8"),
+            ("12", "gtin_12"),
+            ("13", "gtin_13"),
+            ("14", "gtin_14"),
+        ] {
+            state.set_field_value(5, gtin_type.to_string());
+            assert_eq!(
+                state.canonical_column_type_input().as_deref(),
+                Some(canonical_type)
+            );
+        }
+
+        state.add_column_from_inputs();
+
+        assert_eq!(state.columns[0].data_type, "gtin_14");
+        assert!(state.gtin_type_input.is_empty());
+    }
+
+    #[test]
+    fn column_type_suggestions_only_offer_supported_ui_categories() {
+        let values = column_type_suggestions_sync("")
+            .into_iter()
+            .map(|suggestion| suggestion.value_to_store)
+            .collect::<Vec<_>>();
+
+        assert!(values.contains(&"temporal".to_string()));
+        assert!(values.contains(&"gtin".to_string()));
+        assert!(!values.contains(&"timestamptz".to_string()));
+        assert!(!values.iter().any(|value| value.starts_with("decimal")));
+        assert_eq!(values.last().map(String::as_str), Some("bigint"));
+
+        for suggestion in column_type_suggestions_sync("") {
+            assert_eq!(suggestion.display_text, suggestion.value_to_store);
+        }
     }
 
     #[test]
@@ -793,7 +967,7 @@ mod tests {
     fn recompute_input_marks_new_column_for_dependency_recomputation() {
         let mut state = AddTableState::default();
         state.column_name_input = "total".to_string();
-        state.column_type_input = "decimal(12,2)".to_string();
+        state.column_type_input = "int".to_string();
         state.column_recompute_input = "yes".to_string();
 
         state.add_column_from_inputs();

@@ -5,7 +5,9 @@ live application data. It uses the same visual component as the keybinding
 hint menu, but it does not handle keyboard input and is not an input keymap.
 
 The menu is always available in application state. It stays hidden while it
-has no entries and appears automatically after its first entry is pushed.
+has no manual entries and no supported typed field is active. It appears after
+its first manual entry is pushed or when a supported typed field receives
+Canvas focus.
 
 ## Location
 
@@ -14,6 +16,8 @@ has no entries and appears automatically after its first entry is pushed.
   `app_state.interaction.data_menu`.
 - `src/ui/handlers/render.rs` renders it when it contains entries.
 - `src/ui/handlers/ui.rs` updates the separate transient keybinding menu.
+- `src/pages/forms/state.rs` resolves typed field semantics and builds their
+  automatic data rows.
 - `src/config/binds/config.rs` defines the keybinding-menu visibility setting.
 - `default_config.toml` contains the user-facing default setting.
 
@@ -47,8 +51,10 @@ for (field_name, field_value) in displayed_fields {
 }
 ```
 
-Calling `clear()` removes every entry and hides the menu on the next redraw.
-The title is retained until `set_title()` is called again.
+Calling `clear()` removes every manually pushed entry. The manual title is
+retained until `set_title()` is called again. If no supported typed field is
+active, this also hides the menu on the next redraw. Otherwise, the automatic
+typed-field rows remain visible until focus leaves that field.
 
 ## Available operations
 
@@ -65,6 +71,38 @@ if data_menu.is_empty() {
 `as_key_menu()` exposes the underlying read-only `tui_pages::KeyMenuData` when
 code needs to inspect it. Normal producers should only need `set_title`,
 `push`, and `clear`.
+
+## Automatic typed-field data
+
+The client enables and recognizes all specialized field semantics currently
+provided by `tui-canvas` through `tui-pages`:
+
+| Logical type | Source crate |
+| --- | --- |
+| `date`, `time`, `raw_datetime`, `user_datetime`, `instant` | `jiff` |
+| `phone` | `phonenumber` |
+| `iban` | `iban_validate` |
+| `email_address` | `email_address` |
+| `credit_card` | `card_validate` |
+| `gtin_8`, `gtin_12`, `gtin_13`, `gtin_14` | `gtin_validate` |
+
+When one of these fields is active on a table form, the client automatically
+adds available information such as:
+
+- source crate and logical type;
+- stored and formatted display values;
+- semantic display configuration;
+- relevant facts such as country code, email domain, GTIN format, or check
+  digit;
+- validity status and every semantic diagnostic.
+
+Credit-card storage is deliberately shown only as a masked last-four value.
+The full stored credit-card number is not copied into the data menu.
+
+Automatic rows are refreshed before each UI draw and removed when the active
+field has no supported semantic or Canvas focus is left. They are maintained
+separately from rows added with `push`, so switching fields does not destroy
+application-owned data.
 
 ## Keybinding-menu priority
 
@@ -116,11 +154,12 @@ fn update_import_menu(app_state: &mut AppState, progress: &ImportProgress) {
 }
 ```
 
-Clear the menu when its owning operation or view is closed:
+Clear manually pushed rows when their owning operation or view is closed:
 
 ```rust
 app_state.interaction.data_menu.clear();
 ```
 
 This prevents data belonging to an old page or completed operation from
-remaining visible elsewhere in the client.
+remaining visible elsewhere in the client. Automatic typed-field rows require
+no cleanup at the integration site.
