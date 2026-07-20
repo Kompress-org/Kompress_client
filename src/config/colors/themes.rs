@@ -47,7 +47,7 @@ impl Theme {
     pub fn theme_dir() -> PathBuf {
         crate::config::storage::ClientPaths::discover()
             .map(|paths| paths.themes_dir())
-            .unwrap_or_else(|_| PathBuf::from("themes"))
+            .unwrap_or_else(|_| PathBuf::from("runtime/themes"))
     }
 
     pub fn from_theme_manager(manager: &tui_pages::ThemeManager) -> Self {

@@ -10,21 +10,20 @@ const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
 const BUNDLED_THEMES: &[(&str, &str)] = &[
     (
         "catppuccin_latte.toml",
-        include_str!("../../../themes/catppuccin_latte.toml"),
+        include_str!("../../../runtime/themes/catppuccin_latte.toml"),
     ),
     (
         "catppuccin_mocha.toml",
-        include_str!("../../../themes/catppuccin_mocha.toml"),
+        include_str!("../../../runtime/themes/catppuccin_mocha.toml"),
     ),
     (
         "catppuccin_frappe.toml",
-        include_str!("../../../themes/catppuccin_frappe.toml"),
+        include_str!("../../../runtime/themes/catppuccin_frappe.toml"),
     ),
     (
         "catppuccin_macchiato.toml",
-        include_str!("../../../themes/catppuccin_macchiato.toml"),
+        include_str!("../../../runtime/themes/catppuccin_macchiato.toml"),
     ),
-    ("gruvbox.toml", include_str!("../../../themes/gruvbox.toml")),
 ];
 
 #[derive(Debug, Clone)]
