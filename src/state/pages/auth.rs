@@ -79,6 +79,8 @@ pub struct AuthState {
     pub role: Option<UserRole>,
     pub permissions: PermissionSet,
     pub decoded_username: Option<String>,
+    pub timezone: Option<String>,
+    pub phone_country: Option<String>,
 }
 
 impl AuthState {

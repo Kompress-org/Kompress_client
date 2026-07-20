@@ -168,6 +168,8 @@ pub async fn run_ui() -> Result<()> {
                     .map(|permission| (permission.resource.clone(), permission.action.clone())),
             );
             app_state.auth_state.decoded_username = Some(stored_data.username.clone());
+            app_state.auth_state.timezone = Some(stored_data.timezone.clone());
+            app_state.auth_state.phone_country = Some(stored_data.phone_country.clone());
             app_state.selected_profile = stored_data.selected_profile.clone();
             grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
 

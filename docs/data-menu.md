@@ -5,9 +5,8 @@ live application data. It uses the same visual component as the keybinding
 hint menu, but it does not handle keyboard input and is not an input keymap.
 
 The menu is always available in application state. It stays hidden while it
-has no manual entries and no supported typed field is active. It appears after
-its first manual entry is pushed or when a supported typed field receives
-Canvas focus.
+has no manual entries and no form field is active. It appears after its first
+manual entry is pushed or when a form field receives Canvas focus.
 
 ## Location
 
@@ -103,6 +102,10 @@ adds available information such as:
 - GTIN format, required length, payload, check digit, and an available repair
   candidate;
 - validity status and every semantic diagnostic.
+
+When the active form column has no specialized semantic data, the menu remains
+visible and shows its field name and column type instead. This covers ordinary
+types such as `text`, `boolean`, `int`, `bigint`, and `money`.
 
 Credit-card stored and display values are deliberately shown only as a masked
 last-four value. The full credit-card number is never copied into the data

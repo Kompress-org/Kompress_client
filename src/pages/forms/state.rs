@@ -443,16 +443,21 @@ impl FormState {
         self.autocomplete_loading = false;
     }
 
-    /// Build the automatic data-menu rows supplied by the active typed field.
-    /// Plain fields deliberately return `None` and leave manually-pushed menu
-    /// data untouched.
+    /// Build automatic data-menu rows for the active field. Specialized fields
+    /// include parsed semantic data; every other column still reports its type.
     pub fn semantic_data_menu(
         &self,
         field_index: usize,
     ) -> Option<(String, Vec<(String, String)>)> {
         let field = self.fields.get(field_index)?;
         let raw = self.values.get(field_index)?.as_str();
-        let semantic = *self.field_semantics.get(field_index)?.as_ref()?;
+        let semantic = self.field_semantics.get(field_index)?.as_ref().copied();
+        let Some(semantic) = semantic else {
+            return Some((
+                field.display_name.clone(),
+                vec![("Column type".to_string(), field.data_type.clone())],
+            ));
+        };
         let implementation = semantic.semantic();
         let display = if matches!(semantic, ClientFieldSemantic::CreditCard(_)) {
             masked_credit_card_value(raw)
@@ -464,7 +469,7 @@ impl FormState {
         let mut rows = vec![
             ("Source crate".to_string(), semantic.source_name().to_string()),
             ("Field".to_string(), field.display_name.clone()),
-            ("Logical type".to_string(), field.data_type.clone()),
+            ("Column type".to_string(), field.data_type.clone()),
         ];
         if !matches!(semantic, ClientFieldSemantic::CreditCard(_)) {
             rows.push(("Stored value".to_string(), raw.to_string()));
@@ -1094,6 +1099,23 @@ mod tests {
         assert!(!rows.iter().any(|(_, value)| value.contains(card_number)));
         assert!(rows.contains(&("Luhn checksum".to_string(), "true".to_string())));
         assert!(rows.contains(&("Valid length".to_string(), "true".to_string())));
+    }
+
+    #[test]
+    fn plain_field_menu_falls_back_to_the_column_type() {
+        let state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("money")],
+        );
+
+        let (title, rows) = state.semantic_data_menu(0).expect("plain-field data menu");
+
+        assert_eq!(title, "money");
+        assert_eq!(
+            rows,
+            vec![("Column type".to_string(), "money".to_string())]
+        );
     }
 
     #[test]

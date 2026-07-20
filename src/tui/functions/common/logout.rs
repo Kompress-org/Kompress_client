@@ -11,6 +11,8 @@ pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> Strin
     app_state.auth_state.role = None;
     app_state.auth_state.permissions = Default::default();
     app_state.auth_state.decoded_username = None;
+    app_state.auth_state.timezone = None;
+    app_state.auth_state.phone_country = None;
 
     // Delete stored auth data
     if let Err(e) = delete_auth_data() {

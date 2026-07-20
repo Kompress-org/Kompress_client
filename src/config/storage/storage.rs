@@ -25,6 +25,8 @@ pub struct StoredAuthData {
     pub user_id: String,
     pub role: String,
     pub username: String,
+    pub timezone: String,
+    pub phone_country: String,
     #[serde(default)]
     pub permissions: Vec<StoredPermission>,
     #[serde(default)]

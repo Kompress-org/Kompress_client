@@ -44,12 +44,16 @@ pub fn handle_login_result(
                     })
                     .unwrap_or_default();
             app_state.auth_state.decoded_username = Some(response.username.clone());
+            app_state.auth_state.timezone = Some(response.timezone.clone());
+            app_state.auth_state.phone_country = Some(response.phone_country.clone());
 
             let data_to_store = StoredAuthData {
                 access_token: response.access_token.clone(),
                 user_id: response.user_id.clone(),
                 role: response.role.clone(),
                 username: response.username.clone(),
+                timezone: response.timezone.clone(),
+                phone_country: response.phone_country.clone(),
                 permissions: app_state
                     .auth_state
                     .permissions
