@@ -15,9 +15,9 @@ use std::collections::HashMap;
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
     AppMode, CreditCardField, DataProvider, EmailAddressField, FieldSemantic,
-    FieldSemanticDiagnostic, FieldVisibility, FieldVisibilityContext, GtinField, IbanField,
-    JiffFieldType, PhoneNumberCountry, PhoneNumberExtensionField, PhoneNumberField,
-    SuggestionItem, SuggestionTrigger,
+    FieldSemanticDiagnostic, FieldSemanticInputCapacity, FieldVisibility, FieldVisibilityContext,
+    GtinField, IbanField, JiffFieldType, PhoneNumberCountry, PhoneNumberExtensionField,
+    PhoneNumberField, SuggestionItem, SuggestionTrigger,
 };
 #[cfg(feature = "validation")]
 use unicode_width::UnicodeWidthChar;
@@ -205,6 +205,25 @@ impl FieldSemantic for ClientFieldSemantic {
 
     fn preferred_width(&self) -> Option<u16> {
         self.semantic().preferred_width()
+    }
+
+    fn input_capacity(&self, value: &str) -> Option<FieldSemanticInputCapacity> {
+        if let Self::Jiff(JiffFieldType::Instant { precision }) = self {
+            let has_separators = value
+                .chars()
+                .any(|character| matches!(character, '-' | ':' | '.' | ' ' | 'T'));
+            let maximum = if has_separators {
+                19 + usize::from(*precision)
+            } else {
+                14 + usize::from(*precision)
+            };
+            return Some(FieldSemanticInputCapacity::new(
+                value.chars().count(),
+                maximum,
+            ));
+        }
+
+        self.semantic().input_capacity(value)
     }
 
     fn diagnostics(&self, raw: &str) -> Vec<FieldSemanticDiagnostic> {
@@ -865,8 +884,8 @@ mod tests {
     use super::{ClientFieldSemantic, FieldDefinition, FormState};
     use common::proto::komp_ac::search::search_response::Hit;
     use tui_pages::canvas::{
-        AppMode, DataProvider, FieldVisibility, FieldVisibilityContext, PhoneNumberCountry,
-        SuggestionItem, SuggestionQuery,
+        AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
+        JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
     };
 
     fn semantic_field(data_type: &str) -> FieldDefinition {
@@ -1032,6 +1051,22 @@ mod tests {
             "Europe/Bratislava".to_string()
         )));
         assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
+    }
+
+    #[test]
+    fn client_instant_has_fixed_compact_and_formatted_capacities() {
+        let semantic = ClientFieldSemantic::Jiff(JiffFieldType::Instant { precision: 3 });
+
+        assert!(!semantic.input_capacity("20260720123456789").unwrap().is_exceeded());
+        assert!(semantic.input_capacity("202607201234567890").unwrap().is_exceeded());
+        assert!(!semantic
+            .input_capacity("2026-07-20 12:34:56.123")
+            .unwrap()
+            .is_exceeded());
+        assert!(semantic
+            .input_capacity("2026-07-20 12:34:56.1234")
+            .unwrap()
+            .is_exceeded());
     }
 
     #[test]
