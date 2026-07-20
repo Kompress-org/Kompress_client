@@ -43,8 +43,6 @@ use tui_pages::canvas::{
 use crate::state::app::state::DebugState;
 #[cfg(feature = "ui-debug")]
 use crate::utils::debug_logger::pop_next_debug_message;
-#[cfg(feature = "ui-debug")]
-use std::time::Duration;
 
 /// Installs a panic hook that restores the terminal out of raw / alternate
 /// mode and records the panic to `client_panic.log` before delegating to the
@@ -339,6 +337,10 @@ pub async fn run_ui() -> Result<()> {
                     &router,
                     &mut app_state,
                     &mut grpc_client,
+                );
+                app_state.interaction.key_menu = crate::key_menu::from_input_status(
+                    event_handler.tui.input.tracker.get(),
+                    &output.status,
                 );
                 if get_current_position(&router, &mut app_state) != position_before_event {
                     event_handler.tui.reset_input_routing();

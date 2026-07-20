@@ -254,7 +254,7 @@ fn default_interaction_flags_are_clear() {
 
     assert!(!state.interaction.should_exit);
     assert!(state.interaction.command_message.is_empty());
-    assert!(state.interaction.input_hints.is_empty());
+    assert!(state.interaction.key_menu.is_none());
     assert!(state.pending_form_picker_selection.is_none());
     assert!(state.pending_table_structure_fetch.is_none());
     assert!(state.pending_validation_fetch.is_none());

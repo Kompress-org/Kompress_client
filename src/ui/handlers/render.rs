@@ -405,6 +405,12 @@ pub fn render_ui(
         navigation_state,
         focus_manager,
     );
+
+    if let Some(key_menu) = app_state.interaction.key_menu.as_ref() {
+        let key_menu_theme =
+            tui_pages::KeyMenuTheme::from_theme_styles(app_state.theme_manager.styles());
+        tui_pages::render_key_menu(f, f.area(), key_menu, &key_menu_theme);
+    }
 }
 
 fn split_pane_area_index(direction: Direction, pane_index: usize) -> usize {
