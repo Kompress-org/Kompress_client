@@ -88,7 +88,7 @@ provided by `tui-canvas` through `tui-pages`:
 | `gtin_8`, `gtin_12`, `gtin_13`, `gtin_14` | `gtin_validate` |
 
 When one of these fields is active on a table form, the client shows its
-logical type, validation status, and only useful facts derived from the input:
+logical type and only useful facts derived from the input:
 
 - Jiff weekday and ordinal day, plus the authenticated timezone for instants;
 - phone country, calling code, and detected number type; national input uses
@@ -97,10 +97,11 @@ logical type, validation status, and only useful facts derived from the input:
 - email domain;
 - credit-card brand;
 - GTIN format and check digit, plus a corrected value when one is available
-  for invalid input;
-- one readable error row for invalid semantic input.
+  for invalid input.
 
 The menu does not repeat the entered, stored, formatted, or masked value.
+Validation status and error messages remain in the field UI and are not
+duplicated in the data menu.
 
 When the active form column has no specialized semantic data, the menu remains
 visible and shows its field name and type instead. This covers ordinary

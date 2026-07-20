@@ -128,12 +128,11 @@ fn add_table_columns_step_focus_targets_are_exact() {
     assert_eq!(
         page.focus_targets(),
         vec![
-            FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
             FocusTarget::CanvasField(2),
             FocusTarget::CanvasField(3),
-            FocusTarget::CanvasField(4),
-            FocusTarget::CanvasField(5),
+            FocusTarget::CanvasField(8),
+            FocusTarget::CanvasField(9),
             FocusTarget::Button(AddTableButton::AddColumn.index()),
             FocusTarget::Section(AddTableSection::Columns as usize),
             FocusTarget::Button(AddTableButton::Continue.index()),

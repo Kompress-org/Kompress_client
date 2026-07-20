@@ -300,15 +300,11 @@ impl FormState {
                 vec![("Type".to_string(), field.data_type.clone())],
             ));
         };
-        let implementation = semantic.semantic();
-        let diagnostics = implementation.diagnostics(raw);
+        let diagnostics = semantic.semantic().diagnostics(raw);
 
         let mut rows = vec![("Type".to_string(), field.data_type.clone())];
 
-        if raw.trim().is_empty() {
-            rows.push(("Status".to_string(), "Empty".to_string()));
-        } else if diagnostics.is_empty() {
-            rows.push(("Status".to_string(), "Valid".to_string()));
+        if !raw.trim().is_empty() && diagnostics.is_empty() {
             if matches!(semantic, ClientFieldSemantic::Jiff(field) if field.requires_authenticated_user_timezone())
             {
                 rows.push((
@@ -319,16 +315,7 @@ impl FormState {
                 ));
             }
             rows.extend(semantic.data_facts(raw));
-        } else {
-            rows.push(("Status".to_string(), "Invalid".to_string()));
-            rows.push((
-                "Error".to_string(),
-                diagnostics
-                    .into_iter()
-                    .map(|diagnostic| diagnostic.message)
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            ));
+        } else if !raw.trim().is_empty() {
             if let ClientFieldSemantic::Gtin(gtin) = semantic {
                 if let Some(repair) = gtin_repair_fact(gtin, raw) {
                     rows.push(repair);
@@ -950,7 +937,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing semantic menu for {data_type}"));
 
             assert!(rows.contains(&("Type".to_string(), data_type.to_string())));
-            assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
+            assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
             assert!(rows.contains(&(
                 expected_fact.0.to_string(),
                 expected_fact.1.to_string()
@@ -1022,7 +1009,7 @@ mod tests {
 
         let (_, rows) = state.semantic_data_menu(0).expect("phone data menu");
         assert!(rows.contains(&("Country".to_string(), "SK".to_string())));
-        assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
+        assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
     }
 
     #[test]
@@ -1044,7 +1031,7 @@ mod tests {
             "Timezone".to_string(),
             "Europe/Bratislava".to_string()
         )));
-        assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
+        assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
     }
 
     #[test]
