@@ -79,6 +79,7 @@ language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Cz
 
 [editor]
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
+sequence_timeout = "disabled"  # "disabled" waits for another key; an integer sets milliseconds
 
 [colors]
 # theme = "gruvbox"
