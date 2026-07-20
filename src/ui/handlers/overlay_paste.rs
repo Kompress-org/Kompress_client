@@ -21,6 +21,10 @@ pub fn handle_manual_overlay_paste(
                     TextInputEventOutcome::Handled
                 ) {
                     command_resolver.touch();
+                    app_state
+                        .interaction
+                        .command_input
+                        .refresh_completions(&command_resolver.registry);
                 }
                 true
             }

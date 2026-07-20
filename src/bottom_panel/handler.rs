@@ -63,6 +63,10 @@ impl CommandHandler {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
+        state
+            .interaction
+            .command_input
+            .refresh_completions(&command_resolver.registry);
         orchestrator
             .apply_client_focus_intent(crate::focus_manager::focus_open(FocusTarget::CommandBar));
     }
@@ -102,6 +106,10 @@ impl CommandHandler {
             FocusTarget::CommandBar => {
                 state.interaction.command_input.backspace();
                 command_resolver.touch();
+                state
+                    .interaction
+                    .command_input
+                    .refresh_completions(&command_resolver.registry);
             }
             FocusTarget::FindFilePalette => {
                 navigation_state.backspace();
@@ -245,6 +253,22 @@ pub fn handle_command_bar_nav(
     }
 
     match nav {
+        KeybindDefaults::Up | KeybindDefaults::Prev => {
+            state
+                .interaction
+                .command_input
+                .completions_mut()
+                .select_previous();
+            Some(None)
+        }
+        KeybindDefaults::Down | KeybindDefaults::Next => {
+            state
+                .interaction
+                .command_input
+                .completions_mut()
+                .select_next();
+            Some(None)
+        }
         KeybindDefaults::Select => {
             // Enter submits the command and closes the command bar if it’s valid
             let msg = &state.interaction.command_message;

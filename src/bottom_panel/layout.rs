@@ -1,7 +1,10 @@
 // src/bottom_panel/layout.rs
 
 use crate::bottom_panel::find_file_palette;
-use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line};
+use crate::bottom_panel::{
+    command_line::{COMMAND_COMPLETION_MAX_ROWS, render_command_line},
+    status_line::render_status_line,
+};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
 use crate::modes::general::command_navigation::NavigationState;
@@ -11,7 +14,7 @@ use ratatui::{Frame, layout::Constraint, layout::Rect};
 
 /// Calculate the layout constraints for the bottom panel (status line + command line/palette).
 pub fn bottom_panel_constraints(
-    _app_state: &AppState,
+    app_state: &AppState,
     navigation_state: &NavigationState,
     focus_manager: &tui_pages::FocusManager<OverlayKind, OverlayPayload>,
 ) -> Vec<Constraint> {
@@ -35,7 +38,10 @@ pub fn bottom_panel_constraints(
         focus_manager.current_target(),
         Some(FocusTarget::CommandBar)
     ) {
-        1
+        1 + tui_pages::completion_menu_height(
+            app_state.interaction.command_input.completions(),
+            COMMAND_COMPLETION_MAX_ROWS,
+        )
     } else {
         0
     };

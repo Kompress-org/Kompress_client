@@ -1145,6 +1145,10 @@ impl ActionExecutor {
             let _ = state.interaction.command_input.input_mut().input(ev);
             if before != state.interaction.command_input.text() {
                 command_resolver.touch();
+                state
+                    .interaction
+                    .command_input
+                    .refresh_completions(&command_resolver.registry);
             }
             return None;
         }
@@ -1307,6 +1311,16 @@ impl ActionExecutor {
                             if matches!(target, Some(FocusTarget::FindFilePalette)) {
                                 navigation_state.autocomplete_selected();
                                 state.interaction.command_message.clear();
+                                return None;
+                            }
+
+                            if matches!(target, Some(FocusTarget::CommandBar))
+                                && state.interaction.command_input.autocomplete_selected()
+                            {
+                                state
+                                    .interaction
+                                    .command_input
+                                    .refresh_completions(&command_resolver.registry);
                             }
                             None
                         }

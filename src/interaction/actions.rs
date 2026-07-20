@@ -299,6 +299,16 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         "backspace",
         cmd(KeybindActionCommand::CommandBackspace),
     );
+    bind(
+        &mut reg,
+        "command",
+        "tab",
+        cmd(KeybindActionCommand::CommandAutocomplete),
+    );
+    bind(&mut reg, "command", "up", nav(KeybindDefaults::Up));
+    bind(&mut reg, "command", "ctrl+p", nav(KeybindDefaults::Up));
+    bind(&mut reg, "command", "down", nav(KeybindDefaults::Down));
+    bind(&mut reg, "command", "ctrl+n", nav(KeybindDefaults::Down));
 
     // Palette overlay.
     bind(

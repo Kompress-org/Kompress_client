@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tui_pages::canvas::{FormEditor, TextInputState};
-use tui_pages::KeyMenuData;
+use tui_pages::{CommandRegistry, CompletionEntry, CompletionMenuData, KeyMenuData};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FormDraftKey {
@@ -40,6 +40,7 @@ pub struct UiState {
 
 pub struct CommandBarState {
     input: TextInputState,
+    completions: CompletionMenuData,
 }
 
 impl CommandBarState {
@@ -50,6 +51,7 @@ impl CommandBarState {
     pub fn clear(&mut self) {
         self.input.set_text("");
         self.input.enter_edit_mode();
+        self.completions.clear();
     }
 
     pub fn push_char(&mut self, c: char) {
@@ -68,13 +70,47 @@ impl CommandBarState {
     pub fn input_mut(&mut self) -> &mut TextInputState {
         &mut self.input
     }
+
+    pub fn completions(&self) -> &CompletionMenuData {
+        &self.completions
+    }
+
+    pub fn completions_mut(&mut self) -> &mut CompletionMenuData {
+        &mut self.completions
+    }
+
+    pub fn refresh_completions<A>(&mut self, registry: &CommandRegistry<A>) {
+        let entries = registry
+            .completions(self.text())
+            .into_iter()
+            .map(|hint| {
+                CompletionEntry::new(hint.alias, hint.action_name.replace('_', " "))
+            });
+        self.completions.set_entries(entries);
+    }
+
+    pub fn autocomplete_selected(&mut self) -> bool {
+        let Some(insert_text) = self
+            .completions
+            .selected_entry()
+            .map(|entry| entry.insert_text.clone())
+        else {
+            return false;
+        };
+        self.input.set_text(insert_text);
+        self.input.enter_edit_mode();
+        true
+    }
 }
 
 impl Default for CommandBarState {
     fn default() -> Self {
         let mut input = TextInputState::default();
         input.enter_edit_mode();
-        Self { input }
+        Self {
+            input,
+            completions: CompletionMenuData::default(),
+        }
     }
 }
 

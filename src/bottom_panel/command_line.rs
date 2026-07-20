@@ -7,7 +7,10 @@ use ratatui::{
     widgets::{Block, Paragraph},
 };
 use tui_pages::canvas::TextInput;
+use tui_pages::{CompletionMenuTheme, completion_menu_height, render_completion_menu};
 use unicode_width::UnicodeWidthStr;
+
+pub const COMMAND_COMPLETION_MAX_ROWS: u16 = 10;
 
 pub fn render_command_line(
     f: &mut Frame,
@@ -28,6 +31,28 @@ pub fn render_command_line(
         f.render_widget(paragraph, area);
         return;
     }
+
+    let completion_height = completion_menu_height(
+        input.completions(),
+        COMMAND_COMPLETION_MAX_ROWS,
+    )
+    .min(area.height.saturating_sub(1));
+    let vertical_sections = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(completion_height),
+            Constraint::Length(1),
+        ])
+        .split(area);
+    if completion_height > 0 {
+        render_completion_menu(
+            f,
+            vertical_sections[0],
+            input.completions(),
+            &CompletionMenuTheme::from_theme_styles(&theme.styles),
+        );
+    }
+    let area = vertical_sections[1];
 
     let message_text = if message.is_empty() {
         None
