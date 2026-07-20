@@ -1,8 +1,8 @@
 use super::state::FieldDefinition;
-use phonenumber::{Mode, metadata::DATABASE};
+use phonenumber::metadata::DATABASE;
 use tui_pages::canvas::{
-    FieldVisibility, FieldVisibilityContext, PhoneNumberCountry, PhoneNumberExtensionField,
-    PhoneNumberField, PhoneNumberFieldGroup,
+    FieldVisibility, FieldVisibilityContext, PhoneNumberCountry, PhoneNumberField,
+    PhoneNumberFieldGroup,
 };
 
 pub(super) fn field_from_logical_type(
@@ -30,40 +30,12 @@ pub(super) fn parse_country(value: String) -> Option<PhoneNumberCountry> {
     }
 }
 
-pub(super) fn configured_facts(semantic: PhoneNumberField) -> Vec<(String, String)> {
-    vec![
-        (
-            "Display mode".to_string(),
-            format!("{:?}", semantic.configured_display_mode()),
-        ),
-        (
-            "Default country".to_string(),
-            semantic
-                .default_country()
-                .map(|country| country.as_ref().to_string())
-                .unwrap_or_else(|| "International input".to_string()),
-        ),
-    ]
-}
-
-pub(super) fn extension_configured_facts() -> Vec<(String, String)> {
-    vec![(
-        "Maximum digits".to_string(),
-        PhoneNumberExtensionField::MAX_DIGITS.to_string(),
-    )]
-}
-
 pub(super) fn data_facts(semantic: PhoneNumberField, raw: &str) -> Vec<(String, String)> {
-    let dialable = raw
-        .chars()
-        .filter(|character| character.is_ascii_digit() || *character == '+')
-        .collect::<String>();
-    let mut rows = vec![("Dialable characters".to_string(), dialable)];
     let Ok(number) = phonenumber::parse(semantic.default_country(), raw) else {
-        return rows;
+        return Vec::new();
     };
 
-    rows.extend([
+    vec![
         (
             "Country".to_string(),
             number
@@ -76,39 +48,11 @@ pub(super) fn data_facts(semantic: PhoneNumberField, raw: &str) -> Vec<(String, 
             "Calling code".to_string(),
             format!("+{}", number.country().code()),
         ),
-        ("National number".to_string(), number.national().to_string()),
         (
             "Number type".to_string(),
             format!("{:?}", number.number_type(&DATABASE)),
         ),
-        (
-            "E.164".to_string(),
-            number.format().mode(Mode::E164).to_string(),
-        ),
-        (
-            "International".to_string(),
-            number.format().mode(Mode::International).to_string(),
-        ),
-        (
-            "National".to_string(),
-            number.format().mode(Mode::National).to_string(),
-        ),
-        (
-            "RFC 3966".to_string(),
-            number.format().mode(Mode::Rfc3966).to_string(),
-        ),
-    ]);
-    if let Some(extension) = number.extension() {
-        rows.push(("Extension".to_string(), extension.to_string()));
-    }
-    rows
-}
-
-pub(super) fn extension_data_facts(raw: &str) -> Vec<(String, String)> {
-    vec![(
-        "Extension digits".to_string(),
-        raw.trim().chars().count().to_string(),
-    )]
+    ]
 }
 
 pub(super) fn extension_visibility(

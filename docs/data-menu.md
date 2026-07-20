@@ -81,38 +81,30 @@ provided by `tui-canvas` through `tui-pages`:
 | Logical type | Source crate |
 | --- | --- |
 | `date`, `time`, `raw_datetime`, `user_datetime`, `instant` | `jiff` |
-| `phone` | `phonenumber` |
+| `phone`, `phone_extension` | `phonenumber` |
 | `iban` | `iban_validate` |
 | `email_address` | `email_address` |
 | `credit_card` | `card_validate` |
 | `gtin_8`, `gtin_12`, `gtin_13`, `gtin_14` | `gtin_validate` |
 
-When one of these fields is active on a table form, the client automatically
-adds available information such as:
+When one of these fields is active on a table form, the client shows its
+logical type, validation status, and only useful facts derived from the input:
 
-- source crate and logical type;
-- stored and formatted display values;
-- semantic display configuration;
-- Jiff date/time components, weekday, ordinal day, and calendar lengths;
-- phone country, calling code, national number, detected number type, and
-  E.164, international, national, and RFC 3966 representations; national
-  input uses the authenticated user's `phone_country` preference;
-- IBAN country, check digits, BBAN, bank and branch identifiers, and electronic
-  and paper representations;
-- email local part, domain, display name, normalized address, and `mailto` URI;
-- credit-card brand, digit count, Luhn result, and brand-specific length
-  validity;
-- GTIN format, required length, payload, check digit, and an available repair
-  candidate;
-- validity status and every semantic diagnostic.
+- Jiff weekday and ordinal day, plus the authenticated timezone for instants;
+- phone country, calling code, and detected number type; national input uses
+  the authenticated user's `phone_country` preference;
+- IBAN country and available bank or branch identifiers;
+- email domain;
+- credit-card brand;
+- GTIN format and check digit, plus a corrected value when one is available
+  for invalid input;
+- one readable error row for invalid semantic input.
+
+The menu does not repeat the entered, stored, formatted, or masked value.
 
 When the active form column has no specialized semantic data, the menu remains
-visible and shows its field name and column type instead. This covers ordinary
+visible and shows its field name and type instead. This covers ordinary
 types such as `text`, `boolean`, `int`, `bigint`, and `money`.
-
-Credit-card stored and display values are deliberately shown only as a masked
-last-four value. The full credit-card number is never copied into the data
-menu.
 
 Automatic rows are refreshed before each UI draw and removed when Canvas focus
 is left. They are maintained separately from rows added with `push`, so
