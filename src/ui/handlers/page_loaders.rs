@@ -157,11 +157,55 @@ pub async fn process_page_loaders(
         }
     }
 
+    needs_redraw |= sync_ledger_preview(grpc_client, app_state, buffer_state).await;
+
     Ok(PageLoaderOutcome {
         needs_redraw,
         table_just_switched,
         position_changed,
     })
+}
+
+async fn sync_ledger_preview(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    buffer_state: &mut BufferState,
+) -> bool {
+    let Some(active_view) = buffer_state.get_active_view() else {
+        return false;
+    };
+    let Some(path) = active_view.form_path() else {
+        return false;
+    };
+    let Some(form_state) = app_state.form_state_for_path_ref(path) else {
+        return false;
+    };
+    if !form_state.has_ledger_behavior {
+        return false;
+    }
+
+    let profile_name = form_state.profile_name.clone();
+    let journal_id = form_state.ledger_id().unwrap_or_default();
+    let mut changed = buffer_state.ensure_ledger_preview(&profile_name, journal_id);
+    if journal_id <= 0 {
+        return changed;
+    }
+
+    let key = crate::pages::ledger::LedgerKey::new(profile_name.clone(), journal_id);
+    if app_state.ledger_views.contains_key(&key) {
+        return changed;
+    }
+
+    let state = match grpc_client.get_journal(profile_name, journal_id).await {
+        Ok(journal) => crate::pages::ledger::LedgerViewState::Loaded(journal),
+        Err(error) => crate::pages::ledger::LedgerViewState::Error(format!(
+            "Failed to load ledger #{}: {:#}",
+            journal_id, error
+        )),
+    };
+    app_state.ledger_views.insert(key, state);
+    changed = true;
+    changed
 }
 
 fn get_current_position(router: &Router, app_state: &mut AppState) -> u64 {

@@ -265,6 +265,7 @@ pub struct FormState {
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub table_base_currencies: HashMap<String, String>,
+    pub has_ledger_behavior: bool,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
     // Server-owned validation documents translated into canvas runtime config
@@ -378,6 +379,7 @@ impl FormState {
             script_dependency_cache: ScriptDependencyCache::default(),
             table_column_types,
             table_base_currencies: HashMap::new(),
+            has_ledger_behavior: false,
             computed_recompute_version: 0,
             edit_version: 0,
             #[cfg(feature = "validation")]
@@ -422,6 +424,9 @@ impl FormState {
     }
 
     pub fn set_table_scripts(&mut self, scripts: Vec<FormTableScript>) {
+        self.has_ledger_behavior = scripts
+            .iter()
+            .any(|script| script.target_column_type.eq_ignore_ascii_case("POSTING"));
         self.table_scripts = scripts;
 
         let computed_targets = self
@@ -447,6 +452,14 @@ impl FormState {
             .position(|field| field.data_key == key)
             .and_then(|idx| self.values.get(idx))
             .map(|value| value.as_str())
+    }
+
+    pub fn ledger_id(&self) -> Option<i64> {
+        ["ledger_id", "journal_id"]
+            .into_iter()
+            .find_map(|key| self.field_value_by_key(key))
+            .and_then(|value| value.trim().parse::<i64>().ok())
+            .filter(|id| *id > 0)
     }
 
     pub fn is_link_field(&self, index: usize) -> bool {
@@ -882,6 +895,7 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{ClientFieldSemantic, FieldDefinition, FormState};
+    use crate::pages::forms::scripts::FormTableScript;
     use common::proto::komp_ac::search::search_response::Hit;
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
@@ -910,6 +924,41 @@ mod tests {
             is_computed: false,
             link_target_table: None,
         }
+    }
+
+    #[test]
+    fn ledger_id_accepts_ledger_and_server_journal_names() {
+        let mut ledger = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![named_semantic_field("ledger_id", "BIGINT")],
+        );
+        ledger.values[0] = "42".to_string();
+        assert_eq!(ledger.ledger_id(), Some(42));
+
+        let mut journal = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![named_semantic_field("journal_id", "BIGINT")],
+        );
+        journal.values[0] = "84".to_string();
+        assert_eq!(journal.ledger_id(), Some(84));
+    }
+
+    #[test]
+    fn posting_script_marks_form_as_ledger_aware() {
+        let mut state = FormState::new("profile".to_string(), "invoice".to_string(), vec![]);
+        state.set_table_scripts(vec![FormTableScript {
+            id: 1,
+            target_column: String::new(),
+            target_column_type: "POSTING".to_string(),
+            script: String::new(),
+            description: String::new(),
+            dependencies: vec![],
+            client_evaluable: false,
+        }]);
+
+        assert!(state.has_ledger_behavior);
     }
 
     #[test]

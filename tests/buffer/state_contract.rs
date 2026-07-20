@@ -291,6 +291,63 @@ fn split_vertical_sets_vertical_direction() {
 }
 
 #[test]
+fn ledger_preview_creates_vertical_sibling_without_stealing_focus() {
+    let mut state = BufferState::default();
+    state.update_history(AppView::Form("profile/invoice".to_string()));
+
+    assert!(state.ensure_ledger_preview("profile", 42));
+
+    assert_eq!(state.split_direction(), Some(PaneSplit::Vertical));
+    assert_eq!(state.panes().len(), 2);
+    assert_eq!(state.active_pane_index(), 0);
+    assert!(matches!(
+        &state.panes()[1].view,
+        AppView::Ledger { profile_name, journal_id }
+            if profile_name == "profile" && *journal_id == 42
+    ));
+}
+
+#[test]
+fn ensuring_visible_ledger_preview_is_idempotent() {
+    let mut state = BufferState::default();
+    state.update_history(AppView::Form("profile/invoice".to_string()));
+    assert!(state.ensure_ledger_preview("profile", 42));
+
+    assert!(!state.ensure_ledger_preview("profile", 42));
+    assert_eq!(state.panes().len(), 2);
+    assert_eq!(
+        state
+            .history
+            .iter()
+            .filter(|view| matches!(view, AppView::Ledger { journal_id: 42, .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn existing_ledger_preview_switches_buffers_without_replacing_normal_panes() {
+    let mut state = BufferState::default();
+    state.update_history(AppView::Form("profile/invoice".to_string()));
+    state.split_active_pane(PaneSplit::Horizontal);
+    state.update_history(AppView::Form("profile/customer".to_string()));
+
+    assert!(state.ensure_ledger_preview("profile", 42));
+    assert_eq!(state.panes().len(), 3);
+    assert!(state.ensure_ledger_preview("profile", 84));
+
+    assert_eq!(state.panes().len(), 3);
+    assert!(state.panes().iter().any(|pane| matches!(
+        &pane.view,
+        AppView::Ledger { journal_id: 84, .. }
+    )));
+    assert!(state.panes().iter().any(|pane| matches!(
+        &pane.view,
+        AppView::Form(path) if path == "profile/invoice"
+    )));
+}
+
+#[test]
 fn split_preserves_active_view_in_new_pane() {
     let mut state = BufferState::default();
     state.update_history(AppView::Login);

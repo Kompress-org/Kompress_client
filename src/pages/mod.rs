@@ -10,6 +10,7 @@ pub mod admin;
 pub mod forms;
 pub mod import_export;
 pub mod intro;
+pub mod ledger;
 pub mod login;
 pub mod print;
 pub mod register;

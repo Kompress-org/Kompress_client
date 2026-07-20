@@ -133,6 +133,10 @@ pub enum AppView {
         path: String,
         key: usize,
     },
+    Ledger {
+        profile_name: String,
+        journal_id: i64,
+    },
     Scratch,
 }
 
@@ -157,6 +161,10 @@ impl AppView {
         self.form_path().is_some()
     }
 
+    pub fn is_ledger(&self) -> bool {
+        matches!(self, AppView::Ledger { .. })
+    }
+
     /// Returns the display name for the view.
     /// For Form, pass the current table name to get dynamic naming.
     pub fn display_name(&self) -> &str {
@@ -177,6 +185,7 @@ impl AppView {
             AppView::Import { .. } => "Import",
             AppView::Export { .. } => "Export",
             AppView::Form(_) | AppView::FormBuffer { .. } => "Form",
+            AppView::Ledger { .. } => "Ledger",
             AppView::Scratch => "*scratch*",
         }
     }
@@ -193,6 +202,7 @@ impl AppView {
                     current_table_name.unwrap_or("Data Form").to_string()
                 }
             }
+            AppView::Ledger { journal_id, .. } => format!("Ledger #{}", journal_id),
             _ => self.display_name().to_string(),
         }
     }
@@ -330,6 +340,54 @@ impl BufferState {
         self.workspace.active_pane = insert_at;
         self.workspace.split = Some(split);
         self.update_history(view);
+        true
+    }
+
+    pub fn ensure_ledger_preview(&mut self, profile_name: &str, journal_id: i64) -> bool {
+        self.ensure_workspace_pane();
+        let target = AppView::Ledger {
+            profile_name: profile_name.to_string(),
+            journal_id,
+        };
+
+        if self
+            .workspace
+            .panes
+            .iter()
+            .any(|pane| pane.view == target)
+        {
+            return false;
+        }
+
+        if let Some(preview) = self
+            .workspace
+            .panes
+            .iter_mut()
+            .find(|pane| pane.view.is_ledger())
+        {
+            preview.view = target.clone();
+            preview.state = None;
+            if !self.history.contains(&target) {
+                self.history.push(target);
+            }
+            return true;
+        }
+
+        let source_index = self.workspace.active_pane;
+        let pane_id = PaneId(self.workspace.next_pane_id);
+        self.workspace.next_pane_id += 1;
+        self.workspace.panes.insert(
+            source_index + 1,
+            WorkspacePane {
+                pane_id,
+                view: target.clone(),
+                state: None,
+            },
+        );
+        self.workspace.split = Some(PaneSplit::Vertical);
+        if !self.history.contains(&target) {
+            self.history.push(target);
+        }
         true
     }
 

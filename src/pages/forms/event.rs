@@ -90,6 +90,7 @@ pub fn apply_async_save_result(
     grpc_client: &crate::services::grpc_client::GrpcClient,
     result: AsyncFormSaveResult,
 ) {
+    app_state.ledger_views.clear();
     let mut saved_values = None;
     if let Some(form_state) = app_state
         .editor_for_instance(&result.editor_instance)

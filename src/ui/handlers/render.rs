@@ -451,6 +451,21 @@ fn render_split_pane(
             focused,
             draw_cursor,
         ),
+        AppView::Ledger {
+            profile_name,
+            journal_id,
+        } => {
+            let key = crate::pages::ledger::LedgerKey::new(profile_name.clone(), *journal_id);
+            crate::pages::ledger::render_ledger_preview(
+                f,
+                area,
+                theme,
+                &key,
+                app_state.ledger_views.get(&key),
+                focused,
+            );
+            None
+        }
         view => {
             render_unsupported_split_pane(
                 f,

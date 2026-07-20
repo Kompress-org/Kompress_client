@@ -3,6 +3,9 @@
 use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
+use common::proto::komp_ac::accounting::{
+    GetJournalRequest, Journal, accounting_client::AccountingClient,
+};
 use common::proto::komp_ac::document_data::{
     GetDocumentRequest, GetDocumentResponse, GetDocumentVersionRequest, GetDocumentVersionResponse,
     GetDocumentsRequest, GetDocumentsResponse, SaveDocumentRequest, SaveDocumentResponse,
@@ -57,6 +60,7 @@ pub struct GrpcClient {
     document_data_client: DocumentDataServiceClient<Channel>,
     search_client: SearchGrpc,
     table_validation_client: TableValidationServiceClient<Channel>,
+    accounting_client: AccountingClient<Channel>,
     auth_token: Option<String>,
 }
 
@@ -81,6 +85,7 @@ impl GrpcClient {
         let document_data_client = DocumentDataServiceClient::new(channel.clone());
         let search_client = SearchGrpc::new(channel.clone());
         let table_validation_client = TableValidationServiceClient::new(channel.clone());
+        let accounting_client = AccountingClient::new(channel.clone());
 
         Ok(Self {
             channel,
@@ -91,6 +96,7 @@ impl GrpcClient {
             document_data_client,
             search_client,
             table_validation_client,
+            accounting_client,
             auth_token: None,
         })
     }
@@ -134,6 +140,24 @@ impl GrpcClient {
         }
 
         Ok(request)
+    }
+
+    pub async fn get_journal(
+        &mut self,
+        profile_name: String,
+        journal_id: i64,
+    ) -> Result<Journal> {
+        let request = self.tables_data_request(GetJournalRequest {
+            profile_name,
+            journal_id,
+            include_deleted: false,
+        })?;
+        let response = self
+            .accounting_client
+            .get_journal(request)
+            .await
+            .context("gRPC GetJournal call failed")?;
+        Ok(response.into_inner())
     }
 
     // Fetch validation rules for a table. Absence of a field in response = no validation.

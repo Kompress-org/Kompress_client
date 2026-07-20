@@ -13,6 +13,7 @@ use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveCompletion;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
+use crate::pages::ledger::{LedgerKey, LedgerViewState};
 use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
@@ -214,6 +215,7 @@ pub struct AppState {
     pub theme: Theme,
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
+    pub ledger_views: HashMap<LedgerKey, LedgerViewState>,
     pub active_editor_instance: Option<EditorInstanceId>,
     pub form_drafts: HashMap<FormDraftKey, FormState>,
     pub forms_runtime: FormRuntime,
@@ -279,6 +281,7 @@ impl AppState {
             theme_manager,
             theme,
             form_editor: HashMap::new(),
+            ledger_views: HashMap::new(),
             active_editor_instance: None,
             form_drafts: HashMap::new(),
             forms_runtime: FormRuntime::new(),

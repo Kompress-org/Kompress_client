@@ -109,6 +109,9 @@ impl NavigationCoordinator {
             };
 
             let candidate = buffer.history.get(new_index).cloned();
+            if candidate.as_ref().is_some_and(AppView::is_ledger) {
+                continue;
+            }
             let candidate_is_workspace = candidate.as_ref().is_some_and(AppView::is_form);
 
             if candidate_is_workspace == is_workspace {
@@ -299,6 +302,7 @@ impl NavigationCoordinator {
                 table_name,
             } => router.go_to_export(profile_name.clone(), table_name.clone()),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => router.go_to_form(path),
+            AppView::Ledger { .. } => {}
             AppView::Scratch => {} // Scratch is virtual, no page
         }
     }
@@ -405,6 +409,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::Form(path) | AppView::FormBuffer { path, .. } => {
                 PageIdentifier::Form(path.clone())
             }
+            AppView::Ledger { .. } => PageIdentifier::Admin,
             AppView::Scratch => PageIdentifier::Admin, // fallback
         }
     }
