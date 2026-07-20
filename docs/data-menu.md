@@ -17,6 +17,8 @@ manual entry is pushed or when a form field receives Canvas focus.
 - `src/ui/handlers/ui.rs` updates the separate transient keybinding menu.
 - `src/pages/forms/state.rs` resolves typed field semantics and builds their
   automatic data rows.
+- `src/pages/forms/phone.rs` adapts authenticated phone preferences, generated
+  `<column>_ext` fields, Canvas phone groups, and phone-specific data rows.
 - `src/config/binds/config.rs` defines the keybinding-menu visibility setting.
 - `default_config.toml` contains the user-facing default setting.
 
@@ -93,7 +95,8 @@ adds available information such as:
 - semantic display configuration;
 - Jiff date/time components, weekday, ordinal day, and calendar lengths;
 - phone country, calling code, national number, detected number type, and
-  E.164, international, national, and RFC 3966 representations;
+  E.164, international, national, and RFC 3966 representations; national
+  input uses the authenticated user's `phone_country` preference;
 - IBAN country, check digits, BBAN, bank and branch identifiers, and electronic
   and paper representations;
 - email local part, domain, display name, normalized address, and `mailto` URI;
@@ -111,10 +114,14 @@ Credit-card stored and display values are deliberately shown only as a masked
 last-four value. The full credit-card number is never copied into the data
 menu.
 
-Automatic rows are refreshed before each UI draw and removed when the active
-field has no supported semantic or Canvas focus is left. They are maintained
-separately from rows added with `push`, so switching fields does not destroy
-application-owned data.
+Automatic rows are refreshed before each UI draw and removed when Canvas focus
+is left. They are maintained separately from rows added with `push`, so
+switching fields does not destroy application-owned data.
+
+`instant` fields report the authenticated user's timezone because the server
+uses that timezone to resolve local input. Phone fields and their generated
+`phone_extension` fields are paired with `PhoneNumberFieldGroup`; extension
+visibility therefore follows the standard Canvas group behavior.
 
 ## Keybinding-menu priority
 

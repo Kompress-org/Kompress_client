@@ -97,7 +97,7 @@ mod tests {
         let schema = TableStructureResponse {
             columns: vec![
                 column("work_phone", false),
-                column("work_phone_extension", false),
+                column("work_phone_ext", false),
                 column("work_phone_type", true),
                 column("work_phone_country", true),
                 column("work_phone_calling_code", true),
@@ -106,14 +106,14 @@ mod tests {
 
         let importable = importable_columns(&schema);
         assert!(importable.contains("work_phone"));
-        assert!(importable.contains("work_phone_extension"));
+        assert!(importable.contains("work_phone_ext"));
         assert!(!importable.contains("work_phone_type"));
         assert!(!importable.contains("work_phone_country"));
         assert!(!importable.contains("work_phone_calling_code"));
 
         let exportable = exportable_columns(&schema);
         assert!(exportable.contains(&"work_phone".to_string()));
-        assert!(exportable.contains(&"work_phone_extension".to_string()));
+        assert!(exportable.contains(&"work_phone_ext".to_string()));
         assert!(exportable.contains(&"work_phone_type".to_string()));
         assert!(exportable.contains(&"work_phone_country".to_string()));
         assert!(exportable.contains(&"work_phone_calling_code".to_string()));

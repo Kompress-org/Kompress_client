@@ -155,6 +155,10 @@ impl UiService {
                 }
             }
         }
+        form_state.set_user_preferences(
+            app_state.auth_state.timezone.clone(),
+            app_state.auth_state.phone_country.clone(),
+        );
         form_state.table_column_types = table_column_types;
         form_state.table_base_currencies = table_base_currencies;
         form_state.set_table_scripts(table_scripts);

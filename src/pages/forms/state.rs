@@ -1,13 +1,13 @@
 // src/pages/forms/state.rs
 
 use crate::focus_manager::{FocusTarget, Focusable};
+use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::GrpcClient;
 use common::proto::komp_ac::search::search_response::Hit;
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
-use phonenumber::{Mode as PhoneNumberMode, metadata::DATABASE as PHONE_NUMBER_DATABASE};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
 use std::collections::HashMap;
@@ -15,7 +15,8 @@ use std::collections::HashMap;
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
     AppMode, CreditCardField, DataProvider, EmailAddressField, FieldSemantic,
-    FieldSemanticDiagnostic, GtinField, IbanField, JiffFieldType, PhoneNumberField,
+    FieldSemanticDiagnostic, FieldVisibility, FieldVisibilityContext, GtinField, IbanField,
+    JiffFieldType, PhoneNumberCountry, PhoneNumberExtensionField, PhoneNumberField,
     SuggestionItem, SuggestionTrigger,
 };
 #[cfg(feature = "validation")]
@@ -40,16 +41,23 @@ pub enum ClientFieldSemantic {
     EmailAddress(EmailAddressField),
     CreditCard(CreditCardField),
     Gtin(GtinField),
+    PhoneExtension(PhoneNumberExtensionField),
 }
 
 impl ClientFieldSemantic {
-    fn from_logical_type(logical_type: &str) -> Option<Self> {
+    fn from_logical_type(
+        logical_type: &str,
+        phone_country: Option<PhoneNumberCountry>,
+    ) -> Option<Self> {
         if let Some(semantic) =
             JiffFieldType::from_logical_type_with_authenticated_user_timezone(logical_type)
         {
             return Some(Self::Jiff(semantic));
         }
-        if let Some(semantic) = PhoneNumberField::from_logical_type(logical_type, None) {
+        if phone::is_extension_logical_type(logical_type) {
+            return Some(Self::PhoneExtension(PhoneNumberExtensionField));
+        }
+        if let Some(semantic) = phone::field_from_logical_type(logical_type, phone_country) {
             return Some(Self::Phone(semantic));
         }
         if let Some(semantic) = IbanField::from_logical_type(logical_type) {
@@ -72,6 +80,7 @@ impl ClientFieldSemantic {
             Self::EmailAddress(_) => "email_address",
             Self::CreditCard(_) => "card_validate",
             Self::Gtin(_) => "gtin_validate",
+            Self::PhoneExtension(_) => "phonenumber",
         }
     }
 
@@ -85,19 +94,7 @@ impl ClientFieldSemantic {
                     semantic.requires_authenticated_user_timezone().to_string(),
                 ),
             ],
-            Self::Phone(semantic) => vec![
-                (
-                    "Display mode".to_string(),
-                    format!("{:?}", semantic.configured_display_mode()),
-                ),
-                (
-                    "Default country".to_string(),
-                    semantic
-                        .default_country()
-                        .map(|country| country.as_ref().to_string())
-                        .unwrap_or_else(|| "International input".to_string()),
-                ),
-            ],
+            Self::Phone(semantic) => phone::configured_facts(semantic),
             Self::Iban(semantic) => vec![(
                 "Display mode".to_string(),
                 format!("{:?}", semantic.configured_display_mode()),
@@ -114,17 +111,19 @@ impl ClientFieldSemantic {
                     semantic.format().digits().to_string(),
                 ),
             ],
+            Self::PhoneExtension(_) => phone::extension_configured_facts(),
         }
     }
 
     fn data_facts(self, raw: &str) -> Vec<(String, String)> {
         match self {
             Self::Jiff(semantic) => jiff_data_facts(semantic, raw),
-            Self::Phone(semantic) => phone_data_facts(semantic, raw),
+            Self::Phone(semantic) => phone::data_facts(semantic, raw),
             Self::Iban(_) => iban_data_facts(raw),
             Self::EmailAddress(_) => email_data_facts(raw),
             Self::CreditCard(_) => credit_card_data_facts(raw),
             Self::Gtin(semantic) => gtin_data_facts(semantic, raw),
+            Self::PhoneExtension(_) => phone::extension_data_facts(raw),
         }
     }
 
@@ -136,6 +135,7 @@ impl ClientFieldSemantic {
             Self::EmailAddress(semantic) => semantic,
             Self::CreditCard(semantic) => semantic,
             Self::Gtin(semantic) => semantic,
+            Self::PhoneExtension(semantic) => semantic,
         }
     }
 }
@@ -187,63 +187,6 @@ fn time_data_facts(time: civil::Time) -> Vec<(String, String)> {
 fn datetime_data_facts(datetime: civil::DateTime) -> Vec<(String, String)> {
     let mut rows = date_data_facts(datetime.date());
     rows.extend(time_data_facts(datetime.time()));
-    rows
-}
-
-fn phone_data_facts(semantic: PhoneNumberField, raw: &str) -> Vec<(String, String)> {
-    let dialable = raw
-        .chars()
-        .filter(|character| character.is_ascii_digit() || *character == '+')
-        .collect::<String>();
-    let mut rows = vec![("Dialable characters".to_string(), dialable)];
-    let Ok(number) = phonenumber::parse(semantic.default_country(), raw) else {
-        return rows;
-    };
-
-    rows.extend([
-        (
-            "Country".to_string(),
-            number
-                .country()
-                .id()
-                .map(|country| country.as_ref().to_string())
-                .unwrap_or_else(|| "Unknown".to_string()),
-        ),
-        (
-            "Calling code".to_string(),
-            format!("+{}", number.country().code()),
-        ),
-        ("National number".to_string(), number.national().to_string()),
-        (
-            "Number type".to_string(),
-            format!("{:?}", number.number_type(&PHONE_NUMBER_DATABASE)),
-        ),
-        (
-            "E.164".to_string(),
-            number.format().mode(PhoneNumberMode::E164).to_string(),
-        ),
-        (
-            "International".to_string(),
-            number
-                .format()
-                .mode(PhoneNumberMode::International)
-                .to_string(),
-        ),
-        (
-            "National".to_string(),
-            number
-                .format()
-                .mode(PhoneNumberMode::National)
-                .to_string(),
-        ),
-        (
-            "RFC 3966".to_string(),
-            number.format().mode(PhoneNumberMode::Rfc3966).to_string(),
-        ),
-    ]);
-    if let Some(extension) = number.extension() {
-        rows.push(("Extension".to_string(), extension.to_string()));
-    }
     rows
 }
 
@@ -387,6 +330,8 @@ pub struct FormState {
     pub current_position: u64,
     pub fields: Vec<FieldDefinition>,
     pub field_semantics: Vec<Option<ClientFieldSemantic>>,
+    pub user_timezone: Option<String>,
+    pub phone_country: Option<PhoneNumberCountry>,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back
@@ -480,6 +425,15 @@ impl FormState {
             raw.chars().count().to_string(),
         ));
         rows.extend(semantic.configured_facts());
+        if matches!(semantic, ClientFieldSemantic::Jiff(field) if field.requires_authenticated_user_timezone())
+        {
+            rows.push((
+                "User timezone".to_string(),
+                self.user_timezone
+                    .clone()
+                    .unwrap_or_else(|| "Unavailable".to_string()),
+            ));
+        }
         rows.extend(semantic.data_facts(raw));
 
         if raw.trim().is_empty() {
@@ -506,9 +460,7 @@ impl FormState {
         let table_column_types = Self::build_current_table_column_types(&table_name, &fields);
         let field_semantics = fields
             .iter()
-            .map(|field| {
-                ClientFieldSemantic::from_logical_type(&field.data_type)
-            })
+            .map(|field| ClientFieldSemantic::from_logical_type(&field.data_type, None))
             .collect();
         let values = vec![String::new(); fields.len()];
         let len = values.len();
@@ -521,6 +473,8 @@ impl FormState {
             current_position: 1,
             fields,
             field_semantics,
+            user_timezone: None,
+            phone_country: None,
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
@@ -542,6 +496,26 @@ impl FormState {
             #[cfg(feature = "validation")]
             server_validations: vec![None; len],
         }
+    }
+
+    pub fn set_user_preferences(
+        &mut self,
+        timezone: Option<String>,
+        phone_country: Option<String>,
+    ) {
+        self.user_timezone = timezone.filter(|timezone| !timezone.trim().is_empty());
+        self.phone_country = phone_country.and_then(phone::parse_country);
+        self.rebuild_field_semantics();
+    }
+
+    fn rebuild_field_semantics(&mut self) {
+        self.field_semantics = self
+            .fields
+            .iter()
+            .map(|field| {
+                ClientFieldSemantic::from_logical_type(&field.data_type, self.phone_country)
+            })
+            .collect();
     }
 
     fn build_current_table_column_types(
@@ -922,6 +896,21 @@ impl DataProvider for FormState {
         }
     }
 
+    fn field_visibility(
+        &self,
+        field_index: usize,
+        context: FieldVisibilityContext,
+    ) -> FieldVisibility {
+        phone::extension_visibility(
+            &self.fields,
+            &self.values,
+            self.phone_country,
+            field_index,
+            context,
+        )
+        .unwrap_or(FieldVisibility::Visible)
+    }
+
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.fields
             .get(field_index)
@@ -1003,15 +992,30 @@ impl Focusable for FormState {
 
 #[cfg(test)]
 mod tests {
-    use super::{FieldDefinition, FormState};
+    use super::{ClientFieldSemantic, FieldDefinition, FormState};
     use common::proto::komp_ac::search::search_response::Hit;
-    use tui_pages::canvas::{AppMode, DataProvider, SuggestionItem, SuggestionQuery};
+    use tui_pages::canvas::{
+        AppMode, DataProvider, FieldVisibility, FieldVisibilityContext, PhoneNumberCountry,
+        SuggestionItem, SuggestionQuery,
+    };
 
     fn semantic_field(data_type: &str) -> FieldDefinition {
         FieldDefinition {
             original_display_name: data_type.to_string(),
             display_name: data_type.to_string(),
             data_key: data_type.to_string(),
+            data_type: data_type.to_string(),
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        }
+    }
+
+    fn named_semantic_field(data_key: &str, data_type: &str) -> FieldDefinition {
+        FieldDefinition {
+            original_display_name: data_key.to_string(),
+            display_name: data_key.to_string(),
+            data_key: data_key.to_string(),
             data_type: data_type.to_string(),
             is_link: false,
             is_computed: false,
@@ -1099,6 +1103,80 @@ mod tests {
         assert!(!rows.iter().any(|(_, value)| value.contains(card_number)));
         assert!(rows.contains(&("Luhn checksum".to_string(), "true".to_string())));
         assert!(rows.contains(&("Valid length".to_string(), "true".to_string())));
+    }
+
+    #[test]
+    fn authenticated_country_configures_phone_and_extension_group() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![
+                named_semantic_field("work_phone", "phone"),
+                named_semantic_field("work_phone_ext", "phone_extension"),
+            ],
+        );
+        state.set_user_preferences(
+            Some("Europe/Bratislava".to_string()),
+            Some("sk".to_string()),
+        );
+
+        assert_eq!(state.phone_country, Some(PhoneNumberCountry::SK));
+        assert!(matches!(
+            state.field_semantics[0],
+            Some(ClientFieldSemantic::Phone(phone))
+                if phone.default_country() == Some(PhoneNumberCountry::SK)
+        ));
+        assert!(matches!(
+            state.field_semantics[1],
+            Some(ClientFieldSemantic::PhoneExtension(_))
+        ));
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(Some(0))),
+            FieldVisibility::Hidden
+        );
+
+        state.values[0] = "0905 123 456".to_string();
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(Some(0))),
+            FieldVisibility::Visible
+        );
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(None)),
+            FieldVisibility::Hidden
+        );
+
+        state.values[1] = "123".to_string();
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(None)),
+            FieldVisibility::Visible
+        );
+
+        let (_, rows) = state.semantic_data_menu(0).expect("phone data menu");
+        assert!(rows.contains(&("Default country".to_string(), "SK".to_string())));
+        assert!(rows.contains(&("Country".to_string(), "SK".to_string())));
+        assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
+    }
+
+    #[test]
+    fn authenticated_timezone_is_reported_for_instant_fields() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("instant")],
+        );
+        state.set_user_preferences(
+            Some("Europe/Bratislava".to_string()),
+            Some("SK".to_string()),
+        );
+        state.values[0] = "2026-07-20 13:00:00".to_string();
+
+        let (_, rows) = state.semantic_data_menu(0).expect("instant data menu");
+
+        assert!(rows.contains(&(
+            "User timezone".to_string(),
+            "Europe/Bratislava".to_string()
+        )));
+        assert!(rows.contains(&("Status".to_string(), "Valid".to_string())));
     }
 
     #[test]
