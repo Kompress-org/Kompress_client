@@ -5,7 +5,7 @@ use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_definition::{
     ColumnDefinition as ProtoColumnDefinition, MoneyRounding, PostTableDefinitionRequest,
-    TableLink as ProtoTableLink,
+    PrintTargetMapping, SetPrintTargetMappingsRequest, TableLink as ProtoTableLink,
 };
 
 async fn handle_save_table_action(
@@ -61,6 +61,23 @@ async fn handle_save_table_action(
 
     let response = grpc_client.post_table_definition(request).await?;
     if response.success {
+        let mappings = add_table_state
+            .columns
+            .iter()
+            .flat_map(|column| {
+                column.print_target_paths.iter().map(move |target_path| PrintTargetMapping {
+                    column_name: column.name.clone(),
+                    target_path: target_path.clone(),
+                })
+            })
+            .collect::<Vec<_>>();
+        grpc_client
+            .set_print_target_mappings(SetPrintTargetMappingsRequest {
+                profile_name: add_table_state.profile_name.clone(),
+                table_name: add_table_state.table_name.clone(),
+                mappings,
+            })
+            .await?;
         Ok(crate::tr!("status-table-saved", "name" => add_table_state.table_name.clone()))
     } else if !response.sql.is_empty() {
         Err(anyhow!(crate::tr!(

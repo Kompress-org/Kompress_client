@@ -514,7 +514,7 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 6);
+        assert_eq!(page.state.input_field_count(), 7);
         assert_eq!(page.state.field_name(0), "Profile name");
         assert_eq!(page.state.field_name(1), "Table name");
         assert_eq!(page.state.field_name(2), "Column name");
@@ -558,6 +558,7 @@ mod tests {
             .push(crate::pages::add_table::data::ColumnDefinition {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
+                print_target_paths: Vec::new(),
                 indexed: false,
                 recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
@@ -587,6 +588,7 @@ mod tests {
             .push(crate::pages::add_table::data::ColumnDefinition {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
+                print_target_paths: Vec::new(),
                 indexed: false,
                 recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
@@ -615,6 +617,7 @@ mod tests {
             .push(crate::pages::add_table::data::ColumnDefinition {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
+                print_target_paths: Vec::new(),
                 indexed: false,
                 recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,

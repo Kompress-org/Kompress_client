@@ -163,6 +163,7 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
     page.state.columns.push(ColumnDefinition {
         name: "name".to_string(),
         data_type: "text".to_string(),
+        print_target_paths: Vec::new(),
         indexed: false,
         recompute_on_dependency_change: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
@@ -189,6 +190,7 @@ fn add_table_selecting_preview_enters_display_candidates() {
     page.state.columns.push(ColumnDefinition {
         name: "name".to_string(),
         data_type: "text".to_string(),
+        print_target_paths: Vec::new(),
         indexed: false,
         recompute_on_dependency_change: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
@@ -217,6 +219,7 @@ fn add_table_selecting_preview_item_changes_display_column() {
     page.state.columns.push(ColumnDefinition {
         name: "name".to_string(),
         data_type: "text".to_string(),
+        print_target_paths: Vec::new(),
         indexed: false,
         recompute_on_dependency_change: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,

@@ -14,6 +14,80 @@ use common::proto::komp_ac::document_data::{
     UpdateDocumentRequest,
 };
 use std::collections::HashSet;
+use std::collections::{HashMap, VecDeque};
+
+pub fn hydrate_automatic_parent_sources(
+    app_state: &mut AppState,
+    grpc: &GrpcClient,
+    context: &crate::buffer::PrintContext,
+) -> Result<usize, String> {
+    let form = app_state
+        .form_state_for_path_ref(&context.path)
+        .ok_or_else(|| "Current form row is not loaded.".to_string())?;
+    let root_values = form
+        .fields
+        .iter()
+        .zip(form.values.iter())
+        .map(|(field, value)| (field.data_key.clone(), value.clone()))
+        .collect::<HashMap<_, _>>();
+    let relationships = app_state
+        .profile_tree
+        .profiles
+        .iter()
+        .find(|profile| profile.name == context.profile_name)
+        .map(|profile| {
+            profile
+                .tables
+                .iter()
+                .map(|table| (table.name.clone(), table.depends_on.clone()))
+                .collect::<HashMap<_, _>>()
+        })
+        .unwrap_or_default();
+    let profile_name = context.profile_name.clone();
+    let root_table = context.table_name.clone();
+    let mut grpc = grpc.clone();
+    let loaded = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(async move {
+            let mut loaded = HashMap::new();
+            let mut visited = HashSet::new();
+            let mut queue = VecDeque::from([(root_table, root_values)]);
+            while let Some((table, values)) = queue.pop_front() {
+                let Some(parents) = relationships.get(&table) else {
+                    continue;
+                };
+                for parent in parents {
+                    let foreign_key = format!("{parent}_id");
+                    let Some(row_id) = values
+                        .get(&foreign_key)
+                        .and_then(|value| value.parse::<i64>().ok())
+                        .filter(|row_id| *row_id > 0)
+                    else {
+                        continue;
+                    };
+                    if !visited.insert((parent.clone(), row_id)) {
+                        continue;
+                    }
+                    let response = grpc
+                        .get_table_data(profile_name.clone(), parent.clone(), row_id)
+                        .await
+                        .map_err(|error| {
+                            format!("Failed to load automatic print source {parent}:{row_id}: {error:#}")
+                        })?;
+                    let row_key = format!("{parent}:{row_id}");
+                    queue.push_back((parent.clone(), response.data.clone()));
+                    loaded.insert(row_key, response.data);
+                }
+            }
+            Ok::<_, String>(loaded)
+        })
+    })?;
+    let count = loaded.len();
+    let form = app_state
+        .form_state_for_path(&context.path)
+        .ok_or_else(|| "Current form row is not loaded.".to_string())?;
+    form.related_row_cache.extend(loaded);
+    Ok(count)
+}
 
 pub fn handle_export_json_action(
     page: &PrintState,

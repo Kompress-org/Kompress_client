@@ -940,6 +940,7 @@ mod tests {
                             depends_on: vec!["customer".to_string(), "department".to_string()],
                             row_display_column: "id".to_string(),
                             table_kind: "dynamic".to_string(),
+                            print_targets: vec![],
                         },
                         Table {
                             id: 2,
@@ -947,6 +948,7 @@ mod tests {
                             depends_on: vec![],
                             row_display_column: "id".to_string(),
                             table_kind: "dynamic".to_string(),
+                            print_targets: vec![],
                         },
                     ],
                 },
@@ -958,6 +960,7 @@ mod tests {
                         depends_on: vec![],
                         row_display_column: "id".to_string(),
                         table_kind: "dynamic".to_string(),
+                        print_targets: vec![],
                     }],
                 },
             ],

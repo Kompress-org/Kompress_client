@@ -5,6 +5,8 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
+use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use common::relationship::{RelationshipLink, resolve_relationship_path};
 use ratatui::widgets::ListState;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -83,6 +85,38 @@ pub struct PrintSourceOption {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+struct PrintRelationshipHop {
+    from_table: String,
+    to_table: String,
+    fk_column: String,
+    to_parent: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ConfiguredSourceResolution {
+    None,
+    NotConnected { table: String, column: String },
+    Ambiguous,
+    Unique {
+        table: String,
+        column: String,
+        path: Vec<PrintRelationshipHop>,
+    },
+}
+
+impl ConfiguredSourceResolution {
+    fn note(&self) -> Option<String> {
+        match self {
+            Self::None | Self::Unique { .. } => None,
+            Self::NotConnected { table, column } => {
+                Some(format!("not connected: {table}.{column}"))
+            }
+            Self::Ambiguous => Some("ambiguous FK connection; map manually".to_string()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrintSelectedRow {
     pub profile_name: String,
     pub table_name: String,
@@ -99,6 +133,8 @@ pub struct PrintState {
     pub selected_target_index: Option<usize>,
     pub source_options: Vec<PrintSourceOption>,
     pub mappings: HashMap<String, PrintSource>,
+    pub mapping_notes: HashMap<String, String>,
+    pub configured_sources: HashMap<String, (String, String)>,
     pub selected_array_rows: HashMap<String, Vec<PrintSelectedRow>>,
     pub template_list_state: ListState,
     pub target_list_state: ListState,
@@ -442,6 +478,8 @@ impl PrintState {
             selected_target_index: None,
             source_options: Vec::new(),
             mappings: HashMap::new(),
+            mapping_notes: HashMap::new(),
+            configured_sources: HashMap::new(),
             selected_array_rows: HashMap::new(),
             template_list_state: ListState::default(),
             target_list_state: ListState::default(),
@@ -461,6 +499,8 @@ impl PrintState {
         self.selected_template_index = Some(index);
         self.template_list_state.select(Some(index));
         self.mappings.clear();
+        self.mapping_notes.clear();
+        self.configured_sources.clear();
         self.selected_array_rows.clear();
         self.target_entries = self
             .templates
@@ -519,7 +559,7 @@ impl PrintState {
                         }
                     }
                 }
-                self.apply_automatic_mappings(form);
+                self.apply_automatic_mappings(form, app_state);
             }
         }
         options.push(PrintSourceOption {
@@ -553,7 +593,13 @@ impl PrintState {
 
     pub fn selected_array_path_and_table(&self) -> Option<(String, String)> {
         let target = self.selected_target()?;
-        array_path_and_table(&target.path)
+        let (array_path, fallback_table) = array_path_and_table(&target.path)?;
+        let source_table = self
+            .configured_sources
+            .get(&target.path)
+            .map(|(table, _)| table.clone())
+            .unwrap_or(fallback_table);
+        Some((array_path, source_table))
     }
 
     pub fn add_selected_array_row(
@@ -571,6 +617,20 @@ impl PrintState {
                 "Selected row is from table '{}', but '{}' expects '{}'.",
                 table_name, array_path, expected_table
             ));
+        }
+        if let Some(context) = self.context.as_ref() {
+            let parent_key = format!("{}_id", context.table_name);
+            if let Some(parent_id) = values.get(&parent_key) {
+                let connected = parent_id
+                    .parse::<i64>()
+                    .is_ok_and(|parent_id| parent_id == context.row_id);
+                if !connected {
+                    return Err(format!(
+                        "Selected {table_name}:{record_id} is not connected to {}:{} through {parent_key}.",
+                        context.table_name, context.row_id
+                    ));
+                }
+            }
         }
 
         let rows = self
@@ -700,53 +760,70 @@ impl PrintState {
         self.source_options.len()
     }
 
-    fn apply_automatic_mappings(&mut self, form: &FormState) {
-        let current_fields = form
-            .fields
-            .iter()
-            .map(|field| field.data_key.as_str())
-            .collect::<Vec<_>>();
-        let related_rows = form
-            .related_row_cache
-            .iter()
-            .filter_map(|(row_key, row)| {
-                row_key
-                    .split_once(':')
-                    .map(|(table, _)| (row_key.as_str(), table, row))
-            })
-            .collect::<Vec<_>>();
-
+    fn apply_automatic_mappings(&mut self, form: &FormState, app_state: &AppState) {
         for target in &self.target_entries {
             if !target.mappable || self.mappings.contains_key(&target.path) {
                 continue;
             }
-
-            let Some((object, field)) = target_object_and_field(&target.path) else {
-                continue;
+            let resolution = configured_source_for_target(
+                &app_state.profile_tree,
+                &form.profile_name,
+                &form.table_name,
+                &target.path,
+            );
+            let (table, column, path) = match resolution {
+                ConfiguredSourceResolution::Unique {
+                    table,
+                    column,
+                    path,
+                } => (table, column, path),
+                other => {
+                    if let Some(note) = other.note() {
+                        self.mapping_notes.insert(target.path.clone(), note);
+                    }
+                    continue;
+                }
             };
-
-            if (object.is_empty() || object == form.table_name)
-                && current_fields.iter().any(|candidate| *candidate == field)
-            {
-                self.mappings.insert(
+            self.configured_sources
+                .insert(target.path.clone(), (table.clone(), column.clone()));
+            if path.is_empty() {
+                if form.fields.iter().any(|field| field.data_key == column) {
+                    self.mappings.insert(
+                        target.path.clone(),
+                        PrintSource::CurrentField { field: column },
+                    );
+                    self.mapping_notes
+                        .insert(target.path.clone(), "automatic: current row".to_string());
+                }
+                continue;
+            }
+            if path.iter().any(|hop| !hop.to_parent) {
+                self.mapping_notes.insert(
                     target.path.clone(),
-                    PrintSource::CurrentField {
-                        field: field.to_string(),
-                    },
+                    format!("connected to {table}.{column}; select child rows"),
                 );
                 continue;
             }
-
-            if let Some((row_key, _table, _row)) = related_rows
-                .iter()
-                .find(|(_row_key, table, row)| *table == object && row.contains_key(field))
-            {
+            let related = form.related_row_cache.iter().find(|(row_key, row)| {
+                row_key.split_once(':').is_some_and(|(candidate, _)| candidate == table)
+                    && row.contains_key(&column)
+            });
+            if let Some((row_key, _)) = related {
                 self.mappings.insert(
                     target.path.clone(),
                     PrintSource::RelatedField {
-                        row: (*row_key).to_string(),
-                        field: field.to_string(),
+                        row: row_key.clone(),
+                        field: column.clone(),
                     },
+                );
+                self.mapping_notes.insert(
+                    target.path.clone(),
+                    format!("automatic via {}", path_label(&path)),
+                );
+            } else {
+                self.mapping_notes.insert(
+                    target.path.clone(),
+                    format!("connected to {table}.{column}, but the parent row is not loaded"),
                 );
             }
         }
@@ -769,13 +846,21 @@ impl PrintState {
             if !target.mappable || self.mappings.contains_key(&target.path) {
                 continue;
             }
-            let Some((target_array_path, field)) = array_child_path_and_field(&target.path) else {
+            let Some((target_array_path, fallback_field)) = array_child_path_and_field(&target.path) else {
                 continue;
             };
             if target_array_path != array_path {
                 continue;
             }
-            if rows.iter().any(|row| row.values.contains_key(field)) {
+            let (source_table, field) = self
+                .configured_sources
+                .get(&target.path)
+                .map(|(table, column)| (Some(table.as_str()), column.as_str()))
+                .unwrap_or((None, fallback_field));
+            if rows.iter().any(|row| {
+                source_table.is_none_or(|table| row.table_name == table)
+                    && row.values.contains_key(field)
+            }) {
                 self.mappings.insert(
                     target.path.clone(),
                     PrintSource::SelectedArrayField {
@@ -1034,7 +1119,7 @@ fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
     templates
 }
 
-#[cfg(feature = "typst")]
+#[cfg(feature = "typst-template")]
 fn discover_typst_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -1066,7 +1151,7 @@ fn discover_typst_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
     );
 }
 
-#[cfg(not(feature = "typst"))]
+#[cfg(not(feature = "typst-template"))]
 fn discover_typst_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
 
 #[cfg(feature = "text-template")]
@@ -1202,14 +1287,119 @@ fn push_leaf(path: &str, depth: usize, value_type: &str, out: &mut Vec<PrintTarg
     });
 }
 
-fn target_object_and_field(path: &str) -> Option<(String, &str)> {
-    let mut parts = path.rsplitn(2, '.');
-    let field = parts.next()?;
-    let object = parts
-        .next()
-        .map(|object| object.trim_end_matches("[]").to_string())
-        .unwrap_or_default();
-    Some((object, field))
+fn configured_source_for_target(
+    profile_tree: &ProfileTreeResponse,
+    profile_name: &str,
+    current_table: &str,
+    target_path: &str,
+) -> ConfiguredSourceResolution {
+    let Some(profile) = profile_tree
+        .profiles
+        .iter()
+        .find(|profile| profile.name == profile_name)
+    else {
+        return ConfiguredSourceResolution::None;
+    };
+    let links = profile
+        .tables
+        .iter()
+        .flat_map(|table| {
+            table
+                .depends_on
+                .iter()
+                .map(move |parent| (table.name.clone(), parent.clone()))
+        })
+        .collect::<Vec<_>>();
+    let configured = profile
+        .tables
+        .iter()
+        .flat_map(|table| {
+            table
+                .print_targets
+                .iter()
+                .filter(move |source| source.target_path == target_path)
+                .map(move |source| (table.name.clone(), source.column_name.clone()))
+        })
+        .collect::<Vec<_>>();
+    if configured.is_empty() {
+        return ConfiguredSourceResolution::None;
+    }
+
+    let mut connected = Vec::new();
+    let mut saw_ambiguous = false;
+    for (table, column) in &configured {
+        match shortest_print_path(current_table, table, &links) {
+            PrintPathResolution::Unique(path) => {
+                connected.push((table.clone(), column.clone(), path));
+            }
+            PrintPathResolution::Ambiguous => saw_ambiguous = true,
+            PrintPathResolution::Missing => {}
+        }
+    }
+    let Some(shortest_length) = connected.iter().map(|(_, _, path)| path.len()).min() else {
+        if saw_ambiguous {
+            return ConfiguredSourceResolution::Ambiguous;
+        }
+        let (table, column) = configured.into_iter().next().unwrap_or_default();
+        return ConfiguredSourceResolution::NotConnected { table, column };
+    };
+    let mut shortest = connected
+        .into_iter()
+        .filter(|(_, _, path)| path.len() == shortest_length);
+    let Some((table, column, path)) = shortest.next() else {
+        return ConfiguredSourceResolution::Ambiguous;
+    };
+    if shortest.next().is_some() || saw_ambiguous {
+        return ConfiguredSourceResolution::Ambiguous;
+    }
+    ConfiguredSourceResolution::Unique {
+        table,
+        column,
+        path,
+    }
+}
+
+enum PrintPathResolution {
+    Missing,
+    Ambiguous,
+    Unique(Vec<PrintRelationshipHop>),
+}
+
+fn shortest_print_path(
+    start: &str,
+    end: &str,
+    links: &[(String, String)],
+) -> PrintPathResolution {
+    let links = links
+        .iter()
+        .map(|(source_table, target_table)| RelationshipLink {
+            source_table: source_table.clone(),
+            target_table: target_table.clone(),
+        })
+        .collect::<Vec<_>>();
+    match resolve_relationship_path(start, end, &links) {
+        Ok(path) => PrintPathResolution::Unique(
+            path.into_iter()
+                .map(|hop| PrintRelationshipHop {
+                    to_parent: hop.fk_source_table == hop.from_table,
+                    from_table: hop.from_table,
+                    to_table: hop.to_table,
+                    fk_column: hop.fk_column,
+                })
+                .collect(),
+        ),
+        Err(message) if message.starts_with("Multiple equally short FK paths") => {
+            PrintPathResolution::Ambiguous
+        }
+        Err(_) => PrintPathResolution::Missing,
+    }
+}
+
+fn path_label(path: &[PrintRelationshipHop]) -> String {
+    path.iter()
+        .map(|hop| format!("{}.{}", hop.from_table, hop.fk_column))
+        .collect::<Vec<_>>()
+        .join(" -> ")
 }
 
 fn source_value(source: &PrintSource, form: &FormState, value_type: &str) -> Option<Value> {
@@ -1299,4 +1489,137 @@ fn array_child_path_and_field(path: &str) -> Option<(&str, &str)> {
     let field = &path[array_end + 3..];
     let array_path = &path[..array_end + 2];
     Some((array_path, field))
+}
+
+#[cfg(test)]
+mod relationship_tests {
+    use super::{
+        ConfiguredSourceResolution, PrintPathResolution, PrintState, PrintTarget,
+        configured_source_for_target, shortest_print_path,
+    };
+    use common::proto::komp_ac::table_definition::{
+        ProfileTreeResponse,
+        profile_tree_response::{PrintTargetSource, Profile, Table},
+    };
+
+    fn table(name: &str, parents: &[&str], targets: &[(&str, &str)]) -> Table {
+        Table {
+            id: 0,
+            name: name.to_string(),
+            depends_on: parents.iter().map(|parent| (*parent).to_string()).collect(),
+            row_display_column: "id".to_string(),
+            table_kind: "dynamic".to_string(),
+            print_targets: targets
+                .iter()
+                .map(|(target_path, column_name)| PrintTargetSource {
+                    target_path: (*target_path).to_string(),
+                    column_name: (*column_name).to_string(),
+                })
+                .collect(),
+        }
+    }
+
+    fn tree(tables: Vec<Table>) -> ProfileTreeResponse {
+        ProfileTreeResponse {
+            profiles: vec![Profile {
+                name: "sales".to_string(),
+                tables,
+            }],
+        }
+    }
+
+    #[test]
+    fn classifies_child_to_parent_as_automatic() {
+        let tree = tree(vec![
+            table("customer", &[], &[("customer.name", "name")]),
+            table("invoice", &["customer"], &[]),
+        ]);
+
+        let resolution =
+            configured_source_for_target(&tree, "sales", "invoice", "customer.name");
+
+        let ConfiguredSourceResolution::Unique { table, column, path } = resolution else {
+            panic!("expected unique parent source");
+        };
+        assert_eq!(table, "customer");
+        assert_eq!(column, "name");
+        assert_eq!(path.len(), 1);
+        assert!(path[0].to_parent);
+        assert_eq!(path[0].fk_column, "customer_id");
+    }
+
+    #[test]
+    fn classifies_parent_to_children_as_selection_required() {
+        let tree = tree(vec![
+            table("invoice", &[], &[]),
+            table(
+                "invoice_line",
+                &["invoice"],
+                &[("invoice_lines[].description", "description")],
+            ),
+        ]);
+
+        let resolution = configured_source_for_target(
+            &tree,
+            "sales",
+            "invoice",
+            "invoice_lines[].description",
+        );
+
+        let ConfiguredSourceResolution::Unique { path, .. } = resolution else {
+            panic!("expected unique child source");
+        };
+        assert_eq!(path.len(), 1);
+        assert!(!path[0].to_parent);
+        assert_eq!(path[0].fk_column, "invoice_id");
+    }
+
+    #[test]
+    fn rejects_equally_short_ambiguous_paths() {
+        let links = vec![
+            ("invoice".to_string(), "buyer".to_string()),
+            ("invoice".to_string(), "seller".to_string()),
+            ("buyer".to_string(), "country".to_string()),
+            ("seller".to_string(), "country".to_string()),
+        ];
+
+        assert!(matches!(
+            shortest_print_path("invoice", "country", &links),
+            PrintPathResolution::Ambiguous
+        ));
+    }
+
+    #[test]
+    fn reports_configured_but_unconnected_source() {
+        let tree = tree(vec![
+            table("invoice", &[], &[]),
+            table("warehouse", &[], &[("warehouse.name", "name")]),
+        ]);
+
+        assert!(matches!(
+            configured_source_for_target(&tree, "sales", "invoice", "warehouse.name"),
+            ConfiguredSourceResolution::NotConnected { .. }
+        ));
+    }
+
+    #[test]
+    fn array_picker_uses_configured_source_table_instead_of_json_name() {
+        let mut state = PrintState::new(None);
+        state.target_entries = vec![PrintTarget {
+            path: "products[].name".to_string(),
+            value_type: "string".to_string(),
+            depth: 1,
+            mappable: true,
+        }];
+        state.selected_target_index = Some(0);
+        state.configured_sources.insert(
+            "products[].name".to_string(),
+            ("invoice_line".to_string(), "product_name".to_string()),
+        );
+
+        assert_eq!(
+            state.selected_array_path_and_table(),
+            Some(("products[]".to_string(), "invoice_line".to_string()))
+        );
+    }
 }

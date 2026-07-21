@@ -58,8 +58,8 @@ nucleo = { workspace = true }
 isocountry = "0.3.2"
 
 [features]
-default = ["text-template", "validation", "validation-diagnostics"]
-typst = []
+default = ["typst-template", "validation", "validation-diagnostics"]
+typst-template = []
 text-template = []
 ui-debug = []
 validation = []

@@ -1369,6 +1369,15 @@ impl ActionExecutor {
                             } else {
                                 None
                             };
+                            if let Some(context) = context.as_ref() {
+                                if let Err(message) =
+                                    crate::pages::print::logic::hydrate_automatic_parent_sources(
+                                        state, grpc, context,
+                                    )
+                                {
+                                    state.interaction.command_message = message;
+                                }
+                            }
                             CommandHandler::close(
                                 target,
                                 state,

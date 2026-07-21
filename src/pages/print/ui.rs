@@ -168,6 +168,9 @@ fn render_targets(
                 if let Some(source) = mapped {
                     line.push(Span::styled(" <- ", theme.active_item));
                     line.push(Span::styled(source.label(), theme.text));
+                } else if let Some(note) = state.mapping_notes.get(&target.path) {
+                    line.push(Span::styled("  ", theme.muted));
+                    line.push(Span::styled(note.clone(), theme.muted));
                 }
                 ListItem::new(Line::from(line))
             })
