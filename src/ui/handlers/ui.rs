@@ -532,15 +532,14 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
+                let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
                 let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
-                if picker_visible || event_handler.navigation_state.active {
+                if picker_visible
+                    || event_handler.navigation_state.active
+                    || command_bar_focused
+                {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
-                } else if matches!(
-                    event_handler.tui.focus.current_target(),
-                    Some(FocusTarget::CommandBar)
-                ) {
-                    cursor_behavior = DefaultCursorBehavior::InactiveUnderscore;
                 }
                 update_default_cursor_style(cursor_behavior)
                     .context("Failed to update terminal cursor style")?;
@@ -575,16 +574,15 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
+                let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
                 let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
-                // Picker and find-file render app-owned text cursors.
-                if picker_visible || event_handler.navigation_state.active {
+                // Picker, find-file, and command bar render app-owned text cursors.
+                if picker_visible
+                    || event_handler.navigation_state.active
+                    || command_bar_focused
+                {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
-                } else if matches!(
-                    event_handler.tui.focus.current_target(),
-                    Some(FocusTarget::CommandBar)
-                ) {
-                    cursor_behavior = DefaultCursorBehavior::InactiveUnderscore;
                 }
                 update_default_cursor_style(cursor_behavior)
                     .context("Failed to update terminal cursor style")?;
