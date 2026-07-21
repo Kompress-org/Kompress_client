@@ -42,14 +42,13 @@ pub fn bottom_panel_constraints(
         1 + tui_pages::completion_description_height(completions)
             + tui_pages::completion_menu_height(completions, COMMAND_COMPLETION_MAX_ROWS)
     } else {
-        0
+        1
     };
 
-    let mut constraints = vec![Constraint::Length(status_line_height)];
-    if command_palette_area_height > 0 {
-        constraints.push(Constraint::Length(command_palette_area_height));
-    }
-    constraints
+    vec![
+        Constraint::Length(status_line_height),
+        Constraint::Length(command_palette_area_height),
+    ]
 }
 
 /// Render the bottom panel (status line + command line/palette).
@@ -66,23 +65,17 @@ pub fn render_bottom_panel(
     navigation_state: &mut NavigationState,
     focus_manager: &tui_pages::FocusManager<OverlayKind, OverlayPayload>,
 ) {
-    // Status line area
+    // Status line area, kept directly above the command line.
     let status_line_area = root_chunks[*chunk_idx];
+    *chunk_idx += 1;
+
+    // Command line / palette area, always on the physical bottom edge.
+    let command_render_area = root_chunks[*chunk_idx];
     *chunk_idx += 1;
     let dialog_is_loading = focus_manager
         .get_dialog_data()
         .map(|dialog| dialog.is_loading)
         .unwrap_or(false);
-
-    // Command line / palette area
-    let command_render_area = if root_chunks.len() > *chunk_idx {
-        Some(root_chunks[*chunk_idx])
-    } else {
-        None
-    };
-    if command_render_area.is_some() {
-        *chunk_idx += 1;
-    }
 
     render_status_line(
         f,
@@ -95,28 +88,27 @@ pub fn render_bottom_panel(
         dialog_is_loading,
     );
 
-    // Render command line or palette
-    if let Some(area) = command_render_area {
-        if navigation_state.active {
-            find_file_palette::render_find_file_palette(
-                f,
-                area,
-                theme,
-                navigation_state,
-                &app_state.interaction.command_message,
-            );
-        } else if matches!(
+    // Render command line or palette.
+    if navigation_state.active {
+        find_file_palette::render_find_file_palette(
+            f,
+            command_render_area,
+            theme,
+            navigation_state,
+            &app_state.interaction.command_message,
+        );
+    } else {
+        let command_bar_active = matches!(
             focus_manager.current_target(),
             Some(FocusTarget::CommandBar)
-        ) {
-            render_command_line(
-                f,
-                area,
-                &mut app_state.interaction.command_input,
-                true,
-                theme,
-                &app_state.interaction.command_message,
-            );
-        }
+        );
+        render_command_line(
+            f,
+            command_render_area,
+            &mut app_state.interaction.command_input,
+            command_bar_active,
+            theme,
+            &app_state.interaction.command_message,
+        );
     }
 }
