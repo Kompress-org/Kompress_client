@@ -271,7 +271,6 @@ fn render_user_columns(
                 } else {
                     "no"
                 }),
-                Cell::from(column.print_target_paths.join(", ")),
             ])
             .style(theme.text)
         })
@@ -279,7 +278,6 @@ fn render_user_columns(
     if rows.is_empty() {
         rows.push(
             Row::new(vec![
-                Cell::from(""),
                 Cell::from(""),
                 Cell::from(crate::tr!("table-no-columns")),
                 Cell::from(""),
@@ -296,7 +294,6 @@ fn render_user_columns(
             Constraint::Percentage(35),
             Constraint::Percentage(25),
             Constraint::Percentage(15),
-            Constraint::Percentage(25),
         ],
     )
     .header(table_header(
@@ -305,7 +302,6 @@ fn render_user_columns(
             crate::tr!("table-header-name"),
             crate::tr!("table-header-type"),
             "Auto-update".to_string(),
-            "Print targets".to_string(),
         ],
         theme,
     ))

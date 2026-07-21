@@ -93,7 +93,7 @@ struct PrintRelationshipHop {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum ConfiguredSourceResolution {
+enum DirectSourceResolution {
     None,
     NotConnected { table: String, column: String },
     Ambiguous,
@@ -104,7 +104,7 @@ enum ConfiguredSourceResolution {
     },
 }
 
-impl ConfiguredSourceResolution {
+impl DirectSourceResolution {
     fn note(&self) -> Option<String> {
         match self {
             Self::None | Self::Unique { .. } => None,
@@ -134,7 +134,6 @@ pub struct PrintState {
     pub source_options: Vec<PrintSourceOption>,
     pub mappings: HashMap<String, PrintSource>,
     pub mapping_notes: HashMap<String, String>,
-    pub configured_sources: HashMap<String, (String, String)>,
     pub selected_array_rows: HashMap<String, Vec<PrintSelectedRow>>,
     pub template_list_state: ListState,
     pub target_list_state: ListState,
@@ -479,7 +478,6 @@ impl PrintState {
             source_options: Vec::new(),
             mappings: HashMap::new(),
             mapping_notes: HashMap::new(),
-            configured_sources: HashMap::new(),
             selected_array_rows: HashMap::new(),
             template_list_state: ListState::default(),
             target_list_state: ListState::default(),
@@ -500,7 +498,6 @@ impl PrintState {
         self.template_list_state.select(Some(index));
         self.mappings.clear();
         self.mapping_notes.clear();
-        self.configured_sources.clear();
         self.selected_array_rows.clear();
         self.target_entries = self
             .templates
@@ -593,13 +590,7 @@ impl PrintState {
 
     pub fn selected_array_path_and_table(&self) -> Option<(String, String)> {
         let target = self.selected_target()?;
-        let (array_path, fallback_table) = array_path_and_table(&target.path)?;
-        let source_table = self
-            .configured_sources
-            .get(&target.path)
-            .map(|(table, _)| table.clone())
-            .unwrap_or(fallback_table);
-        Some((array_path, source_table))
+        array_path_and_table(&target.path)
     }
 
     pub fn add_selected_array_row(
@@ -695,7 +686,24 @@ impl PrintState {
             .form_state_for_path_ref(&context.path)
             .ok_or_else(|| "Current form row is not loaded.".to_string())?;
 
-        let mut root = Value::Object(Map::new());
+        let mut root = self
+            .selected_template()
+            .filter(|template| template.kind == PrintTemplateKind::Typst)
+            .and_then(|template| template.sample_json_path.as_ref())
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .unwrap_or_else(|| Value::Object(Map::new()));
+
+        if self
+            .selected_template()
+            .is_some_and(|template| template.kind == PrintTemplateKind::Text)
+        {
+            for target in self.target_entries.iter().filter(|target| target.mappable) {
+                if array_child_path_and_field(&target.path).is_none() {
+                    insert_path(&mut root, &target.path, Value::Null);
+                }
+            }
+        }
 
         for target in self.target_entries.iter().filter(|target| target.mappable) {
             if array_child_path_and_field(&target.path).is_some() {
@@ -712,10 +720,12 @@ impl PrintState {
             let Some(rows) = self.selected_array_rows.get(&array_path) else {
                 continue;
             };
+            let row_prototype = array_row_prototype(&root, &array_path)
+                .unwrap_or_else(|| Value::Object(Map::new()));
             let row_values =
                 rows.iter()
                     .map(|row| {
-                        let mut row_value = Value::Object(Map::new());
+                        let mut row_value = row_prototype.clone();
                         for target in self.target_entries.iter().filter(|target| target.mappable) {
                             let Some((target_array_path, field_path)) =
                                 array_child_path_and_field(&target.path)
@@ -765,14 +775,14 @@ impl PrintState {
             if !target.mappable || self.mappings.contains_key(&target.path) {
                 continue;
             }
-            let resolution = configured_source_for_target(
+            let resolution = direct_source_for_target(
                 &app_state.profile_tree,
                 &form.profile_name,
                 &form.table_name,
                 &target.path,
             );
             let (table, column, path) = match resolution {
-                ConfiguredSourceResolution::Unique {
+                DirectSourceResolution::Unique {
                     table,
                     column,
                     path,
@@ -784,8 +794,6 @@ impl PrintState {
                     continue;
                 }
             };
-            self.configured_sources
-                .insert(target.path.clone(), (table.clone(), column.clone()));
             if path.is_empty() {
                 if form.fields.iter().any(|field| field.data_key == column) {
                     self.mappings.insert(
@@ -852,15 +860,8 @@ impl PrintState {
             if target_array_path != array_path {
                 continue;
             }
-            let (source_table, field) = self
-                .configured_sources
-                .get(&target.path)
-                .map(|(table, column)| (Some(table.as_str()), column.as_str()))
-                .unwrap_or((None, fallback_field));
-            if rows.iter().any(|row| {
-                source_table.is_none_or(|table| row.table_name == table)
-                    && row.values.contains_key(field)
-            }) {
+            let field = fallback_field;
+            if rows.iter().any(|row| row.values.contains_key(field)) {
                 self.mappings.insert(
                     target.path.clone(),
                     PrintSource::SelectedArrayField {
@@ -1287,19 +1288,25 @@ fn push_leaf(path: &str, depth: usize, value_type: &str, out: &mut Vec<PrintTarg
     });
 }
 
-fn configured_source_for_target(
+fn direct_source_for_target(
     profile_tree: &ProfileTreeResponse,
     profile_name: &str,
     current_table: &str,
     target_path: &str,
-) -> ConfiguredSourceResolution {
+) -> DirectSourceResolution {
+    let Some((table_name, column_name)) = target_table_and_column(target_path) else {
+        return DirectSourceResolution::None;
+    };
     let Some(profile) = profile_tree
         .profiles
         .iter()
         .find(|profile| profile.name == profile_name)
     else {
-        return ConfiguredSourceResolution::None;
+        return DirectSourceResolution::None;
     };
+    if !profile.tables.iter().any(|table| table.name == table_name) {
+        return DirectSourceResolution::None;
+    }
     let links = profile
         .tables
         .iter()
@@ -1310,53 +1317,29 @@ fn configured_source_for_target(
                 .map(move |parent| (table.name.clone(), parent.clone()))
         })
         .collect::<Vec<_>>();
-    let configured = profile
-        .tables
-        .iter()
-        .flat_map(|table| {
-            table
-                .print_targets
-                .iter()
-                .filter(move |source| source.target_path == target_path)
-                .map(move |source| (table.name.clone(), source.column_name.clone()))
-        })
-        .collect::<Vec<_>>();
-    if configured.is_empty() {
-        return ConfiguredSourceResolution::None;
+    match shortest_print_path(current_table, &table_name, &links) {
+        PrintPathResolution::Unique(path) => DirectSourceResolution::Unique {
+            table: table_name,
+            column: column_name,
+            path,
+        },
+        PrintPathResolution::Ambiguous => DirectSourceResolution::Ambiguous,
+        PrintPathResolution::Missing => DirectSourceResolution::NotConnected {
+            table: table_name,
+            column: column_name,
+        },
     }
+}
 
-    let mut connected = Vec::new();
-    let mut saw_ambiguous = false;
-    for (table, column) in &configured {
-        match shortest_print_path(current_table, table, &links) {
-            PrintPathResolution::Unique(path) => {
-                connected.push((table.clone(), column.clone(), path));
-            }
-            PrintPathResolution::Ambiguous => saw_ambiguous = true,
-            PrintPathResolution::Missing => {}
-        }
+fn target_table_and_column(target_path: &str) -> Option<(String, String)> {
+    let mut parts = target_path.split('.');
+    let table_part = parts.next()?;
+    let table = table_part.strip_suffix("[]").unwrap_or(table_part);
+    let column = parts.next()?;
+    if parts.next().is_some() || table.is_empty() || column.is_empty() || column.contains("[]") {
+        return None;
     }
-    let Some(shortest_length) = connected.iter().map(|(_, _, path)| path.len()).min() else {
-        if saw_ambiguous {
-            return ConfiguredSourceResolution::Ambiguous;
-        }
-        let (table, column) = configured.into_iter().next().unwrap_or_default();
-        return ConfiguredSourceResolution::NotConnected { table, column };
-    };
-    let mut shortest = connected
-        .into_iter()
-        .filter(|(_, _, path)| path.len() == shortest_length);
-    let Some((table, column, path)) = shortest.next() else {
-        return ConfiguredSourceResolution::Ambiguous;
-    };
-    if shortest.next().is_some() || saw_ambiguous {
-        return ConfiguredSourceResolution::Ambiguous;
-    }
-    ConfiguredSourceResolution::Unique {
-        table,
-        column,
-        path,
-    }
+    Some((table.to_string(), column.to_string()))
 }
 
 enum PrintPathResolution {
@@ -1491,31 +1474,33 @@ fn array_child_path_and_field(path: &str) -> Option<(&str, &str)> {
     Some((array_path, field))
 }
 
+fn array_row_prototype(root: &Value, array_path: &str) -> Option<Value> {
+    let mut current = root;
+    for part in array_path.trim_end_matches("[]").split('.') {
+        current = current.as_object()?.get(part)?;
+    }
+    current.as_array()?.first().cloned()
+}
+
 #[cfg(test)]
 mod relationship_tests {
     use super::{
-        ConfiguredSourceResolution, PrintPathResolution, PrintState, PrintTarget,
-        configured_source_for_target, shortest_print_path,
+        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget,
+        array_row_prototype, direct_source_for_target, shortest_print_path,
+        target_table_and_column,
     };
     use common::proto::komp_ac::table_definition::{
         ProfileTreeResponse,
-        profile_tree_response::{PrintTargetSource, Profile, Table},
+        profile_tree_response::{Profile, Table},
     };
 
-    fn table(name: &str, parents: &[&str], targets: &[(&str, &str)]) -> Table {
+    fn table(name: &str, parents: &[&str]) -> Table {
         Table {
             id: 0,
             name: name.to_string(),
             depends_on: parents.iter().map(|parent| (*parent).to_string()).collect(),
             row_display_column: "id".to_string(),
             table_kind: "dynamic".to_string(),
-            print_targets: targets
-                .iter()
-                .map(|(target_path, column_name)| PrintTargetSource {
-                    target_path: (*target_path).to_string(),
-                    column_name: (*column_name).to_string(),
-                })
-                .collect(),
         }
     }
 
@@ -1531,14 +1516,14 @@ mod relationship_tests {
     #[test]
     fn classifies_child_to_parent_as_automatic() {
         let tree = tree(vec![
-            table("customer", &[], &[("customer.name", "name")]),
-            table("invoice", &["customer"], &[]),
+            table("customer", &[]),
+            table("invoice", &["customer"]),
         ]);
 
         let resolution =
-            configured_source_for_target(&tree, "sales", "invoice", "customer.name");
+            direct_source_for_target(&tree, "sales", "invoice", "customer.name");
 
-        let ConfiguredSourceResolution::Unique { table, column, path } = resolution else {
+        let DirectSourceResolution::Unique { table, column, path } = resolution else {
             panic!("expected unique parent source");
         };
         assert_eq!(table, "customer");
@@ -1551,24 +1536,22 @@ mod relationship_tests {
     #[test]
     fn classifies_parent_to_children_as_selection_required() {
         let tree = tree(vec![
-            table("invoice", &[], &[]),
-            table(
-                "invoice_line",
-                &["invoice"],
-                &[("invoice_lines[].description", "description")],
-            ),
+            table("invoice", &[]),
+            table("products", &["invoice"]),
         ]);
 
-        let resolution = configured_source_for_target(
+        let resolution = direct_source_for_target(
             &tree,
             "sales",
             "invoice",
-            "invoice_lines[].description",
+            "products[].description",
         );
 
-        let ConfiguredSourceResolution::Unique { path, .. } = resolution else {
+        let DirectSourceResolution::Unique { table, column, path } = resolution else {
             panic!("expected unique child source");
         };
+        assert_eq!(table, "products");
+        assert_eq!(column, "description");
         assert_eq!(path.len(), 1);
         assert!(!path[0].to_parent);
         assert_eq!(path[0].fk_column, "invoice_id");
@@ -1590,20 +1573,20 @@ mod relationship_tests {
     }
 
     #[test]
-    fn reports_configured_but_unconnected_source() {
+    fn reports_direct_but_unconnected_source() {
         let tree = tree(vec![
-            table("invoice", &[], &[]),
-            table("warehouse", &[], &[("warehouse.name", "name")]),
+            table("invoice", &[]),
+            table("warehouse", &[]),
         ]);
 
         assert!(matches!(
-            configured_source_for_target(&tree, "sales", "invoice", "warehouse.name"),
-            ConfiguredSourceResolution::NotConnected { .. }
+            direct_source_for_target(&tree, "sales", "invoice", "warehouse.name"),
+            DirectSourceResolution::NotConnected { .. }
         ));
     }
 
     #[test]
-    fn array_picker_uses_configured_source_table_instead_of_json_name() {
+    fn array_picker_uses_table_from_json_path() {
         let mut state = PrintState::new(None);
         state.target_entries = vec![PrintTarget {
             path: "products[].name".to_string(),
@@ -1612,14 +1595,36 @@ mod relationship_tests {
             mappable: true,
         }];
         state.selected_target_index = Some(0);
-        state.configured_sources.insert(
-            "products[].name".to_string(),
-            ("invoice_line".to_string(), "product_name".to_string()),
-        );
 
         assert_eq!(
             state.selected_array_path_and_table(),
-            Some(("products[]".to_string(), "invoice_line".to_string()))
+            Some(("products[]".to_string(), "products".to_string()))
+        );
+    }
+
+    #[test]
+    fn parses_only_table_column_target_paths() {
+        assert_eq!(
+            target_table_and_column("invoice.number"),
+            Some(("invoice".to_string(), "number".to_string()))
+        );
+        assert_eq!(
+            target_table_and_column("products[].name"),
+            Some(("products".to_string(), "name".to_string()))
+        );
+        assert_eq!(target_table_and_column("invoice.address.street"), None);
+        assert_eq!(target_table_and_column("number"), None);
+    }
+
+    #[test]
+    fn selected_rows_keep_unresolved_sample_fields_for_final_editing() {
+        let sample = serde_json::json!({
+            "products": [{"name": "", "manual_note": "adjust me"}]
+        });
+
+        assert_eq!(
+            array_row_prototype(&sample, "products[]"),
+            Some(serde_json::json!({"name": "", "manual_note": "adjust me"}))
         );
     }
 }

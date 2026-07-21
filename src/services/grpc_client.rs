@@ -17,7 +17,7 @@ use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchRespon
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
     ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
-    SetPrintTargetMappingsRequest, TableDefinitionResponse,
+    TableDefinitionResponse,
     table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
@@ -394,18 +394,6 @@ impl GrpcClient {
             .post_table_definition(tonic_request)
             .await
             .context("gRPC PostTableDefinition call failed")?;
-        Ok(response.into_inner())
-    }
-
-    pub async fn set_print_target_mappings(
-        &mut self,
-        request: SetPrintTargetMappingsRequest,
-    ) -> Result<TableDefinitionResponse> {
-        let response = self
-            .table_definition_client
-            .set_print_target_mappings(tonic::Request::new(request))
-            .await
-            .context("gRPC SetPrintTargetMappings call failed")?;
         Ok(response.into_inner())
     }
 

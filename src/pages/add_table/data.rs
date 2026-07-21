@@ -268,7 +268,6 @@ fn profile_name_suggestions(query: &str, available: &[String]) -> Vec<Suggestion
 pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
-    pub print_target_paths: Vec<String>,
     pub indexed: bool,
     pub recompute_on_dependency_change: bool,
     pub money_mode: MoneyMode,
@@ -353,7 +352,6 @@ pub struct AddTableState {
     pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
-    pub column_print_targets_input: String,
     pub temporal_type_input: String,
     pub gtin_type_input: String,
     pub column_indexing_input: String,
@@ -388,7 +386,6 @@ impl Default for AddTableState {
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
-            column_print_targets_input: String::new(),
             temporal_type_input: String::new(),
             gtin_type_input: String::new(),
             column_indexing_input: "no".to_string(),
@@ -411,7 +408,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 11;
+    const FIELD_COUNT: usize = 10;
     const PROFILE_NAME_FIELD_INDEX: usize = 0;
     const TABLE_NAME_FIELD_INDEX: usize = 1;
     const COLUMN_NAME_FIELD_INDEX: usize = 2;
@@ -422,7 +419,6 @@ impl AddTableState {
     const BASE_CURRENCY_FIELD_INDEX: usize = 7;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 8;
     const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 9;
-    const COLUMN_PRINT_TARGETS_FIELD_INDEX: usize = 10;
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -490,13 +486,6 @@ impl AddTableState {
         self.columns.push(ColumnDefinition {
             name: column_name.clone(),
             data_type: column_type.clone(),
-            print_target_paths: self
-                .column_print_targets_input
-                .split(',')
-                .map(str::trim)
-                .filter(|path| !path.is_empty())
-                .map(str::to_string)
-                .collect(),
             indexed: self
                 .column_indexing_input
                 .trim()
@@ -520,7 +509,6 @@ impl AddTableState {
 
         self.column_name_input.clear();
         self.column_type_input.clear();
-        self.column_print_targets_input.clear();
         self.temporal_type_input.clear();
         self.gtin_type_input.clear();
         self.column_indexing_input = "no".to_string();
@@ -682,7 +670,6 @@ impl DataProvider for AddTableState {
             Self::GTIN_TYPE_FIELD_INDEX => "GTIN type",
             Self::COLUMN_INDEXING_FIELD_INDEX => "Indexing",
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => "Auto-update",
-            Self::COLUMN_PRINT_TARGETS_FIELD_INDEX => "Print target paths",
             Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
             Self::BASE_CURRENCY_FIELD_INDEX => "Base currency",
             _ => "",
@@ -699,7 +686,6 @@ impl DataProvider for AddTableState {
             Self::GTIN_TYPE_FIELD_INDEX => &self.gtin_type_input,
             Self::COLUMN_INDEXING_FIELD_INDEX => &self.column_indexing_input,
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => &self.column_recompute_input,
-            Self::COLUMN_PRINT_TARGETS_FIELD_INDEX => &self.column_print_targets_input,
             Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
             Self::BASE_CURRENCY_FIELD_INDEX => &self.base_currency,
             _ => "",
@@ -724,7 +710,6 @@ impl DataProvider for AddTableState {
             Self::GTIN_TYPE_FIELD_INDEX => self.gtin_type_input = value,
             Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => self.column_recompute_input = value,
-            Self::COLUMN_PRINT_TARGETS_FIELD_INDEX => self.column_print_targets_input = value,
             Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
             Self::BASE_CURRENCY_FIELD_INDEX => self.base_currency = value,
             _ => return,
@@ -858,8 +843,8 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 11);
-        assert_eq!(state.input_field_count(), 6);
+        assert_eq!(state.field_count(), 10);
+        assert_eq!(state.input_field_count(), 5);
         assert_eq!(state.field_name(8), "Indexing");
         assert_eq!(state.field_value(8), "no");
         assert_eq!(state.field_name(9), "Auto-update");
@@ -871,15 +856,14 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 11);
-        assert_eq!(state.input_field_count(), 8);
+        assert_eq!(state.field_count(), 10);
+        assert_eq!(state.input_field_count(), 7);
         assert_eq!(state.field_name(6), "Rounding");
         assert_eq!(state.field_value(6), "none");
         assert_eq!(state.field_name(7), "Base currency");
         assert_eq!(state.field_value(7), "EUR");
         assert_eq!(state.field_name(8), "Indexing");
         assert_eq!(state.field_name(9), "Auto-update");
-        assert_eq!(state.field_name(10), "Print target paths");
     }
 
     #[test]
@@ -888,7 +872,7 @@ mod tests {
         state.column_name_input = "occurred_at".to_string();
         state.set_field_value(3, "temporal".to_string());
 
-        assert_eq!(state.input_field_count(), 7);
+        assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(4), "Temporal type");
         assert_eq!(
             state.field_visibility(4, FieldVisibilityContext::new(None)),
@@ -915,7 +899,7 @@ mod tests {
         state.column_name_input = "barcode".to_string();
         state.set_field_value(3, "gtin".to_string());
 
-        assert_eq!(state.input_field_count(), 7);
+        assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(5), "GTIN type");
 
         for (gtin_type, canonical_type) in [
@@ -935,23 +919,6 @@ mod tests {
 
         assert_eq!(state.columns[0].data_type, "gtin_14");
         assert!(state.gtin_type_input.is_empty());
-    }
-
-    #[test]
-    fn print_target_paths_are_attached_to_the_new_column() {
-        let mut state = AddTableState::default();
-        state.column_name_input = "name".to_string();
-        state.column_type_input = "text".to_string();
-        state.column_print_targets_input =
-            "customer.name, invoice.customer_name".to_string();
-
-        state.add_column_from_inputs();
-
-        assert_eq!(
-            state.columns[0].print_target_paths,
-            ["customer.name", "invoice.customer_name"]
-        );
-        assert!(state.column_print_targets_input.is_empty());
     }
 
     #[test]
