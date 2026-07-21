@@ -41,10 +41,12 @@ pub fn render_ledger_preview(
     } else {
         theme.border
     };
-    let title = if key.journal_id > 0 {
-        format!(" Ledger #{} ", key.journal_id)
-    } else {
-        " Ledger preview ".to_string()
+    let title = match state {
+        Some(LedgerViewState::Loaded(journal)) => {
+            format!(" {} · #{} ", journal.journal_name, journal.id)
+        }
+        _ if key.journal_id > 0 => format!(" Ledger #{} ", key.journal_id),
+        _ => " Ledger preview ".to_string(),
     };
     let block = Block::default()
         .borders(Borders::ALL)

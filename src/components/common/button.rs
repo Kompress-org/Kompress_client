@@ -51,10 +51,7 @@ pub fn render_dialog_button(
 ) {
     let style = if focused {
         Style::default()
-            .fg(theme
-                .active_item
-                .fg
-                .unwrap_or(theme.text.fg.unwrap_or_default()))
+            .fg(dialog_theme.button_active)
             .add_modifier(Modifier::BOLD)
     } else {
         theme.text

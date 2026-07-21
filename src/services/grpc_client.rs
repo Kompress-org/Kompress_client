@@ -4,7 +4,8 @@ use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::accounting::{
-    GetJournalRequest, Journal, accounting_client::AccountingClient,
+    GetJournalRequest, Journal, SearchJournalsRequest, SearchJournalsResponse,
+    accounting_client::AccountingClient,
 };
 use common::proto::komp_ac::document_data::{
     GetDocumentRequest, GetDocumentResponse, GetDocumentVersionRequest, GetDocumentVersionResponse,
@@ -157,6 +158,27 @@ impl GrpcClient {
             .get_journal(request)
             .await
             .context("gRPC GetJournal call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn search_journals(
+        &mut self,
+        profile_name: String,
+        name_query: String,
+        page_size: i32,
+        page_token: String,
+    ) -> Result<SearchJournalsResponse> {
+        let request = self.tables_data_request(SearchJournalsRequest {
+            profile_name,
+            name_query,
+            page_size,
+            page_token,
+        })?;
+        let response = self
+            .accounting_client
+            .search_journals(request)
+            .await
+            .context("gRPC SearchJournals call failed")?;
         Ok(response.into_inner())
     }
 
