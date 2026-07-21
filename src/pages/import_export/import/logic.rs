@@ -806,7 +806,10 @@ fn row_to_table_data(
         let raw = row.get(index).map(|value| value.trim()).unwrap_or("");
         data.insert(target_column.clone(), csv_value_to_proto(raw, data_type)?);
     }
-    Ok(PostTableDataBulkRow { data })
+    Ok(PostTableDataBulkRow {
+        data,
+        journal_id: None,
+    })
 }
 
 fn table_name_for_column(header: &ImportHeader, index: usize) -> Option<&str> {
