@@ -75,6 +75,18 @@ fn current_unsaved_marker(app_state: &AppState, router: &Router) -> &'static str
     ""
 }
 
+#[cfg(not(feature = "ui-debug"))]
+fn current_canvas_status(app_state: &AppState, router: &Router) -> Option<String> {
+    let Page::Form(path) = &router.current else {
+        return None;
+    };
+    let status = tui_pages::canvas_status(app_state.editor_for_path_ref(path)?);
+    Some(format!(
+        "{} sel  {}:{}",
+        status.cursor_count, status.line, status.selection_length
+    ))
+}
+
 pub fn render_status_line(
     f: &mut Frame,
     area: Rect,
@@ -113,9 +125,9 @@ pub fn render_status_line(
         } else {
             HIDDEN_SPINNER
         };
-        let program_info = format!("komp_ac v{}", env!("CARGO_PKG_VERSION"));
         let mode_text = current_mode_label(app_state, router);
         let unsaved_marker = current_unsaved_marker(app_state, router);
+        let canvas_status = current_canvas_status(app_state, router);
 
         let home_dir = dirs::home_dir()
             .map(|p| p.to_string_lossy().into_owned())
@@ -136,7 +148,10 @@ pub fn render_status_line(
         } else {
             UnicodeWidthStr::width(UNSAVED_MARKER_GAP)
         };
-        let program_info_width = UnicodeWidthStr::width(program_info.as_str());
+        let canvas_status_width = canvas_status
+            .as_deref()
+            .map(UnicodeWidthStr::width)
+            .unwrap_or(0);
         let fps_text = format!("{:.0} FPS", current_fps);
         let fps_width = UnicodeWidthStr::width(fps_text.as_str());
         let separator = " | ";
@@ -144,9 +159,9 @@ pub fn render_status_line(
 
         let left_section_width = spinner_width + spinner_gap_width + mode_width + separator_width;
         let right_padding_width = UnicodeWidthStr::width(RIGHT_PADDING);
+        let right_section_width_without_fps = canvas_status_width + right_padding_width;
         let right_section_width_with_fps =
-            program_info_width + separator_width + fps_width + right_padding_width;
-        let right_section_width_without_fps = program_info_width + right_padding_width;
+            right_section_width_without_fps + separator_width + fps_width;
 
         let unsaved_section_width = unsaved_marker_gap_width + unsaved_marker_width;
         let fixed_width_with_fps =
@@ -199,6 +214,11 @@ pub fn render_status_line(
             line_spans.push(Span::styled(unsaved_marker, theme.text));
         }
 
+        if show_fps {
+            line_spans.push(Span::styled(separator, theme.text));
+            line_spans.push(Span::styled(fps_text.as_str(), theme.text));
+        }
+
         let current_content_width = spinner_width
             + spinner_gap_width
             + mode_width
@@ -206,7 +226,7 @@ pub fn render_status_line(
             + dir_width
             + unsaved_marker_gap_width
             + unsaved_marker_width
-            + program_info_width
+            + canvas_status_width
             + if show_fps {
                 separator_width + fps_width
             } else {
@@ -219,11 +239,8 @@ pub fn render_status_line(
             line_spans.push(Span::styled(" ".repeat(padding_needed), theme.text));
         }
 
-        line_spans.push(Span::styled(program_info.as_str(), theme.text));
-
-        if show_fps {
-            line_spans.push(Span::styled(separator, theme.text));
-            line_spans.push(Span::styled(fps_text.as_str(), theme.text));
+        if let Some(canvas_status) = canvas_status {
+            line_spans.push(Span::styled(canvas_status, theme.text));
         }
 
         line_spans.push(Span::styled(RIGHT_PADDING, theme.text));
