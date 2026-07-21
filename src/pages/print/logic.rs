@@ -163,7 +163,7 @@ pub fn handle_export_json_action(
         }
     };
 
-    let message = match output_path.as_deref() {
+    let mut message = match output_path.as_deref() {
         Some(text_path) => format!(
             "Generated print JSON saved. XML written to {}. Text written to {}.",
             xml_path.display(),
@@ -174,6 +174,12 @@ pub fn handle_export_json_action(
             xml_path.display()
         ),
     };
+    let unresolved_count = page.unresolved_target_count();
+    if unresolved_count > 0 {
+        message.push_str(&format!(
+            " Warning: {unresolved_count} values still need adjustment in the editor."
+        ));
+    }
     app_state.pending_print_preview = Some(PrintPreviewData {
         context: page.context.clone(),
         document_run_id: response.document_id,

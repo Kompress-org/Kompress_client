@@ -588,6 +588,13 @@ impl PrintState {
             .and_then(|index| self.target_entries.get(index))
     }
 
+    pub fn unresolved_target_count(&self) -> usize {
+        self.target_entries
+            .iter()
+            .filter(|target| target.mappable && !self.mappings.contains_key(&target.path))
+            .count()
+    }
+
     pub fn selected_array_path_and_table(&self) -> Option<(String, String)> {
         let target = self.selected_target()?;
         array_path_and_table(&target.path)
@@ -1493,6 +1500,7 @@ mod relationship_tests {
         ProfileTreeResponse,
         profile_tree_response::{Profile, Table},
     };
+    use std::collections::HashMap;
 
     fn table(name: &str, parents: &[&str]) -> Table {
         Table {
@@ -1626,5 +1634,67 @@ mod relationship_tests {
             array_row_prototype(&sample, "products[]"),
             Some(serde_json::json!({"name": "", "manual_note": "adjust me"}))
         );
+    }
+
+    #[test]
+    fn unresolved_count_only_includes_unmapped_leaf_targets() {
+        let mut state = PrintState::new(None);
+        state.target_entries = vec![
+            PrintTarget {
+                path: "invoice".to_string(),
+                value_type: "object".to_string(),
+                depth: 0,
+                mappable: false,
+            },
+            PrintTarget {
+                path: "invoice.number".to_string(),
+                value_type: "string".to_string(),
+                depth: 1,
+                mappable: true,
+            },
+            PrintTarget {
+                path: "customer.name".to_string(),
+                value_type: "string".to_string(),
+                depth: 1,
+                mappable: true,
+            },
+        ];
+        state.mappings.insert(
+            "invoice.number".to_string(),
+            super::PrintSource::CurrentField {
+                field: "number".to_string(),
+            },
+        );
+
+        assert_eq!(state.unresolved_target_count(), 1);
+    }
+
+    #[test]
+    fn array_target_accepts_multiple_child_rows_for_typst_loops() {
+        let mut state = PrintState::new(None);
+        state.target_entries = vec![PrintTarget {
+            path: "products[].name".to_string(),
+            value_type: "string".to_string(),
+            depth: 1,
+            mappable: true,
+        }];
+        state.selected_target_index = Some(0);
+
+        for (record_id, name) in [(10, "A"), (11, "B")] {
+            state
+                .add_selected_array_row(
+                    "sales".to_string(),
+                    "products".to_string(),
+                    record_id,
+                    HashMap::from([("name".to_string(), name.to_string())]),
+                )
+                .unwrap();
+        }
+
+        let rows = state.selected_array_rows.get("products[]").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].record_id, 10);
+        assert_eq!(rows[1].record_id, 11);
+        assert_eq!(state.unresolved_target_count(), 0);
     }
 }

@@ -131,10 +131,14 @@ fn render_targets(
     focus_query: &FocusQuery,
 ) {
     let focused = section_has_focus(focus_query, PrintSection::Targets);
-    let title = state
+    let mut title = state
         .selected_template()
         .map(|template| format!("{}: {}", crate::tr!("print-targets-title"), template.name))
         .unwrap_or_else(|| crate::tr!("print-targets-title"));
+    let unresolved_count = state.unresolved_target_count();
+    if unresolved_count > 0 {
+        title.push_str(&format!("  [! {unresolved_count} missing]"));
+    }
     let block = Pane::new(title).focused(focused).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -151,17 +155,29 @@ fn render_targets(
             .enumerate()
             .map(|(idx, target)| {
                 let indent = "  ".repeat(target.depth);
-                let marker = if target.mappable { " " } else { "+" };
                 let mapped = state.mappings.get(&target.path);
+                let unresolved = target.mappable && mapped.is_none();
+                let marker = if unresolved {
+                    "!"
+                } else if target.mappable {
+                    " "
+                } else {
+                    "+"
+                };
                 let style = if state.selected_target_index == Some(idx) {
                     theme.active_item
+                } else if unresolved {
+                    theme.warning
                 } else if target.mappable {
                     theme.text
                 } else {
                     theme.muted
                 };
                 let mut line = vec![
-                    Span::styled(format!("{indent}{marker} "), style),
+                    Span::styled(
+                        format!("{indent}{marker} "),
+                        if unresolved { theme.warning } else { style },
+                    ),
                     Span::styled(target.path.clone(), style),
                     Span::styled(format!(" : {}", target.value_type), theme.muted),
                 ];
@@ -170,7 +186,7 @@ fn render_targets(
                     line.push(Span::styled(source.label(), theme.text));
                 } else if let Some(note) = state.mapping_notes.get(&target.path) {
                     line.push(Span::styled("  ", theme.muted));
-                    line.push(Span::styled(note.clone(), theme.muted));
+                    line.push(Span::styled(note.clone(), theme.warning));
                 }
                 ListItem::new(Line::from(line))
             })
