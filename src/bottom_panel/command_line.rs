@@ -103,14 +103,14 @@ pub fn render_command_line(
         .split(input_section);
 
     f.render_widget(
-        Paragraph::new(Line::from(":")).style(theme.active_item),
+        Paragraph::new(Line::from(":")).style(theme.text.patch(theme.app_bg)),
         prompt_and_input[0],
     );
 
     if prompt_and_input[1].width > 0 {
         let widget = TextInput::default()
             .block(Block::default())
-            .style(theme.active_item.patch(theme.app_bg))
+            .style(theme.text.patch(theme.app_bg))
             .cursor_styles(
                 theme.styles.cursor_normal,
                 theme.styles.cursor_insert,
