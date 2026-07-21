@@ -9,7 +9,7 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::relationship::{RelationshipLink, resolve_relationship_path};
 use ratatui::widgets::ListState;
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use tui_pages::canvas::{DataProvider, FormEditor};
 use tui_pages::define_buttons;
@@ -134,6 +134,7 @@ pub struct PrintState {
     pub source_options: Vec<PrintSourceOption>,
     pub mappings: HashMap<String, PrintSource>,
     pub mapping_notes: HashMap<String, String>,
+    connected_targets: HashSet<String>,
     pub selected_array_rows: HashMap<String, Vec<PrintSelectedRow>>,
     pub template_list_state: ListState,
     pub target_list_state: ListState,
@@ -478,6 +479,7 @@ impl PrintState {
             source_options: Vec::new(),
             mappings: HashMap::new(),
             mapping_notes: HashMap::new(),
+            connected_targets: HashSet::new(),
             selected_array_rows: HashMap::new(),
             template_list_state: ListState::default(),
             target_list_state: ListState::default(),
@@ -498,6 +500,7 @@ impl PrintState {
         self.template_list_state.select(Some(index));
         self.mappings.clear();
         self.mapping_notes.clear();
+        self.connected_targets.clear();
         self.selected_array_rows.clear();
         self.target_entries = self
             .templates
@@ -593,6 +596,28 @@ impl PrintState {
             .iter()
             .filter(|target| target.mappable && !self.mappings.contains_key(&target.path))
             .count()
+    }
+
+    pub fn unresolved_target_data_menu(&self) -> Option<(String, Vec<(String, String)>)> {
+        let rows = self
+            .target_entries
+            .iter()
+            .filter(|target| {
+                target.mappable
+                    && !self.mappings.contains_key(&target.path)
+                    && !self.connected_targets.contains(&target.path)
+            })
+            .map(|target| {
+                let value = self
+                    .mapping_notes
+                    .get(&target.path)
+                    .cloned()
+                    .unwrap_or_else(|| target.value_type.clone());
+                (target.path.clone(), value)
+            })
+            .collect::<Vec<_>>();
+
+        (!rows.is_empty()).then(|| ("Unconnected print fields".to_string(), rows))
     }
 
     pub fn selected_array_path_and_table(&self) -> Option<(String, String)> {
@@ -782,6 +807,7 @@ impl PrintState {
             if !target.mappable || self.mappings.contains_key(&target.path) {
                 continue;
             }
+            self.connected_targets.remove(&target.path);
             let resolution = direct_source_for_target(
                 &app_state.profile_tree,
                 &form.profile_name,
@@ -793,7 +819,10 @@ impl PrintState {
                     table,
                     column,
                     path,
-                } => (table, column, path),
+                } => {
+                    self.connected_targets.insert(target.path.clone());
+                    (table, column, path)
+                }
                 other => {
                     if let Some(note) = other.note() {
                         self.mapping_notes.insert(target.path.clone(), note);
@@ -1667,6 +1696,76 @@ mod relationship_tests {
         );
 
         assert_eq!(state.unresolved_target_count(), 1);
+    }
+
+    #[test]
+    fn only_unmapped_and_unconnected_targets_are_exposed_for_the_data_menu() {
+        let mut state = PrintState::new(None);
+        state.target_entries = vec![
+            PrintTarget {
+                path: "invoice.number".to_string(),
+                value_type: "string".to_string(),
+                depth: 1,
+                mappable: true,
+            },
+            PrintTarget {
+                path: "manual_note".to_string(),
+                value_type: "string".to_string(),
+                depth: 0,
+                mappable: true,
+            },
+            PrintTarget {
+                path: "items[].name".to_string(),
+                value_type: "string".to_string(),
+                depth: 1,
+                mappable: true,
+            },
+            PrintTarget {
+                path: "invoice".to_string(),
+                value_type: "object".to_string(),
+                depth: 0,
+                mappable: false,
+            },
+        ];
+        state.mapping_notes.insert(
+            "invoice.number".to_string(),
+            "not connected: invoice.number".to_string(),
+        );
+        state.mapping_notes.insert(
+            "items[].name".to_string(),
+            "connected to items.name; select child rows".to_string(),
+        );
+        state.connected_targets.insert("items[].name".to_string());
+        assert_eq!(
+            state.unresolved_target_data_menu(),
+            Some((
+                "Unconnected print fields".to_string(),
+                vec![
+                    (
+                        "invoice.number".to_string(),
+                        "not connected: invoice.number".to_string()
+                    ),
+                    ("manual_note".to_string(), "string".to_string())
+                ]
+            ))
+        );
+
+        state.mappings.insert(
+            "invoice.number".to_string(),
+            super::PrintSource::Empty,
+        );
+        assert_eq!(
+            state.unresolved_target_data_menu(),
+            Some((
+                "Unconnected print fields".to_string(),
+                vec![("manual_note".to_string(), "string".to_string())]
+            ))
+        );
+
+        state
+            .mappings
+            .insert("manual_note".to_string(), super::PrintSource::Empty);
+        assert_eq!(state.unresolved_target_data_menu(), None);
     }
 
     #[test]

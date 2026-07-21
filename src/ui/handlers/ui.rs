@@ -40,10 +40,14 @@ use tui_pages::canvas::{
 };
 
 fn active_semantic_data_menu(
-    router: &Router,
+    router: &mut Router,
     app_state: &AppState,
     focus: Option<&FocusTarget>,
 ) -> Option<(String, Vec<(String, String)>)> {
+    if let Page::Print(page) = &mut router.current {
+        page.refresh_sources(app_state);
+        return page.unresolved_target_data_menu();
+    }
     if !matches!(
         focus,
         Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
@@ -545,7 +549,7 @@ pub async fn run_ui() -> Result<()> {
                     .context("Failed to update terminal cursor style")?;
             }
             let semantic_data = active_semantic_data_menu(
-                &router,
+                &mut router,
                 &app_state,
                 event_handler.tui.focus.current_target().as_ref(),
             );
