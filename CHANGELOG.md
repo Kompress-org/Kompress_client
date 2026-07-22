@@ -12,6 +12,141 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v0.8.31] — 2026-07-21
+
+### Added
+
+- **Data menu** — a new data menu system providing structured access to table data,
+  enabling per-entry data inspection, navigation, and actions directly from within
+  table views. Includes data map visualization and row-level data display.
+- **Print page pogressed** — the print page received three rounds of improvements:
+  comprehensive layout refinements, better content rendering, and UI polish for
+  document preview workflows.
+- **Bottom panel redesign** — the bottom panel subsystem was significantly reworked:
+  improved command line layout, status line more compact with better information
+  hierarchy, and refined display for loading states and position indicators.
+- **Accounting search (Tantivy)** — full-text search now includes accounting data,
+  enabling search across journal entries directly from the client.
+- **Ledger preview page** — a dedicated ledger preview page (`src/pages/ledger.rs`)
+  for browsing journal entries and account balances with formatted display.
+- **Ledger journal ID integration** — the journal ID is now part of the database
+  schema and displayed in the ledger preview, providing audit trail visibility.
+- **Add table rich data mapping** — the Add Table page now features a rich data
+  mapping interface for configuring column data sources and relationships, with
+  improved field type handling.
+- **Picker fixes and defaults** — the picker overlay now correctly sets default
+  selections and handles edge cases in fuzzy-search results.
+- **Max-width validation** — known input types now have max-width validation
+  enforced at the UI level, preventing data entry that exceeds backend limits.
+- **Store login country code & timezone** — user login now persists country code
+  and timezone selection, improving multi-region support.
+- **Phone number display in forms** — a dedicated phone number display module
+  (`src/pages/forms/phone.rs`) formats and validates phone numbers within form
+  fields.
+
+### Changed
+
+- **Helix styling fixes** — various styling inconsistencies in the UI when using
+  Helix keybinding mode were resolved, aligning appearance with user expectations.
+- **Forms state extended** — the forms page state was substantially expanded to
+  support the new data menu and phone display features.
+
+---
+
+## [v0.8.30] — 2026-07-20
+
+### Added
+
+- **Helix-compatible theme system** — the client now uses a runtime theme directory
+  (`runtime/themes/`) compatible with Helix editor theme files. Over **200 themes**
+  were ported from the Helix ecosystem, providing a vast selection of color schemes
+  for the TUI. Key highlights:
+  - Themes are stored as TOML files in `runtime/themes/` and loaded at startup.
+  - Theme discovery and loading via `build.rs` generation.
+  - Default themes: Catppuccin (all 4 variants), Gruvbox (all variants),
+    Tokyo Night (4 variants), Dracula, Solarized (dark/light), Nord, Rose Pine
+    (3 variants), Everforest (dark/light), and hundreds more.
+- **Command bar palette** — a searchable command palette (`:`) for discovering and
+  executing available commands by name, with fuzzy matching via nucleo.
+- **Keymenu** — a dedicated keybinding reference menu (`src/key_menu.rs`) showing
+  all registered keybindings grouped by category, accessible via a key chord.
+- **Default config with timeout** — the default configuration now includes both
+  timeout settings and Helix-style keybinding presets via the `keymap` option.
+- **XML template support** — XML-based document template processing
+  (`src/pages/print/xml.rs`) added for generating structured document output.
+- **Dual visibility/non-visibility lists** — a new list system enabling dynamic
+  show/hide toggling for UI elements (BREAKING CHANGE). This provides granular
+  control over which fields, columns, and UI components are visible to users.
+- **Mouse support** — basic mouse click support (select, scroll) added to the
+  terminal UI, configurable via `config.toml`.
+- **Jiff TUI updates** — continued integration of Jiff temporal types in the user
+  interface, with improved datetime display and editing.
+- **Add table hidden fields** — table columns of type `money` now auto-hide
+  irrelevant secondary fields, reducing UI clutter.
+- **Overlay paste support** — clipboard paste operations now work in overlay
+  inputs (command bar, find-file palette).
+- **DX improvements** — debug logger utility (`src/utils/debug_logger.rs`) for
+  development-time diagnostics.
+- **Registration fixes** — various fixes to the registration flow for better
+  timezone and phone number handling.
+
+### Changed
+
+- **Project directory structure** — the `themes/` directory was moved to
+  `runtime/themes/` and the config file was renamed from `config.toml` to
+  `default_config.toml` to distinguish user config from default config.
+- **Config storage paths** — the config storage module (`src/config/storage/`) was
+  refactored to use the new `runtime/` directory layout with proper path resolution.
+- **Print page extended** — XML template integration and additional state management
+  for the print page.
+- **Import/Export logic reworked** — the import and export page logic was
+  significantly reworked for better data mapping and CSV handling.
+- **Forms state expanded** — added support for visibility list integration in form
+  field display.
+- **Keybinding configuration** — the keybinding config system was expanded for
+  better key grouping and custom binding support.
+- **UI rendering updates** — numerous rendering improvements across pages, picker,
+  and dialog components.
+
+---
+
+## [v0.8.29] — 2026-07-19
+
+### Added
+
+- **Jiff TUI integration** — Jiff-based temporal types are now fully integrated
+  into the UI layer, providing timezone-aware datetime, date, and time editing:
+  - `UserDateTime` input handling in forms with timezone conversion.
+  - SQLx-Jiff interoperability via `jiff_sqlx` for database round-trips.
+  - Timezone-aware display and editing in the forms page.
+- **Phone number at registration** — the registration page now includes phone
+  number input fields with international format validation and suggestions
+  (`src/pages/register/suggestions.rs`).
+- **Timezone-aware registration** — user registration captures and persists the
+  user's preferred timezone, automatically populated from the client locale.
+- **Currency exchange rate display** — the client now displays currency exchange
+  rates from the ECB, enabling multi-currency visibility in forms and pickers.
+
+### Changed
+
+- **Old exchange rate system removed** — the previous exchange currencies
+  implementation was fully removed, replaced by the new ECB-based system with
+  improved data fetching and display.
+- **Registration flow optimized** — the registration page was reworked for
+  smoother timezone and phone number integration, with better state management
+  and validation feedback.
+- **Form runtime improved** — the forms page runtime was optimized for better
+  script execution and data synchronization with the updated backend temporal
+  types.
+- **Picker logic updated** — picker module logic was refined for better
+  cross-table reference resolution with the new temporal types.
+- **i18n updates** — locale files updated with new strings for timezone, phone
+  number, and exchange rate features (cs, en, sk).
+- **Test suite adapted** — contract tests and integration tests updated to match
+  the new temporal and registration flows.
+
+---
+
 ## [0.8.27] — 2026-07-18
 
 ### Added
