@@ -809,9 +809,6 @@ fn script_dependency_summary(
         FormScriptDependencyKind::ColumnAccess { column } => {
             format!("{}.{}", dependency.target_table, column)
         }
-        FormScriptDependencyKind::SqlQuery { query_fragment } => {
-            format!("sql {}", query_fragment)
-        }
         FormScriptDependencyKind::RelatedAggregate {
             operation,
             column,

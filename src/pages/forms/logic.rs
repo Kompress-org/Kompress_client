@@ -200,13 +200,11 @@ async fn persist_form_state(
         || (form_state.total_count == 0 && form_state.current_position == 1);
 
     let (outcome, recomputed_rows) = if is_new_entry {
-        let journal_id = form_state.ledger_id();
         let response = grpc_client
             .post_table_data(
                 profile_name.clone(),
                 table_name.clone(),
                 converted_data,
-                journal_id,
             )
             .await
             .context("Failed to post new table data")?;

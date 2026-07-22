@@ -530,13 +530,11 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
         data: HashMap<String, Value>,
-        journal_id: Option<i64>,
     ) -> Result<PostTableDataResponse> {
         let grpc_request = PostTableDataRequest {
             profile_name,
             table_name,
             data,
-            journal_id,
         };
         let request = self.tables_data_request(grpc_request)?;
         let response = self

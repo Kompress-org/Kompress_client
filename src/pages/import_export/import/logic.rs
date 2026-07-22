@@ -808,7 +808,6 @@ fn row_to_table_data(
     }
     Ok(PostTableDataBulkRow {
         data,
-        journal_id: None,
     })
 }
 

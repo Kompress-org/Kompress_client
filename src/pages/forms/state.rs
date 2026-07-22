@@ -265,7 +265,6 @@ pub struct FormState {
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub table_base_currencies: HashMap<String, String>,
-    pub has_ledger_behavior: bool,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
     // Server-owned validation documents translated into canvas runtime config
@@ -379,7 +378,6 @@ impl FormState {
             script_dependency_cache: ScriptDependencyCache::default(),
             table_column_types,
             table_base_currencies: HashMap::new(),
-            has_ledger_behavior: false,
             computed_recompute_version: 0,
             edit_version: 0,
             #[cfg(feature = "validation")]
@@ -441,22 +439,6 @@ impl FormState {
                 field.original_display_name.clone()
             };
         }
-    }
-
-    pub fn field_value_by_key(&self, key: &str) -> Option<&str> {
-        self.fields
-            .iter()
-            .position(|field| field.data_key == key)
-            .and_then(|idx| self.values.get(idx))
-            .map(|value| value.as_str())
-    }
-
-    pub fn ledger_id(&self) -> Option<i64> {
-        ["ledger_id", "journal_id"]
-            .into_iter()
-            .find_map(|key| self.field_value_by_key(key))
-            .and_then(|value| value.trim().parse::<i64>().ok())
-            .filter(|id| *id > 0)
     }
 
     pub fn is_link_field(&self, index: usize) -> bool {
@@ -920,25 +902,6 @@ mod tests {
             is_computed: false,
             link_target_table: None,
         }
-    }
-
-    #[test]
-    fn ledger_id_accepts_ledger_and_server_journal_names() {
-        let mut ledger = FormState::new(
-            "profile".to_string(),
-            "invoice".to_string(),
-            vec![named_semantic_field("ledger_id", "BIGINT")],
-        );
-        ledger.values[0] = "42".to_string();
-        assert_eq!(ledger.ledger_id(), Some(42));
-
-        let mut journal = FormState::new(
-            "profile".to_string(),
-            "invoice".to_string(),
-            vec![named_semantic_field("journal_id", "BIGINT")],
-        );
-        journal.values[0] = "84".to_string();
-        assert_eq!(journal.ledger_id(), Some(84));
     }
 
     #[test]

@@ -37,9 +37,6 @@ pub enum FormScriptDependencyKind {
         column: Option<String>,
         via_table: String,
     },
-    SqlQuery {
-        query_fragment: String,
-    },
     Unsupported {
         dependency_type: String,
     },
@@ -110,9 +107,6 @@ impl From<PbScriptDependency> for FormScriptDependency {
                 operation: value.operation,
                 column: (!value.column.is_empty()).then_some(value.column),
                 via_table: value.via_table,
-            },
-            "sql_query" => FormScriptDependencyKind::SqlQuery {
-                query_fragment: value.query_fragment,
             },
             "column_access" => FormScriptDependencyKind::ColumnAccess {
                 column: value.column,
@@ -270,9 +264,6 @@ fn prepare_client_script_context(
                     value,
                 );
             }
-            FormScriptDependencyKind::SqlQuery { .. } => {
-                return Err("SQL dependencies cannot be evaluated by the client".to_string());
-            }
             FormScriptDependencyKind::Unsupported { dependency_type } => {
                 return Err(format!(
                     "Unsupported client script dependency type '{}'",
@@ -399,8 +390,7 @@ impl ComputedProvider for FormComputedProvider {
                         deps.push(*index);
                     }
                 }
-                FormScriptDependencyKind::SqlQuery { .. }
-                | FormScriptDependencyKind::Unsupported { .. }
+                FormScriptDependencyKind::Unsupported { .. }
                 | FormScriptDependencyKind::RelatedAggregate { .. } => {}
             }
         }
@@ -591,8 +581,7 @@ fn script_depends_on_field(
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
             format!("{}_id", dep.target_table) == changed_field_key
         }
-        FormScriptDependencyKind::SqlQuery { .. }
-        | FormScriptDependencyKind::Unsupported { .. }
+        FormScriptDependencyKind::Unsupported { .. }
         | FormScriptDependencyKind::RelatedAggregate { .. }
         | FormScriptDependencyKind::ColumnAccess { .. } => false,
     })
@@ -1078,7 +1067,6 @@ mod tests {
                 target_table: "invoice".to_string(),
                 dependency_type: "future_dependency".to_string(),
                 column: String::new(),
-                query_fragment: String::new(),
                 operation: String::new(),
                 via_table: String::new(),
             }],
