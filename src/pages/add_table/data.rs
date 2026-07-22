@@ -7,6 +7,7 @@ const COLUMN_TYPES: &[(&str, &str)] = &[
     ("text", "text"),
     ("boolean", "boolean"),
     ("money", "money"),
+    ("accounting", "accounting"),
     ("int", "int"),
     ("temporal", "temporal"),
     ("phone", "phone"),
@@ -431,6 +432,10 @@ impl AddTableState {
 
     fn is_money_column_input(&self) -> bool {
         self.column_type_input.trim().eq_ignore_ascii_case("money")
+            || self
+                .column_type_input
+                .trim()
+                .eq_ignore_ascii_case("accounting")
     }
 
     fn is_temporal_column_input(&self) -> bool {
@@ -470,9 +475,13 @@ impl AddTableState {
     }
 
     pub fn add_column_from_inputs(&mut self) -> Option<String> {
-        let column_name = self.column_name_input.trim().to_string();
         let Some(column_type) = self.canonical_column_type_input() else {
             return Some(crate::tr!("error-both-name-type-required"));
+        };
+        let column_name = if column_type.eq_ignore_ascii_case("accounting") {
+            "accounting".to_string()
+        } else {
+            self.column_name_input.trim().to_string()
         };
 
         if column_name.is_empty() {
@@ -494,7 +503,8 @@ impl AddTableState {
                 .column_recompute_input
                 .trim()
                 .eq_ignore_ascii_case("yes"),
-            money_mode: if column_type.eq_ignore_ascii_case("money")
+            money_mode: if (column_type.eq_ignore_ascii_case("money")
+                || column_type.eq_ignore_ascii_case("accounting"))
                 && self
                     .column_rounding_input
                     .trim()
@@ -617,14 +627,20 @@ impl AddTableState {
     pub fn money_column_count(&self) -> usize {
         self.columns
             .iter()
-            .filter(|column| column.data_type.eq_ignore_ascii_case("money"))
+            .filter(|column| {
+                column.data_type.eq_ignore_ascii_case("money")
+                    || column.data_type.eq_ignore_ascii_case("accounting")
+            })
             .count()
     }
 
     pub fn money_column_mut(&mut self, money_index: usize) -> Option<&mut ColumnDefinition> {
         self.columns
             .iter_mut()
-            .filter(|column| column.data_type.eq_ignore_ascii_case("money"))
+            .filter(|column| {
+                column.data_type.eq_ignore_ascii_case("money")
+                    || column.data_type.eq_ignore_ascii_case("accounting")
+            })
             .nth(money_index)
     }
 

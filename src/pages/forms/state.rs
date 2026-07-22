@@ -424,9 +424,6 @@ impl FormState {
     }
 
     pub fn set_table_scripts(&mut self, scripts: Vec<FormTableScript>) {
-        self.has_ledger_behavior = scripts
-            .iter()
-            .any(|script| script.target_column_type.eq_ignore_ascii_case("POSTING"));
         self.table_scripts = scripts;
 
         let computed_targets = self
@@ -895,7 +892,6 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{ClientFieldSemantic, FieldDefinition, FormState};
-    use crate::pages::forms::scripts::FormTableScript;
     use common::proto::komp_ac::search::search_response::Hit;
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
@@ -943,22 +939,6 @@ mod tests {
         );
         journal.values[0] = "84".to_string();
         assert_eq!(journal.ledger_id(), Some(84));
-    }
-
-    #[test]
-    fn posting_script_marks_form_as_ledger_aware() {
-        let mut state = FormState::new("profile".to_string(), "invoice".to_string(), vec![]);
-        state.set_table_scripts(vec![FormTableScript {
-            id: 1,
-            target_column: String::new(),
-            target_column_type: "POSTING".to_string(),
-            script: String::new(),
-            description: String::new(),
-            dependencies: vec![],
-            client_evaluable: false,
-        }]);
-
-        assert!(state.has_ledger_behavior);
     }
 
     #[test]

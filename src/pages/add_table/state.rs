@@ -492,6 +492,7 @@ fn validate_field_type(field_type: &str) -> Option<String> {
         "gtin_13",
         "gtin_14",
         "money",
+        "accounting",
         "int",
         "bigint",
     ]
@@ -539,6 +540,7 @@ mod tests {
             "gtin_12",
             "gtin_13",
             "gtin_14",
+            "accounting",
         ] {
             assert_eq!(validate_field_type(field_type), None);
         }
