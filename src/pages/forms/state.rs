@@ -16,8 +16,8 @@ use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
     AppMode, CreditCardField, DataProvider, EmailAddressField, FieldSemantic,
     FieldSemanticDiagnostic, FieldSemanticInputCapacity, FieldVisibility, FieldVisibilityContext,
-    GtinField, IbanField, JiffFieldType, PhoneNumberCountry, PhoneNumberExtensionField,
-    PhoneNumberField, SuggestionItem, SuggestionTrigger,
+    GtinField, IbanField, JiffDateOrder, JiffField, JiffFieldType, PhoneNumberCountry,
+    PhoneNumberExtensionField, PhoneNumberField, SuggestionItem, SuggestionTrigger,
 };
 #[cfg(feature = "validation")]
 use unicode_width::UnicodeWidthChar;
@@ -35,7 +35,7 @@ pub struct FieldDefinition {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientFieldSemantic {
-    Jiff(JiffFieldType),
+    Jiff(JiffField),
     Phone(PhoneNumberField),
     Iban(IbanField),
     EmailAddress(EmailAddressField),
@@ -48,11 +48,12 @@ impl ClientFieldSemantic {
     fn from_logical_type(
         logical_type: &str,
         phone_country: Option<PhoneNumberCountry>,
+        jiff_date_order: JiffDateOrder,
     ) -> Option<Self> {
         if let Some(semantic) =
             JiffFieldType::from_logical_type_with_authenticated_user_timezone(logical_type)
         {
-            return Some(Self::Jiff(semantic));
+            return Some(Self::Jiff(semantic.with_date_order(jiff_date_order)));
         }
         if phone::is_extension_logical_type(logical_type) {
             return Some(Self::PhoneExtension(PhoneNumberExtensionField));
@@ -95,11 +96,32 @@ impl ClientFieldSemantic {
             Self::PhoneExtension(semantic) => semantic,
         }
     }
+
+    fn canonical_value(self, raw: &str) -> Result<String, String> {
+        match self {
+            Self::Jiff(semantic) => semantic
+                .canonical_value(raw)
+                .map_err(|error| error.to_string()),
+            _ => Ok(raw.to_string()),
+        }
+    }
+
+    fn presentation_value(self, canonical: &str) -> String {
+        match self {
+            Self::Jiff(semantic) => semantic
+                .presentation_value(canonical)
+                .unwrap_or_else(|_| canonical.to_string()),
+            _ => canonical.to_string(),
+        }
+    }
 }
 
-fn jiff_data_facts(semantic: JiffFieldType, raw: &str) -> Vec<(String, String)> {
-    let candidate = FieldSemantic::display_value(&semantic, raw).replace(' ', "T");
-    match semantic {
+fn jiff_data_facts(semantic: JiffField, raw: &str) -> Vec<(String, String)> {
+    let candidate = semantic
+        .canonical_value(raw)
+        .unwrap_or_else(|_| raw.to_string())
+        .replace(' ', "T");
+    match semantic.field_type() {
         JiffFieldType::Date => candidate
             .parse::<civil::Date>()
             .map(date_data_facts)
@@ -208,14 +230,16 @@ impl FieldSemantic for ClientFieldSemantic {
     }
 
     fn input_capacity(&self, value: &str) -> Option<FieldSemanticInputCapacity> {
-        if let Self::Jiff(JiffFieldType::Instant { precision }) = self {
+        if let Self::Jiff(field) = self
+            && let JiffFieldType::Instant { precision } = field.field_type()
+        {
             let has_separators = value
                 .chars()
                 .any(|character| matches!(character, '-' | ':' | '.' | ' ' | 'T'));
             let maximum = if has_separators {
-                19 + usize::from(*precision)
+                19 + usize::from(precision)
             } else {
-                14 + usize::from(*precision)
+                14 + usize::from(precision)
             };
             return Some(FieldSemanticInputCapacity::new(
                 value.chars().count(),
@@ -248,6 +272,7 @@ pub struct FormState {
     pub field_semantics: Vec<Option<ClientFieldSemantic>>,
     pub user_timezone: Option<String>,
     pub phone_country: Option<PhoneNumberCountry>,
+    pub jiff_date_order: JiffDateOrder,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back
@@ -324,7 +349,11 @@ impl FormState {
         let mut rows = vec![("Type".to_string(), field.data_type.clone())];
 
         if !raw.trim().is_empty() && diagnostics.is_empty() {
-            if matches!(semantic, ClientFieldSemantic::Jiff(field) if field.requires_authenticated_user_timezone())
+            if matches!(
+                semantic,
+                ClientFieldSemantic::Jiff(field)
+                    if field.field_type().requires_authenticated_user_timezone()
+            )
             {
                 rows.push((
                     "Timezone".to_string(),
@@ -349,7 +378,13 @@ impl FormState {
         let table_column_types = Self::build_current_table_column_types(&table_name, &fields);
         let field_semantics = fields
             .iter()
-            .map(|field| ClientFieldSemantic::from_logical_type(&field.data_type, None))
+            .map(|field| {
+                ClientFieldSemantic::from_logical_type(
+                    &field.data_type,
+                    None,
+                    JiffDateOrder::YearMonthDay,
+                )
+            })
             .collect();
         let values = vec![String::new(); fields.len()];
         let len = values.len();
@@ -364,6 +399,7 @@ impl FormState {
             field_semantics,
             user_timezone: None,
             phone_country: None,
+            jiff_date_order: JiffDateOrder::YearMonthDay,
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
@@ -397,14 +433,45 @@ impl FormState {
         self.rebuild_field_semantics();
     }
 
+    pub fn set_jiff_date_order(&mut self, date_order: JiffDateOrder) {
+        self.jiff_date_order = date_order;
+        self.rebuild_field_semantics();
+    }
+
     fn rebuild_field_semantics(&mut self) {
         self.field_semantics = self
             .fields
             .iter()
             .map(|field| {
-                ClientFieldSemantic::from_logical_type(&field.data_type, self.phone_country)
+                ClientFieldSemantic::from_logical_type(
+                    &field.data_type,
+                    self.phone_country,
+                    self.jiff_date_order,
+                )
             })
             .collect();
+    }
+
+    pub fn canonical_server_value(&self, index: usize, raw: &str) -> Result<String, String> {
+        self.field_semantics
+            .get(index)
+            .and_then(|semantic| *semantic)
+            .map_or_else(|| Ok(raw.to_string()), |semantic| semantic.canonical_value(raw))
+    }
+
+    pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
+        self.fields
+            .iter()
+            .zip(self.values.iter())
+            .enumerate()
+            .map(|(index, (field, value))| {
+                self.canonical_server_value(index, value)
+                    .map(|canonical| (field.data_key.clone(), canonical))
+                    .map_err(|error| {
+                        format!("Invalid value for '{}': {error}", field.original_display_name)
+                    })
+            })
+            .collect()
     }
 
     fn build_current_table_column_types(
@@ -561,11 +628,16 @@ impl FormState {
         self.values = self
             .fields
             .iter()
-            .map(|field_def| {
-                response_data
+            .enumerate()
+            .map(|(index, field_def)| {
+                let canonical = response_data
                     .get(&field_def.data_key)
                     .cloned()
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                self.field_semantics
+                    .get(index)
+                    .and_then(|semantic| *semantic)
+                    .map_or(canonical.clone(), |semantic| semantic.presentation_value(&canonical))
             })
             .collect();
         self.bump_edit_version();
@@ -1047,7 +1119,10 @@ mod tests {
 
     #[test]
     fn client_instant_has_fixed_compact_and_formatted_capacities() {
-        let semantic = ClientFieldSemantic::Jiff(JiffFieldType::Instant { precision: 3 });
+        let semantic = ClientFieldSemantic::Jiff(
+            JiffFieldType::Instant { precision: 3 }
+                .with_date_order(JiffDateOrder::YearMonthDay),
+        );
 
         assert!(!semantic.input_capacity("20260720123456789").unwrap().is_exceeded());
         assert!(semantic.input_capacity("202607201234567890").unwrap().is_exceeded());

@@ -425,11 +425,8 @@ pub async fn refresh_script_context(
     }
 
     let row_data = form_state
-        .fields
-        .iter()
-        .zip(form_state.values.iter())
-        .map(|(field, value)| (field.data_key.clone(), value.clone()))
-        .collect::<HashMap<_, _>>();
+        .canonical_row_data()
+        .map_err(anyhow::Error::msg)?;
     let response = grpc_client
         .hydrate_script_dependencies(
             form_state.profile_name.clone(),
@@ -499,12 +496,7 @@ pub fn recompute_script_fields(
                 continue;
             };
 
-            let row_data = form_state
-                .fields
-                .iter()
-                .zip(form_state.values.iter())
-                .map(|(field, value)| (field.data_key.clone(), value.clone()))
-                .collect::<HashMap<_, _>>();
+            let row_data = form_state.canonical_row_data()?;
 
             let context = prepare_client_script_context(
                 script,

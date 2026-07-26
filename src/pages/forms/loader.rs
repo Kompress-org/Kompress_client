@@ -27,12 +27,20 @@ pub async fn ensure_form_loaded_and_count(
     }
 
     info!("Loading form for {}/{} ...", profile, table);
-    let form_state = UiService::load_table_view(grpc_client, app_state, profile, table)
+    let mut form_state = UiService::load_table_view(grpc_client, app_state, profile, table)
         .await
         .context(format!(
             "Failed to load form definition for {}.{}",
             profile, table
         ))?;
+    form_state.set_jiff_date_order(match config.i18n.date_order {
+        crate::config::binds::config::DateOrder::YearMonthDay => {
+            tui_pages::canvas::JiffDateOrder::YearMonthDay
+        }
+        crate::config::binds::config::DateOrder::DayMonthYear => {
+            tui_pages::canvas::JiffDateOrder::DayMonthYear
+        }
+    });
 
     #[cfg(feature = "ui-debug")]
     {
@@ -52,7 +60,6 @@ pub async fn ensure_form_loaded_and_count(
     }
 
     info!("Inserting FormState into editor: {}/{}", profile, table);
-    let _ = config;
     app_state.replace_form_editor(&path, form_state);
 
     let editor_instance = crate::editor_instance::EditorInstanceId::canonical(path.clone());

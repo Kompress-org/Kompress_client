@@ -173,6 +173,17 @@ impl Language {
 pub struct I18nConfig {
     #[serde(default)]
     pub language: Language,
+    #[serde(default)]
+    pub date_order: DateOrder,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum DateOrder {
+    #[serde(rename = "year-month-day")]
+    #[default]
+    YearMonthDay,
+    #[serde(rename = "day-month-year")]
+    DayMonthYear,
 }
 
 #[derive(Debug, Deserialize, Serialize, Default)]
