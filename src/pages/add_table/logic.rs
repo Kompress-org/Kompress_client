@@ -57,6 +57,8 @@ async fn handle_save_table_action(
             add_table_state.base_currency.trim().to_ascii_uppercase()
         },
         row_display_column: add_table_state.row_display_column.clone(),
+        accounting_currency: String::new(),
+        fiscal_year_start_month: 0,
     };
 
     let response = grpc_client.post_table_definition(request).await?;
