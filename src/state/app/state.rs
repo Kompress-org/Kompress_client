@@ -13,8 +13,8 @@ use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::forms::AsyncFormSaveCompletion;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
-use crate::pages::ledger::{LedgerKey, LedgerViewState};
 use crate::pages::import_export::import::logic::ImportResult;
+use crate::pages::ledger::{LedgerKey, LedgerViewState};
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
@@ -93,22 +93,19 @@ impl CommandBarState {
 
     pub fn refresh_completions(&mut self, registry: &CommandRegistry<ResolvedAction>) {
         let action_registry = actions::action_registry();
-        let entries = registry
-            .completions(self.text())
-            .into_iter()
-            .map(|hint| {
-                let description = registry
-                    .match_action(&hint.alias)
-                    .and_then(|action| {
-                        action_registry
-                            .entries()
-                            .iter()
-                            .find(|entry| entry.action == action)
-                            .map(|entry| entry.description.to_string())
-                    })
-                    .unwrap_or_else(|| hint.action_name.replace('_', " "));
-                CompletionEntry::new(hint.alias, description)
-            });
+        let entries = registry.completions(self.text()).into_iter().map(|hint| {
+            let description = registry
+                .match_action(&hint.alias)
+                .and_then(|action| {
+                    action_registry
+                        .entries()
+                        .iter()
+                        .find(|entry| entry.action == action)
+                        .map(|entry| entry.description.to_string())
+                })
+                .unwrap_or_else(|| hint.action_name.replace('_', " "));
+            CompletionEntry::new(hint.alias, description)
+        });
         self.completions.set_entries(entries);
         self.completion_tab_active = false;
     }

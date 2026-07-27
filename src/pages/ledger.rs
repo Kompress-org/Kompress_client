@@ -127,7 +127,11 @@ fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journa
             Cell::from(source),
             Cell::from(line.description.as_str()),
         ])
-        .style(if line.deleted { theme.muted } else { theme.text })
+        .style(if line.deleted {
+            theme.muted
+        } else {
+            theme.text
+        })
     });
 
     let table = Table::new(
@@ -147,11 +151,8 @@ fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journa
     )
     .column_spacing(1);
 
-    let chunks = ratatui::layout::Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Min(1),
-    ])
-    .split(area);
+    let chunks =
+        ratatui::layout::Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
     frame.render_widget(Paragraph::new(summary), chunks[0]);
     frame.render_widget(table, chunks[1]);
 }

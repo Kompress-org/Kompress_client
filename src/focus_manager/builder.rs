@@ -37,10 +37,7 @@ impl PageFocusBuilder {
         self
     }
 
-    pub fn canvas_field_indices(
-        mut self,
-        indices: impl IntoIterator<Item = usize>,
-    ) -> Self {
+    pub fn canvas_field_indices(mut self, indices: impl IntoIterator<Item = usize>) -> Self {
         self.targets
             .extend(indices.into_iter().map(FocusTarget::CanvasField));
         self

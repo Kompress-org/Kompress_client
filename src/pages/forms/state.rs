@@ -5,11 +5,11 @@ use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::GrpcClient;
 use common::proto::komp_ac::search::search_response::Hit;
+#[cfg(feature = "validation")]
+use common::proto::komp_ac::table_validation::FieldValidation;
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
-#[cfg(feature = "validation")]
-use common::proto::komp_ac::table_validation::FieldValidation;
 use std::collections::HashMap;
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
@@ -353,8 +353,7 @@ impl FormState {
                 semantic,
                 ClientFieldSemantic::Jiff(field)
                     if field.field_type().requires_authenticated_user_timezone()
-            )
-            {
+            ) {
                 rows.push((
                     "Timezone".to_string(),
                     self.user_timezone
@@ -456,7 +455,10 @@ impl FormState {
         self.field_semantics
             .get(index)
             .and_then(|semantic| *semantic)
-            .map_or_else(|| Ok(raw.to_string()), |semantic| semantic.canonical_value(raw))
+            .map_or_else(
+                || Ok(raw.to_string()),
+                |semantic| semantic.canonical_value(raw),
+            )
     }
 
     pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
@@ -468,7 +470,10 @@ impl FormState {
                 self.canonical_server_value(index, value)
                     .map(|canonical| (field.data_key.clone(), canonical))
                     .map_err(|error| {
-                        format!("Invalid value for '{}': {error}", field.original_display_name)
+                        format!(
+                            "Invalid value for '{}': {error}",
+                            field.original_display_name
+                        )
                     })
             })
             .collect()
@@ -637,7 +642,9 @@ impl FormState {
                 self.field_semantics
                     .get(index)
                     .and_then(|semantic| *semantic)
-                    .map_or(canonical.clone(), |semantic| semantic.presentation_value(&canonical))
+                    .map_or(canonical.clone(), |semantic| {
+                        semantic.presentation_value(&canonical)
+                    })
             })
             .collect();
         self.bump_edit_version();
@@ -980,31 +987,15 @@ mod tests {
     fn resolves_and_reports_every_supported_typed_field() {
         let cases = [
             ("date", "2026-07-20", ("Weekday", "Monday")),
-            (
-                "phone",
-                "+421905123456",
-                ("Country", "SK"),
-            ),
-            (
-                "iban",
-                "SK3112000000198742637541",
-                ("Bank", "1200"),
-            ),
+            ("phone", "+421905123456", ("Country", "SK")),
+            ("iban", "SK3112000000198742637541", ("Bank", "1200")),
             (
                 "email_address",
                 "user@example.com",
                 ("Domain", "example.com"),
             ),
-            (
-                "credit_card",
-                "4539571147647251",
-                ("Card type", "Visa"),
-            ),
-            (
-                "gtin_13",
-                "1498279802125",
-                ("Format", "GTIN-13"),
-            ),
+            ("credit_card", "4539571147647251", ("Card type", "Visa")),
+            ("gtin_13", "1498279802125", ("Format", "GTIN-13")),
         ];
 
         for (data_type, value, expected_fact) in cases {
@@ -1020,11 +1011,12 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing semantic menu for {data_type}"));
 
             assert!(rows.contains(&("Type".to_string(), data_type.to_string())));
-            assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
-            assert!(rows.contains(&(
-                expected_fact.0.to_string(),
-                expected_fact.1.to_string()
-            )));
+            assert!(
+                !rows
+                    .iter()
+                    .any(|(label, _)| label == "Status" || label == "Error")
+            );
+            assert!(rows.contains(&(expected_fact.0.to_string(), expected_fact.1.to_string())));
         }
     }
 
@@ -1092,7 +1084,11 @@ mod tests {
 
         let (_, rows) = state.semantic_data_menu(0).expect("phone data menu");
         assert!(rows.contains(&("Country".to_string(), "SK".to_string())));
-        assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
+        assert!(
+            !rows
+                .iter()
+                .any(|(label, _)| label == "Status" || label == "Error")
+        );
     }
 
     #[test]
@@ -1110,30 +1106,44 @@ mod tests {
 
         let (_, rows) = state.semantic_data_menu(0).expect("instant data menu");
 
-        assert!(rows.contains(&(
-            "Timezone".to_string(),
-            "Europe/Bratislava".to_string()
-        )));
-        assert!(!rows.iter().any(|(label, _)| label == "Status" || label == "Error"));
+        assert!(rows.contains(&("Timezone".to_string(), "Europe/Bratislava".to_string())));
+        assert!(
+            !rows
+                .iter()
+                .any(|(label, _)| label == "Status" || label == "Error")
+        );
     }
 
     #[test]
     fn client_instant_has_fixed_compact_and_formatted_capacities() {
         let semantic = ClientFieldSemantic::Jiff(
-            JiffFieldType::Instant { precision: 3 }
-                .with_date_order(JiffDateOrder::YearMonthDay),
+            JiffFieldType::Instant { precision: 3 }.with_date_order(JiffDateOrder::YearMonthDay),
         );
 
-        assert!(!semantic.input_capacity("20260720123456789").unwrap().is_exceeded());
-        assert!(semantic.input_capacity("202607201234567890").unwrap().is_exceeded());
-        assert!(!semantic
-            .input_capacity("2026-07-20 12:34:56.123")
-            .unwrap()
-            .is_exceeded());
-        assert!(semantic
-            .input_capacity("2026-07-20 12:34:56.1234")
-            .unwrap()
-            .is_exceeded());
+        assert!(
+            !semantic
+                .input_capacity("20260720123456789")
+                .unwrap()
+                .is_exceeded()
+        );
+        assert!(
+            semantic
+                .input_capacity("202607201234567890")
+                .unwrap()
+                .is_exceeded()
+        );
+        assert!(
+            !semantic
+                .input_capacity("2026-07-20 12:34:56.123")
+                .unwrap()
+                .is_exceeded()
+        );
+        assert!(
+            semantic
+                .input_capacity("2026-07-20 12:34:56.1234")
+                .unwrap()
+                .is_exceeded()
+        );
     }
 
     #[test]
@@ -1147,10 +1157,7 @@ mod tests {
         let (title, rows) = state.semantic_data_menu(0).expect("plain-field data menu");
 
         assert_eq!(title, "money");
-        assert_eq!(
-            rows,
-            vec![("Type".to_string(), "money".to_string())]
-        );
+        assert_eq!(rows, vec![("Type".to_string(), "money".to_string())]);
     }
 
     #[test]

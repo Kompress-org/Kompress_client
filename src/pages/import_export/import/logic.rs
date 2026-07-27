@@ -1,5 +1,5 @@
-use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::config::storage::ClientPaths;
+use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
 use crate::pages::import_export::common::schema::{
     column_type_map, csv_value_to_proto, exportable_columns,
@@ -118,8 +118,7 @@ pub async fn export_import_head(
     validate_csv_path(state)?;
     resolve_selected_target(state, profile_tree, grpc).await?;
     let target_tables = state.target_tables();
-    let export_path =
-        resolve_export_head_path(state, &target_tables, client_paths, output_dir)?;
+    let export_path = resolve_export_head_path(state, &target_tables, client_paths, output_dir)?;
 
     let file = File::create(&export_path).with_context(
         || crate::tr!("error-export-head-file", "path" => export_path.display().to_string()),
@@ -806,9 +805,7 @@ fn row_to_table_data(
         let raw = row.get(index).map(|value| value.trim()).unwrap_or("");
         data.insert(target_column.clone(), csv_value_to_proto(raw, data_type)?);
     }
-    Ok(PostTableDataBulkRow {
-        data,
-    })
+    Ok(PostTableDataBulkRow { data })
 }
 
 fn table_name_for_column(header: &ImportHeader, index: usize) -> Option<&str> {

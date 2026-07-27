@@ -23,7 +23,9 @@ async fn fetch_table_context(
         .tables
         .into_iter()
         .find(|table| table.name == table_name)
-        .ok_or_else(|| anyhow::anyhow!("Table '{}' was not found in profile details", table_name))?;
+        .ok_or_else(|| {
+            anyhow::anyhow!("Table '{}' was not found in profile details", table_name)
+        })?;
     let column_behaviors = table.column_behaviors;
     let columns = table
         .columns

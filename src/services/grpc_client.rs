@@ -2,11 +2,11 @@
 
 use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
-use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::accounting::{
     GetJournalRequest, Journal, SearchJournalsRequest, SearchJournalsResponse,
     accounting_client::AccountingClient,
 };
+use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::document_data::{
     GetDocumentRequest, GetDocumentResponse, GetDocumentVersionRequest, GetDocumentVersionResponse,
     GetDocumentsRequest, GetDocumentsResponse, SaveDocumentRequest, SaveDocumentResponse,
@@ -17,8 +17,7 @@ use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchRespon
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
     ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
-    TableDefinitionResponse,
-    table_definition_client::TableDefinitionClient,
+    TableDefinitionResponse, table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
     GetTableScriptsRequest, GetTableScriptsResponse, HydrateScriptDependenciesRequest,
@@ -144,11 +143,7 @@ impl GrpcClient {
         Ok(request)
     }
 
-    pub async fn get_journal(
-        &mut self,
-        profile_name: String,
-        journal_id: i64,
-    ) -> Result<Journal> {
+    pub async fn get_journal(&mut self, profile_name: String, journal_id: i64) -> Result<Journal> {
         let request = self.tables_data_request(GetJournalRequest {
             profile_name,
             journal_id,

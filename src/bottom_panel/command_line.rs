@@ -36,17 +36,20 @@ pub fn render_command_line(
         return;
     }
 
-    let completion_height = completion_menu_height(
-        input.completions(),
-        COMMAND_COMPLETION_MAX_ROWS,
-    )
-    .min(completion_overlay_area.height);
-    let description_height = completion_description_height(input.completions())
-        .min(completion_overlay_area.height.saturating_sub(completion_height));
+    let completion_height =
+        completion_menu_height(input.completions(), COMMAND_COMPLETION_MAX_ROWS)
+            .min(completion_overlay_area.height);
+    let description_height = completion_description_height(input.completions()).min(
+        completion_overlay_area
+            .height
+            .saturating_sub(completion_height),
+    );
     let overlay_height = description_height.saturating_add(completion_height);
     let completion_overlay_area = Rect::new(
         completion_overlay_area.x,
-        completion_overlay_area.bottom().saturating_sub(overlay_height),
+        completion_overlay_area
+            .bottom()
+            .saturating_sub(overlay_height),
         completion_overlay_area.width,
         overlay_height,
     );

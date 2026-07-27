@@ -1,5 +1,5 @@
-use crate::dialog::state::DialogData;
 use crate::config::storage::ClientPaths;
+use crate::dialog::state::DialogData;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::write_csv_record;
 use crate::pages::import_export::common::schema::exportable_columns;
@@ -35,9 +35,7 @@ pub fn handle_export_csv_action(
     match result {
         Ok(message) => {
             state.interaction.command_message = message.clone();
-            if let Ok(export_path) =
-                resolve_export_path(&page.state, &client_paths, &output_dir)
-            {
+            if let Ok(export_path) = resolve_export_path(&page.state, &client_paths, &output_dir) {
                 if let Some(parent) = export_path.parent() {
                     state.last_export_path = parent.to_string_lossy().to_string();
                 }
@@ -74,11 +72,7 @@ fn resolve_export_path(
     output_dir: &std::path::Path,
 ) -> Result<PathBuf> {
     let filename = state.export_filename();
-    client_paths.resolve_output_path(
-        output_dir,
-        Some(state.export_directory.as_str()),
-        &filename,
-    )
+    client_paths.resolve_output_path(output_dir, Some(state.export_directory.as_str()), &filename)
 }
 
 pub async fn export_csv(

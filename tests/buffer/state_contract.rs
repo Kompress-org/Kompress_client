@@ -337,10 +337,12 @@ fn existing_ledger_preview_switches_buffers_without_replacing_normal_panes() {
     assert!(state.ensure_ledger_preview("profile", 84));
 
     assert_eq!(state.panes().len(), 3);
-    assert!(state.panes().iter().any(|pane| matches!(
-        &pane.view,
-        AppView::Ledger { journal_id: 84, .. }
-    )));
+    assert!(
+        state
+            .panes()
+            .iter()
+            .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 84, .. }))
+    );
     assert!(state.panes().iter().any(|pane| matches!(
         &pane.view,
         AppView::Form(path) if path == "profile/invoice"

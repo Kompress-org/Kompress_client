@@ -1,8 +1,8 @@
 use common::proto::komp_ac::table_validation::{
     FieldValidation, ValidationRuleDefinition, ValidationSetDefinition,
 };
-use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 use std::collections::HashMap;
+use tui_pages::canvas::{DataProvider, SuggestionItem, SuggestionTrigger};
 
 // First element is the Fluent key for the display label; second is the stored
 // value (a stable id, never translated).

@@ -95,7 +95,10 @@ struct PrintRelationshipHop {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum DirectSourceResolution {
     None,
-    NotConnected { table: String, column: String },
+    NotConnected {
+        table: String,
+        column: String,
+    },
     Ambiguous,
     Unique {
         table: String,
@@ -849,7 +852,9 @@ impl PrintState {
                 continue;
             }
             let related = form.related_row_cache.iter().find(|(row_key, row)| {
-                row_key.split_once(':').is_some_and(|(candidate, _)| candidate == table)
+                row_key
+                    .split_once(':')
+                    .is_some_and(|(candidate, _)| candidate == table)
                     && row.contains_key(&column)
             });
             if let Some((row_key, _)) = related {
@@ -890,7 +895,9 @@ impl PrintState {
             if !target.mappable || self.mappings.contains_key(&target.path) {
                 continue;
             }
-            let Some((target_array_path, fallback_field)) = array_child_path_and_field(&target.path) else {
+            let Some((target_array_path, fallback_field)) =
+                array_child_path_and_field(&target.path)
+            else {
                 continue;
             };
             if target_array_path != array_path {
@@ -1384,11 +1391,7 @@ enum PrintPathResolution {
     Unique(Vec<PrintRelationshipHop>),
 }
 
-fn shortest_print_path(
-    start: &str,
-    end: &str,
-    links: &[(String, String)],
-) -> PrintPathResolution {
+fn shortest_print_path(start: &str, end: &str, links: &[(String, String)]) -> PrintPathResolution {
     let links = links
         .iter()
         .map(|(source_table, target_table)| RelationshipLink {
@@ -1521,9 +1524,8 @@ fn array_row_prototype(root: &Value, array_path: &str) -> Option<Value> {
 #[cfg(test)]
 mod relationship_tests {
     use super::{
-        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget,
-        array_row_prototype, direct_source_for_target, shortest_print_path,
-        target_table_and_column,
+        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget, array_row_prototype,
+        direct_source_for_target, shortest_print_path, target_table_and_column,
     };
     use common::proto::komp_ac::table_definition::{
         ProfileTreeResponse,
@@ -1557,10 +1559,14 @@ mod relationship_tests {
             table("invoice", &["customer"]),
         ]);
 
-        let resolution =
-            direct_source_for_target(&tree, "sales", "invoice", "customer.name");
+        let resolution = direct_source_for_target(&tree, "sales", "invoice", "customer.name");
 
-        let DirectSourceResolution::Unique { table, column, path } = resolution else {
+        let DirectSourceResolution::Unique {
+            table,
+            column,
+            path,
+        } = resolution
+        else {
             panic!("expected unique parent source");
         };
         assert_eq!(table, "customer");
@@ -1572,19 +1578,17 @@ mod relationship_tests {
 
     #[test]
     fn classifies_parent_to_children_as_selection_required() {
-        let tree = tree(vec![
-            table("invoice", &[]),
-            table("products", &["invoice"]),
-        ]);
+        let tree = tree(vec![table("invoice", &[]), table("products", &["invoice"])]);
 
-        let resolution = direct_source_for_target(
-            &tree,
-            "sales",
-            "invoice",
-            "products[].description",
-        );
+        let resolution =
+            direct_source_for_target(&tree, "sales", "invoice", "products[].description");
 
-        let DirectSourceResolution::Unique { table, column, path } = resolution else {
+        let DirectSourceResolution::Unique {
+            table,
+            column,
+            path,
+        } = resolution
+        else {
             panic!("expected unique child source");
         };
         assert_eq!(table, "products");
@@ -1611,10 +1615,7 @@ mod relationship_tests {
 
     #[test]
     fn reports_direct_but_unconnected_source() {
-        let tree = tree(vec![
-            table("invoice", &[]),
-            table("warehouse", &[]),
-        ]);
+        let tree = tree(vec![table("invoice", &[]), table("warehouse", &[])]);
 
         assert!(matches!(
             direct_source_for_target(&tree, "sales", "invoice", "warehouse.name"),
@@ -1750,10 +1751,9 @@ mod relationship_tests {
             ))
         );
 
-        state.mappings.insert(
-            "invoice.number".to_string(),
-            super::PrintSource::Empty,
-        );
+        state
+            .mappings
+            .insert("invoice.number".to_string(), super::PrintSource::Empty);
         assert_eq!(
             state.unresolved_target_data_menu(),
             Some((

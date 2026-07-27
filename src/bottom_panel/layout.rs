@@ -1,10 +1,7 @@
 // src/bottom_panel/layout.rs
 
 use crate::bottom_panel::find_file_palette;
-use crate::bottom_panel::{
-    command_line::render_command_line,
-    status_line::render_status_line,
-};
+use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
 use crate::modes::general::command_navigation::NavigationState;

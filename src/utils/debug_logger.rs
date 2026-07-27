@@ -62,11 +62,7 @@ pub fn spawn_file_logger(log_path: PathBuf) {
         loop {
             // pop one message if present
             if let Some((msg, _)) = pop_next_debug_message() {
-                if let Ok(mut file) = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&log_path)
-                {
+                if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
                     let _ = writeln!(file, "{msg}");
                 }
             }

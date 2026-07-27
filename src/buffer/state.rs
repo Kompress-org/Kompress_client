@@ -350,12 +350,7 @@ impl BufferState {
             journal_id,
         };
 
-        if self
-            .workspace
-            .panes
-            .iter()
-            .any(|pane| pane.view == target)
-        {
+        if self.workspace.panes.iter().any(|pane| pane.view == target) {
             return false;
         }
 

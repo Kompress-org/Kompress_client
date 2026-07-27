@@ -14,8 +14,7 @@ async fn main() -> Result<()> {
     {
         use std::sync::Once;
         static INIT_LOGGER: Once = Once::new();
-        let debug_log_path =
-            client::config::storage::ClientPaths::discover()?.ui_debug_log_file();
+        let debug_log_path = client::config::storage::ClientPaths::discover()?.ui_debug_log_file();
 
         INIT_LOGGER.call_once(move || {
             let writer = UiDebugWriter::new();

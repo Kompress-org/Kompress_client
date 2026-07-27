@@ -24,11 +24,7 @@ pub fn timezone_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
     let timezones = jiff::tz::db()
         .available()
         .map(|timezone| timezone.to_string());
-    let pattern = Pattern::parse(
-        query.trim(),
-        CaseMatching::Ignore,
-        Normalization::Smart,
-    );
+    let pattern = Pattern::parse(query.trim(), CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
 
     pattern

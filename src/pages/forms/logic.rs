@@ -185,8 +185,9 @@ async fn persist_form_state(
 
     let profile_name = form_state.profile_name.clone();
     let table_name = form_state.table_name.clone();
-    let data_map: HashMap<String, String> =
-        form_state.canonical_row_data().map_err(|error| anyhow!(error))?;
+    let data_map: HashMap<String, String> = form_state
+        .canonical_row_data()
+        .map_err(|error| anyhow!(error))?;
 
     let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;
@@ -197,11 +198,7 @@ async fn persist_form_state(
 
     let (outcome, recomputed_rows) = if is_new_entry {
         let response = grpc_client
-            .post_table_data(
-                profile_name.clone(),
-                table_name.clone(),
-                converted_data,
-            )
+            .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
             .await
             .context("Failed to post new table data")?;
 

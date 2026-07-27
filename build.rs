@@ -19,15 +19,17 @@ fn main() {
         .map(|entry| entry.expect("failed to read runtime theme directory entry"))
         .filter_map(|entry| {
             let path = entry.path();
-            if !path.is_file() || path.extension().and_then(|extension| extension.to_str()) != Some("toml") {
+            if !path.is_file()
+                || path.extension().and_then(|extension| extension.to_str()) != Some("toml")
+            {
                 return None;
             }
-            Some(
-                entry
-                    .file_name()
-                    .into_string()
-                    .unwrap_or_else(|_| panic!("runtime theme filename is not valid UTF-8: '{}'", path.display())),
-            )
+            Some(entry.file_name().into_string().unwrap_or_else(|_| {
+                panic!(
+                    "runtime theme filename is not valid UTF-8: '{}'",
+                    path.display()
+                )
+            }))
         })
         .collect::<Vec<_>>();
     filenames.sort();

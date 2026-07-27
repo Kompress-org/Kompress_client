@@ -73,13 +73,7 @@ pub(super) fn extension_visibility(
     let number = values.get(number_index)?;
     let extension = values.get(field_index)?;
 
-    Some(group(country).extension_visibility(
-        number,
-        extension,
-        context,
-        number_index,
-        field_index,
-    ))
+    Some(group(country).extension_visibility(number, extension, context, number_index, field_index))
 }
 
 fn group(country: Option<PhoneNumberCountry>) -> PhoneNumberFieldGroup {

@@ -107,10 +107,7 @@ pub fn from_input_status(
     }
 }
 
-pub fn from_input_hints(
-    prefix: &[KeyChord],
-    hints: &[InputHint<ResolvedAction>],
-) -> KeyMenuData {
+pub fn from_input_hints(prefix: &[KeyChord], hints: &[InputHint<ResolvedAction>]) -> KeyMenuData {
     let registry = action_registry();
     let mut entries = hints
         .iter()
@@ -127,11 +124,7 @@ pub fn from_input_hints(
         .collect::<Vec<_>>();
     entries.sort_by(|left, right| left.0.cmp(&right.0));
 
-    let title = prefix
-        .iter()
-        .map(chord_label)
-        .collect::<Vec<_>>()
-        .join(" ");
+    let title = prefix.iter().map(chord_label).collect::<Vec<_>>().join(" ");
     KeyMenuData::new(title, entries)
 }
 
@@ -183,15 +176,10 @@ mod tests {
 
     #[test]
     fn input_status_only_builds_a_menu_while_waiting() {
-        let prefix = [KeyChord::new(
-            KeyCode::Char('g'),
-            KeyModifiers::empty(),
-        )];
+        let prefix = [KeyChord::new(KeyCode::Char('g'), KeyModifiers::empty())];
         let waiting = TuiPagesStatus::Waiting(vec![InputHint {
             key: KeyChord::new(KeyCode::Char('g'), KeyModifiers::empty()),
-            action: ResolvedAction::Keybind(KeybindAction::Buffer(
-                KeybindActionBuffer::NextBuffer,
-            )),
+            action: ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
         }]);
 
         assert!(from_input_status(&prefix, &waiting).is_some());

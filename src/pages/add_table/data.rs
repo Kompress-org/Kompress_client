@@ -754,30 +754,24 @@ impl DataProvider for AddTableState {
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.is_profile_name_field(field_index)
-            || (self.is_money_column_input()
-                && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
+            || (self.is_money_column_input() && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
-            || (self.is_temporal_column_input()
-                && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
+            || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
             || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
-            || (self.is_money_column_input()
-                && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
+            || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if self.is_profile_name_field(field_index)
-            || (self.is_money_column_input()
-                && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
+            || (self.is_money_column_input() && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
-            || (self.is_temporal_column_input()
-                && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
+            || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
             || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
-            || (self.is_money_column_input()
-                && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
+            || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
         } else {
@@ -788,14 +782,11 @@ impl DataProvider for AddTableState {
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
-        } else if self.is_money_column_input()
-            && field_index == Self::BASE_CURRENCY_FIELD_INDEX
-        {
+        } else if self.is_money_column_input() && field_index == Self::BASE_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
             column_type_suggestions_sync(query)
-        } else if self.is_temporal_column_input()
-            && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX
+        } else if self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX
         {
             named_suggestions(query, TEMPORAL_TYPES)
         } else if self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX {
@@ -804,9 +795,7 @@ impl DataProvider for AddTableState {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
-        } else if self.is_money_column_input()
-            && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX
-        {
+        } else if self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX {
             fixed_suggestions(query, ROUNDING_VALUES)
         } else {
             Vec::new()

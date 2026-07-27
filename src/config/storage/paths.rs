@@ -143,7 +143,10 @@ impl ClientPaths {
         filename: &str,
     ) -> Result<PathBuf> {
         validate_output_filename(filename)?;
-        let directory = match directory_override.map(str::trim).filter(|path| !path.is_empty()) {
+        let directory = match directory_override
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+        {
             Some(path) => self.resolve_configured_output_dir(Some(Path::new(path))),
             None => default_directory.to_path_buf(),
         };
@@ -208,11 +211,8 @@ mod tests {
             std::process::id(),
             uuid::Uuid::new_v4()
         ));
-        let paths = ClientPaths::from_roots(
-            root.join("config"),
-            root.join("data"),
-            root.join("state"),
-        );
+        let paths =
+            ClientPaths::from_roots(root.join("config"), root.join("data"), root.join("state"));
         (root, paths)
     }
 
@@ -232,7 +232,10 @@ mod tests {
         .unwrap();
         paths.bootstrap_config().unwrap();
 
-        assert_eq!(fs::read_to_string(paths.config_file()).unwrap(), "user config");
+        assert_eq!(
+            fs::read_to_string(paths.config_file()).unwrap(),
+            "user config"
+        );
         assert_eq!(
             fs::read_to_string(paths.themes_dir().join("catppuccin_frappe.toml")).unwrap(),
             "user theme"

@@ -254,17 +254,11 @@ pub fn handle_command_bar_nav(
 
     match nav {
         KeybindDefaults::Up | KeybindDefaults::Prev => {
-            state
-                .interaction
-                .command_input
-                .select_previous_completion();
+            state.interaction.command_input.select_previous_completion();
             Some(None)
         }
         KeybindDefaults::Down | KeybindDefaults::Next => {
-            state
-                .interaction
-                .command_input
-                .select_next_completion();
+            state.interaction.command_input.select_next_completion();
             Some(None)
         }
         KeybindDefaults::Select => {

@@ -61,9 +61,7 @@ impl SequenceTimeout {
 
     pub fn canvas_timeout(self) -> tui_pages::canvas::CanvasSequenceTimeout {
         match self {
-            SequenceTimeout::Disabled => {
-                tui_pages::canvas::CanvasSequenceTimeout::Disabled
-            }
+            SequenceTimeout::Disabled => tui_pages::canvas::CanvasSequenceTimeout::Disabled,
             SequenceTimeout::After(duration) => {
                 tui_pages::canvas::CanvasSequenceTimeout::After(duration)
             }
@@ -79,8 +77,8 @@ impl Serialize for SequenceTimeout {
         match self {
             SequenceTimeout::Disabled => serializer.serialize_str("disabled"),
             SequenceTimeout::After(duration) => {
-                let milliseconds = u64::try_from(duration.as_millis())
-                    .map_err(serde::ser::Error::custom)?;
+                let milliseconds =
+                    u64::try_from(duration.as_millis()).map_err(serde::ser::Error::custom)?;
                 serializer.serialize_u64(milliseconds)
             }
         }
@@ -100,15 +98,13 @@ impl<'de> Deserialize<'de> for SequenceTimeout {
         }
 
         match SequenceTimeoutValue::deserialize(deserializer)? {
-            SequenceTimeoutValue::Name(name) if name == "disabled" => {
-                Ok(SequenceTimeout::Disabled)
-            }
+            SequenceTimeoutValue::Name(name) if name == "disabled" => Ok(SequenceTimeout::Disabled),
             SequenceTimeoutValue::Name(name) => Err(D::Error::custom(format!(
                 "unknown sequence timeout {name:?}; expected \"disabled\" or milliseconds"
             ))),
-            SequenceTimeoutValue::Milliseconds(milliseconds) => Ok(SequenceTimeout::After(
-                Duration::from_millis(milliseconds),
-            )),
+            SequenceTimeoutValue::Milliseconds(milliseconds) => {
+                Ok(SequenceTimeout::After(Duration::from_millis(milliseconds)))
+            }
         }
     }
 }
@@ -659,5 +655,4 @@ default_order_by = "created_at sideways"
 
         assert!(config.picker.validate().is_err());
     }
-
 }

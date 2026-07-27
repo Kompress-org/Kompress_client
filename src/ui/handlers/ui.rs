@@ -539,10 +539,7 @@ pub async fn run_ui() -> Result<()> {
                 let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
                 let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
-                if picker_visible
-                    || event_handler.navigation_state.active
-                    || command_bar_focused
-                {
+                if picker_visible || event_handler.navigation_state.active || command_bar_focused {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
                 }
                 update_default_cursor_style(cursor_behavior)
@@ -554,10 +551,7 @@ pub async fn run_ui() -> Result<()> {
                 event_handler.tui.focus.current_target().as_ref(),
             );
             match semantic_data {
-                Some((title, rows)) => app_state
-                    .interaction
-                    .data_menu
-                    .set_automatic(title, rows),
+                Some((title, rows)) => app_state.interaction.data_menu.set_automatic(title, rows),
                 None => app_state.interaction.data_menu.clear_automatic(),
             }
             terminal
@@ -582,10 +576,7 @@ pub async fn run_ui() -> Result<()> {
                 let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 // Picker, find-file, and command bar render app-owned text cursors.
-                if picker_visible
-                    || event_handler.navigation_state.active
-                    || command_bar_focused
-                {
+                if picker_visible || event_handler.navigation_state.active || command_bar_focused {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
                 }
                 update_default_cursor_style(cursor_behavior)

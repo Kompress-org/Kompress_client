@@ -108,10 +108,7 @@ fn xml_element_name(name: &str) -> String {
         let valid = if index == 0 {
             character == '_' || character.is_alphabetic()
         } else {
-            character == '_'
-                || character == '-'
-                || character == '.'
-                || character.is_alphanumeric()
+            character == '_' || character == '-' || character == '.' || character.is_alphanumeric()
         };
         normalized.push(if valid { character } else { '_' });
     }
@@ -169,11 +166,8 @@ mod tests {
             uuid::Uuid::new_v4()
         ));
         let output_dir = root.join("missing").join("exports");
-        let paths = ClientPaths::from_roots(
-            root.join("config"),
-            root.join("data"),
-            root.join("state"),
-        );
+        let paths =
+            ClientPaths::from_roots(root.join("config"), root.join("data"), root.join("state"));
         let mut page = PrintState::new(None);
         page.templates = vec![PrintTemplate {
             name: "invoice".to_string(),

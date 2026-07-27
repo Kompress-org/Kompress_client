@@ -71,7 +71,9 @@ pub fn hydrate_automatic_parent_sources(
                         .get_table_data(profile_name.clone(), parent.clone(), row_id)
                         .await
                         .map_err(|error| {
-                            format!("Failed to load automatic print source {parent}:{row_id}: {error:#}")
+                            format!(
+                                "Failed to load automatic print source {parent}:{row_id}: {error:#}"
+                            )
                         })?;
                     let row_key = format!("{parent}:{row_id}");
                     queue.push_back((parent.clone(), response.data.clone()));
