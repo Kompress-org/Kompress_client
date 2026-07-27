@@ -57,7 +57,11 @@ async fn handle_save_table_action(
             add_table_state.base_currency.trim().to_ascii_uppercase()
         },
         row_display_column: add_table_state.row_display_column.clone(),
-        accounting_currency: String::new(),
+        accounting_currency: if add_table_state.creating_new_profile {
+            add_table_state.accounting_currency.to_ascii_uppercase()
+        } else {
+            String::new()
+        },
     };
 
     let response = grpc_client.post_table_definition(request).await?;

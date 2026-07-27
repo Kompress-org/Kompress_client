@@ -350,6 +350,7 @@ pub struct AddTableState {
     pub creating_new_profile: bool,
     pub table_name: String,
     pub row_display_column: String,
+    pub accounting_currency: String,
     pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
@@ -384,6 +385,7 @@ impl Default for AddTableState {
             creating_new_profile: false,
             table_name: String::new(),
             row_display_column: "id".to_string(),
+            accounting_currency: "EUR".to_string(),
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
@@ -409,17 +411,18 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 10;
+    const FIELD_COUNT: usize = 11;
     const PROFILE_NAME_FIELD_INDEX: usize = 0;
-    const TABLE_NAME_FIELD_INDEX: usize = 1;
-    const COLUMN_NAME_FIELD_INDEX: usize = 2;
-    const COLUMN_TYPE_FIELD_INDEX: usize = 3;
-    const TEMPORAL_TYPE_FIELD_INDEX: usize = 4;
-    const GTIN_TYPE_FIELD_INDEX: usize = 5;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 6;
-    const BASE_CURRENCY_FIELD_INDEX: usize = 7;
-    const COLUMN_INDEXING_FIELD_INDEX: usize = 8;
-    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 9;
+    const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 1;
+    const TABLE_NAME_FIELD_INDEX: usize = 2;
+    const COLUMN_NAME_FIELD_INDEX: usize = 3;
+    const COLUMN_TYPE_FIELD_INDEX: usize = 4;
+    const TEMPORAL_TYPE_FIELD_INDEX: usize = 5;
+    const GTIN_TYPE_FIELD_INDEX: usize = 6;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 7;
+    const BASE_CURRENCY_FIELD_INDEX: usize = 8;
+    const COLUMN_INDEXING_FIELD_INDEX: usize = 9;
+    const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 10;
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -679,6 +682,7 @@ impl DataProvider for AddTableState {
     fn field_name(&self, index: usize) -> &str {
         match index {
             Self::PROFILE_NAME_FIELD_INDEX => "Profile name",
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => "Accounting currency",
             Self::TABLE_NAME_FIELD_INDEX => "Table name",
             Self::COLUMN_NAME_FIELD_INDEX => "Column name",
             Self::COLUMN_TYPE_FIELD_INDEX => "Column type",
@@ -695,6 +699,7 @@ impl DataProvider for AddTableState {
     fn field_value(&self, index: usize) -> &str {
         match index {
             Self::PROFILE_NAME_FIELD_INDEX => &self.profile_name_input,
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => &self.accounting_currency,
             Self::TABLE_NAME_FIELD_INDEX => &self.table_name,
             Self::COLUMN_NAME_FIELD_INDEX => &self.column_name_input,
             Self::COLUMN_TYPE_FIELD_INDEX => &self.column_type_input,
@@ -711,6 +716,7 @@ impl DataProvider for AddTableState {
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
             Self::PROFILE_NAME_FIELD_INDEX => self.profile_name_input = value,
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => self.accounting_currency = value,
             Self::TABLE_NAME_FIELD_INDEX => self.table_name = value,
             Self::COLUMN_NAME_FIELD_INDEX => self.column_name_input = value,
             Self::COLUMN_TYPE_FIELD_INDEX => {
@@ -741,6 +747,9 @@ impl DataProvider for AddTableState {
     ) -> FieldVisibility {
         match field_index {
             Self::PROFILE_NAME_FIELD_INDEX => FieldVisibility::when(self.creating_new_profile),
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => {
+                FieldVisibility::when(self.creating_new_profile)
+            }
             Self::TEMPORAL_TYPE_FIELD_INDEX => {
                 FieldVisibility::when(self.is_temporal_column_input())
             }
@@ -754,6 +763,8 @@ impl DataProvider for AddTableState {
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
         self.is_profile_name_field(field_index)
+            || (self.creating_new_profile
+                && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
             || (self.is_money_column_input() && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
             || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
@@ -765,6 +776,8 @@ impl DataProvider for AddTableState {
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if self.is_profile_name_field(field_index)
+            || (self.creating_new_profile
+                && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
             || (self.is_money_column_input() && field_index == Self::BASE_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
             || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
@@ -782,6 +795,10 @@ impl DataProvider for AddTableState {
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
+        } else if self.creating_new_profile
+            && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX
+        {
+            currency_suggestions(query)
         } else if self.is_money_column_input() && field_index == Self::BASE_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
@@ -848,44 +865,44 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 10);
+        assert_eq!(state.field_count(), 11);
         assert_eq!(state.input_field_count(), 5);
-        assert_eq!(state.field_name(8), "Indexing");
-        assert_eq!(state.field_value(8), "no");
-        assert_eq!(state.field_name(9), "Auto-update");
+        assert_eq!(state.field_name(9), "Indexing");
         assert_eq!(state.field_value(9), "no");
+        assert_eq!(state.field_name(10), "Auto-update");
+        assert_eq!(state.field_value(10), "no");
         assert_eq!(
-            state.field_visibility(6, FieldVisibilityContext::new(None)),
+            state.field_visibility(7, FieldVisibilityContext::new(None)),
             FieldVisibility::Hidden
         );
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 10);
+        assert_eq!(state.field_count(), 11);
         assert_eq!(state.input_field_count(), 7);
-        assert_eq!(state.field_name(6), "Rounding");
-        assert_eq!(state.field_value(6), "none");
-        assert_eq!(state.field_name(7), "Base currency");
-        assert_eq!(state.field_value(7), "EUR");
-        assert_eq!(state.field_name(8), "Indexing");
-        assert_eq!(state.field_name(9), "Auto-update");
+        assert_eq!(state.field_name(7), "Rounding");
+        assert_eq!(state.field_value(7), "none");
+        assert_eq!(state.field_name(8), "Base currency");
+        assert_eq!(state.field_value(8), "EUR");
+        assert_eq!(state.field_name(9), "Indexing");
+        assert_eq!(state.field_name(10), "Auto-update");
     }
 
     #[test]
     fn temporal_input_adds_subtype_field_and_stores_canonical_type() {
         let mut state = AddTableState::default();
         state.column_name_input = "occurred_at".to_string();
-        state.set_field_value(3, "temporal".to_string());
+        state.set_field_value(4, "temporal".to_string());
 
         assert_eq!(state.input_field_count(), 6);
-        assert_eq!(state.field_name(4), "Temporal type");
+        assert_eq!(state.field_name(5), "Temporal type");
         assert_eq!(
-            state.field_visibility(4, FieldVisibilityContext::new(None)),
+            state.field_visibility(5, FieldVisibilityContext::new(None)),
             FieldVisibility::Visible
         );
 
         for temporal_type in ["date", "time", "instant", "raw_datetime"] {
-            state.set_field_value(4, temporal_type.to_string());
+            state.set_field_value(5, temporal_type.to_string());
             assert_eq!(
                 state.canonical_column_type_input().as_deref(),
                 Some(temporal_type)
@@ -902,10 +919,10 @@ mod tests {
     fn gtin_input_adds_subtype_field_and_stores_canonical_type() {
         let mut state = AddTableState::default();
         state.column_name_input = "barcode".to_string();
-        state.set_field_value(3, "gtin".to_string());
+        state.set_field_value(4, "gtin".to_string());
 
         assert_eq!(state.input_field_count(), 6);
-        assert_eq!(state.field_name(5), "GTIN type");
+        assert_eq!(state.field_name(6), "GTIN type");
 
         for (gtin_type, canonical_type) in [
             ("8", "gtin_8"),
@@ -913,7 +930,7 @@ mod tests {
             ("13", "gtin_13"),
             ("14", "gtin_14"),
         ] {
-            state.set_field_value(5, gtin_type.to_string());
+            state.set_field_value(6, gtin_type.to_string());
             assert_eq!(
                 state.canonical_column_type_input().as_deref(),
                 Some(canonical_type)

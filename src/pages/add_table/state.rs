@@ -188,6 +188,9 @@ impl AddTablePageState {
         {
             return Ok(PageActionResult::app(save_error(error)));
         }
+        if let Some(error) = validate_accounting_currency(&self.state) {
+            return Ok(PageActionResult::app(save_error(error)));
+        }
         if let Some(error) = validate_identifier(
             &self.state.table_name,
             &crate::tr!("field-table-name"),
@@ -258,6 +261,9 @@ impl AddTablePageState {
         if let Some(error) =
             validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
+            return Ok(Some(save_error(error)));
+        }
+        if let Some(error) = validate_accounting_currency(&self.state) {
             return Ok(Some(save_error(error)));
         }
 
@@ -426,6 +432,18 @@ fn validate_base_currency(state: &AddTableState) -> Option<String> {
     None
 }
 
+fn validate_accounting_currency(state: &AddTableState) -> Option<String> {
+    if !state.creating_new_profile {
+        return None;
+    }
+
+    let currency = state.accounting_currency.to_ascii_uppercase();
+    if rusty_money::iso::find(&currency).is_none() {
+        return Some("Accounting currency must be a three-letter ISO-4217 code".to_string());
+    }
+    None
+}
+
 fn save_error(message: String) -> AppAction {
     AppAction::ShowDialog {
         title: crate::tr!("dialog-save-error-title"),
@@ -515,14 +533,47 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 6);
+        assert_eq!(page.state.input_field_count(), 7);
         assert_eq!(page.state.field_name(0), "Profile name");
-        assert_eq!(page.state.field_name(1), "Table name");
-        assert_eq!(page.state.field_name(2), "Column name");
+        assert_eq!(page.state.field_name(1), "Accounting currency");
+        assert_eq!(page.state.field_value(1), "EUR");
+        assert_eq!(page.state.field_name(2), "Table name");
+        assert_eq!(page.state.field_name(3), "Column name");
         assert!(page.state.supports_suggestions(0));
-        assert!(page.state.supports_suggestions(3));
-        assert!(page.state.supports_suggestions(8));
+        assert!(page.state.supports_suggestions(1));
+        assert!(page.state.supports_suggestions(4));
         assert!(page.state.supports_suggestions(9));
+        assert!(page.state.supports_suggestions(10));
+    }
+
+    #[test]
+    fn existing_profile_hides_accounting_currency() {
+        let page = AddTablePageState::new("billing".to_string());
+
+        assert_eq!(
+            page.state
+                .field_visibility(1, tui_pages::canvas::FieldVisibilityContext::new(None)),
+            tui_pages::canvas::FieldVisibility::Hidden
+        );
+    }
+
+    #[test]
+    fn new_profile_accounting_currency_must_exist_in_iso_registry() {
+        let mut state = AddTableState {
+            creating_new_profile: true,
+            accounting_currency: "AAA".to_string(),
+            ..AddTableState::default()
+        };
+
+        assert!(validate_accounting_currency(&state).is_some());
+
+        state.accounting_currency = "eur".to_string();
+
+        assert_eq!(validate_accounting_currency(&state), None);
+
+        state.accounting_currency = " EUR".to_string();
+
+        assert!(validate_accounting_currency(&state).is_some());
     }
 
     #[test]
@@ -602,6 +653,7 @@ mod tests {
             Some(AppAction::TriggerSaveTable { draft }) => {
                 assert!(draft.creating_new_profile);
                 assert_eq!(draft.profile_name, "billing");
+                assert_eq!(draft.accounting_currency, "EUR");
             }
             other => panic!("expected save-table action, got {:?}", other),
         }
