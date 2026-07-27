@@ -956,7 +956,7 @@ mod tests {
     use common::proto::komp_ac::search::search_response::Hit;
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
-        JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
+        JiffDateOrder, JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
     };
 
     fn semantic_field(data_type: &str) -> FieldDefinition {
@@ -1393,5 +1393,40 @@ mod tests {
         assert_eq!(state.field_value(0), "42");
         assert_eq!(state.display_value(0), Some("Acme:42"));
         assert!(state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn link_display_survives_reloading_the_record() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+
+        // The user picks "Acme" from the picker: the id is stored, the name is shown.
+        state.accept_suggestion(
+            0,
+            0,
+            &SuggestionItem::new("Acme:42", "42"),
+            &SuggestionQuery::whole_field("ac"),
+        );
+        assert_eq!(state.get_display_value_for_field(0), "Acme:42");
+
+        // Navigate away and back: the server sends the raw foreign key.
+        let mut row = std::collections::HashMap::new();
+        row.insert("id".to_string(), "7".to_string());
+        row.insert("customer_id".to_string(), "42".to_string());
+        state.update_from_response(super::LoadedFormRecord::from_position_response(row, 1));
+
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.get_display_value_for_field(0), "Acme:42");
     }
 }

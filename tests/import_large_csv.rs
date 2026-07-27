@@ -80,6 +80,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             links: Vec::new(),
             base_currency: String::new(),
             row_display_column: "id".to_string(),
+            accounting_currency: "EUR".to_string(),
         })
         .await?;
 

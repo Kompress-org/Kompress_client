@@ -96,7 +96,7 @@ fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journa
     } else {
         theme.warning
     };
-    let lock_status = if journal.locked { "locked" } else { "open" };
+    let lock_status = if journal.closed { "closed" } else { "open" };
     let summary = Line::from(vec![
         Span::styled(format!("{} · ", journal.currency), theme.text),
         Span::styled(
