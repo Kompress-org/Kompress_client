@@ -42,13 +42,6 @@ async fn handle_save_table_action(
         .map(|link| ProtoTableLink {
             linked_table_name: link.linked_table_name.clone(),
             required: link.mode.is_required(),
-            account_value_column: if add_table_state.has_accounting()
-                && link.linked_table_name == add_table_state.account_table_input
-            {
-                add_table_state.account_value_column_input.clone()
-            } else {
-                String::new()
-            },
         })
         .collect();
 

@@ -80,16 +80,20 @@ impl UiService {
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
-                    && !col.read_only
+                    && (!col.read_only || table_name == "accounts")
                     && !col.name.ends_with("_id") // Filter out ALL potential links
             })
             .map(|col| FieldDefinition {
                 original_display_name: col.name.clone(),
-                display_name: col.name.clone(),
+                display_name: if col.read_only {
+                    format!("{} [auto]", col.name)
+                } else {
+                    col.name.clone()
+                },
                 data_key: col.name.clone(),
                 data_type: col.data_type.clone(),
                 is_link: false,
-                is_computed: false,
+                is_computed: col.read_only,
                 link_target_table: None,
             })
             .collect();
