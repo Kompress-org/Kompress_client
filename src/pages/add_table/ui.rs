@@ -423,7 +423,7 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
     let mut rows = vec![
         preview_row(
             theme,
-            if step == AddTableStep::Options && state.row_display_column == "id" {
+            if step == AddTableStep::Options && state.row_display_columns.is_empty() {
                 "[x]"
             } else if step == AddTableStep::Options {
                 "[ ]"
@@ -476,12 +476,13 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 (false, true) => column.money_mode.label().to_string(),
                 (false, false) => String::new(),
             };
+            // Display columns are numbered, not ticked: the order they were
+            // chosen in is the order they are shown in.
+            let display_mark = state
+                .row_display_position(&column.name)
+                .map(|position| format!("[{}]", position));
             let mark = if step == AddTableStep::Options {
-                if column.name == state.row_display_column {
-                    "[x]"
-                } else {
-                    "[ ]"
-                }
+                display_mark.as_deref().unwrap_or("[ ]")
             } else if column.selected {
                 "[*]"
             } else {

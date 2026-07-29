@@ -211,7 +211,7 @@ fn add_table_selecting_preview_enters_display_candidates() {
 }
 
 #[test]
-fn add_table_selecting_preview_item_changes_display_column() {
+fn add_table_selecting_preview_item_changes_display_columns() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state.step = AddTableStep::Options;
     page.state.columns.push(ColumnDefinition {
@@ -234,7 +234,7 @@ fn add_table_selecting_preview_item_changes_display_column() {
     )
     .unwrap();
 
-    assert_eq!(page.state.row_display_column, "name");
+    assert_eq!(page.state.row_display_columns, ["name"]);
     assert!(page.state.has_unsaved_changes);
 }
 

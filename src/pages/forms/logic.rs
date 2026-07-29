@@ -21,6 +21,35 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tui_pages::canvas::CanvasAction;
 
+/// Names the rows a freshly loaded record links to.
+///
+/// A loaded record carries foreign keys and nothing else, so each link field is
+/// resolved against its target table. A lookup that fails leaves that field
+/// showing the bare id rather than failing the load — the record itself is
+/// still correct, only its labelling is incomplete.
+pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut FormState) {
+    let profile_name = form_state.profile_name.clone();
+    for pending in form_state.pending_link_hydrations() {
+        let response = grpc_client
+            .get_table_data(profile_name.clone(), pending.table_name.clone(), pending.id)
+            .await;
+        let Ok(response) = response else {
+            tracing::debug!(
+                "Could not resolve link {}.{} id {} for display",
+                profile_name,
+                pending.table_name,
+                pending.id
+            );
+            continue;
+        };
+        form_state.apply_link_hydration(
+            pending.field_index,
+            &response.row_display_values,
+            pending.id,
+        );
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormOutcome {
     Saved(SaveOutcome),
@@ -450,6 +479,7 @@ pub async fn revert(
                     response.data,
                     fs.current_position,
                 ));
+                hydrate_link_display(grpc_client, fs).await;
                 clear_draft = true;
                 refresh_computed = true;
                 "Changes discarded, reloaded last saved version".to_string()

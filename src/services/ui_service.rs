@@ -408,6 +408,7 @@ impl UiService {
                     response.data,
                     form_state.current_position,
                 ));
+                crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
                     form_state.current_position,
@@ -494,6 +495,7 @@ impl UiService {
                     response.data,
                     position,
                 ));
+                crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 return Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
                     form_state.current_position,

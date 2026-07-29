@@ -320,6 +320,14 @@ impl LoadedFormRecord {
     }
 }
 
+/// A link field whose referenced row still needs looking up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingLinkHydration {
+    pub field_index: usize,
+    pub table_name: String,
+    pub id: i64,
+}
+
 impl FormState {
     // Add this method
     pub fn deactivate_autocomplete(&mut self) {
@@ -586,14 +594,34 @@ impl FormState {
         Ok(())
     }
 
-    /// Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
-    /// When display_column is "id" or value is empty, falls back to "ID: {id}".
     pub fn get_display_name_for_hit(&self, hit: &Hit) -> String {
-        if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
-            format!("ID: {}", hit.id)
-        } else {
-            format!("{}:{}", hit.row_display_value, hit.id)
-        }
+        crate::link_display::link_display(&crate::link_display::hit_display_parts(hit), hit.id)
+    }
+
+    /// Link fields holding a row id whose display parts are not known yet.
+    ///
+    /// A record loaded from the server carries only the foreign key, so the
+    /// referenced row has to be looked up before the field can show anything
+    /// but a bare id.
+    pub fn pending_link_hydrations(&self) -> Vec<PendingLinkHydration> {
+        self.fields
+            .iter()
+            .enumerate()
+            .filter(|(index, field)| field.is_link && !self.link_display_map.contains_key(index))
+            .filter_map(|(index, field)| {
+                Some(PendingLinkHydration {
+                    field_index: index,
+                    table_name: field.link_target_table.clone()?,
+                    id: self.values.get(index)?.trim().parse::<i64>().ok()?,
+                })
+            })
+            .collect()
+    }
+
+    /// Names a link field's referenced row from the parts looked up for it.
+    pub fn apply_link_hydration(&mut self, field_index: usize, parts: &[String], id: i64) {
+        self.link_display_map
+            .insert(field_index, crate::link_display::link_display(parts, id));
     }
 
     pub fn suggestion_items_for_hits(&self, hits: &[Hit], query: &str) -> Vec<SuggestionItem> {
@@ -1373,8 +1401,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"name":"Acme"}"#.to_string(),
             table_name: "customer".to_string(),
-            row_display_value: "Acme".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         }];
 
@@ -1426,7 +1454,67 @@ mod tests {
         row.insert("customer_id".to_string(), "42".to_string());
         state.update_from_response(super::LoadedFormRecord::from_position_response(row, 1));
 
+        // The loaded record names the link's target table and id, so the
+        // referenced row can be looked up.
+        let pending = state.pending_link_hydrations();
+        assert_eq!(
+            pending,
+            vec![super::PendingLinkHydration {
+                field_index: 0,
+                table_name: "customer".to_string(),
+                id: 42,
+            }]
+        );
+
+        // Applying what that lookup returns restores the name.
+        state.apply_link_hydration(0, &["Acme".to_string()], 42);
+
         assert_eq!(state.field_value(0), "42");
         assert_eq!(state.get_display_value_for_field(0), "Acme:42");
+    }
+
+    #[test]
+    fn an_already_named_link_is_not_looked_up_again() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+
+        state.set_field_value(0, "42".to_string());
+        assert_eq!(state.pending_link_hydrations().len(), 1);
+
+        state.apply_link_hydration(0, &["Acme".to_string()], 42);
+        assert!(state.pending_link_hydrations().is_empty());
+    }
+
+    #[test]
+    fn an_empty_link_field_has_nothing_to_look_up() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+
+        assert!(state.pending_link_hydrations().is_empty());
+
+        state.set_field_value(0, "not a row id".to_string());
+        assert!(state.pending_link_hydrations().is_empty());
     }
 }

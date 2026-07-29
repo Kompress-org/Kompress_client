@@ -14,6 +14,7 @@ pub mod fullscreen_pane;
 pub mod i18n;
 pub mod interaction;
 pub mod key_menu;
+pub mod link_display;
 pub mod modes;
 pub mod navigation;
 pub mod pages;

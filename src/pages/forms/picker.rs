@@ -1100,8 +1100,8 @@ async fn perform_form_picker_position_lookup(
         score: 1.0,
         content_json,
         table_name,
-        row_display_value: response.row_display_value,
-        row_display_column: response.row_display_column,
+        row_display_values: response.row_display_values,
+        row_display_columns: response.row_display_columns,
         position: Some(position as u64),
     }])
 }
@@ -1696,18 +1696,12 @@ fn parse_form_picker_command_query(query: &str) -> crate::picker::query::PickerC
     )
 }
 
-// Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
-// When display_column is "id" or value is empty, falls back to "ID: {id}".
 fn display_name_for_hit(hit: &Hit) -> String {
     display_name_for_hit_with_identifier(hit, hit.id)
 }
 
 fn display_name_for_hit_with_identifier(hit: &Hit, identifier: impl std::fmt::Display) -> String {
-    if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
-        format!("ID: {}", identifier)
-    } else {
-        format!("{}:{}", hit.row_display_value, identifier)
-    }
+    crate::link_display::link_display(&crate::link_display::hit_display_parts(hit), identifier)
 }
 
 fn remap_hit_content_for_display(
@@ -2097,8 +2091,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"name":"Acme","city":"Bratislava"}"#.to_string(),
             table_name: "customer".to_string(),
-            row_display_value: "Acme".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         };
 
@@ -2140,8 +2134,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"name":"abcdefghijklmnopqrstuvwxyz1234567890"}"#.to_string(),
             table_name: "invoice".to_string(),
-            row_display_value: "abcdefghijklmnopqrstuvwxyz1234567890".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["abcdefghijklmnopqrstuvwxyz1234567890".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         };
 
@@ -2171,8 +2165,8 @@ mod tests {
             score: 0.0,
             content_json: r#"{"id":8123,"name":"Acme"}"#.to_string(),
             table_name: "invoice".to_string(),
-            row_display_value: "Acme".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: Some(5000),
         };
 
@@ -2203,8 +2197,8 @@ mod tests {
             score: 0.0,
             content_json: r#"{"id":42,"name":"Acme"}"#.to_string(),
             table_name: "invoice".to_string(),
-            row_display_value: "Acme".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: Some(1),
         };
         let entries = build_picker_entries(
@@ -2235,8 +2229,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":42,"1":"Acme","2":"Bratislava"}"#.to_string(),
             table_name: "customer".to_string(),
-            row_display_value: "Acme".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         };
 
@@ -2273,8 +2267,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":1,"name":"aa"}"#.to_string(),
             table_name: "customer".to_string(),
-            row_display_value: "aa".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["aa".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         };
 
@@ -2299,8 +2293,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":3,"name":"a"}"#.to_string(),
             table_name: "table_1".to_string(),
-            row_display_value: "a".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["a".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         };
 
@@ -2358,8 +2352,8 @@ mod tests {
             score: 1.0,
             content_json: r#"{"id":3,"1":"Acme"}"#.to_string(),
             table_name: "customer".to_string(),
-            row_display_value: "Acme".to_string(),
-            row_display_column: "name".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
             position: None,
         };
 

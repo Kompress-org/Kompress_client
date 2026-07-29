@@ -56,7 +56,7 @@ async fn handle_save_table_action(
         } else {
             add_table_state.base_currency.trim().to_ascii_uppercase()
         },
-        row_display_column: add_table_state.row_display_column.clone(),
+        row_display_columns: add_table_state.row_display_columns.clone(),
         accounting_currency: if add_table_state.creating_new_profile {
             add_table_state.accounting_currency.to_ascii_uppercase()
         } else {

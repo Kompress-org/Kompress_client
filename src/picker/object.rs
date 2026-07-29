@@ -622,14 +622,8 @@ fn parse_row_content(hit: &Hit) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
-// Format: "{display_value}:{id}" — colon-separated, no "| ID:" prefix.
-// When display_column is "id" or value is empty, falls back to "ID: {id}".
 fn row_display_name(hit: &Hit) -> String {
-    if hit.row_display_column == "id" || hit.row_display_value.is_empty() {
-        format!("ID: {}", hit.id)
-    } else {
-        format!("{}:{}", hit.row_display_value, hit.id)
-    }
+    crate::link_display::link_display(&crate::link_display::hit_display_parts(hit), hit.id)
 }
 
 fn json_value_to_string(value: &serde_json::Value) -> String {
@@ -935,14 +929,14 @@ mod tests {
                             id: 1,
                             name: "invoice".to_string(),
                             depends_on: vec!["customer".to_string(), "department".to_string()],
-                            row_display_column: "id".to_string(),
+                            row_display_columns: vec!["id".to_string()],
                             table_kind: "dynamic".to_string(),
                         },
                         Table {
                             id: 2,
                             name: "customer".to_string(),
                             depends_on: vec![],
-                            row_display_column: "id".to_string(),
+                            row_display_columns: vec!["id".to_string()],
                             table_kind: "dynamic".to_string(),
                         },
                     ],
@@ -953,7 +947,7 @@ mod tests {
                         id: 3,
                         name: "shipment".to_string(),
                         depends_on: vec![],
-                        row_display_column: "id".to_string(),
+                        row_display_columns: vec!["id".to_string()],
                         table_kind: "dynamic".to_string(),
                     }],
                 },

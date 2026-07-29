@@ -1538,7 +1538,7 @@ mod relationship_tests {
             id: 0,
             name: name.to_string(),
             depends_on: parents.iter().map(|parent| (*parent).to_string()).collect(),
-            row_display_column: "id".to_string(),
+            row_display_columns: vec!["id".to_string()],
             table_kind: "dynamic".to_string(),
         }
     }

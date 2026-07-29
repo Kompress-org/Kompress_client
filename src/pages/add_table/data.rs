@@ -349,7 +349,9 @@ pub struct AddTableState {
     pub profile_name_input: String,
     pub creating_new_profile: bool,
     pub table_name: String,
-    pub row_display_column: String,
+    /// Columns identifying a row to users, in the order they are shown.
+    /// Empty means rows are identified by their id alone.
+    pub row_display_columns: Vec<String>,
     pub accounting_currency: String,
     pub base_currency: String,
     pub column_name_input: String,
@@ -384,7 +386,7 @@ impl Default for AddTableState {
             profile_name_input: String::new(),
             creating_new_profile: false,
             table_name: String::new(),
-            row_display_column: "id".to_string(),
+            row_display_columns: Vec::new(),
             accounting_currency: "EUR".to_string(),
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
@@ -549,14 +551,15 @@ impl AddTableState {
             return Err(crate::tr!("error-no-columns-marked"));
         }
 
-        let display_column_was_deleted = self
+        let deleted_names = self
             .columns
             .iter()
-            .any(|column| column.selected && column.name == self.row_display_column);
+            .filter(|column| column.selected)
+            .map(|column| column.name.clone())
+            .collect::<Vec<_>>();
         self.columns.retain(|column| !column.selected);
-        if display_column_was_deleted {
-            self.row_display_column = "id".to_string();
-        }
+        self.row_display_columns
+            .retain(|display| !deleted_names.contains(display));
         self.has_unsaved_changes = true;
 
         let next_selection = if self.columns.is_empty() {
@@ -659,18 +662,41 @@ impl AddTableState {
         1 + self.columns.len()
     }
 
-    pub fn select_row_display_candidate(&mut self, index: usize) {
-        let selected = if index == 0 {
-            Some("id")
-        } else {
-            self.columns
-                .get(index - 1)
-                .map(|column| column.name.as_str())
-        };
-        if let Some(selected) = selected {
-            self.row_display_column = selected.to_string();
+    /// Position of `column` among the display columns, counting from 1.
+    pub fn row_display_position(&self, column: &str) -> Option<usize> {
+        self.row_display_columns
+            .iter()
+            .position(|display| display == column)
+            .map(|index| index + 1)
+    }
+
+    /// Adds or removes one display-column candidate.
+    ///
+    /// Index 0 is `id`, which is not a display column of its own: choosing it
+    /// clears the list, since an empty list already means "identified by id".
+    /// Any other index toggles that column, appending so the order columns were
+    /// chosen in is the order they are shown in.
+    pub fn toggle_row_display_candidate(&mut self, index: usize) {
+        if index == 0 {
+            self.row_display_columns.clear();
             self.has_unsaved_changes = true;
+            return;
         }
+
+        let Some(column) = self.columns.get(index - 1).map(|column| column.name.clone()) else {
+            return;
+        };
+        match self
+            .row_display_columns
+            .iter()
+            .position(|display| *display == column)
+        {
+            Some(position) => {
+                self.row_display_columns.remove(position);
+            }
+            None => self.row_display_columns.push(column),
+        }
+        self.has_unsaved_changes = true;
     }
 }
 
@@ -1000,33 +1026,85 @@ mod tests {
         assert_eq!(state.column_recompute_input, "no");
     }
 
-    #[test]
-    fn row_display_column_defaults_to_id_and_selects_a_user_column() {
+    fn state_with_columns(names: &[&str]) -> AddTableState {
         let mut state = AddTableState::default();
-        state.column_name_input = "name".to_string();
-        state.column_type_input = "text".to_string();
-        state.add_column_from_inputs();
-
-        assert_eq!(state.row_display_column, "id");
-        assert_eq!(state.row_display_candidate_count(), 2);
-
-        state.select_row_display_candidate(1);
-
-        assert_eq!(state.row_display_column, "name");
+        for name in names {
+            state.column_name_input = (*name).to_string();
+            state.column_type_input = "text".to_string();
+            state.add_column_from_inputs();
+        }
+        state
     }
 
     #[test]
-    fn deleting_the_row_display_column_resets_it_to_id() {
-        let mut state = AddTableState::default();
-        state.column_name_input = "name".to_string();
-        state.column_type_input = "text".to_string();
-        state.add_column_from_inputs();
-        state.select_row_display_candidate(1);
+    fn row_display_columns_default_to_none_and_select_a_user_column() {
+        let mut state = state_with_columns(&["name"]);
+
+        assert!(state.row_display_columns.is_empty());
+        assert_eq!(state.row_display_candidate_count(), 2);
+
+        state.toggle_row_display_candidate(1);
+
+        assert_eq!(state.row_display_columns, ["name"]);
+    }
+
+    #[test]
+    fn selecting_a_second_display_column_keeps_both_in_selection_order() {
+        let mut state = state_with_columns(&["name", "ico"]);
+
+        // Two rows named "Acme" are only told apart by a second column.
+        state.toggle_row_display_candidate(1);
+        state.toggle_row_display_candidate(2);
+
+        assert_eq!(state.row_display_columns, ["name", "ico"]);
+        assert_eq!(state.row_display_position("name"), Some(1));
+        assert_eq!(state.row_display_position("ico"), Some(2));
+    }
+
+    #[test]
+    fn toggling_a_chosen_display_column_removes_it_and_renumbers_the_rest() {
+        let mut state = state_with_columns(&["name", "ico"]);
+        state.toggle_row_display_candidate(1);
+        state.toggle_row_display_candidate(2);
+
+        state.toggle_row_display_candidate(1);
+
+        assert_eq!(state.row_display_columns, ["ico"]);
+        assert_eq!(state.row_display_position("ico"), Some(1));
+    }
+
+    #[test]
+    fn choosing_id_clears_the_display_columns() {
+        let mut state = state_with_columns(&["name", "ico"]);
+        state.toggle_row_display_candidate(1);
+        state.toggle_row_display_candidate(2);
+
+        state.toggle_row_display_candidate(0);
+
+        assert!(state.row_display_columns.is_empty());
+    }
+
+    #[test]
+    fn deleting_a_display_column_drops_it_and_leaves_the_others() {
+        let mut state = state_with_columns(&["name", "ico"]);
+        state.toggle_row_display_candidate(1);
+        state.toggle_row_display_candidate(2);
         state.toggle_column_selected(0);
 
         state.delete_selected_columns().unwrap();
 
-        assert_eq!(state.row_display_column, "id");
+        assert_eq!(state.row_display_columns, ["ico"]);
+    }
+
+    #[test]
+    fn deleting_every_display_column_leaves_rows_identified_by_id() {
+        let mut state = state_with_columns(&["name"]);
+        state.toggle_row_display_candidate(1);
+        state.toggle_column_selected(0);
+
+        state.delete_selected_columns().unwrap();
+
+        assert!(state.row_display_columns.is_empty());
     }
 
     #[test]

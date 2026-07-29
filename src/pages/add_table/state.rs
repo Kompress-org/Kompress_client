@@ -171,7 +171,7 @@ impl AddTablePageState {
                         self.state.has_unsaved_changes = true;
                     }
                 }
-                2 => self.state.select_row_display_candidate(item),
+                2 => self.state.toggle_row_display_candidate(item),
                 _ => {}
             },
         }
