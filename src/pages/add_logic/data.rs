@@ -300,6 +300,14 @@ impl AddLogicScriptProvider {
     fn build_root_reference_suggestions(&self, filter_text: &str) -> Vec<SuggestionItem> {
         let mut suggestions = Vec::new();
 
+        for operation in ["add", "sub"] {
+            let value = format!("@{}(", operation);
+            suggestions.push(SuggestionItem::new(
+                format!("Quantity ledger operation: {}", value),
+                value,
+            ));
+        }
+
         for operation in [
             "sum",
             "min",

@@ -37,6 +37,10 @@ pub enum FormScriptDependencyKind {
         column: Option<String>,
         via_table: String,
     },
+    QuantityEffect {
+        operation: String,
+        column: String,
+    },
     Unsupported {
         dependency_type: String,
     },
@@ -85,6 +89,7 @@ impl From<StoredTableScript> for FormTableScript {
                 dep.kind,
                 FormScriptDependencyKind::ColumnAccess { .. }
                     | FormScriptDependencyKind::RelatedAggregate { .. }
+                    | FormScriptDependencyKind::QuantityEffect { .. }
             )
         });
 
@@ -109,6 +114,10 @@ impl From<PbScriptDependency> for FormScriptDependency {
                 via_table: value.via_table,
             },
             "column_access" => FormScriptDependencyKind::ColumnAccess {
+                column: value.column,
+            },
+            "quantity_effect" => FormScriptDependencyKind::QuantityEffect {
+                operation: value.operation,
                 column: value.column,
             },
             _ => FormScriptDependencyKind::Unsupported {
@@ -264,6 +273,7 @@ fn prepare_client_script_context(
                     value,
                 );
             }
+            FormScriptDependencyKind::QuantityEffect { .. } => {}
             FormScriptDependencyKind::Unsupported { dependency_type } => {
                 return Err(format!(
                     "Unsupported client script dependency type '{}'",
@@ -386,6 +396,12 @@ impl ComputedProvider for FormComputedProvider {
                     }
                 }
                 FormScriptDependencyKind::ColumnAccess { .. } => {
+                    let fk_key = format!("{}_id", dep.target_table);
+                    if let Some(index) = self.field_index_by_key.get(&fk_key) {
+                        deps.push(*index);
+                    }
+                }
+                FormScriptDependencyKind::QuantityEffect { .. } => {
                     let fk_key = format!("{}_id", dep.target_table);
                     if let Some(index) = self.field_index_by_key.get(&fk_key) {
                         deps.push(*index);
@@ -573,6 +589,9 @@ fn script_depends_on_field(
             column == changed_field_key
         }
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
+            format!("{}_id", dep.target_table) == changed_field_key
+        }
+        FormScriptDependencyKind::QuantityEffect { .. } => {
             format!("{}_id", dep.target_table) == changed_field_key
         }
         FormScriptDependencyKind::Unsupported { .. }
@@ -1072,6 +1091,30 @@ mod tests {
         assert!(matches!(
             script.dependencies[0].kind,
             FormScriptDependencyKind::Unsupported { .. }
+        ));
+    }
+
+    #[test]
+    fn quantity_effect_dependency_remains_client_evaluable() {
+        let script = FormTableScript::from(StoredTableScript {
+            id: 1,
+            target_column: "processed".to_string(),
+            target_column_type: "INT".to_string(),
+            script: r#"(quantity-add "product" "stock" "5")"#.to_string(),
+            description: String::new(),
+            dependencies: vec![PbScriptDependency {
+                target_table: "product".to_string(),
+                dependency_type: "quantity_effect".to_string(),
+                column: "stock".to_string(),
+                operation: "add".to_string(),
+                via_table: String::new(),
+            }],
+        });
+
+        assert!(script.client_evaluable);
+        assert!(matches!(
+            script.dependencies[0].kind,
+            FormScriptDependencyKind::QuantityEffect { .. }
         ));
     }
 

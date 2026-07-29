@@ -142,11 +142,61 @@ pub fn expand_script_reference_shorthand(script: &str, current_table: &str) -> S
         if end < chars.len() && chars[end] == '(' {
             let argument_start = end + 1;
             let mut closing = argument_start;
-            while closing < chars.len() && chars[closing] != ')' {
+            let mut depth = 1_usize;
+            let mut argument_in_string = false;
+            let mut argument_escaped = false;
+            while closing < chars.len() {
+                let argument_ch = chars[closing];
+                if argument_in_string {
+                    if argument_escaped {
+                        argument_escaped = false;
+                    } else if argument_ch == '\\' {
+                        argument_escaped = true;
+                    } else if argument_ch == '"' {
+                        argument_in_string = false;
+                    }
+                } else if argument_ch == '"' {
+                    argument_in_string = true;
+                } else if argument_ch == '(' {
+                    depth += 1;
+                } else if argument_ch == ')' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
                 closing += 1;
             }
-            if closing < chars.len() && chars[closing] == ')' {
+            if closing < chars.len() && depth == 0 {
                 let argument = chars[argument_start..closing].iter().collect::<String>();
+                if matches!(first.as_str(), "add" | "sub") {
+                    if let Some((reference, amount)) = argument.trim().split_once(char::is_whitespace)
+                    {
+                        if let Some((table, column)) = reference.split_once('.') {
+                            let valid_identifier = |value: &str| {
+                                !value.is_empty()
+                                    && value.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+                            };
+                            if valid_identifier(table)
+                                && valid_identifier(column)
+                                && !amount.trim().is_empty()
+                            {
+                                let function = if first == "add" {
+                                    "quantity-add"
+                                } else {
+                                    "quantity-subtract"
+                                };
+                                let expanded_amount =
+                                    expand_script_reference_shorthand(amount.trim(), current_table);
+                                output.push_str(&format!(
+                                    r#"({function} "{table}" "{column}" {expanded_amount})"#
+                                ));
+                                idx = closing + 1;
+                                continue;
+                            }
+                        }
+                    }
+                }
                 let parts = argument.split_whitespace().collect::<Vec<_>>();
                 let [reference, "via", anchor] = parts.as_slice() else {
                     output.push(ch);
@@ -420,6 +470,14 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
             )))
         }
     });
+    vm.register_fn(
+        "quantity-add",
+        |_table: String, _column: String, amount: SteelVal| amount,
+    );
+    vm.register_fn(
+        "quantity-subtract",
+        |_table: String, _column: String, amount: SteelVal| amount,
+    );
 
     vm.register_fn("has-var?", {
         let ctx = Arc::clone(&context);
@@ -586,6 +644,21 @@ mod tests {
         assert_eq!(
             expand_script_reference_shorthand("@sum(c.amount)", "b"),
             "@sum(c.amount)"
+        );
+    }
+
+    #[test]
+    fn expands_quantity_ledger_effect_shorthand() {
+        assert_eq!(
+            expand_script_reference_shorthand(
+                "@add(product.stock @quantity)",
+                "delivery"
+            ),
+            r#"(quantity-add "product" "stock" (steel_get_column "delivery" "quantity"))"#
+        );
+        assert_eq!(
+            expand_script_reference_shorthand("@sub(product.stock 5)", "delivery"),
+            r#"(quantity-subtract "product" "stock" 5)"#
         );
     }
 

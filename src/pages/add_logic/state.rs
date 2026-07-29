@@ -98,7 +98,9 @@ impl AddLogicPageState {
         );
 
         let mut editor = TextAreaState::with_provider(provider);
-        editor.set_placeholder("Write Steel script with @column or @table.column");
+        editor.set_placeholder(
+            "Write Steel script with @column, @add(link.column amount), or @sub(link.column amount)",
+        );
         editor.use_wrap();
         editor.set_wrap_indent_cols(4);
         editor
@@ -992,7 +994,18 @@ mod tests {
         page.script_editor.check_suggestion_trigger();
 
         assert!(page.script_editor.is_suggestions_active());
-        assert_eq!(page.script_editor.suggestions()[0].value_to_store, "@sum(");
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "@add(")
+        );
+        assert!(
+            page.script_editor
+                .suggestions()
+                .iter()
+                .any(|suggestion| suggestion.value_to_store == "@sub(")
+        );
         assert!(
             page.script_editor
                 .suggestions()
