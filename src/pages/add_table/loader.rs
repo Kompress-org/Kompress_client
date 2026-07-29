@@ -77,13 +77,31 @@ pub async fn refresh_active_add_table_relations(
                     .iter()
                     .map(|table| table.name.clone())
                     .collect::<Vec<_>>();
+                let relation_columns = grpc_client
+                    .get_profile_details(effective_profile.clone())
+                    .await?
+                    .tables
+                    .into_iter()
+                    .map(|table| {
+                        (
+                            table.name,
+                            table
+                                .columns
+                                .into_iter()
+                                .map(|column| column.name)
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect();
                 page.state.existing_profile_tables = table_names.clone();
+                page.state.relation_columns = relation_columns;
                 page.state.set_available_relation_tables(table_names);
             }
             // Brand-new (or not-yet-typed) profile: nothing to link to.
             None => {
                 page.state.existing_profile_tables.clear();
                 page.state.links.clear();
+                page.state.relation_columns.clear();
             }
         }
         page.state.relations_loaded_for_profile = Some(effective_profile);

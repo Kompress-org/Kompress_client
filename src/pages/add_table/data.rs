@@ -353,6 +353,8 @@ pub struct AddTableState {
     /// Empty means rows are identified by their id alone.
     pub row_display_columns: Vec<String>,
     pub accounting_currency: String,
+    pub account_table_input: String,
+    pub account_value_column_input: String,
     pub base_currency: String,
     pub column_name_input: String,
     pub column_type_input: String,
@@ -377,6 +379,7 @@ pub struct AddTableState {
     /// Table names already defined in the target profile — a new table may
     /// not reuse one of these names.
     pub existing_profile_tables: Vec<String>,
+    pub relation_columns: std::collections::HashMap<String, Vec<String>>,
 }
 
 impl Default for AddTableState {
@@ -388,6 +391,8 @@ impl Default for AddTableState {
             table_name: String::new(),
             row_display_columns: Vec::new(),
             accounting_currency: "EUR".to_string(),
+            account_table_input: String::new(),
+            account_value_column_input: String::new(),
             base_currency: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
@@ -408,12 +413,13 @@ impl Default for AddTableState {
             available_profiles: Vec::new(),
             profiles_loaded: false,
             existing_profile_tables: Vec::new(),
+            relation_columns: std::collections::HashMap::new(),
         }
     }
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 11;
+    const FIELD_COUNT: usize = 13;
     const PROFILE_NAME_FIELD_INDEX: usize = 0;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 1;
     const TABLE_NAME_FIELD_INDEX: usize = 2;
@@ -425,6 +431,8 @@ impl AddTableState {
     const BASE_CURRENCY_FIELD_INDEX: usize = 8;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 9;
     const COLUMN_RECOMPUTE_FIELD_INDEX: usize = 10;
+    const ACCOUNT_TABLE_FIELD_INDEX: usize = 11;
+    const ACCOUNT_VALUE_COLUMN_FIELD_INDEX: usize = 12;
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -441,6 +449,12 @@ impl AddTableState {
                 .column_type_input
                 .trim()
                 .eq_ignore_ascii_case("accounting")
+    }
+
+    fn is_accounting_column_input(&self) -> bool {
+        self.column_type_input
+            .trim()
+            .eq_ignore_ascii_case("accounting")
     }
 
     fn is_temporal_column_input(&self) -> bool {
@@ -495,6 +509,36 @@ impl AddTableState {
 
         if self.columns.iter().any(|column| column.name == column_name) {
             return Some(crate::tr!("error-column-name-exists"));
+        }
+
+        if column_type.eq_ignore_ascii_case("accounting") {
+            let account_table = self.account_table_input.trim().to_string();
+            let account_value_column = self.account_value_column_input.trim().to_string();
+            if account_table.is_empty() || account_value_column.is_empty() {
+                return Some(
+                    "ACCOUNTING requires an account table and account value column".to_string(),
+                );
+            }
+            if !self
+                .relation_columns
+                .get(&account_table)
+                .is_some_and(|columns| columns.iter().any(|column| column == &account_value_column))
+            {
+                return Some(format!(
+                    "Column '{}' does not exist in account table '{}'",
+                    account_value_column, account_table
+                ));
+            }
+            let Some(link) = self
+                .links
+                .iter_mut()
+                .find(|link| link.linked_table_name == account_table)
+            else {
+                return Some(format!("Account table '{}' is not available", account_table));
+            };
+            link.mode = LinkMode::Required;
+            self.account_table_input = account_table;
+            self.account_value_column_input = account_value_column;
         }
 
         self.columns.push(ColumnDefinition {
@@ -560,6 +604,10 @@ impl AddTableState {
         self.columns.retain(|column| !column.selected);
         self.row_display_columns
             .retain(|display| !deleted_names.contains(display));
+        if deleted_names.iter().any(|name| name == "accounting") {
+            self.account_table_input.clear();
+            self.account_value_column_input.clear();
+        }
         self.has_unsaved_changes = true;
 
         let next_selection = if self.columns.is_empty() {
@@ -595,6 +643,14 @@ impl AddTableState {
                 linked_table_name,
             })
             .collect();
+        if !self
+            .links
+            .iter()
+            .any(|link| link.linked_table_name == self.account_table_input)
+        {
+            self.account_table_input.clear();
+            self.account_value_column_input.clear();
+        }
     }
 
     /// Profile name to validate and persist: the typed input while creating a
@@ -638,6 +694,12 @@ impl AddTableState {
                     || column.data_type.eq_ignore_ascii_case("accounting")
             })
             .count()
+    }
+
+    pub fn has_accounting(&self) -> bool {
+        self.columns
+            .iter()
+            .any(|column| column.data_type.eq_ignore_ascii_case("accounting"))
     }
 
     pub fn money_column_mut(&mut self, money_index: usize) -> Option<&mut ColumnDefinition> {
@@ -718,6 +780,8 @@ impl DataProvider for AddTableState {
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => "Auto-update",
             Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
             Self::BASE_CURRENCY_FIELD_INDEX => "Base currency",
+            Self::ACCOUNT_TABLE_FIELD_INDEX => "Account table",
+            Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX => "Account value column",
             _ => "",
         }
     }
@@ -735,6 +799,8 @@ impl DataProvider for AddTableState {
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => &self.column_recompute_input,
             Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
             Self::BASE_CURRENCY_FIELD_INDEX => &self.base_currency,
+            Self::ACCOUNT_TABLE_FIELD_INDEX => &self.account_table_input,
+            Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX => &self.account_value_column_input,
             _ => "",
         }
     }
@@ -760,6 +826,13 @@ impl DataProvider for AddTableState {
             Self::COLUMN_RECOMPUTE_FIELD_INDEX => self.column_recompute_input = value,
             Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
             Self::BASE_CURRENCY_FIELD_INDEX => self.base_currency = value,
+            Self::ACCOUNT_TABLE_FIELD_INDEX => {
+                if self.account_table_input != value {
+                    self.account_value_column_input.clear();
+                }
+                self.account_table_input = value;
+            }
+            Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX => self.account_value_column_input = value,
             _ => return,
         }
 
@@ -783,6 +856,9 @@ impl DataProvider for AddTableState {
             Self::COLUMN_ROUNDING_FIELD_INDEX | Self::BASE_CURRENCY_FIELD_INDEX => {
                 FieldVisibility::when(self.is_money_column_input())
             }
+            Self::ACCOUNT_TABLE_FIELD_INDEX | Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX => {
+                FieldVisibility::when(self.is_accounting_column_input())
+            }
             _ => FieldVisibility::Visible,
         }
     }
@@ -798,6 +874,11 @@ impl DataProvider for AddTableState {
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
             || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
+            || (self.is_accounting_column_input()
+                && matches!(
+                    field_index,
+                    Self::ACCOUNT_TABLE_FIELD_INDEX | Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX
+                ))
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
@@ -811,6 +892,11 @@ impl DataProvider for AddTableState {
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_RECOMPUTE_FIELD_INDEX
             || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
+            || (self.is_accounting_column_input()
+                && matches!(
+                    field_index,
+                    Self::ACCOUNT_TABLE_FIELD_INDEX | Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX
+                ))
         {
             SuggestionTrigger::WhenFieldStarts
         } else {
@@ -840,6 +926,24 @@ impl DataProvider for AddTableState {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX {
             fixed_suggestions(query, ROUNDING_VALUES)
+        } else if self.is_accounting_column_input()
+            && field_index == Self::ACCOUNT_TABLE_FIELD_INDEX
+        {
+            let values = self
+                .links
+                .iter()
+                .map(|link| link.linked_table_name.as_str())
+                .collect::<Vec<_>>();
+            fixed_suggestions(query, &values)
+        } else if self.is_accounting_column_input()
+            && field_index == Self::ACCOUNT_VALUE_COLUMN_FIELD_INDEX
+        {
+            let values = self
+                .relation_columns
+                .get(self.account_table_input.trim())
+                .map(|columns| columns.iter().map(String::as_str).collect::<Vec<_>>())
+                .unwrap_or_default();
+            fixed_suggestions(query, &values)
         } else {
             Vec::new()
         }
@@ -891,7 +995,7 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 11);
+        assert_eq!(state.field_count(), 13);
         assert_eq!(state.input_field_count(), 5);
         assert_eq!(state.field_name(9), "Indexing");
         assert_eq!(state.field_value(9), "no");
@@ -904,7 +1008,7 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 11);
+        assert_eq!(state.field_count(), 13);
         assert_eq!(state.input_field_count(), 7);
         assert_eq!(state.field_name(7), "Rounding");
         assert_eq!(state.field_value(7), "none");
@@ -998,6 +1102,31 @@ mod tests {
 
         assert_eq!(state.columns[0].money_mode, MoneyMode::Rounded);
         assert_eq!(state.column_rounding_input, "none");
+    }
+
+    #[test]
+    fn accounting_requires_and_locks_its_selected_relation() {
+        let mut state = AddTableState::default();
+        state.set_available_relation_tables(vec!["chart_of_accounts".to_string()]);
+        state.relation_columns.insert(
+            "chart_of_accounts".to_string(),
+            vec!["code".to_string(), "name".to_string()],
+        );
+        state.column_type_input = "accounting".to_string();
+        state.account_table_input = "chart_of_accounts".to_string();
+        state.account_value_column_input = "code".to_string();
+
+        state.add_column_from_inputs();
+
+        assert!(state.has_accounting());
+        assert_eq!(
+            state
+                .links
+                .iter()
+                .find(|link| link.linked_table_name == "chart_of_accounts")
+                .map(|link| link.mode),
+            Some(LinkMode::Required)
+        );
     }
 
     #[test]

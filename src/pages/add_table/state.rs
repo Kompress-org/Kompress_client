@@ -166,8 +166,18 @@ impl AddTablePageState {
                     }
                 }
                 1 => {
+                    let accounting_table = self
+                        .state
+                        .has_accounting()
+                        .then(|| self.state.account_table_input.clone());
                     if let Some(link) = self.state.links.get_mut(item) {
-                        link.mode = link.mode.next();
+                        link.mode = if accounting_table.as_deref()
+                            == Some(link.linked_table_name.as_str())
+                        {
+                            crate::pages::add_table::data::LinkMode::Required
+                        } else {
+                            link.mode.next()
+                        };
                         self.state.has_unsaved_changes = true;
                     }
                 }
@@ -225,6 +235,9 @@ impl AddTablePageState {
             }
         }
         if let Some(error) = validate_base_currency(&self.state) {
+            return Ok(PageActionResult::app(save_error(error)));
+        }
+        if let Some(error) = validate_accounting_reference(&self.state) {
             return Ok(PageActionResult::app(save_error(error)));
         }
 
@@ -316,6 +329,9 @@ impl AddTablePageState {
             }
         }
         if let Some(error) = validate_base_currency(&self.state) {
+            return Ok(Some(save_error(error)));
+        }
+        if let Some(error) = validate_accounting_reference(&self.state) {
             return Ok(Some(save_error(error)));
         }
 
@@ -428,6 +444,39 @@ fn validate_base_currency(state: &AddTableState) -> Option<String> {
             .all(|character| character.is_ascii_alphabetic())
     {
         return Some("Base currency must be a three-letter ISO-4217 code".to_string());
+    }
+    None
+}
+
+fn validate_accounting_reference(state: &AddTableState) -> Option<String> {
+    if !state.has_accounting() {
+        return None;
+    }
+    let account_table = state.account_table_input.trim();
+    let value_column = state.account_value_column_input.trim();
+    if account_table.is_empty() || value_column.is_empty() {
+        return Some(
+            "ACCOUNTING requires an account table and account value column".to_string(),
+        );
+    }
+    if !state.links.iter().any(|link| {
+        link.linked_table_name == account_table
+            && matches!(
+                link.mode,
+                crate::pages::add_table::data::LinkMode::Required
+            )
+    }) {
+        return Some("ACCOUNTING account table link must be required".to_string());
+    }
+    if !state
+        .relation_columns
+        .get(account_table)
+        .is_some_and(|columns| columns.iter().any(|column| column == value_column))
+    {
+        return Some(format!(
+            "Column '{}' does not exist in account table '{}'",
+            value_column, account_table
+        ));
     }
     None
 }
