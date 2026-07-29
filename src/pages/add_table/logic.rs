@@ -29,6 +29,7 @@ async fn handle_save_table_action(
                 MoneyMode::Rounded => MoneyRounding::HalfUp.into(),
                 MoneyMode::Exact => MoneyRounding::None.into(),
             },
+            quantity_ledger: column.quantity_ledger,
         })
         .collect();
 

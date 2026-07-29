@@ -70,6 +70,12 @@ impl UiService {
             .await
             .map(form_scripts_from_response)
             .unwrap_or_default();
+        let quantity_ledger_columns = table_structure
+            .columns
+            .iter()
+            .filter(|column| column.quantity_ledger)
+            .map(|column| column.name.clone())
+            .collect::<std::collections::HashSet<_>>();
 
         // Create definitions for REGULAR fields first.
         let mut fields: Vec<FieldDefinition> = table_structure
@@ -80,7 +86,7 @@ impl UiService {
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
-                    && (!col.read_only || table_name == "accounts")
+                    && (!col.read_only || table_name == "accounts" || col.quantity_ledger)
                     && !col.name.ends_with("_id") // Filter out ALL potential links
             })
             .map(|col| FieldDefinition {
@@ -197,6 +203,14 @@ impl UiService {
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.set_reference_displays(reference_displays);
+        let quantity_ledger_fields = form_state
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(_, field)| quantity_ledger_columns.contains(&field.data_key))
+            .map(|(index, _)| index)
+            .collect();
+        form_state.set_quantity_ledger_fields(quantity_ledger_fields);
         if let Some(current_types) = table_column_types.get(table_name) {
             for field in &mut form_state.fields {
                 if let Some(logical_type) = current_types.get(&field.data_key) {

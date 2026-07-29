@@ -270,6 +270,7 @@ pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
     pub indexed: bool,
+    pub quantity_ledger: bool,
     pub money_mode: MoneyMode,
     /// Transient UI flag: column is marked with `[*]` for deletion.
     pub selected: bool,
@@ -358,6 +359,7 @@ pub struct AddTableState {
     pub temporal_type_input: String,
     pub gtin_type_input: String,
     pub column_indexing_input: String,
+    pub column_quantity_ledger_input: String,
     pub column_rounding_input: String,
     pub columns: Vec<ColumnDefinition>,
     pub links: Vec<LinkDefinition>,
@@ -392,6 +394,7 @@ impl Default for AddTableState {
             temporal_type_input: String::new(),
             gtin_type_input: String::new(),
             column_indexing_input: "no".to_string(),
+            column_quantity_ledger_input: "no".to_string(),
             column_rounding_input: "none".to_string(),
             columns: Vec::new(),
             links: Vec::new(),
@@ -410,7 +413,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 10;
+    const FIELD_COUNT: usize = 11;
     const PROFILE_NAME_FIELD_INDEX: usize = 0;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 1;
     const TABLE_NAME_FIELD_INDEX: usize = 2;
@@ -421,6 +424,7 @@ impl AddTableState {
     const COLUMN_ROUNDING_FIELD_INDEX: usize = 7;
     const BASE_CURRENCY_FIELD_INDEX: usize = 8;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 9;
+    const COLUMN_QUANTITY_LEDGER_FIELD_INDEX: usize = 10;
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -493,6 +497,20 @@ impl AddTableState {
             return Some(crate::tr!("error-column-name-exists"));
         }
 
+        let quantity_ledger = self
+            .column_quantity_ledger_input
+            .trim()
+            .eq_ignore_ascii_case("yes");
+        let normalized_type = column_type.to_ascii_lowercase();
+        if quantity_ledger
+            && !matches!(normalized_type.as_str(), "int" | "bigint" | "money")
+            && !(normalized_type.starts_with("decimal(") && normalized_type.ends_with(')'))
+        {
+            return Some(
+                "Quantity-ledger columns must use INT, BIGINT, DECIMAL, or MONEY".to_string(),
+            );
+        }
+
         self.columns.push(ColumnDefinition {
             name: column_name.clone(),
             data_type: column_type.clone(),
@@ -500,6 +518,7 @@ impl AddTableState {
                 .column_indexing_input
                 .trim()
                 .eq_ignore_ascii_case("yes"),
+            quantity_ledger,
             money_mode: if (column_type.eq_ignore_ascii_case("money")
                 || column_type.eq_ignore_ascii_case("accounting"))
                 && self
@@ -519,6 +538,7 @@ impl AddTableState {
         self.temporal_type_input.clear();
         self.gtin_type_input.clear();
         self.column_indexing_input = "no".to_string();
+        self.column_quantity_ledger_input = "no".to_string();
         self.column_rounding_input = "none".to_string();
         self.has_unsaved_changes = true;
 
@@ -712,6 +732,7 @@ impl DataProvider for AddTableState {
             Self::TEMPORAL_TYPE_FIELD_INDEX => "Temporal type",
             Self::GTIN_TYPE_FIELD_INDEX => "GTIN type",
             Self::COLUMN_INDEXING_FIELD_INDEX => "Indexing",
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => "Quantity ledger",
             Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
             Self::BASE_CURRENCY_FIELD_INDEX => "Base currency",
             _ => "",
@@ -728,6 +749,7 @@ impl DataProvider for AddTableState {
             Self::TEMPORAL_TYPE_FIELD_INDEX => &self.temporal_type_input,
             Self::GTIN_TYPE_FIELD_INDEX => &self.gtin_type_input,
             Self::COLUMN_INDEXING_FIELD_INDEX => &self.column_indexing_input,
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => &self.column_quantity_ledger_input,
             Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
             Self::BASE_CURRENCY_FIELD_INDEX => &self.base_currency,
             _ => "",
@@ -752,6 +774,9 @@ impl DataProvider for AddTableState {
             Self::TEMPORAL_TYPE_FIELD_INDEX => self.temporal_type_input = value,
             Self::GTIN_TYPE_FIELD_INDEX => self.gtin_type_input = value,
             Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => {
+                self.column_quantity_ledger_input = value
+            }
             Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
             Self::BASE_CURRENCY_FIELD_INDEX => self.base_currency = value,
             _ => return,
@@ -790,6 +815,7 @@ impl DataProvider for AddTableState {
             || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
             || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
+            || field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX
             || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
@@ -802,6 +828,7 @@ impl DataProvider for AddTableState {
             || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
             || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
+            || field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX
             || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
@@ -827,6 +854,8 @@ impl DataProvider for AddTableState {
         } else if self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX {
             fixed_suggestions(query, GTIN_TYPES)
         } else if field_index == Self::COLUMN_INDEXING_FIELD_INDEX {
+            fixed_suggestions(query, INDEXING_VALUES)
+        } else if field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX {
             fixed_suggestions(query, ROUNDING_VALUES)
@@ -1012,6 +1041,19 @@ mod tests {
 
         assert!(state.columns[0].indexed);
         assert_eq!(state.column_indexing_input, "no");
+    }
+
+    #[test]
+    fn quantity_ledger_input_marks_new_column() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "stock".to_string();
+        state.column_type_input = "int".to_string();
+        state.column_quantity_ledger_input = "yes".to_string();
+
+        state.add_column_from_inputs();
+
+        assert!(state.columns[0].quantity_ledger);
+        assert_eq!(state.column_quantity_ledger_input, "no");
     }
 
     fn state_with_columns(names: &[&str]) -> AddTableState {

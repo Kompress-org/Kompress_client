@@ -10,7 +10,7 @@ use common::proto::komp_ac::table_validation::FieldValidation;
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
@@ -285,6 +285,7 @@ pub struct FormState {
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
+    pub quantity_ledger_fields: HashSet<usize>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
@@ -424,6 +425,7 @@ impl FormState {
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
             reference_displays: HashMap::new(),
+            quantity_ledger_fields: HashSet::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
@@ -483,7 +485,10 @@ impl FormState {
             .iter()
             .zip(self.values.iter())
             .enumerate()
-            .filter(|(index, _)| !self.is_reference_display(*index))
+            .filter(|(index, _)| {
+                !self.is_reference_display(*index)
+                    && !self.quantity_ledger_fields.contains(index)
+            })
             .map(|(index, (field, value))| {
                 self.canonical_server_value(index, value)
                     .map(|canonical| (field.data_key.clone(), canonical))
@@ -519,15 +524,16 @@ impl FormState {
             .iter()
             .filter(|script| script.client_evaluable)
             .map(|script| script.target_column.as_str())
-            .collect::<std::collections::HashSet<_>>();
+            .collect::<HashSet<_>>();
         let reference_display_fields = self
             .reference_displays
             .values()
             .flat_map(|display| display.read_only_fields.iter().copied())
-            .collect::<std::collections::HashSet<_>>();
+            .collect::<HashSet<_>>();
 
         for (index, field) in self.fields.iter_mut().enumerate() {
-            field.is_computed = reference_display_fields.contains(&index)
+            field.is_computed = self.quantity_ledger_fields.contains(&index)
+                || reference_display_fields.contains(&index)
                 || computed_targets.contains(field.data_key.as_str());
             field.display_name = if field.is_computed {
                 format!("{} [auto]", field.original_display_name)
@@ -535,6 +541,20 @@ impl FormState {
                 field.original_display_name.clone()
             };
         }
+    }
+
+    pub fn set_quantity_ledger_fields(&mut self, field_indices: Vec<usize>) {
+        self.quantity_ledger_fields = field_indices.into_iter().collect();
+        for index in &self.quantity_ledger_fields {
+            if let Some(field) = self.fields.get_mut(*index) {
+                field.is_computed = true;
+                field.display_name = format!("{} [auto]", field.original_display_name);
+            }
+            if let Some(value) = self.values.get_mut(*index) {
+                *value = "0".to_string();
+            }
+        }
+        self.sync_baseline();
     }
 
     pub fn set_reference_displays(&mut self, displays: Vec<ReferenceDisplayFields>) {
@@ -708,7 +728,13 @@ impl FormState {
     pub fn reset_to_empty(&mut self) {
         self.id = 0;
         self.row_revision = 0;
-        self.values.iter_mut().for_each(|v| v.clear());
+        for (index, value) in self.values.iter_mut().enumerate() {
+            if self.quantity_ledger_fields.contains(&index) {
+                *value = "0".to_string();
+            } else {
+                value.clear();
+            }
+        }
         self.bump_edit_version();
         self.sync_baseline();
         if self.total_count > 0 {
@@ -1562,6 +1588,51 @@ mod tests {
 
         state.set_field_value(0, String::new());
         assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn quantity_ledger_field_remains_auto_and_is_not_submitted() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "products".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "name".to_string(),
+                    display_name: "name".to_string(),
+                    data_key: "name".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                },
+                FieldDefinition {
+                    original_display_name: "stock".to_string(),
+                    display_name: "stock [auto]".to_string(),
+                    data_key: "stock".to_string(),
+                    data_type: "int".to_string(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                },
+            ],
+        );
+        state.set_quantity_ledger_fields(vec![1]);
+        state.set_table_scripts(Vec::new());
+
+        assert_eq!(state.field_value(1), "0");
+        assert!(state.is_computed_field(1));
+        assert_eq!(state.field_name(1), "stock [auto]");
+
+        state.set_field_value(0, "Widget".to_string());
+        assert_eq!(
+            state.canonical_row_data().unwrap(),
+            HashMap::from([("name".to_string(), "Widget".to_string())])
+        );
+
+        state.reset_to_empty();
+        assert_eq!(state.field_value(0), "");
+        assert_eq!(state.field_value(1), "0");
+        assert!(!state.has_unsaved_changes());
     }
 
     #[test]

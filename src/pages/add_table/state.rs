@@ -609,6 +609,7 @@ mod tests {
         page.state
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
+                quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
@@ -637,6 +638,7 @@ mod tests {
         page.state
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
+                quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
@@ -665,6 +667,7 @@ mod tests {
         page.state
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
+                quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,

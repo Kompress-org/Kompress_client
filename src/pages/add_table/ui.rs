@@ -266,6 +266,7 @@ fn render_user_columns(
                 }),
                 Cell::from(column.name.clone()),
                 Cell::from(column.data_type.clone()),
+                Cell::from(if column.quantity_ledger { "yes" } else { "no" }),
             ])
             .style(theme.text)
         })
@@ -276,6 +277,7 @@ fn render_user_columns(
                 Cell::from(""),
                 Cell::from(crate::tr!("table-no-columns")),
                 Cell::from(""),
+                Cell::from(""),
             ])
             .style(theme.muted),
         );
@@ -285,8 +287,9 @@ fn render_user_columns(
         rows,
         [
             Constraint::Length(7),
-            Constraint::Percentage(45),
             Constraint::Percentage(35),
+            Constraint::Percentage(25),
+            Constraint::Percentage(20),
         ],
     )
     .header(table_header(
@@ -294,6 +297,7 @@ fn render_user_columns(
             crate::tr!("table-header-index"),
             crate::tr!("table-header-name"),
             crate::tr!("table-header-type"),
+            "Quantity ledger".to_string(),
         ],
         theme,
     ))
