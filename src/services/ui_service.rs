@@ -107,17 +107,26 @@ impl UiService {
             .filter(|col| col.name.ends_with("_id"))
         {
             let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
-            let full_target_table_name = app_state
-                .profile_tree
-                .profiles
-                .iter()
-                .find(|p| p.name == profile_name)
-                .and_then(|p| {
-                    p.tables
-                        .iter()
-                        .find(|t| t.name.ends_with(target_table_base))
-                })
-                .map_or(target_table_base.to_string(), |t| t.name.clone());
+            let full_target_table_name = if col.name == "account_id" {
+                "accounts".to_string()
+            } else {
+                app_state
+                    .profile_tree
+                    .profiles
+                    .iter()
+                    .find(|p| p.name == profile_name)
+                    .and_then(|p| {
+                        p.tables
+                            .iter()
+                            .find(|t| t.name.ends_with(target_table_base))
+                    })
+                    .map_or(target_table_base.to_string(), |t| t.name.clone())
+            };
+            let field_display_name = if col.name == "account_id" {
+                "account".to_string()
+            } else {
+                full_target_table_name.clone()
+            };
             let target_detail = profile_details
                 .tables
                 .iter()
@@ -125,8 +134,8 @@ impl UiService {
 
             let reference_field = fields.len();
             fields.push(FieldDefinition {
-                original_display_name: full_target_table_name.clone(),
-                display_name: full_target_table_name.clone(),
+                original_display_name: field_display_name.clone(),
+                display_name: field_display_name,
                 data_key: col.name.clone(),
                 data_type: col.data_type.clone(),
                 is_link: true,
