@@ -224,7 +224,6 @@ pub fn process_form_save_result(
             match result {
                 Ok(save_result) => crate::pages::forms::apply_async_save_result(
                     app_state,
-                    grpc_client,
                     save_result,
                 ),
                 Err(failure) => {

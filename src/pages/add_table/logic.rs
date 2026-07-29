@@ -29,7 +29,6 @@ async fn handle_save_table_action(
                 MoneyMode::Rounded => MoneyRounding::HalfUp.into(),
                 MoneyMode::Exact => MoneyRounding::None.into(),
             },
-            recompute_on_dependency_change: column.recompute_on_dependency_change,
         })
         .collect();
 

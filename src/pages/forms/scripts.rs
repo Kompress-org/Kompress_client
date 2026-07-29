@@ -1066,8 +1066,7 @@ mod tests {
                 operation: String::new(),
                 via_table: String::new(),
             }],
-            recompute_on_dependency_change: false,
-        });
+            });
 
         assert!(!script.client_evaluable);
         assert!(matches!(

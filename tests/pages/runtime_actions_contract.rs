@@ -164,7 +164,6 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
         name: "name".to_string(),
         data_type: "text".to_string(),
         indexed: false,
-        recompute_on_dependency_change: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
         selected: false,
     });
@@ -190,7 +189,6 @@ fn add_table_selecting_preview_enters_display_candidates() {
         name: "name".to_string(),
         data_type: "text".to_string(),
         indexed: false,
-        recompute_on_dependency_change: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
         selected: false,
     });
@@ -218,7 +216,6 @@ fn add_table_selecting_preview_item_changes_display_columns() {
         name: "name".to_string(),
         data_type: "text".to_string(),
         indexed: false,
-        recompute_on_dependency_change: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
         selected: false,
     });

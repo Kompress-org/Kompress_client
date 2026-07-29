@@ -15,7 +15,6 @@ use crate::state::app::state::AppState;
 use crate::utils::data_converter;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::table_structure::TableStructureResponse;
-use common::proto::komp_ac::tables_data::RecomputedRow;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -88,8 +87,6 @@ pub struct AsyncFormSaveResult {
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
-    pub profile_name: String,
-    pub recomputed_rows: Vec<RecomputedRow>,
 }
 
 pub struct AsyncFormSaveFailure {
@@ -206,9 +203,9 @@ async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
     schema: &TableStructureResponse,
-) -> Result<(SaveOutcome, Vec<RecomputedRow>)> {
+) -> Result<SaveOutcome> {
     if !form_state.has_unsaved_changes {
-        return Ok((SaveOutcome::NoChange, Vec::new()));
+        return Ok(SaveOutcome::NoChange);
     }
 
     #[cfg(feature = "validation")]
@@ -227,7 +224,7 @@ async fn persist_form_state(
         || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
         || (form_state.total_count == 0 && form_state.current_position == 1);
 
-    let (outcome, recomputed_rows) = if is_new_entry {
+    let outcome = if is_new_entry {
         let response = grpc_client
             .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
             .await
@@ -239,10 +236,7 @@ async fn persist_form_state(
             form_state.total_count += 1;
             form_state.current_position = form_state.total_count;
             form_state.has_unsaved_changes = false;
-            (
-                SaveOutcome::CreatedNew(response.inserted_id),
-                response.recomputed_rows,
-            )
+            SaveOutcome::CreatedNew(response.inserted_id)
         } else {
             return Err(anyhow!(
                 "Server failed to insert data: {}",
@@ -273,7 +267,7 @@ async fn persist_form_state(
         if response.success {
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
-            (SaveOutcome::UpdatedExisting, response.recomputed_rows)
+            SaveOutcome::UpdatedExisting
         } else {
             return Err(anyhow!(
                 "Server failed to update data: {}",
@@ -282,42 +276,7 @@ async fn persist_form_state(
         }
     };
 
-    Ok((outcome, recomputed_rows))
-}
-
-pub fn schedule_recomputed_row_refreshes(
-    grpc_client: &GrpcClient,
-    app_state: &mut AppState,
-    profile_name: &str,
-    recomputed_rows: &[RecomputedRow],
-) {
-    let recomputed = recomputed_rows
-        .iter()
-        .map(|row| ((row.table_name.as_str(), row.row_id), row.row_revision))
-        .collect::<HashMap<_, _>>();
-    let matching_instances = app_state
-        .form_editor
-        .iter()
-        .filter_map(|(instance, editor)| {
-            let form_state = editor.data_provider();
-            (form_state.profile_name == profile_name)
-                .then(|| {
-                    recomputed
-                        .get(&(form_state.table_name.as_str(), form_state.id))
-                        .map(|revision| (instance.clone(), *revision))
-                })
-                .flatten()
-        })
-        .collect::<Vec<_>>();
-
-    for (editor_instance, row_revision) in matching_instances {
-        let _ = runtime::schedule_full_computed_refresh_for_instance_with_revision(
-            grpc_client,
-            app_state,
-            &editor_instance,
-            Some(row_revision),
-        );
-    }
+    Ok(outcome)
 }
 
 pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option<FormSaveRequest>> {
@@ -356,8 +315,6 @@ pub async fn execute_save_request(
     grpc_client: &mut GrpcClient,
 ) -> Result<AsyncFormSaveResult> {
     let mut form_state = request.form_state;
-    let profile_name = form_state.profile_name.clone();
-
     if !form_state.table_scripts.is_empty() {
         scripts::refresh_script_context(grpc_client, &mut form_state)
             .await
@@ -366,7 +323,7 @@ pub async fn execute_save_request(
             .map_err(|error| anyhow::Error::new(ComputedPreparationError(error)))?;
     }
 
-    let (outcome, recomputed_rows) =
+    let outcome =
         persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 
     Ok(AsyncFormSaveResult {
@@ -382,8 +339,6 @@ pub async fn execute_save_request(
         related_row_cache: form_state.related_row_cache,
         script_dependency_cache: form_state.script_dependency_cache,
         table_column_types: form_state.table_column_types,
-        profile_name,
-        recomputed_rows,
     })
 }
 
@@ -412,19 +367,15 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
-    let (outcome, recomputed_rows, profile_name) =
-        if let Some(fs) = app_state.form_state_for_path(path) {
-            let (outcome, recomputed_rows) =
-                persist_form_state(grpc_client, fs, schema.as_ref()).await?;
-            if !matches!(outcome, SaveOutcome::NoChange) {
-                fs.sync_baseline();
-            }
-            (outcome, recomputed_rows, fs.profile_name.clone())
-        } else {
-            (SaveOutcome::NoChange, Vec::new(), String::new())
-        };
-
-    schedule_recomputed_row_refreshes(grpc_client, app_state, &profile_name, &recomputed_rows);
+    let outcome = if let Some(fs) = app_state.form_state_for_path(path) {
+        let outcome = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+        if !matches!(outcome, SaveOutcome::NoChange) {
+            fs.sync_baseline();
+        }
+        outcome
+    } else {
+        SaveOutcome::NoChange
+    };
 
     app_state.clear_form_draft_for_current_row(path);
     Ok(outcome)
@@ -967,10 +918,9 @@ fn delete_form_row(
         ))
     });
 
-    let recomputed_rows = match delete_result {
+    match delete_result {
         Ok(response) if response.success => {
             state.clear_form_draft(path, position, record_id);
-            response.recomputed_rows
         }
         Ok(_) => {
             state.interaction.command_message =
@@ -1008,7 +958,7 @@ fn delete_form_row(
             }
             return;
         }
-    };
+    }
 
     let reload_result = {
         let Some(form_state) = state.form_state_for_path(path) else {
@@ -1046,7 +996,6 @@ fn delete_form_row(
             );
         }
     }
-    schedule_recomputed_row_refreshes(grpc, state, &profile_name, &recomputed_rows);
 }
 
 fn change_position(state: &mut crate::state::app::state::AppState, path: &str, delta: i32) {

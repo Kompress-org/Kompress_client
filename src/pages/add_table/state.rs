@@ -612,7 +612,6 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
-                recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
@@ -641,7 +640,6 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
-                recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });
@@ -670,7 +668,6 @@ mod tests {
                 name: "total".to_string(),
                 data_type: "int".to_string(),
                 indexed: false,
-                recompute_on_dependency_change: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
                 selected: false,
             });

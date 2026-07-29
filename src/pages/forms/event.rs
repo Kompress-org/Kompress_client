@@ -87,7 +87,6 @@ pub fn schedule_save_form(
 
 pub fn apply_async_save_result(
     app_state: &mut AppState,
-    grpc_client: &crate::services::grpc_client::GrpcClient,
     result: AsyncFormSaveResult,
 ) {
     app_state.ledger_views.clear();
@@ -169,10 +168,4 @@ pub fn apply_async_save_result(
         SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
         SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
     };
-    logic::schedule_recomputed_row_refreshes(
-        grpc_client,
-        app_state,
-        &result.profile_name,
-        &result.recomputed_rows,
-    );
 }
