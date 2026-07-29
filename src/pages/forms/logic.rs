@@ -144,7 +144,9 @@ fn with_latest_row_details(
         .iter()
         .zip(form_state.baseline_values.iter())
         .zip(form_state.values.iter())
-        .filter_map(|((field, loaded), edited)| {
+        .enumerate()
+        .filter(|(index, _)| !form_state.is_reference_display(*index))
+        .filter_map(|(_, ((field, loaded), edited))| {
             let current = latest.get(&field.data_key).cloned().unwrap_or_default();
             (current != *loaded).then(|| {
                 if edited == loaded {

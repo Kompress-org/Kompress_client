@@ -284,6 +284,7 @@ pub struct FormState {
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
+    pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
@@ -326,6 +327,13 @@ pub struct PendingLinkHydration {
     pub field_index: usize,
     pub table_name: String,
     pub id: i64,
+}
+
+/// Immutable form fields backed by the configured display columns of a linked row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferenceDisplayFields {
+    pub reference_field: usize,
+    pub read_only_fields: Vec<usize>,
 }
 
 impl FormState {
@@ -415,6 +423,7 @@ impl FormState {
             selected_suggestion_index: None,
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
+            reference_displays: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
@@ -474,6 +483,7 @@ impl FormState {
             .iter()
             .zip(self.values.iter())
             .enumerate()
+            .filter(|(index, _)| !self.is_reference_display(*index))
             .map(|(index, (field, value))| {
                 self.canonical_server_value(index, value)
                     .map(|canonical| (field.data_key.clone(), canonical))
@@ -510,15 +520,28 @@ impl FormState {
             .filter(|script| script.client_evaluable)
             .map(|script| script.target_column.as_str())
             .collect::<std::collections::HashSet<_>>();
+        let reference_display_fields = self
+            .reference_displays
+            .values()
+            .flat_map(|display| display.read_only_fields.iter().copied())
+            .collect::<std::collections::HashSet<_>>();
 
-        for field in &mut self.fields {
-            field.is_computed = computed_targets.contains(field.data_key.as_str());
+        for (index, field) in self.fields.iter_mut().enumerate() {
+            field.is_computed = reference_display_fields.contains(&index)
+                || computed_targets.contains(field.data_key.as_str());
             field.display_name = if field.is_computed {
                 format!("{} [auto]", field.original_display_name)
             } else {
                 field.original_display_name.clone()
             };
         }
+    }
+
+    pub fn set_reference_displays(&mut self, displays: Vec<ReferenceDisplayFields>) {
+        self.reference_displays = displays
+            .into_iter()
+            .map(|display| (display.reference_field, display))
+            .collect();
     }
 
     pub fn is_link_field(&self, index: usize) -> bool {
@@ -551,7 +574,14 @@ impl FormState {
     /// Derive the unsaved marker by comparing current values against the saved
     /// baseline, so reverting an edit clears the marker.
     pub fn recompute_unsaved_changes(&mut self) {
-        self.has_unsaved_changes = self.values != self.baseline_values;
+        self.has_unsaved_changes = self
+            .values
+            .iter()
+            .zip(self.baseline_values.iter())
+            .enumerate()
+            .any(|(index, (value, baseline))| {
+                !self.is_reference_display(index) && value != baseline
+            });
     }
 
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
@@ -563,6 +593,7 @@ impl FormState {
             _ => false,
         };
         if changed {
+            self.clear_reference_display(index);
             if mark_unsaved {
                 self.bump_edit_version();
             }
@@ -618,10 +649,45 @@ impl FormState {
             .collect()
     }
 
-    /// Names a link field's referenced row from the parts looked up for it.
+    pub(crate) fn is_reference_display(&self, field_index: usize) -> bool {
+        self.reference_displays
+            .values()
+            .any(|display| display.read_only_fields.contains(&field_index))
+    }
+
+    fn clear_reference_display(&mut self, reference_field: usize) {
+        self.link_display_map.remove(&reference_field);
+        let read_only_fields = self
+            .reference_displays
+            .get(&reference_field)
+            .map(|display| display.read_only_fields.clone())
+            .unwrap_or_default();
+        for field_index in read_only_fields {
+            if let Some(value) = self.values.get_mut(field_index) {
+                value.clear();
+            }
+        }
+    }
+
+    /// Names a link field from its first display value and fills the remaining
+    /// configured values into read-only form fields.
     pub fn apply_link_hydration(&mut self, field_index: usize, parts: &[String], id: i64) {
-        self.link_display_map
-            .insert(field_index, crate::link_display::link_display(parts, id));
+        let primary = parts.first().cloned().into_iter().collect::<Vec<_>>();
+        self.link_display_map.insert(
+            field_index,
+            crate::link_display::link_display(&primary, id),
+        );
+
+        let read_only_fields = self
+            .reference_displays
+            .get(&field_index)
+            .map(|display| display.read_only_fields.clone())
+            .unwrap_or_default();
+        for (position, read_only_field) in read_only_fields.into_iter().enumerate() {
+            if let Some(value) = self.values.get_mut(read_only_field) {
+                *value = parts.get(position + 1).cloned().unwrap_or_default();
+            }
+        }
     }
 
     pub fn suggestion_items_for_hits(&self, hits: &[Hit], query: &str) -> Vec<SuggestionItem> {
@@ -878,7 +944,7 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
-            self.link_display_map.remove(&index);
+            self.clear_reference_display(index);
             self.bump_edit_version();
             self.recompute_unsaved_changes();
         }
@@ -930,9 +996,20 @@ impl DataProvider for FormState {
         _query: &tui_pages::canvas::SuggestionQuery,
     ) -> usize {
         let value = suggestion.value_to_store.clone();
+        let display_parts = self
+            .autocomplete_suggestions
+            .iter()
+            .find(|hit| hit.id.to_string() == value)
+            .map(|hit| hit.row_display_values.clone());
         self.set_field_value(field_index, value.clone());
-        self.link_display_map
-            .insert(field_index, suggestion.display_text.clone());
+        if let Some(display_parts) = display_parts {
+            if let Ok(id) = value.parse::<i64>() {
+                self.apply_link_hydration(field_index, &display_parts, id);
+            }
+        } else {
+            self.link_display_map
+                .insert(field_index, suggestion.display_text.clone());
+        }
         value.chars().count()
     }
 
@@ -980,8 +1057,9 @@ impl Focusable for FormState {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClientFieldSemantic, FieldDefinition, FormState};
+    use super::{ClientFieldSemantic, FieldDefinition, FormState, ReferenceDisplayFields};
     use common::proto::komp_ac::search::search_response::Hit;
+    use std::collections::HashMap;
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
         JiffDateOrder, JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
@@ -1421,6 +1499,69 @@ mod tests {
         assert_eq!(state.field_value(0), "42");
         assert_eq!(state.display_value(0), Some("Acme:42"));
         assert!(state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn additional_link_display_values_populate_read_only_fields() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "customer".to_string(),
+                    display_name: "customer".to_string(),
+                    data_key: "customer_id".to_string(),
+                    data_type: "int8".to_string(),
+                    is_link: true,
+                    is_computed: false,
+                    link_target_table: Some("customer".to_string()),
+                },
+                FieldDefinition {
+                    original_display_name: "customer.long_name".to_string(),
+                    display_name: "customer.long_name [auto]".to_string(),
+                    data_key: "__link_display_customer_id_1".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                },
+            ],
+        );
+        state.set_reference_displays(vec![ReferenceDisplayFields {
+            reference_field: 0,
+            read_only_fields: vec![1],
+        }]);
+        state.set_table_scripts(Vec::new());
+        state.autocomplete_suggestions = vec![Hit {
+            id: 42,
+            score: 1.0,
+            content_json: r#"{"id":42,"short_name":"ACME","long_name":"Acme Corporation"}"#
+                .to_string(),
+            table_name: "customer".to_string(),
+            row_display_values: vec!["ACME".to_string(), "Acme Corporation".to_string()],
+            row_display_columns: vec!["short_name".to_string(), "long_name".to_string()],
+            position: None,
+        }];
+
+        state.accept_suggestion(
+            0,
+            0,
+            &SuggestionItem::new("ACME Acme Corporation:42", "42"),
+            &SuggestionQuery::whole_field("acme"),
+        );
+
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.display_value(0), Some("ACME:42"));
+        assert_eq!(state.field_value(1), "Acme Corporation");
+        assert!(state.is_computed_field(1));
+        assert_eq!(state.field_name(1), "customer.long_name [auto]");
+        assert_eq!(
+            state.canonical_row_data().unwrap(),
+            HashMap::from([("customer_id".to_string(), "42".to_string())])
+        );
+
+        state.set_field_value(0, String::new());
+        assert_eq!(state.field_value(1), "");
     }
 
     #[test]

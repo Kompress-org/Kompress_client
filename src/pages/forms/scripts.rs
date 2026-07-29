@@ -299,6 +299,7 @@ impl FormComputedProvider {
             .fields
             .iter()
             .enumerate()
+            .filter(|(idx, _)| !form_state.is_reference_display(*idx))
             .map(|(idx, field)| (field.data_key.clone(), idx))
             .collect::<HashMap<_, _>>();
 
@@ -545,6 +546,7 @@ fn client_script_target_index_map(form_state: &FormState) -> HashMap<String, usi
         .fields
         .iter()
         .enumerate()
+        .filter(|(idx, _)| !form_state.is_reference_display(*idx))
         .map(|(idx, field)| (field.data_key.as_str(), idx))
         .collect::<HashMap<_, _>>();
 
@@ -643,7 +645,9 @@ pub fn compute_script_field_updates(
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.is_computed)
+        .filter(|(index, field)| {
+            field.is_computed && !form_state.is_reference_display(*index)
+        })
         .filter_map(|(index, _)| {
             form_state
                 .values

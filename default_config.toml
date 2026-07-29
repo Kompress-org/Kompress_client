@@ -71,7 +71,7 @@ delete = ["delete"]
 [picker]
 # Default ordering for the current-table form picker. Uncomment one example.
 # default_order_by = "position desc"
-default_order_by = "row_display_column asc"
+default_order_by = "row_display_columns asc"
 # default_order_by = "created_at desc"
 
 [key_menu]

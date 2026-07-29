@@ -636,7 +636,7 @@ show_keybindings = false
         let config = config_from(
             r#"
 [picker]
-default_order_by = "row_display_column asc"
+default_order_by = "row_display_columns asc"
 "#,
         );
 

@@ -239,7 +239,7 @@ fn build_order_by_picker_entries(
 ) -> Vec<PickerEntry> {
     let mut columns = vec![
         "position".to_string(),
-        "row_display_column".to_string(),
+        "row_display_columns".to_string(),
         "id".to_string(),
         "created_at".to_string(),
     ];
@@ -779,7 +779,7 @@ pub fn complete_order_by_query(query: &str, order_by: &str) -> String {
     format!("{} ", completed.join(" "))
 }
 
-pub fn selected_target_row(picker: &PickerData) -> Option<(String, i64, String)> {
+pub fn selected_target_row(picker: &PickerData) -> Option<(String, i64, String, Vec<String>)> {
     if !target_scope_is_active(&picker.input_ref().text()) {
         return None;
     }
@@ -795,8 +795,19 @@ pub fn selected_target_row(picker: &PickerData) -> Option<(String, i64, String)>
         .iter()
         .find(|field| field.key == "record_id")
         .and_then(|field| field.value.parse::<i64>().ok())?;
+    let row_display_values = entry
+        .fields
+        .iter()
+        .find(|field| field.key == "row_display_values")
+        .and_then(|field| serde_json::from_str(&field.value).ok())
+        .unwrap_or_default();
 
-    Some((target_column, record_id, entry.label.clone()))
+    Some((
+        target_column,
+        record_id,
+        entry.label.clone(),
+        row_display_values,
+    ))
 }
 
 pub fn selected_target_column_option(picker: &PickerData) -> Option<(String, String)> {
@@ -929,7 +940,7 @@ fn build_picker_entry(
             .map(|position| display_name_for_hit_with_identifier(hit, position))
             .unwrap_or_else(|| display.clone())
     } else if target_column.is_some() {
-        format!("{}:{}", hit.table_name, hit.id)
+        display.clone()
     } else {
         match search_scope {
             FormPickerSearchScope::CurrentTable => display.clone(),
@@ -978,6 +989,10 @@ fn build_picker_entry(
         PickerField::new("table", &hit.table_name),
         PickerField::new("data", aggregate),
         PickerField::new("completion", row_option_completion_text(&label)),
+        PickerField::new(
+            "row_display_values",
+            serde_json::to_string(&hit.row_display_values).unwrap_or_default(),
+        ),
     ];
     if let Some(target_column) = target_column {
         fields.push(PickerField::new("target", target_column));
@@ -1801,13 +1816,13 @@ mod tests {
             "finance/invoice",
             &form_state,
             FormPickerSearchScope::CurrentTable,
-            Some("row_display_column asc"),
+            Some("row_display_columns asc"),
         );
 
         assert!(picker.input_ref().text().is_empty());
         assert_eq!(
             picker.form_mode_ref().unwrap().default_order_by.as_deref(),
-            Some("row_display_column asc")
+            Some("row_display_columns asc")
         );
     }
 
@@ -1837,9 +1852,9 @@ mod tests {
     fn configured_default_order_is_applied_without_becoming_explicit() {
         let mut parsed = parse_form_picker_query("", &query_context());
 
-        apply_default_order(&mut parsed, Some("row_display_column asc"));
+        apply_default_order(&mut parsed, Some("row_display_columns asc"));
 
-        assert_eq!(parsed.order.column, "row_display_column");
+        assert_eq!(parsed.order.column, "row_display_columns");
         assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
         assert!(!parsed.order_explicit);
     }
@@ -1848,7 +1863,7 @@ mod tests {
     fn explicit_order_overrides_configured_default() {
         let mut parsed = parse_form_picker_query("%order_by created_at desc", &query_context());
 
-        apply_default_order(&mut parsed, Some("row_display_column asc"));
+        apply_default_order(&mut parsed, Some("row_display_columns asc"));
 
         assert_eq!(parsed.order.column, "created_at");
         assert_eq!(parsed.order.direction, SearchOrderDirection::Desc);
@@ -1858,12 +1873,12 @@ mod tests {
     #[test]
     fn order_by_is_parsed_without_leaking_into_search_text() {
         let parsed = parse_form_picker_query(
-            "%data acme %order_by row_display_column asc",
+            "%data acme %order_by row_display_columns asc",
             &query_context(),
         );
 
         assert_eq!(parsed.free_query, "acme");
-        assert_eq!(parsed.order.column, "row_display_column");
+        assert_eq!(parsed.order.column, "row_display_columns");
         assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
         assert!(parsed.order_error.is_none());
     }
@@ -1892,7 +1907,7 @@ mod tests {
         assert!(
             entries
                 .iter()
-                .any(|entry| entry.label == "row_display_column asc")
+                .any(|entry| entry.label == "row_display_columns asc")
         );
     }
 
@@ -2261,14 +2276,14 @@ mod tests {
     }
 
     #[test]
-    fn target_id_results_use_compact_table_id_label() {
+    fn target_id_results_keep_all_display_values_on_one_line() {
         let hit = Hit {
             id: 1,
             score: 1.0,
-            content_json: r#"{"id":1,"name":"aa"}"#.to_string(),
+            content_json: r#"{"id":1,"short_name":"aa","long_name":"Long name"}"#.to_string(),
             table_name: "customer".to_string(),
-            row_display_values: vec!["aa".to_string()],
-            row_display_columns: vec!["name".to_string()],
+            row_display_values: vec!["aa".to_string(), "Long name".to_string()],
+            row_display_columns: vec!["short_name".to_string(), "long_name".to_string()],
             position: None,
         };
 
@@ -2283,11 +2298,11 @@ mod tests {
             false,
         );
 
-        assert_eq!(entry.label, "customer:1");
+        assert_eq!(entry.label, "aa Long name:1");
     }
 
     #[test]
-    fn target_mode_results_use_compact_table_id_label_for_text_queries() {
+    fn target_mode_text_results_use_the_configured_display_label() {
         let hit = Hit {
             id: 3,
             score: 1.0,
@@ -2309,7 +2324,7 @@ mod tests {
             false,
         );
 
-        assert_eq!(entry.label, "table_1:3");
+        assert_eq!(entry.label, "a:3");
     }
 
     #[test]
@@ -2377,7 +2392,12 @@ mod tests {
 
         assert_eq!(
             selected_target_row(&picker),
-            Some(("customer_id".to_string(), 3, "customer:3".to_string()))
+            Some((
+                "customer_id".to_string(),
+                3,
+                "Acme:3".to_string(),
+                vec!["Acme".to_string()],
+            ))
         );
     }
 

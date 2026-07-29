@@ -5,7 +5,9 @@ use crate::pages::forms::logic::SaveOutcome;
 use crate::pages::forms::scripts::{FormTableScript, form_scripts_from_response};
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
-use crate::pages::forms::{FieldDefinition, FormState, LoadedFormRecord};
+use crate::pages::forms::{
+    FieldDefinition, FormState, LoadedFormRecord, ReferenceDisplayFields,
+};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::columns::is_system_column;
@@ -92,43 +94,76 @@ impl UiService {
             })
             .collect();
 
-        // Now, find and APPEND definitions for LINK fields based on the `_id` convention.
-        let link_fields: Vec<FieldDefinition> = table_structure
+        // Append each real link field followed by immutable projections of its
+        // target table's additional configured display columns.
+        let mut reference_displays = Vec::new();
+        for col in table_structure
             .columns
             .iter()
-            .filter(|col| col.name.ends_with("_id")) // Find all foreign key columns
-            .map(|col| {
-                // The table we link to is derived from the column name.
-                // e.g., "test_diacritics_id" -> "test_diacritics"
-                let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
+            .filter(|col| col.name.ends_with("_id"))
+        {
+            let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
+            let full_target_table_name = app_state
+                .profile_tree
+                .profiles
+                .iter()
+                .find(|p| p.name == profile_name)
+                .and_then(|p| {
+                    p.tables
+                        .iter()
+                        .find(|t| t.name.ends_with(target_table_base))
+                })
+                .map_or(target_table_base.to_string(), |t| t.name.clone());
+            let target_detail = profile_details
+                .tables
+                .iter()
+                .find(|table| table.name == full_target_table_name);
 
-                // Find the full table name from the profile tree for display.
-                // e.g., "test_diacritics" -> "2025_test_diacritics"
-                let full_target_table_name = app_state
-                    .profile_tree
-                    .profiles
-                    .iter()
-                    .find(|p| p.name == profile_name)
-                    .and_then(|p| {
-                        p.tables
-                            .iter()
-                            .find(|t| t.name.ends_with(target_table_base))
-                    })
-                    .map_or(target_table_base.to_string(), |t| t.name.clone());
+            let reference_field = fields.len();
+            fields.push(FieldDefinition {
+                original_display_name: full_target_table_name.clone(),
+                display_name: full_target_table_name.clone(),
+                data_key: col.name.clone(),
+                data_type: col.data_type.clone(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some(full_target_table_name.clone()),
+            });
 
-                FieldDefinition {
-                    original_display_name: full_target_table_name.clone(),
-                    display_name: full_target_table_name.clone(),
-                    data_key: col.name.clone(), // The actual FK column name
-                    data_type: col.data_type.clone(),
-                    is_link: true,
-                    is_computed: false,
-                    link_target_table: Some(full_target_table_name),
+            let mut read_only_fields = Vec::new();
+            if let Some(target_detail) = target_detail {
+                for (position, display_column) in
+                    target_detail.row_display_columns.iter().enumerate().skip(1)
+                {
+                    let field_index = fields.len();
+                    let data_type = target_detail
+                        .columns
+                        .iter()
+                        .find(|column| column.name == *display_column)
+                        .map(|column| column.field_type.clone())
+                        .unwrap_or_else(|| "text".to_string());
+                    let original_display_name =
+                        format!("{}.{}", full_target_table_name, display_column);
+                    fields.push(FieldDefinition {
+                        original_display_name: original_display_name.clone(),
+                        display_name: format!("{} [auto]", original_display_name),
+                        data_key: format!(
+                            "__link_display_{}_{}",
+                            col.name, position
+                        ),
+                        data_type,
+                        is_link: false,
+                        is_computed: true,
+                        link_target_table: None,
+                    });
+                    read_only_fields.push(field_index);
                 }
-            })
-            .collect();
-
-        fields.extend(link_fields);
+            }
+            reference_displays.push(ReferenceDisplayFields {
+                reference_field,
+                read_only_fields,
+            });
+        }
 
         #[cfg(feature = "ui-debug")]
         {
@@ -148,6 +183,7 @@ impl UiService {
         }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+        form_state.set_reference_displays(reference_displays);
         if let Some(current_types) = table_column_types.get(table_name) {
             for field in &mut form_state.fields {
                 if let Some(logical_type) = current_types.get(&field.data_key) {

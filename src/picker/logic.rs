@@ -310,7 +310,7 @@ pub fn select_picker_entry(
         return None;
     }
 
-    if let Some((target_column, record_id, display_label)) = orchestrator
+    if let Some((target_column, record_id, display_label, row_display_values)) = orchestrator
         .with_picker(crate::pages::forms::picker::selected_target_row)
         .flatten()
     {
@@ -326,9 +326,11 @@ pub fn select_picker_entry(
             {
                 let form_state = editor.data_provider_mut();
                 form_state.set_field_value_with_mode(field_index, record_id.to_string(), true);
-                form_state
-                    .link_display_map
-                    .insert(field_index, display_label.clone());
+                form_state.apply_link_hydration(
+                    field_index,
+                    &row_display_values,
+                    record_id,
+                );
                 crate::pages::forms::scripts::clear_dependent_script_fields(
                     form_state,
                     field_index,
