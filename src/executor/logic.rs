@@ -1143,6 +1143,7 @@ impl ActionExecutor {
             let before = state.interaction.command_input.text().to_string();
             let _ = state.interaction.command_input.input_mut().input(ev);
             if before != state.interaction.command_input.text() {
+                state.interaction.command_input.input_changed();
                 command_resolver.touch();
                 state
                     .interaction
@@ -1314,9 +1315,39 @@ impl ActionExecutor {
                             }
 
                             if matches!(target, Some(FocusTarget::CommandBar))
-                                && state.interaction.command_input.autocomplete_selected()
+                                && state.interaction.command_input.completion_next()
                             {
                                 command_resolver.touch();
+                            }
+                            None
+                        }
+                        KeybindActionCommand::CommandAutocompletePrevious => {
+                            if matches!(target, Some(FocusTarget::CommandBar))
+                                && state.interaction.command_input.completion_previous()
+                            {
+                                command_resolver.touch();
+                            }
+                            None
+                        }
+                        KeybindActionCommand::CommandHistoryNext => {
+                            if matches!(target, Some(FocusTarget::CommandBar))
+                                && state.interaction.command_input.history_next()
+                            {
+                                state
+                                    .interaction
+                                    .command_input
+                                    .refresh_completions(&command_resolver.registry);
+                            }
+                            None
+                        }
+                        KeybindActionCommand::CommandHistoryPrevious => {
+                            if matches!(target, Some(FocusTarget::CommandBar))
+                                && state.interaction.command_input.history_previous()
+                            {
+                                state
+                                    .interaction
+                                    .command_input
+                                    .refresh_completions(&command_resolver.registry);
                             }
                             None
                         }

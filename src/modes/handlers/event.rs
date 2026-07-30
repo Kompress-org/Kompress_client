@@ -65,22 +65,6 @@ impl EventHandler {
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())
             .inherit_keybinding(
-                key_mode_id(KeyMode::Command),
-                ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::CommandExecute,
-                )),
-                key_mode_id(KeyMode::General),
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
-            )
-            .inherit_keybinding(
-                key_mode_id(KeyMode::Command),
-                ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::ExitCommandMode,
-                )),
-                key_mode_id(KeyMode::General),
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
-            )
-            .inherit_keybinding(
                 key_mode_id(KeyMode::Common),
                 ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
                 key_mode_id(KeyMode::General),
@@ -268,13 +252,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             return action;
         }
 
-        let cmd = self
-            .app_state()
-            .interaction
-            .command_input
-            .text()
-            .trim()
-            .to_string();
+        let cmd = self.app_state.interaction.command_input.submit();
         if cmd == "theme" {
             return ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::CommandIncomplete,

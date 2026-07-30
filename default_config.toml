@@ -49,7 +49,6 @@ save_and_next_entry = ["Home"]
 revert_and_previous_entry = ["End"]
 
 [keybindings.command]
-exit_command_mode = ["ctrl+g"]
 command_backspace = ["backspace"]
 
 [keybindings.picker]

@@ -198,6 +198,24 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "command_autocomplete",
             "Autocomplete in command mode / pickers",
         ),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CommandAutocompletePrevious),
+            "command_autocomplete_previous",
+            "Select the previous command completion",
+        )
+        .modes(COMMAND),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CommandHistoryNext),
+            "command_history_next",
+            "Select the next command history entry",
+        )
+        .modes(COMMAND),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CommandHistoryPrevious),
+            "command_history_previous",
+            "Select the previous command history entry",
+        )
+        .modes(COMMAND),
         // --- Buffers ---
         BindableActionInfo::new(
             buf(KeybindActionBuffer::NextBuffer),
@@ -299,16 +317,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         "backspace",
         cmd(KeybindActionCommand::CommandBackspace),
     );
-    bind(
-        &mut reg,
-        "command",
-        "tab",
-        cmd(KeybindActionCommand::CommandAutocomplete),
-    );
-    bind(&mut reg, "command", "up", nav(KeybindDefaults::Up));
-    bind(&mut reg, "command", "ctrl+p", nav(KeybindDefaults::Up));
-    bind(&mut reg, "command", "down", nav(KeybindDefaults::Down));
-    bind(&mut reg, "command", "ctrl+n", nav(KeybindDefaults::Down));
+    tui_pages::bind_helix_prompt_defaults(reg.map_mut("command"));
 
     // Palette overlay.
     bind(
@@ -398,5 +407,55 @@ enter_command_mode = [":"]
             response,
             PipelineResponse::Type(chord) if chord.code == KeyCode::Char(':')
         ));
+    }
+
+    #[test]
+    fn shipped_config_preserves_helix_prompt_bindings() {
+        let raw = include_str!("../../default_config.toml");
+        let client_config: crate::config::binds::config::Config =
+            toml::from_str(raw).expect("config.toml parses into client Config");
+        let kb_toml = client_config
+            .library_keybinding_toml()
+            .expect("config.toml translates to library schema");
+        let config = KeybindingConfig::from_toml(&kb_toml).expect("config.toml keymap parses");
+        let (_store, registry, _report) =
+            BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
+                .expect("binding store builds");
+        let mut pipeline = InputPipeline::new(registry, 1000);
+        let cases = [
+            (
+                KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
+                KeybindActionCommand::CommandHistoryNext,
+            ),
+            (
+                KeyEvent::new(KeyCode::Down, KeyModifiers::empty()),
+                KeybindActionCommand::CommandHistoryNext,
+            ),
+            (
+                KeyEvent::new(KeyCode::Tab, KeyModifiers::empty()),
+                KeybindActionCommand::CommandAutocomplete,
+            ),
+            (
+                KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
+                KeybindActionCommand::CommandAutocompletePrevious,
+            ),
+            (
+                KeyEvent::new(KeyCode::Enter, KeyModifiers::empty()),
+                KeybindActionCommand::CommandExecute,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                KeybindActionCommand::ExitCommandMode,
+            ),
+        ];
+
+        for (key, command_action) in cases {
+            assert_eq!(
+                pipeline.process(key, &["command"], true),
+                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    command_action
+                )))
+            );
+        }
     }
 }

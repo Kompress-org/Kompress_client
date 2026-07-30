@@ -78,7 +78,7 @@ pub fn route_submit(
 ) -> OverlayInputResult {
     match target {
         FocusTarget::CommandBar => {
-            let cmd = state.interaction.command_input.text().trim().to_string();
+            let cmd = state.interaction.command_input.submit();
             OverlayInputResult::Submit(OverlaySubmission::Command(cmd))
         }
         FocusTarget::FindFilePalette => {

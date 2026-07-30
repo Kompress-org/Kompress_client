@@ -11,6 +11,9 @@ pub enum KeybindActionCommand {
     CommandExecute, // "Enter pressed" - gets intercepted by orchestrator
     CommandBackspace,
     CommandAutocomplete,
+    CommandAutocompletePrevious,
+    CommandHistoryNext,
+    CommandHistoryPrevious,
     CommandIncomplete,
     CommandUnknown,
 
@@ -100,5 +103,23 @@ pub enum ResolvedAction {
 impl From<CanvasAction> for ResolvedAction {
     fn from(action: CanvasAction) -> Self {
         ResolvedAction::Canvas(action)
+    }
+}
+
+impl From<tui_pages::PromptAction> for ResolvedAction {
+    fn from(action: tui_pages::PromptAction) -> Self {
+        use tui_pages::PromptAction;
+
+        let action = match action {
+            PromptAction::HistoryNext => KeybindActionCommand::CommandHistoryNext,
+            PromptAction::HistoryPrevious => KeybindActionCommand::CommandHistoryPrevious,
+            PromptAction::CompletionNext => KeybindActionCommand::CommandAutocomplete,
+            PromptAction::CompletionPrevious => {
+                KeybindActionCommand::CommandAutocompletePrevious
+            }
+            PromptAction::Submit => KeybindActionCommand::CommandExecute,
+            PromptAction::Close => KeybindActionCommand::ExitCommandMode,
+        };
+        ResolvedAction::Keybind(KeybindAction::CommandLine(action))
     }
 }

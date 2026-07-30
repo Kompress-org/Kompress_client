@@ -6,7 +6,7 @@ use crate::interaction::input_registry;
 use client::config::binds::config::{
     ColorsConfig, CommandAliases, Config, EditorConfig, EditorKeybindingMode, ModeKeybindings,
 };
-use client::interaction::action::{KeybindAction, ResolvedAction};
+use client::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{KeyChord, parse_binding};
 
@@ -118,20 +118,24 @@ mod system_defaults {
     }
 
     #[test]
-    fn system_defaults_command_has_exit_without_execute() {
+    fn system_defaults_command_has_helix_prompt_controls() {
         let reg = input_registry::system_defaults();
         let command = reg.maps.get("command").unwrap();
 
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
-        assert!(
-            !command.bindings.contains_key(&enter_seq),
-            "Enter should be inherited from general nav_select"
+        assert_eq!(
+            command.bindings.get(&enter_seq),
+            Some(&ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::CommandExecute
+            )))
         );
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
-        assert!(
-            !command.bindings.contains_key(&esc_seq),
-            "Esc should be inherited from general nav_esc"
+        assert_eq!(
+            command.bindings.get(&esc_seq),
+            Some(&ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::ExitCommandMode
+            )))
         );
     }
 

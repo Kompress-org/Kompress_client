@@ -490,7 +490,7 @@ fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipelin
 // =============================================================================
 
 #[rstest]
-fn test_command_mode_execute_is_not_direct_builtin(
+fn test_command_mode_execute(
     test_config: Config,
     mut test_pipeline: InputPipeline,
 ) {
@@ -502,25 +502,34 @@ fn test_command_mode_execute_is_not_direct_builtin(
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(response, PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::CommandExecute
+        )))
+    ));
 }
 
 #[rstest]
 fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["command".to_string()];
 
-    // Esc is inherited from general nav_esc at runtime, not directly bound here.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    assert!(matches!(response, PipelineResponse::Type(_)));
+    assert!(matches!(
+        response,
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::ExitCommandMode
+        )))
+    ));
 
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        key_event(KeyCode::Char('c'), KeyModifiers::CONTROL),
         modes.clone(),
         &test_config,
     );

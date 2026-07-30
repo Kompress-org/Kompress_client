@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use tui_pages::canvas::{FormEditor, TextInputState};
-use tui_pages::{CommandRegistry, CompletionEntry, CompletionMenuData, KeyMenuData};
+use tui_pages::{CommandRegistry, CompletionEntry, KeyMenuData, PromptData};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FormDraftKey {
@@ -45,9 +45,7 @@ pub struct UiState {
 }
 
 pub struct CommandBarState {
-    input: TextInputState,
-    completions: CompletionMenuData,
-    completion_tab_active: bool,
+    prompt: PromptData,
     theme_names: Vec<String>,
 }
 
@@ -60,45 +58,58 @@ impl CommandBarState {
     }
 
     pub fn text(&self) -> &str {
-        self.input.current_text()
+        self.prompt.text()
     }
 
     pub fn clear(&mut self) {
-        self.input.set_text("");
-        self.input.enter_edit_mode();
-        self.completions.clear();
-        self.completion_tab_active = false;
+        self.prompt.reset();
     }
 
     pub fn push_char(&mut self, c: char) {
-        self.input.enter_edit_mode();
-        let _ = self.input.insert_char(c);
+        self.prompt.input_mut().enter_edit_mode();
+        let _ = self.prompt.input_mut().insert_char(c);
+        self.prompt.input_changed();
     }
 
     pub fn backspace(&mut self) {
-        let _ = self.input.delete_backward();
+        let _ = self.prompt.input_mut().delete_backward();
+        self.prompt.input_changed();
     }
 
     pub fn input(&self) -> &TextInputState {
-        &self.input
+        self.prompt.input()
     }
 
     pub fn input_mut(&mut self) -> &mut TextInputState {
-        &mut self.input
+        self.prompt.input_mut()
     }
 
-    pub fn completions(&self) -> &CompletionMenuData {
-        &self.completions
+    pub fn input_changed(&mut self) {
+        self.prompt.input_changed();
     }
 
-    pub fn select_next_completion(&mut self) {
-        self.completions.select_next();
-        self.completion_tab_active = false;
+    pub fn completions(&self) -> &tui_pages::CompletionMenuData {
+        self.prompt.completions()
     }
 
-    pub fn select_previous_completion(&mut self) {
-        self.completions.select_previous();
-        self.completion_tab_active = false;
+    pub fn history_next(&mut self) -> bool {
+        self.prompt.history_next()
+    }
+
+    pub fn history_previous(&mut self) -> bool {
+        self.prompt.history_previous()
+    }
+
+    pub fn completion_next(&mut self) -> bool {
+        self.prompt.completion_next()
+    }
+
+    pub fn completion_previous(&mut self) -> bool {
+        self.prompt.completion_previous()
+    }
+
+    pub fn submit(&mut self) -> String {
+        self.prompt.submit()
     }
 
     fn set_theme_completions(&mut self, query: &str) {
@@ -112,8 +123,7 @@ impl CommandBarState {
                     .with_insert_text(format!("theme {name}"))
             })
             .collect::<Vec<_>>();
-        self.completions.set_entries(entries);
-        self.completion_tab_active = false;
+        self.prompt.set_completions(entries);
     }
 
     pub fn refresh_completions(&mut self, registry: &CommandRegistry<ResolvedAction>) {
@@ -127,7 +137,7 @@ impl CommandBarState {
         }
 
         let action_registry = actions::action_registry();
-        let entries = registry
+        let mut entries = registry
             .completions(self.text())
             .into_iter()
             .map(|hint| {
@@ -144,36 +154,20 @@ impl CommandBarState {
                 CompletionEntry::new(hint.alias, description)
             })
             .collect::<Vec<_>>();
-        self.completions.set_entries(entries);
-        self.completion_tab_active = false;
-    }
-
-    pub fn autocomplete_selected(&mut self) -> bool {
-        if self.completion_tab_active {
-            self.completions.select_next();
+        if !input.is_empty() && "theme".starts_with(input) {
+            entries.push(
+                CompletionEntry::new("theme", "Switch color theme").with_insert_text("theme "),
+            );
+            entries.sort_by(|left, right| left.value.cmp(&right.value));
         }
-        let Some(insert_text) = self
-            .completions
-            .selected_entry()
-            .map(|entry| entry.insert_text.clone())
-        else {
-            return false;
-        };
-        self.input.set_text(insert_text);
-        self.input.enter_edit_mode();
-        self.completion_tab_active = true;
-        true
+        self.prompt.set_completions(entries);
     }
 }
 
 impl Default for CommandBarState {
     fn default() -> Self {
-        let mut input = TextInputState::default();
-        input.enter_edit_mode();
         Self {
-            input,
-            completions: CompletionMenuData::default(),
-            completion_tab_active: false,
+            prompt: PromptData::default(),
             theme_names: Vec::new(),
         }
     }
@@ -708,31 +702,49 @@ mod tests {
     #[test]
     fn typing_theme_shows_available_theme_names() {
         let mut command_bar = command_bar();
-        command_bar.input.set_text("theme");
+        command_bar.input_mut().set_text("theme");
 
         command_bar.refresh_completions(&command_registry::system_defaults());
 
-        assert_eq!(command_bar.completions.entries().len(), 3);
+        assert_eq!(command_bar.completions().entries().len(), 3);
         assert_eq!(
-            command_bar.completions.entries()[0].insert_text,
+            command_bar.completions().entries()[0].insert_text,
             "theme catppuccin_frappe"
         );
+        assert!(command_bar.completion_next());
+        assert_eq!(command_bar.text(), "theme catppuccin_frappe");
+    }
+
+    #[test]
+    fn partial_theme_command_can_be_completed_without_registering_an_action() {
+        let mut command_bar = command_bar();
+        command_bar.input_mut().set_text("the");
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        let theme = command_bar
+            .completions()
+            .entries()
+            .iter()
+            .find(|entry| entry.value == "theme")
+            .expect("theme completion is available");
+        assert_eq!(theme.insert_text, "theme ");
     }
 
     #[test]
     fn theme_completions_filter_available_theme_names() {
         let mut command_bar = command_bar();
-        command_bar.input.set_text("theme catppuccin_f");
+        command_bar.input_mut().set_text("theme catppuccin_f");
 
         command_bar.refresh_completions(&command_registry::system_defaults());
 
-        assert_eq!(command_bar.completions.entries().len(), 1);
+        assert_eq!(command_bar.completions().entries().len(), 1);
         assert_eq!(
-            command_bar.completions.entries()[0].value,
+            command_bar.completions().entries()[0].value,
             "catppuccin_frappe"
         );
         assert_eq!(
-            command_bar.completions.entries()[0].insert_text,
+            command_bar.completions().entries()[0].insert_text,
             "theme catppuccin_frappe"
         );
     }
@@ -740,15 +752,34 @@ mod tests {
     #[test]
     fn theme_completions_are_shown_after_trailing_space() {
         let mut command_bar = command_bar();
-        command_bar.input.set_text("theme ");
+        command_bar.input_mut().set_text("theme ");
 
         command_bar.refresh_completions(&command_registry::system_defaults());
 
-        assert_eq!(command_bar.completions.entries().len(), 3);
+        assert_eq!(command_bar.completions().entries().len(), 3);
         assert_eq!(
-            command_bar.completions.entries()[0].value,
+            command_bar.completions().entries()[0].value,
             "catppuccin_frappe"
         );
-        assert_eq!(command_bar.completions.entries()[2].value, "gruvbox");
+        assert_eq!(command_bar.completions().entries()[2].value, "gruvbox");
+    }
+
+    #[test]
+    fn command_history_restores_the_draft_after_newest_entry() {
+        let mut command_bar = command_bar();
+        command_bar.input_mut().set_text("write");
+        assert_eq!(command_bar.submit(), "write");
+        command_bar.input_mut().set_text("theme gruvbox");
+        assert_eq!(command_bar.submit(), "theme gruvbox");
+        command_bar.input_mut().set_text("draft");
+
+        assert!(command_bar.history_previous());
+        assert_eq!(command_bar.text(), "theme gruvbox");
+        assert!(command_bar.history_previous());
+        assert_eq!(command_bar.text(), "write");
+        assert!(command_bar.history_next());
+        assert_eq!(command_bar.text(), "theme gruvbox");
+        assert!(command_bar.history_next());
+        assert_eq!(command_bar.text(), "draft");
     }
 }
