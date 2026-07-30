@@ -24,6 +24,7 @@ async fn test_partial_update_preserves_other_fields(
             context.profile_name.clone(),
             context.table_name.clone(),
             initial_data,
+            PostOperation::new(),
         )
         .await
         .expect("Setup: Failed to create record for partial update test");
@@ -107,6 +108,7 @@ async fn test_data_edge_cases_and_unicode(
                 context.profile_name.clone(),
                 context.table_name.clone(),
                 data,
+                PostOperation::new(),
             )
             .await
             .expect(&format!("POST should succeed for case: {}", case_name));
@@ -156,6 +158,7 @@ async fn test_numeric_and_null_edge_cases(
             context.profile_name.clone(),
             context.table_name.clone(),
             null_data,
+            PostOperation::new(),
         )
         .await
         .expect("POST with NULL value should succeed");
@@ -205,6 +208,7 @@ async fn test_concurrent_updates_on_same_record(
             context.profile_name.clone(),
             context.table_name.clone(),
             initial_data,
+            PostOperation::new(),
         )
         .await
         .expect("Setup: Failed to create record for concurrency test");

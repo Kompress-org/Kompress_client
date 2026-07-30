@@ -21,6 +21,7 @@ async fn test_steel_script_validation_success(#[future] form_test_context: FormT
         context.profile_name.clone(),
         context.table_name.clone(),
         valid_data,
+        PostOperation::new(),
     ).await;
 
     match result {
@@ -65,6 +66,7 @@ async fn test_steel_script_validation_failure(#[future] form_test_context: FormT
             context.profile_name.clone(),
             context.table_name.clone(),
             invalid_data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -97,6 +99,7 @@ async fn test_steel_script_validation_on_update(#[future] form_test_context: For
         context.profile_name.clone(),
         context.table_name.clone(),
         initial_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -155,6 +158,7 @@ async fn test_boolean_data_type(#[future] form_test_context: FormTestContext) {
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -204,6 +208,7 @@ async fn test_numeric_data_types(#[future] form_test_context: FormTestContext) {
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -251,6 +256,7 @@ async fn test_timestamp_data_type(#[future] form_test_context: FormTestContext) 
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -298,6 +304,7 @@ async fn test_invalid_data_types(#[future] form_test_context: FormTestContext) {
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -333,6 +340,7 @@ async fn test_foreign_key_valid_relationship(#[future] form_test_context: FormTe
         context.profile_name.clone(),
         "companies".to_string(), // Assuming companies table exists
         parent_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(parent_response) = parent_result {
@@ -347,6 +355,7 @@ async fn test_foreign_key_valid_relationship(#[future] form_test_context: FormTe
             context.profile_name.clone(),
             "contacts".to_string(), // Assuming contacts table exists
             child_data,
+            PostOperation::new(),
         ).await;
 
         match child_result {
@@ -379,6 +388,7 @@ async fn test_foreign_key_invalid_relationship(#[future] form_test_context: Form
         context.profile_name.clone(),
         "contacts".to_string(),
         invalid_child_data,
+        PostOperation::new(),
     ).await;
 
     match result {
@@ -412,6 +422,7 @@ async fn test_update_deleted_record_behavior(#[future] form_test_context: FormTe
         context.profile_name.clone(),
         context.table_name.clone(),
         initial_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -482,6 +493,7 @@ async fn test_delete_already_deleted_record(#[future] form_test_context: FormTes
         context.profile_name.clone(),
         context.table_name.clone(),
         initial_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -539,6 +551,7 @@ async fn test_large_data_handling(#[future] form_test_context: FormTestContext) 
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -588,6 +601,7 @@ async fn test_sql_injection_attempts(#[future] form_test_context: FormTestContex
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         match result {
@@ -634,6 +648,7 @@ async fn test_concurrent_operations_with_same_data(#[future] form_test_context: 
                 context_clone.profile_name,
                 context_clone.table_name,
                 data,
+                PostOperation::new(),
             ).await
         });
         handles.push(handle);
@@ -695,6 +710,7 @@ async fn test_bulk_operations_performance(#[future] form_test_context: FormTestC
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await {
             successful_operations += 1;
             created_ids.push(response.inserted_id);

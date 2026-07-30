@@ -220,17 +220,22 @@ async fn persist_form_state(
     let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;
 
-    let is_new_entry = form_state.id == 0
-        || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
-        || (form_state.total_count == 0 && form_state.current_position == 1);
+    let is_new_entry = is_new_entry(form_state);
 
     let outcome = if is_new_entry {
+        let operation = form_state.post_operation();
         let response = grpc_client
-            .post_table_data(profile_name.clone(), table_name.clone(), converted_data)
+            .post_table_data(
+                profile_name.clone(),
+                table_name.clone(),
+                converted_data,
+                operation,
+            )
             .await
             .context("Failed to post new table data")?;
 
         if response.success {
+            form_state.pending_post_operation = None;
             form_state.id = response.inserted_id;
             form_state.row_revision = response.row_revision;
             form_state.total_count += 1;
@@ -279,17 +284,37 @@ async fn persist_form_state(
     Ok(outcome)
 }
 
+fn is_new_entry(form_state: &FormState) -> bool {
+    form_state.id == 0
+        || (form_state.total_count > 0
+            && form_state.current_position > form_state.total_count)
+        || (form_state.total_count == 0 && form_state.current_position == 1)
+}
+
 pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option<FormSaveRequest>> {
     let editor_instance = app_state.editor_instance_for_path(path);
-    let Some(form_state) = app_state.form_state_for_instance_ref(&editor_instance) else {
-        return Ok(None);
+    let (cache_key, table_name, form_state, edit_version) = {
+        let Some(form_state) = app_state
+            .editor_for_instance(&editor_instance)
+            .map(|editor| editor.data_provider_mut())
+        else {
+            return Ok(None);
+        };
+
+        if !form_state.has_unsaved_changes {
+            return Ok(None);
+        }
+        if is_new_entry(form_state) && form_state.pending_post_operation.is_none() {
+            form_state.post_operation();
+        }
+
+        (
+            format!("{}.{}", form_state.profile_name, form_state.table_name),
+            form_state.table_name.clone(),
+            form_state.clone(),
+            form_state.edit_version,
+        )
     };
-
-    if !form_state.has_unsaved_changes {
-        return Ok(None);
-    }
-
-    let cache_key = format!("{}.{}", form_state.profile_name, form_state.table_name);
     let schema = app_state
         .schema_cache
         .get(&cache_key)
@@ -297,16 +322,16 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
         .ok_or_else(|| {
             anyhow!(
                 "Schema for table '{}' not found in cache. Cannot save.",
-                form_state.table_name
+                table_name
             )
         })?;
 
     Ok(Some(FormSaveRequest {
         path: path.to_string(),
         editor_instance,
-        form_state: form_state.clone(),
+        form_state,
         schema,
-        edit_version: form_state.edit_version,
+        edit_version,
     }))
 }
 

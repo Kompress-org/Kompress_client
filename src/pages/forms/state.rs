@@ -3,7 +3,7 @@
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
-use crate::services::grpc_client::GrpcClient;
+use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::proto::komp_ac::search::search_response::Hit;
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
@@ -279,6 +279,7 @@ pub struct FormState {
     /// to its original value correctly clears the marker.
     pub baseline_values: Vec<String>,
     pub has_unsaved_changes: bool,
+    pub pending_post_operation: Option<PostOperation>,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
     pub selected_suggestion_index: Option<usize>,
@@ -419,6 +420,7 @@ impl FormState {
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
+            pending_post_operation: None,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
             selected_suggestion_index: None,
@@ -584,6 +586,12 @@ impl FormState {
         self.edit_version = self.edit_version.wrapping_add(1);
     }
 
+    pub fn post_operation(&mut self) -> PostOperation {
+        *self
+            .pending_post_operation
+            .get_or_insert_with(PostOperation::new)
+    }
+
     /// Snapshot the current values as the saved baseline and clear the unsaved
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
@@ -726,6 +734,7 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
+        self.pending_post_operation = None;
         self.id = 0;
         self.row_revision = 0;
         for (index, value) in self.values.iter_mut().enumerate() {
@@ -749,6 +758,7 @@ impl FormState {
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) {
+        self.pending_post_operation = None;
         let response_data = &record.data;
         self.values = self
             .fields
@@ -1084,6 +1094,7 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{ClientFieldSemantic, FieldDefinition, FormState, ReferenceDisplayFields};
+    use crate::services::grpc_client::PostOperation;
     use common::proto::komp_ac::search::search_response::Hit;
     use std::collections::HashMap;
     use tui_pages::canvas::{
@@ -1101,6 +1112,34 @@ mod tests {
             is_computed: false,
             link_target_table: None,
         }
+    }
+
+    #[test]
+    fn resetting_new_row_discards_pending_post_operation() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("text")],
+        );
+        state.pending_post_operation = Some(PostOperation::new());
+
+        state.reset_to_empty();
+
+        assert!(state.pending_post_operation.is_none());
+    }
+
+    #[test]
+    fn new_row_reuses_pending_post_operation_until_reset() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("text")],
+        );
+
+        let first = state.post_operation();
+        let retry = state.post_operation();
+
+        assert_eq!(retry, first);
     }
 
     fn named_semantic_field(data_key: &str, data_type: &str) -> FieldDefinition {

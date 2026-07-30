@@ -96,6 +96,9 @@ pub fn apply_async_save_result(
         .map(|editor| editor.data_provider_mut())
     {
         let unchanged_since_save = form_state.edit_version == result.edit_version;
+        if matches!(result.outcome, SaveOutcome::CreatedNew(_)) {
+            form_state.pending_post_operation = None;
+        }
 
         if unchanged_since_save {
             form_state.id = result.id;

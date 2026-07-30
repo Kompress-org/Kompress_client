@@ -1,6 +1,6 @@
 // client/tests/form_request_tests.rs
 pub use rstest::{fixture, rstest};
-pub use client::services::grpc_client::GrpcClient;
+pub use client::services::grpc_client::{GrpcClient, PostOperation};
 pub use client::state::pages::form::FormState;
 pub use prost_types::Value;
 pub use prost_types::value::Kind;
@@ -149,6 +149,7 @@ async fn populated_test_context() -> FormTestContext {
             context.profile_name.clone(),
             context.table_name.clone(),
             test_data,
+            PostOperation::new(),
         ).await;
     }
     
@@ -167,6 +168,7 @@ async fn test_post_table_data_success(#[future] form_test_context: FormTestConte
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data.clone(),
+        PostOperation::new(),
     ).await;
 
     match result {
@@ -200,6 +202,7 @@ async fn test_post_table_data_minimal_data(#[future] form_test_context: FormTest
         context.profile_name.clone(),
         context.table_name.clone(),
         minimal_data,
+        PostOperation::new(),
     ).await;
 
     assert!(result.is_ok(), "POST with minimal data should succeed");
@@ -248,6 +251,7 @@ async fn test_get_table_data_by_id_with_existing_record(#[future] populated_test
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data.clone(),
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -308,6 +312,7 @@ async fn test_put_table_data_success(#[future] populated_test_context: FormTestC
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -375,6 +380,7 @@ async fn test_delete_table_data_success(#[future] populated_test_context: FormTe
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -452,6 +458,7 @@ async fn test_invalid_column_validation(#[future] form_test_context: FormTestCon
         context.profile_name.clone(),
         context.table_name.clone(),
         invalid_data,
+        PostOperation::new(),
     ).await;
 
     assert!(result.is_err(), "Expected error for undefined column");
@@ -474,6 +481,7 @@ async fn test_data_type_validation(#[future] form_test_context: FormTestContext)
         context.profile_name.clone(),
         context.table_name.clone(),
         type_mismatch_data,
+        PostOperation::new(),
     ).await;
 
     assert!(result.is_err(), "Expected error for wrong data type");
@@ -494,6 +502,7 @@ async fn test_empty_data_validation(#[future] form_test_context: FormTestContext
         context.profile_name.clone(),
         context.table_name.clone(),
         empty_data,
+        PostOperation::new(),
     ).await;
 
     assert!(result.is_err(), "Expected error for empty data");
@@ -518,6 +527,7 @@ async fn test_soft_delete_behavior_comprehensive(#[future] form_test_context: Fo
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(post_response) = post_result {
@@ -589,6 +599,7 @@ async fn test_positional_retrieval_comprehensive(#[future] form_test_context: Fo
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await {
             created_ids.push(response.inserted_id);
         }
@@ -671,6 +682,7 @@ async fn test_complete_crud_workflow(#[future] form_test_context: FormTestContex
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data.clone(),
+        PostOperation::new(),
     ).await;
 
     let created_id = match post_result {
@@ -797,6 +809,7 @@ async fn test_form_state_integration(#[future] form_test_context: FormTestContex
         context.profile_name.clone(),
         context.table_name.clone(),
         test_data,
+        PostOperation::new(),
     ).await {
         let created_id = post_response.inserted_id;
 
@@ -841,6 +854,7 @@ async fn test_concurrent_post_operations(#[future] form_test_context: FormTestCo
                 context_clone.profile_name.clone(),
                 context_clone.table_name.clone(),
                 data,
+                PostOperation::new(),
             ).await
         });
         handles.push(handle);
@@ -890,6 +904,7 @@ async fn test_rapid_sequential_operations(#[future] form_test_context: FormTestC
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await {
             assert!(response.success, "Rapid operation {} should succeed", i);
             successful_operations += 1;
@@ -984,6 +999,7 @@ async fn test_special_characters_and_unicode(#[future] form_test_context: FormTe
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
+            PostOperation::new(),
         ).await;
 
         if let Ok(response) = result {
@@ -1011,6 +1027,7 @@ async fn test_null_and_empty_values(#[future] form_test_context: FormTestContext
         context.profile_name.clone(),
         context.table_name.clone(),
         data,
+        PostOperation::new(),
     ).await;
 
     if let Ok(response) = result {

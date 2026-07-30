@@ -50,6 +50,40 @@ use std::time::Duration;
 use tonic::Request;
 use tonic::metadata::MetadataValue;
 use tonic::transport::{Channel, Endpoint};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PostOperation {
+    idempotency_key: Uuid,
+    created_at: jiff::Timestamp,
+}
+
+impl PostOperation {
+    pub fn new() -> Self {
+        Self {
+            idempotency_key: Uuid::new_v4(),
+            created_at: jiff::Timestamp::now(),
+        }
+    }
+
+    fn add_metadata<T>(self, request: &mut Request<T>) -> Result<()> {
+        request.metadata_mut().insert(
+            "idempotency-key",
+            self.idempotency_key
+                .to_string()
+                .parse()
+                .context("Failed to encode idempotency key")?,
+        );
+        request.metadata_mut().insert(
+            "operation-created-at",
+            self.created_at
+                .to_string()
+                .parse()
+                .context("Failed to encode operation creation time")?,
+        );
+        Ok(())
+    }
+}
 
 #[derive(Clone)]
 pub struct GrpcClient {
@@ -525,13 +559,15 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
         data: HashMap<String, Value>,
+        operation: PostOperation,
     ) -> Result<PostTableDataResponse> {
         let grpc_request = PostTableDataRequest {
             profile_name,
             table_name,
             data,
         };
-        let request = self.tables_data_request(grpc_request)?;
+        let mut request = self.tables_data_request(grpc_request)?;
+        operation.add_metadata(&mut request)?;
         let response = self
             .tables_data_client
             .post_table_data(request)
@@ -663,5 +699,43 @@ impl GrpcClient {
                 order,
             )
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PostOperation;
+    use tonic::Request;
+    use uuid::Uuid;
+
+    #[test]
+    fn post_operation_adds_required_grpc_metadata() {
+        let operation = PostOperation {
+            idempotency_key: Uuid::parse_str("1c32db5c-b7af-4427-bf6e-8f48f75d26bd")
+                .unwrap(),
+            created_at: "2026-07-30T12:00:00Z".parse().unwrap(),
+        };
+        let mut request = Request::new(());
+
+        operation.add_metadata(&mut request).unwrap();
+
+        assert_eq!(
+            request
+                .metadata()
+                .get("idempotency-key")
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "1c32db5c-b7af-4427-bf6e-8f48f75d26bd"
+        );
+        assert_eq!(
+            request
+                .metadata()
+                .get("operation-created-at")
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "2026-07-30T12:00:00Z"
+        );
     }
 }
