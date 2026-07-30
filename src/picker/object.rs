@@ -174,7 +174,7 @@ pub fn build_admin_picker_for_profile(
     }
 
     let mut picker = build_admin_picker(app_state, &admin_state);
-    let all_table_entries = picker.source_entries.clone();
+    let all_table_entries = picker.rows.entries().to_vec();
     picker.set_entries(profile_table_entries(&all_table_entries, profile_name));
     picker.set_implicit_scope("profile", profile_name);
     picker.set_selected_source_index(find_selected_table_entry_source_index(
@@ -267,7 +267,7 @@ pub fn schedule_admin_object_picker_row_search(
     let last_dispatched_query = mode.last_dispatched_query.clone();
 
     let Some(row_query) = parse_admin_row_search_query(&query) else {
-        if showing_rows || picker.source_entries != table_entries {
+        if showing_rows || picker.rows.entries() != table_entries {
             if let Some(mode) = picker.admin_object_mode_mut() {
                 mode.loading = false;
                 mode.showing_rows = false;
@@ -839,7 +839,7 @@ fn find_selected_table_entry_source_index(
         .and_then(|index| admin_state.profiles.get(index))
         .map(|profile| profile.as_str())?;
 
-    picker.source_entries.iter().position(|entry| {
+    picker.rows.entries().iter().position(|entry| {
         let mut kind = None;
         let mut profile = None;
         let mut table = None;
@@ -992,25 +992,25 @@ mod tests {
         let picker = build_admin_picker(&app_state, &admin_state);
 
         assert_eq!(picker.title.as_deref(), Some("admin objects"));
-        assert!(picker.source_entries.iter().any(|entry| {
+        assert!(picker.rows.entries().iter().any(|entry| {
             entry
                 .fields
                 .iter()
                 .any(|f| f.key == "profile" && f.value == "finance")
         }));
-        assert!(picker.source_entries.iter().any(|entry| {
+        assert!(picker.rows.entries().iter().any(|entry| {
             entry
                 .fields
                 .iter()
                 .any(|f| f.key == "table" && f.value == "invoice")
         }));
-        assert!(picker.source_entries.iter().any(|entry| {
+        assert!(picker.rows.entries().iter().any(|entry| {
             entry
                 .fields
                 .iter()
                 .any(|f| f.key == "dependency" && f.value.contains("customer"))
         }));
-        assert!(picker.source_entries.iter().any(|entry| {
+        assert!(picker.rows.entries().iter().any(|entry| {
             entry
                 .fields
                 .iter()
@@ -1025,13 +1025,13 @@ mod tests {
         let mut picker =
             build_admin_picker_for_profile(&app_state, "finance", Some("invoice"), &[]);
 
-        assert!(picker.source_entries.iter().all(|entry| {
+        assert!(picker.rows.entries().iter().all(|entry| {
             entry
                 .fields
                 .iter()
                 .any(|field| field.key == "profile" && field.value == "finance")
         }));
-        assert!(!picker.source_entries.iter().any(|entry| {
+        assert!(!picker.rows.entries().iter().any(|entry| {
             entry
                 .fields
                 .iter()

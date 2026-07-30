@@ -290,7 +290,7 @@ pub fn schedule_active_form_picker_search(
     picker: &mut PickerData,
 ) {
     let query = picker.input.text().to_string();
-    let entries_are_present = !picker.source_entries.is_empty();
+    let entries_are_present = !picker.rows.entries().is_empty();
     let Some(form_picker) = picker.form_mode_ref() else {
         return;
     };
@@ -487,7 +487,7 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let query = picker.input.text().to_string();
     let query_has_text = !query.trim().is_empty();
 
-    let loaded_entries = picker.source_entries.len();
+    let loaded_entries = picker.rows.entries().len();
     if loaded_entries == 0 {
         return;
     }
@@ -533,7 +533,7 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     } else {
         FORM_PICKER_DB_FETCH_MORE_THRESHOLD
     };
-    let selected_index = picker.selected_filtered_index.unwrap_or(0);
+    let selected_index = picker.rows.selected_visible_index().unwrap_or(0);
     if selected_index + fetch_more_threshold < loaded_entries {
         return;
     }
@@ -658,7 +658,7 @@ pub fn apply_pending_picker_results(
                             })
                             .unwrap_or_default();
                         if result.append {
-                            let mut combined = picker.source_entries.clone();
+                            let mut combined = picker.rows.entries().to_vec();
                             combined.extend(entries);
                             picker.set_entries(combined);
                         } else {

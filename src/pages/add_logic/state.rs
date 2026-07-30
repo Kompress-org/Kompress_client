@@ -1129,7 +1129,7 @@ mod tests {
             .input
             .set_text("%table project %kind aggregate".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
-        assert!(picker.source_entries.iter().any(|entry| {
+        assert!(picker.rows.entries().iter().any(|entry| {
             entry.fields.iter().any(|field| {
                 field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD
                     && field.value == "@sum(project.price via )"
@@ -1175,7 +1175,7 @@ mod tests {
 
         let picker = page.build_dependency_picker();
         let references = picker
-            .source_entries
+            .rows.entries()
             .iter()
             .filter_map(|entry| {
                 entry
@@ -1191,7 +1191,7 @@ mod tests {
         assert!(!references.contains(&"@department."));
 
         let amount_entry = picker
-            .source_entries
+            .rows.entries()
             .iter()
             .find(|entry| {
                 entry.fields.iter().any(|field| {
@@ -1249,13 +1249,13 @@ mod tests {
 
         assert!(
             picker
-                .source_entries
+                .rows.entries()
                 .iter()
                 .any(|entry| entry.label == "department")
         );
         assert!(
             picker
-                .source_entries
+                .rows.entries()
                 .iter()
                 .any(|entry| entry.label == "project")
         );
@@ -1264,11 +1264,11 @@ mod tests {
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
         assert!(
             picker
-                .source_entries
+                .rows.entries()
                 .iter()
                 .any(|entry| entry.label == "department")
         );
-        assert!(!picker.source_entries.iter().any(|entry| {
+        assert!(!picker.rows.entries().iter().any(|entry| {
             entry.fields.iter().any(|field| {
                 field.key == ADD_LOGIC_PICKER_REFERENCE_FIELD && field.value == "@department.bonus"
             })
@@ -1279,7 +1279,7 @@ mod tests {
         assert_eq!(picker.input.suggestion_suffix(), Some("bonus"));
 
         let references = picker
-            .source_entries
+            .rows.entries()
             .iter()
             .filter_map(|entry| {
                 entry
@@ -1295,7 +1295,7 @@ mod tests {
         assert!(!references.contains(&"@department.bonus[0]"));
 
         let bonus_entry = picker
-            .source_entries
+            .rows.entries()
             .iter()
             .find(|entry| {
                 entry.fields.iter().any(|field| {
@@ -1316,7 +1316,7 @@ mod tests {
             .input
             .set_text("%table department bonus ".to_string());
         AddLogicPageState::refresh_dependency_picker_entries(&mut picker);
-        assert!(picker.source_entries.is_empty());
+        assert!(picker.rows.entries().is_empty());
         assert_eq!(picker.input.suggestion_suffix(), None);
         assert_eq!(
             AddLogicPageState::selected_dependency_reference(&picker),

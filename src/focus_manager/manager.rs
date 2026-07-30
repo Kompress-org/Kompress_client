@@ -143,7 +143,7 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
                 let result = f(data);
                 *count = data.filtered_len();
                 *index = data
-                    .selected_filtered_index
+                    .rows.selected_visible_index()
                     .unwrap_or(0)
                     .min(count.saturating_sub(1));
                 Some(result)

@@ -393,7 +393,7 @@ fn render_library_items(
             picker
                 .visible_entries()
                 .map(|(filtered_index, entry)| {
-                    let selected = picker.selected_filtered_index == Some(filtered_index);
+                    let selected = picker.rows.selected_visible_index() == Some(filtered_index);
                     let style = if selected {
                         theme.selection
                     } else {
@@ -430,7 +430,7 @@ fn render_library_items(
                 .collect()
         };
         let mut list_state = ratatui::widgets::ListState::default();
-        list_state.select(picker.selected_filtered_index);
+        list_state.select(picker.rows.selected_visible_index());
         f.render_stateful_widget(
             List::new(items).highlight_symbol(""),
             inner,

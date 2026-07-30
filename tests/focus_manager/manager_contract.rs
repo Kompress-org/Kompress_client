@@ -691,14 +691,14 @@ fn picker_next_moves_picker_selection() {
 
     // Initial state - should be at index 0
     let picker_before = fm.with_picker(Clone::clone).unwrap();
-    let index_before = picker_before.selected_filtered_index;
+    let index_before = picker_before.rows.selected_visible_index();
 
     fm.next_client(); // Should move picker selection down
 
     let picker_data = fm.with_picker(Clone::clone).unwrap();
     // Index should have incremented (or moved to next item)
     // The exact behavior depends on picker implementation
-    assert_ne!(picker_data.selected_filtered_index, index_before);
+    assert_ne!(picker_data.rows.selected_visible_index(), index_before);
 }
 
 #[test]
@@ -715,7 +715,7 @@ fn picker_prev_moves_picker_selection() {
     fm.prev_client(); // Should move picker selection up
 
     let picker_data = fm.with_picker(Clone::clone).unwrap();
-    assert_eq!(picker_data.selected_filtered_index, Some(0));
+    assert_eq!(picker_data.rows.selected_visible_index(), Some(0));
 }
 
 // =============================================================================

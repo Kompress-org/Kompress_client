@@ -1481,6 +1481,28 @@ impl ActionExecutor {
                     {
                         return action;
                     }
+                    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+                        match &nav {
+                            KeybindDefaults::Up
+                            | KeybindDefaults::Right
+                            | KeybindDefaults::Prev => {
+                                orchestrator.with_picker_mut(|picker| picker.move_up());
+                                return None;
+                            }
+                            KeybindDefaults::Down
+                            | KeybindDefaults::Left
+                            | KeybindDefaults::Next => {
+                                orchestrator.with_picker_mut(|picker| {
+                                    picker.move_down();
+                                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                                        state, grpc, picker,
+                                    );
+                                });
+                                return None;
+                            }
+                            KeybindDefaults::Select | KeybindDefaults::Escape => {}
+                        }
+                    }
 
                     // Default navigation fallback
                     match nav {
@@ -1521,6 +1543,9 @@ impl ActionExecutor {
                                     return None;
                                 }
 
+                                orchestrator.with_picker_mut(|picker| {
+                                    picker.handle_rows_action(tui_pages::RowsAction::Select)
+                                });
                                 if let Some(selected_action) = orchestrator
                                     .with_picker(
                                         crate::command_palette::keybindings::selected_action,
@@ -1607,6 +1632,14 @@ impl ActionExecutor {
                             None
                         }
                         KeybindDefaults::Escape => {
+                            if matches!(
+                                orchestrator.current_target(),
+                                Some(FocusTarget::Picker)
+                            ) {
+                                orchestrator.with_picker_mut(|picker| {
+                                    picker.handle_rows_action(tui_pages::RowsAction::Exit)
+                                });
+                            }
                             if orchestrator.is_inside_section() {
                                 orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
                             }

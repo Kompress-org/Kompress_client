@@ -418,7 +418,7 @@ pub fn toggle_add_logic_dependency_picker(
     }
 
     let picker = page.build_dependency_picker();
-    if picker.source_entries.is_empty() {
+    if picker.rows.entries().is_empty() {
         state.interaction.command_message = crate::tr!("picker-no-logic-refs");
         return;
     }
@@ -582,7 +582,7 @@ pub fn toggle_document_picker(
                 schema_id,
                 template_name,
             );
-            if picker.source_entries.is_empty() {
+            if picker.rows.entries().is_empty() {
                 state.interaction.command_message = "No documents found.".to_string();
                 return;
             }
