@@ -283,10 +283,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         if let Some(theme_ref) = parse_theme_command(&cmd) {
             let theme_ref = theme_ref.to_string();
             match self.app_state.load_theme(&theme_ref) {
-                Ok(()) => {
-                    self.app_state.interaction.pending_theme_message =
-                        Some(format!("[Theme: {}]", theme_ref));
-                }
+                Ok(()) => {}
                 Err(err) => {
                     self.app_state.interaction.pending_theme_message =
                         Some(format!("[Theme Error: {}]", err));

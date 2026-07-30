@@ -23,6 +23,8 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
+use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
@@ -46,9 +48,17 @@ pub struct CommandBarState {
     input: TextInputState,
     completions: CompletionMenuData,
     completion_tab_active: bool,
+    theme_names: Vec<String>,
 }
 
 impl CommandBarState {
+    fn with_theme_names(theme_names: Vec<String>) -> Self {
+        Self {
+            theme_names,
+            ..Self::default()
+        }
+    }
+
     pub fn text(&self) -> &str {
         self.input.current_text()
     }
@@ -91,21 +101,49 @@ impl CommandBarState {
         self.completion_tab_active = false;
     }
 
+    fn set_theme_completions(&mut self, query: &str) {
+        let query = query.to_lowercase();
+        let entries = self
+            .theme_names
+            .iter()
+            .filter(|name| name.to_lowercase().starts_with(&query))
+            .map(|name| {
+                CompletionEntry::new(name, "Switch color theme")
+                    .with_insert_text(format!("theme {name}"))
+            })
+            .collect::<Vec<_>>();
+        self.completions.set_entries(entries);
+        self.completion_tab_active = false;
+    }
+
     pub fn refresh_completions(&mut self, registry: &CommandRegistry<ResolvedAction>) {
+        let input = self.text().trim_start();
+        if let Some(theme_query) = input.strip_prefix("theme").filter(|suffix| {
+            suffix.is_empty() || suffix.starts_with(char::is_whitespace)
+        }) {
+            let theme_query = theme_query.trim().to_string();
+            self.set_theme_completions(&theme_query);
+            return;
+        }
+
         let action_registry = actions::action_registry();
-        let entries = registry.completions(self.text()).into_iter().map(|hint| {
-            let description = registry
-                .match_action(&hint.alias)
-                .and_then(|action| {
-                    action_registry
-                        .entries()
-                        .iter()
-                        .find(|entry| entry.action == action)
-                        .map(|entry| entry.description.to_string())
-                })
-                .unwrap_or_else(|| hint.action_name.replace('_', " "));
-            CompletionEntry::new(hint.alias, description)
-        });
+        let entries = registry
+            .completions(self.text())
+            .into_iter()
+            .map(|hint| {
+                let description = registry
+                    .match_action(&hint.alias)
+                    .and_then(|action| {
+                        action_registry
+                            .entries()
+                            .iter()
+                            .find(|entry| entry.action == action)
+                            .map(|entry| entry.description.to_string())
+                    })
+                    .unwrap_or_else(|| hint.action_name.replace('_', " "));
+                CompletionEntry::new(hint.alias, description)
+            })
+            .collect::<Vec<_>>();
         self.completions.set_entries(entries);
         self.completion_tab_active = false;
     }
@@ -136,8 +174,35 @@ impl Default for CommandBarState {
             input,
             completions: CompletionMenuData::default(),
             completion_tab_active: false,
+            theme_names: Vec::new(),
         }
     }
+}
+
+fn available_theme_names(client_theme_dir: &Path) -> Vec<String> {
+    let mut theme_dirs = vec![client_theme_dir.to_path_buf()];
+    if let Ok(config_home) = env::var("XDG_CONFIG_HOME") {
+        theme_dirs.push(PathBuf::from(config_home).join("helix").join("themes"));
+    } else if let Ok(home) = env::var("HOME") {
+        theme_dirs.push(PathBuf::from(home).join(".config").join("helix").join("themes"));
+    }
+
+    let mut names = BTreeSet::new();
+    for theme_dir in theme_dirs {
+        let Ok(entries) = fs::read_dir(theme_dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("toml") {
+                continue;
+            }
+            if let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) {
+                names.insert(name.to_string());
+            }
+        }
+    }
+    names.into_iter().collect()
 }
 
 #[cfg(feature = "ui-debug")]
@@ -240,6 +305,7 @@ impl AppState {
         let theme_manager =
             tui_pages::ThemeManager::default_search_paths(client_paths.themes_dir());
         let theme = Theme::from_theme_manager(&theme_manager);
+        let theme_names = available_theme_names(&client_paths.themes_dir());
         Ok(AppState {
             current_dir,
             last_export_path,
@@ -257,7 +323,7 @@ impl AppState {
             pending_print_preview: None,
             ui: UiState::default(),
             interaction: InteractionState {
-                command_input: CommandBarState::default(),
+                command_input: CommandBarState::with_theme_names(theme_names),
                 command_message: String::new(),
                 pending_theme_message: None,
                 pending_command_message: None,
@@ -623,5 +689,66 @@ impl Default for UiState {
             show_sidebar: false,
             show_buffer_list: true,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CommandBarState;
+    use crate::interaction::command_registry;
+
+    fn command_bar() -> CommandBarState {
+        CommandBarState::with_theme_names(vec![
+            "catppuccin_frappe".to_string(),
+            "catppuccin_mocha".to_string(),
+            "gruvbox".to_string(),
+        ])
+    }
+
+    #[test]
+    fn typing_theme_shows_available_theme_names() {
+        let mut command_bar = command_bar();
+        command_bar.input.set_text("theme");
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        assert_eq!(command_bar.completions.entries().len(), 3);
+        assert_eq!(
+            command_bar.completions.entries()[0].insert_text,
+            "theme catppuccin_frappe"
+        );
+    }
+
+    #[test]
+    fn theme_completions_filter_available_theme_names() {
+        let mut command_bar = command_bar();
+        command_bar.input.set_text("theme catppuccin_f");
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        assert_eq!(command_bar.completions.entries().len(), 1);
+        assert_eq!(
+            command_bar.completions.entries()[0].value,
+            "catppuccin_frappe"
+        );
+        assert_eq!(
+            command_bar.completions.entries()[0].insert_text,
+            "theme catppuccin_frappe"
+        );
+    }
+
+    #[test]
+    fn theme_completions_are_shown_after_trailing_space() {
+        let mut command_bar = command_bar();
+        command_bar.input.set_text("theme ");
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        assert_eq!(command_bar.completions.entries().len(), 3);
+        assert_eq!(
+            command_bar.completions.entries()[0].value,
+            "catppuccin_frappe"
+        );
+        assert_eq!(command_bar.completions.entries()[2].value, "gruvbox");
     }
 }
