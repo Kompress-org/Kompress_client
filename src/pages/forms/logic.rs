@@ -625,7 +625,7 @@ fn should_full_refresh_for_canvas_action(
     let current_field = editor.current_field();
     let current_field_is_link = editor.data_provider().is_link_field(current_field);
 
-    matches!(action, CanvasAction::SelectSuggestion)
+    matches!(action, CanvasAction::Rows(tui_pages::RowsAction::Select))
         || (current_field_is_link
             && matches!(
                 action,
@@ -701,7 +701,8 @@ pub fn handle_canvas_side_effects(
             let should_local_recompute =
                 !should_full_refresh && should_local_recompute_for_canvas_action(action);
             let should_clear_dependents =
-                should_local_recompute || matches!(action, CanvasAction::SelectSuggestion);
+                should_local_recompute
+                    || matches!(action, CanvasAction::Rows(tui_pages::RowsAction::Select));
             if should_clear_dependents {
                 let form_state = editor.data_provider_mut();
                 scripts::clear_dependent_script_fields(form_state, current_field);

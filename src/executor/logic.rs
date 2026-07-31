@@ -1007,7 +1007,7 @@ impl ActionExecutor {
                             state,
                             grpc,
                             path,
-                            &CanvasAction::SelectSuggestion,
+                            &CanvasAction::Rows(tui_pages::RowsAction::Select),
                         );
                         Ok(PageActionResult::none())
                     } else {

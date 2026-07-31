@@ -258,21 +258,21 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "focus_prev_pane",
             "Focus the previous pane",
         ),
-        // --- Canvas suggestion actions bindable from the keymap ---
+        // --- Canvas row-owner actions bindable from the keymap ---
         BindableActionInfo::new(
             ResolvedAction::Canvas(CanvasAction::TriggerSuggestions),
             "trigger_suggestions",
             "Open reference suggestions",
         ),
         BindableActionInfo::new(
-            ResolvedAction::Canvas(CanvasAction::SelectSuggestion),
-            "select_suggestion",
-            "Apply the selected suggestion",
+            ResolvedAction::Canvas(CanvasAction::Rows(tui_pages::RowsAction::Select)),
+            "rows_select",
+            "Select the active row",
         ),
         BindableActionInfo::new(
-            ResolvedAction::Canvas(CanvasAction::ExitSuggestions),
-            "exit_suggestions",
-            "Close the suggestion list",
+            ResolvedAction::Canvas(CanvasAction::Rows(tui_pages::RowsAction::Exit)),
+            "rows_exit",
+            "Close the active rows",
         ),
     ];
     tui_pages::ActionRegistry::from_entries(entries)
