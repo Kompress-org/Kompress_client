@@ -178,7 +178,7 @@ fn non_text_keybinding_resolves_while_text_input_is_accepted() {
 fn first_mode_binding_wins_for_same_key() {
     let config = config_with_bindings(|keybindings| {
         bind(&mut keybindings.nor, "next_field", &["tab"]);
-        bind(&mut keybindings.ins, "rows_next", &["tab"]);
+        bind(&mut keybindings.ins, "move_next", &["tab"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
@@ -199,7 +199,7 @@ fn first_mode_binding_wins_for_same_key() {
 #[test]
 fn insert_mode_tab_can_resolve_insert_specific_binding() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.ins, "rows_next", &["tab"]);
+        bind(&mut keybindings.ins, "move_next", &["tab"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config, 1000);
 
@@ -213,8 +213,8 @@ fn insert_mode_tab_can_resolve_insert_specific_binding() {
 
     assert_execute(
         response,
-        ResolvedAction::Canvas(CanvasAction::Rows(tui_pages::RowsAction::Move(
-            tui_pages::RowsMovement::Next,
+        ResolvedAction::Canvas(CanvasAction::Intent(tui_pages::InteractionIntent::Move(
+            tui_pages::InteractionMovement::Next,
         ))),
     );
 }

@@ -1007,7 +1007,7 @@ impl ActionExecutor {
                             state,
                             grpc,
                             path,
-                            &CanvasAction::Rows(tui_pages::RowsAction::Select),
+                            &CanvasAction::Intent(tui_pages::InteractionIntent::Select),
                         );
                         Ok(PageActionResult::none())
                     } else {
@@ -1203,6 +1203,44 @@ impl ActionExecutor {
         buffer: &mut BufferState,
     ) -> Option<AppAction> {
         match action {
+            ResolvedAction::Intent(intent) => {
+                let navigation = match intent {
+                    tui_pages::InteractionIntent::Move(
+                        tui_pages::InteractionMovement::Previous,
+                    )
+                    | tui_pages::InteractionIntent::Move(
+                        tui_pages::InteractionMovement::PagePrevious(_),
+                    )
+                    | tui_pages::InteractionIntent::Move(
+                        tui_pages::InteractionMovement::First,
+                    ) => {
+                        KeybindDefaults::Prev
+                    }
+                    tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
+                    | tui_pages::InteractionIntent::Move(
+                        tui_pages::InteractionMovement::PageNext(_),
+                    )
+                    | tui_pages::InteractionIntent::Move(
+                        tui_pages::InteractionMovement::Last,
+                    ) => {
+                        KeybindDefaults::Next
+                    }
+                    tui_pages::InteractionIntent::Select => KeybindDefaults::Select,
+                    tui_pages::InteractionIntent::Exit => KeybindDefaults::Escape,
+                };
+                Self::route_global(
+                    ResolvedAction::Keybind(KeybindAction::Navigation(navigation)),
+                    state,
+                    orchestrator,
+                    router,
+                    terminal,
+                    grpc,
+                    command_resolver,
+                    navigation_state,
+                    config,
+                    buffer,
+                )
+            }
             ResolvedAction::Keybind(kb) => match kb {
                 // App-level
                 KeybindAction::ForceQuit => {
@@ -1245,16 +1283,6 @@ impl ActionExecutor {
                                 state,
                                 orchestrator,
                                 command_resolver,
-                            );
-                            None
-                        }
-                        KeybindActionCommand::ExitCommandMode => {
-                            CommandHandler::close(
-                                target,
-                                state,
-                                orchestrator,
-                                command_resolver,
-                                navigation_state,
                             );
                             None
                         }
@@ -1329,37 +1357,6 @@ impl ActionExecutor {
                             }
                             None
                         }
-                        KeybindActionCommand::CommandHistoryNext => {
-                            if matches!(target, Some(FocusTarget::CommandBar))
-                                && state.interaction.command_input.history_next()
-                            {
-                                state
-                                    .interaction
-                                    .command_input
-                                    .refresh_completions(&command_resolver.registry);
-                            }
-                            None
-                        }
-                        KeybindActionCommand::CommandHistoryPrevious => {
-                            if matches!(target, Some(FocusTarget::CommandBar))
-                                && state.interaction.command_input.history_previous()
-                            {
-                                state
-                                    .interaction
-                                    .command_input
-                                    .refresh_completions(&command_resolver.registry);
-                            }
-                            None
-                        }
-                        KeybindActionCommand::CommandExecute => CommandHandler::command_execute(
-                            target,
-                            state,
-                            orchestrator,
-                            command_resolver,
-                            navigation_state,
-                            grpc,
-                            config,
-                        ),
                         KeybindActionCommand::CommandIncomplete => {
                             CommandHandler::show_incomplete(state);
                             None
@@ -1482,25 +1479,67 @@ impl ActionExecutor {
                         return action;
                     }
                     if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
-                        match &nav {
+                        let intent = match &nav {
                             KeybindDefaults::Up
                             | KeybindDefaults::Right
-                            | KeybindDefaults::Prev => {
-                                orchestrator.with_picker_mut(|picker| picker.move_up());
-                                return None;
-                            }
+                            | KeybindDefaults::Prev => Some(tui_pages::InteractionIntent::Move(
+                                tui_pages::InteractionMovement::Previous,
+                            )),
                             KeybindDefaults::Down
                             | KeybindDefaults::Left
-                            | KeybindDefaults::Next => {
-                                orchestrator.with_picker_mut(|picker| {
-                                    picker.move_down();
-                                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
-                                        state, grpc, picker,
-                                    );
-                                });
+                            | KeybindDefaults::Next => Some(tui_pages::InteractionIntent::Move(
+                                tui_pages::InteractionMovement::Next,
+                            )),
+                            KeybindDefaults::Select => Some(tui_pages::InteractionIntent::Select),
+                            KeybindDefaults::Escape => Some(tui_pages::InteractionIntent::Exit),
+                        };
+                        if let Some(intent) = intent {
+                            let child_was_active = orchestrator
+                                .with_picker(|picker| picker.input_ref().is_suggestions_active())
+                                .unwrap_or(false);
+                            let outcome = orchestrator
+                                .with_picker_mut(|picker| {
+                                    let outcome = picker.handle_interaction_intent(intent);
+                                    if matches!(
+                                        intent,
+                                        tui_pages::InteractionIntent::Move(
+                                            tui_pages::InteractionMovement::Next
+                                        )
+                                    ) {
+                                        crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                                            state, grpc, picker,
+                                        );
+                                    }
+                                    if child_was_active
+                                        && matches!(intent, tui_pages::InteractionIntent::Select)
+                                    {
+                                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                                            state, grpc, router, picker,
+                                        );
+                                        crate::pages::forms::picker::schedule_active_form_picker_search(
+                                            state, grpc, picker,
+                                        );
+                                        crate::picker::object::schedule_admin_object_picker_row_search(
+                                            state, grpc, picker,
+                                        );
+                                    }
+                                    outcome
+                                })
+                                .unwrap_or(tui_pages::IntentOutcome::Bubble);
+
+                            if child_was_active
+                                || matches!(
+                                    intent,
+                                    tui_pages::InteractionIntent::Move(_)
+                                )
+                            {
                                 return None;
                             }
-                            KeybindDefaults::Select | KeybindDefaults::Escape => {}
+                            if outcome == tui_pages::IntentOutcome::Consumed
+                                && matches!(intent, tui_pages::InteractionIntent::Exit)
+                            {
+                                return None;
+                            }
                         }
                     }
 
@@ -1523,29 +1562,6 @@ impl ActionExecutor {
                             let current_focus = orchestrator.current_target();
 
                             if matches!(current_focus, Some(FocusTarget::Picker)) {
-                                let completed_suggestion = orchestrator
-                                    .with_picker_mut(|picker| {
-                                        if picker.input_ref().is_suggestions_active() {
-                                            let _ = picker.autocomplete_selected();
-                                            crate::picker::logic::refresh_add_logic_picker_after_query_change(
-                                                state, grpc, router, picker,
-                                            );
-                                            crate::pages::forms::picker::schedule_active_form_picker_search(
-                                                state, grpc, picker,
-                                            );
-                                            return true;
-                                        }
-                                        false
-                                    })
-                                    .unwrap_or(false);
-
-                                if completed_suggestion {
-                                    return None;
-                                }
-
-                                orchestrator.with_picker_mut(|picker| {
-                                    picker.handle_rows_action(tui_pages::RowsAction::Select)
-                                });
                                 if let Some(selected_action) = orchestrator
                                     .with_picker(
                                         crate::command_palette::keybindings::selected_action,
@@ -1632,14 +1648,6 @@ impl ActionExecutor {
                             None
                         }
                         KeybindDefaults::Escape => {
-                            if matches!(
-                                orchestrator.current_target(),
-                                Some(FocusTarget::Picker)
-                            ) {
-                                orchestrator.with_picker_mut(|picker| {
-                                    picker.handle_rows_action(tui_pages::RowsAction::Exit)
-                                });
-                            }
                             if orchestrator.is_inside_section() {
                                 orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
                             }

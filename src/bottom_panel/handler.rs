@@ -15,46 +15,6 @@ use tui_pages::CommandResolver;
 pub struct CommandHandler;
 
 impl CommandHandler {
-    pub fn command_execute(
-        target: Option<&FocusTarget>,
-        state: &mut AppState,
-        orchestrator: &mut ClientFocusManager,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
-        navigation_state: &mut NavigationState,
-        grpc: &mut GrpcClient,
-        config: &Config,
-    ) -> Option<AppAction> {
-        match target {
-            Some(FocusTarget::CommandBar) => {
-                if let Some(event) = handle_command_bar_nav(
-                    &KeybindDefaults::Select,
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                ) {
-                    return event;
-                }
-                None
-            }
-            Some(FocusTarget::FindFilePalette) => {
-                if let Some(event) = handle_find_file_nav(
-                    &KeybindDefaults::Select,
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                    grpc,
-                    config,
-                ) {
-                    return event;
-                }
-                None
-            }
-            _ => None,
-        }
-    }
-
     pub fn open(
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
@@ -254,7 +214,16 @@ pub fn handle_command_bar_nav(
 
     match nav {
         KeybindDefaults::Up | KeybindDefaults::Prev => {
-            if state.interaction.command_input.history_previous() {
+            let completion_active = state
+                .interaction
+                .command_input
+                .is_completion_cycle_active();
+            state.interaction.command_input.handle_interaction_intent(
+                tui_pages::InteractionIntent::Move(
+                    tui_pages::InteractionMovement::Previous,
+                ),
+            );
+            if !completion_active {
                 state
                     .interaction
                     .command_input
@@ -263,7 +232,14 @@ pub fn handle_command_bar_nav(
             Some(None)
         }
         KeybindDefaults::Down | KeybindDefaults::Next => {
-            if state.interaction.command_input.history_next() {
+            let completion_active = state
+                .interaction
+                .command_input
+                .is_completion_cycle_active();
+            state.interaction.command_input.handle_interaction_intent(
+                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next),
+            );
+            if !completion_active {
                 state
                     .interaction
                     .command_input

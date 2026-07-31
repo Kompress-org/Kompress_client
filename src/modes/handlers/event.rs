@@ -238,12 +238,8 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         ctx: &ActionContext<AppView, OverlayKind>,
         commands: &CommandResolver<ResolvedAction>,
     ) -> ResolvedAction {
-        let is_command_execute = matches!(
-            action,
-            ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::CommandExecute
-            ))
-        );
+        let is_command_execute =
+            matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select));
         let is_command_bar = matches!(
             ctx.focus,
             Some(tui_pages::FocusTarget::Overlay(OverlayKind::CommandBar))
@@ -267,14 +263,10 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
                         Some(format!("[Theme Error: {}]", err));
                 }
             }
-            return ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::ExitCommandMode,
-            ));
+            return ResolvedAction::Intent(tui_pages::InteractionIntent::Exit);
         }
         if self.try_execute_form_row_command(&cmd) {
-            return ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::ExitCommandMode,
-            ));
+            return ResolvedAction::Intent(tui_pages::InteractionIntent::Exit);
         }
         match commands.process(&cmd) {
             CommandResponse::Execute(action) => action,
@@ -284,9 +276,9 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             CommandResponse::Unknown => ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::CommandUnknown,
             )),
-            CommandResponse::Empty => ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::ExitCommandMode,
-            )),
+            CommandResponse::Empty => {
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
+            }
         }
     }
 }

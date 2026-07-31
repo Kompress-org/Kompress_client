@@ -49,6 +49,9 @@ impl ActionDecider {
         page_id: &PageIdentifier,
     ) -> ActionResolution {
         match action {
+            ResolvedAction::Intent(intent) => {
+                ActionResolution::GlobalLogic(ResolvedAction::Intent(*intent))
+            }
             ResolvedAction::Focus(intent) => {
                 // Focus changes are always handled globally by orchestrator
                 ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))

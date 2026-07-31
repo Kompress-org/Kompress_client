@@ -92,6 +92,10 @@ impl CommandBarState {
         self.prompt.completions()
     }
 
+    pub fn is_completion_cycle_active(&self) -> bool {
+        self.prompt.is_completion_cycle_active()
+    }
+
     pub fn history_next(&mut self) -> bool {
         self.prompt.history_next()
     }
@@ -106,6 +110,13 @@ impl CommandBarState {
 
     pub fn completion_previous(&mut self) -> bool {
         self.prompt.completion_previous()
+    }
+
+    pub fn handle_interaction_intent(
+        &mut self,
+        intent: tui_pages::InteractionIntent,
+    ) -> tui_pages::IntentOutcome {
+        self.prompt.handle_interaction_intent(intent)
     }
 
     pub fn submit(&mut self) -> String {

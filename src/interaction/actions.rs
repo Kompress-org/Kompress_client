@@ -23,7 +23,10 @@ use crate::interaction::action::{
 };
 use tui_pages::canvas::CanvasAction;
 use tui_pages::keybindings::NavigationAction;
-use tui_pages::{BindableActionInfo, InputRegistry, KeyChord, parse_binding};
+use tui_pages::{
+    BindableActionInfo, InputRegistry, InteractionIntent, InteractionMovement, KeyChord,
+    parse_binding,
+};
 
 /// Bridge the library's built-in [`NavigationAction`] vocabulary onto the
 /// client's [`ResolvedAction`]. Required by the `keybindings_toml` builder bound;
@@ -54,10 +57,11 @@ impl From<NavigationAction> for ResolvedAction {
 const GENERAL: &[&str] = &["general"];
 const COMMAND: &[&str] = &["command"];
 const NOR: &[&str] = &["nor"];
+const INTERACTION: &[&str] = &["general", "command", "palette", "picker"];
 
 /// The name ↔ action table for `[keymap.*]` resolution and export. Every name the
 /// old `resolve_action` understood is registered here. Where several names map to
-/// one action (`force_quit`/`quit`/`exit`), the first entry wins for export, so
+/// one action (`force_quit`/`quit`), the first entry wins for export, so
 /// list the canonical name first.
 pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     use KeybindAction as K;
@@ -65,6 +69,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
     let buf = |b| ResolvedAction::Keybind(K::Buffer(b));
     let pane = |p| ResolvedAction::Keybind(K::Pane(p));
+    let intent = ResolvedAction::Intent;
 
     let entries = vec![
         // --- General-mode navigation ---
@@ -74,21 +79,29 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         BindableActionInfo::new(nav(KeybindDefaults::Right), "nav_right", "Move right")
             .modes(GENERAL),
         BindableActionInfo::new(
-            nav(KeybindDefaults::Select),
-            "nav_select",
-            "Activate / select",
+            intent(InteractionIntent::Move(InteractionMovement::Next)),
+            "move_next",
+            "Move to the next item in the active context",
         )
-        .modes(GENERAL),
-        BindableActionInfo::new(nav(KeybindDefaults::Next), "nav_next", "Focus next")
-            .modes(GENERAL),
-        BindableActionInfo::new(nav(KeybindDefaults::Prev), "nav_prev", "Focus previous")
-            .modes(GENERAL),
+        .modes(INTERACTION),
         BindableActionInfo::new(
-            nav(KeybindDefaults::Escape),
-            "nav_esc",
-            "Cancel / leave section",
+            intent(InteractionIntent::Move(InteractionMovement::Previous)),
+            "move_previous",
+            "Move to the previous item in the active context",
         )
-        .modes(GENERAL),
+        .modes(INTERACTION),
+        BindableActionInfo::new(
+            intent(InteractionIntent::Select),
+            "select",
+            "Select in the active context",
+        )
+        .modes(INTERACTION),
+        BindableActionInfo::new(
+            intent(InteractionIntent::Exit),
+            "exit",
+            "Exit the active context",
+        )
+        .modes(INTERACTION),
         // --- Global app actions ---
         BindableActionInfo::new(
             ResolvedAction::Keybind(K::ToggleSidebar),
@@ -113,7 +126,6 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Quit without saving",
         ),
         BindableActionInfo::new(ResolvedAction::Keybind(K::ForceQuit), "quit", "Quit"),
-        BindableActionInfo::new(ResolvedAction::Keybind(K::ForceQuit), "exit", "Exit"),
         BindableActionInfo::new(
             ResolvedAction::Keybind(K::SaveAndQuit),
             "save_and_quit",
@@ -176,18 +188,6 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Enter command mode",
         ),
         BindableActionInfo::new(
-            cmd(KeybindActionCommand::ExitCommandMode),
-            "exit_command_mode",
-            "Leave command mode",
-        )
-        .modes(COMMAND),
-        BindableActionInfo::new(
-            cmd(KeybindActionCommand::CommandExecute),
-            "command_execute",
-            "Run the typed command",
-        )
-        .modes(COMMAND),
-        BindableActionInfo::new(
             cmd(KeybindActionCommand::CommandBackspace),
             "command_backspace",
             "Delete a character in command mode",
@@ -202,18 +202,6 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             cmd(KeybindActionCommand::CommandAutocompletePrevious),
             "command_autocomplete_previous",
             "Select the previous command completion",
-        )
-        .modes(COMMAND),
-        BindableActionInfo::new(
-            cmd(KeybindActionCommand::CommandHistoryNext),
-            "command_history_next",
-            "Select the next command history entry",
-        )
-        .modes(COMMAND),
-        BindableActionInfo::new(
-            cmd(KeybindActionCommand::CommandHistoryPrevious),
-            "command_history_previous",
-            "Select the previous command history entry",
         )
         .modes(COMMAND),
         // --- Buffers ---
@@ -264,16 +252,6 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "trigger_suggestions",
             "Open reference suggestions",
         ),
-        BindableActionInfo::new(
-            ResolvedAction::Canvas(CanvasAction::Rows(tui_pages::RowsAction::Select)),
-            "rows_select",
-            "Select the active row",
-        ),
-        BindableActionInfo::new(
-            ResolvedAction::Canvas(CanvasAction::Rows(tui_pages::RowsAction::Exit)),
-            "rows_exit",
-            "Close the active rows",
-        ),
     ];
     tui_pages::ActionRegistry::from_entries(entries)
 }
@@ -298,6 +276,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     use KeybindAction as K;
     let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
+    let intent = ResolvedAction::Intent;
     let mut reg = InputRegistry::empty();
 
     // General navigation.
@@ -305,10 +284,30 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "general", "down", nav(KeybindDefaults::Down));
     bind(&mut reg, "general", "left", nav(KeybindDefaults::Left));
     bind(&mut reg, "general", "right", nav(KeybindDefaults::Right));
-    bind(&mut reg, "general", "enter", nav(KeybindDefaults::Select));
-    bind(&mut reg, "general", "esc", nav(KeybindDefaults::Escape));
-    bind(&mut reg, "general", "tab", nav(KeybindDefaults::Next));
-    bind(&mut reg, "general", "shift+tab", nav(KeybindDefaults::Prev));
+    bind(
+        &mut reg,
+        "general",
+        "enter",
+        intent(InteractionIntent::Select),
+    );
+    bind(
+        &mut reg,
+        "general",
+        "esc",
+        intent(InteractionIntent::Exit),
+    );
+    bind(
+        &mut reg,
+        "general",
+        "tab",
+        intent(InteractionIntent::Move(InteractionMovement::Next)),
+    );
+    bind(
+        &mut reg,
+        "general",
+        "shift+tab",
+        intent(InteractionIntent::Move(InteractionMovement::Previous)),
+    );
 
     // Command mode.
     bind(
@@ -425,36 +424,38 @@ enter_command_mode = [":"]
         let cases = [
             (
                 KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
-                KeybindActionCommand::CommandHistoryNext,
+                ResolvedAction::Intent(InteractionIntent::Move(InteractionMovement::Next)),
             ),
             (
                 KeyEvent::new(KeyCode::Down, KeyModifiers::empty()),
-                KeybindActionCommand::CommandHistoryNext,
+                ResolvedAction::Intent(InteractionIntent::Move(InteractionMovement::Next)),
             ),
             (
                 KeyEvent::new(KeyCode::Tab, KeyModifiers::empty()),
-                KeybindActionCommand::CommandAutocomplete,
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CommandAutocomplete,
+                )),
             ),
             (
                 KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
-                KeybindActionCommand::CommandAutocompletePrevious,
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CommandAutocompletePrevious,
+                )),
             ),
             (
                 KeyEvent::new(KeyCode::Enter, KeyModifiers::empty()),
-                KeybindActionCommand::CommandExecute,
+                ResolvedAction::Intent(InteractionIntent::Select),
             ),
             (
                 KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
-                KeybindActionCommand::ExitCommandMode,
+                ResolvedAction::Intent(InteractionIntent::Exit),
             ),
         ];
 
-        for (key, command_action) in cases {
+        for (key, expected) in cases {
             assert_eq!(
                 pipeline.process(key, &["command"], true),
-                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    command_action
-                )))
+                PipelineResponse::Execute(expected)
             );
         }
     }

@@ -6,7 +6,7 @@ use crate::interaction::input_registry;
 use client::config::binds::config::{
     ColorsConfig, CommandAliases, Config, EditorConfig, EditorKeybindingMode, ModeKeybindings,
 };
-use client::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use client::interaction::action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::{KeyChord, parse_binding};
 
@@ -79,14 +79,14 @@ mod system_defaults {
             "Up arrow should be bound"
         );
 
-        // Tab should be mapped (nav_next)
+        // Tab should be mapped to contextual movement.
         let tab_seq = vec![key_chord(KeyCode::Tab, KeyModifiers::empty())];
         assert!(
             general.bindings.contains_key(&tab_seq),
             "Tab should be bound"
         );
 
-        // Enter should be mapped (nav_select)
+        // Enter should be mapped to contextual selection.
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
         assert!(
             general.bindings.contains_key(&enter_seq),
@@ -113,7 +113,7 @@ mod system_defaults {
             reg.maps
                 .get("common")
                 .is_none_or(|common| !common.bindings.contains_key(&esc_seq)),
-            "Esc should be inherited from general nav_esc"
+            "Esc should be inherited from the general exit intent"
         );
     }
 
@@ -125,17 +125,13 @@ mod system_defaults {
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
         assert_eq!(
             command.bindings.get(&enter_seq),
-            Some(&ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::CommandExecute
-            )))
+            Some(&ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
         );
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];
         assert_eq!(
             command.bindings.get(&esc_seq),
-            Some(&ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::ExitCommandMode
-            )))
+            Some(&ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
         );
     }
 

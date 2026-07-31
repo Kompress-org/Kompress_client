@@ -119,7 +119,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
         PipelineResponse::Type(_) | PipelineResponse::Execute(_)
     ));
 
-    // Test nav_select (Enter)
+    // Test contextual select (Enter)
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Enter, KeyModifiers::empty()),
@@ -128,12 +128,12 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::interaction::action::KeybindDefaults::Select
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Select
+        ))
     ));
 
-    // Test nav_esc (Esc)
+    // Test contextual exit (Esc)
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Esc, KeyModifiers::empty()),
@@ -142,9 +142,9 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::interaction::action::KeybindDefaults::Escape
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Exit
+        ))
     ));
 }
 
@@ -152,22 +152,21 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
 fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["general".to_string()];
 
-    // Test nav_next (Tab) - in general mode, this uses system_defaults
+    // Test contextual move next (Tab).
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
-    // Tab in general mode returns Navigation::Next (from system_defaults)
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::interaction::action::KeybindDefaults::Next
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
+        ))
     ));
 
-    // Test nav_prev (ctrl+p - config has Shift+Tab which may not parse correctly)
+    // Test contextual move previous.
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Char('p'), KeyModifiers::CONTROL),
@@ -176,9 +175,9 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
-            client::interaction::action::KeybindDefaults::Prev
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
+        ))
     ));
 }
 
@@ -504,9 +503,9 @@ fn test_command_mode_execute(
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-            KeybindActionCommand::CommandExecute
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Select
+        ))
     ));
 }
 
@@ -522,9 +521,9 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-            KeybindActionCommand::ExitCommandMode
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Exit
+        ))
     ));
 
     let response = TestProcess::process(
@@ -535,9 +534,9 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-            KeybindActionCommand::ExitCommandMode
-        )))
+        PipelineResponse::Execute(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Exit
+        ))
     ));
 }
 

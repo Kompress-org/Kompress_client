@@ -7,13 +7,9 @@ use tui_pages::canvas::CanvasAction;
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindActionCommand {
     EnterCommandMode,
-    ExitCommandMode,
-    CommandExecute, // "Enter pressed" - gets intercepted by orchestrator
     CommandBackspace,
     CommandAutocomplete,
     CommandAutocompletePrevious,
-    CommandHistoryNext,
-    CommandHistoryPrevious,
     CommandIncomplete,
     CommandUnknown,
 
@@ -97,6 +93,8 @@ pub enum ResolvedAction {
     Keybind(KeybindAction),
     #[strum(serialize = "canvas_{0:?}")]
     Canvas(CanvasAction),
+    #[strum(serialize = "intent_{0:?}")]
+    Intent(tui_pages::InteractionIntent),
     Focus(FocusIntent),
 }
 
@@ -111,15 +109,17 @@ impl From<tui_pages::PromptAction> for ResolvedAction {
         use tui_pages::PromptAction;
 
         let action = match action {
-            PromptAction::HistoryNext => KeybindActionCommand::CommandHistoryNext,
-            PromptAction::HistoryPrevious => KeybindActionCommand::CommandHistoryPrevious,
             PromptAction::CompletionNext => KeybindActionCommand::CommandAutocomplete,
             PromptAction::CompletionPrevious => {
                 KeybindActionCommand::CommandAutocompletePrevious
             }
-            PromptAction::Submit => KeybindActionCommand::CommandExecute,
-            PromptAction::Close => KeybindActionCommand::ExitCommandMode,
         };
         ResolvedAction::Keybind(KeybindAction::CommandLine(action))
+    }
+}
+
+impl From<tui_pages::InteractionIntent> for ResolvedAction {
+    fn from(intent: tui_pages::InteractionIntent) -> Self {
+        Self::Intent(intent)
     }
 }
