@@ -1502,7 +1502,9 @@ impl ActionExecutor {
                                         tui_pages::InteractionIntent::Move(
                                             tui_pages::InteractionMovement::Next
                                         )
-                                    ) && response.change == tui_pages::StateChange::Changed {
+                                    ) && response.effects.iter().any(|effect| {
+                                        matches!(effect, tui_pages::PickerEffect::SelectionChanged)
+                                    }) {
                                         crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
                                             state, grpc, picker,
                                         );
@@ -1523,10 +1525,10 @@ impl ActionExecutor {
                                     response
                                 })
                                 .unwrap_or_else(|| {
-                                    tui_pages::InteractionResponse::continue_with(intent)
+                                    tui_pages::RoutingOutcome::continue_routing()
                                 });
 
-                            if response.is_stopped() {
+                            if response.is_handled() {
                                 return None;
                             }
                         }
