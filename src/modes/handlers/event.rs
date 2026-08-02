@@ -23,7 +23,7 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
 use tui_pages::{
-    ActionContext, ActionLayerIndex, ActionLayerRegistry, ActionOutcome, ActionRouting, CanvasHooks,
+    ActionContext, ActionLayerRegistry, ActionOutcome, ActionRouting, CanvasHooks,
     CommandResolver, CommandResponse, KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext,
     TuiActionHandler, TuiPages,
 };
@@ -548,9 +548,10 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
     for ClientTuiActionHandler
 {
     type Error = anyhow::Error;
+    type ActionLayer = ClientActionLayer;
 
-    fn action_layer_count(&self) -> usize {
-        self.layers.len()
+    fn action_layers(&self) -> Option<&ActionLayerRegistry<Self::ActionLayer>> {
+        Some(&self.layers)
     }
 
     fn begin_action(
@@ -566,15 +567,12 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
 
     fn handle_action_layer(
         &mut self,
-        layer: ActionLayerIndex,
+        layer: Self::ActionLayer,
         _action: &ResolvedAction,
         _ctx: &ActionContext<AppView, OverlayKind>,
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        let Some(layer) = self.layers.get(layer).copied() else {
-            return Ok(ActionOutcome::continue_routing());
-        };
         let resolution = state
             .prepared_resolution
             .clone()

@@ -39,7 +39,7 @@ use tui_pages::{ActionRouting, CommandResolver, KeyChord, RoutingOutcome};
 pub struct ActionExecutor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ClientActionLayer {
+pub enum ClientActionLayer {
     Canvas,
     CommandBar,
     FindFile,
