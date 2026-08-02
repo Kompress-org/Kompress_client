@@ -23,9 +23,8 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
 use tui_pages::{
-    ActionContext, ActionLayerRegistry, ActionOutcome, ActionRouting, CanvasHooks,
-    CommandResolver, CommandResponse, KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext,
-    TuiActionHandler, TuiPages,
+    ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
+    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
 };
 
 pub type ClientTuiPages = TuiPages<
@@ -375,10 +374,9 @@ mod tests {
 
     #[test]
     fn client_action_layers_keep_specific_owners_before_general_fallbacks() {
-        let handler = ClientTuiActionHandler::default();
         assert_eq!(
-            handler.layers.iter().copied().collect::<Vec<_>>(),
-            vec![
+            ClientTuiActionHandler::layers(),
+            &[
                 ClientActionLayer::Canvas,
                 ClientActionLayer::CommandBar,
                 ClientActionLayer::FindFile,
@@ -522,25 +520,21 @@ impl CanvasWidgetState for ClientTuiState<'_> {
     }
 }
 
-#[derive(Debug)]
-pub struct ClientTuiActionHandler {
-    layers: ActionLayerRegistry<ClientActionLayer>,
-}
+#[derive(Debug, Default)]
+pub struct ClientTuiActionHandler;
 
-impl Default for ClientTuiActionHandler {
-    fn default() -> Self {
-        Self {
-            layers: ActionLayerRegistry::new([
-                ClientActionLayer::Canvas,
-                ClientActionLayer::CommandBar,
-                ClientActionLayer::FindFile,
-                ClientActionLayer::Picker,
-                ClientActionLayer::Page,
-                ClientActionLayer::Intro,
-                ClientActionLayer::Focus,
-                ClientActionLayer::Application,
-            ]),
-        }
+impl ClientTuiActionHandler {
+    fn layers() -> &'static [ClientActionLayer] {
+        &[
+            ClientActionLayer::Canvas,
+            ClientActionLayer::CommandBar,
+            ClientActionLayer::FindFile,
+            ClientActionLayer::Picker,
+            ClientActionLayer::Page,
+            ClientActionLayer::Intro,
+            ClientActionLayer::Focus,
+            ClientActionLayer::Application,
+        ]
     }
 }
 
@@ -548,10 +542,10 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
     for ClientTuiActionHandler
 {
     type Error = anyhow::Error;
-    type ActionLayer = ClientActionLayer;
+    type Layer = ClientActionLayer;
 
-    fn action_layers(&self) -> Option<&ActionLayerRegistry<Self::ActionLayer>> {
-        Some(&self.layers)
+    fn action_layers() -> &'static [Self::Layer] {
+        Self::layers()
     }
 
     fn begin_action(
@@ -567,7 +561,7 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
 
     fn handle_action_layer(
         &mut self,
-        layer: Self::ActionLayer,
+        layer: Self::Layer,
         _action: &ResolvedAction,
         _ctx: &ActionContext<AppView, OverlayKind>,
         state: &mut ClientTuiState<'a>,
