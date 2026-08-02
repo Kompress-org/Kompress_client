@@ -137,34 +137,6 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
     ) -> ActionRouting {
-        if layer == ClientActionLayer::Canvas
-            && matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar))
-        {
-            let should_close = match resolution {
-                // Resolved keybind from command bar (Save, Quit, etc.) - but NOT CommandLine actions
-                ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb)) => {
-                    !matches!(kb, KeybindAction::CommandLine(_))
-                }
-                ActionResolution::PageLogic {
-                    action: ResolvedAction::Keybind(kb),
-                    ..
-                } => !matches!(kb, KeybindAction::CommandLine(_)),
-                // Don't close for: Type (characters), Canvas, Wait, etc.
-                _ => false,
-            };
-
-            if should_close {
-                tracing::info!("Closing command bar after resolved command");
-                CommandHandler::close(
-                    orchestrator.current_target().as_ref(),
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                );
-            }
-        }
-
         let outcome = match layer {
             ClientActionLayer::Canvas => Self::route_canvas_layer(
                 resolution,
@@ -175,42 +147,38 @@ impl ActionExecutor {
                 command_resolver,
                 navigation_state,
             ),
-            ClientActionLayer::CommandBar => match Self::navigation_for_resolution(resolution) {
-                Some(nav) => handler::handle_command_bar_nav(
-                    &nav,
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                ),
-                None => RoutingOutcome::continue_routing(),
-            },
-            ClientActionLayer::FindFile => match Self::navigation_for_resolution(resolution) {
-                Some(nav) => handler::handle_find_file_nav(
-                    &nav,
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                    grpc,
-                    config,
-                ),
-                None => RoutingOutcome::continue_routing(),
-            },
+            ClientActionLayer::CommandBar => Self::route_command_bar_layer(
+                resolution,
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
+            ),
+            ClientActionLayer::FindFile => Self::route_find_file_layer(
+                resolution,
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
+                grpc,
+                config,
+            ),
             ClientActionLayer::Intro => match Self::navigation_for_resolution(resolution) {
                 Some(nav) => crate::pages::intro::handle_intro_nav(&nav, orchestrator, router),
                 None => RoutingOutcome::continue_routing(),
             },
-            ClientActionLayer::Picker => match Self::navigation_for_resolution(resolution) {
-                Some(nav) => Self::route_picker_navigation(
-                    &nav,
-                    state,
-                    orchestrator,
-                    router,
-                    grpc,
-                ),
-                None => RoutingOutcome::continue_routing(),
-            },
+            ClientActionLayer::Picker => Self::route_picker_layer(
+                resolution,
+                state,
+                orchestrator,
+                router,
+                terminal,
+                grpc,
+                command_resolver,
+                navigation_state,
+                config,
+                buffer,
+            ),
             ClientActionLayer::Page => match resolution {
                 ActionResolution::PageLogic { action, .. } => Self::route_page(
                     action.clone(),
@@ -229,10 +197,7 @@ impl ActionExecutor {
                     state,
                     orchestrator,
                     router,
-                    terminal,
                     grpc,
-                    command_resolver,
-                    navigation_state,
                     config,
                     buffer,
                 ),
@@ -255,14 +220,12 @@ impl ActionExecutor {
                         command_resolver,
                         navigation_state,
                         config,
-                        buffer,
-                    )
-                    .map(RoutingOutcome::effect)
-                    .unwrap_or_else(RoutingOutcome::none),
-                    None if matches!(resolution, ActionResolution::Unresolved) => {
-                        RoutingOutcome::continue_routing()
-                    }
-                    None => RoutingOutcome::none(),
+                    ),
+                    // CanvasLogic / Type / Wait / Unresolved resolutions are
+                    // owned by earlier layers; if one reaches the final layer
+                    // the application has nothing to do with it, so the action
+                    // stays unresolved and the runtime fallback may claim it.
+                    None => RoutingOutcome::continue_routing(),
                 }
             }
         };
@@ -274,11 +237,7 @@ impl ActionExecutor {
     }
 
     fn navigation_for_resolution(resolution: &ActionResolution) -> Option<KeybindDefaults> {
-        let action = match resolution {
-            ActionResolution::PageLogic { action, .. }
-            | ActionResolution::GlobalLogic(action) => action,
-            _ => return None,
-        };
+        let action = Self::action_for_resolution(resolution)?;
         match action {
             ResolvedAction::Intent(intent) => Some(match intent {
                 tui_pages::InteractionIntent::Move(
@@ -299,6 +258,159 @@ impl ActionExecutor {
         }
     }
 
+    fn action_for_resolution(resolution: &ActionResolution) -> Option<&ResolvedAction> {
+        match resolution {
+            ActionResolution::PageLogic { action, .. }
+            | ActionResolution::GlobalLogic(action)
+            | ActionResolution::CanvasLogic { action } => Some(action),
+            _ => None,
+        }
+    }
+
+    fn command_for_resolution(resolution: &ActionResolution) -> Option<&KeybindActionCommand> {
+        match Self::action_for_resolution(resolution)? {
+            ResolvedAction::Keybind(KeybindAction::CommandLine(command)) => Some(command),
+            _ => None,
+        }
+    }
+
+    fn route_command_bar_layer(
+        resolution: &ActionResolution,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+    ) -> RoutingOutcome<AppAction> {
+        if !matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar)) {
+            return RoutingOutcome::continue_routing();
+        }
+
+        if let Some(nav) = Self::navigation_for_resolution(resolution) {
+            return handler::handle_command_bar_nav(
+                &nav,
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
+            );
+        }
+
+        match Self::command_for_resolution(resolution) {
+            Some(KeybindActionCommand::CommandBackspace) => {
+                let target = orchestrator.current_target();
+                CommandHandler::backspace(
+                    target.as_ref(),
+                    state,
+                    command_resolver,
+                    navigation_state,
+                );
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::CommandAutocomplete) => {
+                if state.interaction.command_input.completion_next() {
+                    command_resolver.touch();
+                }
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::CommandAutocompletePrevious) => {
+                if state.interaction.command_input.completion_previous() {
+                    command_resolver.touch();
+                }
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::CommandIncomplete) => {
+                CommandHandler::show_incomplete(state);
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::CommandUnknown) => {
+                CommandHandler::show_unknown(state);
+                let target = orchestrator.current_target();
+                CommandHandler::close(
+                    target.as_ref(),
+                    state,
+                    orchestrator,
+                    command_resolver,
+                    navigation_state,
+                );
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::EnterCommandMode) => RoutingOutcome::none(),
+            _ => RoutingOutcome::continue_routing(),
+        }
+    }
+
+    fn route_find_file_layer(
+        resolution: &ActionResolution,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        grpc: &mut GrpcClient,
+        config: &Config,
+    ) -> RoutingOutcome<AppAction> {
+        if !matches!(
+            orchestrator.current_target(),
+            Some(FocusTarget::FindFilePalette)
+        ) {
+            return RoutingOutcome::continue_routing();
+        }
+
+        if let Some(nav) = Self::navigation_for_resolution(resolution) {
+            return handler::handle_find_file_nav(
+                &nav,
+                state,
+                orchestrator,
+                command_resolver,
+                navigation_state,
+                grpc,
+                config,
+            );
+        }
+
+        match Self::command_for_resolution(resolution) {
+            Some(KeybindActionCommand::CommandBackspace) => {
+                let target = orchestrator.current_target();
+                CommandHandler::backspace(
+                    target.as_ref(),
+                    state,
+                    command_resolver,
+                    navigation_state,
+                );
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::CommandAutocomplete) => {
+                navigation_state.autocomplete_selected();
+                state.interaction.command_message.clear();
+                RoutingOutcome::none()
+            }
+            Some(KeybindActionCommand::FindFilePaletteToggle) => {
+                let target = orchestrator.current_target();
+                CommandHandler::close(
+                    target.as_ref(),
+                    state,
+                    orchestrator,
+                    command_resolver,
+                    navigation_state,
+                );
+                CommandHandler::open_find_file(state, orchestrator, navigation_state);
+                RoutingOutcome::none()
+            }
+            _ => match Self::action_for_resolution(resolution) {
+                Some(ResolvedAction::Canvas(CanvasAction::MoveDown | CanvasAction::NextField)) => {
+                    navigation_state.select_next();
+                    state.interaction.command_message.clear();
+                    RoutingOutcome::none()
+                }
+                Some(ResolvedAction::Canvas(CanvasAction::MoveUp | CanvasAction::PrevField)) => {
+                    navigation_state.select_previous();
+                    state.interaction.command_message.clear();
+                    RoutingOutcome::none()
+                }
+                _ => RoutingOutcome::continue_routing(),
+            },
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn route_canvas_layer(
         resolution: &ActionResolution,
@@ -311,6 +423,17 @@ impl ActionExecutor {
     ) -> RoutingOutcome<AppAction> {
         match resolution {
             ActionResolution::CanvasLogic { action } => {
+                // The canvas layer owns the action only while the focused
+                // target has a live canvas editor. A stale canvas focus or a
+                // focus the canvas layer cannot resolve declines the action.
+                let current_focus = orchestrator.current_target();
+                let editor_available = {
+                    let widgets = ActiveCanvasWidgets::new(state, router, current_focus.clone());
+                    widgets.canvas_form_editor_ref(0).is_some()
+                };
+                if !editor_available {
+                    return RoutingOutcome::continue_routing();
+                }
                 if let Some(intent) =
                     Self::route_canvas(action.clone(), state, router, orchestrator, grpc)
                 {
@@ -1334,66 +1457,28 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         config: &Config,
-        buffer: &mut BufferState,
-    ) -> Option<AppAction> {
+    ) -> RoutingOutcome<AppAction> {
         match action {
-            ResolvedAction::Intent(intent) => {
-                let navigation = match intent {
-                    tui_pages::InteractionIntent::Move(
-                        tui_pages::InteractionMovement::Previous,
-                    )
-                    | tui_pages::InteractionIntent::Move(
-                        tui_pages::InteractionMovement::PagePrevious(_),
-                    )
-                    | tui_pages::InteractionIntent::Move(
-                        tui_pages::InteractionMovement::First,
-                    ) => {
-                        KeybindDefaults::Prev
-                    }
-                    tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
-                    | tui_pages::InteractionIntent::Move(
-                        tui_pages::InteractionMovement::PageNext(_),
-                    )
-                    | tui_pages::InteractionIntent::Move(
-                        tui_pages::InteractionMovement::Last,
-                    ) => {
-                        KeybindDefaults::Next
-                    }
-                    tui_pages::InteractionIntent::Select => KeybindDefaults::Select,
-                    tui_pages::InteractionIntent::Exit => KeybindDefaults::Escape,
-                };
-                Self::route_global(
-                    ResolvedAction::Keybind(KeybindAction::Navigation(navigation)),
-                    state,
-                    orchestrator,
-                    router,
-                    terminal,
-                    grpc,
-                    command_resolver,
-                    navigation_state,
-                    config,
-                    buffer,
-                )
-            }
+            ResolvedAction::Intent(_) => RoutingOutcome::continue_routing(),
             ResolvedAction::Keybind(kb) => match kb {
                 // App-level
                 KeybindAction::ForceQuit => {
                     global_handlers::force_quit(state, terminal);
-                    None
+                    RoutingOutcome::none()
                 }
                 KeybindAction::ToggleSidebar => {
                     global_handlers::toggle_sidebar(state);
-                    None
+                    RoutingOutcome::none()
                 }
 
                 // Form-level
                 KeybindAction::Save => {
                     global_handlers::save_form(state, grpc, orchestrator, router);
-                    None
+                    RoutingOutcome::none()
                 }
                 KeybindAction::Revert => {
                     global_handlers::revert_form(state, grpc, orchestrator, router);
-                    None
+                    RoutingOutcome::none()
                 }
                 KeybindAction::SaveAndQuit => {
                     if let Page::Form(path) = &router.current {
@@ -1403,7 +1488,7 @@ impl ActionExecutor {
                         });
                     }
                     global_handlers::force_quit(state, terminal);
-                    None
+                    RoutingOutcome::none()
                 }
 
                 // Command line actions that may produce events
@@ -1418,93 +1503,14 @@ impl ActionExecutor {
                                 orchestrator,
                                 command_resolver,
                             );
-                            None
+                            RoutingOutcome::none()
                         }
-                        KeybindActionCommand::CommandBackspace => {
-                            if matches!(target, Some(FocusTarget::Picker)) {
-                                orchestrator.with_picker_mut(|picker| {
-                                    let outcome = picker.input_mut().input(KeyEvent {
-                                        code: KeyCode::Backspace,
-                                        modifiers: crossterm::event::KeyModifiers::empty(),
-                                        kind: KeyEventKind::Press,
-                                        state: crossterm::event::KeyEventState::empty(),
-                                    });
-                                    if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
-                                        picker.refresh_filter();
-                                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
-                                            state, grpc, router, picker,
-                                        );
-                                        crate::pages::forms::picker::schedule_active_form_picker_search(
-                                            state, grpc, picker,
-                                        );
-                                        crate::picker::object::schedule_admin_object_picker_row_search(
-                                            state, grpc, picker,
-                                        );
-                                    }
-                                });
-                                return None;
-                            }
-
-                            CommandHandler::backspace(
-                                target,
-                                state,
-                                command_resolver,
-                                navigation_state,
-                            );
-                            None
-                        }
-                        KeybindActionCommand::CommandAutocomplete => {
-                            if matches!(target, Some(FocusTarget::Picker)) {
-                                orchestrator.with_picker_mut(|picker| {
-                                    let _ = picker.autocomplete_selected();
-                                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
-                                        state, grpc, router, picker,
-                                    );
-                                    crate::pages::forms::picker::schedule_active_form_picker_search(
-                                        state, grpc, picker,
-                                    );
-                                    crate::picker::object::schedule_admin_object_picker_row_search(
-                                        state, grpc, picker,
-                                    );
-                                });
-                                return None;
-                            }
-
-                            if matches!(target, Some(FocusTarget::FindFilePalette)) {
-                                navigation_state.autocomplete_selected();
-                                state.interaction.command_message.clear();
-                                return None;
-                            }
-
-                            if matches!(target, Some(FocusTarget::CommandBar))
-                                && state.interaction.command_input.completion_next()
-                            {
-                                command_resolver.touch();
-                            }
-                            None
-                        }
-                        KeybindActionCommand::CommandAutocompletePrevious => {
-                            if matches!(target, Some(FocusTarget::CommandBar))
-                                && state.interaction.command_input.completion_previous()
-                            {
-                                command_resolver.touch();
-                            }
-                            None
-                        }
-                        KeybindActionCommand::CommandIncomplete => {
-                            CommandHandler::show_incomplete(state);
-                            None
-                        }
-                        KeybindActionCommand::CommandUnknown => {
-                            CommandHandler::show_unknown(state);
-                            CommandHandler::close(
-                                target,
-                                state,
-                                orchestrator,
-                                command_resolver,
-                                navigation_state,
-                            );
-                            None
+                        KeybindActionCommand::CommandBackspace
+                        | KeybindActionCommand::CommandAutocomplete
+                        | KeybindActionCommand::CommandAutocompletePrevious
+                        | KeybindActionCommand::CommandIncomplete
+                        | KeybindActionCommand::CommandUnknown => {
+                            RoutingOutcome::continue_routing()
                         }
                         KeybindActionCommand::FindFilePaletteToggle => {
                             CommandHandler::close(
@@ -1515,7 +1521,7 @@ impl ActionExecutor {
                                 navigation_state,
                             );
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
-                            None
+                            RoutingOutcome::none()
                         }
                         KeybindActionCommand::Print => {
                             let context = if let Page::Form(path) = &router.current {
@@ -1547,14 +1553,19 @@ impl ActionExecutor {
                                 command_resolver,
                                 navigation_state,
                             );
-                            Some(AppAction::Navigate(AppView::Print { context }))
+                            RoutingOutcome::effect(AppAction::Navigate(AppView::Print { context }))
                         }
-                        KeybindActionCommand::PickerToggle => None,
+                        KeybindActionCommand::PickerToggle
+                        | KeybindActionCommand::PickerToggleCurrent => {
+                            // No page owns a picker to toggle; the command is
+                            // recognized and consumed without an effect.
+                            RoutingOutcome::none()
+                        }
                         KeybindActionCommand::KeybindingsPicker => {
                             Self::show_keybindings_picker(state, orchestrator, config);
-                            None
+                            RoutingOutcome::none()
                         }
-                        _ => None,
+                        KeybindActionCommand::ToggleBufferList => RoutingOutcome::none(),
                     }
                 }
 
@@ -1562,85 +1573,133 @@ impl ActionExecutor {
                 KeybindAction::Buffer(buf) => match buf {
                     KeybindActionBuffer::NextBuffer => {
                         debug!("Buffer: next");
-                        Some(AppAction::NextBuffer)
+                        RoutingOutcome::effect(AppAction::NextBuffer)
                     }
                     KeybindActionBuffer::PreviousBuffer => {
                         debug!("Buffer: previous");
-                        Some(AppAction::PreviousBuffer)
+                        RoutingOutcome::effect(AppAction::PreviousBuffer)
                     }
                     KeybindActionBuffer::CloseBuffer => {
                         debug!("Buffer: close");
-                        Some(AppAction::CloseCurrentBuffer)
+                        RoutingOutcome::effect(AppAction::CloseCurrentBuffer)
                     }
                 },
 
                 KeybindAction::Pane(pane) => match pane {
-                    KeybindActionPane::SplitVertical => Some(AppAction::SplitVertical),
-                    KeybindActionPane::SplitHorizontal => Some(AppAction::SplitHorizontal),
-                    KeybindActionPane::ClosePane => Some(AppAction::ClosePane),
-                    KeybindActionPane::FocusNextPane => Some(AppAction::FocusNextPane),
-                    KeybindActionPane::FocusPrevPane => Some(AppAction::FocusPrevPane),
+                    KeybindActionPane::SplitVertical => {
+                        RoutingOutcome::effect(AppAction::SplitVertical)
+                    }
+                    KeybindActionPane::SplitHorizontal => {
+                        RoutingOutcome::effect(AppAction::SplitHorizontal)
+                    }
+                    KeybindActionPane::ClosePane => RoutingOutcome::effect(AppAction::ClosePane),
+                    KeybindActionPane::FocusNextPane => {
+                        RoutingOutcome::effect(AppAction::FocusNextPane)
+                    }
+                    KeybindActionPane::FocusPrevPane => {
+                        RoutingOutcome::effect(AppAction::FocusPrevPane)
+                    }
                 },
 
                 // Navigation in general mode
-                KeybindAction::Navigation(nav) => Self::route_focus_navigation(
-                    &nav,
-                    state,
-                    orchestrator,
-                    router,
-                    terminal,
-                    grpc,
-                    command_resolver,
-                    navigation_state,
-                    config,
-                    buffer,
-                )
-                .effects
-                .into_iter()
-                .next(),
+                KeybindAction::Navigation(_) => RoutingOutcome::continue_routing(),
                 _ => {
                     debug!("Unhandled keybind: {:?}", kb);
-                    None
+                    // The application layer has no meaning for this action;
+                    // decline so the runtime fallback may claim the key.
+                    RoutingOutcome::continue_routing()
                 }
             },
 
             ResolvedAction::Focus(intent) => {
                 orchestrator.apply_client_focus_intent(intent);
-                None
+                RoutingOutcome::none()
             }
 
-            ResolvedAction::Canvas(ca) => {
-                let current_focus = orchestrator.current_target();
-                if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
-                    match ca {
-                        CanvasAction::MoveDown | CanvasAction::NextField => {
-                            navigation_state.select_next();
-                            state.interaction.command_message.clear();
-                        }
-                        CanvasAction::MoveUp | CanvasAction::PrevField => {
-                            navigation_state.select_previous();
-                            state.interaction.command_message.clear();
-                        }
-                        _ => {}
-                    }
-                }
-                None
-            }
+            ResolvedAction::Canvas(_) => RoutingOutcome::continue_routing(),
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn route_picker_navigation(
-        nav: &KeybindDefaults,
+    fn route_picker_layer(
+        resolution: &ActionResolution,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         router: &mut Router,
+        terminal: &mut TerminalCore,
         grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        buffer: &mut BufferState,
     ) -> RoutingOutcome<AppAction> {
         if !matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
             return RoutingOutcome::continue_routing();
         }
 
+        match Self::command_for_resolution(resolution) {
+            Some(KeybindActionCommand::CommandBackspace) => {
+                let handled = orchestrator
+                    .with_picker_mut(|picker| {
+                        let outcome = picker.input_mut().input(KeyEvent {
+                            code: KeyCode::Backspace,
+                            modifiers: crossterm::event::KeyModifiers::empty(),
+                            kind: KeyEventKind::Press,
+                            state: crossterm::event::KeyEventState::empty(),
+                        });
+                        if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Ignored) {
+                            return false;
+                        }
+                        picker.refresh_filter();
+                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                            state, grpc, router, picker,
+                        );
+                        crate::pages::forms::picker::schedule_active_form_picker_search(
+                            state, grpc, picker,
+                        );
+                        crate::picker::object::schedule_admin_object_picker_row_search(
+                            state, grpc, picker,
+                        );
+                        true
+                    })
+                    .unwrap_or(false);
+                return if handled {
+                    RoutingOutcome::none()
+                } else {
+                    RoutingOutcome::continue_routing()
+                };
+            }
+            Some(KeybindActionCommand::CommandAutocomplete) => {
+                let handled = orchestrator
+                    .with_picker_mut(|picker| {
+                        let outcome = picker.autocomplete_selected();
+                        if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
+                            crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                                state, grpc, router, picker,
+                            );
+                            crate::pages::forms::picker::schedule_active_form_picker_search(
+                                state, grpc, picker,
+                            );
+                            crate::picker::object::schedule_admin_object_picker_row_search(
+                                state, grpc, picker,
+                            );
+                        }
+                        matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled)
+                    })
+                    .unwrap_or(false);
+                return if handled {
+                    RoutingOutcome::none()
+                } else {
+                    RoutingOutcome::continue_routing()
+                };
+            }
+            Some(_) => return RoutingOutcome::continue_routing(),
+            None => {}
+        }
+
+        let Some(nav) = Self::navigation_for_resolution(resolution) else {
+            return RoutingOutcome::continue_routing();
+        };
         let intent = match nav {
             KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
                 tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
@@ -1685,10 +1744,94 @@ impl ActionExecutor {
             })
             .unwrap_or_else(RoutingOutcome::continue_routing);
 
+        if response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, tui_pages::PickerEffect::Activate(_)))
+        {
+            return Self::activate_picker_selection(
+                state,
+                orchestrator,
+                router,
+                terminal,
+                grpc,
+                command_resolver,
+                navigation_state,
+                config,
+                buffer,
+            );
+        }
+
         RoutingOutcome {
             routing: response.routing,
             effects: Vec::new(),
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn activate_picker_selection(
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        terminal: &mut TerminalCore,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        buffer: &mut BufferState,
+    ) -> RoutingOutcome<AppAction> {
+        if let Some(selected_action) = orchestrator
+            .with_picker(crate::command_palette::keybindings::selected_action)
+            .flatten()
+        {
+            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+            let outcome = Self::route_global(
+                selected_action,
+                state,
+                orchestrator,
+                router,
+                terminal,
+                grpc,
+                command_resolver,
+                navigation_state,
+                config,
+            );
+            return if outcome.routing == ActionRouting::Continue {
+                RoutingOutcome::none()
+            } else {
+                outcome
+            };
+        }
+
+        if matches!(router.current, Page::AddValidation(_)) {
+            return Self::handle_app_action(
+                AppAction::SelectAddValidationLibrarySearchResult,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            )
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none);
+        }
+        if matches!(router.current, Page::AddValidationSet(_)) {
+            return Self::handle_app_action(
+                AppAction::SelectAddValidationSetLibrarySearchResult,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            )
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none);
+        }
+        crate::picker::logic::select_picker_entry(state, orchestrator, grpc, router)
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1697,10 +1840,7 @@ impl ActionExecutor {
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         router: &mut Router,
-        terminal: &mut TerminalCore,
         grpc: &mut GrpcClient,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
-        navigation_state: &mut NavigationState,
         config: &Config,
         buffer: &mut BufferState,
     ) -> RoutingOutcome<AppAction> {
@@ -1720,64 +1860,6 @@ impl ActionExecutor {
             }
             KeybindDefaults::Select => {
                 let current_focus = orchestrator.current_target();
-
-                if matches!(current_focus, Some(FocusTarget::Picker)) {
-                    if let Some(selected_action) = orchestrator
-                        .with_picker(crate::command_palette::keybindings::selected_action)
-                        .flatten()
-                    {
-                        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
-                        return Self::route_global(
-                            selected_action,
-                            state,
-                            orchestrator,
-                            router,
-                            terminal,
-                            grpc,
-                            command_resolver,
-                            navigation_state,
-                            config,
-                            buffer,
-                        )
-                        .map(RoutingOutcome::effect)
-                        .unwrap_or_else(RoutingOutcome::none);
-                    }
-
-                    if matches!(router.current, Page::AddValidation(_)) {
-                        return Self::handle_app_action(
-                            AppAction::SelectAddValidationLibrarySearchResult,
-                            state,
-                            orchestrator,
-                            grpc,
-                            router,
-                            config,
-                            buffer,
-                        )
-                        .map(RoutingOutcome::effect)
-                        .unwrap_or_else(RoutingOutcome::none);
-                    }
-                    if matches!(router.current, Page::AddValidationSet(_)) {
-                        return Self::handle_app_action(
-                            AppAction::SelectAddValidationSetLibrarySearchResult,
-                            state,
-                            orchestrator,
-                            grpc,
-                            router,
-                            config,
-                            buffer,
-                        )
-                        .map(RoutingOutcome::effect)
-                        .unwrap_or_else(RoutingOutcome::none);
-                    }
-                    return crate::picker::logic::select_picker_entry(
-                        state,
-                        orchestrator,
-                        grpc,
-                        router,
-                    )
-                    .map(RoutingOutcome::effect)
-                    .unwrap_or_else(RoutingOutcome::none);
-                }
 
                 if let Some(FocusTarget::DialogButton(index)) = current_focus {
                     if let Some(dialog_data) = orchestrator.get_dialog_data() {

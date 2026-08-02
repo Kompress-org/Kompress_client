@@ -206,7 +206,8 @@ impl<'a> ClientTuiState<'a> {
         &mut self,
         action: &ResolvedAction,
         ctx: &ActionContext<AppView, OverlayKind>,
-        commands: &CommandResolver<ResolvedAction>,
+        focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        commands: &mut CommandResolver<ResolvedAction>,
     ) -> ActionResolution {
         let action = self.resolve_command_action(action.clone(), ctx, commands);
         let focus = self
@@ -214,6 +215,27 @@ impl<'a> ClientTuiState<'a> {
             .or_else(|| ctx.focus.clone().map(FocusTarget::from_tui))
             .unwrap_or(FocusTarget::Button(0));
         let resolution = ActionDecider::resolve(&action, &focus, &self.current_page_id());
+
+        if matches!(focus, FocusTarget::CommandBar) {
+            let should_close = match &resolution {
+                ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb))
+                | ActionResolution::PageLogic {
+                    action: ResolvedAction::Keybind(kb),
+                    ..
+                } => !matches!(kb, KeybindAction::CommandLine(_)),
+                _ => false,
+            };
+            if should_close {
+                crate::bottom_panel::handler::CommandHandler::close(
+                    Some(&focus),
+                    self.app_state,
+                    focus_manager,
+                    commands,
+                    self.navigation_state,
+                );
+            }
+        }
+
         self.prepared_resolution = Some(resolution.clone());
         resolution
     }
@@ -348,6 +370,27 @@ fn parse_theme_command(cmd: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use super::ClientTuiActionHandler;
+    use crate::executor::logic::ClientActionLayer;
+
+    #[test]
+    fn client_action_layers_keep_specific_owners_before_general_fallbacks() {
+        let handler = ClientTuiActionHandler::default();
+        assert_eq!(
+            handler.layers.iter().copied().collect::<Vec<_>>(),
+            vec![
+                ClientActionLayer::Canvas,
+                ClientActionLayer::CommandBar,
+                ClientActionLayer::FindFile,
+                ClientActionLayer::Picker,
+                ClientActionLayer::Page,
+                ClientActionLayer::Intro,
+                ClientActionLayer::Focus,
+                ClientActionLayer::Application,
+            ]
+        );
+    }
+
     #[test]
     fn parse_form_row_command_accepts_bare_number() {
         assert_eq!(
@@ -517,7 +560,7 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<(), Self::Error> {
-        state.prepare_resolution(action, ctx, runtime.commands);
+        state.prepare_resolution(action, ctx, runtime.focus, runtime.commands);
         Ok(())
     }
 
