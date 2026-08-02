@@ -33,19 +33,22 @@ use tracing::debug;
 use tui_pages::PaneSplit;
 use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::CanvasWidgetState;
-use tui_pages::{ActionLayer, ActionRouting, CommandResolver, KeyChord, RoutingOutcome};
+use tui_pages::{ActionRouting, CommandResolver, KeyChord, RoutingOutcome};
 
 /// Only routes to handlers, contains no business logic
 pub struct ActionExecutor;
 
-pub const CANVAS_ACTION_LAYER: ActionLayer = ActionLayer::new("canvas");
-pub const COMMAND_BAR_ACTION_LAYER: ActionLayer = ActionLayer::new("command-bar");
-pub const FIND_FILE_ACTION_LAYER: ActionLayer = ActionLayer::new("find-file");
-pub const INTRO_ACTION_LAYER: ActionLayer = ActionLayer::new("intro");
-pub const PICKER_ACTION_LAYER: ActionLayer = ActionLayer::new("picker");
-pub const PAGE_ACTION_LAYER: ActionLayer = ActionLayer::new("page");
-pub const FOCUS_ACTION_LAYER: ActionLayer = ActionLayer::new("focus");
-pub const APPLICATION_ACTION_LAYER: ActionLayer = ActionLayer::new("application");
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClientActionLayer {
+    Canvas,
+    CommandBar,
+    FindFile,
+    Picker,
+    Page,
+    Intro,
+    Focus,
+    Application,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ExpandedBufferTarget {
@@ -121,8 +124,8 @@ impl ActionExecutor {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn execute_layer(
-        layer: ActionLayer,
+    pub(crate) fn execute_layer(
+        layer: ClientActionLayer,
         resolution: &ActionResolution,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
@@ -134,7 +137,7 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
     ) -> ActionRouting {
-        if layer == CANVAS_ACTION_LAYER
+        if layer == ClientActionLayer::Canvas
             && matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar))
         {
             let should_close = match resolution {
@@ -162,8 +165,8 @@ impl ActionExecutor {
             }
         }
 
-        let outcome = if layer == CANVAS_ACTION_LAYER {
-            Self::route_canvas_layer(
+        let outcome = match layer {
+            ClientActionLayer::Canvas => Self::route_canvas_layer(
                 resolution,
                 state,
                 orchestrator,
@@ -171,9 +174,8 @@ impl ActionExecutor {
                 grpc,
                 command_resolver,
                 navigation_state,
-            )
-        } else if layer == COMMAND_BAR_ACTION_LAYER {
-            match Self::navigation_for_resolution(resolution) {
+            ),
+            ClientActionLayer::CommandBar => match Self::navigation_for_resolution(resolution) {
                 Some(nav) => handler::handle_command_bar_nav(
                     &nav,
                     state,
@@ -182,9 +184,8 @@ impl ActionExecutor {
                     navigation_state,
                 ),
                 None => RoutingOutcome::continue_routing(),
-            }
-        } else if layer == FIND_FILE_ACTION_LAYER {
-            match Self::navigation_for_resolution(resolution) {
+            },
+            ClientActionLayer::FindFile => match Self::navigation_for_resolution(resolution) {
                 Some(nav) => handler::handle_find_file_nav(
                     &nav,
                     state,
@@ -195,14 +196,12 @@ impl ActionExecutor {
                     config,
                 ),
                 None => RoutingOutcome::continue_routing(),
-            }
-        } else if layer == INTRO_ACTION_LAYER {
-            match Self::navigation_for_resolution(resolution) {
+            },
+            ClientActionLayer::Intro => match Self::navigation_for_resolution(resolution) {
                 Some(nav) => crate::pages::intro::handle_intro_nav(&nav, orchestrator, router),
                 None => RoutingOutcome::continue_routing(),
-            }
-        } else if layer == PICKER_ACTION_LAYER {
-            match Self::navigation_for_resolution(resolution) {
+            },
+            ClientActionLayer::Picker => match Self::navigation_for_resolution(resolution) {
                 Some(nav) => Self::route_picker_navigation(
                     &nav,
                     state,
@@ -211,9 +210,8 @@ impl ActionExecutor {
                     grpc,
                 ),
                 None => RoutingOutcome::continue_routing(),
-            }
-        } else if layer == PAGE_ACTION_LAYER {
-            match resolution {
+            },
+            ClientActionLayer::Page => match resolution {
                 ActionResolution::PageLogic { action, .. } => Self::route_page(
                     action.clone(),
                     state,
@@ -224,9 +222,8 @@ impl ActionExecutor {
                     config,
                 ),
                 _ => RoutingOutcome::continue_routing(),
-            }
-        } else if layer == FOCUS_ACTION_LAYER {
-            match Self::navigation_for_resolution(resolution) {
+            },
+            ClientActionLayer::Focus => match Self::navigation_for_resolution(resolution) {
                 Some(nav) => Self::route_focus_navigation(
                     &nav,
                     state,
@@ -240,35 +237,34 @@ impl ActionExecutor {
                     buffer,
                 ),
                 None => RoutingOutcome::continue_routing(),
-            }
-        } else if layer == APPLICATION_ACTION_LAYER {
-            let action = match resolution {
-                ActionResolution::PageLogic { action, .. }
-                | ActionResolution::GlobalLogic(action) => Some(action.clone()),
-                _ => None,
-            };
-            match action {
-                Some(action) => Self::route_global(
-                    action,
-                    state,
-                    orchestrator,
-                    router,
-                    terminal,
-                    grpc,
-                    command_resolver,
-                    navigation_state,
-                    config,
-                    buffer,
-                )
-                .map(RoutingOutcome::effect)
-                .unwrap_or_else(RoutingOutcome::none),
-                None if matches!(resolution, ActionResolution::Unresolved) => {
-                    RoutingOutcome::continue_routing()
+            },
+            ClientActionLayer::Application => {
+                let action = match resolution {
+                    ActionResolution::PageLogic { action, .. }
+                    | ActionResolution::GlobalLogic(action) => Some(action.clone()),
+                    _ => None,
+                };
+                match action {
+                    Some(action) => Self::route_global(
+                        action,
+                        state,
+                        orchestrator,
+                        router,
+                        terminal,
+                        grpc,
+                        command_resolver,
+                        navigation_state,
+                        config,
+                        buffer,
+                    )
+                    .map(RoutingOutcome::effect)
+                    .unwrap_or_else(RoutingOutcome::none),
+                    None if matches!(resolution, ActionResolution::Unresolved) => {
+                        RoutingOutcome::continue_routing()
+                    }
+                    None => RoutingOutcome::none(),
                 }
-                None => RoutingOutcome::none(),
             }
-        } else {
-            RoutingOutcome::continue_routing()
         };
 
         for event in outcome.effects {
