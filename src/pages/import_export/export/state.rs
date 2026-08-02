@@ -61,14 +61,14 @@ impl ActionHandler for ExportPageState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         let _ = action;
-        Ok(PageActionResult::none())
+        Ok(PageActionResult::unhandled())
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         self.sync_from_editor();
         let button = match ExportButton::from_index(index) {
             Some(button) => button,
-            None => return Ok(PageActionResult::none()),
+            None => return Ok(PageActionResult::unhandled()),
         };
 
         match button {

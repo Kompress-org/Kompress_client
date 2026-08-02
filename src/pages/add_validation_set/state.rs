@@ -1396,7 +1396,7 @@ impl ActionHandler for AddValidationSetPageState {
                                             self.refresh_draft_rule_focus_targets(selected_item),
                                         ));
                                     }
-                                    None => return Ok(PageActionResult::none()),
+                                    None => return Ok(PageActionResult::unhandled()),
                                 }
                             } else if *item < self.library_item_count() {
                                 self.toggle_library_entry_by_position(*item);
@@ -1408,13 +1408,13 @@ impl ActionHandler for AddValidationSetPageState {
                 }
                 Ok(PageActionResult::none())
             }
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = AddValidationSetButton::from_index(index) else {
-            return Ok(PageActionResult::none());
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {

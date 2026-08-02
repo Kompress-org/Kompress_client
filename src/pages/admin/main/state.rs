@@ -105,7 +105,7 @@ impl ActionHandler for NonAdminState {
                     FocusTarget::Section(0) => {
                         let item_count = self.profiles.len();
                         if item_count == 0 {
-                            return Ok(PageActionResult::none());
+                            return Ok(PageActionResult::unhandled());
                         }
                         Ok(PageActionResult::focus(FocusIntent::EnterSection {
                             item_count,
@@ -128,18 +128,18 @@ impl ActionHandler for NonAdminState {
                             profile_name,
                         }))
                     }
-                    _ => Ok(PageActionResult::none()),
+                    _ => Ok(PageActionResult::unhandled()),
                 },
-                _ => Ok(PageActionResult::none()),
+                _ => Ok(PageActionResult::unhandled()),
             },
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let button = match NonAdminButton::from_index(index) {
             Some(b) => b,
-            None => return Ok(PageActionResult::none()),
+            None => return Ok(PageActionResult::unhandled()),
         };
 
         match button {

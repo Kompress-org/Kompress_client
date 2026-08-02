@@ -350,13 +350,13 @@ impl ActionHandler for RegisterFormState {
                 }
                 Ok(PageActionResult::none())
             }
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = RegisterButton::from_index(index) else {
-            return Ok(PageActionResult::none());
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {

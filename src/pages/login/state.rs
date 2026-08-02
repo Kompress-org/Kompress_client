@@ -189,13 +189,13 @@ impl ActionHandler for LoginFormState {
                 self.clear();
                 Ok(PageActionResult::app(AppAction::HideDialog))
             }
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = LoginButton::from_index(index) else {
-            return Ok(PageActionResult::none());
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {

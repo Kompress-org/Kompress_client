@@ -355,7 +355,7 @@ impl ActionHandler for AddTablePageState {
                         _ => 0,
                     };
                     if item_count == 0 {
-                        return Ok(PageActionResult::none());
+                        return Ok(PageActionResult::unhandled());
                     }
                     return Ok(PageActionResult::focus(FocusIntent::EnterSection {
                         item_count,
@@ -366,13 +366,13 @@ impl ActionHandler for AddTablePageState {
                 }
                 Ok(PageActionResult::none())
             }
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = AddTableButton::from_index(index) else {
-            return Ok(PageActionResult::none());
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {

@@ -166,10 +166,36 @@ impl ActionExecutor {
 
             // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
-                (
-                    Self::route_page(action, state, orchestrator, router, grpc, buffer, config),
-                    ActionRouting::Handled,
-                )
+                let mut interaction = InteractionRouter::new(action);
+                interaction.offer(|action| {
+                    Self::route_page(
+                        action.clone(),
+                        state,
+                        orchestrator,
+                        router,
+                        grpc,
+                        buffer,
+                        config,
+                    )
+                });
+                interaction.offer(|action| {
+                    Self::route_global(
+                        action.clone(),
+                        state,
+                        orchestrator,
+                        router,
+                        terminal,
+                        grpc,
+                        command_resolver,
+                        navigation_state,
+                        config,
+                        buffer,
+                    )
+                    .map(RoutingOutcome::effect)
+                    .unwrap_or_else(RoutingOutcome::none)
+                });
+                let outcome = interaction.finish();
+                (outcome.effects.into_iter().next(), outcome.routing)
             }
 
             // Raw keystroke passthrough
@@ -790,14 +816,14 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         buffer: &mut BufferState,
         config: &Config,
-    ) -> Option<AppAction> {
+    ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
 
         // Check if this is a button activation (Select on a focused button)
         if Self::is_button_select(&action, &focus) {
             let button_name = match focus {
                 Some(FocusTarget::Button(name)) => name,
-                _ => return None,
+                _ => return RoutingOutcome::continue_routing(),
             };
 
             let result = match &mut router.current {
@@ -816,31 +842,22 @@ impl ActionExecutor {
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_path) => Ok(PageActionResult::none()),
+                Page::Form(_path) => Ok(PageActionResult::unhandled()),
             };
 
             return match result {
-                Ok(page_result) => {
-                    if let Some(intent) = page_result.focus_intent {
-                        orchestrator.apply_client_focus_intent(intent);
-                    }
-
-                    match page_result.app_action {
-                        Some(app_action) => Self::dispatch_app_action(
-                            app_action,
-                            state,
-                            orchestrator,
-                            grpc,
-                            router,
-                            config,
-                            buffer,
-                        ),
-                        None => None,
-                    }
-                }
+                Ok(page_result) => Self::apply_page_result(
+                    page_result,
+                    state,
+                    orchestrator,
+                    grpc,
+                    router,
+                    config,
+                    buffer,
+                ),
                 Err(e) => {
                     tracing::error!("Button error: {}", e);
-                    None
+                    RoutingOutcome::none()
                 }
             };
         }
@@ -853,7 +870,7 @@ impl ActionExecutor {
         ) {
             if let Page::AddLogic(page) = &mut router.current {
                 crate::picker::logic::toggle_add_logic_dependency_picker(state, orchestrator, page);
-                return None;
+                return RoutingOutcome::none();
             }
 
             if let Page::Form(path) = &router.current {
@@ -865,12 +882,12 @@ impl ActionExecutor {
                     crate::picker::FormPickerSearchScope::ProfileWide,
                     None,
                 );
-                return None;
+                return RoutingOutcome::none();
             }
 
             if let Page::Print(page) = &router.current {
                 crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
-                return None;
+                return RoutingOutcome::none();
             }
 
             if let Page::PrintPreview(page) = &router.current {
@@ -881,7 +898,7 @@ impl ActionExecutor {
                     page,
                     false,
                 );
-                return None;
+                return RoutingOutcome::none();
             }
         }
 
@@ -893,7 +910,7 @@ impl ActionExecutor {
         ) {
             if let Page::AddLogic(page) = &mut router.current {
                 crate::picker::logic::toggle_add_logic_dependency_picker(state, orchestrator, page);
-                return None;
+                return RoutingOutcome::none();
             }
 
             if let Page::Form(path) = &router.current {
@@ -905,17 +922,17 @@ impl ActionExecutor {
                     crate::picker::FormPickerSearchScope::CurrentTable,
                     Some(config.picker.default_order_by.as_str()),
                 );
-                return None;
+                return RoutingOutcome::none();
             }
 
             if let Page::Print(page) = &router.current {
                 crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
-                return None;
+                return RoutingOutcome::none();
             }
 
             if let Page::PrintPreview(page) = &router.current {
                 crate::picker::logic::toggle_document_picker(state, orchestrator, grpc, page, true);
-                return None;
+                return RoutingOutcome::none();
             }
         }
 
@@ -1024,32 +1041,57 @@ impl ActionExecutor {
                     ))
                 }
             }
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         };
 
         match result {
-            Ok(page_result) => {
-                if let Some(intent) = page_result.focus_intent {
-                    orchestrator.apply_client_focus_intent(intent);
-                }
-
-                match page_result.app_action {
-                    Some(app_action) => Self::dispatch_app_action(
-                        app_action,
-                        state,
-                        orchestrator,
-                        grpc,
-                        router,
-                        config,
-                        buffer,
-                    ),
-                    None => None,
-                }
-            }
+            Ok(page_result) => Self::apply_page_result(
+                page_result,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            ),
             Err(e) => {
                 tracing::error!("Page action error: {}", e);
-                None
+                RoutingOutcome::none()
             }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_page_result(
+        page_result: PageActionResult,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        config: &Config,
+        buffer: &mut BufferState,
+    ) -> RoutingOutcome<AppAction> {
+        if let Some(intent) = page_result.focus_intent {
+            orchestrator.apply_client_focus_intent(intent);
+        }
+        let effects = page_result
+            .app_action
+            .and_then(|app_action| {
+                Self::dispatch_app_action(
+                    app_action,
+                    state,
+                    orchestrator,
+                    grpc,
+                    router,
+                    config,
+                    buffer,
+                )
+            })
+            .into_iter()
+            .collect();
+        RoutingOutcome {
+            routing: page_result.routing,
+            effects,
         }
     }
 
@@ -1529,123 +1571,21 @@ impl ActionExecutor {
                         }
                     });
 
-                    let routed = interaction.finish();
-                    if routed.is_handled() {
-                        return routed.effects.into_iter().next();
-                    }
-
-                    // Default navigation fallback
-                    match nav {
-                        KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
-                            orchestrator.apply_client_focus_intent(FocusIntent::Prev);
-                            None
-                        }
-                        KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
-                            orchestrator.apply_client_focus_intent(FocusIntent::Next);
-                            orchestrator.with_picker_mut(|picker| {
-                                crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
-                                    state, grpc, picker,
-                                );
-                            });
-                            None
-                        }
-                        KeybindDefaults::Select => {
-                            let current_focus = orchestrator.current_target();
-
-                            if matches!(current_focus, Some(FocusTarget::Picker)) {
-                                if let Some(selected_action) = orchestrator
-                                    .with_picker(
-                                        crate::command_palette::keybindings::selected_action,
-                                    )
-                                    .flatten()
-                                {
-                                    orchestrator
-                                        .apply_client_focus_intent(FocusIntent::ClearOverlay);
-                                    return Self::route_global(
-                                        selected_action,
-                                        state,
-                                        orchestrator,
-                                        router,
-                                        terminal,
-                                        grpc,
-                                        command_resolver,
-                                        navigation_state,
-                                        config,
-                                        buffer,
-                                    );
-                                }
-
-                                if matches!(router.current, Page::AddValidation(_)) {
-                                    return Self::handle_app_action(
-                                        AppAction::SelectAddValidationLibrarySearchResult,
-                                        state,
-                                        orchestrator,
-                                        grpc,
-                                        router,
-                                        config,
-                                        buffer,
-                                    );
-                                }
-                                if matches!(router.current, Page::AddValidationSet(_)) {
-                                    return Self::handle_app_action(
-                                        AppAction::SelectAddValidationSetLibrarySearchResult,
-                                        state,
-                                        orchestrator,
-                                        grpc,
-                                        router,
-                                        config,
-                                        buffer,
-                                    );
-                                }
-                                let selection_action = crate::picker::logic::select_picker_entry(
-                                    state,
-                                    orchestrator,
-                                    grpc,
-                                    router,
-                                );
-                                return selection_action;
-                            }
-
-                            if let Some(FocusTarget::DialogButton(index)) = current_focus {
-                                if let Some(dialog_data) = orchestrator.get_dialog_data() {
-                                    if !dialog_data.buttons.is_empty() {
-                                        let purpose = orchestrator.get_dialog_purpose();
-                                        orchestrator
-                                            .apply_client_focus_intent(FocusIntent::ClearOverlay);
-                                        let app_action = Self::handle_dialog_result(
-                                            DialogResult::Selected { purpose, index },
-                                            state,
-                                            buffer,
-                                            router,
-                                            Some(orchestrator),
-                                        );
-
-                                        return app_action.and_then(|app_action| {
-                                            Self::dispatch_app_action(
-                                                app_action,
-                                                state,
-                                                orchestrator,
-                                                grpc,
-                                                router,
-                                                config,
-                                                buffer,
-                                            )
-                                        });
-                                    }
-                                }
-                            }
-
-                            orchestrator.apply_client_focus_intent(FocusIntent::Activate);
-                            None
-                        }
-                        KeybindDefaults::Escape => {
-                            if orchestrator.is_inside_section() {
-                                orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
-                            }
-                            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
-                            None
-                        }
-                    }
+                    interaction.offer(|nav| {
+                        Self::route_focus_navigation(
+                            nav,
+                            state,
+                            orchestrator,
+                            router,
+                            terminal,
+                            grpc,
+                            command_resolver,
+                            navigation_state,
+                            config,
+                            buffer,
+                        )
+                    });
+                    interaction.finish().effects.into_iter().next()
                 }
                 _ => {
                     debug!("Unhandled keybind: {:?}", kb);
@@ -1674,6 +1614,136 @@ impl ActionExecutor {
                     }
                 }
                 None
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn route_focus_navigation(
+        nav: &KeybindDefaults,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        terminal: &mut TerminalCore,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        buffer: &mut BufferState,
+    ) -> RoutingOutcome<AppAction> {
+        match nav {
+            KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
+                orchestrator.apply_client_focus_intent(FocusIntent::Prev);
+                RoutingOutcome::none()
+            }
+            KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
+                orchestrator.apply_client_focus_intent(FocusIntent::Next);
+                orchestrator.with_picker_mut(|picker| {
+                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                        state, grpc, picker,
+                    );
+                });
+                RoutingOutcome::none()
+            }
+            KeybindDefaults::Select => {
+                let current_focus = orchestrator.current_target();
+
+                if matches!(current_focus, Some(FocusTarget::Picker)) {
+                    if let Some(selected_action) = orchestrator
+                        .with_picker(crate::command_palette::keybindings::selected_action)
+                        .flatten()
+                    {
+                        orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                        return Self::route_global(
+                            selected_action,
+                            state,
+                            orchestrator,
+                            router,
+                            terminal,
+                            grpc,
+                            command_resolver,
+                            navigation_state,
+                            config,
+                            buffer,
+                        )
+                        .map(RoutingOutcome::effect)
+                        .unwrap_or_else(RoutingOutcome::none);
+                    }
+
+                    if matches!(router.current, Page::AddValidation(_)) {
+                        return Self::handle_app_action(
+                            AppAction::SelectAddValidationLibrarySearchResult,
+                            state,
+                            orchestrator,
+                            grpc,
+                            router,
+                            config,
+                            buffer,
+                        )
+                        .map(RoutingOutcome::effect)
+                        .unwrap_or_else(RoutingOutcome::none);
+                    }
+                    if matches!(router.current, Page::AddValidationSet(_)) {
+                        return Self::handle_app_action(
+                            AppAction::SelectAddValidationSetLibrarySearchResult,
+                            state,
+                            orchestrator,
+                            grpc,
+                            router,
+                            config,
+                            buffer,
+                        )
+                        .map(RoutingOutcome::effect)
+                        .unwrap_or_else(RoutingOutcome::none);
+                    }
+                    return crate::picker::logic::select_picker_entry(
+                        state,
+                        orchestrator,
+                        grpc,
+                        router,
+                    )
+                    .map(RoutingOutcome::effect)
+                    .unwrap_or_else(RoutingOutcome::none);
+                }
+
+                if let Some(FocusTarget::DialogButton(index)) = current_focus {
+                    if let Some(dialog_data) = orchestrator.get_dialog_data() {
+                        if !dialog_data.buttons.is_empty() {
+                            let purpose = orchestrator.get_dialog_purpose();
+                            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                            return Self::handle_dialog_result(
+                                DialogResult::Selected { purpose, index },
+                                state,
+                                buffer,
+                                router,
+                                Some(orchestrator),
+                            )
+                            .and_then(|app_action| {
+                                Self::dispatch_app_action(
+                                    app_action,
+                                    state,
+                                    orchestrator,
+                                    grpc,
+                                    router,
+                                    config,
+                                    buffer,
+                                )
+                            })
+                            .map(RoutingOutcome::effect)
+                            .unwrap_or_else(RoutingOutcome::none);
+                        }
+                    }
+                }
+
+                orchestrator.apply_client_focus_intent(FocusIntent::Activate);
+                RoutingOutcome::none()
+            }
+            KeybindDefaults::Escape => {
+                if orchestrator.is_inside_section() {
+                    orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
+                }
+                orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                RoutingOutcome::none()
             }
         }
     }

@@ -4,11 +4,23 @@ use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use anyhow;
+use tui_pages::ActionRouting;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PageActionResult {
+    pub routing: ActionRouting,
     pub app_action: Option<AppAction>,
     pub focus_intent: Option<FocusIntent>,
+}
+
+impl Default for PageActionResult {
+    fn default() -> Self {
+        Self {
+            routing: ActionRouting::Handled,
+            app_action: None,
+            focus_intent: None,
+        }
+    }
 }
 
 impl PageActionResult {
@@ -16,8 +28,17 @@ impl PageActionResult {
         Self::default()
     }
 
+    pub fn unhandled() -> Self {
+        Self {
+            routing: ActionRouting::Continue,
+            app_action: None,
+            focus_intent: None,
+        }
+    }
+
     pub fn app(action: AppAction) -> Self {
         Self {
+            routing: ActionRouting::Handled,
             app_action: Some(action),
             focus_intent: None,
         }
@@ -25,6 +46,7 @@ impl PageActionResult {
 
     pub fn focus(intent: FocusIntent) -> Self {
         Self {
+            routing: ActionRouting::Handled,
             app_action: None,
             focus_intent: Some(intent),
         }
@@ -32,6 +54,7 @@ impl PageActionResult {
 
     pub fn with(app_action: Option<AppAction>, focus_intent: Option<FocusIntent>) -> Self {
         Self {
+            routing: ActionRouting::Handled,
             app_action,
             focus_intent,
         }
@@ -40,9 +63,9 @@ impl PageActionResult {
 
 impl From<Option<AppAction>> for PageActionResult {
     fn from(value: Option<AppAction>) -> Self {
-        Self {
-            app_action: value,
-            focus_intent: None,
+        match value {
+            Some(action) => Self::app(action),
+            None => Self::unhandled(),
         }
     }
 }
@@ -59,6 +82,6 @@ pub trait ActionHandler {
 
     /// Handle button activation (called when Select is pressed on a button)
     fn handle_button(&mut self, _index: usize) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::none())
+        Ok(PageActionResult::unhandled())
     }
 }

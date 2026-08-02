@@ -32,12 +32,12 @@ impl ActionHandler for IntroState {
         _action: &crate::interaction::action::ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         // Intro does not process keybinds directly
-        Ok(PageActionResult::none())
+        Ok(PageActionResult::unhandled())
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = IntroButton::from_index(index) else {
-            return Ok(PageActionResult::none());
+            return Ok(PageActionResult::unhandled());
         };
 
         let action = match button {

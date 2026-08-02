@@ -976,7 +976,7 @@ impl ActionHandler for PrintState {
                             _ => 0,
                         };
                         if item_count == 0 {
-                            return Ok(PageActionResult::none());
+                            return Ok(PageActionResult::unhandled());
                         }
                         Ok(PageActionResult::focus(FocusIntent::EnterSection {
                             item_count,
@@ -1052,17 +1052,17 @@ impl ActionHandler for PrintState {
                         }
                         Ok(PageActionResult::none())
                     }
-                    _ => Ok(PageActionResult::none()),
+                    _ => Ok(PageActionResult::unhandled()),
                 }
             }
-            _ => Ok(PageActionResult::none()),
+            _ => Ok(PageActionResult::unhandled()),
         }
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let button = match PrintButton::from_index(index) {
             Some(button) => button,
-            None => return Ok(PageActionResult::none()),
+            None => return Ok(PageActionResult::unhandled()),
         };
 
         match button {
@@ -1086,12 +1086,12 @@ impl ActionHandler for PrintPreviewState {
         _focus: &FocusTarget,
         _action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::none())
+        Ok(PageActionResult::unhandled())
     }
 
     fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
         let Some(button) = PrintPreviewButton::from_index(index) else {
-            return Ok(PageActionResult::none());
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {
