@@ -1034,6 +1034,15 @@ impl ActionExecutor {
         buffer: &mut BufferState,
         config: &Config,
     ) -> RoutingOutcome<AppAction> {
+        let action = match action {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+            }
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))
+            }
+            action => action,
+        };
         let focus = orchestrator.current_target();
 
         // Check if this is a button activation (Select on a focused button)

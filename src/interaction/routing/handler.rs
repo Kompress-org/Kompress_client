@@ -49,9 +49,35 @@ impl ActionDecider {
         page_id: &PageIdentifier,
     ) -> ActionResolution {
         match action {
-            ResolvedAction::Intent(intent) => {
-                ActionResolution::GlobalLogic(ResolvedAction::Intent(*intent))
-            }
+            ResolvedAction::Intent(intent) => match intent {
+                tui_pages::InteractionIntent::Select
+                    if matches!(
+                        focus,
+                        FocusTarget::Button(_)
+                            | FocusTarget::CanvasField(_)
+                            | FocusTarget::InternalCanvasField(_)
+                            | FocusTarget::Section(_)
+                            | FocusTarget::SectionItem { .. }
+                    ) =>
+                {
+                    ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: ResolvedAction::Intent(*intent),
+                    }
+                }
+                tui_pages::InteractionIntent::Exit
+                    if matches!(
+                        focus,
+                        FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
+                    ) =>
+                {
+                    ActionResolution::PageLogic {
+                        page_id: page_id.clone(),
+                        action: ResolvedAction::Intent(*intent),
+                    }
+                }
+                _ => ActionResolution::GlobalLogic(ResolvedAction::Intent(*intent)),
+            },
             ResolvedAction::Focus(intent) => {
                 // Focus changes are always handled globally by orchestrator
                 ActionResolution::GlobalLogic(ResolvedAction::Focus(intent.clone()))
@@ -211,6 +237,52 @@ mod tests {
         KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
     };
     use tui_pages::canvas::CanvasAction;
+    use tui_pages::InteractionIntent;
+
+    #[test]
+    fn select_intent_routes_buttons_and_section_items_to_page_logic() {
+        for focus in [
+            FocusTarget::Button(0),
+            FocusTarget::SectionItem {
+                section: 1,
+                item: 2,
+            },
+        ] {
+            let resolution = ActionDecider::resolve(
+                &ResolvedAction::Intent(InteractionIntent::Select),
+                &focus,
+                &PageIdentifier::AddTable,
+            );
+
+            assert!(matches!(
+                resolution,
+                ActionResolution::PageLogic {
+                    action: ResolvedAction::Intent(InteractionIntent::Select),
+                    ..
+                }
+            ));
+        }
+    }
+
+    #[test]
+    fn exit_intent_routes_canvas_to_page_logic_but_other_focus_globally() {
+        let canvas = ActionDecider::resolve(
+            &ResolvedAction::Intent(InteractionIntent::Exit),
+            &FocusTarget::CanvasField(0),
+            &PageIdentifier::AddValidation,
+        );
+        assert!(matches!(canvas, ActionResolution::PageLogic { .. }));
+
+        let section = ActionDecider::resolve(
+            &ResolvedAction::Intent(InteractionIntent::Exit),
+            &FocusTarget::SectionItem {
+                section: 0,
+                item: 0,
+            },
+            &PageIdentifier::AddValidation,
+        );
+        assert!(matches!(section, ActionResolution::GlobalLogic(_)));
+    }
 
     #[test]
     fn previous_entry_routes_to_form_page_logic() {
