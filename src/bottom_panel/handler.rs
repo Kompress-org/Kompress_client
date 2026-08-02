@@ -10,7 +10,7 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::services::GrpcClient;
 use crate::state::app::state::AppState;
 use tracing::debug;
-use tui_pages::CommandResolver;
+use tui_pages::{CommandResolver, RoutingOutcome};
 
 pub struct CommandHandler;
 
@@ -100,7 +100,6 @@ impl CommandHandler {
     }
 }
 
-/// Returns Some(event) if handled, None to fall through to default
 pub fn handle_find_file_nav(
     nav: &KeybindDefaults,
     state: &mut AppState,
@@ -109,29 +108,31 @@ pub fn handle_find_file_nav(
     navigation_state: &mut NavigationState,
     grpc: &mut GrpcClient,
     config: &Config,
-) -> Option<Option<AppAction>> {
+) -> RoutingOutcome<AppAction> {
     // only find palette handling
     if !matches!(
         orchestrator.current_target(),
         Some(FocusTarget::FindFilePalette)
     ) {
-        return None; // Not handled
+        return RoutingOutcome::continue_routing();
     }
 
     match nav {
         KeybindDefaults::Up | KeybindDefaults::Prev => {
             navigation_state.select_previous();
             state.interaction.command_message.clear();
-            Some(None)
+            RoutingOutcome::none()
         }
         KeybindDefaults::Down | KeybindDefaults::Next => {
             navigation_state.select_next();
             state.interaction.command_message.clear();
-            Some(None)
+            RoutingOutcome::none()
         }
         KeybindDefaults::Select => {
             // Inline the original FindFilePalette command_execute logic
-            let path = navigation_state.get_selected_path()?;
+            let Some(path) = navigation_state.get_selected_path() else {
+                return RoutingOutcome::continue_routing();
+            };
             debug!("Navigate to: {}", path);
 
             CommandHandler::close(
@@ -159,7 +160,7 @@ pub fn handle_find_file_nav(
             let parts: Vec<&str> = resolved_path.split('/').collect();
             if parts.len() != 2 {
                 state.interaction.command_message = crate::tr!("cmdline-invalid-path");
-                return Some(None);
+                return RoutingOutcome::none();
             }
 
             let (profile, table) = (parts[0], parts[1]);
@@ -180,10 +181,10 @@ pub fn handle_find_file_nav(
                 tracing::error!("Failed to load form: {}", e);
                 state.interaction.command_message =
                     crate::tr!("cmdline-load-error", "error" => e.to_string());
-                return Some(None);
+                return RoutingOutcome::none();
             }
 
-            Some(Some(AppAction::Navigate(AppView::Form(resolved_path))))
+            RoutingOutcome::effect(AppAction::Navigate(AppView::Form(resolved_path)))
         }
         KeybindDefaults::Escape => {
             CommandHandler::close(
@@ -193,23 +194,22 @@ pub fn handle_find_file_nav(
                 command_resolver,
                 navigation_state,
             );
-            Some(None)
+            RoutingOutcome::none()
         }
-        _ => None,
+        _ => RoutingOutcome::continue_routing(),
     }
 }
 
-/// Returns Some(event) if handled, None to fall through to default
 pub fn handle_command_bar_nav(
     nav: &KeybindDefaults,
     state: &mut AppState,
     orchestrator: &mut ClientFocusManager,
     command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
-) -> Option<Option<AppAction>> {
+) -> RoutingOutcome<AppAction> {
     // only handle when CommandBar is focused
     if !matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar)) {
-        return None;
+        return RoutingOutcome::continue_routing();
     }
 
     match nav {
@@ -218,34 +218,40 @@ pub fn handle_command_bar_nav(
                 .interaction
                 .command_input
                 .is_completion_cycle_active();
-            state.interaction.command_input.handle_interaction_intent(
+            let outcome = state.interaction.command_input.handle_interaction_intent(
                 tui_pages::InteractionIntent::Move(
                     tui_pages::InteractionMovement::Previous,
                 ),
             );
+            if !outcome.is_handled() {
+                return RoutingOutcome::continue_routing();
+            }
             if !completion_active {
                 state
                     .interaction
                     .command_input
                     .refresh_completions(&command_resolver.registry);
             }
-            Some(None)
+            RoutingOutcome::none()
         }
         KeybindDefaults::Down | KeybindDefaults::Next => {
             let completion_active = state
                 .interaction
                 .command_input
                 .is_completion_cycle_active();
-            state.interaction.command_input.handle_interaction_intent(
+            let outcome = state.interaction.command_input.handle_interaction_intent(
                 tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next),
             );
+            if !outcome.is_handled() {
+                return RoutingOutcome::continue_routing();
+            }
             if !completion_active {
                 state
                     .interaction
                     .command_input
                     .refresh_completions(&command_resolver.registry);
             }
-            Some(None)
+            RoutingOutcome::none()
         }
         KeybindDefaults::Select => {
             // Enter submits the command and closes the command bar if it’s valid
@@ -259,7 +265,7 @@ pub fn handle_command_bar_nav(
                     navigation_state,
                 );
             }
-            Some(None)
+            RoutingOutcome::none()
         }
         KeybindDefaults::Escape => {
             // ESC closes the command bar entirely
@@ -270,8 +276,8 @@ pub fn handle_command_bar_nav(
                 command_resolver,
                 navigation_state,
             );
-            Some(None)
+            RoutingOutcome::none()
         }
-        _ => None,
+        _ => RoutingOutcome::continue_routing(),
     }
 }

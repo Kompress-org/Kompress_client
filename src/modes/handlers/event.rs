@@ -23,8 +23,8 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
 use tui_pages::{
-    ActionContext, ActionOutcome, CanvasHooks, CommandResolver, CommandResponse, KeyChord, ModeId,
-    PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
+    ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
+    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
 };
 
 pub type ClientTuiPages = TuiPages<
@@ -111,7 +111,7 @@ pub trait ClientTuiRuntimeState: CanvasWidgetState {
         resolution: ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
-    );
+    ) -> ActionRouting;
     fn resolve_command_action(
         &mut self,
         action: ResolvedAction,
@@ -217,7 +217,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         resolution: ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
-    ) {
+    ) -> ActionRouting {
         ActionExecutor::execute(
             resolution,
             self.app_state,
@@ -229,7 +229,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             commands,
             self.navigation_state,
             self.config,
-        );
+        )
     }
 
     fn resolve_command_action(
@@ -478,8 +478,11 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
             .or_else(|| ctx.focus.map(FocusTarget::from_tui))
             .unwrap_or(FocusTarget::Button(0));
         let resolution = ActionDecider::resolve(&action, &focus, &state.current_page_id());
-        state.execute(resolution, runtime.focus, runtime.commands);
-        Ok(ActionOutcome::none())
+        let routing = state.execute(resolution, runtime.focus, runtime.commands);
+        Ok(ActionOutcome {
+            routing,
+            effects: Vec::new(),
+        })
     }
 
     fn handle_text(

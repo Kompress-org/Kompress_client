@@ -33,7 +33,7 @@ use tracing::debug;
 use tui_pages::PaneSplit;
 use tui_pages::canvas::CanvasAction;
 use tui_pages::canvas::CanvasWidgetState;
-use tui_pages::{CommandResolver, KeyChord};
+use tui_pages::{ActionRouting, CommandResolver, InteractionRouter, KeyChord, RoutingOutcome};
 
 /// Only routes to handlers, contains no business logic
 pub struct ActionExecutor;
@@ -123,7 +123,7 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         config: &Config,
-    ) {
+    ) -> ActionRouting {
         // Command bar was not closed after a command was executed, but this is the fix
         let is_command_bar_focused =
             matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar));
@@ -153,7 +153,7 @@ impl ActionExecutor {
             }
         }
 
-        let event = match resolution {
+        let (event, routing) = match resolution {
             // Canvas / Editor actions
             ActionResolution::CanvasLogic { action } => {
                 if let Some(intent) = Self::route_canvas(action, state, router, orchestrator, grpc)
@@ -161,12 +161,15 @@ impl ActionExecutor {
                     tracing::info!("Applying focus intent from canvas: {:?}", intent);
                     orchestrator.apply_client_focus_intent(intent);
                 }
-                None
+                (None, ActionRouting::Handled)
             }
 
             // Page-level actions
             ActionResolution::PageLogic { action, .. } => {
-                Self::route_page(action, state, orchestrator, router, grpc, buffer, config)
+                (
+                    Self::route_page(action, state, orchestrator, router, grpc, buffer, config),
+                    ActionRouting::Handled,
+                )
             }
 
             // Raw keystroke passthrough
@@ -183,31 +186,36 @@ impl ActionExecutor {
                 if let Some(i) = intent {
                     orchestrator.apply_client_focus_intent(i);
                 }
-                None
+                (None, ActionRouting::Handled)
             }
 
             // Global actions (may produce AppEvent)
-            ActionResolution::GlobalLogic(action) => Self::route_global(
-                action,
-                state,
-                orchestrator,
-                router,
-                terminal,
-                grpc,
-                command_resolver,
-                navigation_state,
-                config,
-                buffer,
+            ActionResolution::GlobalLogic(action) => (
+                Self::route_global(
+                    action,
+                    state,
+                    orchestrator,
+                    router,
+                    terminal,
+                    grpc,
+                    command_resolver,
+                    navigation_state,
+                    config,
+                    buffer,
+                ),
+                ActionRouting::Handled,
             ),
 
             // Hints or no-op
-            ActionResolution::Wait(_) | ActionResolution::Unresolved => None,
+            ActionResolution::Wait(_) => (None, ActionRouting::Handled),
+            ActionResolution::Unresolved => (None, ActionRouting::Continue),
         };
 
         // Single place where buffer is updated
         if let Some(e) = event {
             Self::apply_action(e, state, buffer, router, orchestrator);
         }
+        routing
     }
 
     fn apply_action(
@@ -827,12 +835,7 @@ impl ActionExecutor {
                             config,
                             buffer,
                         ),
-                        None => {
-                            if !orchestrator.has_overlay() {
-                                Self::apply_navigation_fallback(&action, orchestrator);
-                            }
-                            None
-                        }
+                        None => None,
                     }
                 }
                 Err(e) => {
@@ -1040,12 +1043,7 @@ impl ActionExecutor {
                         config,
                         buffer,
                     ),
-                    None => {
-                        if !orchestrator.has_overlay() {
-                            Self::apply_navigation_fallback(&action, orchestrator);
-                        }
-                        None
-                    }
+                    None => None,
                 }
             }
             Err(e) => {
@@ -1452,86 +1450,88 @@ impl ActionExecutor {
                 KeybindAction::Navigation(nav) => {
                     use crate::interaction::action::KeybindDefaults;
 
-                    // Optional overlay delegation before global handling
-                    if let Some(event) = handler::handle_command_bar_nav(
-                        &nav,
-                        state,
-                        orchestrator,
-                        command_resolver,
-                        navigation_state,
-                    ) {
-                        return event;
-                    }
-                    if let Some(event) = handler::handle_find_file_nav(
-                        &nav,
-                        state,
-                        orchestrator,
-                        command_resolver,
-                        navigation_state,
-                        grpc,
-                        config,
-                    ) {
-                        return event;
-                    }
-                    if let Some(action) =
-                        crate::pages::intro::handle_intro_nav(&nav, orchestrator, router)
-                    {
-                        return action;
-                    }
-                    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
-                        let intent = match &nav {
+                    let mut interaction = InteractionRouter::new(nav.clone());
+                    interaction.offer(|nav| {
+                        handler::handle_command_bar_nav(
+                            nav,
+                            state,
+                            orchestrator,
+                            command_resolver,
+                            navigation_state,
+                        )
+                    });
+                    interaction.offer(|nav| {
+                        handler::handle_find_file_nav(
+                            nav,
+                            state,
+                            orchestrator,
+                            command_resolver,
+                            navigation_state,
+                            grpc,
+                            config,
+                        )
+                    });
+                    interaction.offer(|nav| {
+                        crate::pages::intro::handle_intro_nav(nav, orchestrator, router)
+                    });
+                    let picker_active =
+                        matches!(orchestrator.current_target(), Some(FocusTarget::Picker));
+                    interaction.offer_when(picker_active, |nav| {
+                        let intent = match nav {
                             KeybindDefaults::Up
                             | KeybindDefaults::Right
-                            | KeybindDefaults::Prev => Some(tui_pages::InteractionIntent::Move(
+                            | KeybindDefaults::Prev => tui_pages::InteractionIntent::Move(
                                 tui_pages::InteractionMovement::Previous,
-                            )),
+                            ),
                             KeybindDefaults::Down
                             | KeybindDefaults::Left
-                            | KeybindDefaults::Next => Some(tui_pages::InteractionIntent::Move(
+                            | KeybindDefaults::Next => tui_pages::InteractionIntent::Move(
                                 tui_pages::InteractionMovement::Next,
-                            )),
-                            KeybindDefaults::Select => Some(tui_pages::InteractionIntent::Select),
-                            KeybindDefaults::Escape => Some(tui_pages::InteractionIntent::Exit),
+                            ),
+                            KeybindDefaults::Select => tui_pages::InteractionIntent::Select,
+                            KeybindDefaults::Escape => tui_pages::InteractionIntent::Exit,
                         };
-                        if let Some(intent) = intent {
-                            let response = orchestrator
-                                .with_picker_mut(|picker| {
-                                    let response = picker.handle_interaction_intent(intent);
-                                    if matches!(
-                                        intent,
-                                        tui_pages::InteractionIntent::Move(
-                                            tui_pages::InteractionMovement::Next
-                                        )
-                                    ) && response.effects.iter().any(|effect| {
-                                        matches!(effect, tui_pages::PickerEffect::SelectionChanged)
-                                    }) {
-                                        crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
-                                            state, grpc, picker,
-                                        );
-                                    }
-                                    if response.effects.iter().any(|effect| {
-                                        matches!(effect, tui_pages::PickerEffect::QueryChanged)
-                                    }) {
-                                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
-                                            state, grpc, router, picker,
-                                        );
-                                        crate::pages::forms::picker::schedule_active_form_picker_search(
-                                            state, grpc, picker,
-                                        );
-                                        crate::picker::object::schedule_admin_object_picker_row_search(
-                                            state, grpc, picker,
-                                        );
-                                    }
-                                    response
-                                })
-                                .unwrap_or_else(|| {
-                                    tui_pages::RoutingOutcome::continue_routing()
-                                });
+                        let response = orchestrator
+                            .with_picker_mut(|picker| {
+                                let response = picker.handle_interaction_intent(intent);
+                                if matches!(
+                                    intent,
+                                    tui_pages::InteractionIntent::Move(
+                                        tui_pages::InteractionMovement::Next
+                                    )
+                                ) && response.effects.iter().any(|effect| {
+                                    matches!(effect, tui_pages::PickerEffect::SelectionChanged)
+                                }) {
+                                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                                        state, grpc, picker,
+                                    );
+                                }
+                                if response.effects.iter().any(|effect| {
+                                    matches!(effect, tui_pages::PickerEffect::QueryChanged)
+                                }) {
+                                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                                        state, grpc, router, picker,
+                                    );
+                                    crate::pages::forms::picker::schedule_active_form_picker_search(
+                                        state, grpc, picker,
+                                    );
+                                    crate::picker::object::schedule_admin_object_picker_row_search(
+                                        state, grpc, picker,
+                                    );
+                                }
+                                response
+                            })
+                            .unwrap_or_else(RoutingOutcome::continue_routing);
 
-                            if response.is_handled() {
-                                return None;
-                            }
+                        RoutingOutcome {
+                            routing: response.routing,
+                            effects: Vec::new(),
                         }
+                    });
+
+                    let routed = interaction.finish();
+                    if routed.is_handled() {
+                        return routed.effects.into_iter().next();
                     }
 
                     // Default navigation fallback
@@ -1674,25 +1674,6 @@ impl ActionExecutor {
                     }
                 }
                 None
-            }
-        }
-    }
-
-    fn apply_navigation_fallback(action: &ResolvedAction, orchestrator: &mut ClientFocusManager) {
-        if orchestrator.has_overlay() {
-            tracing::info!(target: "ui_focus", "Fallback BLOCKED, overlay is active");
-            return;
-        }
-        if let ResolvedAction::Canvas(ca) = action {
-            tracing::info!(target: "ui_focus", "Fallback APPLYING: {:?}", ca);
-            match ca {
-                CanvasAction::MoveDown | CanvasAction::NextField | CanvasAction::MoveRight => {
-                    orchestrator.apply_client_focus_intent(FocusIntent::Next);
-                }
-                CanvasAction::MoveUp | CanvasAction::PrevField | CanvasAction::MoveLeft => {
-                    orchestrator.apply_client_focus_intent(FocusIntent::Prev);
-                }
-                _ => {}
             }
         }
     }
