@@ -273,7 +273,7 @@ impl ActionHandler for AddValidationRulePageState {
                 }
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
-                if self.editor.is_suggestions_active() {
+                if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if let FocusTarget::SectionItem {
                     section: ADD_RULE_GUIDE_SECTION,

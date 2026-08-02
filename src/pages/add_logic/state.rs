@@ -819,13 +819,13 @@ impl ActionHandler for AddLogicPageState {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
-                if self.editor.is_suggestions_active() {
+                if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageActionResult::none());
                 }
 
                 if self.is_script_editor_focus(Some(focus))
-                    && self.script_editor.is_suggestions_active()
+                    && self.script_editor.is_suggestions_open()
                 {
                     let _ = self.script_editor.apply_suggestion();
                     self.script_editor.check_suggestion_trigger();
@@ -981,7 +981,7 @@ mod tests {
 
         page.script_editor.check_suggestion_trigger();
 
-        assert!(!page.script_editor.is_suggestions_active());
+        assert!(!page.script_editor.is_suggestions_open());
         assert!(page.script_editor.suggestions().is_empty());
     }
 
@@ -993,7 +993,7 @@ mod tests {
 
         page.script_editor.check_suggestion_trigger();
 
-        assert!(page.script_editor.is_suggestions_active());
+        assert!(page.script_editor.is_suggestions_open());
         assert!(
             page.script_editor
                 .suggestions()
@@ -1436,7 +1436,7 @@ mod tests {
 
         assert!(result.focus_intent.is_none());
         assert_eq!(page.script_editor.current_text(), "@sum(");
-        assert!(page.script_editor.is_suggestions_active());
+        assert!(page.script_editor.is_suggestions_open());
     }
 
     #[test]
@@ -1446,9 +1446,9 @@ mod tests {
         page.script_editor.set_cursor_position(1);
         page.script_editor.check_suggestion_trigger();
 
-        assert!(page.script_editor.is_suggestions_active());
+        assert!(page.script_editor.is_suggestions_open());
         let _ = page.script_editor.apply_suggestion();
-        assert!(!page.script_editor.is_suggestions_active());
+        assert!(!page.script_editor.is_suggestions_open());
         assert!(page.script_editor.suggestions().is_empty());
     }
 }

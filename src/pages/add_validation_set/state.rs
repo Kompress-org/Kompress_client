@@ -1338,7 +1338,7 @@ impl ActionHandler for AddValidationSetPageState {
                 }
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
-                if self.editor.is_suggestions_active() {
+                if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if matches!(focus, FocusTarget::Picker) {
                     return Ok(PageActionResult::app(

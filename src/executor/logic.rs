@@ -1231,7 +1231,7 @@ impl ActionExecutor {
                     ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
                 ) {
                     let applied_suggestion = state.editor_for_path(path).is_some_and(|editor| {
-                        if editor.is_suggestions_active() {
+                        if editor.is_suggestions_open() {
                             let _ = editor.apply_suggestion();
                             true
                         } else {

@@ -344,7 +344,7 @@ impl ActionHandler for RegisterFormState {
                 crate::interaction::action::KeybindDefaults::Select,
             )) => {
                 // If suggestions are active, apply the selected suggestion
-                if self.editor.is_suggestions_active() {
+                if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageActionResult::none());
                 }

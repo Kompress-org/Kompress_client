@@ -341,7 +341,7 @@ impl ActionHandler for AddTablePageState {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
-                if self.editor.is_suggestions_active() {
+                if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageActionResult::none());
                 }
