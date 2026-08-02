@@ -43,6 +43,24 @@ pub enum ActionResolution {
 pub struct ActionDecider;
 
 impl ActionDecider {
+    fn page_owns_select(focus: &FocusTarget) -> bool {
+        matches!(
+            focus,
+            FocusTarget::Button(_)
+                | FocusTarget::CanvasField(_)
+                | FocusTarget::InternalCanvasField(_)
+                | FocusTarget::Section(_)
+                | FocusTarget::SectionItem { .. }
+        )
+    }
+
+    fn page_owns_exit(focus: &FocusTarget) -> bool {
+        matches!(
+            focus,
+            FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
+        )
+    }
+
     pub fn resolve(
         action: &ResolvedAction,
         focus: &FocusTarget,
@@ -51,14 +69,7 @@ impl ActionDecider {
         match action {
             ResolvedAction::Intent(intent) => match intent {
                 tui_pages::InteractionIntent::Select
-                    if matches!(
-                        focus,
-                        FocusTarget::Button(_)
-                            | FocusTarget::CanvasField(_)
-                            | FocusTarget::InternalCanvasField(_)
-                            | FocusTarget::Section(_)
-                            | FocusTarget::SectionItem { .. }
-                    ) =>
+                    if Self::page_owns_select(focus) =>
                 {
                     ActionResolution::PageLogic {
                         page_id: page_id.clone(),
@@ -66,10 +77,7 @@ impl ActionDecider {
                     }
                 }
                 tui_pages::InteractionIntent::Exit
-                    if matches!(
-                        focus,
-                        FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
-                    ) =>
+                    if Self::page_owns_exit(focus) =>
                 {
                     ActionResolution::PageLogic {
                         page_id: page_id.clone(),
@@ -143,10 +151,8 @@ impl ActionDecider {
                 if matches!(
                     kb,
                     KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Escape)
-                ) && matches!(
-                    focus,
-                    FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)
-                ) {
+                ) && Self::page_owns_exit(focus)
+                {
                     return ActionResolution::PageLogic {
                         page_id: page_id.clone(),
                         action: ResolvedAction::Keybind(kb.clone()),
@@ -157,22 +163,11 @@ impl ActionDecider {
                     kb,
                     KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Select)
                 ) {
-                    if matches!(
-                        focus,
-                        FocusTarget::Button(_)
-                            | FocusTarget::CanvasField(_)
-                            | FocusTarget::InternalCanvasField(_)
-                            | FocusTarget::Section(_)
-                            | FocusTarget::SectionItem { .. }
-                    ) {
+                    if Self::page_owns_select(focus) {
                         return ActionResolution::PageLogic {
                             page_id: page_id.clone(),
                             action: ResolvedAction::Keybind(kb.clone()),
                         };
-                    }
-
-                    if matches!(focus, FocusTarget::DialogButton(_)) {
-                        return ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb.clone()));
                     }
                 }
 
@@ -240,48 +235,66 @@ mod tests {
     use tui_pages::InteractionIntent;
 
     #[test]
-    fn select_intent_routes_buttons_and_section_items_to_page_logic() {
-        for focus in [
-            FocusTarget::Button(0),
-            FocusTarget::SectionItem {
-                section: 1,
-                item: 2,
-            },
-        ] {
-            let resolution = ActionDecider::resolve(
-                &ResolvedAction::Intent(InteractionIntent::Select),
-                &focus,
-                &PageIdentifier::AddTable,
-            );
+    fn select_intent_and_keybind_share_page_ownership() {
+        let actions = [
+            ResolvedAction::Intent(InteractionIntent::Select),
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ];
+
+        for action in &actions {
+            for focus in [
+                FocusTarget::Button(0),
+                FocusTarget::SectionItem {
+                    section: 1,
+                    item: 2,
+                },
+            ] {
+                assert!(matches!(
+                    ActionDecider::resolve(action, &focus, &PageIdentifier::AddTable),
+                    ActionResolution::PageLogic { .. }
+                ));
+            }
 
             assert!(matches!(
-                resolution,
-                ActionResolution::PageLogic {
-                    action: ResolvedAction::Intent(InteractionIntent::Select),
-                    ..
-                }
+                ActionDecider::resolve(
+                    action,
+                    &FocusTarget::DialogButton(0),
+                    &PageIdentifier::AddTable,
+                ),
+                ActionResolution::GlobalLogic(_)
             ));
         }
     }
 
     #[test]
-    fn exit_intent_routes_canvas_to_page_logic_but_other_focus_globally() {
-        let canvas = ActionDecider::resolve(
-            &ResolvedAction::Intent(InteractionIntent::Exit),
-            &FocusTarget::CanvasField(0),
-            &PageIdentifier::AddValidation,
-        );
-        assert!(matches!(canvas, ActionResolution::PageLogic { .. }));
+    fn exit_intent_and_keybind_share_page_ownership() {
+        let actions = [
+            ResolvedAction::Intent(InteractionIntent::Exit),
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+        ];
 
-        let section = ActionDecider::resolve(
-            &ResolvedAction::Intent(InteractionIntent::Exit),
-            &FocusTarget::SectionItem {
-                section: 0,
-                item: 0,
-            },
-            &PageIdentifier::AddValidation,
-        );
-        assert!(matches!(section, ActionResolution::GlobalLogic(_)));
+        for action in &actions {
+            assert!(matches!(
+                ActionDecider::resolve(
+                    action,
+                    &FocusTarget::CanvasField(0),
+                    &PageIdentifier::AddValidation,
+                ),
+                ActionResolution::PageLogic { .. }
+            ));
+
+            assert!(matches!(
+                ActionDecider::resolve(
+                    action,
+                    &FocusTarget::SectionItem {
+                        section: 0,
+                        item: 0,
+                    },
+                    &PageIdentifier::AddValidation,
+                ),
+                ActionResolution::GlobalLogic(_)
+            ));
+        }
     }
 
     #[test]
