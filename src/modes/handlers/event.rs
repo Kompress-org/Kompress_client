@@ -3,7 +3,11 @@ use crate::config::binds::Config;
 use crate::executor::canvas_widgets::{
     ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref,
 };
-use crate::executor::logic::ActionExecutor;
+use crate::executor::logic::{
+    APPLICATION_ACTION_LAYER, ActionExecutor, CANVAS_ACTION_LAYER, COMMAND_BAR_ACTION_LAYER,
+    FIND_FILE_ACTION_LAYER, FOCUS_ACTION_LAYER, INTRO_ACTION_LAYER, PAGE_ACTION_LAYER,
+    PICKER_ACTION_LAYER,
+};
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
@@ -23,9 +27,21 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
 use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
 use tui_pages::{
-    ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
-    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
+    ActionContext, ActionLayer, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver,
+    CommandResponse, KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler,
+    TuiPages,
 };
+
+const CLIENT_ACTION_LAYERS: &[ActionLayer] = &[
+    CANVAS_ACTION_LAYER,
+    COMMAND_BAR_ACTION_LAYER,
+    FIND_FILE_ACTION_LAYER,
+    PICKER_ACTION_LAYER,
+    PAGE_ACTION_LAYER,
+    INTRO_ACTION_LAYER,
+    FOCUS_ACTION_LAYER,
+    APPLICATION_ACTION_LAYER,
+];
 
 pub type ClientTuiPages = TuiPages<
     AppView,
@@ -106,9 +122,10 @@ pub trait ClientTuiRuntimeState: CanvasWidgetState {
     fn app_state(&self) -> &AppState;
     fn router(&self) -> &Router;
     fn current_focus(&self) -> Option<FocusTarget>;
-    fn execute(
+    fn execute_layer(
         &mut self,
-        resolution: ActionResolution,
+        layer: ActionLayer,
+        resolution: &ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
     ) -> ActionRouting;
@@ -172,6 +189,7 @@ pub struct ClientTuiState<'a> {
     navigation_state: &'a mut NavigationState,
     config: &'a Config,
     current_focus: Option<FocusTarget>,
+    prepared_resolution: Option<ActionResolution>,
 }
 
 impl<'a> ClientTuiState<'a> {
@@ -195,7 +213,24 @@ impl<'a> ClientTuiState<'a> {
             navigation_state,
             config,
             current_focus,
+            prepared_resolution: None,
         }
+    }
+
+    fn prepare_resolution(
+        &mut self,
+        action: &ResolvedAction,
+        ctx: &ActionContext<AppView, OverlayKind>,
+        commands: &CommandResolver<ResolvedAction>,
+    ) -> ActionResolution {
+        let action = self.resolve_command_action(action.clone(), ctx, commands);
+        let focus = self
+            .current_focus()
+            .or_else(|| ctx.focus.clone().map(FocusTarget::from_tui))
+            .unwrap_or(FocusTarget::Button(0));
+        let resolution = ActionDecider::resolve(&action, &focus, &self.current_page_id());
+        self.prepared_resolution = Some(resolution.clone());
+        resolution
     }
 }
 
@@ -212,13 +247,15 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         self.current_focus.clone()
     }
 
-    fn execute(
+    fn execute_layer(
         &mut self,
-        resolution: ActionResolution,
+        layer: ActionLayer,
+        resolution: &ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
     ) -> ActionRouting {
-        ActionExecutor::execute(
+        ActionExecutor::execute_layer(
+            layer,
             resolution,
             self.app_state,
             focus,
@@ -465,24 +502,48 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
 {
     type Error = anyhow::Error;
 
-    fn handle_action(
+    fn action_layers(&self) -> &'static [ActionLayer] {
+        CLIENT_ACTION_LAYERS
+    }
+
+    fn begin_action(
         &mut self,
-        action: ResolvedAction,
-        ctx: ActionContext<AppView, OverlayKind>,
+        action: &ResolvedAction,
+        ctx: &ActionContext<AppView, OverlayKind>,
+        state: &mut ClientTuiState<'a>,
+        runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
+    ) -> Result<(), Self::Error> {
+        state.prepare_resolution(action, ctx, runtime.commands);
+        Ok(())
+    }
+
+    fn handle_action_layer(
+        &mut self,
+        layer: ActionLayer,
+        _action: &ResolvedAction,
+        _ctx: &ActionContext<AppView, OverlayKind>,
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        let action = state.resolve_command_action(action, &ctx, runtime.commands);
-        let focus = state
-            .current_focus()
-            .or_else(|| ctx.focus.map(FocusTarget::from_tui))
-            .unwrap_or(FocusTarget::Button(0));
-        let resolution = ActionDecider::resolve(&action, &focus, &state.current_page_id());
-        let routing = state.execute(resolution, runtime.focus, runtime.commands);
+        let resolution = state
+            .prepared_resolution
+            .clone()
+            .expect("tui-pages calls begin_action before registered action layers");
+        let routing = state.execute_layer(layer, &resolution, runtime.focus, runtime.commands);
         Ok(ActionOutcome {
             routing,
             effects: Vec::new(),
         })
+    }
+
+    fn handle_action(
+        &mut self,
+        _action: ResolvedAction,
+        _ctx: ActionContext<AppView, OverlayKind>,
+        _state: &mut ClientTuiState<'a>,
+        _runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
+    ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
+        Ok(ActionOutcome::continue_routing())
     }
 
     fn handle_text(
@@ -492,8 +553,9 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
     ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
-        state.execute(
-            ActionResolution::Type(chord),
+        state.execute_layer(
+            CANVAS_ACTION_LAYER,
+            &ActionResolution::Type(chord),
             runtime.focus,
             runtime.commands,
         );
