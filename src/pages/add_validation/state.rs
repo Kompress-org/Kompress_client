@@ -1,7 +1,7 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation::data::{
     AddValidationState, ColumnValidationAssignment, ColumnValidationAssignmentSource,
 };
@@ -1046,7 +1046,7 @@ impl ActionHandler for AddValidationPageState {
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
                 if matches!(
                     focus,
                     FocusTarget::SectionItem {
@@ -1060,7 +1060,7 @@ impl ActionHandler for AddValidationPageState {
 
                 Ok(PageActionResult::none())
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if matches!(focus, FocusTarget::Picker) {

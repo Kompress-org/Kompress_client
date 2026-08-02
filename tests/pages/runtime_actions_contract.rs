@@ -27,7 +27,7 @@ use client::ui::handlers::context::DialogPurpose;
 use crate::common::app_state;
 
 fn select_action() -> ResolvedAction {
-    ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+    ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
 }
 
 fn archive_entry(
@@ -336,7 +336,7 @@ fn add_validation_escape_from_column_item_leaves_section() {
                 section: ADD_VALIDATION_COLUMNS_SECTION,
                 item: 0,
             },
-            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+            &ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
         )
         .unwrap();
 

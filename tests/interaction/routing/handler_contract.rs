@@ -204,7 +204,7 @@ fn prev_on_canvas_field_becomes_canvas_logic() {
 #[test]
 fn escape_on_canvas_field_becomes_page_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
         FocusTarget::CanvasField(0),
         PageIdentifier::AddValidationRule,
     );
@@ -213,7 +213,7 @@ fn escape_on_canvas_field_becomes_page_logic() {
         resolution,
         ActionResolution::PageLogic {
             page_id: PageIdentifier::AddValidationRule,
-            action: ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))
+            action: ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
         }
     ));
 }
@@ -397,7 +397,7 @@ fn enter_command_mode_on_search_palette_is_unresolved() {
 #[test]
 fn select_on_button_becomes_page_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         FocusTarget::Button(0),
         PageIdentifier::Admin,
     );
@@ -408,7 +408,7 @@ fn select_on_button_becomes_page_logic() {
 #[test]
 fn select_on_canvas_field_becomes_page_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         FocusTarget::CanvasField(0),
         PageIdentifier::Form("test/form".to_string()),
     );
@@ -419,7 +419,7 @@ fn select_on_canvas_field_becomes_page_logic() {
 #[test]
 fn select_on_internal_canvas_field_becomes_page_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         FocusTarget::InternalCanvasField(0),
         PageIdentifier::AddValidation,
     );
@@ -430,7 +430,7 @@ fn select_on_internal_canvas_field_becomes_page_logic() {
 #[test]
 fn select_on_section_becomes_page_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         FocusTarget::Section(0),
         PageIdentifier::Admin,
     );
@@ -441,7 +441,7 @@ fn select_on_section_becomes_page_logic() {
 #[test]
 fn select_on_section_item_becomes_page_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         FocusTarget::SectionItem {
             section: 0,
             item: 0,
@@ -455,16 +455,16 @@ fn select_on_section_item_becomes_page_logic() {
 #[test]
 fn select_on_dialog_button_becomes_global_logic() {
     let resolution = resolve(
-        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         FocusTarget::DialogButton(0),
         PageIdentifier::AddValidation,
     );
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Navigation(
-            KeybindDefaults::Select
-        )))
+        ActionResolution::GlobalLogic(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Select
+        ))
     ));
 }
 

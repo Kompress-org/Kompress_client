@@ -2,7 +2,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{
     AddLogicPickerState, ClientPickerExt, PickerData, PickerEntry, PickerField, PickerScope,
@@ -818,7 +818,7 @@ impl ActionHandler for AddLogicPageState {
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageActionResult::none());
@@ -1430,7 +1430,7 @@ mod tests {
             .handle_action(
                 &app_state,
                 &page.script_editor_focus_target(),
-                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
             )
             .expect("select should succeed");
 

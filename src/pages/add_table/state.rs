@@ -2,7 +2,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
 use tui_pages::canvas::{AppMode, FormEditor};
@@ -340,7 +340,7 @@ impl ActionHandler for AddTablePageState {
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageActionResult::none());

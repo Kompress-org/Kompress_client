@@ -6,7 +6,7 @@ use crate::executor::canvas_widgets::{
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
-    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+    KeybindAction, KeybindActionCommand, ResolvedAction,
 };
 use crate::interaction::actions;
 use crate::interaction::command_registry;
@@ -66,15 +66,15 @@ impl EventHandler {
             .action_registry(actions::action_registry())
             .inherit_keybinding(
                 key_mode_id(KeyMode::Common),
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
                 key_mode_id(KeyMode::General),
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
             )
             .inherit_keybinding(
                 key_mode_id(KeyMode::Picker),
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
                 key_mode_id(KeyMode::General),
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
             )
             .keybindings_toml(&kb_toml)
             .map_err(|err| anyhow::anyhow!(err.to_string()))?

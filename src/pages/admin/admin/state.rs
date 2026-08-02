@@ -4,7 +4,7 @@ use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::interaction::action::{
-    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+    KeybindAction, KeybindActionCommand, ResolvedAction,
 };
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
@@ -346,10 +346,8 @@ impl ActionHandler for AdminState {
             return Ok(PageActionResult::app(AppAction::OpenAdminPicker));
         }
 
-        #[allow(clippy::collapsible_match)]
         match action {
-            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
-                KeybindDefaults::Select => match focus {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
                     FocusTarget::Section(section) => {
                         let item_count = match section {
                             0 => self.profiles.len(),
@@ -442,8 +440,6 @@ impl ActionHandler for AdminState {
                         }
                         Ok(PageActionResult::none())
                     }
-                    _ => Ok(PageActionResult::unhandled()),
-                },
                 _ => Ok(PageActionResult::unhandled()),
             },
             _ => Ok(PageActionResult::unhandled()),
@@ -712,7 +708,7 @@ mod tests {
                     section: AdminSection::Tables as usize,
                     item: 0,
                 },
-                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
             )
             .unwrap();
         state.table_list_state.select(Some(1));
@@ -723,7 +719,7 @@ mod tests {
                     section: AdminSection::Tables as usize,
                     item: 1,
                 },
-                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
             )
             .unwrap();
 

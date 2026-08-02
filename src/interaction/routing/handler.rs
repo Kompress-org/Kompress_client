@@ -148,29 +148,6 @@ impl ActionDecider {
                     return ActionResolution::Unresolved;
                 }
 
-                if matches!(
-                    kb,
-                    KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Escape)
-                ) && Self::page_owns_exit(focus)
-                {
-                    return ActionResolution::PageLogic {
-                        page_id: page_id.clone(),
-                        action: ResolvedAction::Keybind(kb.clone()),
-                    };
-                }
-
-                if matches!(
-                    kb,
-                    KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Select)
-                ) {
-                    if Self::page_owns_select(focus) {
-                        return ActionResolution::PageLogic {
-                            page_id: page_id.clone(),
-                            action: ResolvedAction::Keybind(kb.clone()),
-                        };
-                    }
-                }
-
                 // Existing match block for other global/page actions
                 match kb {
                     KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)
@@ -235,66 +212,54 @@ mod tests {
     use tui_pages::InteractionIntent;
 
     #[test]
-    fn select_intent_and_keybind_share_page_ownership() {
-        let actions = [
-            ResolvedAction::Intent(InteractionIntent::Select),
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
-        ];
-
-        for action in &actions {
-            for focus in [
-                FocusTarget::Button(0),
-                FocusTarget::SectionItem {
-                    section: 1,
-                    item: 2,
-                },
-            ] {
-                assert!(matches!(
-                    ActionDecider::resolve(action, &focus, &PageIdentifier::AddTable),
-                    ActionResolution::PageLogic { .. }
-                ));
-            }
-
+    fn select_intent_uses_page_ownership() {
+        let action = ResolvedAction::Intent(InteractionIntent::Select);
+        for focus in [
+            FocusTarget::Button(0),
+            FocusTarget::SectionItem {
+                section: 1,
+                item: 2,
+            },
+        ] {
             assert!(matches!(
-                ActionDecider::resolve(
-                    action,
-                    &FocusTarget::DialogButton(0),
-                    &PageIdentifier::AddTable,
-                ),
-                ActionResolution::GlobalLogic(_)
+                ActionDecider::resolve(&action, &focus, &PageIdentifier::AddTable),
+                ActionResolution::PageLogic { .. }
             ));
         }
+
+        assert!(matches!(
+            ActionDecider::resolve(
+                &action,
+                &FocusTarget::DialogButton(0),
+                &PageIdentifier::AddTable,
+            ),
+            ActionResolution::GlobalLogic(_)
+        ));
     }
 
     #[test]
-    fn exit_intent_and_keybind_share_page_ownership() {
-        let actions = [
-            ResolvedAction::Intent(InteractionIntent::Exit),
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)),
-        ];
+    fn exit_intent_uses_page_ownership() {
+        let action = ResolvedAction::Intent(InteractionIntent::Exit);
+        assert!(matches!(
+            ActionDecider::resolve(
+                &action,
+                &FocusTarget::CanvasField(0),
+                &PageIdentifier::AddValidation,
+            ),
+            ActionResolution::PageLogic { .. }
+        ));
 
-        for action in &actions {
-            assert!(matches!(
-                ActionDecider::resolve(
-                    action,
-                    &FocusTarget::CanvasField(0),
-                    &PageIdentifier::AddValidation,
-                ),
-                ActionResolution::PageLogic { .. }
-            ));
-
-            assert!(matches!(
-                ActionDecider::resolve(
-                    action,
-                    &FocusTarget::SectionItem {
-                        section: 0,
-                        item: 0,
-                    },
-                    &PageIdentifier::AddValidation,
-                ),
-                ActionResolution::GlobalLogic(_)
-            ));
-        }
+        assert!(matches!(
+            ActionDecider::resolve(
+                &action,
+                &FocusTarget::SectionItem {
+                    section: 0,
+                    item: 0,
+                },
+                &PageIdentifier::AddValidation,
+            ),
+            ActionResolution::GlobalLogic(_)
+        ));
     }
 
     #[test]

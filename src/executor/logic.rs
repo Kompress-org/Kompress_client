@@ -1034,15 +1034,6 @@ impl ActionExecutor {
         buffer: &mut BufferState,
         config: &Config,
     ) -> RoutingOutcome<AppAction> {
-        let action = match action {
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
-            }
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
-                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))
-            }
-            action => action,
-        };
         let focus = orchestrator.current_target();
 
         // Check if this is a button activation (Select on a focused button)
@@ -1237,7 +1228,7 @@ impl ActionExecutor {
             Page::Form(path) => {
                 if matches!(
                     action,
-                    ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+                    ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
                 ) {
                     let applied_suggestion = state.editor_for_path(path).is_some_and(|editor| {
                         if editor.is_suggestions_open() {
@@ -1349,7 +1340,7 @@ impl ActionExecutor {
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
         matches!(
             action,
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select))
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
         ) && matches!(focus, Some(FocusTarget::Button(_)))
     }
 

@@ -6,7 +6,7 @@
 
 use client::focus_manager::FocusTarget;
 use client::interaction::action::{
-    KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction,
+    KeybindAction, KeybindActionCommand, ResolvedAction,
 };
 use client::interaction::routing::handler::{ActionResolution, PageIdentifier};
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -133,15 +133,15 @@ fn type_resolution_preserves_text_chord_for_overlay_and_canvas_text_paths() {
 #[test]
 fn select_on_dialog_button_is_global_dialog_routing_input() {
     let resolution = client::interaction::routing::handler::ActionDecider::resolve(
-        &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+        &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         &FocusTarget::DialogButton(0),
         &PageIdentifier::Admin,
     );
 
     assert!(matches!(
         resolution,
-        ActionResolution::GlobalLogic(ResolvedAction::Keybind(KeybindAction::Navigation(
-            KeybindDefaults::Select
-        )))
+        ActionResolution::GlobalLogic(ResolvedAction::Intent(
+            tui_pages::InteractionIntent::Select
+        ))
     ));
 }

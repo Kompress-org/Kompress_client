@@ -2,7 +2,7 @@ use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_set::data::{
     AddValidationSetDeleteTarget, AddValidationSetState, private_rule_key,
 };
@@ -1330,14 +1330,14 @@ impl ActionHandler for AddValidationSetPageState {
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
                 if self.new_set_draft_active {
                     Ok(PageActionResult::focus(self.request_return_to_library()))
                 } else {
                     Ok(PageActionResult::none())
                 }
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if matches!(focus, FocusTarget::Picker) {
@@ -1644,7 +1644,7 @@ mod tests {
             .handle_action(
                 &build_app_state(),
                 &FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
-                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
             )
             .expect("selecting library section should succeed");
 
@@ -1922,7 +1922,7 @@ mod tests {
                     section: ADD_VALIDATION_SET_SETS_SECTION,
                     item: 0,
                 },
-                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
             )
             .expect("selecting a draft rule should succeed");
 
@@ -2135,7 +2135,7 @@ mod tests {
                     section: ADD_VALIDATION_SET_SETS_SECTION,
                     item: 0,
                 },
-                &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
             )
             .expect("selecting selected global rule should succeed");
 
@@ -2243,7 +2243,7 @@ mod tests {
                 section: ADD_VALIDATION_SET_SETS_SECTION,
                 item: 0,
             },
-            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         )
         .expect("selecting private rule should succeed");
 
@@ -2261,7 +2261,7 @@ mod tests {
                 section: ADD_VALIDATION_SET_SETS_SECTION,
                 item: 0,
             },
-            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         )
         .expect("selecting private rule again should succeed");
 
@@ -2321,7 +2321,7 @@ mod tests {
                 section: ADD_VALIDATION_SET_SETS_SECTION,
                 item: 0,
             },
-            &ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)),
+            &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
         )
         .expect("deselecting private rule should succeed");
 

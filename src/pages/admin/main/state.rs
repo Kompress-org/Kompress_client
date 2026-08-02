@@ -3,7 +3,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 use tui_pages::define_buttons;
@@ -98,10 +98,8 @@ impl ActionHandler for NonAdminState {
         focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
-        #[allow(clippy::collapsible_match)]
         match action {
-            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
-                KeybindDefaults::Select => match focus {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
                     FocusTarget::Section(0) => {
                         let item_count = self.profiles.len();
                         if item_count == 0 {
@@ -128,8 +126,6 @@ impl ActionHandler for NonAdminState {
                             profile_name,
                         }))
                     }
-                    _ => Ok(PageActionResult::unhandled()),
-                },
                 _ => Ok(PageActionResult::unhandled()),
             },
             _ => Ok(PageActionResult::unhandled()),

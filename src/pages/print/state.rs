@@ -2,7 +2,7 @@ use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
@@ -960,7 +960,7 @@ impl ActionHandler for PrintState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 match focus {
                     FocusTarget::Section(section) => {
                         let item_count = match *section {

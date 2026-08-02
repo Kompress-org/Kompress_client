@@ -38,8 +38,8 @@ impl From<NavigationAction> for ResolvedAction {
         let kb = match value {
             N::FocusNext => KeybindAction::Navigation(KeybindDefaults::Next),
             N::FocusPrev => KeybindAction::Navigation(KeybindDefaults::Prev),
-            N::Activate => KeybindAction::Navigation(KeybindDefaults::Select),
-            N::LeaveSection => KeybindAction::Navigation(KeybindDefaults::Escape),
+            N::Activate => return ResolvedAction::Intent(InteractionIntent::Select),
+            N::LeaveSection => return ResolvedAction::Intent(InteractionIntent::Exit),
             N::Quit => KeybindAction::ForceQuit,
             N::NextBuffer => KeybindAction::Buffer(KeybindActionBuffer::NextBuffer),
             N::PrevBuffer => KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer),
@@ -331,7 +331,12 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     // Picker overlay.
     bind(&mut reg, "picker", "up", nav(KeybindDefaults::Up));
     bind(&mut reg, "picker", "down", nav(KeybindDefaults::Down));
-    bind(&mut reg, "picker", "enter", nav(KeybindDefaults::Select));
+    bind(
+        &mut reg,
+        "picker",
+        "enter",
+        intent(InteractionIntent::Select),
+    );
     bind(
         &mut reg,
         "picker",

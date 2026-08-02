@@ -340,9 +340,7 @@ impl ActionHandler for RegisterFormState {
                 self.clear();
                 Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(
-                crate::interaction::action::KeybindDefaults::Select,
-            )) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 // If suggestions are active, apply the selected suggestion
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();

@@ -2,7 +2,7 @@ use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
     SaveValidationRuleDraft, build_inline_rule_item, format_rule_preview_text,
@@ -263,7 +263,7 @@ impl ActionHandler for AddValidationRulePageState {
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(PageActionResult::app(self.cancel_action()))
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
                 if self.rule_type_confirmed {
                     Ok(PageActionResult::focus(
                         self.request_return_to_rule_type_picker(),
@@ -272,7 +272,7 @@ impl ActionHandler for AddValidationRulePageState {
                     Ok(PageActionResult::none())
                 }
             }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Select)) => {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if let FocusTarget::SectionItem {
