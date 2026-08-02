@@ -51,7 +51,6 @@ pub fn process_autocomplete_results(
                             if suggestions.is_empty() {
                                 editor.dismiss_suggestions();
                             } else {
-                                let _ = editor.trigger_suggestions();
                                 editor.apply_suggestions(suggestions);
                             }
                         }
