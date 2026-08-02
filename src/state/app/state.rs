@@ -115,7 +115,7 @@ impl CommandBarState {
     pub fn handle_interaction_intent(
         &mut self,
         intent: tui_pages::InteractionIntent,
-    ) -> tui_pages::IntentOutcome {
+    ) -> tui_pages::InteractionResponse<tui_pages::PromptEffect> {
         self.prompt.handle_interaction_intent(intent)
     }
 

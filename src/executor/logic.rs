@@ -1494,25 +1494,22 @@ impl ActionExecutor {
                             KeybindDefaults::Escape => Some(tui_pages::InteractionIntent::Exit),
                         };
                         if let Some(intent) = intent {
-                            let child_was_active = orchestrator
-                                .with_picker(|picker| picker.input_ref().is_suggestions_active())
-                                .unwrap_or(false);
-                            let outcome = orchestrator
+                            let response = orchestrator
                                 .with_picker_mut(|picker| {
-                                    let outcome = picker.handle_interaction_intent(intent);
+                                    let response = picker.handle_interaction_intent(intent);
                                     if matches!(
                                         intent,
                                         tui_pages::InteractionIntent::Move(
                                             tui_pages::InteractionMovement::Next
                                         )
-                                    ) {
+                                    ) && response.change == tui_pages::StateChange::Changed {
                                         crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
                                             state, grpc, picker,
                                         );
                                     }
-                                    if child_was_active
-                                        && matches!(intent, tui_pages::InteractionIntent::Select)
-                                    {
+                                    if response.effects.iter().any(|effect| {
+                                        matches!(effect, tui_pages::PickerEffect::QueryChanged)
+                                    }) {
                                         crate::picker::logic::refresh_add_logic_picker_after_query_change(
                                             state, grpc, router, picker,
                                         );
@@ -1523,21 +1520,13 @@ impl ActionExecutor {
                                             state, grpc, picker,
                                         );
                                     }
-                                    outcome
+                                    response
                                 })
-                                .unwrap_or(tui_pages::IntentOutcome::Bubble);
+                                .unwrap_or_else(|| {
+                                    tui_pages::InteractionResponse::continue_with(intent)
+                                });
 
-                            if child_was_active
-                                || matches!(
-                                    intent,
-                                    tui_pages::InteractionIntent::Move(_)
-                                )
-                            {
-                                return None;
-                            }
-                            if outcome == tui_pages::IntentOutcome::Consumed
-                                && matches!(intent, tui_pages::InteractionIntent::Exit)
-                            {
+                            if response.is_stopped() {
                                 return None;
                             }
                         }
