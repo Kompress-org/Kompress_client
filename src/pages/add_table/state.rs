@@ -224,10 +224,6 @@ impl AddTablePageState {
                 ))));
             }
         }
-        if let Some(error) = validate_base_currency(&self.state) {
-            return Ok(PageActionResult::app(save_error(error)));
-        }
-
         self.state.step = AddTableStep::Options;
         self.sync_editor_from_state();
         Ok(PageActionResult::focus(
@@ -315,10 +311,6 @@ impl AddTablePageState {
                 ))));
             }
         }
-        if let Some(error) = validate_base_currency(&self.state) {
-            return Ok(Some(save_error(error)));
-        }
-
         let mut draft = self.state.clone();
         draft.profile_name = profile_name;
         Ok(Some(AppAction::TriggerSaveTable { draft }))
@@ -414,22 +406,6 @@ impl Focusable for AddTablePageState {
                 .build(),
         }
     }
-}
-
-fn validate_base_currency(state: &AddTableState) -> Option<String> {
-    if state.money_column_count() == 0 {
-        return None;
-    }
-
-    let currency = state.base_currency.trim();
-    if currency.len() != 3
-        || !currency
-            .chars()
-            .all(|character| character.is_ascii_alphabetic())
-    {
-        return Some("Base currency must be a three-letter ISO-4217 code".to_string());
-    }
-    None
 }
 
 fn validate_accounting_currency(state: &AddTableState) -> Option<String> {
@@ -614,6 +590,7 @@ mod tests {
                 data_type: "int".to_string(),
                 indexed: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
+                currency: String::new(),
                 selected: false,
             });
         page.sync_editor_from_state();
@@ -643,6 +620,7 @@ mod tests {
                 data_type: "int".to_string(),
                 indexed: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
+                currency: String::new(),
                 selected: false,
             });
         page.sync_editor_from_state();
@@ -672,6 +650,7 @@ mod tests {
                 data_type: "int".to_string(),
                 indexed: false,
                 money_mode: crate::pages::add_table::data::MoneyMode::Exact,
+                currency: String::new(),
                 selected: false,
             });
         page.sync_editor_from_state();

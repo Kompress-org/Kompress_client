@@ -58,11 +58,18 @@ impl UiService {
                 )
             })
             .collect::<std::collections::HashMap<_, _>>();
-        let table_base_currencies = profile_details
+        let table_column_currencies = profile_details
             .tables
             .iter()
-            .filter(|table| !table.base_currency.is_empty())
-            .map(|table| (table.name.clone(), table.base_currency.clone()))
+            .map(|table| {
+                (
+                    table.name.clone(),
+                    table.columns.iter()
+                        .filter(|column| !column.currency.is_empty())
+                        .map(|column| (column.name.clone(), column.currency.clone()))
+                        .collect::<std::collections::HashMap<_, _>>(),
+                )
+            })
             .collect::<std::collections::HashMap<_, _>>();
 
         let table_scripts: Vec<FormTableScript> = grpc_client
@@ -223,7 +230,7 @@ impl UiService {
             app_state.auth_state.phone_country.clone(),
         );
         form_state.table_column_types = table_column_types;
-        form_state.table_base_currencies = table_base_currencies;
+        form_state.table_column_currencies = table_column_currencies;
         form_state.set_table_scripts(table_scripts);
 
         #[cfg(feature = "validation")]

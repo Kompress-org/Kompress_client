@@ -292,7 +292,7 @@ pub struct FormState {
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
-    pub table_base_currencies: HashMap<String, String>,
+    pub table_column_currencies: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
     // Server-owned validation documents translated into canvas runtime config
@@ -433,7 +433,7 @@ impl FormState {
             related_row_cache: HashMap::new(),
             script_dependency_cache: ScriptDependencyCache::default(),
             table_column_types,
-            table_base_currencies: HashMap::new(),
+            table_column_currencies: HashMap::new(),
             computed_recompute_version: 0,
             edit_version: 0,
             #[cfg(feature = "validation")]

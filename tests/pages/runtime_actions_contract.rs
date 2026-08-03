@@ -166,6 +166,7 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
         data_type: "text".to_string(),
         indexed: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
+        currency: String::new(),
         selected: false,
     });
     let result = page
@@ -192,6 +193,7 @@ fn add_table_selecting_preview_enters_display_candidates() {
         data_type: "text".to_string(),
         indexed: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
+        currency: String::new(),
         selected: false,
     });
 
@@ -220,6 +222,7 @@ fn add_table_selecting_preview_item_changes_display_columns() {
         data_type: "text".to_string(),
         indexed: false,
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
+        currency: String::new(),
         selected: false,
     });
     page.sync_editor_from_state();

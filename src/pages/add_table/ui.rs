@@ -132,13 +132,6 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
         )),
         Line::from(Span::styled(
             format!(
-                "Base currency: {}",
-                editor_data.base_currency.trim().to_ascii_uppercase()
-            ),
-            theme.text,
-        )),
-        Line::from(Span::styled(
-            format!(
                 "Step: {}  Columns: {}  Indexes: {}  Relations: {} optional, {} required",
                 match state.state.step {
                     AddTableStep::Columns => "columns",
@@ -467,9 +460,9 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 column.indexed,
                 column.data_type.eq_ignore_ascii_case("money"),
             ) {
-                (true, true) => format!("indexed, {}", column.money_mode.label()),
+                (true, true) => format!("indexed, {}, {}", column.currency, column.money_mode.label()),
                 (true, false) => "indexed".to_string(),
-                (false, true) => column.money_mode.label().to_string(),
+                (false, true) => format!("{}, {}", column.currency, column.money_mode.label()),
                 (false, false) => String::new(),
             };
             // Display columns are numbered, not ticked: the order they were

@@ -570,11 +570,10 @@ pub(crate) fn is_prohibited_type(data_type: &str) -> bool {
 pub(crate) fn script_value(
     value: &str,
     field_type: Option<&str>,
-    base_currency: Option<&str>,
+    currency: Option<&str>,
 ) -> Result<ScriptValue, String> {
     if field_type.is_some_and(|field_type| normalize_data_type(field_type) == "MONEY") {
-        let currency =
-            base_currency.ok_or_else(|| "Money script input has no base currency".to_string())?;
+        let currency = currency.ok_or_else(|| "Money script input has no currency".to_string())?;
         let amount = Decimal::from_str(value)
             .map_err(|_| format!("Invalid stored money amount: {value}"))?;
         return SteelMoney::new(amount, currency).map(ScriptValue::Money);

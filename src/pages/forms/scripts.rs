@@ -50,7 +50,7 @@ pub enum FormScriptDependencyKind {
 struct HydratedScriptValue {
     value: String,
     field_type: Option<String>,
-    base_currency: Option<String>,
+    currency: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -66,7 +66,7 @@ pub struct FormComputedProvider {
     scripts_by_target_index: HashMap<usize, FormTableScript>,
     script_dependency_cache: ScriptDependencyCache,
     table_column_types: HashMap<String, HashMap<String, String>>,
-    table_base_currencies: HashMap<String, String>,
+    table_column_currencies: HashMap<String, HashMap<String, String>>,
 }
 
 pub fn form_scripts_from_response(value: GetTableScriptsResponse) -> Vec<FormTableScript> {
@@ -138,7 +138,7 @@ fn prepare_client_script_context(
     row_data: &HashMap<String, String>,
     dependency_cache: &ScriptDependencyCache,
     table_column_types: &HashMap<String, HashMap<String, String>>,
-    table_base_currencies: &HashMap<String, String>,
+    table_column_currencies: &HashMap<String, HashMap<String, String>>,
 ) -> std::result::Result<crate::steel::ClientSteelContext, String> {
     let mut column_values = HashMap::new();
     let mut aggregate_values = HashMap::new();
@@ -146,7 +146,7 @@ fn prepare_client_script_context(
     for dependency in &script.dependencies {
         match &dependency.kind {
             FormScriptDependencyKind::ColumnAccess { column } => {
-                let (value, field_type, base_currency) = if dependency.target_table == current_table
+                let (value, field_type, currency) = if dependency.target_table == current_table
                 {
                     let field_type = table_column_types
                         .get(&dependency.target_table)
@@ -165,8 +165,9 @@ fn prepare_client_script_context(
                             )
                         })?,
                         field_type.as_str(),
-                        table_base_currencies
+                        table_column_currencies
                             .get(&dependency.target_table)
+                            .and_then(|columns| columns.get(column))
                             .map(String::as_str),
                     )
                 } else {
@@ -200,7 +201,7 @@ fn prepare_client_script_context(
                                 dependency.target_table, column
                             )
                         })?,
-                        hydrated.base_currency.as_deref(),
+                        hydrated.currency.as_deref(),
                     )
                 };
                 if crate::steel::is_prohibited_type(field_type) {
@@ -210,7 +211,7 @@ fn prepare_client_script_context(
                     ));
                 }
 
-                let value = crate::steel::script_value(&value, Some(field_type), base_currency)?;
+                let value = crate::steel::script_value(&value, Some(field_type), currency)?;
                 column_values.insert((dependency.target_table.clone(), column.clone()), value);
             }
             FormScriptDependencyKind::RelatedAggregate {
@@ -258,7 +259,7 @@ fn prepare_client_script_context(
                     crate::steel::script_value(
                         &hydrated.value,
                         field_type,
-                        hydrated.base_currency.as_deref(),
+                        hydrated.currency.as_deref(),
                     )?
                 } else {
                     crate::steel::ScriptValue::Plain(hydrated.value.clone())
@@ -286,10 +287,11 @@ fn prepare_client_script_context(
     let target_money_currency =
         if crate::steel::normalize_data_type(&script.target_column_type) == "MONEY" {
             Some(
-                table_base_currencies
+                table_column_currencies
                     .get(current_table)
+                    .and_then(|columns| columns.get(&script.target_column))
                     .cloned()
-                    .ok_or_else(|| "Money target table has no base currency".to_string())?,
+                    .ok_or_else(|| "Money target column has no currency".to_string())?,
             )
         } else {
             None
@@ -331,7 +333,7 @@ impl FormComputedProvider {
             scripts_by_target_index,
             script_dependency_cache: form_state.script_dependency_cache.clone(),
             table_column_types: form_state.table_column_types.clone(),
-            table_base_currencies: form_state.table_base_currencies.clone(),
+            table_column_currencies: form_state.table_column_currencies.clone(),
         }
     }
 }
@@ -359,7 +361,7 @@ impl ComputedProvider for FormComputedProvider {
             &row_data,
             &self.script_dependency_cache,
             &self.table_column_types,
-            &self.table_base_currencies,
+            &self.table_column_currencies,
         );
         match context.and_then(|context| {
             crate::steel::execute_client_script_typed(&script.script, &self.current_table, context)
@@ -459,7 +461,7 @@ pub async fn refresh_script_context(
             HydratedScriptValue {
                 value: column.value,
                 field_type: (!column.field_type.is_empty()).then_some(column.field_type),
-                base_currency: (!column.base_currency.is_empty()).then_some(column.base_currency),
+                currency: (!column.currency.is_empty()).then_some(column.currency),
             },
         );
     }
@@ -474,8 +476,8 @@ pub async fn refresh_script_context(
             HydratedScriptValue {
                 value: aggregate.value,
                 field_type: (!aggregate.field_type.is_empty()).then_some(aggregate.field_type),
-                base_currency: (!aggregate.base_currency.is_empty())
-                    .then_some(aggregate.base_currency),
+                currency: (!aggregate.currency.is_empty())
+                    .then_some(aggregate.currency),
             },
         );
     }
@@ -521,7 +523,7 @@ pub fn recompute_script_fields(
                 &row_data,
                 &form_state.script_dependency_cache,
                 &form_state.table_column_types,
-                &form_state.table_base_currencies,
+                &form_state.table_column_currencies,
             );
             let computed_value = match context.and_then(|context| {
                 crate::steel::execute_client_script_typed(
@@ -735,7 +737,7 @@ mod tests {
         operation: &str,
         value: &str,
         field_type: Option<&str>,
-        base_currency: Option<&str>,
+        currency: Option<&str>,
     ) -> ScriptDependencyCache {
         ScriptDependencyCache {
             aggregate_values: HashMap::from([(
@@ -748,7 +750,7 @@ mod tests {
                 HydratedScriptValue {
                     value: value.to_string(),
                     field_type: field_type.map(str::to_string),
-                    base_currency: base_currency.map(str::to_string),
+                    currency: currency.map(str::to_string),
                 },
             )]),
             ..ScriptDependencyCache::default()
@@ -835,7 +837,7 @@ mod tests {
             HydratedScriptValue {
                 value: "2".to_string(),
                 field_type: Some("NUMERIC(10,2)".to_string()),
-                base_currency: None,
+                currency: None,
             },
         );
         form.set_table_scripts(vec![FormTableScript {
@@ -933,7 +935,10 @@ mod tests {
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
         )]);
-        let table_base_currencies = HashMap::from([("items".to_string(), "EUR".to_string())]);
+        let table_column_currencies = HashMap::from([(
+            "items".to_string(),
+            HashMap::from([("price".to_string(), "EUR".to_string())]),
+        )]);
 
         let context = prepare_client_script_context(
             &script,
@@ -941,7 +946,7 @@ mod tests {
             &HashMap::new(),
             &dependency_cache,
             &table_column_types,
-            &table_base_currencies,
+            &table_column_currencies,
         )
         .expect("money count should prepare as a plain value");
         let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
@@ -973,7 +978,10 @@ mod tests {
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
         )]);
-        let table_base_currencies = HashMap::from([("items".to_string(), "EUR".to_string())]);
+        let table_column_currencies = HashMap::from([(
+            "items".to_string(),
+            HashMap::from([("price".to_string(), "EUR".to_string())]),
+        )]);
 
         let context = prepare_client_script_context(
             &script,
@@ -981,7 +989,7 @@ mod tests {
             &HashMap::new(),
             &dependency_cache,
             &table_column_types,
-            &table_base_currencies,
+            &table_column_currencies,
         )
         .expect("empty money minimum should prepare");
         let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
@@ -1014,9 +1022,15 @@ mod tests {
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
         )]);
-        let table_base_currencies = HashMap::from([
-            ("invoice".to_string(), "EUR".to_string()),
-            ("items".to_string(), "EUR".to_string()),
+        let table_column_currencies = HashMap::from([
+            (
+                "invoice".to_string(),
+                HashMap::from([("total".to_string(), "EUR".to_string())]),
+            ),
+            (
+                "items".to_string(),
+                HashMap::from([("price".to_string(), "EUR".to_string())]),
+            ),
         ]);
 
         let context = prepare_client_script_context(
@@ -1025,7 +1039,7 @@ mod tests {
             &HashMap::new(),
             &dependency_cache,
             &table_column_types,
-            &table_base_currencies,
+            &table_column_currencies,
         )
         .expect("money sum should prepare as money");
         let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)

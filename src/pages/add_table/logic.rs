@@ -30,6 +30,7 @@ async fn handle_save_table_action(
                 MoneyMode::Exact => MoneyRounding::None.into(),
             },
             quantity_ledger: column.quantity_ledger,
+            currency: column.currency.clone(),
         })
         .collect();
 
@@ -51,11 +52,6 @@ async fn handle_save_table_action(
         indexes,
         links,
         profile_name: add_table_state.profile_name.clone(),
-        base_currency: if add_table_state.money_column_count() == 0 {
-            String::new()
-        } else {
-            add_table_state.base_currency.trim().to_ascii_uppercase()
-        },
         row_display_columns: add_table_state.row_display_columns.clone(),
         accounting_currency: if add_table_state.creating_new_profile {
             add_table_state.accounting_currency.to_ascii_uppercase()
