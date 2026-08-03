@@ -385,7 +385,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(macros.actions("saveandundo").unwrap().len(), 2);
+        assert_eq!(macros.actions("saveandundo").unwrap().count(), 2);
     }
 
     #[test]

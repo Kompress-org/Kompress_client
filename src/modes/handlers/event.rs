@@ -65,7 +65,7 @@ impl EventHandler {
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())
             .action_macros_toml(action_macros_toml)
-            .map_err(|err| anyhow::anyhow!(err.to_string()))?
+            .map_err(anyhow::Error::new)?
             .inherit_keybinding(
                 key_mode_id(KeyMode::Common),
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
@@ -79,7 +79,7 @@ impl EventHandler {
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
             )
             .keybindings_toml(&kb_toml)
-            .map_err(|err| anyhow::anyhow!(err.to_string()))?
+            .map_err(anyhow::Error::new)?
             .build();
         tui.commands = command_registry::build_resolver(config, 400);
 
@@ -414,8 +414,8 @@ mod tests {
 
         assert!(matches!(
             binding,
-            tui_pages::BindingTarget::Macro { name, actions }
-                if name == "saveandexit" && actions.len() == 2
+            tui_pages::BindingTarget::Macro(action_macro)
+                if action_macro.name() == "saveandexit" && action_macro.actions().count() == 2
         ));
     }
 
@@ -641,7 +641,6 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         );
         Ok(ActionOutcome::none())
     }
-
 }
 
 fn client_page_spec(

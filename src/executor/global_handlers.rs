@@ -41,10 +41,10 @@ pub fn revert_form(
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
     router: &Router,
     action_ticket: tui_pages::ActionTicket,
-) {
+) -> tui_pages::ActionExecution {
     if let Page::Form(path) = &router.current {
         debug!("revert_form for path: {}", path);
-        crate::pages::forms::logic::handle_side_effect(
+        return crate::pages::forms::logic::handle_side_effect(
             state,
             grpc,
             orchestrator,
@@ -52,4 +52,5 @@ pub fn revert_form(
             action_ticket,
         );
     }
+    tui_pages::ActionExecution::Completed
 }

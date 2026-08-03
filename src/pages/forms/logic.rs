@@ -880,21 +880,28 @@ pub fn handle_side_effect(
                         crate::ui::handlers::context::DialogPurpose::RowStale,
                     );
                 }
+                return tui_pages::ActionExecution::Failed;
             } else {
                 change_position(state, &path, delta);
             }
         }
         AppAction::FormRevert { path } => {
-            let _ = tokio::task::block_in_place(|| {
+            let reverted = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current()
                     .block_on(crate::pages::forms::event::revert_form(state, &path, grpc))
             });
+            if reverted.is_err() {
+                return tui_pages::ActionExecution::Failed;
+            }
         }
         AppAction::FormRevertAndChangePosition { path, delta } => {
-            let _ = tokio::task::block_in_place(|| {
+            let reverted = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current()
                     .block_on(crate::pages::forms::event::revert_form(state, &path, grpc))
             });
+            if reverted.is_err() {
+                return tui_pages::ActionExecution::Failed;
+            }
             change_position(state, &path, delta);
         }
         AppAction::FormChangePosition { path, delta } => {
@@ -913,19 +920,24 @@ pub fn handle_side_effect(
                     let Some(fs) = state.form_state_for_path(&path) else {
                         return tui_pages::ActionExecution::Completed;
                     };
-                    let _ = tokio::task::block_in_place(|| {
+                    let loaded = tokio::task::block_in_place(|| {
                         tokio::runtime::Handle::current().block_on(
                             crate::services::ui_service::UiService::load_table_data_by_position(
                                 grpc, fs,
                             ),
                         )
                     });
+                    if loaded.is_err() {
+                        return tui_pages::ActionExecution::Failed;
+                    }
                 }
                 state.apply_form_draft_for_current_row(&path);
             }
         }
         AppAction::TriggerDeleteFormRow { path, record_id } => {
-            delete_form_row(state, grpc, orchestrator, &path, record_id);
+            if !delete_form_row(state, grpc, orchestrator, &path, record_id) {
+                return tui_pages::ActionExecution::Failed;
+            }
         }
         _ => {}
     }
@@ -938,7 +950,7 @@ fn delete_form_row(
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
     path: &str,
     record_id: i64,
-) {
+) -> bool {
     let Some((profile_name, table_name, position, expected_revision)) =
         state.form_state_for_path_ref(path).map(|fs| {
             (
@@ -950,7 +962,7 @@ fn delete_form_row(
         })
     else {
         state.interaction.command_message = "Current form row is not loaded.".to_string();
-        return;
+        return false;
     };
 
     let delete_result = tokio::task::block_in_place(|| {
@@ -969,7 +981,7 @@ fn delete_form_row(
         Ok(_) => {
             state.interaction.command_message =
                 format!("Entry {} was already deleted or not found.", record_id);
-            return;
+            return false;
         }
         Err(error) => {
             let error = if is_row_stale(&error) {
@@ -1000,13 +1012,13 @@ fn delete_form_row(
                     crate::ui::handlers::context::DialogPurpose::RowStale,
                 );
             }
-            return;
+            return false;
         }
     }
 
     let reload_result = {
         let Some(form_state) = state.form_state_for_path(path) else {
-            return;
+            return true;
         };
         tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(async {
@@ -1040,6 +1052,7 @@ fn delete_form_row(
             );
         }
     }
+    true
 }
 
 fn change_position(state: &mut crate::state::app::state::AppState, path: &str, delta: i32) {

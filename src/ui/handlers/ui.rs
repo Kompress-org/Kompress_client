@@ -325,7 +325,9 @@ pub async fn run_ui() -> Result<()> {
                     event_handler
                         .tui
                         .handle_paste(&text, &mut tui_state)
-                        .map_err(|error| anyhow::anyhow!(error.to_string()))?
+                        .map_err(|tui_pages::TuiPagesError::Handler(error)| {
+                            error.context("Failed to handle pasted input")
+                        })?
                 };
                 handle_canvas_mutation(
                     output.canvas_mutation,
@@ -359,7 +361,9 @@ pub async fn run_ui() -> Result<()> {
                     event_handler
                         .tui
                         .handle_key(key_event, &mut tui_state)
-                        .map_err(|error| anyhow::anyhow!(error.to_string()))?
+                        .map_err(|tui_pages::TuiPagesError::Handler(error)| {
+                            error.context("Failed to handle key input")
+                        })?
                 };
                 handle_canvas_mutation(
                     output.canvas_mutation,
@@ -472,7 +476,9 @@ pub async fn run_ui() -> Result<()> {
                     event_handler
                         .tui
                         .resume_action_macro(ticket, succeeded, &mut tui_state)
-                        .map_err(|error| anyhow::anyhow!(error.to_string()))?
+                        .map_err(|tui_pages::TuiPagesError::Handler(error)| {
+                            error.context("Failed to resume action macro")
+                        })?
                 };
                 if matches!(
                     resume,

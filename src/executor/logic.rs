@@ -1334,12 +1334,18 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match action {
-            AppAction::FormSave { path } => {
+            form_action @ (AppAction::FormSave { .. }
+            | AppAction::FormSaveAndChangePosition { .. }
+            | AppAction::FormRevert { .. }
+            | AppAction::FormRevertAndChangePosition { .. }
+            | AppAction::FormChangePosition { .. }
+            | AppAction::FormFetchData { .. }
+            | AppAction::TriggerDeleteFormRow { .. }) => {
                 let execution = crate::pages::forms::logic::handle_side_effect(
                     state,
                     grpc,
                     orchestrator,
-                    AppAction::FormSave { path },
+                    form_action,
                     action_ticket,
                 );
                 RoutingOutcome::none().with_execution(execution)
@@ -1364,7 +1370,6 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
-                action_ticket,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none),
@@ -1517,14 +1522,14 @@ impl ActionExecutor {
                     RoutingOutcome::none().with_execution(execution)
                 }
                 KeybindAction::Revert => {
-                    global_handlers::revert_form(
+                    let execution = global_handlers::revert_form(
                         state,
                         grpc,
                         orchestrator,
                         router,
                         action_ticket,
                     );
-                    RoutingOutcome::none()
+                    RoutingOutcome::none().with_execution(execution)
                 }
                 KeybindAction::SaveAndQuit => {
                     if let Page::Form(path) = &router.current {
@@ -1863,7 +1868,6 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
-                action_ticket,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
@@ -1877,7 +1881,6 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
-                action_ticket,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
@@ -1965,36 +1968,8 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
-        action_ticket: tui_pages::ActionTicket,
     ) -> Option<AppAction> {
         match action {
-            AppAction::FormSaveAndChangePosition { path: _, delta: _ }
-            | AppAction::FormRevert { path: _ }
-            | AppAction::FormRevertAndChangePosition { path: _, delta: _ }
-            | AppAction::FormFetchData { path: _ }
-            | AppAction::TriggerDeleteFormRow {
-                path: _,
-                record_id: _,
-            } => {
-                crate::pages::forms::logic::handle_side_effect(
-                    state,
-                    grpc,
-                    orchestrator,
-                    action,
-                    action_ticket,
-                );
-                None
-            }
-            AppAction::FormChangePosition { path, delta } => {
-                crate::pages::forms::logic::handle_side_effect(
-                    state,
-                    grpc,
-                    orchestrator,
-                    AppAction::FormChangePosition { path, delta },
-                    action_ticket,
-                );
-                None
-            }
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
                     username,
