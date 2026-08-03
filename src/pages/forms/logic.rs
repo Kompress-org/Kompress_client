@@ -852,7 +852,7 @@ pub fn handle_side_effect(
     grpc: &mut crate::services::grpc_client::GrpcClient,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
     intent: AppAction,
-    action_ticket: Option<tui_pages::ActionTicket>,
+    action_ticket: tui_pages::ActionTicket,
 ) -> tui_pages::ActionExecution {
     match intent {
         AppAction::FormSave { path } => {
@@ -860,7 +860,7 @@ pub fn handle_side_effect(
                 state,
                 grpc,
                 &path,
-                action_ticket.expect("form save dispatch always supplies an action ticket"),
+                action_ticket,
             );
         }
         AppAction::FormSaveAndChangePosition { path, delta } => {

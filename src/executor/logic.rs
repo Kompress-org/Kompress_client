@@ -1340,7 +1340,7 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                     AppAction::FormSave { path },
-                    Some(action_ticket),
+                    action_ticket,
                 );
                 RoutingOutcome::none().with_execution(execution)
             }
@@ -1356,9 +1356,18 @@ impl ActionExecutor {
             | AppAction::PreviousBuffer
             | AppAction::CloseCurrentBuffer
             | AppAction::DiscardAndCloseCurrentFormRow => RoutingOutcome::effect(action),
-            _ => Self::handle_app_action(action, state, orchestrator, grpc, router, config, buffer)
-                .map(RoutingOutcome::effect)
-                .unwrap_or_else(RoutingOutcome::none),
+            _ => Self::handle_app_action(
+                action,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+                action_ticket,
+            )
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none),
         }
     }
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
@@ -1508,7 +1517,13 @@ impl ActionExecutor {
                     RoutingOutcome::none().with_execution(execution)
                 }
                 KeybindAction::Revert => {
-                    global_handlers::revert_form(state, grpc, orchestrator, router);
+                    global_handlers::revert_form(
+                        state,
+                        grpc,
+                        orchestrator,
+                        router,
+                        action_ticket,
+                    );
                     RoutingOutcome::none()
                 }
                 KeybindAction::SaveAndQuit => {
@@ -1848,6 +1863,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                action_ticket,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
@@ -1861,6 +1877,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                action_ticket,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
@@ -1948,6 +1965,7 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
     ) -> Option<AppAction> {
         match action {
             AppAction::FormSaveAndChangePosition { path: _, delta: _ }
@@ -1963,7 +1981,7 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                     action,
-                    None,
+                    action_ticket,
                 );
                 None
             }
@@ -1973,7 +1991,7 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                     AppAction::FormChangePosition { path, delta },
-                    None,
+                    action_ticket,
                 );
                 None
             }

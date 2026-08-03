@@ -29,7 +29,7 @@ pub fn save_form(
             grpc,
             orchestrator,
             crate::executor::action::AppAction::FormSave { path: path.clone() },
-            Some(action_ticket),
+            action_ticket,
         );
     }
     tui_pages::ActionExecution::Completed
@@ -40,6 +40,7 @@ pub fn revert_form(
     grpc: &mut GrpcClient,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
     router: &Router,
+    action_ticket: tui_pages::ActionTicket,
 ) {
     if let Page::Form(path) = &router.current {
         debug!("revert_form for path: {}", path);
@@ -48,7 +49,7 @@ pub fn revert_form(
             grpc,
             orchestrator,
             crate::executor::action::AppAction::FormRevert { path: path.clone() },
-            None,
+            action_ticket,
         );
     }
 }
