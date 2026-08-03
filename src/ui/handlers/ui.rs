@@ -110,8 +110,8 @@ pub async fn run_ui() -> Result<()> {
         .context("Failed to initialize client configuration")?;
     let config = Config::load_from_path(&client_paths.config_file())
         .context("Failed to load configuration")?;
-    let action_aliases_toml = std::fs::read_to_string(client_paths.alias_file())
-        .context("Failed to load action aliases")?;
+    let action_macros_toml = std::fs::read_to_string(client_paths.macros_file())
+        .context("Failed to load action macros")?;
     crate::i18n::set_language(config.i18n.language);
     crate::steel::warm_client_runtime();
     install_panic_hook(client_paths.panic_log_file());
@@ -133,7 +133,7 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<crate::pages::forms::AsyncFormSaveCompletion>(1);
     let (import_result_sender, mut import_result_receiver) = mpsc::channel::<ImportResult>(1);
 
-    let mut event_handler = EventHandler::new(&config, &action_aliases_toml)
+    let mut event_handler = EventHandler::new(&config, &action_macros_toml)
         .context("Failed to create event handler")?;
 
     // Core state

@@ -45,7 +45,7 @@ pub struct EventHandler {
 }
 
 impl EventHandler {
-    pub fn new(config: &Config, action_aliases_toml: &str) -> Result<Self> {
+    pub fn new(config: &Config, action_macros_toml: &str) -> Result<Self> {
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
 
         // The client's unified `[keybindings.*]` / `[editor]` config is translated
@@ -64,7 +64,7 @@ impl EventHandler {
             // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())
-            .action_macros_toml(action_aliases_toml)
+            .action_macros_toml(action_macros_toml)
             .map_err(|err| anyhow::anyhow!(err.to_string()))?
             .inherit_keybinding(
                 key_mode_id(KeyMode::Common),
@@ -395,14 +395,14 @@ mod tests {
     }
 
     #[test]
-    fn action_alias_names_bind_from_client_config() {
+    fn action_macro_names_bind_from_client_config() {
         let config = toml::from_str(
             "[keybindings]\nsaveandexit = [\"ctrl+x\"]\n",
         )
         .unwrap();
         let handler = EventHandler::new(
             &config,
-            "[aliases]\nsaveandexit = [\"save\", \"exit\"]\n",
+            "[macros]\nsaveandexit = [\"save\", \"exit\"]\n",
         )
         .unwrap();
         let binding = handler

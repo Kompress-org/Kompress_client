@@ -378,14 +378,14 @@ mod tests {
     }
 
     #[test]
-    fn action_aliases_can_resolve_client_and_canvas_actions() {
-        let aliases = tui_pages::ActionMacroRegistry::from_toml(
-            "[aliases]\nsaveandundo = [\"save\", \"undo\"]\n",
+    fn action_macros_can_resolve_client_and_canvas_actions() {
+        let macros = tui_pages::ActionMacroRegistry::from_toml(
+            "[macros]\nsaveandundo = [\"save\", \"undo\"]\n",
             &action_registry(),
         )
         .unwrap();
 
-        assert_eq!(aliases.actions("saveandundo").unwrap().len(), 2);
+        assert_eq!(macros.actions("saveandundo").unwrap().len(), 2);
     }
 
     #[test]

@@ -9,7 +9,7 @@
 
 # Global keybindings: active in every mode. Bare arrays live directly under
 # [keybindings]; mode-specific bindings go in the [keybindings.<mode>] tables.
-# Names declared in alias.toml can be bound here in exactly the same way.
+# Names declared in macros.toml can be bound here in exactly the same way.
 [keybindings]
 enter_command_mode = [":", "ctrl+;"]
 next_buffer = ["space+b+n"]

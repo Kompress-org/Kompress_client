@@ -1,4 +1,4 @@
-# Ordered action aliases. Each name can be used like a normal action under
+# Ordered action macros. Each name can be used like a normal action under
 # [keybindings] or [keybindings.<mode>] in config.toml.
-[aliases]
+[macros]
 # saveandexit = ["save", "exit"]
