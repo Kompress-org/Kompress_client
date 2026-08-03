@@ -136,7 +136,8 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         config: &Config,
-    ) -> ActionRouting {
+        action_ticket: tui_pages::ActionTicket,
+    ) -> (ActionRouting, tui_pages::ActionExecution) {
         let outcome = match layer {
             ClientActionLayer::Canvas => Self::route_canvas_layer(
                 resolution,
@@ -178,6 +179,7 @@ impl ActionExecutor {
                 navigation_state,
                 config,
                 buffer,
+                action_ticket,
             ),
             ClientActionLayer::Page => match resolution {
                 ActionResolution::PageLogic { action, .. } => Self::route_page(
@@ -188,6 +190,7 @@ impl ActionExecutor {
                     grpc,
                     buffer,
                     config,
+                    action_ticket,
                 ),
                 _ => RoutingOutcome::continue_routing(),
             },
@@ -200,6 +203,7 @@ impl ActionExecutor {
                     grpc,
                     config,
                     buffer,
+                    action_ticket,
                 ),
                 None => RoutingOutcome::continue_routing(),
             },
@@ -220,6 +224,7 @@ impl ActionExecutor {
                         command_resolver,
                         navigation_state,
                         config,
+                        action_ticket,
                     ),
                     // CanvasLogic / Type / Wait / Unresolved resolutions are
                     // owned by earlier layers; if one reaches the final layer
@@ -230,10 +235,11 @@ impl ActionExecutor {
             }
         };
 
+        let execution = outcome.execution;
         for event in outcome.effects {
             Self::apply_action(event, state, buffer, router, orchestrator);
         }
-        outcome.routing
+        (outcome.routing, execution)
     }
 
     fn navigation_for_resolution(resolution: &ActionResolution) -> Option<KeybindDefaults> {
@@ -1033,6 +1039,7 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         buffer: &mut BufferState,
         config: &Config,
+        action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
 
@@ -1071,6 +1078,7 @@ impl ActionExecutor {
                     router,
                     config,
                     buffer,
+                    action_ticket,
                 ),
                 Err(e) => {
                     tracing::error!("Button error: {}", e);
@@ -1270,6 +1278,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                action_ticket,
             ),
             Err(e) => {
                 tracing::error!("Page action error: {}", e);
@@ -1287,13 +1296,14 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         if let Some(intent) = page_result.focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }
-        let effects = page_result
+        let dispatched = page_result
             .app_action
-            .and_then(|app_action| {
+            .map(|app_action| {
                 Self::dispatch_app_action(
                     app_action,
                     state,
@@ -1302,13 +1312,14 @@ impl ActionExecutor {
                     router,
                     config,
                     buffer,
+                    action_ticket,
                 )
             })
-            .into_iter()
-            .collect();
+            .unwrap_or_else(RoutingOutcome::none);
         RoutingOutcome {
             routing: page_result.routing,
-            effects,
+            effects: dispatched.effects,
+            execution: dispatched.execution,
         }
     }
 
@@ -1320,8 +1331,19 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
-    ) -> Option<AppAction> {
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
         match action {
+            AppAction::FormSave { path } => {
+                let execution = crate::pages::forms::logic::handle_side_effect(
+                    state,
+                    grpc,
+                    orchestrator,
+                    AppAction::FormSave { path },
+                    Some(action_ticket),
+                );
+                RoutingOutcome::none().with_execution(execution)
+            }
             AppAction::Navigate(_)
             | AppAction::OpenAddValidation { .. }
             | AppAction::OpenAddValidationSet { .. }
@@ -1333,8 +1355,10 @@ impl ActionExecutor {
             | AppAction::NextBuffer
             | AppAction::PreviousBuffer
             | AppAction::CloseCurrentBuffer
-            | AppAction::DiscardAndCloseCurrentFormRow => Some(action),
-            _ => Self::handle_app_action(action, state, orchestrator, grpc, router, config, buffer),
+            | AppAction::DiscardAndCloseCurrentFormRow => RoutingOutcome::effect(action),
+            _ => Self::handle_app_action(action, state, orchestrator, grpc, router, config, buffer)
+                .map(RoutingOutcome::effect)
+                .unwrap_or_else(RoutingOutcome::none),
         }
     }
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
@@ -1457,6 +1481,7 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
         config: &Config,
+        action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match action {
             ResolvedAction::Intent(_) => RoutingOutcome::continue_routing(),
@@ -1473,8 +1498,14 @@ impl ActionExecutor {
 
                 // Form-level
                 KeybindAction::Save => {
-                    global_handlers::save_form(state, grpc, orchestrator, router);
-                    RoutingOutcome::none()
+                    let execution = global_handlers::save_form(
+                        state,
+                        grpc,
+                        orchestrator,
+                        router,
+                        action_ticket,
+                    );
+                    RoutingOutcome::none().with_execution(execution)
                 }
                 KeybindAction::Revert => {
                     global_handlers::revert_form(state, grpc, orchestrator, router);
@@ -1632,6 +1663,7 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
         buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         if !matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
             return RoutingOutcome::continue_routing();
@@ -1759,12 +1791,14 @@ impl ActionExecutor {
                 navigation_state,
                 config,
                 buffer,
+                action_ticket,
             );
         }
 
         RoutingOutcome {
             routing: response.routing,
             effects: Vec::new(),
+            execution: tui_pages::ActionExecution::Completed,
         }
     }
 
@@ -1779,6 +1813,7 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
         buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         if let Some(selected_action) = orchestrator
             .with_picker(crate::command_palette::keybindings::selected_action)
@@ -1795,6 +1830,7 @@ impl ActionExecutor {
                 command_resolver,
                 navigation_state,
                 config,
+                action_ticket,
             );
             return if outcome.routing == ActionRouting::Continue {
                 RoutingOutcome::none()
@@ -1843,6 +1879,7 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         config: &Config,
         buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match nav {
             KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
@@ -1873,7 +1910,7 @@ impl ActionExecutor {
                                 router,
                                 Some(orchestrator),
                             )
-                            .and_then(|app_action| {
+                            .map(|app_action| {
                                 Self::dispatch_app_action(
                                     app_action,
                                     state,
@@ -1882,9 +1919,9 @@ impl ActionExecutor {
                                     router,
                                     config,
                                     buffer,
+                                    action_ticket,
                                 )
                             })
-                            .map(RoutingOutcome::effect)
                             .unwrap_or_else(RoutingOutcome::none);
                         }
                     }
@@ -1913,8 +1950,7 @@ impl ActionExecutor {
         buffer: &mut BufferState,
     ) -> Option<AppAction> {
         match action {
-            AppAction::FormSave { path: _ }
-            | AppAction::FormSaveAndChangePosition { path: _, delta: _ }
+            AppAction::FormSaveAndChangePosition { path: _, delta: _ }
             | AppAction::FormRevert { path: _ }
             | AppAction::FormRevertAndChangePosition { path: _, delta: _ }
             | AppAction::FormFetchData { path: _ }
@@ -1922,7 +1958,13 @@ impl ActionExecutor {
                 path: _,
                 record_id: _,
             } => {
-                crate::pages::forms::logic::handle_side_effect(state, grpc, orchestrator, action);
+                crate::pages::forms::logic::handle_side_effect(
+                    state,
+                    grpc,
+                    orchestrator,
+                    action,
+                    None,
+                );
                 None
             }
             AppAction::FormChangePosition { path, delta } => {
@@ -1931,6 +1973,7 @@ impl ActionExecutor {
                     grpc,
                     orchestrator,
                     AppAction::FormChangePosition { path, delta },
+                    None,
                 );
                 None
             }

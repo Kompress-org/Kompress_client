@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::storage::APP_NAME;
 
 const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
+const DEFAULT_ALIASES: &str = include_str!("../../../default_aliases.toml");
 include!(concat!(env!("OUT_DIR"), "/bundled_themes.rs"));
 
 #[derive(Debug, Clone)]
@@ -55,6 +56,10 @@ impl ClientPaths {
         self.config_dir.join("config.toml")
     }
 
+    pub fn alias_file(&self) -> PathBuf {
+        self.config_dir.join("alias.toml")
+    }
+
     pub fn themes_dir(&self) -> PathBuf {
         self.config_dir.join("themes")
     }
@@ -93,6 +98,16 @@ impl ClientPaths {
                 format!(
                     "Failed to create default client config '{}'",
                     config_file.display()
+                )
+            })?;
+        }
+
+        let alias_file = self.alias_file();
+        if !alias_file.exists() {
+            fs::write(&alias_file, DEFAULT_ALIASES).with_context(|| {
+                format!(
+                    "Failed to create default action aliases '{}'",
+                    alias_file.display()
                 )
             })?;
         }
@@ -221,10 +236,12 @@ mod tests {
         let (root, paths) = temporary_paths("bootstrap");
         paths.bootstrap_config().unwrap();
         assert!(paths.config_file().is_file());
+        assert!(paths.alias_file().is_file());
         assert!(paths.themes_dir().join("catppuccin_frappe.toml").is_file());
         assert!(paths.print_templates_dir().is_dir());
 
         fs::write(paths.config_file(), "user config").unwrap();
+        fs::write(paths.alias_file(), "[aliases]\ncustom = [\"save\"]\n").unwrap();
         fs::write(
             paths.themes_dir().join("catppuccin_frappe.toml"),
             "user theme",
@@ -235,6 +252,10 @@ mod tests {
         assert_eq!(
             fs::read_to_string(paths.config_file()).unwrap(),
             "user config"
+        );
+        assert_eq!(
+            fs::read_to_string(paths.alias_file()).unwrap(),
+            "[aliases]\ncustom = [\"save\"]\n"
         );
         assert_eq!(
             fs::read_to_string(paths.themes_dir().join("catppuccin_frappe.toml")).unwrap(),

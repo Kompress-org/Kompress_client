@@ -94,7 +94,12 @@ pub struct AsyncFormSaveFailure {
     pub error: anyhow::Error,
 }
 
-pub type AsyncFormSaveCompletion = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
+pub type AsyncFormSaveOutcome = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
+
+pub struct AsyncFormSaveCompletion {
+    pub action_ticket: tui_pages::ActionTicket,
+    pub outcome: AsyncFormSaveOutcome,
+}
 
 #[derive(Debug)]
 struct ComputedPreparationError(String);
@@ -847,10 +852,16 @@ pub fn handle_side_effect(
     grpc: &mut crate::services::grpc_client::GrpcClient,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
     intent: AppAction,
-) {
+    action_ticket: Option<tui_pages::ActionTicket>,
+) -> tui_pages::ActionExecution {
     match intent {
         AppAction::FormSave { path } => {
-            crate::pages::forms::event::schedule_save_form(state, grpc, &path);
+            return crate::pages::forms::event::schedule_save_form(
+                state,
+                grpc,
+                &path,
+                action_ticket.expect("form save dispatch always supplies an action ticket"),
+            );
         }
         AppAction::FormSaveAndChangePosition { path, delta } => {
             let saved = tokio::task::block_in_place(|| {
@@ -900,7 +911,7 @@ pub fn handle_side_effect(
             if state.form_state_for_path_ref(&path).is_some() {
                 {
                     let Some(fs) = state.form_state_for_path(&path) else {
-                        return;
+                        return tui_pages::ActionExecution::Completed;
                     };
                     let _ = tokio::task::block_in_place(|| {
                         tokio::runtime::Handle::current().block_on(
@@ -918,6 +929,7 @@ pub fn handle_side_effect(
         }
         _ => {}
     }
+    tui_pages::ActionExecution::Completed
 }
 
 fn delete_form_row(

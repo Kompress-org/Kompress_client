@@ -217,11 +217,13 @@ pub fn process_form_save_result(
     app_state: &mut AppState,
     grpc_client: &crate::services::grpc_client::GrpcClient,
     orchestrator: &mut ClientFocusManager,
-) -> bool {
+) -> (bool, Option<(tui_pages::ActionTicket, bool)>) {
     match receiver.try_recv() {
-        Ok(result) => {
+        Ok(completion) => {
             app_state.forms_runtime.finish_job();
-            match result {
+            let action_ticket = completion.action_ticket;
+            let succeeded = completion.outcome.is_ok();
+            match completion.outcome {
                 Ok(save_result) => crate::pages::forms::apply_async_save_result(
                     app_state,
                     save_result,
@@ -294,12 +296,12 @@ pub fn process_form_save_result(
                     }
                 }
             }
-            true
+            (true, Some((action_ticket, succeeded)))
         }
-        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Empty) => (false, None),
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Save form result channel disconnected unexpectedly.");
-            false
+            (false, None)
         }
     }
 }

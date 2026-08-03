@@ -110,6 +110,8 @@ pub async fn run_ui() -> Result<()> {
         .context("Failed to initialize client configuration")?;
     let config = Config::load_from_path(&client_paths.config_file())
         .context("Failed to load configuration")?;
+    let action_aliases_toml = std::fs::read_to_string(client_paths.alias_file())
+        .context("Failed to load action aliases")?;
     crate::i18n::set_language(config.i18n.language);
     crate::steel::warm_client_runtime();
     install_panic_hook(client_paths.panic_log_file());
@@ -131,7 +133,8 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<crate::pages::forms::AsyncFormSaveCompletion>(1);
     let (import_result_sender, mut import_result_receiver) = mpsc::channel::<ImportResult>(1);
 
-    let mut event_handler = EventHandler::new(&config).context("Failed to create event handler")?;
+    let mut event_handler = EventHandler::new(&config, &action_aliases_toml)
+        .context("Failed to create event handler")?;
 
     // Core state
     let mut router = Router::new();
@@ -366,7 +369,7 @@ pub async fn run_ui() -> Result<()> {
                 );
                 app_state.interaction.keybinding_menu = if config.key_menu.show_keybindings {
                     crate::key_menu::from_input_status(
-                        event_handler.tui.input.tracker.get(),
+                        event_handler.tui.input_prefix(),
                         &output.status,
                     )
                 } else {
@@ -446,12 +449,40 @@ pub async fn run_ui() -> Result<()> {
                 &mut event_handler.tui.focus,
             );
 
-            needs_redraw |= process_form_save_result(
+            let (save_needs_redraw, action_macro_completion) = process_form_save_result(
                 &mut save_form_result_receiver,
                 &mut app_state,
                 &grpc_client,
                 &mut event_handler.tui.focus,
             );
+            needs_redraw |= save_needs_redraw;
+            if let Some((ticket, succeeded)) = action_macro_completion {
+                let current_focus = event_handler.tui.focus.current_target();
+                let resume = {
+                    let mut tui_state = ClientTuiState::new(
+                        &mut app_state,
+                        &mut router,
+                        &mut buffer_state,
+                        &mut terminal,
+                        &mut grpc_client,
+                        &mut event_handler.navigation_state,
+                        &config,
+                        current_focus,
+                    );
+                    event_handler
+                        .tui
+                        .resume_action_macro(ticket, succeeded, &mut tui_state)
+                        .map_err(|error| anyhow::anyhow!(error.to_string()))?
+                };
+                if matches!(
+                    resume,
+                    tui_pages::ActionMacroResume::Completed {
+                        quit_requested: true
+                    }
+                ) {
+                    app_state.interaction.should_exit = true;
+                }
+            }
 
             needs_redraw |= process_import_result(
                 &mut import_result_receiver,

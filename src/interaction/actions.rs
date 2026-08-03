@@ -21,7 +21,6 @@ use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, KeybindDefaults,
     ResolvedAction,
 };
-use tui_pages::canvas::CanvasAction;
 use tui_pages::keybindings::NavigationAction;
 use tui_pages::{
     BindableActionInfo, InputRegistry, InteractionIntent, InteractionMovement, KeyChord,
@@ -71,7 +70,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     let pane = |p| ResolvedAction::Keybind(K::Pane(p));
     let intent = ResolvedAction::Intent;
 
-    let entries = vec![
+    let mut entries = vec![
         // --- General-mode navigation ---
         BindableActionInfo::new(nav(KeybindDefaults::Up), "nav_up", "Move up").modes(GENERAL),
         BindableActionInfo::new(nav(KeybindDefaults::Down), "nav_down", "Move down").modes(GENERAL),
@@ -246,13 +245,8 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "focus_prev_pane",
             "Focus the previous pane",
         ),
-        // --- Canvas row-owner actions bindable from the keymap ---
-        BindableActionInfo::new(
-            ResolvedAction::Canvas(CanvasAction::TriggerSuggestions),
-            "trigger_suggestions",
-            "Open reference suggestions",
-        ),
     ];
+    entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
 }
 
@@ -381,6 +375,17 @@ mod tests {
             .filter(|notice| matches!(notice, BindingNotice::InvalidEntry(_)))
             .collect();
         assert!(invalid.is_empty(), "unresolved keymap entries: {invalid:?}");
+    }
+
+    #[test]
+    fn action_aliases_can_resolve_client_and_canvas_actions() {
+        let aliases = tui_pages::ActionMacroRegistry::from_toml(
+            "[aliases]\nsaveandundo = [\"save\", \"undo\"]\n",
+            &action_registry(),
+        )
+        .unwrap();
+
+        assert_eq!(aliases.actions("saveandundo").unwrap().len(), 2);
     }
 
     #[test]

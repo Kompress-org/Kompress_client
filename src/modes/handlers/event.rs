@@ -45,7 +45,7 @@ pub struct EventHandler {
 }
 
 impl EventHandler {
-    pub fn new(config: &Config) -> Result<Self> {
+    pub fn new(config: &Config, action_aliases_toml: &str) -> Result<Self> {
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
 
         // The client's unified `[keybindings.*]` / `[editor]` config is translated
@@ -64,6 +64,8 @@ impl EventHandler {
             // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())
+            .action_macros_toml(action_aliases_toml)
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?
             .inherit_keybinding(
                 key_mode_id(KeyMode::Common),
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
@@ -112,7 +114,8 @@ pub(crate) trait ClientTuiRuntimeState: CanvasWidgetState {
         resolution: &ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
-    ) -> ActionRouting;
+        action_ticket: tui_pages::ActionTicket,
+    ) -> (ActionRouting, tui_pages::ActionExecution);
     fn resolve_command_action(
         &mut self,
         action: ResolvedAction,
@@ -259,7 +262,8 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         resolution: &ActionResolution,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
-    ) -> ActionRouting {
+        action_ticket: tui_pages::ActionTicket,
+    ) -> (ActionRouting, tui_pages::ActionExecution) {
         ActionExecutor::execute_layer(
             layer,
             resolution,
@@ -272,6 +276,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             commands,
             self.navigation_state,
             self.config,
+            action_ticket,
         )
     }
 
@@ -369,7 +374,7 @@ fn parse_theme_command(cmd: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::ClientTuiActionHandler;
+    use super::{ClientTuiActionHandler, EventHandler};
     use crate::executor::logic::ClientActionLayer;
 
     #[test]
@@ -387,6 +392,31 @@ mod tests {
                 ClientActionLayer::Application,
             ]
         );
+    }
+
+    #[test]
+    fn action_alias_names_bind_from_client_config() {
+        let config = toml::from_str(
+            "[keybindings]\nsaveandexit = [\"ctrl+x\"]\n",
+        )
+        .unwrap();
+        let handler = EventHandler::new(
+            &config,
+            "[aliases]\nsaveandexit = [\"save\", \"exit\"]\n",
+        )
+        .unwrap();
+        let binding = handler
+            .tui
+            .input
+            .registry
+            .match_action(&tui_pages::parse_binding("ctrl+x"), &["global"])
+            .unwrap();
+
+        assert!(matches!(
+            binding,
+            tui_pages::BindingTarget::Macro { name, actions }
+                if name == "saveandexit" && actions.len() == 2
+        ));
     }
 
     #[test]
@@ -571,10 +601,17 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
             .prepared_resolution
             .clone()
             .expect("tui-pages calls begin_action before registered action layers");
-        let routing = state.execute_layer(layer, &resolution, runtime.focus, runtime.commands);
+        let (routing, execution) = state.execute_layer(
+            layer,
+            &resolution,
+            runtime.focus,
+            runtime.commands,
+            runtime.action_ticket,
+        );
         Ok(ActionOutcome {
             routing,
             effects: Vec::new(),
+            execution,
         })
     }
 
@@ -600,9 +637,11 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
             &ActionResolution::Type(chord),
             runtime.focus,
             runtime.commands,
+            runtime.action_ticket,
         );
         Ok(ActionOutcome::none())
     }
+
 }
 
 fn client_page_spec(

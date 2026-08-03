@@ -49,14 +49,15 @@ pub fn schedule_save_form(
     app_state: &mut AppState,
     grpc_client: &mut crate::services::grpc_client::GrpcClient,
     path: &str,
-) {
+    action_ticket: tui_pages::ActionTicket,
+) -> tui_pages::ActionExecution {
     let request = match logic::build_save_request(app_state, path) {
         Ok(Some(request)) => request,
-        Ok(None) => return,
+        Ok(None) => return tui_pages::ActionExecution::Completed,
         Err(e) => {
             app_state.interaction.command_message =
                 crate::tr!("status-save-failed", "error" => e.to_string());
-            return;
+            return tui_pages::ActionExecution::Failed;
         }
     };
 
@@ -81,8 +82,14 @@ pub fn schedule_save_form(
                 editor_instance: failure_editor_instance,
                 error,
             });
-        let _ = sender.send(result).await;
+        let _ = sender
+            .send(logic::AsyncFormSaveCompletion {
+                action_ticket,
+                outcome: result,
+            })
+            .await;
     });
+    tui_pages::ActionExecution::Pending(action_ticket)
 }
 
 pub fn apply_async_save_result(
