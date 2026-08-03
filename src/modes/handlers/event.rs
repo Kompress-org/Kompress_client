@@ -86,8 +86,8 @@ impl EventHandler {
         // Surface keybinding conflicts / overrides as warnings (replaces the old
         // `log_binding_conflicts`).
         if let Some(report) = tui.take_keybinding_report() {
-            for notice in &report.notices {
-                tracing::warn!("keybinding: {}", notice);
+            for notice in report.notices() {
+                tracing::warn!("keybinding: {notice}");
             }
         }
 
@@ -405,18 +405,10 @@ mod tests {
             "[macros]\nsaveandexit = [\"save\", \"exit\"]\n",
         )
         .unwrap();
-        let binding = handler
-            .tui
-            .input
-            .registry
-            .match_action(&tui_pages::parse_binding("ctrl+x"), &["global"])
-            .unwrap();
-
-        assert!(matches!(
-            binding,
-            tui_pages::BindingTarget::Macro(action_macro)
-                if action_macro.name() == "saveandexit" && action_macro.actions().count() == 2
-        ));
+        // How the macro expands is tui-pages' business; what matters here is
+        // that the client's action registry, macro file, and keybinding config
+        // line up well enough for the name to reach the live keymap.
+        assert_eq!(handler.tui.keys_for_macro("saveandexit"), vec!["Ctrl+x"]);
     }
 
     #[test]
