@@ -250,6 +250,7 @@ pub struct PendingFormPickerSelection {
 pub enum PendingFormTarget {
     Record(i64),
     NewEntry,
+    NewEntryWithValues(HashMap<String, String>),
 }
 
 #[derive(Debug, Clone)]

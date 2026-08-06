@@ -866,6 +866,36 @@ pub async fn apply_pending_selection(
                 "table" => format!("{profile_name}/{table_name}")
             )
         }
+        PendingFormTarget::NewEntryWithValues(values) => {
+            let (profile_name, table_name) = app_state
+                .form_state_for_path(path)
+                .map(|form_state| {
+                    form_state.reset_to_empty();
+                    (
+                        form_state.profile_name.clone(),
+                        form_state.table_name.clone(),
+                    )
+                })
+                .context("Form state not found for child entry navigation")?;
+            app_state.apply_form_draft_for_current_row(path);
+            if let Some(form_state) = app_state.form_state_for_path(path) {
+                for (data_key, value) in values {
+                    if let Some(field_index) = form_state
+                        .fields
+                        .iter()
+                        .position(|field| field.data_key == data_key)
+                    {
+                        form_state.set_field_value_with_mode(field_index, value, true);
+                    }
+                }
+                crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+            }
+            let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+            crate::tr!(
+                "status-goto-definition-new",
+                "table" => format!("{profile_name}/{table_name}")
+            )
+        }
     };
     app_state.pending_form_picker_selection = None;
     Ok(Some(message))
@@ -922,6 +952,17 @@ pub fn set_pending_new_entry(app_state: &mut AppState, path: String) {
     app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
         path,
         target: PendingFormTarget::NewEntry,
+    });
+}
+
+pub fn set_pending_new_entry_with_values(
+    app_state: &mut AppState,
+    path: String,
+    values: HashMap<String, String>,
+) {
+    app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
+        path,
+        target: PendingFormTarget::NewEntryWithValues(values),
     });
 }
 

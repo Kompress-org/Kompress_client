@@ -286,6 +286,7 @@ pub struct FormState {
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
+    pub child_references: HashMap<usize, ChildReferenceField>,
     pub quantity_ledger_fields: HashSet<usize>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
@@ -336,6 +337,14 @@ pub struct PendingLinkHydration {
 pub struct ReferenceDisplayFields {
     pub reference_field: usize,
     pub read_only_fields: Vec<usize>,
+}
+
+/// A read-only reverse FK row showing how many child rows refer to this row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChildReferenceField {
+    pub field_index: usize,
+    pub child_table: String,
+    pub foreign_key: String,
 }
 
 impl FormState {
@@ -427,6 +436,7 @@ impl FormState {
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
             reference_displays: HashMap::new(),
+            child_references: HashMap::new(),
             quantity_ledger_fields: HashSet::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
@@ -489,6 +499,7 @@ impl FormState {
             .enumerate()
             .filter(|(index, _)| {
                 !self.is_reference_display(*index)
+                    && !self.is_child_reference(*index)
                     && !self.quantity_ledger_fields.contains(index)
             })
             .map(|(index, (field, value))| {
@@ -532,12 +543,20 @@ impl FormState {
             .values()
             .flat_map(|display| display.read_only_fields.iter().copied())
             .collect::<HashSet<_>>();
+        let child_reference_fields = self
+            .child_references
+            .keys()
+            .copied()
+            .collect::<HashSet<_>>();
 
         for (index, field) in self.fields.iter_mut().enumerate() {
             field.is_computed = self.quantity_ledger_fields.contains(&index)
                 || reference_display_fields.contains(&index)
+                || child_reference_fields.contains(&index)
                 || computed_targets.contains(field.data_key.as_str());
-            field.display_name = if field.is_computed {
+            field.display_name = if child_reference_fields.contains(&index) {
+                format!("{} [children]", field.original_display_name)
+            } else if field.is_computed {
                 format!("{} [auto]", field.original_display_name)
             } else {
                 field.original_display_name.clone()
@@ -564,6 +583,36 @@ impl FormState {
             .into_iter()
             .map(|display| (display.reference_field, display))
             .collect();
+    }
+
+    pub fn set_child_references(&mut self, references: Vec<ChildReferenceField>) {
+        self.child_references = references
+            .into_iter()
+            .map(|reference| (reference.field_index, reference))
+            .collect();
+    }
+
+    pub fn is_child_reference(&self, field_index: usize) -> bool {
+        self.child_references.contains_key(&field_index)
+    }
+
+    pub fn set_child_reference_count(&mut self, field_index: usize, count: u64) {
+        if !self.is_child_reference(field_index) {
+            return;
+        }
+        if let Some(value) = self.values.get_mut(field_index) {
+            *value = if count == 0 {
+                "empty".to_string()
+            } else {
+                count.to_string()
+            };
+        }
+        if let (Some(value), Some(baseline)) = (
+            self.values.get(field_index),
+            self.baseline_values.get_mut(field_index),
+        ) {
+            baseline.clone_from(value);
+        }
     }
 
     pub fn is_link_field(&self, index: usize) -> bool {
@@ -608,7 +657,9 @@ impl FormState {
             .zip(self.baseline_values.iter())
             .enumerate()
             .any(|(index, (value, baseline))| {
-                !self.is_reference_display(index) && value != baseline
+                !self.is_reference_display(index)
+                    && !self.is_child_reference(index)
+                    && value != baseline
             });
     }
 
@@ -740,6 +791,8 @@ impl FormState {
         for (index, value) in self.values.iter_mut().enumerate() {
             if self.quantity_ledger_fields.contains(&index) {
                 *value = "0".to_string();
+            } else if self.child_references.contains_key(&index) {
+                *value = "empty".to_string();
             } else {
                 value.clear();
             }

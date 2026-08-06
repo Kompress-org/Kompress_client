@@ -13,7 +13,9 @@ use common::proto::komp_ac::document_data::{
     UpdateDocumentRequest, UpdateDocumentResponse,
     document_data_service_client::DocumentDataServiceClient,
 };
-use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchResponse};
+use common::proto::komp_ac::search::{
+    ColumnConstraint, MatchMode, SearchOrder, SearchResponse,
+};
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
     ListColumnTypesResponse, ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
@@ -709,6 +711,42 @@ impl GrpcClient {
                 order,
             )
             .await
+    }
+
+    pub async fn count_table_rows(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        column: String,
+        value: String,
+    ) -> Result<u64> {
+        const PAGE_SIZE: u32 = 200;
+        let mut count = 0u64;
+        loop {
+            let offset = u32::try_from(count)
+                .context("Child relationship count exceeds the supported search offset")?;
+            let response = self
+                .search(
+                    profile_name.clone(),
+                    Some(table_name.clone()),
+                    String::new(),
+                    vec![ColumnConstraint {
+                        column: column.clone(),
+                        query: value.clone(),
+                        mode: MatchMode::Exact as i32,
+                    }],
+                    Some(PAGE_SIZE),
+                    Some(offset),
+                    None,
+                )
+                .await
+                .context("gRPC child relationship count search failed")?;
+            let page_count = u64::try_from(response.hits.len()).unwrap_or(u64::MAX);
+            count = count.saturating_add(page_count);
+            if page_count < u64::from(PAGE_SIZE) {
+                return Ok(count);
+            }
+        }
     }
 }
 

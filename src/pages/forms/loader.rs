@@ -20,7 +20,15 @@ pub async fn ensure_form_loaded_and_count(
 ) -> Result<()> {
     let path = format!("{}/{}", profile, table);
 
-    if let Some(editor) = app_state.editor_for_path_ref(&path) {
+    if app_state.editor_for_path_ref(&path).is_some() {
+        if let Some(form_state) = app_state.form_state_for_path(&path) {
+            UiService::refresh_child_reference_counts(grpc_client, form_state)
+                .await
+                .context("Failed to refresh child relationship counts")?;
+        }
+        let editor = app_state
+            .editor_for_path_ref(&path)
+            .expect("form editor existence checked above");
         let focus_targets = editor.data_provider().focus_targets();
         orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
         return Ok(());
@@ -88,6 +96,12 @@ pub async fn ensure_form_loaded_and_count(
                     .context("Failed to load table data")?;
             } else {
                 editor.data_provider_mut().reset_to_empty();
+                UiService::refresh_child_reference_counts(
+                    grpc_client,
+                    editor.data_provider_mut(),
+                )
+                .await
+                .context("Failed to initialize child relationship counts")?;
             }
         }
         app_state.apply_form_draft_for_current_row(&path);

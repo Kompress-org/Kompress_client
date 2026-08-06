@@ -12,6 +12,7 @@ use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
+use std::collections::HashMap;
 use tui_pages::RoutingOutcome;
 
 /// Where a go-to-definition on the current form field leads.
@@ -21,19 +22,25 @@ pub enum GoToDefinition {
     Row { path: String, record_id: i64 },
     /// The reference is empty: open a new row in the target table.
     NewRow { path: String },
+    /// A reverse FK opens a new child row with its parent already selected.
+    ChildRow {
+        path: String,
+        foreign_key: String,
+        parent_id: i64,
+    },
 }
 
 impl GoToDefinition {
     pub fn path(&self) -> &str {
         match self {
-            Self::Row { path, .. } | Self::NewRow { path } => path,
+            Self::Row { path, .. } | Self::NewRow { path } | Self::ChildRow { path, .. } => path,
         }
     }
 
     pub fn record_id(&self) -> Option<i64> {
         match self {
             Self::Row { record_id, .. } => Some(*record_id),
-            Self::NewRow { .. } => None,
+            Self::NewRow { .. } | Self::ChildRow { .. } => None,
         }
     }
 }
@@ -41,6 +48,17 @@ impl GoToDefinition {
 /// Resolve the form path (and row, when one is referenced) `field_index` leads
 /// to. `None` when the field references nothing.
 pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinition> {
+    if let Some(child) = form_state.child_references.get(&field_index) {
+        if form_state.id <= 0 {
+            return None;
+        }
+        return Some(GoToDefinition::ChildRow {
+            path: format!("{}/{}", form_state.profile_name, child.child_table),
+            foreign_key: child.foreign_key.clone(),
+            parent_id: form_state.id,
+        });
+    }
+
     let reference_field = reference_field_for(form_state, field_index)?;
     let target_table = form_state
         .fields
@@ -85,7 +103,20 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
             )
         }
         None => {
-            crate::pages::forms::picker::set_pending_new_entry(state, target_path.clone());
+            if let GoToDefinition::ChildRow {
+                foreign_key,
+                parent_id,
+                ..
+            } = &target
+            {
+                crate::pages::forms::picker::set_pending_new_entry_with_values(
+                    state,
+                    target_path.clone(),
+                    HashMap::from([(foreign_key.clone(), parent_id.to_string())]),
+                );
+            } else {
+                crate::pages::forms::picker::set_pending_new_entry(state, target_path.clone());
+            }
             crate::tr!("status-goto-definition-new", "table" => target_path.clone())
         }
     };
@@ -110,7 +141,7 @@ fn reference_field_for(form_state: &FormState, field_index: usize) -> Option<usi
 #[cfg(test)]
 mod tests {
     use super::{GoToDefinition, resolve};
-    use crate::pages::forms::state::ReferenceDisplayFields;
+    use crate::pages::forms::state::{ChildReferenceField, ReferenceDisplayFields};
     use crate::pages::forms::{FieldDefinition, FormState};
 
     fn field(data_key: &str, link_target_table: Option<&str>) -> FieldDefinition {
@@ -193,5 +224,36 @@ mod tests {
         form_state.values[1] = "not-an-id".to_string();
 
         assert_eq!(resolve(&form_state, 1), None);
+    }
+
+    #[test]
+    fn child_reference_opens_a_new_row_with_the_parent_fk() {
+        let mut form_state = form_state();
+        form_state.id = 42;
+        form_state.fields.push(FieldDefinition {
+            original_display_name: "items".to_string(),
+            display_name: "items [children]".to_string(),
+            data_key: "__child_reference_items".to_string(),
+            data_type: "count".to_string(),
+            is_link: false,
+            is_computed: true,
+            link_target_table: None,
+        });
+        form_state.values.push("3".to_string());
+        form_state.baseline_values.push("3".to_string());
+        form_state.set_child_references(vec![ChildReferenceField {
+            field_index: 3,
+            child_table: "items".to_string(),
+            foreign_key: "orders_id".to_string(),
+        }]);
+
+        assert_eq!(
+            resolve(&form_state, 3),
+            Some(GoToDefinition::ChildRow {
+                path: "profile/items".to_string(),
+                foreign_key: "orders_id".to_string(),
+                parent_id: 42,
+            })
+        );
     }
 }

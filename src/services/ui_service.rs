@@ -6,7 +6,7 @@ use crate::pages::forms::scripts::{FormTableScript, form_scripts_from_response};
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::{
-    FieldDefinition, FormState, LoadedFormRecord, ReferenceDisplayFields,
+    ChildReferenceField, FieldDefinition, FormState, LoadedFormRecord, ReferenceDisplayFields,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -191,6 +191,35 @@ impl UiService {
             });
         }
 
+        // Reverse relationships are view-only and stay below all stored fields
+        // and forward (parent) relationships.
+        let child_references = app_state
+            .profile_tree
+            .profiles
+            .iter()
+            .find(|profile| profile.name == profile_name)
+            .into_iter()
+            .flat_map(|profile| profile.tables.iter())
+            .filter(|candidate| candidate.depends_on.iter().any(|parent| parent == table_name))
+            .map(|candidate| {
+                let field_index = fields.len();
+                fields.push(FieldDefinition {
+                    original_display_name: candidate.name.clone(),
+                    display_name: format!("{} [children]", candidate.name),
+                    data_key: format!("__child_reference_{}", candidate.name),
+                    data_type: "count".to_string(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                });
+                ChildReferenceField {
+                    field_index,
+                    child_table: candidate.name.clone(),
+                    foreign_key: format!("{table_name}_id"),
+                }
+            })
+            .collect::<Vec<_>>();
+
         #[cfg(feature = "ui-debug")]
         {
             use tracing::info;
@@ -210,6 +239,7 @@ impl UiService {
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.set_reference_displays(reference_displays);
+        form_state.set_child_references(child_references);
         let quantity_ledger_fields = form_state
             .fields
             .iter()
@@ -444,6 +474,39 @@ impl UiService {
         Ok(())
     }
 
+    pub async fn refresh_child_reference_counts(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+    ) -> Result<()> {
+        let references = form_state
+            .child_references
+            .values()
+            .cloned()
+            .collect::<Vec<_>>();
+        for reference in references {
+            let count = if form_state.id <= 0 {
+                0
+            } else {
+                grpc_client
+                    .count_table_rows(
+                        form_state.profile_name.clone(),
+                        reference.child_table.clone(),
+                        reference.foreign_key.clone(),
+                        form_state.id.to_string(),
+                    )
+                    .await
+                    .with_context(|| {
+                        format!(
+                            "Failed to count {} rows referencing {}.{}",
+                            reference.child_table, form_state.table_name, form_state.id
+                        )
+                    })?
+            };
+            form_state.set_child_reference_count(reference.field_index, count);
+        }
+        Ok(())
+    }
+
     pub async fn load_table_data_by_position(
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,
@@ -479,6 +542,7 @@ impl UiService {
                     form_state.current_position,
                 ));
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
                 Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
                     form_state.current_position,
@@ -566,6 +630,7 @@ impl UiService {
                     position,
                 ));
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
                 return Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
                     form_state.current_position,
