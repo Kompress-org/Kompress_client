@@ -59,8 +59,6 @@ impl EventHandler {
             .canvas_defaults()
             .canvas_form_editor(0)
             .canvas_textarea_widget(crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX)
-            .input_timeout(config.editor.sequence_timeout.input_timeout())
-            .canvas_sequence_timeout(config.editor.sequence_timeout.canvas_timeout())
             // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())

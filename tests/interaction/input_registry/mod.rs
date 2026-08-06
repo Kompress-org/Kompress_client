@@ -28,8 +28,8 @@ pub fn load_from_config(config: &Config) -> InputRegistry<ResolvedAction> {
     registry
 }
 
-pub fn build_pipeline(config: &Config, timeout_ms: u64) -> InputPipeline<ResolvedAction> {
-    InputPipeline::new(load_from_config(config), timeout_ms)
+pub fn build_pipeline(config: &Config) -> InputPipeline<ResolvedAction> {
+    InputPipeline::new(load_from_config(config))
 }
 
 mod input_registry_tests;

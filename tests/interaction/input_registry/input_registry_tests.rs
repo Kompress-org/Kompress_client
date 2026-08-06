@@ -41,7 +41,7 @@ fn test_config() -> Config {
 
 #[fixture]
 fn test_pipeline() -> InputPipeline {
-    input_registry::build_pipeline(&vim_config(), 1000)
+    input_registry::build_pipeline(&vim_config())
 }
 
 trait TestProcess {

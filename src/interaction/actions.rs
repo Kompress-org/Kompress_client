@@ -408,7 +408,7 @@ enter_command_mode = [":"]
         let (_store, registry, _report) =
             BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
                 .unwrap();
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
         let event = KeyEvent {
             code: KeyCode::Char(':'),
             modifiers: KeyModifiers::empty(),
@@ -436,7 +436,7 @@ enter_command_mode = [":"]
         let (_store, registry, _report) =
             BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
                 .expect("binding store builds");
-        let mut pipeline = InputPipeline::new(registry, 1000);
+        let mut pipeline = InputPipeline::new(registry);
         let cases = [
             (
                 KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),

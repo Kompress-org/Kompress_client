@@ -86,7 +86,6 @@ date_order = "year-month-day"  # Date display/input. Options: "year-month-day", 
 
 [editor]
 keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
-sequence_timeout = "disabled"  # "disabled" waits for another key; an integer sets milliseconds
 
 [colors]
 # theme = "gruvbox"

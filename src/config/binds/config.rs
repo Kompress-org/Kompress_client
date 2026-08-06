@@ -6,7 +6,6 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use toml::{Value, map::Map};
 
 /// Editor paradigm. A single, editor-wide setting (`[editor] keybinding_mode`)
@@ -44,77 +43,10 @@ impl EditorKeybindingMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SequenceTimeout {
-    #[default]
-    Disabled,
-    After(Duration),
-}
-
-impl SequenceTimeout {
-    pub fn input_timeout(self) -> tui_pages::SequenceTimeout {
-        match self {
-            SequenceTimeout::Disabled => tui_pages::SequenceTimeout::Disabled,
-            SequenceTimeout::After(duration) => tui_pages::SequenceTimeout::After(duration),
-        }
-    }
-
-    pub fn canvas_timeout(self) -> tui_pages::canvas::CanvasSequenceTimeout {
-        match self {
-            SequenceTimeout::Disabled => tui_pages::canvas::CanvasSequenceTimeout::Disabled,
-            SequenceTimeout::After(duration) => {
-                tui_pages::canvas::CanvasSequenceTimeout::After(duration)
-            }
-        }
-    }
-}
-
-impl Serialize for SequenceTimeout {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        match self {
-            SequenceTimeout::Disabled => serializer.serialize_str("disabled"),
-            SequenceTimeout::After(duration) => {
-                let milliseconds =
-                    u64::try_from(duration.as_millis()).map_err(serde::ser::Error::custom)?;
-                serializer.serialize_u64(milliseconds)
-            }
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for SequenceTimeout {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum SequenceTimeoutValue {
-            Name(String),
-            Milliseconds(u64),
-        }
-
-        match SequenceTimeoutValue::deserialize(deserializer)? {
-            SequenceTimeoutValue::Name(name) if name == "disabled" => Ok(SequenceTimeout::Disabled),
-            SequenceTimeoutValue::Name(name) => Err(D::Error::custom(format!(
-                "unknown sequence timeout {name:?}; expected \"disabled\" or milliseconds"
-            ))),
-            SequenceTimeoutValue::Milliseconds(milliseconds) => {
-                Ok(SequenceTimeout::After(Duration::from_millis(milliseconds)))
-            }
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EditorConfig {
     #[serde(default)]
     pub keybinding_mode: EditorKeybindingMode,
-    #[serde(default)]
-    pub sequence_timeout: SequenceTimeout,
     #[serde(default = "default_show_line_numbers")]
     pub show_line_numbers: bool,
     #[serde(default = "default_tab_width")]
@@ -133,7 +65,6 @@ impl Default for EditorConfig {
     fn default() -> Self {
         EditorConfig {
             keybinding_mode: EditorKeybindingMode::default(),
-            sequence_timeout: SequenceTimeout::default(),
             show_line_numbers: default_show_line_numbers(),
             tab_width: default_tab_width(),
         }
@@ -584,28 +515,6 @@ custom_action = ["ctrl+x"]
         .unwrap_err();
 
         assert!(err.to_string().contains("unknown keybindings mode"));
-    }
-
-    #[test]
-    fn sequence_timeout_supports_disabled_and_milliseconds() {
-        let disabled = config_from(
-            r#"
-[editor]
-sequence_timeout = "disabled"
-"#,
-        );
-        assert_eq!(disabled.editor.sequence_timeout, SequenceTimeout::Disabled);
-
-        let delayed = config_from(
-            r#"
-[editor]
-sequence_timeout = 400
-"#,
-        );
-        assert_eq!(
-            delayed.editor.sequence_timeout,
-            SequenceTimeout::After(Duration::from_millis(400))
-        );
     }
 
     #[test]
