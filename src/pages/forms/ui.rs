@@ -37,7 +37,12 @@ pub fn render_form_page(
         format!("{}/{}", current_position, total_count)
     };
 
-    let name_para = Paragraph::new(table_name)
+    let table_title = if editor.data_provider().active_filter.is_some() {
+        format!("{} [filtered]", table_name)
+    } else {
+        table_name.to_string()
+    };
+    let name_para = Paragraph::new(table_title)
         .style(theme.text)
         .alignment(Alignment::Left);
     f.render_widget(name_para, main_layout[0]);

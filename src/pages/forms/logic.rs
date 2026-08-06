@@ -9,7 +9,7 @@ use crate::pages::forms::scripts;
 use crate::pages::forms::scripts::ScriptDependencyCache;
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::validate_form_before_save;
-use crate::pages::forms::{FormState, LoadedFormRecord};
+use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
@@ -431,6 +431,7 @@ pub async fn revert(
             } else {
                 fs.current_position = 1;
             }
+            fs.apply_filter_locked_values();
             clear_draft = true;
             refresh_computed = true;
             "New entry cleared".to_string()
@@ -446,23 +447,11 @@ pub async fn revert(
                 if fs.current_position == 0 || fs.current_position > fs.total_count {
                     fs.current_position = 1;
                 }
-                let response = grpc_client
-                    .get_table_data_by_position(
-                        fs.profile_name.clone(),
-                        fs.table_name.clone(),
-                        fs.current_position as i32,
-                    )
-                    .await
-                    .context(format!(
-                        "Failed to get table data by position {} for table {}.{}",
-                        fs.current_position, fs.profile_name, fs.table_name
-                    ))?;
-
-                fs.update_from_response(LoadedFormRecord::from_position_response(
-                    response.data,
-                    fs.current_position,
-                ));
-                hydrate_link_display(grpc_client, fs).await;
+                crate::services::ui_service::UiService::load_table_data_by_position(
+                    grpc_client,
+                    fs,
+                )
+                .await?;
                 clear_draft = true;
                 refresh_computed = true;
                 "Changes discarded, reloaded last saved version".to_string()
@@ -1027,10 +1016,9 @@ fn delete_form_row(
         };
         tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(async {
-                let total_count = grpc
-                    .get_table_data_count(profile_name.clone(), table_name.clone())
-                    .await?;
-                form_state.total_count = total_count;
+                let total_count =
+                    crate::services::ui_service::UiService::refresh_form_count(grpc, form_state)
+                        .await?;
                 if total_count == 0 {
                     form_state.current_position = 1;
                 } else if position > total_count {

@@ -654,6 +654,7 @@ pub fn apply_pending_picker_results(
                                     &hits,
                                     result.position_order,
                                     &result.order_value,
+                                    result.offset,
                                 )
                             })
                             .unwrap_or_default();
@@ -729,6 +730,49 @@ pub fn selected_hit_target(picker: &PickerData) -> Option<(String, i64)> {
         .find(|field| field.key == "record_id")
         .and_then(|field| field.value.parse::<i64>().ok())?;
     Some((table_name, record_id))
+}
+
+pub fn selected_hit_filter_offset(picker: &PickerData) -> Option<u64> {
+    picker
+        .selected_entry()?
+        .fields
+        .iter()
+        .find(|field| field.key == "filter_offset")
+        .and_then(|field| field.value.parse::<u64>().ok())
+}
+
+pub fn active_filter_from_current_table_picker(
+    app_state: &AppState,
+    picker: &PickerData,
+) -> Option<crate::pages::forms::FormFilter> {
+    let form_picker = picker.form_mode_ref()?;
+    if form_picker.search_scope != FormPickerSearchScope::CurrentTable {
+        return None;
+    }
+    let context = build_form_picker_query_context(
+        app_state,
+        &form_picker.path,
+        &form_picker.available_columns,
+    );
+    let mut parsed = parse_form_picker_query(&picker.input_ref().text(), &context);
+    apply_default_order(&mut parsed, form_picker.default_order_by.as_deref());
+    if parsed.order_error.is_some()
+        || parsed.target_column.is_some()
+        || parsed
+            .table_filter
+            .as_deref()
+            .is_some_and(|table| table != form_picker.table_name)
+        || parsed.free_query.trim().is_empty() && parsed.must.is_empty()
+    {
+        return None;
+    }
+
+    Some(crate::pages::forms::FormFilter {
+        free_query: parsed.free_query,
+        constraints: parsed.must,
+        order: Some(parsed.order.into_proto()),
+        locked_values: HashMap::new(),
+    })
 }
 
 pub fn selected_target_option(picker: &PickerData) -> Option<String> {
@@ -866,35 +910,19 @@ pub async fn apply_pending_selection(
                 "table" => format!("{profile_name}/{table_name}")
             )
         }
-        PendingFormTarget::NewEntryWithValues(values) => {
-            let (profile_name, table_name) = app_state
-                .form_state_for_path(path)
-                .map(|form_state| {
-                    form_state.reset_to_empty();
-                    (
-                        form_state.profile_name.clone(),
-                        form_state.table_name.clone(),
-                    )
-                })
-                .context("Form state not found for child entry navigation")?;
-            app_state.apply_form_draft_for_current_row(path);
+        PendingFormTarget::FilteredNewEntry(filter) => {
             if let Some(form_state) = app_state.form_state_for_path(path) {
-                for (data_key, value) in values {
-                    if let Some(field_index) = form_state
-                        .fields
-                        .iter()
-                        .position(|field| field.data_key == data_key)
-                    {
-                        form_state.set_field_value_with_mode(field_index, value, true);
-                    }
-                }
+                crate::services::ui_service::UiService::apply_form_filter(
+                    grpc_client,
+                    form_state,
+                    filter,
+                    crate::services::ui_service::FormFilterInitialPosition::NewEntry,
+                )
+                .await?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
             }
             let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
-            crate::tr!(
-                "status-goto-definition-new",
-                "table" => format!("{profile_name}/{table_name}")
-            )
+            crate::tr!("status-goto-definition-new", "table" => path.to_string())
         }
     };
     app_state.pending_form_picker_selection = None;
@@ -955,14 +983,14 @@ pub fn set_pending_new_entry(app_state: &mut AppState, path: String) {
     });
 }
 
-pub fn set_pending_new_entry_with_values(
+pub fn set_pending_filtered_new_entry(
     app_state: &mut AppState,
     path: String,
-    values: HashMap<String, String>,
+    filter: crate::pages::forms::FormFilter,
 ) {
     app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
         path,
-        target: PendingFormTarget::NewEntryWithValues(values),
+        target: PendingFormTarget::FilteredNewEntry(filter),
     });
 }
 
@@ -976,9 +1004,11 @@ fn build_picker_entries(
     hits: &[Hit],
     position_order: bool,
     order_value: &str,
+    base_offset: u32,
 ) -> Vec<PickerEntry> {
     hits.iter()
-        .map(|hit| {
+        .enumerate()
+        .map(|(index, hit)| {
             let mut entry = build_picker_entry(
                 current_table_name,
                 search_scope,
@@ -990,6 +1020,12 @@ fn build_picker_entries(
                 position_order,
             );
             entry.fields.push(PickerField::new("order_by", order_value));
+            entry.fields.push(PickerField::new(
+                "filter_offset",
+                u64::from(base_offset)
+                    .saturating_add(u64::try_from(index).unwrap_or(u64::MAX))
+                    .to_string(),
+            ));
             entry
         })
         .collect()
@@ -2299,6 +2335,7 @@ mod tests {
             &[hit],
             false,
             "name asc",
+            0,
         );
         let mut picker = PickerData::with_entries(entries);
         picker.set_scopes(form_picker_scopes(FormPickerSearchScope::CurrentTable, &[]));

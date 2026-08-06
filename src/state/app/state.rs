@@ -250,7 +250,7 @@ pub struct PendingFormPickerSelection {
 pub enum PendingFormTarget {
     Record(i64),
     NewEntry,
-    NewEntryWithValues(HashMap<String, String>),
+    FilteredNewEntry(crate::pages::forms::FormFilter),
 }
 
 #[derive(Debug, Clone)]
@@ -538,9 +538,16 @@ impl AppState {
     }
 
     pub fn apply_form_draft_for_current_row(&mut self, path: &str) -> bool {
-        let Some((position, id)) = self
+        let Some((position, id, total_count, active_filter)) = self
             .form_state_for_path_ref(path)
-            .map(|form_state| (form_state.current_position, form_state.id))
+            .map(|form_state| {
+                (
+                    form_state.current_position,
+                    form_state.id,
+                    form_state.total_count,
+                    form_state.active_filter.clone(),
+                )
+            })
         else {
             return false;
         };
@@ -566,6 +573,11 @@ impl AppState {
 
         if let Some(editor) = self.editor_for_path(path) {
             *editor.data_provider_mut() = draft;
+            let form_state = editor.data_provider_mut();
+            form_state.current_position = position;
+            form_state.total_count = total_count;
+            form_state.active_filter = active_filter;
+            form_state.apply_filter_locked_values();
             true
         } else {
             false

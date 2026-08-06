@@ -720,6 +720,26 @@ impl GrpcClient {
         column: String,
         value: String,
     ) -> Result<u64> {
+        self.count_search_rows(
+            profile_name,
+            table_name,
+            String::new(),
+            vec![ColumnConstraint {
+                column,
+                query: value,
+                mode: MatchMode::Exact as i32,
+            }],
+        )
+        .await
+    }
+
+    pub async fn count_search_rows(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        free_query: String,
+        constraints: Vec<ColumnConstraint>,
+    ) -> Result<u64> {
         const PAGE_SIZE: u32 = 200;
         let mut count = 0u64;
         loop {
@@ -729,12 +749,8 @@ impl GrpcClient {
                 .search(
                     profile_name.clone(),
                     Some(table_name.clone()),
-                    String::new(),
-                    vec![ColumnConstraint {
-                        column: column.clone(),
-                        query: value.clone(),
-                        mode: MatchMode::Exact as i32,
-                    }],
+                    free_query.clone(),
+                    constraints.clone(),
                     Some(PAGE_SIZE),
                     Some(offset),
                     None,

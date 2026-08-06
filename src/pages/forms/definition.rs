@@ -12,6 +12,9 @@ use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
+use common::proto::komp_ac::search::{
+    ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection,
+};
 use std::collections::HashMap;
 use tui_pages::RoutingOutcome;
 
@@ -109,10 +112,25 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
                 ..
             } = &target
             {
-                crate::pages::forms::picker::set_pending_new_entry_with_values(
+                crate::pages::forms::picker::set_pending_filtered_new_entry(
                     state,
                     target_path.clone(),
-                    HashMap::from([(foreign_key.clone(), parent_id.to_string())]),
+                    crate::pages::forms::FormFilter {
+                        free_query: String::new(),
+                        constraints: vec![ColumnConstraint {
+                            column: foreign_key.clone(),
+                            query: parent_id.to_string(),
+                            mode: MatchMode::Exact as i32,
+                        }],
+                        order: Some(SearchOrder {
+                            column: "position".to_string(),
+                            direction: SearchOrderDirection::Asc as i32,
+                        }),
+                        locked_values: HashMap::from([(
+                            foreign_key.clone(),
+                            parent_id.to_string(),
+                        )]),
+                    },
                 );
             } else {
                 crate::pages::forms::picker::set_pending_new_entry(state, target_path.clone());

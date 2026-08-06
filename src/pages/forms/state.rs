@@ -5,6 +5,7 @@ use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::proto::komp_ac::search::search_response::Hit;
+use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
 use email_address::EmailAddress;
@@ -268,6 +269,7 @@ pub struct FormState {
     pub table_name: String,
     pub total_count: u64,
     pub current_position: u64,
+    pub active_filter: Option<FormFilter>,
     pub fields: Vec<FieldDefinition>,
     pub field_semantics: Vec<Option<ClientFieldSemantic>>,
     pub user_timezone: Option<String>,
@@ -347,6 +349,22 @@ pub struct ChildReferenceField {
     pub foreign_key: String,
 }
 
+/// Normalized current-table search arguments retained after the picker closes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormFilter {
+    pub free_query: String,
+    pub constraints: Vec<ColumnConstraint>,
+    pub order: Option<SearchOrder>,
+    /// Values a relationship filter must apply to every new row in its scope.
+    pub locked_values: HashMap<String, String>,
+}
+
+impl FormFilter {
+    pub fn restricts_rows(&self) -> bool {
+        !self.free_query.trim().is_empty() || !self.constraints.is_empty()
+    }
+}
+
 impl FormState {
     // Add this method
     pub fn deactivate_autocomplete(&mut self) {
@@ -421,6 +439,7 @@ impl FormState {
             table_name,
             total_count: 0,
             current_position: 1,
+            active_filter: None,
             fields,
             field_semantics,
             user_timezone: None,
@@ -615,6 +634,47 @@ impl FormState {
         }
     }
 
+    pub fn apply_filter_locked_values(&mut self) {
+        let values = self
+            .active_filter
+            .as_ref()
+            .map(|filter| filter.locked_values.clone())
+            .unwrap_or_default();
+        for (data_key, value) in values {
+            if let Some(field_index) = self
+                .fields
+                .iter()
+                .position(|field| field.data_key == data_key)
+            {
+                self.set_field_value_with_mode(field_index, value, true);
+            }
+        }
+    }
+
+    pub fn is_filter_locked_field(&self, field_index: usize) -> bool {
+        self.fields
+            .get(field_index)
+            .and_then(|field| {
+                self.active_filter
+                    .as_ref()?
+                    .locked_values
+                    .get(&field.data_key)
+            })
+            .is_some()
+    }
+
+    fn filter_allows_value(&self, field_index: usize, value: &str) -> bool {
+        self.fields
+            .get(field_index)
+            .and_then(|field| {
+                self.active_filter
+                    .as_ref()?
+                    .locked_values
+                    .get(&field.data_key)
+            })
+            .is_none_or(|locked_value| locked_value == value)
+    }
+
     pub fn is_link_field(&self, index: usize) -> bool {
         self.fields
             .get(index)
@@ -664,6 +724,9 @@ impl FormState {
     }
 
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
+        if !self.filter_allows_value(index, &value) {
+            return;
+        }
         let changed = match self.values.get_mut(index) {
             Some(current) if *current != value => {
                 *current = value;
@@ -1025,6 +1088,9 @@ impl DataProvider for FormState {
         {
             return;
         }
+        if !self.filter_allows_value(index, &value) {
+            return;
+        }
         let changed = match self.values.get_mut(index) {
             Some(v) if *v != value => {
                 *v = value;
@@ -1055,6 +1121,9 @@ impl DataProvider for FormState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
+        if self.is_filter_locked_field(field_index) {
+            return false;
+        }
         self.fields
             .get(field_index)
             .map(|f| f.is_link)
@@ -1146,9 +1215,13 @@ impl Focusable for FormState {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClientFieldSemantic, FieldDefinition, FormState, ReferenceDisplayFields};
+    use super::{
+        ClientFieldSemantic, FieldDefinition, FormFilter, FormState, ReferenceDisplayFields,
+    };
     use crate::services::grpc_client::PostOperation;
-    use common::proto::komp_ac::search::search_response::Hit;
+    use common::proto::komp_ac::search::{
+        ColumnConstraint, MatchMode, search_response::Hit,
+    };
     use std::collections::HashMap;
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
@@ -1820,5 +1893,40 @@ mod tests {
 
         state.set_field_value(0, "not a row id".to_string());
         assert!(state.pending_link_hydrations().is_empty());
+    }
+
+    #[test]
+    fn relationship_filter_prefills_and_locks_its_foreign_key() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "items".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "orders".to_string(),
+                display_name: "orders".to_string(),
+                data_key: "orders_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("orders".to_string()),
+            }],
+        );
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: vec![ColumnConstraint {
+                column: "orders_id".to_string(),
+                query: "42".to_string(),
+                mode: MatchMode::Exact as i32,
+            }],
+            order: None,
+            locked_values: HashMap::from([("orders_id".to_string(), "42".to_string())]),
+        });
+
+        state.apply_filter_locked_values();
+        assert_eq!(state.field_value(0), "42");
+        assert!(state.has_unsaved_changes());
+        assert!(!state.supports_suggestions(0));
+
+        state.set_field_value(0, "99".to_string());
+        assert_eq!(state.field_value(0), "42");
     }
 }

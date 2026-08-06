@@ -6,7 +6,8 @@ use crate::pages::forms::scripts::{FormTableScript, form_scripts_from_response};
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::{
-    ChildReferenceField, FieldDefinition, FormState, LoadedFormRecord, ReferenceDisplayFields,
+    ChildReferenceField, FieldDefinition, FormFilter, FormState, LoadedFormRecord,
+    ReferenceDisplayFields,
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -15,6 +16,12 @@ use anyhow::{Context, Result, bail};
 use std::sync::Arc;
 
 pub struct UiService;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormFilterInitialPosition {
+    Selected { record_id: i64, offset: u64 },
+    NewEntry,
+}
 
 impl UiService {
     pub async fn load_table_view(
@@ -507,10 +514,166 @@ impl UiService {
         Ok(())
     }
 
+    pub async fn apply_form_filter(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+        filter: FormFilter,
+        initial_position: FormFilterInitialPosition,
+    ) -> Result<()> {
+        if !filter.restricts_rows() {
+            bail!("A form filter must contain search text or a column constraint");
+        }
+        for data_key in filter.locked_values.keys() {
+            if !form_state.fields.iter().any(|field| &field.data_key == data_key) {
+                bail!(
+                    "Filter value targets missing field '{}.{}'",
+                    form_state.table_name,
+                    data_key
+                );
+            }
+        }
+
+        let total_count = grpc_client
+            .count_search_rows(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+                filter.free_query.clone(),
+                filter.constraints.clone(),
+            )
+            .await
+            .context("Failed to count filtered form rows")?;
+        form_state.active_filter = Some(filter);
+        form_state.total_count = total_count;
+        form_state.current_position = match initial_position {
+            FormFilterInitialPosition::Selected { offset, .. } if total_count > 0 => {
+                offset.saturating_add(1).min(total_count)
+            }
+            FormFilterInitialPosition::Selected { .. } => 1,
+            FormFilterInitialPosition::NewEntry if total_count > 0 => total_count + 1,
+            FormFilterInitialPosition::NewEntry => 1,
+        };
+        if let FormFilterInitialPosition::Selected { record_id, .. } = initial_position
+            && total_count > 0
+        {
+            let response = grpc_client
+                .get_table_data(
+                    form_state.profile_name.clone(),
+                    form_state.table_name.clone(),
+                    record_id,
+                )
+                .await
+                .context("Failed to load selected filtered form row")?;
+            let position = form_state.current_position;
+            form_state.update_from_response(LoadedFormRecord::from_position_response(
+                response.data,
+                position,
+            ));
+            crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+            Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+        } else {
+            Self::load_table_data_by_position(grpc_client, form_state).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn refresh_form_count(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+    ) -> Result<u64> {
+        let count = if let Some(filter) = &form_state.active_filter {
+            grpc_client
+                .count_search_rows(
+                    form_state.profile_name.clone(),
+                    form_state.table_name.clone(),
+                    filter.free_query.clone(),
+                    filter.constraints.clone(),
+                )
+                .await
+                .context("Failed to refresh filtered form count")?
+        } else {
+            grpc_client
+                .get_table_data_count(
+                    form_state.profile_name.clone(),
+                    form_state.table_name.clone(),
+                )
+                .await
+                .context("Failed to refresh form count")?
+        };
+        form_state.total_count = count;
+        Ok(count)
+    }
+
+    async fn load_filtered_table_data_by_position(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+        filter: &FormFilter,
+    ) -> Result<String> {
+        if form_state.current_position == 0
+            || form_state.current_position > form_state.total_count
+            || form_state.total_count == 0
+        {
+            let total_count = form_state.total_count;
+            form_state.reset_to_empty();
+            form_state.total_count = total_count;
+            form_state.current_position = if total_count > 0 { total_count + 1 } else { 1 };
+            form_state.apply_filter_locked_values();
+            return Ok(format!(
+                "New filtered entry for table {}.{}",
+                form_state.profile_name, form_state.table_name
+            ));
+        }
+
+        let offset = u32::try_from(form_state.current_position - 1)
+            .context("Filtered form position exceeds the supported search offset")?;
+        let response = grpc_client
+            .search(
+                form_state.profile_name.clone(),
+                Some(form_state.table_name.clone()),
+                filter.free_query.clone(),
+                filter.constraints.clone(),
+                Some(1),
+                Some(offset),
+                filter.order.clone(),
+            )
+            .await
+            .context("Failed to load filtered form row")?;
+        let hit = response
+            .hits
+            .into_iter()
+            .next()
+            .context("Filtered form position no longer exists")?;
+        let response = grpc_client
+            .get_table_data(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+                hit.id,
+            )
+            .await
+            .context("Failed to load filtered form row data")?;
+        let position = form_state.current_position;
+        form_state.update_from_response(LoadedFormRecord::from_position_response(
+            response.data,
+            position,
+        ));
+        crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+        Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+        Ok(format!(
+            "Loaded filtered entry {}/{} for table {}.{}",
+            form_state.current_position,
+            form_state.total_count,
+            form_state.profile_name,
+            form_state.table_name
+        ))
+    }
+
     pub async fn load_table_data_by_position(
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,
     ) -> Result<String> {
+        if let Some(filter) = form_state.active_filter.clone() {
+            return Self::load_filtered_table_data_by_position(grpc_client, form_state, &filter)
+                .await;
+        }
         if form_state.current_position == 0
             || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
         {
