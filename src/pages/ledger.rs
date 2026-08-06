@@ -121,7 +121,8 @@ fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journa
         };
         Row::new(vec![
             Cell::from(line.line_number.to_string()),
-            Cell::from(line.account_code.as_str()),
+            // TODO: Render the account code from account_segments once supported by the client.
+            Cell::from(""),
             Cell::from(debit),
             Cell::from(credit),
             Cell::from(source),

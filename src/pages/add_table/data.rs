@@ -5,6 +5,20 @@ use tui_pages::canvas::{
 use common::proto::komp_ac::table_definition::{
     ColumnTypeSpelling, list_column_types_response::ColumnType,
 };
+const COLUMN_TYPE_DISPLAY_ORDER: &[&str] = &[
+    "text",
+    "boolean",
+    "money",
+    "accounting",
+    "int",
+    "temporal",
+    "phone",
+    "iban",
+    "email_address",
+    "credit_card",
+    "gtin",
+    "bigint",
+];
 const ROUNDING_VALUES: &[&str] = &["none", "half-up"];
 const INDEXING_VALUES: &[&str] = &["no", "yes"];
 
@@ -14,7 +28,7 @@ fn column_type_suggestions_sync(
 ) -> Vec<SuggestionItem> {
     let query = query.to_lowercase();
     let mut seen = std::collections::HashSet::new();
-    available_column_types
+    let mut suggestions = available_column_types
         .iter()
         .filter(|column_type| {
             column_type.declarable && column_type.spelling() == ColumnTypeSpelling::Bare
@@ -35,7 +49,23 @@ fn column_type_suggestions_sync(
             display_text: value.to_string(),
             value_to_store: value.to_string(),
         })
-        .collect()
+        .collect::<Vec<_>>();
+
+    suggestions.sort_by(|left, right| {
+        let left_position = COLUMN_TYPE_DISPLAY_ORDER
+            .iter()
+            .position(|name| *name == left.value_to_store);
+        let right_position = COLUMN_TYPE_DISPLAY_ORDER
+            .iter()
+            .position(|name| *name == right.value_to_store);
+        match (left_position, right_position) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => left.value_to_store.cmp(&right.value_to_store),
+        }
+    });
+    suggestions
 }
 
 fn grouped_type_suggestions(
@@ -955,11 +985,13 @@ mod tests {
                 spelling: ColumnTypeSpelling::Decimal.into(),
                 ..column_type("decimal", "")
             },
+            column_type("duration", ""),
             column_type("gtin_8", "gtin"),
             column_type("gtin_12", "gtin"),
             column_type("gtin_13", "gtin"),
             column_type("gtin_14", "gtin"),
             column_type("instant", "temporal"),
+            column_type("numeric", ""),
             column_type("raw_datetime", "temporal"),
             column_type("text", ""),
             column_type("time", "temporal"),
@@ -1077,6 +1109,18 @@ mod tests {
         assert!(!values.contains(&"timestamptz".to_string()));
         assert!(!values.iter().any(|value| value.starts_with("decimal")));
         assert!(!values.contains(&"phone_extension".to_string()));
+        assert_eq!(
+            values,
+            [
+                "text",
+                "accounting",
+                "temporal",
+                "gtin",
+                "bigint",
+                "duration",
+                "numeric",
+            ]
+        );
 
         for suggestion in column_type_suggestions_sync("", &available) {
             assert_eq!(suggestion.display_text, suggestion.value_to_store);
