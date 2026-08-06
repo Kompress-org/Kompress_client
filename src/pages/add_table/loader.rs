@@ -4,8 +4,8 @@ use crate::state::app::state::AppState;
 use anyhow::Result;
 
 /// Keeps the active Add Table page in sync with the server: it loads the list
-/// of existing profile names (for Profile-name suggestions) and the link
-/// targets for whichever profile the table will belong to.
+/// of column types and existing profile names, plus the link targets for
+/// whichever profile the table will belong to.
 ///
 /// The "effective" profile name drives relations — that is the profile typed
 /// into the Profile-name field when creating a table for a new/other profile,
@@ -22,20 +22,34 @@ pub async fn refresh_active_add_table_relations(
     };
 
     // Read the live editor state without disturbing what the user is typing.
-    let (profiles_loaded, effective_profile, relations_loaded_for) = {
+    let (column_types_loaded, profiles_loaded, effective_profile, relations_loaded_for) = {
         let data = page.editor.data_provider();
         (
+            data.column_types_loaded,
             data.profiles_loaded,
             data.effective_profile_name(),
             data.relations_loaded_for_profile.clone(),
         )
     };
 
+    let needs_column_types = !column_types_loaded;
     let needs_profiles = !profiles_loaded;
     let needs_relations = relations_loaded_for.as_deref() != Some(effective_profile.as_str());
-    if !needs_profiles && !needs_relations {
+    if !needs_column_types && !needs_profiles && !needs_relations {
         return Ok(false);
     }
+
+    let column_types = if needs_column_types {
+        match grpc_client.list_column_types().await {
+            Ok(response) => Some(response.column_types),
+            Err(error) => {
+                *command_message = format!("Failed to load column types: {}", error);
+                return Ok(false);
+            }
+        }
+    } else {
+        None
+    };
 
     // On first load, pull a fresh profile tree for both suggestions and links.
     if needs_profiles {
@@ -51,6 +65,11 @@ pub async fn refresh_active_add_table_relations(
     // Pull the latest editor input into `state` before mutating it, so the
     // sync back at the end does not clobber what the user is typing.
     page.sync_from_editor();
+
+    if let Some(column_types) = column_types {
+        page.state.available_column_types = column_types;
+        page.state.column_types_loaded = true;
+    }
 
     if needs_profiles {
         page.state.available_profiles = app_state

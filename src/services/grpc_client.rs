@@ -16,7 +16,7 @@ use common::proto::komp_ac::document_data::{
 use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder, SearchResponse};
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
-    ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
+    ListColumnTypesResponse, ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
     TableDefinitionResponse, table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
@@ -398,6 +398,16 @@ impl GrpcClient {
             .get_profile_tree(request)
             .await
             .context("gRPC GetProfileTree call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn list_column_types(&mut self) -> Result<ListColumnTypesResponse> {
+        let request = tonic::Request::new(Empty::default());
+        let response = self
+            .table_definition_client
+            .list_column_types(request)
+            .await
+            .context("gRPC ListColumnTypes call failed")?;
         Ok(response.into_inner())
     }
 

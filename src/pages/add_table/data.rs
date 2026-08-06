@@ -2,44 +2,61 @@ use ratatui::widgets::TableState;
 use tui_pages::canvas::{
     DataProvider, FieldVisibility, FieldVisibilityContext, SuggestionItem, SuggestionTrigger,
 };
-
-const COLUMN_TYPES: &[(&str, &str)] = &[
-    ("text", "text"),
-    ("boolean", "boolean"),
-    ("money", "money"),
-    ("accounting", "accounting"),
-    ("int", "int"),
-    ("temporal", "temporal"),
-    ("phone", "phone"),
-    ("iban", "iban"),
-    ("email_address", "email_address"),
-    ("credit_card", "credit_card"),
-    ("gtin", "gtin"),
-    ("bigint", "bigint"),
-];
-
-const TEMPORAL_TYPES: &[(&str, &str)] = &[
-    ("date", "date"),
-    ("time", "time"),
-    ("instant", "instant"),
-    ("raw_datetime", "raw_datetime"),
-];
-const GTIN_TYPES: &[&str] = &["8", "12", "13", "14"];
+use common::proto::komp_ac::table_definition::{
+    ColumnTypeSpelling, list_column_types_response::ColumnType,
+};
 const ROUNDING_VALUES: &[&str] = &["none", "half-up"];
 const INDEXING_VALUES: &[&str] = &["no", "yes"];
 
-fn column_type_suggestions_sync(query: &str) -> Vec<SuggestionItem> {
+fn column_type_suggestions_sync(
+    query: &str,
+    available_column_types: &[ColumnType],
+) -> Vec<SuggestionItem> {
     let query = query.to_lowercase();
-    COLUMN_TYPES
+    let mut seen = std::collections::HashSet::new();
+    available_column_types
         .iter()
-        .filter(|(display, value)| {
-            query.is_empty()
-                || display.to_lowercase().starts_with(&query)
-                || value.starts_with(&query)
+        .filter(|column_type| {
+            column_type.declarable && column_type.spelling() == ColumnTypeSpelling::Bare
         })
-        .map(|(display, value)| SuggestionItem {
-            display_text: (*display).to_string(),
-            value_to_store: (*value).to_string(),
+        .filter_map(|column_type| {
+            let value = if column_type.group.is_empty() {
+                column_type.name.as_str()
+            } else {
+                column_type.group.as_str()
+            };
+            seen.insert(value.to_string()).then_some(value)
+        })
+        .filter(|value| {
+            query.is_empty()
+                || value.to_lowercase().starts_with(&query)
+        })
+        .map(|value| SuggestionItem {
+            display_text: value.to_string(),
+            value_to_store: value.to_string(),
+        })
+        .collect()
+}
+
+fn grouped_type_suggestions(
+    query: &str,
+    group: &str,
+    available_column_types: &[ColumnType],
+) -> Vec<SuggestionItem> {
+    let query = query.to_ascii_lowercase();
+    available_column_types
+        .iter()
+        .filter(|column_type| column_type.declarable && column_type.group == group)
+        .filter_map(|column_type| {
+            let value = if group == "gtin" {
+                column_type.name.strip_prefix("gtin_")?
+            } else {
+                column_type.name.as_str()
+            };
+            (query.is_empty() || value.starts_with(&query)).then_some(SuggestionItem {
+                display_text: value.to_string(),
+                value_to_store: value.to_string(),
+            })
         })
         .collect()
 }
@@ -375,6 +392,9 @@ pub struct AddTableState {
     pub available_profiles: Vec<String>,
     /// Whether `available_profiles` has been loaded from the server yet.
     pub profiles_loaded: bool,
+    /// Server-provided column types used by the type and subtype pickers.
+    pub available_column_types: Vec<ColumnType>,
+    pub column_types_loaded: bool,
     /// Table names already defined in the target profile — a new table may
     /// not reuse one of these names.
     pub existing_profile_tables: Vec<String>,
@@ -408,6 +428,8 @@ impl Default for AddTableState {
             has_unsaved_changes: false,
             available_profiles: Vec::new(),
             profiles_loaded: false,
+            available_column_types: Vec::new(),
+            column_types_loaded: false,
             existing_profile_tables: Vec::new(),
         }
     }
@@ -459,20 +481,42 @@ impl AddTableState {
         match column_type.as_str() {
             "temporal" => {
                 let temporal_type = self.temporal_type_input.trim().to_ascii_lowercase();
-                TEMPORAL_TYPES
+                self.available_column_types
                     .iter()
-                    .any(|(_, value)| *value == temporal_type)
+                    .any(|entry| {
+                        entry.declarable
+                            && entry.group == "temporal"
+                            && entry.name == temporal_type
+                    })
                     .then_some(temporal_type)
             }
             "gtin" => {
                 let gtin_type = self.gtin_type_input.trim();
-                GTIN_TYPES
-                    .contains(&gtin_type)
-                    .then(|| format!("gtin_{}", gtin_type))
+                let canonical = format!("gtin_{}", gtin_type);
+                self.available_column_types
+                    .iter()
+                    .any(|entry| {
+                        entry.declarable && entry.group == "gtin" && entry.name == canonical
+                    })
+                    .then_some(canonical)
             }
             "" => None,
             _ => Some(column_type),
         }
+    }
+
+    pub fn supports_column_type(&self, field_type: &str) -> bool {
+        self.available_column_types.iter().any(|entry| {
+            entry.declarable
+                && entry.spelling() == ColumnTypeSpelling::Bare
+                && entry.name.eq_ignore_ascii_case(field_type)
+        })
+    }
+
+    fn column_type_is_compound(&self, field_type: &str) -> bool {
+        self.available_column_types
+            .iter()
+            .any(|entry| entry.compound && entry.name.eq_ignore_ascii_case(field_type))
     }
 
     /// Whether the given canvas field is the editable Profile-name field.
@@ -484,8 +528,9 @@ impl AddTableState {
         let Some(column_type) = self.canonical_column_type_input() else {
             return Some(crate::tr!("error-both-name-type-required"));
         };
-        let column_name = if column_type.eq_ignore_ascii_case("accounting") {
-            "accounting".to_string()
+        let compound = self.column_type_is_compound(&column_type);
+        let column_name = if compound {
+            column_type.clone()
         } else {
             self.column_name_input.trim().to_string()
         };
@@ -526,10 +571,11 @@ impl AddTableState {
         self.columns.push(ColumnDefinition {
             name: column_name.clone(),
             data_type: column_type.clone(),
-            indexed: self
-                .column_indexing_input
-                .trim()
-                .eq_ignore_ascii_case("yes"),
+            indexed: !compound
+                && self
+                    .column_indexing_input
+                    .trim()
+                    .eq_ignore_ascii_case("yes"),
             quantity_ledger,
             money_mode: if (column_type.eq_ignore_ascii_case("money")
                 || column_type.eq_ignore_ascii_case("accounting"))
@@ -851,12 +897,12 @@ impl DataProvider for AddTableState {
         } else if self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
-            column_type_suggestions_sync(query)
+            column_type_suggestions_sync(query, &self.available_column_types)
         } else if self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX
         {
-            named_suggestions(query, TEMPORAL_TYPES)
+            grouped_type_suggestions(query, "temporal", &self.available_column_types)
         } else if self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX {
-            fixed_suggestions(query, GTIN_TYPES)
+            grouped_type_suggestions(query, "gtin", &self.available_column_types)
         } else if field_index == Self::COLUMN_INDEXING_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX {
@@ -881,25 +927,49 @@ fn fixed_suggestions(query: &str, values: &[&str]) -> Vec<SuggestionItem> {
         .collect()
 }
 
-fn named_suggestions(query: &str, values: &[(&str, &str)]) -> Vec<SuggestionItem> {
-    let query = query.to_ascii_lowercase();
-    values
-        .iter()
-        .filter(|(display, value)| {
-            query.is_empty()
-                || display.to_ascii_lowercase().starts_with(&query)
-                || value.starts_with(&query)
-        })
-        .map(|(display, value)| SuggestionItem {
-            display_text: (*display).to_string(),
-            value_to_store: (*value).to_string(),
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn column_type(name: &str, group: &str) -> ColumnType {
+        ColumnType {
+            name: name.to_string(),
+            sql_type: String::new(),
+            declarable: true,
+            compound: name == "accounting",
+            spelling: ColumnTypeSpelling::Bare.into(),
+            requires_currency: matches!(name, "money" | "accounting"),
+            creation_only: name == "accounting",
+            allows_quantity_ledger: matches!(name, "int" | "bigint" | "money"),
+            group: group.to_string(),
+        }
+    }
+
+    fn server_column_types() -> Vec<ColumnType> {
+        vec![
+            column_type("accounting", ""),
+            column_type("bigint", ""),
+            column_type("date", "temporal"),
+            ColumnType {
+                name: "decimal".to_string(),
+                spelling: ColumnTypeSpelling::Decimal.into(),
+                ..column_type("decimal", "")
+            },
+            column_type("gtin_8", "gtin"),
+            column_type("gtin_12", "gtin"),
+            column_type("gtin_13", "gtin"),
+            column_type("gtin_14", "gtin"),
+            column_type("instant", "temporal"),
+            column_type("raw_datetime", "temporal"),
+            column_type("text", ""),
+            column_type("time", "temporal"),
+            ColumnType {
+                name: "phone_extension".to_string(),
+                declarable: false,
+                ..column_type("phone_extension", "")
+            },
+        ]
+    }
 
     #[test]
     fn profile_suggestions_require_more_than_two_chars() {
@@ -940,6 +1010,7 @@ mod tests {
     #[test]
     fn temporal_input_adds_subtype_field_and_stores_canonical_type() {
         let mut state = AddTableState::default();
+        state.available_column_types = server_column_types();
         state.column_name_input = "occurred_at".to_string();
         state.set_field_value(4, "temporal".to_string());
 
@@ -967,6 +1038,7 @@ mod tests {
     #[test]
     fn gtin_input_adds_subtype_field_and_stores_canonical_type() {
         let mut state = AddTableState::default();
+        state.available_column_types = server_column_types();
         state.column_name_input = "barcode".to_string();
         state.set_field_value(4, "gtin".to_string());
 
@@ -994,7 +1066,8 @@ mod tests {
 
     #[test]
     fn column_type_suggestions_only_offer_supported_ui_categories() {
-        let values = column_type_suggestions_sync("")
+        let available = server_column_types();
+        let values = column_type_suggestions_sync("", &available)
             .into_iter()
             .map(|suggestion| suggestion.value_to_store)
             .collect::<Vec<_>>();
@@ -1003,9 +1076,9 @@ mod tests {
         assert!(values.contains(&"gtin".to_string()));
         assert!(!values.contains(&"timestamptz".to_string()));
         assert!(!values.iter().any(|value| value.starts_with("decimal")));
-        assert_eq!(values.last().map(String::as_str), Some("bigint"));
+        assert!(!values.contains(&"phone_extension".to_string()));
 
-        for suggestion in column_type_suggestions_sync("") {
+        for suggestion in column_type_suggestions_sync("", &available) {
             assert_eq!(suggestion.display_text, suggestion.value_to_store);
         }
     }
@@ -1028,6 +1101,7 @@ mod tests {
     #[test]
     fn accounting_needs_no_manual_relation_configuration() {
         let mut state = AddTableState::default();
+        state.available_column_types = server_column_types();
         state.column_type_input = "accounting".to_string();
 
         state.add_column_from_inputs();

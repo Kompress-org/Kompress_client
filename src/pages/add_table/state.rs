@@ -216,7 +216,7 @@ impl AddTablePageState {
             {
                 return Ok(PageActionResult::app(save_error(error)));
             }
-            if let Some(error) = validate_field_type(&column.data_type) {
+            if let Some(error) = validate_field_type(&self.state, &column.data_type) {
                 return Ok(PageActionResult::app(save_error(crate::tr!(
                     "error-column-prefixed",
                     "column" => column.name.clone(),
@@ -303,7 +303,7 @@ impl AddTablePageState {
             {
                 return Ok(Some(save_error(error)));
             }
-            if let Some(error) = validate_field_type(&column.data_type) {
+            if let Some(error) = validate_field_type(&self.state, &column.data_type) {
                 return Ok(Some(save_error(crate::tr!(
                     "error-column-prefixed",
                     "column" => column.name.clone(),
@@ -468,30 +468,9 @@ fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) ->
     None
 }
 
-fn validate_field_type(field_type: &str) -> Option<String> {
+fn validate_field_type(state: &AddTableState, field_type: &str) -> Option<String> {
     let field_type = field_type.to_lowercase();
-    if [
-        "text",
-        "boolean",
-        "date",
-        "time",
-        "instant",
-        "raw_datetime",
-        "phone",
-        "iban",
-        "email_address",
-        "credit_card",
-        "gtin_8",
-        "gtin_12",
-        "gtin_13",
-        "gtin_14",
-        "money",
-        "accounting",
-        "int",
-        "bigint",
-    ]
-    .contains(&field_type.as_str())
-    {
+    if state.supports_column_type(&field_type) {
         return None;
     }
 
@@ -502,7 +481,48 @@ fn validate_field_type(field_type: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::executor::action::AppAction;
+    use common::proto::komp_ac::table_definition::{
+        ColumnTypeSpelling, list_column_types_response::ColumnType,
+    };
     use tui_pages::canvas::DataProvider;
+
+    fn state_with_server_column_types() -> AddTableState {
+        let mut state = AddTableState::default();
+        state.available_column_types = [
+            "text",
+            "boolean",
+            "date",
+            "time",
+            "instant",
+            "raw_datetime",
+            "phone",
+            "iban",
+            "email_address",
+            "credit_card",
+            "gtin_8",
+            "gtin_12",
+            "gtin_13",
+            "gtin_14",
+            "money",
+            "accounting",
+            "int",
+            "bigint",
+        ]
+        .into_iter()
+        .map(|name| ColumnType {
+            name: name.to_string(),
+            sql_type: String::new(),
+            declarable: true,
+            compound: name == "accounting",
+            spelling: ColumnTypeSpelling::Bare.into(),
+            requires_currency: matches!(name, "money" | "accounting"),
+            creation_only: name == "accounting",
+            allows_quantity_ledger: matches!(name, "money" | "int" | "bigint"),
+            group: String::new(),
+        })
+        .collect();
+        state
+    }
 
     #[test]
     fn new_without_profile_requests_new_profile_name() {
@@ -554,6 +574,7 @@ mod tests {
 
     #[test]
     fn field_type_validation_accepts_only_server_canonical_add_table_types() {
+        let state = state_with_server_column_types();
         for field_type in [
             "date",
             "time",
@@ -569,13 +590,13 @@ mod tests {
             "gtin_14",
             "accounting",
         ] {
-            assert_eq!(validate_field_type(field_type), None);
+            assert_eq!(validate_field_type(&state, field_type), None);
         }
 
-        assert!(validate_field_type("temporal").is_some());
-        assert!(validate_field_type("gtin").is_some());
-        assert!(validate_field_type("timestamptz").is_some());
-        assert!(validate_field_type("decimal(10,2)").is_some());
+        assert!(validate_field_type(&state, "temporal").is_some());
+        assert!(validate_field_type(&state, "gtin").is_some());
+        assert!(validate_field_type(&state, "timestamptz").is_some());
+        assert!(validate_field_type(&state, "decimal(10,2)").is_some());
     }
 
     #[test]
@@ -610,6 +631,7 @@ mod tests {
     #[test]
     fn save_uses_entered_profile_name_when_creating_new_profile() {
         let mut page = AddTablePageState::new(String::new());
+        page.state.available_column_types = state_with_server_column_types().available_column_types;
         page.state.profile_name_input = "billing".to_string();
         page.state.table_name = "invoice".to_string();
         page.state
