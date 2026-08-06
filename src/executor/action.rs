@@ -63,6 +63,11 @@ pub enum AppAction {
     FormFetchData {
         path: String,
     },
+    /// Open the table the form's current reference field points at, on the
+    /// referenced row when the field holds one.
+    FormGoToDefinition {
+        path: String,
+    },
     ConfirmDeleteFormRow {
         path: String,
         record_id: i64,

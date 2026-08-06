@@ -355,6 +355,9 @@ status-input-updated = Input updated.
 status-no-changes = No changes to save.
 status-entry-updated = Entry updated.
 status-entry-created = New entry created.
+status-goto-definition-row = Opened { $table } row { $id }.
+status-goto-definition-table = Opened { $table }.
+status-goto-definition-unavailable = This field does not reference another table.
 
 # --- Logic references picker (add_logic) ----------------------------------
 picker-logic-refs-title = logic references

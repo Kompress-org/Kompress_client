@@ -1,5 +1,6 @@
 // src/pages/forms/mod.rs
 
+pub mod definition;
 pub mod event;
 pub mod loader;
 pub mod logic;

@@ -159,6 +159,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Delete entry",
         )
         .modes(NOR),
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::GoToDefinition),
+            "go_to_definition",
+            "Go to the table this reference field points at",
+        )
+        .modes(NOR),
         // --- Command line / overlays ---
         BindableActionInfo::new(
             cmd(KeybindActionCommand::FindFilePaletteToggle),

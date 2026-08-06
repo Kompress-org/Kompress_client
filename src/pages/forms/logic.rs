@@ -588,6 +588,11 @@ pub fn handle_form_action_with_unsaved_state(
                 delta: -1,
             })
         }
+        ResolvedAction::Keybind(KeybindAction::GoToDefinition) => {
+            Some(AppAction::FormGoToDefinition {
+                path: path.to_string(),
+            })
+        }
         ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)) => Some(
             crate::pages::unsaved_close::close_buffer_or_confirm(has_unsaved_changes),
         ),

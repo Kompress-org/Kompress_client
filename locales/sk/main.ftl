@@ -350,6 +350,9 @@ status-input-updated = Vstup aktualizovaný.
 status-no-changes = Žiadne zmeny na uloženie.
 status-entry-updated = Záznam aktualizovaný.
 status-entry-created = Nový záznam vytvorený.
+status-goto-definition-row = Otvorené { $table }, záznam { $id }.
+status-goto-definition-table = Otvorené { $table }.
+status-goto-definition-unavailable = Toto pole neodkazuje na inú tabuľku.
 
 # --- Logic references picker ----------------------------------------------
 picker-logic-refs-title = odkazy logiky

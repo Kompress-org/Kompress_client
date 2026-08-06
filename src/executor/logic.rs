@@ -1350,6 +1350,7 @@ impl ActionExecutor {
                 );
                 RoutingOutcome::none().with_execution(execution)
             }
+            AppAction::FormGoToDefinition { path } => Self::go_to_definition(state, &path),
             AppAction::Navigate(_)
             | AppAction::OpenAddValidation { .. }
             | AppAction::OpenAddValidationSet { .. }
@@ -1375,6 +1376,43 @@ impl ActionExecutor {
             .unwrap_or_else(RoutingOutcome::none),
         }
     }
+    /// Open the table the form's current reference field points at. A field
+    /// holding a row id opens that row, mirroring how a picker selection is
+    /// applied: the selection is queued and the form loader picks it up once
+    /// the target page is on screen.
+    fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppAction> {
+        let target = state.editor_for_path_ref(path).and_then(|editor| {
+            crate::pages::forms::definition::resolve(
+                editor.data_provider(),
+                editor.current_field(),
+            )
+        });
+
+        let Some(target) = target else {
+            state.interaction.command_message = crate::tr!("status-goto-definition-unavailable");
+            return RoutingOutcome::none();
+        };
+
+        let target_path = target.path().to_string();
+        state.interaction.command_message = match target.record_id() {
+            Some(record_id) => {
+                crate::pages::forms::picker::set_pending_selection(
+                    state,
+                    target_path.clone(),
+                    record_id,
+                );
+                crate::tr!(
+                    "status-goto-definition-row",
+                    "table" => target_path.clone(),
+                    "id" => record_id.to_string()
+                )
+            }
+            None => crate::tr!("status-goto-definition-table", "table" => target_path.clone()),
+        };
+
+        RoutingOutcome::effect(AppAction::Navigate(AppView::Form(target_path)))
+    }
+
     fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
         matches!(
             action,

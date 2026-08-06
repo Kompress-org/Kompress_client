@@ -177,6 +177,7 @@ impl ActionDecider {
                     KeybindAction::PreviousEntry
                     | KeybindAction::NextEntry
                     | KeybindAction::DeleteEntry
+                    | KeybindAction::GoToDefinition
                         if matches!(page_id, PageIdentifier::Form(_)) =>
                     {
                         ActionResolution::PageLogic {
