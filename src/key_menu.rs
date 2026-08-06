@@ -1,7 +1,7 @@
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions::action_registry;
 use crossterm::event::KeyCode;
-use tui_pages::{InputHint, KeyChord, KeyMenuData, KeyMenuEntry, TuiPagesStatus};
+use tui_pages::{HintTarget, InputHint, KeyChord, KeyMenuData, KeyMenuEntry, TuiPagesStatus};
 
 /// Persistent application data rendered in the same bottom-right surface as
 /// keybinding hints.
@@ -113,12 +113,18 @@ pub fn from_input_hints(prefix: &[KeyChord], hints: &[InputHint<ResolvedAction>]
         .iter()
         .map(|hint| {
             let label = chord_label(&hint.key);
-            let value = registry
-                .entries()
-                .iter()
-                .find(|entry| entry.action == hint.action)
-                .map(|entry| entry.description.to_string())
-                .unwrap_or_else(|| hint.action.to_string());
+            // Hints arrive from two layers under the same prefix: our own
+            // bindings, described by the action registry, and the editor's
+            // motions, which arrive already named by canvas.
+            let value = match &hint.action {
+                HintTarget::Action(action) => registry
+                    .entries()
+                    .iter()
+                    .find(|entry| &entry.action == action)
+                    .map(|entry| entry.description.to_string())
+                    .unwrap_or_else(|| action.to_string()),
+                HintTarget::Layer(name) => humanize_action_name(name),
+            };
             (label, value)
         })
         .collect::<Vec<_>>();
@@ -126,6 +132,17 @@ pub fn from_input_hints(prefix: &[KeyChord], hints: &[InputHint<ResolvedAction>]
 
     let title = prefix.iter().map(chord_label).collect::<Vec<_>>().join(" ");
     KeyMenuData::new(title, entries)
+}
+
+/// Turn a canvas action name (`"goto_first_nonwhitespace"`) into menu prose
+/// (`"Goto first nonwhitespace"`). Canvas owns these actions and names them in
+/// snake_case; the client only has to make them readable.
+fn humanize_action_name(name: &str) -> String {
+    let mut label = name.replace('_', " ");
+    if let Some(first) = label.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    label
 }
 
 fn chord_label(chord: &KeyChord) -> String {
@@ -145,18 +162,16 @@ mod tests {
     #[test]
     fn builds_sorted_label_value_rows_from_input_hints() {
         let hints = vec![
-            InputHint {
-                key: KeyChord::new(KeyCode::Char('p'), KeyModifiers::empty()),
-                action: ResolvedAction::Keybind(KeybindAction::Buffer(
+            InputHint::action(
+                KeyChord::new(KeyCode::Char('p'), KeyModifiers::empty()),
+                ResolvedAction::Keybind(KeybindAction::Buffer(
                     KeybindActionBuffer::PreviousBuffer,
                 )),
-            },
-            InputHint {
-                key: KeyChord::new(KeyCode::Char('n'), KeyModifiers::empty()),
-                action: ResolvedAction::Keybind(KeybindAction::Buffer(
-                    KeybindActionBuffer::NextBuffer,
-                )),
-            },
+            ),
+            InputHint::action(
+                KeyChord::new(KeyCode::Char('n'), KeyModifiers::empty()),
+                ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
+            ),
         ];
 
         let menu = from_input_hints(
@@ -177,10 +192,10 @@ mod tests {
     #[test]
     fn input_status_only_builds_a_menu_while_waiting() {
         let prefix = [KeyChord::new(KeyCode::Char('g'), KeyModifiers::empty())];
-        let waiting = TuiPagesStatus::Waiting(vec![InputHint {
-            key: KeyChord::new(KeyCode::Char('g'), KeyModifiers::empty()),
-            action: ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
-        }]);
+        let waiting = TuiPagesStatus::Waiting(vec![InputHint::action(
+            KeyChord::new(KeyCode::Char('g'), KeyModifiers::empty()),
+            ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::NextBuffer)),
+        )]);
 
         assert!(from_input_status(&prefix, &waiting).is_some());
         assert!(from_input_status(&prefix, &TuiPagesStatus::Waiting(Vec::new())).is_none());

@@ -63,10 +63,7 @@ fn command_bar_does_not_close_for_type_canvas_wait_or_unresolved() {
         action: ResolvedAction::Canvas(CanvasAction::InsertChar('a')),
     }));
     assert!(!command_bar_should_close(&ActionResolution::Wait(vec![
-        InputHint {
-            key: chord,
-            action: ResolvedAction::Keybind(KeybindAction::Save),
-        },
+        InputHint::action(chord, ResolvedAction::Keybind(KeybindAction::Save)),
     ])));
     assert!(!command_bar_should_close(&ActionResolution::Unresolved));
 }
