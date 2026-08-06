@@ -2,34 +2,38 @@
 //!
 //! Go-to-definition for the forms page: `gd` on a reference field opens the
 //! table that field points at. When the field holds a foreign key the target
-//! table opens on that row; when it is empty the table opens as it is.
+//! table opens on that row; when it is empty the table opens on a new row.
 //!
 //! The cursor may also sit on one of the read-only columns a reference projects
 //! into the form (the `[auto]` fields following it), so those resolve back to
 //! the reference they belong to.
 
+use crate::buffer::AppView;
+use crate::executor::action::AppAction;
 use crate::pages::forms::FormState;
+use crate::state::app::state::AppState;
+use tui_pages::RoutingOutcome;
 
 /// Where a go-to-definition on the current form field leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoToDefinition {
     /// The reference holds a row id: open the target table on that row.
     Row { path: String, record_id: i64 },
-    /// The reference is empty: open the target table without selecting a row.
-    Table { path: String },
+    /// The reference is empty: open a new row in the target table.
+    NewRow { path: String },
 }
 
 impl GoToDefinition {
     pub fn path(&self) -> &str {
         match self {
-            Self::Row { path, .. } | Self::Table { path } => path,
+            Self::Row { path, .. } | Self::NewRow { path } => path,
         }
     }
 
     pub fn record_id(&self) -> Option<i64> {
         match self {
             Self::Row { record_id, .. } => Some(*record_id),
-            Self::Table { .. } => None,
+            Self::NewRow { .. } => None,
         }
     }
 }
@@ -45,16 +49,48 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
         .clone()?;
     let path = format!("{}/{}", form_state.profile_name, target_table);
 
-    let record_id = form_state
-        .values
-        .get(reference_field)
-        .and_then(|value| value.trim().parse::<i64>().ok())
-        .filter(|record_id| *record_id > 0);
+    let value = form_state.values.get(reference_field)?.trim();
+    if value.is_empty() {
+        return Some(GoToDefinition::NewRow { path });
+    }
 
-    Some(match record_id {
-        Some(record_id) => GoToDefinition::Row { path, record_id },
-        None => GoToDefinition::Table { path },
-    })
+    let record_id = value.parse::<i64>().ok().filter(|record_id| *record_id > 0)?;
+    Some(GoToDefinition::Row { path, record_id })
+}
+
+/// Open the table the form's current reference field points at. A field holding
+/// a row id opens that row; an empty field opens a new row.
+pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppAction> {
+    let target = state
+        .editor_for_path_ref(path)
+        .and_then(|editor| resolve(editor.data_provider(), editor.current_field()));
+
+    let Some(target) = target else {
+        state.interaction.command_message = crate::tr!("status-goto-definition-unavailable");
+        return RoutingOutcome::none();
+    };
+
+    let target_path = target.path().to_string();
+    state.interaction.command_message = match target.record_id() {
+        Some(record_id) => {
+            crate::pages::forms::picker::set_pending_selection(
+                state,
+                target_path.clone(),
+                record_id,
+            );
+            crate::tr!(
+                "status-goto-definition-row",
+                "table" => target_path.clone(),
+                "id" => record_id.to_string()
+            )
+        }
+        None => {
+            crate::pages::forms::picker::set_pending_new_entry(state, target_path.clone());
+            crate::tr!("status-goto-definition-new", "table" => target_path.clone())
+        }
+    };
+
+    RoutingOutcome::effect(AppAction::Navigate(AppView::Form(target_path)))
 }
 
 /// The reference a form field belongs to: the field itself when it is the
@@ -123,10 +159,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_reference_resolves_to_the_table() {
+    fn empty_reference_resolves_to_a_new_row() {
         assert_eq!(
             resolve(&form_state(), 1),
-            Some(GoToDefinition::Table {
+            Some(GoToDefinition::NewRow {
                 path: "profile/customers".to_string(),
             })
         );
@@ -152,15 +188,10 @@ mod tests {
     }
 
     #[test]
-    fn unparseable_reference_value_falls_back_to_the_table() {
+    fn unparseable_reference_value_resolves_to_nothing() {
         let mut form_state = form_state();
         form_state.values[1] = "not-an-id".to_string();
 
-        assert_eq!(
-            resolve(&form_state, 1),
-            Some(GoToDefinition::Table {
-                path: "profile/customers".to_string(),
-            })
-        );
+        assert_eq!(resolve(&form_state, 1), None);
     }
 }

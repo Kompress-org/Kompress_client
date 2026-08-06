@@ -243,7 +243,13 @@ pub struct InteractionState {
 #[derive(Debug, Clone)]
 pub struct PendingFormPickerSelection {
     pub path: String,
-    pub record_id: i64,
+    pub target: PendingFormTarget,
+}
+
+#[derive(Debug, Clone)]
+pub enum PendingFormTarget {
+    Record(i64),
+    NewEntry,
 }
 
 #[derive(Debug, Clone)]

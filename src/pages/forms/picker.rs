@@ -7,7 +7,7 @@ use crate::picker::{
     query::{PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs},
 };
 use crate::services::grpc_client::GrpcClient;
-use crate::state::app::state::{AppState, PendingFormPickerSelection};
+use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
 use anyhow::{Context, Result};
 use common::proto::komp_ac::search::{
     ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection, search_response::Hit,
@@ -844,7 +844,29 @@ pub async fn apply_pending_selection(
     }
 
     app_state.cache_form_draft_for_path(path);
-    let message = load_selected_record(app_state, grpc_client, path, selection.record_id).await?;
+    let message = match selection.target {
+        PendingFormTarget::Record(record_id) => {
+            load_selected_record(app_state, grpc_client, path, record_id).await?
+        }
+        PendingFormTarget::NewEntry => {
+            let (profile_name, table_name) = app_state
+                .form_state_for_path(path)
+                .map(|form_state| {
+                    form_state.reset_to_empty();
+                    (
+                        form_state.profile_name.clone(),
+                        form_state.table_name.clone(),
+                    )
+                })
+                .context("Form state not found for new entry navigation")?;
+            app_state.apply_form_draft_for_current_row(path);
+            let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+            crate::tr!(
+                "status-goto-definition-new",
+                "table" => format!("{profile_name}/{table_name}")
+            )
+        }
+    };
     app_state.pending_form_picker_selection = None;
     Ok(Some(message))
 }
@@ -890,7 +912,17 @@ pub async fn load_selected_record(
 }
 
 pub fn set_pending_selection(app_state: &mut AppState, path: String, record_id: i64) {
-    app_state.pending_form_picker_selection = Some(PendingFormPickerSelection { path, record_id });
+    app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
+        path,
+        target: PendingFormTarget::Record(record_id),
+    });
+}
+
+pub fn set_pending_new_entry(app_state: &mut AppState, path: String) {
+    app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
+        path,
+        target: PendingFormTarget::NewEntry,
+    });
 }
 
 fn build_picker_entries(

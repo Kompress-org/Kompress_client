@@ -351,7 +351,7 @@ status-no-changes = Žiadne zmeny na uloženie.
 status-entry-updated = Záznam aktualizovaný.
 status-entry-created = Nový záznam vytvorený.
 status-goto-definition-row = Otvorené { $table }, záznam { $id }.
-status-goto-definition-table = Otvorené { $table }.
+status-goto-definition-new = Otvorený nový záznam v { $table }.
 status-goto-definition-unavailable = Toto pole neodkazuje na inú tabuľku.
 
 # --- Logic references picker ----------------------------------------------
