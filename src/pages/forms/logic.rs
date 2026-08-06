@@ -610,6 +610,9 @@ fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut 
         if form_state.current_position <= form_state.total_count {
             form_state.current_position += 1;
             *ideal_cursor_column = 0;
+        } else if form_state.active_filter.is_some() && form_state.total_count > 0 {
+            form_state.current_position = 1;
+            *ideal_cursor_column = 0;
         }
     } else if delta < 0 && form_state.current_position > 1 {
         form_state.current_position -= 1;
@@ -901,6 +904,10 @@ pub fn handle_side_effect(
         AppAction::FormChangePosition { path, delta } => {
             let will_change_position = state.form_state_for_path_ref(&path).is_some_and(|fs| {
                 delta > 0 && fs.current_position <= fs.total_count
+                    || delta > 0
+                        && fs.active_filter.is_some()
+                        && fs.total_count > 0
+                        && fs.current_position > fs.total_count
                     || delta < 0 && fs.current_position > 1
             });
             if will_change_position {
@@ -1053,6 +1060,12 @@ fn change_position(state: &mut crate::state::app::state::AppState, path: &str, d
         let before = fs.current_position;
         if delta > 0 && fs.current_position <= fs.total_count {
             fs.current_position += 1;
+        } else if delta > 0
+            && fs.active_filter.is_some()
+            && fs.total_count > 0
+            && fs.current_position > fs.total_count
+        {
+            fs.current_position = 1;
         } else if delta < 0 && fs.current_position > 1 {
             fs.current_position -= 1;
         }
@@ -1073,12 +1086,12 @@ mod tests {
     use super::{handle_form_action, handle_form_content_changed, step_entry};
     use crate::executor::action::AppAction;
     use crate::interaction::action::{KeybindAction, ResolvedAction};
-    use crate::pages::forms::FieldDefinition;
-    use crate::pages::forms::FormState;
+    use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
     use crate::pages::forms::scripts::{
         FormScriptDependency, FormScriptDependencyKind, FormTableScript,
     };
     use crate::state::app::state::AppState;
+    use std::collections::HashMap;
 
     #[test]
     fn recognizes_computed_value_mismatch_status_through_error_context() {
@@ -1153,6 +1166,23 @@ mod tests {
         step_entry(&mut form_state, 1, &mut ideal_cursor_column);
 
         assert_eq!(form_state.current_position, 4);
+        assert_eq!(ideal_cursor_column, 0);
+    }
+
+    #[test]
+    fn next_from_filtered_new_entry_wraps_to_first_match() {
+        let mut form_state = form_state(3, 4);
+        form_state.active_filter = Some(FormFilter {
+            free_query: "customer".to_string(),
+            constraints: Vec::new(),
+            order: None,
+            locked_values: HashMap::new(),
+        });
+        let mut ideal_cursor_column = 4;
+
+        step_entry(&mut form_state, 1, &mut ideal_cursor_column);
+
+        assert_eq!(form_state.current_position, 1);
         assert_eq!(ideal_cursor_column, 0);
     }
 
