@@ -54,7 +54,11 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
             entries.push(build_table_entry(
                 &profile.name,
                 &table.name,
-                &table.depends_on,
+                &table
+                    .depends_on
+                    .iter()
+                    .map(|dependency| dependency.table_name.clone())
+                    .collect::<Vec<_>>(),
                 &columns,
                 &scripts,
             ));

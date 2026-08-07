@@ -171,7 +171,9 @@ fn prepare_client_script_context(
                             .map(String::as_str),
                     )
                 } else {
-                    let foreign_key = format!("{}_id", dependency.target_table);
+                    // A script names the link it travels along; that name is
+                    // the field holding the referenced row's id.
+                    let foreign_key = dependency.target_table.clone();
                     let row_id = row_data
                         .get(&foreign_key)
                         .ok_or_else(|| {
@@ -398,13 +400,13 @@ impl ComputedProvider for FormComputedProvider {
                     }
                 }
                 FormScriptDependencyKind::ColumnAccess { .. } => {
-                    let fk_key = format!("{}_id", dep.target_table);
+                    let fk_key = dep.target_table.clone();
                     if let Some(index) = self.field_index_by_key.get(&fk_key) {
                         deps.push(*index);
                     }
                 }
                 FormScriptDependencyKind::QuantityEffect { .. } => {
-                    let fk_key = format!("{}_id", dep.target_table);
+                    let fk_key = dep.target_table.clone();
                     if let Some(index) = self.field_index_by_key.get(&fk_key) {
                         deps.push(*index);
                     }
@@ -591,10 +593,10 @@ fn script_depends_on_field(
             column == changed_field_key
         }
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
-            format!("{}_id", dep.target_table) == changed_field_key
+            dep.target_table == changed_field_key
         }
         FormScriptDependencyKind::QuantityEffect { .. } => {
-            format!("{}_id", dep.target_table) == changed_field_key
+            dep.target_table == changed_field_key
         }
         FormScriptDependencyKind::Unsupported { .. }
         | FormScriptDependencyKind::RelatedAggregate { .. }

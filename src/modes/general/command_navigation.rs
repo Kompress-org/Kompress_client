@@ -26,11 +26,16 @@ impl TableDependencyGraph {
         for profile in &profile_tree.profiles {
             for table in &profile.tables {
                 all_tables_set.insert(table.name.clone());
-                table_dependencies.insert(table.name.clone(), table.depends_on.clone());
+                let dependency_tables = table
+                    .depends_on
+                    .iter()
+                    .map(|dependency| dependency.table_name.clone())
+                    .collect::<Vec<_>>();
+                table_dependencies.insert(table.name.clone(), dependency_tables.clone());
 
-                for dependency_name in &table.depends_on {
+                for dependency_name in dependency_tables {
                     dependents_map
-                        .entry(dependency_name.clone())
+                        .entry(dependency_name)
                         .or_default()
                         .push(table.name.clone());
                 }

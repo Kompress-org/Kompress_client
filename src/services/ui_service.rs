@@ -207,8 +207,14 @@ impl UiService {
             .find(|profile| profile.name == profile_name)
             .into_iter()
             .flat_map(|profile| profile.tables.iter())
-            .filter(|candidate| candidate.depends_on.iter().any(|parent| parent == table_name))
-            .map(|candidate| {
+            .flat_map(|candidate| {
+                candidate
+                    .depends_on
+                    .iter()
+                    .filter(|dependency| dependency.table_name == table_name)
+                    .map(move |dependency| (candidate, dependency))
+            })
+            .map(|(candidate, dependency)| {
                 let field_index = fields.len();
                 fields.push(FieldDefinition {
                     original_display_name: candidate.name.clone(),
@@ -222,7 +228,8 @@ impl UiService {
                 ChildReferenceField {
                     field_index,
                     child_table: candidate.name.clone(),
-                    foreign_key: format!("{table_name}_id"),
+                    // The child names the link; that name is its column.
+                    foreign_key: dependency.column_name.clone(),
                 }
             })
             .collect::<Vec<_>>();
@@ -329,7 +336,13 @@ impl UiService {
                             .tables
                             .iter()
                             .find(|table| &table.name == selected_table)
-                            .map(|table| table.depends_on.clone())
+                            .map(|table| {
+                                table
+                                    .depends_on
+                                    .iter()
+                                    .map(|dependency| dependency.column_name.clone())
+                                    .collect::<Vec<_>>()
+                            })
                     })
             })
             .unwrap_or_default();
@@ -342,7 +355,14 @@ impl UiService {
                 profile
                     .tables
                     .iter()
-                    .map(|table| (table.name.clone(), table.depends_on.clone()))
+                    .map(|table| {
+                        let parents = table
+                            .depends_on
+                            .iter()
+                            .map(|dependency| dependency.column_name.clone())
+                            .collect::<Vec<_>>();
+                        (table.name.clone(), parents)
+                    })
                     .collect()
             })
             .unwrap_or_default();

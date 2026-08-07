@@ -201,7 +201,14 @@ fn build_profile_details_text(
                 lines.push(Line::from(Span::styled(
                     format!(
                         "     {}",
-                        crate::tr!("admin-depends-on", "deps" => table.depends_on.join(", "))
+                        crate::tr!("admin-depends-on", "deps" => table
+                            .depends_on
+                            .iter()
+                            .map(|dependency| {
+                                format!("{} ({})", dependency.table_name, dependency.column_name)
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", "))
                     ),
                     theme.muted,
                 )));

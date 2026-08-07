@@ -39,7 +39,19 @@ pub fn hydrate_automatic_parent_sources(
             profile
                 .tables
                 .iter()
-                .map(|table| (table.name.clone(), table.depends_on.clone()))
+                .map(|table| {
+                    let parents = table
+                        .depends_on
+                        .iter()
+                        .map(|dependency| {
+                            (
+                                dependency.table_name.clone(),
+                                dependency.column_name.clone(),
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    (table.name.clone(), parents)
+                })
                 .collect::<HashMap<_, _>>()
         })
         .unwrap_or_default();
@@ -55,8 +67,8 @@ pub fn hydrate_automatic_parent_sources(
                 let Some(parents) = relationships.get(&table) else {
                     continue;
                 };
-                for parent in parents {
-                    let foreign_key = format!("{parent}_id");
+                for (parent, foreign_key) in parents {
+                    let foreign_key = foreign_key.clone();
                     let Some(row_id) = values
                         .get(&foreign_key)
                         .and_then(|value| value.parse::<i64>().ok())

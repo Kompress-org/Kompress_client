@@ -1357,7 +1357,13 @@ fn direct_source_for_target(
             table
                 .depends_on
                 .iter()
-                .map(move |parent| (table.name.clone(), parent.clone()))
+                .map(move |dependency| {
+                    (
+                        table.name.clone(),
+                        dependency.table_name.clone(),
+                        dependency.column_name.clone(),
+                    )
+                })
         })
         .collect::<Vec<_>>();
     match shortest_print_path(current_table, &table_name, &links) {
@@ -1391,12 +1397,17 @@ enum PrintPathResolution {
     Unique(Vec<PrintRelationshipHop>),
 }
 
-fn shortest_print_path(start: &str, end: &str, links: &[(String, String)]) -> PrintPathResolution {
+fn shortest_print_path(
+    start: &str,
+    end: &str,
+    links: &[(String, String, String)],
+) -> PrintPathResolution {
     let links = links
         .iter()
-        .map(|(source_table, target_table)| RelationshipLink {
+        .map(|(source_table, target_table, fk_column)| RelationshipLink {
             source_table: source_table.clone(),
             target_table: target_table.clone(),
+            fk_column: fk_column.clone(),
         })
         .collect::<Vec<_>>();
     match resolve_relationship_path(start, end, &links) {

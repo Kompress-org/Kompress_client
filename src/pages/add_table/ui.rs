@@ -2,14 +2,14 @@ use crate::components::render_button;
 use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec};
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
-use crate::pages::add_table::data::{AddTableState, AddTableStep, LinkMode};
+use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Cell, Paragraph, Row, Table},
 };
@@ -110,15 +110,11 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
         .iter()
         .filter(|column| column.indexed)
         .count();
-    let optional_relations = editor_data
-        .links
+    // A link is a column with a `link(...)` type, counted like any other.
+    let relation_count = editor_data
+        .columns
         .iter()
-        .filter(|link| matches!(link.mode, LinkMode::Optional))
-        .count();
-    let required_relations = editor_data
-        .links
-        .iter()
-        .filter(|link| matches!(link.mode, LinkMode::Required))
+        .filter(|column| column.data_type.to_ascii_lowercase().starts_with("link("))
         .count();
 
     let header = Paragraph::new(vec![
@@ -132,15 +128,14 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
         )),
         Line::from(Span::styled(
             format!(
-                "Step: {}  Columns: {}  Indexes: {}  Relations: {} optional, {} required",
+                "Step: {}  Columns: {}  Indexes: {}  Relations: {}",
                 match state.state.step {
                     AddTableStep::Columns => "columns",
-                    AddTableStep::Options => "indexes, auto-update, money and relations",
+                    AddTableStep::Options => "indexes, auto-update and money",
                 },
                 editor_data.columns.len(),
                 indexed_count,
-                optional_relations,
-                required_relations
+                relation_count
             ),
             theme.text,
         )),
@@ -313,25 +308,20 @@ fn render_relations(
 
     let mut rows = state
         .state
-        .links
+        .relation_tables
         .iter()
-        .map(|link| {
-            let style = match link.mode {
-                LinkMode::None => theme.muted,
-                LinkMode::Optional => theme.text,
-                LinkMode::Required => theme.active_item.add_modifier(Modifier::BOLD),
-            };
+        .map(|table_name| {
             Row::new(vec![
-                Cell::from(link.mode.label()),
-                Cell::from(link.linked_table_name.clone()),
+                Cell::from(format!("link({table_name})")),
+                Cell::from(table_name.clone()),
             ])
-            .style(style)
+            .style(theme.text)
         })
         .collect::<Vec<_>>();
     if rows.is_empty() {
         rows.push(
             Row::new(vec![
-                Cell::from("none"),
+                Cell::from(""),
                 Cell::from(crate::tr!("table-no-existing-tables")),
             ])
             .style(theme.muted),
@@ -426,22 +416,6 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
         ),
         preview_row(theme, "", "deleted", "BOOLEAN", "default false", "system"),
     ];
-
-    for link in state.links.iter().filter(|link| link.mode.is_active()) {
-        let option = if link.mode.is_required() {
-            "required"
-        } else {
-            "optional"
-        };
-        rows.push(preview_row(
-            theme,
-            "",
-            &format!("{}_id", link.linked_table_name),
-            "BIGINT",
-            option,
-            "relation",
-        ));
-    }
 
     if state.columns.is_empty() {
         rows.push(

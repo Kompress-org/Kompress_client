@@ -80,8 +80,9 @@ impl AddTablePageState {
         self.state.columns.len()
     }
 
+    /// Links are columns, so the links section is gone; section 1 is empty.
     pub fn link_count(&self) -> usize {
-        self.state.links.len()
+        0
     }
 
     pub fn row_display_candidate_count(&self) -> usize {
@@ -108,11 +109,6 @@ impl AddTablePageState {
                     self.state.column_table_state.select(Some(table_selection));
                 }
                 self.state.focused_column_index = Some(*item);
-            }
-            Some(FocusTarget::SectionItem { section: 1, item })
-                if *item < self.state.links.len() =>
-            {
-                self.state.link_table_state.select(Some(*item));
             }
             Some(FocusTarget::SectionItem { section: 2, item })
                 if self.state.step == AddTableStep::Options
@@ -162,12 +158,6 @@ impl AddTablePageState {
                 0 => {
                     if let Some(column) = self.state.columns.get_mut(item) {
                         column.indexed = !column.indexed;
-                        self.state.has_unsaved_changes = true;
-                    }
-                }
-                1 => {
-                    if let Some(link) = self.state.links.get_mut(item) {
-                        link.mode = link.mode.next();
                         self.state.has_unsaved_changes = true;
                     }
                 }

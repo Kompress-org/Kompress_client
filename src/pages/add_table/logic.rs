@@ -5,7 +5,6 @@ use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_definition::{
     ColumnDefinition as ProtoColumnDefinition, MoneyRounding, PostTableDefinitionRequest,
-    TableLink as ProtoTableLink,
 };
 
 async fn handle_save_table_action(
@@ -36,21 +35,10 @@ async fn handle_save_table_action(
 
     let indexes = add_table_state.selected_index_names();
 
-    let links = add_table_state
-        .links
-        .iter()
-        .filter(|link| link.mode.is_active())
-        .map(|link| ProtoTableLink {
-            linked_table_name: link.linked_table_name.clone(),
-            required: link.mode.is_required(),
-        })
-        .collect();
-
     let request = PostTableDefinitionRequest {
         table_name: add_table_state.table_name.clone(),
         columns,
         indexes,
-        links,
         profile_name: add_table_state.profile_name.clone(),
         row_display_columns: add_table_state.row_display_columns.clone(),
         accounting_currency: if add_table_state.creating_new_profile {

@@ -103,7 +103,7 @@ pub async fn refresh_active_add_table_relations(
             // Brand-new (or not-yet-typed) profile: nothing to link to.
             None => {
                 page.state.existing_profile_tables.clear();
-                page.state.links.clear();
+                page.state.relation_tables.clear();
             }
         }
         page.state.relations_loaded_for_profile = Some(effective_profile);

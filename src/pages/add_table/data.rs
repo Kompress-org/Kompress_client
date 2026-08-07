@@ -347,48 +347,9 @@ impl MoneyMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinkMode {
-    None,
-    Optional,
-    Required,
-}
-
-impl LinkMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Optional => "optional",
-            Self::Required => "required",
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::None => Self::Optional,
-            Self::Optional => Self::Required,
-            Self::Required => Self::None,
-        }
-    }
-
-    pub fn is_active(self) -> bool {
-        !matches!(self, Self::None)
-    }
-
-    pub fn is_required(self) -> bool {
-        matches!(self, Self::Required)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddTableStep {
     Columns,
     Options,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LinkDefinition {
-    pub linked_table_name: String,
-    pub mode: LinkMode,
 }
 
 #[derive(Debug, Clone)]
@@ -410,7 +371,9 @@ pub struct AddTableState {
     pub column_quantity_ledger_input: String,
     pub column_rounding_input: String,
     pub columns: Vec<ColumnDefinition>,
-    pub links: Vec<LinkDefinition>,
+    /// Tables in the target profile, offered as `link(...)` targets when a
+    /// column type is chosen.
+    pub relation_tables: Vec<String>,
     pub step: AddTableStep,
     pub relations_loaded_for_profile: Option<String>,
     pub focused_column_index: Option<usize>,
@@ -448,7 +411,7 @@ impl Default for AddTableState {
             column_quantity_ledger_input: "no".to_string(),
             column_rounding_input: "none".to_string(),
             columns: Vec::new(),
-            links: Vec::new(),
+            relation_tables: Vec::new(),
             step: AddTableStep::Columns,
             relations_loaded_for_profile: None,
             focused_column_index: None,
@@ -678,23 +641,12 @@ impl AddTableState {
         Ok(crate::tr!("status-columns-deleted", "count" => selected_count as i64))
     }
 
+    /// Records the tables the target profile offers as link targets. A table
+    /// cannot link to itself, so its own name is never among them.
     pub fn set_available_relation_tables(&mut self, table_names: Vec<String>) {
-        let previous_modes = self
-            .links
-            .iter()
-            .map(|link| (link.linked_table_name.clone(), link.mode))
-            .collect::<std::collections::HashMap<_, _>>();
-
-        self.links = table_names
+        self.relation_tables = table_names
             .into_iter()
             .filter(|table_name| table_name != &self.table_name)
-            .map(|linked_table_name| LinkDefinition {
-                mode: previous_modes
-                    .get(&linked_table_name)
-                    .copied()
-                    .unwrap_or(LinkMode::None),
-                linked_table_name,
-            })
             .collect();
     }
 
@@ -747,12 +699,10 @@ impl AddTableState {
             .nth(money_index)
     }
 
+    /// System columns shown ahead of the user's own in the preview: `id` and
+    /// `deleted`. Links are ordinary columns and sit among the rest.
     pub fn preview_user_column_offset(&self) -> usize {
-        2 + self
-            .links
-            .iter()
-            .filter(|link| link.mode.is_active())
-            .count()
+        2
     }
 
     pub fn row_display_candidate_count(&self) -> usize {
@@ -1151,7 +1101,7 @@ mod tests {
         state.add_column_from_inputs();
 
         assert!(state.has_accounting());
-        assert!(state.links.is_empty());
+        assert!(state.relation_tables.is_empty());
     }
 
     #[test]
