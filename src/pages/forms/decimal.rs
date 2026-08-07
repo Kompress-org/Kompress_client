@@ -6,10 +6,17 @@
 //! a value is never routed through `f64`. Input is judged with
 //! [`common::decimal::parse_decimal_exact`] — the same function the server
 //! parses with — and stored values are displayed exactly as the server wrote
-//! them, including trailing zeros, because rounding belongs to the server,
-//! which knows the column's `MoneyRounding` policy and ISO currency exponent.
+//! them, including trailing zeros.
+//!
+//! A `decimal(p,s)` column declares how many decimal places it stores, so a
+//! value carrying more of them is rejected rather than sent: Postgres would
+//! round it on write, and a silently altered amount is worse than a refused
+//! one. Unconstrained `NUMERIC` — `numeric` and `money` — declares no scale,
+//! and rounding there belongs to the server, which knows the column's
+//! `MoneyRounding` policy and ISO currency exponent.
 
 use common::decimal::{is_decimal_data_type, parse_decimal_exact};
+use rust_decimal::Decimal;
 use tui_pages::canvas::{FieldSemantic, FieldSemanticDiagnostic};
 
 /// A `NUMERIC` column, with the precision and scale it declared.
@@ -57,11 +64,40 @@ impl DecimalField {
         if raw.trim().is_empty() {
             return Ok(String::new());
         }
-        parse_decimal_exact(raw).map(|decimal| decimal.to_string())
+        self.validate(raw).map(|decimal| decimal.to_string())
     }
 
-    /// How many digits sit left of the decimal point once the value is rounded
-    /// to the column's scale — the quantity `NUMERIC(p,s)` bounds by `p - s`.
+    /// Parses `raw` and, for a `decimal(p,s)` column, holds it to the precision
+    /// and scale that column declared. Unconstrained `NUMERIC` only has to
+    /// parse.
+    fn validate(&self, raw: &str) -> Result<Decimal, String> {
+        let decimal = parse_decimal_exact(raw)?;
+        let (Some(precision), Some(scale)) = (self.precision, self.scale) else {
+            return Ok(decimal);
+        };
+
+        let fraction_digits = self.fraction_digits(raw);
+        if fraction_digits > scale as usize {
+            return Err(format!(
+                "NUMERIC({precision},{scale}) stores {scale} decimal places; {fraction_digits} \
+                 entered"
+            ));
+        }
+
+        let integer_capacity = (precision.saturating_sub(scale)) as usize;
+        if self.integer_digits(raw) > integer_capacity {
+            return Err(format!(
+                "Value exceeds NUMERIC({precision},{scale}): at most {integer_capacity} digits \
+                 before the decimal point"
+            ));
+        }
+
+        Ok(decimal)
+    }
+
+    /// How many digits sit left of the decimal point — the quantity
+    /// `NUMERIC(p,s)` bounds by `p - s`. No rounding can carry into this count,
+    /// because a value with more than `s` decimal places is rejected first.
     fn integer_digits(&self, raw: &str) -> usize {
         let unsigned = raw.strip_prefix('-').unwrap_or(raw);
         let integer = unsigned.split('.').next().unwrap_or_default();
@@ -81,36 +117,18 @@ impl FieldSemantic for DecimalField {
             return Vec::new();
         }
 
-        if let Err(error) = parse_decimal_exact(raw) {
-            return vec![FieldSemanticDiagnostic::error(error)];
+        // Every rejection is an error: the field refuses exactly what
+        // `canonical_value` refuses to send, so nothing shown as acceptable
+        // fails at save time.
+        match self.validate(raw) {
+            Ok(_) => Vec::new(),
+            Err(error) => vec![FieldSemanticDiagnostic::error(error)],
         }
-
-        let mut diagnostics = Vec::new();
-        if let (Some(precision), Some(scale)) = (self.precision, self.scale) {
-            // Postgres rounds a value to the column scale on write and rejects
-            // it only when the integer part no longer fits.
-            let integer_capacity = (precision - scale) as usize;
-            if self.integer_digits(raw) > integer_capacity {
-                diagnostics.push(FieldSemanticDiagnostic::error(format!(
-                    "Value exceeds NUMERIC({precision},{scale}): at most {integer_capacity} \
-                     digits before the decimal point"
-                )));
-            }
-
-            let fraction_digits = self.fraction_digits(raw);
-            if fraction_digits > scale as usize {
-                diagnostics.push(FieldSemanticDiagnostic::warning(format!(
-                    "Stored with {scale} decimal places; {fraction_digits} entered"
-                )));
-            }
-        }
-
-        diagnostics
     }
 }
 
 /// Facts shown in the data menu for a decimal field.
-pub fn data_facts(field: DecimalField, raw: &str) -> Vec<(String, String)> {
+pub fn data_facts(field: DecimalField, _raw: &str) -> Vec<(String, String)> {
     let Some(precision) = field.precision else {
         return Vec::new();
     };
@@ -119,16 +137,8 @@ pub fn data_facts(field: DecimalField, raw: &str) -> Vec<(String, String)> {
         Some(scale) => format!("{precision}, {scale}"),
         None => precision.to_string(),
     };
-    let mut rows = vec![("Precision".to_string(), declared)];
 
-    if let (Some(scale), Ok(decimal)) = (field.scale, parse_decimal_exact(raw)) {
-        let stored = decimal.round_dp(scale);
-        if stored != decimal {
-            rows.push(("Stored as".to_string(), stored.to_string()));
-        }
-    }
-
-    rows
+    vec![("Precision".to_string(), declared)]
 }
 
 #[cfg(test)]
@@ -202,20 +212,20 @@ mod tests {
     }
 
     #[test]
-    fn extra_decimal_places_warn_because_the_server_rounds_them() {
-        let field = DecimalField::from_data_type("NUMERIC(12,3)").unwrap();
+    fn extra_decimal_places_are_refused_rather_than_rounded() {
+        let field = DecimalField::from_data_type("NUMERIC(5,2)").unwrap();
 
         assert_eq!(
-            severities(field, "1.23456"),
-            vec![FieldSemanticDiagnosticSeverity::Warning]
+            severities(field, "999.999"),
+            vec![FieldSemanticDiagnosticSeverity::Error]
         );
-        assert_eq!(
-            data_facts(field, "1.23456"),
-            vec![
-                ("Precision".to_string(), "12, 3".to_string()),
-                ("Stored as".to_string(), "1.235".to_string()),
-            ]
-        );
+        assert!(field.canonical_value("999.999").is_err());
+        // Trailing zeros are decimal places too: they still have to fit.
+        assert!(field.canonical_value("1.200").is_err());
+        assert!(field.canonical_value("1.20").is_ok());
+        // Fewer places than the scale is fine — Postgres pads, it does not round.
+        assert!(severities(field, "1.2").is_empty());
+        assert!(severities(field, "1").is_empty());
     }
 
     #[test]
@@ -227,8 +237,19 @@ mod tests {
             severities(field, "-1234.56"),
             vec![FieldSemanticDiagnosticSeverity::Error]
         );
+        assert!(field.canonical_value("-1234.56").is_err());
         // Leading zeros do not count against the column's capacity.
         assert!(severities(field, "000999.99").is_empty());
+    }
+
+    #[test]
+    fn the_data_menu_reports_the_declared_precision() {
+        let field = DecimalField::from_data_type("NUMERIC(12,3)").unwrap();
+
+        assert_eq!(
+            data_facts(field, "1.234"),
+            vec![("Precision".to_string(), "12, 3".to_string())]
+        );
     }
 
     #[test]
