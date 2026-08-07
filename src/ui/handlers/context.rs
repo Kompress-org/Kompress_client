@@ -28,6 +28,8 @@ pub enum DialogPurpose {
     DiscardValidationRuleDraft,
     DiscardValidationSetDraft,
     ConfirmCloseUnsavedBuffer,
+    /// Intro's Continue could not reach the form page.
+    ContinueFailed,
     // TODO in the future:
     // ConfirmQuit,
 }
@@ -44,6 +46,7 @@ impl DialogPurpose {
                 | Self::ComputedRefreshFailed
                 | Self::ExportFailed
                 | Self::ImportFailed
+                | Self::ContinueFailed
         )
     }
 

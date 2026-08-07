@@ -727,6 +727,25 @@ impl ActionExecutor {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 }
             }
+            // A dialog arriving as an effect used to fall into the catch-all
+            // below and be discarded, so the press that produced it looked like
+            // a no-op. Show it, the same as the direct dispatch path does.
+            AppAction::ShowDialog {
+                title,
+                message,
+                buttons,
+                purpose,
+            } => {
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                    DialogData {
+                        title,
+                        message,
+                        buttons,
+                        purpose: Some(purpose),
+                        is_loading: false,
+                    },
+                ));
+            }
             _ => {}
         }
     }
@@ -2017,12 +2036,12 @@ impl ActionExecutor {
                 None
             }
             AppAction::ContinueSelectedProfile => {
-                Some(crate::pages::intro::handle_continue_selected_profile(
+                crate::pages::intro::handle_continue_selected_profile(
                     state,
                     grpc,
                     config,
                     orchestrator,
-                ))
+                )
             }
             AppAction::SetSelectedProfile { profile_name } => {
                 state.selected_profile = profile_name.clone();
