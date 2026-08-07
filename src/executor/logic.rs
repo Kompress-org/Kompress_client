@@ -1838,10 +1838,10 @@ impl ActionExecutor {
         buffer: &mut BufferState,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
-        // The keybinding reference answers for its own rows. Editor-only rows
-        // document a binding the keymap cannot dispatch: they close the overlay
-        // and run nothing, rather than falling through to the page handling
-        // below, which is about entirely different pickers.
+        // The keybinding reference answers for its own rows. A reference-only
+        // row documents a verb the keymap cannot dispatch: it leaves the
+        // overlay open so browsing continues, rather than falling through to
+        // the page handling below, which is about entirely different pickers.
         if orchestrator
             .with_picker(crate::picker::ClientPickerExt::is_keybindings_mode)
             .unwrap_or(false)
@@ -1849,10 +1849,10 @@ impl ActionExecutor {
             let selected = orchestrator
                 .with_picker(crate::command_palette::keybindings::selected_action)
                 .flatten();
-            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             let Some(selected_action) = selected else {
                 return RoutingOutcome::none();
             };
+            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             let outcome = Self::route_global(
                 selected_action,
                 state,

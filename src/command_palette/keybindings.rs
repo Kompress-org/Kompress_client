@@ -5,7 +5,7 @@ use crate::picker::{
 };
 use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::KeyChord;
-use tui_pages::canvas::{ALL_ACTIONS, CanvasKeyAction, CanvasKeybindingProfile};
+use tui_pages::canvas::{ALL_CANVAS_KEY_ACTIONS, CanvasKeyAction};
 
 const NAME_COLUMN_WIDTH: usize = 28;
 const BINDINGS_COLUMN_WIDTH: usize = 24;
@@ -19,10 +19,10 @@ const BINDINGS_COLUMN_WIDTH: usize = 24;
 /// layers own. Those get one row carrying both sets of keys rather than a
 /// dropped layer.
 struct ActionRow {
-    name: String,
-    description: String,
+    name: &'static str,
+    description: &'static str,
     /// Modes the action declares in the keymap registry, whether or not bound.
-    declared_modes: Vec<String>,
+    declared_modes: &'static [&'static str],
     /// `(mode, key sequence)` from the keymap layer.
     keymap: Vec<(String, String)>,
     /// `(mode, key sequence)` from the canvas profile.
@@ -30,33 +30,40 @@ struct ActionRow {
 }
 
 impl ActionRow {
+    /// Which layer supplies this action's *keys* — narrower than what it can
+    /// dispatch, since the keymap declares actions it binds no key to. Rows with
+    /// no keys at all are dropped before this runs.
     fn layer(&self) -> &'static str {
         match (self.keymap.is_empty(), self.editor.is_empty()) {
             (false, false) => "keymap, editor",
             (false, true) => "keymap",
-            _ => "editor",
+            (true, false) => "editor",
+            (true, true) => "unbound",
         }
     }
 
     fn modes(&self) -> String {
-        let mut modes = self.declared_modes.clone();
+        let mut modes = self.declared_modes.to_vec();
         for (mode, _) in self.keymap.iter().chain(&self.editor) {
-            if !modes.contains(mode) {
-                modes.push(mode.clone());
+            if !modes.contains(&mode.as_str()) {
+                modes.push(mode);
             }
         }
         modes.join(", ")
     }
 
     /// Every key sequence bound to this action, both layers, for the narrow
-    /// column.
+    /// column. The mode is dropped here, so one sequence bound in several modes
+    /// (`v` in both `nor` and `sel`) would repeat — listed once instead. The
+    /// preview keeps the per-mode breakdown.
     fn bindings(&self) -> String {
-        self.keymap
-            .iter()
-            .chain(&self.editor)
-            .map(|(_, sequence)| sequence.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+        let mut sequences = Vec::new();
+        for (_, sequence) in self.keymap.iter().chain(&self.editor) {
+            if !sequences.contains(&sequence.as_str()) {
+                sequences.push(sequence.as_str());
+            }
+        }
+        sequences.join(", ")
     }
 
     fn into_entry(self) -> PickerEntry {
@@ -77,9 +84,9 @@ impl ActionRow {
             preview.push(format!("Editor bindings: {}", by_mode(&self.editor)));
         }
 
-        PickerEntry::new(self.name.as_str(), preview).with_fields(vec![
-            PickerField::new("action", self.name.as_str()),
-            PickerField::new("description", self.description.as_str()),
+        PickerEntry::new(self.name, preview).with_fields(vec![
+            PickerField::new("action", self.name),
+            PickerField::new("description", self.description),
             PickerField::new("layer", layer),
             PickerField::new("modes", modes),
             PickerField::new("bindings", bindings),
@@ -124,15 +131,17 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
         }
         seen_actions.push(info.action.clone());
 
+        // Unbound actions are pushed too, and dropped after the canvas pass
+        // below: whether an action has keys at all is not known until both
+        // layers have contributed. Filtering here would rebuild the ~29 actions
+        // the canvas binds and the keymap only declares, losing their registry
+        // identity — the modes they declare, and the fact that they resolve.
         let bindings = keybindings_for_action(&effective_registry, &info.action);
-        if bindings.is_empty() {
-            continue;
-        }
 
         rows.push(ActionRow {
-            name: info.name.to_string(),
-            description: info.description.to_string(),
-            declared_modes: info.modes.iter().map(|mode| mode.to_string()).collect(),
+            name: info.name,
+            description: info.description,
+            declared_modes: info.modes,
             keymap: bindings,
             editor: Vec::new(),
         });
@@ -147,16 +156,17 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
         match rows.iter_mut().find(|row| row.name == name) {
             Some(row) => row.editor = bound.bindings,
             None => rows.push(ActionRow {
-                name: name.to_string(),
-                description: bound.action.description().to_string(),
-                declared_modes: Vec::new(),
+                name,
+                description: bound.action.description(),
+                declared_modes: &[],
                 keymap: Vec::new(),
                 editor: bound.bindings,
             }),
         }
     }
 
-    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    rows.retain(|row| !row.keymap.is_empty() || !row.editor.is_empty());
+    rows.sort_by(|a, b| a.name.cmp(b.name));
     let entries = rows.into_iter().map(ActionRow::into_entry).collect();
 
     let mut picker = PickerData::with_entries(entries)
@@ -185,19 +195,22 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
 /// here is the only way they are discoverable — they are bound and usable, just
 /// invisible to a keymap-shaped view.
 ///
+/// These are the bindings the *config* declares, not the runtime's live
+/// profile — the runtime can replace that profile and stack `runtime_canvas`
+/// remaps on top, and tui-pages exposes no way to read it. Nothing in the client
+/// remaps at runtime today, so the two agree; wire that up and this reference
+/// will need a live source instead.
 fn canvas_bindings(
     keybinding_config: &tui_pages::KeybindingConfig,
 ) -> Result<Vec<CanvasBindings>, String> {
-    let profile = CanvasKeybindingProfile::with_overrides_toml(
-        keybinding_config.canvas_preset,
-        &keybinding_config.canvas_overrides_toml,
-    )
-    .map_err(|error| error.to_string())?;
+    let profile = keybinding_config
+        .canvas_profile()
+        .map_err(|error| error.to_string())?;
 
     let bound = profile.entries();
     let mut listed = Vec::new();
 
-    for action in ALL_ACTIONS {
+    for action in ALL_CANVAS_KEY_ACTIONS {
         let mut bindings = bound
             .iter()
             .filter(|entry| entry.action == *action)
@@ -228,10 +241,13 @@ fn key_strokes_to_chords(sequence: &[tui_pages::canvas::KeyStroke]) -> Vec<KeyCh
 
 /// The keymap action the selected row runs, if any.
 ///
-/// `None` for an editor-only row: the canvas handles those verbs itself and the
-/// keymap cannot dispatch them, so such a row is reference-only. The caller must
-/// treat `None` as "nothing to run" and close the overlay, rather than falling
-/// through to picker handling that belongs to other pickers entirely.
+/// `None` when the row names a verb the registry does not model at all — most of
+/// the canvas's modal vocabulary (`paste_after`, `operator_delete`), which the
+/// canvas handles internally. Such a row is reference-only. Note this is
+/// narrower than the row's `layer` field: an action can be bound only by the
+/// canvas and still resolve here, because the keymap declares it without binding
+/// a key to it. The caller must treat `None` as "nothing to run" rather than
+/// falling through to picker handling that belongs to other pickers entirely.
 pub fn selected_action(picker: &PickerData) -> Option<ResolvedAction> {
     let action_name = picker
         .selected_entry()?
@@ -418,10 +434,11 @@ mod tests {
         assert_eq!(field(&picker(), "paste_after", "layer"), "editor");
     }
 
-    /// An editor-only row documents a binding the keymap cannot dispatch;
-    /// activating it must resolve to nothing rather than to some other action.
+    /// A row naming a verb the registry does not model must resolve to nothing
+    /// rather than to some other action — the overlay stays open and runs
+    /// nothing. `paste_after` is canvas-internal: the keymap has no such action.
     #[test]
-    fn editor_only_rows_have_no_keymap_action_to_run() {
+    fn rows_the_registry_does_not_model_have_no_action_to_run() {
         let mut picker = picker();
         let index = picker
             .rows
@@ -432,6 +449,45 @@ mod tests {
         picker.rows.set_selected_source_index(Some(index));
 
         assert!(selected_action(&picker).is_none());
+    }
+
+    /// `layer` reports where an action's *keys* come from, which is narrower
+    /// than what it can dispatch: the keymap declares `undo` but binds no key to
+    /// it, so the row shows only the canvas's key and still resolves. Guards the
+    /// filter-before-join bug — dropping unbound actions before the canvas pass
+    /// rebuilt them without their registry identity.
+    #[test]
+    fn a_canvas_bound_action_the_keymap_declares_keeps_its_registry_identity() {
+        let mut picker = picker();
+        assert_eq!(field(&picker, "undo", "layer"), "editor");
+        assert!(
+            !field(&picker, "undo", "modes").is_empty(),
+            "undo lost the modes it declares in the registry"
+        );
+
+        let index = picker
+            .rows
+            .entries()
+            .iter()
+            .position(|entry| entry.label == "undo")
+            .expect("undo is listed");
+        picker.rows.set_selected_source_index(Some(index));
+
+        assert!(selected_action(&picker).is_some());
+    }
+
+    /// One sequence bound in several modes is one entry in the narrow column.
+    #[test]
+    fn the_bindings_column_lists_each_key_once() {
+        let picker = picker();
+        for label in ["exit", "enter_highlight_mode", "find_next_char"] {
+            let bindings = field(&picker, label, "bindings");
+            let keys: Vec<_> = bindings.split(", ").collect();
+            let mut unique = keys.clone();
+            unique.sort();
+            unique.dedup();
+            assert_eq!(unique.len(), keys.len(), "{label} repeats a key: {bindings}");
+        }
     }
 
     /// A row both layers own is still executable: the keymap half dispatches.
