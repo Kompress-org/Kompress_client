@@ -14,6 +14,10 @@ pub trait ClientPickerExt {
     fn set_admin_object_mode(&mut self, state: AdminObjectPickerState);
     fn set_add_logic_mode(&mut self, state: AddLogicPickerState);
     fn set_document_mode(&mut self, state: DocumentPickerState);
+    fn set_keybindings_mode(&mut self);
+
+    /// Whether this is the keybinding reference picker.
+    fn is_keybindings_mode(&self) -> bool;
 
     fn form_mode_ref(&self) -> Option<&FormPickerState>;
     fn form_mode_mut(&mut self) -> Option<&mut FormPickerState>;
@@ -42,6 +46,14 @@ impl ClientPickerExt for PickerData {
 
     fn set_document_mode(&mut self, state: DocumentPickerState) {
         self.set_mode(ClientPickerMode::Documents(state));
+    }
+
+    fn set_keybindings_mode(&mut self) {
+        self.set_mode(ClientPickerMode::Keybindings);
+    }
+
+    fn is_keybindings_mode(&self) -> bool {
+        matches!(self.mode_ref(), Some(ClientPickerMode::Keybindings))
     }
 
     fn form_mode_ref(&self) -> Option<&FormPickerState> {

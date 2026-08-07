@@ -115,7 +115,7 @@ pub fn from_input_hints(prefix: &[KeyChord], hints: &[InputHint<ResolvedAction>]
             let label = chord_label(&hint.key);
             // Hints arrive from two layers under the same prefix: our own
             // bindings, described by the action registry, and the editor's
-            // motions, which arrive already named by canvas.
+            // motions, which arrive already described by canvas.
             let value = match &hint.action {
                 HintTarget::Action(action) => registry
                     .entries()
@@ -123,7 +123,7 @@ pub fn from_input_hints(prefix: &[KeyChord], hints: &[InputHint<ResolvedAction>]
                     .find(|entry| &entry.action == action)
                     .map(|entry| entry.description.to_string())
                     .unwrap_or_else(|| action.to_string()),
-                HintTarget::Layer(name) => humanize_action_name(name),
+                HintTarget::Layer { description, .. } => capitalize(description),
             };
             (label, value)
         })
@@ -134,11 +134,10 @@ pub fn from_input_hints(prefix: &[KeyChord], hints: &[InputHint<ResolvedAction>]
     KeyMenuData::new(title, entries)
 }
 
-/// Turn a canvas action name (`"goto_first_nonwhitespace"`) into menu prose
-/// (`"Goto first nonwhitespace"`). Canvas owns these actions and names them in
-/// snake_case; the client only has to make them readable.
-fn humanize_action_name(name: &str) -> String {
-    let mut label = name.replace('_', " ");
+/// Canvas describes its own actions in lowercase (`"line start"`); the menu
+/// renders sentence case to match the host's own descriptions.
+fn capitalize(description: &str) -> String {
+    let mut label = description.to_string();
     if let Some(first) = label.get_mut(0..1) {
         first.make_ascii_uppercase();
     }

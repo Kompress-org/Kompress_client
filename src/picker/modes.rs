@@ -13,6 +13,10 @@ use super::PickerEntry;
 /// async/staged pickers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientPickerMode {
+    /// The keybinding reference. Carries no state — it marks the picker so
+    /// activating a row is resolved against the action registry and never falls
+    /// through to a page's own picker handling.
+    Keybindings,
     AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),
     AddLogicReferences(AddLogicPickerState),
