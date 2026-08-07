@@ -1,6 +1,7 @@
 // src/pages/forms/state.rs
 
 use crate::focus_manager::{FocusTarget, Focusable};
+use crate::pages::forms::decimal::{self, DecimalField};
 use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
@@ -43,6 +44,7 @@ pub enum ClientFieldSemantic {
     CreditCard(CreditCardField),
     Gtin(GtinField),
     PhoneExtension(PhoneNumberExtensionField),
+    Decimal(DecimalField),
 }
 
 impl ClientFieldSemantic {
@@ -71,6 +73,9 @@ impl ClientFieldSemantic {
         if let Some(semantic) = CreditCardField::from_logical_type(logical_type) {
             return Some(Self::CreditCard(semantic));
         }
+        if let Some(semantic) = DecimalField::from_data_type(logical_type) {
+            return Some(Self::Decimal(semantic));
+        }
         GtinField::from_logical_type(logical_type).map(Self::Gtin)
     }
 
@@ -83,6 +88,7 @@ impl ClientFieldSemantic {
             Self::CreditCard(_) => credit_card_data_facts(raw),
             Self::Gtin(semantic) => gtin_data_facts(semantic, raw),
             Self::PhoneExtension(_) => Vec::new(),
+            Self::Decimal(semantic) => decimal::data_facts(semantic, raw),
         }
     }
 
@@ -95,6 +101,7 @@ impl ClientFieldSemantic {
             Self::CreditCard(semantic) => semantic,
             Self::Gtin(semantic) => semantic,
             Self::PhoneExtension(semantic) => semantic,
+            Self::Decimal(semantic) => semantic,
         }
     }
 
@@ -103,10 +110,14 @@ impl ClientFieldSemantic {
             Self::Jiff(semantic) => semantic
                 .canonical_value(raw)
                 .map_err(|error| error.to_string()),
+            Self::Decimal(semantic) => semantic.canonical_value(raw),
             _ => Ok(raw.to_string()),
         }
     }
 
+    /// Decimals are shown exactly as the server stored them: the scale it wrote
+    /// is information about the value, and any rounding was already applied
+    /// server-side against the column's policy.
     fn presentation_value(self, canonical: &str) -> String {
         match self {
             Self::Jiff(semantic) => semantic
