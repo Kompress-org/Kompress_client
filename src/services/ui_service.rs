@@ -579,7 +579,8 @@ impl UiService {
             form_state.update_from_response(LoadedFormRecord::from_position_response(
                 response.data,
                 position,
-            ));
+            ))
+            .map_err(anyhow::Error::msg)?;
             crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
             Self::refresh_child_reference_counts(grpc_client, form_state).await?;
         } else {
@@ -666,7 +667,8 @@ impl UiService {
         form_state.update_from_response(LoadedFormRecord::from_position_response(
             response.data,
             position,
-        ));
+        ))
+        .map_err(anyhow::Error::msg)?;
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
         Self::refresh_child_reference_counts(grpc_client, form_state).await?;
         Ok(format!(
@@ -715,7 +717,8 @@ impl UiService {
                 form_state.update_from_response(LoadedFormRecord::from_position_response(
                     response.data,
                     form_state.current_position,
-                ));
+                ))
+                .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
                 Ok(format!(
@@ -803,7 +806,8 @@ impl UiService {
                 form_state.update_from_response(LoadedFormRecord::from_position_response(
                     response.data,
                     position,
-                ));
+                ))
+                .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
                 return Ok(format!(

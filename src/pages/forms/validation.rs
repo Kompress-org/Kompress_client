@@ -11,8 +11,8 @@ use tui_pages::canvas::{
 
 use common::proto::komp_ac::table_validation::{
     AllowedValues as PbAllowedValues, CharacterConstraint, CharacterConstraintKind,
-    CountMode as PbCountMode, DisplayMask as PbDisplayMask, FieldValidation, PatternPosition,
-    PatternPositionKind, PatternRules,
+    CountMode as PbCountMode, DisplayMask as PbDisplayMask, FieldValidation, MaskStorageMode,
+    PatternPosition, PatternPositionKind, PatternRules,
 };
 
 use regex::Regex;
@@ -265,7 +265,16 @@ fn build_canvas_display_mask(mask: Option<&PbDisplayMask>) -> Option<DisplayMask
     }
 
     let input_char = single_character(&mask.input_char)?;
-    let display_mask = DisplayMask::new(mask.pattern.clone(), input_char);
+    let storage_mode = mask
+        .storage_mode
+        .and_then(|mode| MaskStorageMode::try_from(mode).ok())
+        .unwrap_or(MaskStorageMode::Raw);
+    let display_mask = DisplayMask::new(mask.pattern.clone(), input_char).with_storage_mode(
+        match storage_mode {
+            MaskStorageMode::Raw => tui_pages::canvas::MaskStorageMode::Raw,
+            MaskStorageMode::Formatted => tui_pages::canvas::MaskStorageMode::Formatted,
+        },
+    );
 
     let template_char = mask
         .template_char
@@ -376,6 +385,7 @@ fn count_text(text: &str, count_mode: i32) -> usize {
 struct CompiledMask {
     raw_slot_count: usize,
     literal_chars: HashSet<char>,
+    storage_mode: MaskStorageMode,
 }
 
 fn compile_mask(mask: &PbDisplayMask) -> Result<CompiledMask> {
@@ -393,9 +403,17 @@ fn compile_mask(mask: &PbDisplayMask) -> Result<CompiledMask> {
         }
     }
 
+    let storage_mode = mask
+        .storage_mode
+        .map(MaskStorageMode::try_from)
+        .transpose()
+        .map_err(|_| anyhow!("Stored validation mask has invalid storage_mode"))?
+        .unwrap_or(MaskStorageMode::Raw);
+
     Ok(CompiledMask {
         raw_slot_count,
         literal_chars,
+        storage_mode,
     })
 }
 
@@ -412,9 +430,10 @@ fn validate_masked_raw_value(
         ));
     }
 
-    if let Some(literal) = raw_value
-        .chars()
-        .find(|ch| compiled_mask.literal_chars.contains(ch))
+    if !matches!(compiled_mask.storage_mode, MaskStorageMode::Formatted)
+        && let Some(literal) = raw_value
+            .chars()
+            .find(|ch| compiled_mask.literal_chars.contains(ch))
     {
         return Err(anyhow!(
             "Validation failed for column '{}': value contains mask literal '{}'; submit the raw value without display separators",
@@ -621,6 +640,7 @@ mod tests {
                 pattern: "n-n-n".to_string(),
                 input_char: "n".to_string(),
                 template_char: Some("_".to_string()),
+                storage_mode: None,
             }),
             required: false,
             locked: false,
@@ -657,6 +677,7 @@ mod tests {
                 pattern: "n-n-n".to_string(),
                 input_char: "n".to_string(),
                 template_char: None,
+                storage_mode: None,
             }),
             required: false,
             locked: false,
@@ -719,6 +740,7 @@ mod tests {
                 pattern: "n-n-n".to_string(),
                 input_char: "n".to_string(),
                 template_char: None,
+                storage_mode: None,
             }),
             required: false,
             locked: false,

@@ -513,13 +513,47 @@ impl FormState {
     }
 
     pub fn canonical_server_value(&self, index: usize, raw: &str) -> Result<String, String> {
-        self.field_semantics
+        let canonical = self
+            .field_semantics
             .get(index)
             .and_then(|semantic| *semantic)
             .map_or_else(
                 || Ok(raw.to_string()),
                 |semantic| semantic.canonical_value(raw),
-            )
+            )?;
+
+        #[cfg(feature = "validation")]
+        if let Some(mask) = self
+            .field_validations
+            .get(index)
+            .and_then(Option::as_ref)
+            .and_then(|validation| validation.display_mask.as_ref())
+        {
+            return Ok(mask.apply_to_storage(&canonical));
+        }
+
+        Ok(canonical)
+    }
+
+    fn editor_value_from_server(&self, index: usize, stored: &str) -> Result<String, String> {
+        #[cfg(feature = "validation")]
+        let raw = self
+            .field_validations
+            .get(index)
+            .and_then(Option::as_ref)
+            .and_then(|validation| validation.display_mask.as_ref())
+            .map_or_else(
+                || Ok(stored.to_string()),
+                |mask| mask.parse_stored(stored),
+            )?;
+        #[cfg(not(feature = "validation"))]
+        let raw = stored.to_string();
+
+        Ok(self
+            .field_semantics
+            .get(index)
+            .and_then(|semantic| *semantic)
+            .map_or(raw.clone(), |semantic| semantic.presentation_value(&raw)))
     }
 
     pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
@@ -884,26 +918,27 @@ impl FormState {
         self.script_dependency_cache = ScriptDependencyCache::default();
     }
 
-    pub fn update_from_response(&mut self, record: LoadedFormRecord) {
-        self.pending_post_operation = None;
+    pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
         let response_data = &record.data;
-        self.values = self
+        let values = self
             .fields
             .iter()
             .enumerate()
             .map(|(index, field_def)| {
-                let canonical = response_data
+                let stored = response_data
                     .get(&field_def.data_key)
                     .cloned()
                     .unwrap_or_default();
-                self.field_semantics
-                    .get(index)
-                    .and_then(|semantic| *semantic)
-                    .map_or(canonical.clone(), |semantic| {
-                        semantic.presentation_value(&canonical)
-                    })
+                self.editor_value_from_server(index, &stored).map_err(|error| {
+                    format!(
+                        "Invalid stored value for '{}': {error}",
+                        field_def.original_display_name
+                    )
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
+        self.pending_post_operation = None;
+        self.values = values;
         self.bump_edit_version();
 
         let id_str_opt = response_data
@@ -936,6 +971,7 @@ impl FormState {
         self.sync_baseline();
         self.deactivate_autocomplete();
         self.link_display_map.clear();
+        Ok(())
     }
 
     // NEW: Keep the rich suggestions methods for compatibility
@@ -1227,7 +1263,8 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{
-        ClientFieldSemantic, FieldDefinition, FormFilter, FormState, ReferenceDisplayFields,
+        ClientFieldSemantic, FieldDefinition, FormFilter, FormState, LoadedFormRecord,
+        ReferenceDisplayFields,
     };
     use crate::services::grpc_client::PostOperation;
     use common::proto::komp_ac::search::{
@@ -1238,6 +1275,8 @@ mod tests {
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
         JiffDateOrder, JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
     };
+    #[cfg(feature = "validation")]
+    use tui_pages::canvas::{DisplayMask, MaskStorageMode, ValidationConfigBuilder};
 
     fn semantic_field(data_type: &str) -> FieldDefinition {
         FieldDefinition {
@@ -1263,6 +1302,46 @@ mod tests {
         state.reset_to_empty();
 
         assert!(state.pending_post_operation.is_none());
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn formatted_mask_is_applied_only_at_server_boundary() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![named_semantic_field("code", "text")],
+        );
+        let mask = DisplayMask::new("###/##/##", '#')
+            .with_template('_')
+            .with_storage_mode(MaskStorageMode::Formatted);
+        state.set_validation_rules(
+            vec![Some(
+                ValidationConfigBuilder::new()
+                    .with_display_mask(mask)
+                    .build(),
+            )],
+            vec![None],
+        );
+
+        for (raw, stored) in [
+            ("ab", "ab"),
+            ("abc", "abc/"),
+            ("abcdefg", "abc/de/fg"),
+        ] {
+            state.values[0] = raw.to_string();
+            assert_eq!(state.canonical_server_value(0, raw).unwrap(), stored);
+
+            let row = HashMap::from([
+                ("id".to_string(), "1".to_string()),
+                ("row_revision".to_string(), "1".to_string()),
+                ("code".to_string(), stored.to_string()),
+            ]);
+            state
+                .update_from_response(LoadedFormRecord::from_position_response(row, 1))
+                .unwrap();
+            assert_eq!(state.values[0], raw);
+        }
     }
 
     #[test]
@@ -1579,6 +1658,7 @@ mod tests {
                         pattern: "(###) ###-####".to_string(),
                         input_char: "#".to_string(),
                         template_char: None,
+                        storage_mode: None,
                     }),
                     required: false,
                     locked: false,
@@ -1840,7 +1920,9 @@ mod tests {
         let mut row = std::collections::HashMap::new();
         row.insert("id".to_string(), "7".to_string());
         row.insert("customer_id".to_string(), "42".to_string());
-        state.update_from_response(super::LoadedFormRecord::from_position_response(row, 1));
+        state
+            .update_from_response(super::LoadedFormRecord::from_position_response(row, 1))
+            .unwrap();
 
         // The loaded record names the link's target table and id, so the
         // referenced row can be looked up.

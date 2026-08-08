@@ -14,9 +14,9 @@ use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
-    CountMode, DisplayMask, FieldValidation, PatternPosition, PatternPositionKind, PatternRule,
-    PatternRules, ReplaceTableValidationRequest, ValidationRuleDefinition, ValidationSetRuleItem,
-    validation_set_rule_item,
+    CountMode, DisplayMask, FieldValidation, MaskStorageMode, PatternPosition,
+    PatternPositionKind, PatternRule, PatternRules, ReplaceTableValidationRequest,
+    ValidationRuleDefinition, ValidationSetRuleItem, validation_set_rule_item,
 };
 
 #[derive(Debug, Clone)]
@@ -441,10 +441,16 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
         if input_char.chars().count() != 1 {
             return Err(anyhow!(crate::tr!("error-mask-char-one")));
         }
+        let storage_mode = match state.mask_storage_input.trim().to_lowercase().as_str() {
+            "raw" => MaskStorageMode::Raw,
+            "formatted" => MaskStorageMode::Formatted,
+            _ => return Err(anyhow!(crate::tr!("error-mask-storage-mode"))),
+        };
         Some(DisplayMask {
             pattern: state.mask_pattern_input.trim().to_string(),
             input_char: input_char.to_string(),
             template_char: None,
+            storage_mode: Some(storage_mode as i32),
         })
     };
 
@@ -784,6 +790,14 @@ pub fn load_state_from_field_validation(
     if let Some(mask) = &validation.mask {
         state.mask_pattern_input = mask.pattern.clone();
         state.mask_input_char_input = mask.input_char.clone();
+        state.mask_storage_input = match mask
+            .storage_mode
+            .and_then(|mode| MaskStorageMode::try_from(mode).ok())
+            .unwrap_or(MaskStorageMode::Raw)
+        {
+            MaskStorageMode::Raw => "raw".to_string(),
+            MaskStorageMode::Formatted => "formatted".to_string(),
+        };
     }
 
     let mut warning = None;
@@ -1081,6 +1095,25 @@ mod tests {
         let validation = build_field_validation(&state).expect("validation should build");
 
         assert_eq!(validation.limits.expect("limits should exist").max, 20);
+    }
+
+    #[test]
+    fn builds_and_loads_formatted_mask_storage() {
+        let mut state = base_state();
+        state.mask_pattern_input = "###/##/##".to_string();
+        state.mask_input_char_input = "#".to_string();
+        state.mask_storage_input = "formatted".to_string();
+
+        let validation = build_field_validation(&state).expect("validation should build");
+        let mask = validation.mask.as_ref().expect("mask should exist");
+        assert_eq!(
+            mask.storage_mode,
+            Some(MaskStorageMode::Formatted as i32)
+        );
+
+        let mut loaded = base_state();
+        load_state_from_field_validation(&mut loaded, &validation);
+        assert_eq!(loaded.mask_storage_input, "formatted");
     }
 
     #[test]

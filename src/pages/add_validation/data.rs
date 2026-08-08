@@ -12,6 +12,10 @@ const COUNT_MODE_SUGGESTIONS: &[(&str, &str)] = &[
     ("validation-suggest-bytes", "bytes"),
     ("validation-suggest-display-width", "display_width"),
 ];
+const MASK_STORAGE_SUGGESTIONS: &[(&str, &str)] = &[
+    ("validation-suggest-mask-storage-raw", "raw"),
+    ("validation-suggest-mask-storage-formatted", "formatted"),
+];
 const PRESET_SUGGESTIONS: &[(&str, &str)] = &[
     ("validation-suggest-custom", "custom"),
     ("validation-suggest-required-text", "required_text"),
@@ -110,13 +114,14 @@ pub struct AddValidationState {
     pub case_insensitive_input: String,
     pub mask_pattern_input: String,
     pub mask_input_char_input: String,
+    pub mask_storage_input: String,
     pub external_validation_input: String,
     pub load_warning: Option<String>,
     pub has_unsaved_changes: bool,
 }
 
 impl AddValidationState {
-    pub const INPUT_FIELD_COUNT: usize = 16;
+    pub const INPUT_FIELD_COUNT: usize = 17;
 
     pub const PRESET_INDEX: usize = 0;
     pub const REQUIRED_INDEX: usize = 1;
@@ -133,7 +138,8 @@ impl AddValidationState {
     pub const CASE_INSENSITIVE_INDEX: usize = 12;
     pub const MASK_PATTERN_INDEX: usize = 13;
     pub const MASK_INPUT_CHAR_INDEX: usize = 14;
-    pub const EXTERNAL_VALIDATION_INDEX: usize = 15;
+    pub const MASK_STORAGE_INDEX: usize = 15;
+    pub const EXTERNAL_VALIDATION_INDEX: usize = 16;
 
     pub fn new() -> Self {
         Self {
@@ -168,6 +174,7 @@ impl AddValidationState {
             case_insensitive_input: "no".to_string(),
             mask_pattern_input: String::new(),
             mask_input_char_input: "#".to_string(),
+            mask_storage_input: "raw".to_string(),
             external_validation_input: "no".to_string(),
             load_warning: None,
             has_unsaved_changes: false,
@@ -214,6 +221,7 @@ impl AddValidationState {
         self.case_insensitive_input = "no".to_string();
         self.mask_pattern_input.clear();
         self.mask_input_char_input = "#".to_string();
+        self.mask_storage_input = "raw".to_string();
         self.external_validation_input = "no".to_string();
     }
 
@@ -264,7 +272,7 @@ impl DataProvider for AddValidationState {
     fn field_name(&self, index: usize) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
-        static LABELS: std::sync::OnceLock<[String; 16]> = std::sync::OnceLock::new();
+        static LABELS: std::sync::OnceLock<[String; 17]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
             [
                 crate::tr!("field-preset"),
@@ -282,6 +290,7 @@ impl DataProvider for AddValidationState {
                 crate::tr!("field-case-insensitive"),
                 crate::tr!("field-mask-pattern"),
                 crate::tr!("field-mask-input-char"),
+                crate::tr!("field-mask-storage"),
                 crate::tr!("field-external-validation"),
             ]
         });
@@ -301,7 +310,8 @@ impl DataProvider for AddValidationState {
             Self::CASE_INSENSITIVE_INDEX => labels[12].as_str(),
             Self::MASK_PATTERN_INDEX => labels[13].as_str(),
             Self::MASK_INPUT_CHAR_INDEX => labels[14].as_str(),
-            Self::EXTERNAL_VALIDATION_INDEX => labels[15].as_str(),
+            Self::MASK_STORAGE_INDEX => labels[15].as_str(),
+            Self::EXTERNAL_VALIDATION_INDEX => labels[16].as_str(),
             _ => "",
         }
     }
@@ -323,6 +333,7 @@ impl DataProvider for AddValidationState {
             Self::CASE_INSENSITIVE_INDEX => &self.case_insensitive_input,
             Self::MASK_PATTERN_INDEX => &self.mask_pattern_input,
             Self::MASK_INPUT_CHAR_INDEX => &self.mask_input_char_input,
+            Self::MASK_STORAGE_INDEX => &self.mask_storage_input,
             Self::EXTERNAL_VALIDATION_INDEX => &self.external_validation_input,
             _ => "",
         }
@@ -345,6 +356,7 @@ impl DataProvider for AddValidationState {
             Self::CASE_INSENSITIVE_INDEX => self.case_insensitive_input = value,
             Self::MASK_PATTERN_INDEX => self.mask_pattern_input = value,
             Self::MASK_INPUT_CHAR_INDEX => self.mask_input_char_input = value,
+            Self::MASK_STORAGE_INDEX => self.mask_storage_input = value,
             Self::EXTERNAL_VALIDATION_INDEX => self.external_validation_input = value,
             _ => return,
         }
@@ -362,6 +374,7 @@ impl DataProvider for AddValidationState {
                 | Self::RULE_SCOPE_INDEX
                 | Self::ALLOW_EMPTY_INDEX
                 | Self::CASE_INSENSITIVE_INDEX
+                | Self::MASK_STORAGE_INDEX
                 | Self::EXTERNAL_VALIDATION_INDEX
         )
     }
@@ -382,6 +395,7 @@ impl DataProvider for AddValidationState {
             | Self::CASE_INSENSITIVE_INDEX
             | Self::EXTERNAL_VALIDATION_INDEX => suggestions_from_pairs(query, BOOLEAN_SUGGESTIONS),
             Self::COUNT_MODE_INDEX => suggestions_from_pairs(query, COUNT_MODE_SUGGESTIONS),
+            Self::MASK_STORAGE_INDEX => suggestions_from_pairs(query, MASK_STORAGE_SUGGESTIONS),
             Self::CHARACTER_RULE_INDEX => suggestions_from_pairs(query, CHARACTER_RULE_SUGGESTIONS),
             Self::RULE_SCOPE_INDEX => suggestions_from_pairs(query, RULE_SCOPE_SUGGESTIONS),
             _ => Vec::new(),

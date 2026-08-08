@@ -244,6 +244,7 @@ impl AddValidationRulePageState {
         state.validation.case_insensitive_input.clear();
         state.validation.mask_pattern_input.clear();
         state.validation.mask_input_char_input.clear();
+        state.validation.mask_storage_input.clear();
         state.validation.external_validation_input.clear();
     }
 }
