@@ -904,7 +904,7 @@ fn query_has_explicit_profile_scope(query: &str) -> bool {
 mod tests {
     use super::*;
     use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-    use common::proto::komp_ac::table_definition::profile_tree_response::{Profile, Table};
+    use common::proto::komp_ac::table_definition::profile_tree_response::{Dependency, Profile, Table};
     use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
     use std::sync::Arc;
 
@@ -935,7 +935,13 @@ mod tests {
                         Table {
                             id: 1,
                             name: "invoice".to_string(),
-                            depends_on: vec!["customer".to_string(), "department".to_string()],
+                            depends_on: ["customer", "department"]
+                                .into_iter()
+                                .map(|table_name| Dependency {
+                                    table_name: table_name.to_string(),
+                                    column_name: table_name.to_string(),
+                                })
+                                .collect(),
                             row_display_columns: vec!["id".to_string()],
                             table_kind: "dynamic".to_string(),
                         },

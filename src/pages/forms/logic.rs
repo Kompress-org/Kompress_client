@@ -1221,6 +1221,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "table".to_string(),
+                link_column: "table".to_string(),
+                name_in_script: "table".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "input".to_string(),
                 },

@@ -24,6 +24,13 @@ pub struct FormTableScript {
 #[derive(Debug, Clone)]
 pub struct FormScriptDependency {
     pub target_table: String,
+    /// The field of the current row holding the referenced row's id: the link
+    /// this dependency travels, resolved when the script was saved. Empty when
+    /// no link is travelled -- a self-reference, or an aggregate.
+    pub link_column: String,
+    /// The first argument exactly as the script wrote it. The Steel runtime
+    /// asks for its inputs by this text, so it keys the context.
+    pub name_in_script: String,
     pub kind: FormScriptDependencyKind,
 }
 
@@ -127,6 +134,8 @@ impl From<PbScriptDependency> for FormScriptDependency {
 
         Self {
             target_table: value.target_table,
+            link_column: value.link_column,
+            name_in_script: value.name_in_script,
             kind,
         }
     }
@@ -171,9 +180,7 @@ fn prepare_client_script_context(
                             .map(String::as_str),
                     )
                 } else {
-                    // A script names the link it travels along; that name is
-                    // the field holding the referenced row's id.
-                    let foreign_key = dependency.target_table.clone();
+                    let foreign_key = dependency.link_column.clone();
                     let row_id = row_data
                         .get(&foreign_key)
                         .ok_or_else(|| {
@@ -214,7 +221,7 @@ fn prepare_client_script_context(
                 }
 
                 let value = crate::steel::script_value(&value, Some(field_type), currency)?;
-                column_values.insert((dependency.target_table.clone(), column.clone()), value);
+                column_values.insert((dependency.name_in_script.clone(), column.clone()), value);
             }
             FormScriptDependencyKind::RelatedAggregate {
                 operation,
@@ -399,15 +406,12 @@ impl ComputedProvider for FormComputedProvider {
                         deps.push(*index);
                     }
                 }
-                FormScriptDependencyKind::ColumnAccess { .. } => {
-                    let fk_key = dep.target_table.clone();
-                    if let Some(index) = self.field_index_by_key.get(&fk_key) {
-                        deps.push(*index);
-                    }
-                }
-                FormScriptDependencyKind::QuantityEffect { .. } => {
-                    let fk_key = dep.target_table.clone();
-                    if let Some(index) = self.field_index_by_key.get(&fk_key) {
+                FormScriptDependencyKind::ColumnAccess { .. }
+                | FormScriptDependencyKind::QuantityEffect { .. } => {
+                    // The field that decides which row is read is the link's
+                    // own column, which a table may declare more than once for
+                    // the same target.
+                    if let Some(index) = self.field_index_by_key.get(&dep.link_column) {
                         deps.push(*index);
                     }
                 }
@@ -593,10 +597,10 @@ fn script_depends_on_field(
             column == changed_field_key
         }
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
-            dep.target_table == changed_field_key
+            dep.link_column == changed_field_key
         }
         FormScriptDependencyKind::QuantityEffect { .. } => {
-            dep.target_table == changed_field_key
+            dep.link_column == changed_field_key
         }
         FormScriptDependencyKind::Unsupported { .. }
         | FormScriptDependencyKind::RelatedAggregate { .. }
@@ -790,12 +794,16 @@ mod tests {
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
+                    link_column: "invoice".to_string(),
+                    name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "left".to_string(),
                     },
                 },
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
+                    link_column: "invoice".to_string(),
+                    name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "right".to_string(),
                     },
@@ -816,7 +824,7 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("department_id", "BIGINT", true),
+                make_field("department", "BIGINT", true),
                 make_field("amount", "NUMERIC(10,2)", false),
                 make_field("total", "NUMERIC(10,2)", false),
             ],
@@ -825,7 +833,7 @@ mod tests {
         form.table_column_types.insert(
             "invoice".to_string(),
             HashMap::from([
-                ("department_id".to_string(), "BIGINT".to_string()),
+                ("department".to_string(), "BIGINT".to_string()),
                 ("amount".to_string(), "NUMERIC(10,2)".to_string()),
                 ("total".to_string(), "NUMERIC(10,2)".to_string()),
             ]),
@@ -852,12 +860,16 @@ mod tests {
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
+                    link_column: "invoice".to_string(),
+                    name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "amount".to_string(),
                     },
                 },
                 FormScriptDependency {
                     target_table: "department".to_string(),
+                    link_column: "department".to_string(),
+                    name_in_script: "department".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "bonus".to_string(),
                     },
@@ -871,6 +883,79 @@ mod tests {
         assert_eq!(form.values[2], "7");
     }
 
+    /// An invoice names the same table twice, as `odberatel` and `dodavatel`.
+    /// Each name a script writes has to read the row its own link points at,
+    /// which no transformation of the table name could tell apart.
+    #[test]
+    fn two_links_to_one_table_read_different_rows() {
+        let mut form = FormState::new(
+            "finance".to_string(),
+            "faktura".to_string(),
+            vec![
+                make_field("odberatel", "BIGINT", true),
+                make_field("dodavatel", "BIGINT", true),
+                make_field("total", "NUMERIC(10,2)", false),
+            ],
+        );
+        form.values = vec!["7".to_string(), "9".to_string(), String::new()];
+        form.table_column_types.insert(
+            "faktura".to_string(),
+            HashMap::from([
+                ("odberatel".to_string(), "BIGINT".to_string()),
+                ("dodavatel".to_string(), "BIGINT".to_string()),
+                ("total".to_string(), "NUMERIC(10,2)".to_string()),
+            ]),
+        );
+        form.table_column_types.insert(
+            "adresar".to_string(),
+            HashMap::from([("zlava".to_string(), "NUMERIC(10,2)".to_string())]),
+        );
+        for (row_id, value) in [(7, "2"), (9, "40")] {
+            form.script_dependency_cache.column_values.insert(
+                ("adresar".to_string(), row_id, "zlava".to_string()),
+                HydratedScriptValue {
+                    value: value.to_string(),
+                    field_type: Some("NUMERIC(10,2)".to_string()),
+                    currency: None,
+                },
+            );
+        }
+        form.set_table_scripts(vec![FormTableScript {
+            id: 3,
+            target_column: "total".to_string(),
+            target_column_type: "NUMERIC(10,2)".to_string(),
+            script: r#"(+ (steel_get_column "odberatel" "zlava") (steel_get_column "dodavatel" "zlava"))"#
+                .to_string(),
+            description: String::new(),
+            dependencies: vec![
+                FormScriptDependency {
+                    target_table: "adresar".to_string(),
+                    link_column: "odberatel".to_string(),
+                    name_in_script: "odberatel".to_string(),
+                    kind: FormScriptDependencyKind::ColumnAccess {
+                        column: "zlava".to_string(),
+                    },
+                },
+                FormScriptDependency {
+                    target_table: "adresar".to_string(),
+                    link_column: "dodavatel".to_string(),
+                    name_in_script: "dodavatel".to_string(),
+                    kind: FormScriptDependencyKind::ColumnAccess {
+                        column: "zlava".to_string(),
+                    },
+                },
+            ],
+            client_evaluable: true,
+        }]);
+
+        recompute_script_fields(&mut form, true).expect("script should recompute");
+
+        assert_eq!(
+            form.values[2], "42",
+            "each link must read the row its own column points at"
+        );
+    }
+
     #[test]
     fn prepared_context_exposes_only_declared_columns() {
         let script = FormTableScript {
@@ -881,6 +966,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
+                link_column: "invoice".to_string(),
+                name_in_script: "invoice".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "amount".to_string(),
                 },
@@ -924,6 +1011,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
+                link_column: "items".to_string(),
+                name_in_script: "items".to_string(),
                 kind: FormScriptDependencyKind::RelatedAggregate {
                     operation: "count".to_string(),
                     column: Some("price".to_string()),
@@ -967,6 +1056,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
+                link_column: "items".to_string(),
+                name_in_script: "items".to_string(),
                 kind: FormScriptDependencyKind::RelatedAggregate {
                     operation: "min".to_string(),
                     column: Some("price".to_string()),
@@ -1010,6 +1101,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
+                link_column: "items".to_string(),
+                name_in_script: "items".to_string(),
                 kind: FormScriptDependencyKind::RelatedAggregate {
                     operation: "sum".to_string(),
                     column: Some("price".to_string()),
@@ -1060,6 +1153,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
+                link_column: "invoice".to_string(),
+                name_in_script: "invoice".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "created_at".to_string(),
                 },
@@ -1096,6 +1191,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![PbScriptDependency {
                 target_table: "invoice".to_string(),
+                link_column: "invoice".to_string(),
+                name_in_script: "invoice".to_string(),
                 dependency_type: "future_dependency".to_string(),
                 column: String::new(),
                 operation: String::new(),
@@ -1120,6 +1217,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![PbScriptDependency {
                 target_table: "product".to_string(),
+                link_column: "product".to_string(),
+                name_in_script: "product".to_string(),
                 dependency_type: "quantity_effect".to_string(),
                 column: "stock".to_string(),
                 operation: "add".to_string(),
@@ -1156,6 +1255,8 @@ mod tests {
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
+                    link_column: "invoice".to_string(),
+                    name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "left".to_string(),
                     },
@@ -1170,6 +1271,8 @@ mod tests {
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
+                    link_column: "invoice".to_string(),
+                    name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "subtotal".to_string(),
                     },
@@ -1192,7 +1295,7 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("department_id", "BIGINT", true),
+                make_field("department", "BIGINT", true),
                 make_field("total", "NUMERIC(10,2)", false),
             ],
         );
@@ -1205,6 +1308,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "department".to_string(),
+                link_column: "department".to_string(),
+                name_in_script: "department".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "bonus".to_string(),
                 },
@@ -1223,7 +1328,7 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("department_id", "BIGINT", true),
+                make_field("department", "BIGINT", true),
                 make_field("total", "NUMERIC(10,2)", false),
             ],
         );
@@ -1236,6 +1341,8 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "department".to_string(),
+                link_column: "department".to_string(),
+                name_in_script: "department".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "bonus".to_string(),
                 },

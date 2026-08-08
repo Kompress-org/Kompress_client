@@ -1540,7 +1540,7 @@ mod relationship_tests {
     };
     use common::proto::komp_ac::table_definition::{
         ProfileTreeResponse,
-        profile_tree_response::{Profile, Table},
+        profile_tree_response::{Dependency, Profile, Table},
     };
     use std::collections::HashMap;
 
@@ -1548,7 +1548,14 @@ mod relationship_tests {
         Table {
             id: 0,
             name: name.to_string(),
-            depends_on: parents.iter().map(|parent| (*parent).to_string()).collect(),
+            // These fixtures name each link after the table it points at.
+            depends_on: parents
+                .iter()
+                .map(|parent| Dependency {
+                    table_name: (*parent).to_string(),
+                    column_name: (*parent).to_string(),
+                })
+                .collect(),
             row_display_columns: vec!["id".to_string()],
             table_kind: "dynamic".to_string(),
         }
@@ -1584,7 +1591,7 @@ mod relationship_tests {
         assert_eq!(column, "name");
         assert_eq!(path.len(), 1);
         assert!(path[0].to_parent);
-        assert_eq!(path[0].fk_column, "customer_id");
+        assert_eq!(path[0].fk_column, "customer");
     }
 
     #[test]
@@ -1606,16 +1613,28 @@ mod relationship_tests {
         assert_eq!(column, "description");
         assert_eq!(path.len(), 1);
         assert!(!path[0].to_parent);
-        assert_eq!(path[0].fk_column, "invoice_id");
+        assert_eq!(path[0].fk_column, "invoice");
     }
 
     #[test]
     fn rejects_equally_short_ambiguous_paths() {
         let links = vec![
-            ("invoice".to_string(), "buyer".to_string()),
-            ("invoice".to_string(), "seller".to_string()),
-            ("buyer".to_string(), "country".to_string()),
-            ("seller".to_string(), "country".to_string()),
+            ("invoice".to_string(), "buyer".to_string(), "buyer".to_string()),
+            (
+                "invoice".to_string(),
+                "seller".to_string(),
+                "seller".to_string(),
+            ),
+            (
+                "buyer".to_string(),
+                "country".to_string(),
+                "country".to_string(),
+            ),
+            (
+                "seller".to_string(),
+                "country".to_string(),
+                "country".to_string(),
+            ),
         ];
 
         assert!(matches!(
