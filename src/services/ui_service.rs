@@ -127,26 +127,18 @@ impl UiService {
             .filter(|col| col.name.ends_with("_id"))
         {
             let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
-            let full_target_table_name = if col.name == "account_id" {
-                "accounts".to_string()
-            } else {
-                app_state
-                    .profile_tree
-                    .profiles
-                    .iter()
-                    .find(|p| p.name == profile_name)
-                    .and_then(|p| {
-                        p.tables
-                            .iter()
-                            .find(|t| t.name.ends_with(target_table_base))
-                    })
-                    .map_or(target_table_base.to_string(), |t| t.name.clone())
-            };
-            let field_display_name = if col.name == "account_id" {
-                "account".to_string()
-            } else {
-                full_target_table_name.clone()
-            };
+            let full_target_table_name = app_state
+                .profile_tree
+                .profiles
+                .iter()
+                .find(|p| p.name == profile_name)
+                .and_then(|p| {
+                    p.tables
+                        .iter()
+                        .find(|t| t.name.ends_with(target_table_base))
+                })
+                .map_or(target_table_base.to_string(), |t| t.name.clone());
+            let field_display_name = full_target_table_name.clone();
             let target_detail = profile_details
                 .tables
                 .iter()
