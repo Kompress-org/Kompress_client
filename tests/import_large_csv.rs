@@ -76,6 +76,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 field_type: "text".to_string(),
                 rounding: 0,
                 currency: String::new(),
+                required: false,
                 }],
             indexes: Vec::new(),
             row_display_columns: Vec::new(),

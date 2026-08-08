@@ -30,6 +30,7 @@ async fn handle_save_table_action(
             },
             quantity_ledger: column.quantity_ledger,
             currency: column.currency.clone(),
+            required: false,
         })
         .collect();
 
