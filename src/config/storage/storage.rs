@@ -15,7 +15,8 @@ pub const TOKEN_FILE_NAME: &str = "auth.token";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct StoredPermission {
-    pub resource: String,
+    /// Canonical object string, e.g. `data:acme/invoices` or `struct:table`.
+    pub object: String,
     pub action: String,
 }
 

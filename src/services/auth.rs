@@ -46,7 +46,6 @@ impl AuthClient {
         email: String,
         password: Option<String>,
         password_confirmation: Option<String>,
-        role: Option<String>,
         timezone: String,
         phone_country: String,
     ) -> Result<AuthResponse> {
@@ -55,7 +54,6 @@ impl AuthClient {
             email,
             password: password.unwrap_or_default(),
             password_confirmation: password_confirmation.unwrap_or_default(),
-            role: role.unwrap_or_default(),
             timezone,
             phone_country,
         });

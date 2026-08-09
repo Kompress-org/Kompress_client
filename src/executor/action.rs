@@ -21,7 +21,6 @@ pub enum AppAction {
         email: String,
         password: String,
         password_confirmation: String,
-        role: String,
         timezone: String,
         phone_country: String,
     },

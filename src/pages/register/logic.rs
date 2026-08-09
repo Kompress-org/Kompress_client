@@ -81,7 +81,6 @@ pub fn handle_register_side_effect(
     e: String,
     p: String,
     pc: String,
-    r: String,
     timezone: String,
     phone_country: String,
     state: &mut AppState,
@@ -100,21 +99,17 @@ pub fn handle_register_side_effect(
     let em = e.clone();
     let pw = p.clone();
     let pwc = pc.clone();
-    let rl = r.clone();
 
     spawn(async move {
         if let Ok(mut client) = AuthClient::with_channel(channel).await {
             let password_opt = if pw.is_empty() { None } else { Some(pw) };
             let password_conf_opt = if pwc.is_empty() { None } else { Some(pwc) };
-            let role_opt = if rl.is_empty() { None } else { Some(rl) };
-
             let res = client
                 .register(
                     un.clone(),
                     em,
                     password_opt,
                     password_conf_opt,
-                    role_opt,
                     timezone,
                     phone_country,
                 )

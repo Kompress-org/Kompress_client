@@ -2017,7 +2017,6 @@ impl ActionExecutor {
                 email,
                 password,
                 password_confirmation,
-                role,
                 timezone,
                 phone_country,
             } => {
@@ -2026,7 +2025,6 @@ impl ActionExecutor {
                     email,
                     password,
                     password_confirmation,
-                    role,
                     timezone,
                     phone_country,
                     state,

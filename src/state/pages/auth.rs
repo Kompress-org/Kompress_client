@@ -3,14 +3,15 @@
 use crate::buffer::AppView;
 use std::collections::HashSet;
 
-/// Strongly typed user roles
+/// Strongly typed user roles. Only the structural roles are named: every data
+/// role is created by an admin at runtime, so the client cannot know them
+/// ahead of time and treats them all the same.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserRole {
+    Superadmin,
     Admin,
-    Moderator,
-    Accountant,
-    Viewer,
-    Unknown(String), // fallback for unexpected roles
+    /// Any data role, including the seeded `guest` and `accountant`.
+    Data(String),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -28,46 +29,48 @@ impl PermissionSet {
         Self {
             permissions: permissions
                 .into_iter()
-                .map(|(resource, action)| (resource.into(), action.into()))
+                .map(|(object, action)| (object.into(), action.into()))
                 .collect(),
         }
     }
 
-    pub fn can(&self, resource: &str, action: &str) -> bool {
+    /// Exact-match check against a canonical object string. Wildcard grants
+    /// are not expanded here: the server is the authority on what a grant
+    /// covers, and this set exists to shape the UI, not to guard anything.
+    pub fn can(&self, object: &str, action: &str) -> bool {
         self.permissions
-            .contains(&(resource.to_string(), action.to_string()))
+            .contains(&(object.to_string(), action.to_string()))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.permissions
             .iter()
-            .map(|(resource, action)| (resource.as_str(), action.as_str()))
+            .map(|(object, action)| (object.as_str(), action.as_str()))
     }
 }
 
 impl UserRole {
     pub fn map_from_string(s: &str) -> Self {
         match s.trim().to_lowercase().as_str() {
+            "superadmin" => UserRole::Superadmin,
             "admin" => UserRole::Admin,
-            "moderator" => UserRole::Moderator,
-            "accountant" => UserRole::Accountant,
-            "viewer" => UserRole::Viewer,
-            other => UserRole::Unknown(other.to_string()),
+            other => UserRole::Data(other.to_string()),
         }
     }
 
     pub fn as_str(&self) -> &str {
         match self {
+            UserRole::Superadmin => "superadmin",
             UserRole::Admin => "admin",
-            UserRole::Moderator => "moderator",
-            UserRole::Accountant => "accountant",
-            UserRole::Viewer => "viewer",
-            UserRole::Unknown(s) => s.as_str(),
+            UserRole::Data(role) => role.as_str(),
         }
     }
 
+    /// Whether this role designs the system rather than working inside it.
+    /// These are the roles that see the administration views and never the
+    /// data-entry ones.
     pub fn is_admin(&self) -> bool {
-        matches!(self, UserRole::Admin)
+        matches!(self, UserRole::Superadmin | UserRole::Admin)
     }
 }
 

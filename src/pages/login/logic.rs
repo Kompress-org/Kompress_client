@@ -39,7 +39,7 @@ pub fn handle_login_result(
                     .as_ref()
                     .map(|authorization| {
                         PermissionSet::from_pairs(authorization.permissions.iter().map(
-                            |permission| (permission.resource.clone(), permission.action.clone()),
+                            |permission| (permission.object.clone(), permission.action.clone()),
                         ))
                     })
                     .unwrap_or_default();
@@ -58,8 +58,8 @@ pub fn handle_login_result(
                     .auth_state
                     .permissions
                     .iter()
-                    .map(|(resource, action)| StoredPermission {
-                        resource: resource.to_string(),
+                    .map(|(object, action)| StoredPermission {
+                        object: object.to_string(),
                         action: action.to_string(),
                     })
                     .collect(),

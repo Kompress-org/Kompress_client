@@ -7,7 +7,7 @@ use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::register::suggestions::{
-    phone_country_suggestions_sync, role_suggestions_sync, timezone_suggestions_sync,
+    phone_country_suggestions_sync, timezone_suggestions_sync,
 };
 use crate::state::app::state::AppState;
 use tui_pages::canvas::{AppMode, DataProvider, FormEditor};
@@ -22,7 +22,6 @@ pub struct RegisterState {
     pub email: String,
     pub password: String,
     pub password_confirmation: String,
-    pub role: String,
     pub timezone: String,
     pub phone_country: String,
     pub error_message: Option<String>,
@@ -37,7 +36,6 @@ impl Default for RegisterState {
             email: String::new(),
             password: String::new(),
             password_confirmation: String::new(),
-            role: String::new(),
             timezone: String::new(),
             phone_country: String::new(),
             error_message: None,
@@ -61,9 +59,8 @@ impl RegisterState {
             1 => &self.email,
             2 => &self.password,
             3 => &self.password_confirmation,
-            4 => &self.role,
-            5 => &self.timezone,
-            6 => &self.phone_country,
+            4 => &self.timezone,
+            5 => &self.phone_country,
             _ => "",
         }
     }
@@ -74,9 +71,8 @@ impl RegisterState {
             1 => &mut self.email,
             2 => &mut self.password,
             3 => &mut self.password_confirmation,
-            4 => &mut self.role,
-            5 => &mut self.timezone,
-            6 => &mut self.phone_country,
+            4 => &mut self.timezone,
+            5 => &mut self.phone_country,
             _ => panic!("Invalid current_field index in RegisterState"),
         }
     }
@@ -96,26 +92,25 @@ impl RegisterState {
 
 impl DataProvider for RegisterState {
     fn field_count(&self) -> usize {
-        7
+        6
     }
 
     fn field_name(&self, index: usize) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
-        static LABELS: std::sync::OnceLock<[String; 7]> = std::sync::OnceLock::new();
+        static LABELS: std::sync::OnceLock<[String; 6]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
             [
                 crate::tr!("field-username"),
                 crate::tr!("field-email"),
                 crate::tr!("field-password-optional"),
                 crate::tr!("field-confirm-password"),
-                crate::tr!("field-role"),
                 crate::tr!("field-timezone"),
                 crate::tr!("field-phone-country"),
             ]
         });
         match index {
-            0..=6 => labels[index].as_str(),
+            0..=5 => labels[index].as_str(),
             _ => "",
         }
     }
@@ -126,9 +121,8 @@ impl DataProvider for RegisterState {
             1 => &self.email,
             2 => &self.password,
             3 => &self.password_confirmation,
-            4 => &self.role,
-            5 => &self.timezone,
-            6 => &self.phone_country,
+            4 => &self.timezone,
+            5 => &self.phone_country,
             _ => "",
         }
     }
@@ -139,20 +133,19 @@ impl DataProvider for RegisterState {
             1 => self.email = value,
             2 => self.password = value,
             3 => self.password_confirmation = value,
-            4 => self.role = value,
-            5 => self.timezone = value,
-            6 => self.phone_country = value,
+            4 => self.timezone = value,
+            5 => self.phone_country = value,
             _ => {}
         }
         self.has_unsaved_changes = true;
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        matches!(field_index, 4..=6)
+        matches!(field_index, 4..=5)
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> tui_pages::canvas::SuggestionTrigger {
-        if matches!(field_index, 4..=6) {
+        if matches!(field_index, 4..=5) {
             tui_pages::canvas::SuggestionTrigger::WhenFieldStarts
         } else {
             tui_pages::canvas::SuggestionTrigger::None
@@ -165,9 +158,8 @@ impl DataProvider for RegisterState {
         query: &str,
     ) -> Vec<tui_pages::canvas::SuggestionItem> {
         match field_index {
-            4 => role_suggestions_sync(query),
-            5 => timezone_suggestions_sync(query),
-            6 => phone_country_suggestions_sync(query),
+            4 => timezone_suggestions_sync(query),
+            5 => phone_country_suggestions_sync(query),
             _ => Vec::new(),
         }
     }
@@ -223,12 +215,6 @@ impl RegisterFormState {
         &mut self.state.password_confirmation
     }
 
-    pub fn role(&self) -> &str {
-        &self.state.role
-    }
-    pub fn role_mut(&mut self) -> &mut String {
-        &mut self.state.role
-    }
 
     pub fn timezone(&self) -> &str {
         &self.state.timezone
@@ -257,7 +243,6 @@ impl RegisterFormState {
         self.state.email.clear();
         self.state.password.clear();
         self.state.password_confirmation.clear();
-        self.state.role.clear();
         self.state.timezone.clear();
         self.state.phone_country.clear();
         self.state.error_message = None;
@@ -270,7 +255,6 @@ impl RegisterFormState {
         let email = self.email().trim().to_string();
         let password = self.password().trim().to_string();
         let password_confirmation = self.password_confirmation().trim().to_string();
-        let role = self.role().trim().to_string();
         let timezone = self.timezone().trim().to_string();
         let phone_country = self.state.phone_country.trim().to_ascii_uppercase();
 
@@ -279,7 +263,6 @@ impl RegisterFormState {
             email,
             password,
             password_confirmation,
-            role,
             timezone,
             phone_country,
         }))

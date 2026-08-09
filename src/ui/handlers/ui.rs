@@ -172,7 +172,7 @@ pub async fn run_ui() -> Result<()> {
                 stored_data
                     .permissions
                     .iter()
-                    .map(|permission| (permission.resource.clone(), permission.action.clone())),
+                    .map(|permission| (permission.object.clone(), permission.action.clone())),
             );
             app_state.auth_state.decoded_username = Some(stored_data.username.clone());
             app_state.auth_state.timezone = Some(stored_data.timezone.clone());
@@ -191,7 +191,7 @@ pub async fn run_ui() -> Result<()> {
                                 Some(UserRole::map_from_string(&authorization.role));
                             app_state.auth_state.permissions = PermissionSet::from_pairs(
                                 authorization.permissions.iter().map(|permission| {
-                                    (permission.resource.clone(), permission.action.clone())
+                                    (permission.object.clone(), permission.action.clone())
                                 }),
                             );
                             stored_data.role = authorization.role;
@@ -199,8 +199,8 @@ pub async fn run_ui() -> Result<()> {
                                 .auth_state
                                 .permissions
                                 .iter()
-                                .map(|(resource, action)| StoredPermission {
-                                    resource: resource.to_string(),
+                                .map(|(object, action)| StoredPermission {
+                                    object: object.to_string(),
                                     action: action.to_string(),
                                 })
                                 .collect();
