@@ -9,7 +9,6 @@ pub fn logout(app_state: &mut AppState, buffer_state: &mut BufferState) -> Strin
     app_state.auth_state.auth_token = None;
     app_state.auth_state.user_id = None;
     app_state.auth_state.role = None;
-    app_state.auth_state.permissions = Default::default();
     app_state.auth_state.decoded_username = None;
     app_state.auth_state.timezone = None;
     app_state.auth_state.phone_country = None;

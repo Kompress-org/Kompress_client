@@ -1,6 +1,6 @@
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
-use crate::dialog::{hide_dialog, show_loading_dialog, update_dialog};
+use crate::dialog::{hide_dialog, show_dialog, show_loading_dialog, update_dialog};
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
@@ -185,7 +185,18 @@ async fn refresh_admin_page(
     if let Page::Admin(admin_state) = &mut router.current {
         if let Err(e) = loader::refresh_admin_state(grpc_client, app_state, admin_state).await {
             error!("Failed to refresh admin state: {}", e);
-            app_state.interaction.command_message = format!("Error refreshing admin data: {}", e);
+            let message = format!("Error refreshing admin data: {:#}", e);
+            if app_state.interaction.command_message != message {
+                show_dialog(
+                    orchestrator,
+                    &crate::tr!("dialog-server-error-title"),
+                    &message,
+                    vec![crate::tr!("common-ok")],
+                    DialogPurpose::ServerRequestFailed,
+                );
+            }
+            app_state.interaction.command_message = message;
+            return true;
         }
         false
     } else {
@@ -209,8 +220,18 @@ async fn refresh_non_admin_page(
         .await
         {
             error!("Failed to refresh non-admin state: {}", e);
-            app_state.interaction.command_message =
-                format!("Error refreshing non-admin data: {}", e);
+            let message = format!("Error refreshing non-admin data: {:#}", e);
+            if app_state.interaction.command_message != message {
+                show_dialog(
+                    orchestrator,
+                    &crate::tr!("dialog-server-error-title"),
+                    &message,
+                    vec![crate::tr!("common-ok")],
+                    DialogPurpose::ServerRequestFailed,
+                );
+            }
+            app_state.interaction.command_message = message;
+            return true;
         }
         false
     } else {

@@ -14,13 +14,6 @@ pub const APP_NAME: &str = "komp_ac_client";
 pub const TOKEN_FILE_NAME: &str = "auth.token";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct StoredPermission {
-    /// Canonical object string, e.g. `data:acme/invoices` or `struct:table`.
-    pub object: String,
-    pub action: String,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct StoredAuthData {
     pub access_token: String,
     pub user_id: String,
@@ -28,8 +21,6 @@ pub struct StoredAuthData {
     pub username: String,
     pub timezone: String,
     pub phone_country: String,
-    #[serde(default)]
-    pub permissions: Vec<StoredPermission>,
     #[serde(default)]
     pub selected_profile: Option<String>,
 }
@@ -81,8 +72,7 @@ pub fn persist_selected_profile_for_auth(
     auth_state: &AuthState,
     selected_profile: Option<String>,
 ) -> Result<()> {
-    let should_persist_selection = auth_state.auth_token.is_some()
-        && matches!(auth_state.role.as_ref(), Some(role) if !role.is_admin());
+    let should_persist_selection = auth_state.auth_token.is_some() && auth_state.role.is_some();
 
     if !should_persist_selection {
         return Ok(());

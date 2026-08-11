@@ -1,11 +1,10 @@
 // src/services/auth.rs
 use anyhow::{Context, Result};
 use common::proto::komp_ac::auth::{
-    AuthResponse, AuthorizationSnapshot, GetAuthorizationRequest, LoginRequest, LoginResponse,
-    RegisterRequest, auth_service_client::AuthServiceClient,
+    AuthResponse, LoginRequest, LoginResponse, RegisterRequest,
+    auth_service_client::AuthServiceClient,
 };
 use tonic::Request;
-use tonic::metadata::MetadataValue;
 use tonic::transport::Channel;
 
 #[derive(Clone)]
@@ -58,16 +57,6 @@ impl AuthClient {
             phone_country,
         });
         let response = self.client.register(request).await?.into_inner();
-        Ok(response)
-    }
-
-    pub async fn get_authorization(&mut self, access_token: &str) -> Result<AuthorizationSnapshot> {
-        let mut request = Request::new(GetAuthorizationRequest {});
-        let auth_value = MetadataValue::try_from(format!("Bearer {access_token}"))
-            .context("Failed to encode authorization header")?;
-        request.metadata_mut().insert("authorization", auth_value);
-
-        let response = self.client.get_authorization(request).await?.into_inner();
         Ok(response)
     }
 }

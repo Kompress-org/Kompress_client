@@ -131,6 +131,7 @@ dialog-row-stale-title = Řádek se změnil na serveru
 dialog-row-id-conflict-title = ID řádku je již obsazené
 dialog-row-id-conflict-message = Vytvořit tato data jako nový řádek s nově přiděleným ID?
 dialog-save-error-title = Chyba uložení
+dialog-server-error-title = Požadavek na server selhal
 dialog-computed-values-changed-title = Vypočítané hodnoty se změnily
 dialog-computed-values-changed-message = Související data se během ukládání změnila. Vypočítaná pole se obnovují nejnovějšími daty ze serveru. Zkontrolujte je a uložte záznam znovu.
 dialog-computed-refresh-failed-title = Vypočítaná hodnota není dostupná

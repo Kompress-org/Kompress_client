@@ -4,7 +4,7 @@ use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::storage::ClientPaths;
-use crate::config::storage::storage::{StoredPermission, load_auth_data, save_auth_data};
+use crate::config::storage::storage::load_auth_data;
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
@@ -13,12 +13,11 @@ use crate::navigation::{Page, Router};
 use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
-use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
-use crate::state::pages::auth::{PermissionSet, UserRole};
+use crate::state::pages::auth::UserRole;
 use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::async_results::{
     process_form_save_result, process_import_result, process_login_result, process_register_result,
@@ -164,62 +163,16 @@ pub async fn run_ui() -> Result<()> {
 
     let mut auto_logged_in = false;
     match load_auth_data() {
-        Ok(Some(mut stored_data)) => {
+        Ok(Some(stored_data)) => {
             app_state.auth_state.auth_token = Some(stored_data.access_token.clone());
             app_state.auth_state.user_id = Some(stored_data.user_id.clone());
             app_state.auth_state.role = Some(UserRole::map_from_string(&stored_data.role));
-            app_state.auth_state.permissions = PermissionSet::from_pairs(
-                stored_data
-                    .permissions
-                    .iter()
-                    .map(|permission| (permission.object.clone(), permission.action.clone())),
-            );
             app_state.auth_state.decoded_username = Some(stored_data.username.clone());
             app_state.auth_state.timezone = Some(stored_data.timezone.clone());
             app_state.auth_state.phone_country = Some(stored_data.phone_country.clone());
             app_state.selected_profile = stored_data.selected_profile.clone();
             grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
 
-            match AuthClient::with_channel(grpc_client.channel()).await {
-                Ok(mut auth_client) => {
-                    match auth_client
-                        .get_authorization(&stored_data.access_token)
-                        .await
-                    {
-                        Ok(authorization) => {
-                            app_state.auth_state.role =
-                                Some(UserRole::map_from_string(&authorization.role));
-                            app_state.auth_state.permissions = PermissionSet::from_pairs(
-                                authorization.permissions.iter().map(|permission| {
-                                    (permission.object.clone(), permission.action.clone())
-                                }),
-                            );
-                            stored_data.role = authorization.role;
-                            stored_data.permissions = app_state
-                                .auth_state
-                                .permissions
-                                .iter()
-                                .map(|(object, action)| StoredPermission {
-                                    object: object.to_string(),
-                                    action: action.to_string(),
-                                })
-                                .collect();
-                            if let Err(e) = save_auth_data(&stored_data) {
-                                error!("Failed to save refreshed auth data: {}", e);
-                            }
-                        }
-                        Err(e) => {
-                            error!("Failed to refresh authorization snapshot: {}", e);
-                        }
-                    }
-                }
-                Err(e) => {
-                    error!(
-                        "Failed to create auth client for authorization refresh: {}",
-                        e
-                    );
-                }
-            }
             auto_logged_in = true;
             info!("Auth data loaded from file. User is auto-logged in.");
         }

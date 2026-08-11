@@ -30,6 +30,7 @@ pub enum DialogPurpose {
     ConfirmCloseUnsavedBuffer,
     /// Intro's Continue could not reach the form page.
     ContinueFailed,
+    ServerRequestFailed,
     // TODO in the future:
     // ConfirmQuit,
 }
@@ -47,6 +48,7 @@ impl DialogPurpose {
                 | Self::ExportFailed
                 | Self::ImportFailed
                 | Self::ContinueFailed
+                | Self::ServerRequestFailed
         )
     }
 

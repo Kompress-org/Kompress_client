@@ -1,7 +1,6 @@
 // src/state/pages/auth.rs
 
 use crate::buffer::AppView;
-use std::collections::HashSet;
 
 /// Strongly typed user roles. Only the structural roles are named: every data
 /// role is created by an admin at runtime, so the client cannot know them
@@ -12,41 +11,6 @@ pub enum UserRole {
     Admin,
     /// Any data role, including the seeded `guest` and `accountant`.
     Data(String),
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct PermissionSet {
-    permissions: HashSet<(String, String)>,
-}
-
-impl PermissionSet {
-    pub fn from_pairs<I, R, A>(permissions: I) -> Self
-    where
-        I: IntoIterator<Item = (R, A)>,
-        R: Into<String>,
-        A: Into<String>,
-    {
-        Self {
-            permissions: permissions
-                .into_iter()
-                .map(|(object, action)| (object.into(), action.into()))
-                .collect(),
-        }
-    }
-
-    /// Exact-match check against a canonical object string. Wildcard grants
-    /// are not expanded here: the server is the authority on what a grant
-    /// covers, and this set exists to shape the UI, not to guard anything.
-    pub fn can(&self, object: &str, action: &str) -> bool {
-        self.permissions
-            .contains(&(object.to_string(), action.to_string()))
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.permissions
-            .iter()
-            .map(|(object, action)| (object.as_str(), action.as_str()))
-    }
 }
 
 impl UserRole {
@@ -65,13 +29,6 @@ impl UserRole {
             UserRole::Data(role) => role.as_str(),
         }
     }
-
-    /// Whether this role designs the system rather than working inside it.
-    /// These are the roles that see the administration views and never the
-    /// data-entry ones.
-    pub fn is_admin(&self) -> bool {
-        matches!(self, UserRole::Superadmin | UserRole::Admin)
-    }
 }
 
 /// Represents the authenticated session state
@@ -80,7 +37,6 @@ pub struct AuthState {
     pub auth_token: Option<String>,
     pub user_id: Option<String>,
     pub role: Option<UserRole>,
-    pub permissions: PermissionSet,
     pub decoded_username: Option<String>,
     pub timezone: Option<String>,
     pub phone_country: Option<String>,
@@ -94,8 +50,7 @@ impl AuthState {
 
 pub fn default_view_for_role(role: Option<&UserRole>) -> AppView {
     match role {
-        Some(role) if role.is_admin() => AppView::Admin,
-        Some(_) => AppView::NonAdmin,
+        Some(_) => AppView::Admin,
         None => AppView::Login,
     }
 }
@@ -111,14 +66,9 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
         | AppView::AddTable { .. }
         | AppView::AddLogic { .. }
         | AppView::Import { .. }
-        | AppView::Export { .. } => match role {
-            Some(role) if role.is_admin() => view.clone(),
-            Some(_) => AppView::NonAdmin,
-            None => AppView::Login,
-        },
-        AppView::NonAdmin => match role {
-            Some(role) if role.is_admin() => AppView::Admin,
-            Some(_) => AppView::NonAdmin,
+        | AppView::Export { .. }
+        | AppView::NonAdmin => match role {
+            Some(_) => view.clone(),
             None => AppView::Login,
         },
         AppView::Print { context } => {
@@ -161,5 +111,36 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
                 AppView::Login
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authenticated_data_role_can_open_admin_view() {
+        let role = UserRole::Data("guest".to_string());
+
+        assert_eq!(
+            normalize_view_for_role(&AppView::Admin, Some(&role)),
+            AppView::Admin
+        );
+    }
+
+    #[test]
+    fn authenticated_admin_can_open_data_view() {
+        assert_eq!(
+            normalize_view_for_role(&AppView::NonAdmin, Some(&UserRole::Admin)),
+            AppView::NonAdmin
+        );
+    }
+
+    #[test]
+    fn unauthenticated_user_cannot_open_protected_view() {
+        assert_eq!(
+            normalize_view_for_role(&AppView::Admin, None),
+            AppView::Login
+        );
     }
 }

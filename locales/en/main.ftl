@@ -136,6 +136,7 @@ dialog-row-stale-title = Row changed on the server
 dialog-row-id-conflict-title = Row ID already occupied
 dialog-row-id-conflict-message = Create this data as a new row with a newly allocated ID?
 dialog-save-error-title = Save error
+dialog-server-error-title = Server request failed
 dialog-computed-values-changed-title = Computed values changed
 dialog-computed-values-changed-message = Related data changed while saving. Computed fields are being refreshed with the latest server data. Review them and save again.
 dialog-computed-refresh-failed-title = Computed value unavailable
