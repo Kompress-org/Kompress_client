@@ -139,6 +139,11 @@ pub fn system_defaults() -> CommandRegistry {
             ResolvedAction::Keybind(KeybindAction::DeleteEntry),
         ),
         (
+            "archive_entry",
+            "archive",
+            ResolvedAction::Keybind(KeybindAction::ArchiveEntry),
+        ),
+        (
             "find_file_palette_toggle",
             "ff",
             ResolvedAction::Keybind(KeybindAction::CommandLine(
@@ -172,4 +177,20 @@ pub fn system_defaults() -> CommandRegistry {
     }
 
     registry
+}
+
+#[cfg(test)]
+mod tests {
+    use super::system_defaults;
+    use crate::interaction::action::{KeybindAction, ResolvedAction};
+
+    #[test]
+    fn archive_command_resolves_to_archive_entry() {
+        let registry = system_defaults();
+
+        assert_eq!(
+            registry.match_action("archive"),
+            Some(&ResolvedAction::Keybind(KeybindAction::ArchiveEntry))
+        );
+    }
 }

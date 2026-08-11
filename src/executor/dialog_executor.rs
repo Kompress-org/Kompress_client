@@ -105,6 +105,21 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-deletion-cancelled");
             }
 
+            Some(DialogPurpose::ConfirmArchiveFormRow) => {
+                if index == 0 {
+                    if let Some(pending) = state.pending_form_archive.take() {
+                        return Some(AppAction::ArchiveFormRow {
+                            path: pending.path,
+                            save_after: false,
+                        });
+                    }
+                    return None;
+                }
+
+                state.pending_form_archive = None;
+                state.interaction.command_message = "Archiving cancelled.".to_string();
+            }
+
             Some(DialogPurpose::ConfirmPostAsNew) => {
                 if index == 0 {
                     if let Some(path) = state.pending_post_as_new_path.take() {

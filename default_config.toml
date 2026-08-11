@@ -68,6 +68,7 @@ revert = ["r"]
 find_file_palette_toggle = ["ff"]
 print = ["print"]
 delete = ["delete"]
+archive_entry = ["archive"]
 
 [picker]
 # Default ordering for the current-table form picker. Uncomment one example.

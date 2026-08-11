@@ -11,6 +11,7 @@ pub enum DialogPurpose {
     ChangePasswordFailed,
     ConfirmDeleteColumns,
     ConfirmDeleteFormRow,
+    ConfirmArchiveFormRow,
     ConfirmDeleteValidationLibraryItems,
     SaveTableSuccess,
     SaveLogicSuccess,

@@ -2220,6 +2220,23 @@ impl ActionExecutor {
                 ));
                 None
             }
+            AppAction::ConfirmArchiveFormRow { path } => {
+                let Some(form) = state.form_state_for_path_ref(&path) else {
+                    return None;
+                };
+                let message = crate::pages::forms::logic::archive_confirmation_message(form);
+                state.pending_form_archive =
+                    Some(crate::state::app::state::PendingFormArchive { path });
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
+                    crate::dialog::DialogData::new(
+                        "Archive entry",
+                        message,
+                        vec!["Archive".to_string(), crate::tr!("common-cancel")],
+                        crate::ui::handlers::context::DialogPurpose::ConfirmArchiveFormRow,
+                    ),
+                ));
+                None
+            }
             AppAction::PreviewCsvImport => {
                 if let Page::Import(page) = &mut router.current {
                     crate::pages::import_export::import::logic::handle_preview_csv_action(

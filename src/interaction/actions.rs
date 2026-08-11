@@ -162,7 +162,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         BindableActionInfo::new(
             ResolvedAction::Keybind(K::ArchiveEntry),
             "archive_entry",
-            "Archive the current global-table version",
+            "Archive the current table-row version",
         )
         .modes(NOR),
         BindableActionInfo::new(

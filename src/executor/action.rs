@@ -86,6 +86,9 @@ pub enum AppAction {
         path: String,
         record_id: i64,
     },
+    ConfirmArchiveFormRow {
+        path: String,
+    },
     ArchiveFormRow {
         path: String,
         save_after: bool,
