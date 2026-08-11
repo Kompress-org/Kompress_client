@@ -66,7 +66,7 @@ pub fn schedule_save_form(
         .editor_for_instance(&editor_instance)
         .map(|editor| editor.data_provider_mut())
     {
-        form_state.confirm_global_update = false;
+        form_state.confirm_versioned_update = false;
         form_state.confirmed_affected_profiles.clear();
         form_state.invalidate_pending_computed_recompute();
     }

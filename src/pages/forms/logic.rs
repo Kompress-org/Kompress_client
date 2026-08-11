@@ -291,7 +291,7 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if form_state.confirm_global_update {
+        let update_result = if form_state.confirm_versioned_update {
             grpc_client.put_table_data_confirmed(
                 profile_name.clone(),
                 table_name.clone(),
@@ -318,7 +318,7 @@ async fn persist_form_state(
         };
 
         if response.success {
-            form_state.confirm_global_update = false;
+            form_state.confirm_versioned_update = false;
             form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;

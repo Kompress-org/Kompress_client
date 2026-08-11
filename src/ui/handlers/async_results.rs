@@ -292,7 +292,7 @@ pub fn process_form_save_result(
                     } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error) {
                         let affected_profiles =
                             crate::pages::forms::versioned_update_affected_profiles(&failure.error);
-                        app_state.pending_global_update_path =
+                        app_state.pending_versioned_update_path =
                             Some(failure.editor_instance.path().to_string());
                         if let Some(form) = app_state
                             .form_state_for_path(failure.editor_instance.path())

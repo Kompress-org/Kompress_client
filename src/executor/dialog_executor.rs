@@ -118,7 +118,7 @@ impl ActionExecutor {
             }
 
             Some(DialogPurpose::ConfirmVersionedUpdate) => {
-                let Some(path) = state.pending_global_update_path.take() else {
+                let Some(path) = state.pending_versioned_update_path.take() else {
                     return None;
                 };
                 if index == 0 {
@@ -129,7 +129,7 @@ impl ActionExecutor {
                 }
                 if index == 1 {
                     if let Some(form) = state.form_state_for_path(&path) {
-                        form.confirm_global_update = true;
+                        form.confirm_versioned_update = true;
                     }
                     return Some(AppAction::FormSave { path });
                 }
