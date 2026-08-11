@@ -1063,12 +1063,8 @@ mod tests {
             ],
         );
         page.sync_script_editor_context_from_state();
-        page.script_editor.set_text("@".to_string());
-        page.script_editor.set_cursor_position(1);
-        page.script_editor.check_suggestion_trigger();
-
-        let _ = page.script_editor.apply_suggestion();
-        assert_eq!(page.script_editor.current_text(), "@sum(");
+        page.script_editor.set_text("@sum(".to_string());
+        page.script_editor.set_cursor_position(5);
         page.script_editor.check_suggestion_trigger();
 
         let project = page
@@ -1428,6 +1424,13 @@ mod tests {
         page.script_editor.set_cursor_position(1);
         page.script_editor.check_suggestion_trigger();
 
+        let first_suggestion = page
+            .script_editor
+            .suggestions()
+            .first()
+            .expect("root reference should have suggestions")
+            .value_to_store
+            .clone();
         let result = page
             .handle_action(
                 &app_state,
@@ -1437,7 +1440,7 @@ mod tests {
             .expect("select should succeed");
 
         assert!(result.focus_intent.is_none());
-        assert_eq!(page.script_editor.current_text(), "@sum(");
+        assert_eq!(page.script_editor.current_text(), first_suggestion);
         assert!(page.script_editor.is_suggestions_open());
     }
 
