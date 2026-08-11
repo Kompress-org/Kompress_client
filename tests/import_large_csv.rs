@@ -31,7 +31,6 @@ async fn admin_client() -> anyhow::Result<GrpcClient> {
         email,
         Some(password.to_string()),
         Some(password.to_string()),
-        Some("admin".to_string()),
         "UTC".to_string(),
         "SK".to_string(),
     )
