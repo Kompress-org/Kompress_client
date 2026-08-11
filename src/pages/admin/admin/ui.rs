@@ -306,18 +306,21 @@ pub fn render_admin_panel_admin(
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(3), Constraint::Length(3)])
         .split(buttons_area);
+    let (first_row_buttons, second_row_buttons) = buttons.split_at(4);
 
     // Row 1
     {
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Ratio(1, 5); 5])
+            .constraints(vec![
+                Constraint::Ratio(1, first_row_buttons.len() as u32);
+                first_row_buttons.len()
+            ])
             .split(button_rows[0]);
-        for i in 0..4 {
-            let (btn_index, label) = &buttons[i];
+        for (chunk, (btn_index, label)) in chunks.iter().zip(first_row_buttons) {
             render_button(
                 f,
-                chunks[i],
+                *chunk,
                 label,
                 focus_query.is_focused(&FocusTarget::Button(*btn_index)),
                 theme,
@@ -329,13 +332,15 @@ pub fn render_admin_panel_admin(
     {
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Ratio(1, 4); 4])
+            .constraints(vec![
+                Constraint::Ratio(1, second_row_buttons.len() as u32);
+                second_row_buttons.len()
+            ])
             .split(button_rows[1]);
-        for i in 4..9 {
-            let (btn_index, label) = &buttons[i];
+        for (chunk, (btn_index, label)) in chunks.iter().zip(second_row_buttons) {
             render_button(
                 f,
-                chunks[i - 4],
+                *chunk,
                 label,
                 focus_query.is_focused(&FocusTarget::Button(*btn_index)),
                 theme,
