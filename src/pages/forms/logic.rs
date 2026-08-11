@@ -129,11 +129,31 @@ pub fn is_row_id_conflict(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(error, common::grpc_error::ROW_ID_CONFLICT_REASON)
 }
 
-pub fn is_global_update_confirmation(error: &anyhow::Error) -> bool {
+pub fn is_versioned_update_confirmation(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(
         error,
-        common::grpc_error::GLOBAL_UPDATE_CONFIRMATION_REASON,
+        common::grpc_error::VERSIONED_UPDATE_CONFIRMATION_REASON,
     )
+}
+
+pub fn versioned_update_affected_profiles(error: &anyhow::Error) -> Vec<String> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .and_then(|status| {
+            status
+                .metadata()
+                .get(common::grpc_error::AFFECTED_PROFILES_METADATA_KEY)
+        })
+        .and_then(|value| value.to_str().ok())
+        .map(|profiles| {
+            profiles
+                .split(',')
+                .filter(|profile| !profile.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
@@ -278,6 +298,7 @@ async fn persist_form_state(
                 form_state.id,
                 converted_data,
                 form_state.row_revision,
+                form_state.confirmed_affected_profiles.clone(),
             )
             .await
         } else {
@@ -298,6 +319,7 @@ async fn persist_form_state(
 
         if response.success {
             form_state.confirm_global_update = false;
+            form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
             SaveOutcome::UpdatedExisting
@@ -545,15 +567,15 @@ pub fn handle_form_action(
         let Some(form) = state.form_state_for_path_ref(path) else {
             return PageActionResult::none();
         };
-        if !form.is_global || form.id <= 0 {
+        if form.id <= 0 {
             return PageActionResult::app(AppAction::ShowDialog {
                 title: "Archive entry".to_string(),
-                message: "Only a saved row from a global table can be archived.".to_string(),
+                message: "Only a saved row can be archived.".to_string(),
                 buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
             });
         }
-        return PageActionResult::app(AppAction::ArchiveGlobalFormRow {
+        return PageActionResult::app(AppAction::ArchiveFormRow {
             path: path.to_string(),
             save_after: false,
         });
@@ -975,13 +997,13 @@ pub fn handle_side_effect(
                 state.apply_form_draft_for_current_row(&path);
             }
         }
-        AppAction::ArchiveGlobalFormRow { path, save_after } => {
+        AppAction::ArchiveFormRow { path, save_after } => {
             let Some(form) = state.form_state_for_path_ref(&path).cloned() else {
                 return tui_pages::ActionExecution::Failed;
             };
             let result = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(grpc.archive_global_table_data(
-                    common::proto::komp_ac::tables_data::ArchiveGlobalTableDataRequest {
+                tokio::runtime::Handle::current().block_on(grpc.archive_table_data(
+                    common::proto::komp_ac::tables_data::ArchiveTableDataRequest {
                         profile_name: form.profile_name,
                         table_name: form.table_name,
                         id: form.id,

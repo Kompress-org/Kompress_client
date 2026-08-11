@@ -19,7 +19,7 @@ pub enum DialogPurpose {
     SaveFormFailed,
     RowStale,
     ConfirmPostAsNew,
-    ConfirmGlobalUpdate,
+    ConfirmVersionedUpdate,
     ComputedValuesChanged,
     ComputedRefreshFailed,
     ExportFailed,

@@ -117,12 +117,12 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
-            Some(DialogPurpose::ConfirmGlobalUpdate) => {
+            Some(DialogPurpose::ConfirmVersionedUpdate) => {
                 let Some(path) = state.pending_global_update_path.take() else {
                     return None;
                 };
                 if index == 0 {
-                    return Some(AppAction::ArchiveGlobalFormRow {
+                    return Some(AppAction::ArchiveFormRow {
                         path,
                         save_after: true,
                     });

@@ -1372,7 +1372,7 @@ impl ActionExecutor {
             | AppAction::FormChangePosition { .. }
             | AppAction::FormFetchData { .. }
             | AppAction::TriggerDeleteFormRow { .. }
-            | AppAction::ArchiveGlobalFormRow { .. }) => {
+            | AppAction::ArchiveFormRow { .. }) => {
                 let execution = crate::pages::forms::logic::handle_side_effect(
                     state,
                     grpc,

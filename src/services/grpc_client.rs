@@ -45,8 +45,8 @@ use common::proto::komp_ac::tables_data::{
     GetTableDataCountRequest, GetTableDataRequest, GetTableDataResponse, PostTableDataBulkRequest,
     PostTableDataBulkResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
     PutTableDataResponse, tables_data_client::TablesDataClient,
-    ArchiveGlobalTableDataRequest, ArchiveGlobalTableDataResponse,
-    GlobalTableUpdateImpactRequest, GlobalTableUpdateImpactResponse,
+    ArchiveTableDataRequest, ArchiveTableDataResponse,
+    TableUpdateImpactRequest, TableUpdateImpactResponse,
 };
 use prost_types::Value;
 use std::collections::HashMap;
@@ -566,7 +566,7 @@ impl GrpcClient {
         version: i64,
     ) -> Result<GetTableDataResponse> {
         let request = self.authenticated_request(
-            common::proto::komp_ac::tables_data::GetGlobalTableDataVersionRequest {
+            common::proto::komp_ac::tables_data::GetTableDataVersionRequest {
                 profile_name,
                 table_name,
                 id,
@@ -574,9 +574,9 @@ impl GrpcClient {
             },
         )?;
         Ok(self.tables_data_client
-            .get_global_table_data_version(request)
+            .get_table_data_version(request)
             .await
-            .context("gRPC GetGlobalTableDataVersion call failed")?
+            .context("gRPC GetTableDataVersion call failed")?
             .into_inner())
     }
 
@@ -669,34 +669,40 @@ impl GrpcClient {
         id: i64,
         data: HashMap<String, Value>,
         expected_revision: i64,
+        expected_affected_profiles: Vec<String>,
     ) -> Result<PutTableDataResponse> {
-        let request = self.authenticated_request(PutTableDataRequest {
-            profile_name,
-            table_name,
-            id,
-            data,
-            expected_revision,
-        })?;
+        let request = self.authenticated_request(
+            common::proto::komp_ac::tables_data::PutTableDataConfirmedRequest {
+                update: Some(PutTableDataRequest {
+                    profile_name,
+                    table_name,
+                    id,
+                    data,
+                    expected_revision,
+                }),
+                expected_affected_profiles,
+            },
+        )?;
         Ok(self.tables_data_client.put_table_data_confirmed(request).await
             .context("gRPC confirmed PutTableData call failed")?.into_inner())
     }
 
-    pub async fn get_global_table_update_impact(
+    pub async fn get_table_update_impact(
         &mut self,
-        request: GlobalTableUpdateImpactRequest,
-    ) -> Result<GlobalTableUpdateImpactResponse> {
+        request: TableUpdateImpactRequest,
+    ) -> Result<TableUpdateImpactResponse> {
         let request = self.authenticated_request(request)?;
-        Ok(self.tables_data_client.get_global_table_update_impact(request).await
-            .context("gRPC global update impact call failed")?.into_inner())
+        Ok(self.tables_data_client.get_table_update_impact(request).await
+            .context("gRPC table update impact call failed")?.into_inner())
     }
 
-    pub async fn archive_global_table_data(
+    pub async fn archive_table_data(
         &mut self,
-        request: ArchiveGlobalTableDataRequest,
-    ) -> Result<ArchiveGlobalTableDataResponse> {
+        request: ArchiveTableDataRequest,
+    ) -> Result<ArchiveTableDataResponse> {
         let request = self.authenticated_request(request)?;
-        Ok(self.tables_data_client.archive_global_table_data(request).await
-            .context("gRPC global row archive call failed")?.into_inner())
+        Ok(self.tables_data_client.archive_table_data(request).await
+            .context("gRPC row archive call failed")?.into_inner())
     }
 
     pub async fn save_document(
