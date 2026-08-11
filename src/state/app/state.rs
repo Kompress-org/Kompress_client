@@ -298,6 +298,7 @@ pub struct AppState {
     pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
     pub pending_form_delete: Option<PendingFormDelete>,
     pub pending_post_as_new_path: Option<String>,
+    pub pending_global_update_path: Option<String>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
 }
@@ -367,6 +368,7 @@ impl AppState {
             pending_form_picker_selection: None,
             pending_form_delete: None,
             pending_post_as_new_path: None,
+            pending_global_update_path: None,
 
             #[cfg(feature = "ui-debug")]
             debug_state: None,

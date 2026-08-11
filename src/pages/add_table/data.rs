@@ -354,6 +354,7 @@ pub enum AddTableStep {
 
 #[derive(Debug, Clone)]
 pub struct AddTableState {
+    pub scope_input: String,
     pub profile_name: String,
     pub profile_name_input: String,
     pub creating_new_profile: bool,
@@ -396,6 +397,7 @@ pub struct AddTableState {
 impl Default for AddTableState {
     fn default() -> Self {
         Self {
+            scope_input: "profile".to_string(),
             profile_name: "default".to_string(),
             profile_name_input: String::new(),
             creating_new_profile: false,
@@ -429,18 +431,23 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 11;
-    const PROFILE_NAME_FIELD_INDEX: usize = 0;
-    const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 1;
-    const TABLE_NAME_FIELD_INDEX: usize = 2;
-    const COLUMN_NAME_FIELD_INDEX: usize = 3;
-    const COLUMN_TYPE_FIELD_INDEX: usize = 4;
-    const TEMPORAL_TYPE_FIELD_INDEX: usize = 5;
-    const GTIN_TYPE_FIELD_INDEX: usize = 6;
-    const COLUMN_ROUNDING_FIELD_INDEX: usize = 7;
-    const COLUMN_CURRENCY_FIELD_INDEX: usize = 8;
-    const COLUMN_INDEXING_FIELD_INDEX: usize = 9;
-    const COLUMN_QUANTITY_LEDGER_FIELD_INDEX: usize = 10;
+    const FIELD_COUNT: usize = 12;
+    const SCOPE_FIELD_INDEX: usize = 0;
+    const PROFILE_NAME_FIELD_INDEX: usize = 1;
+    const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
+    const TABLE_NAME_FIELD_INDEX: usize = 3;
+    const COLUMN_NAME_FIELD_INDEX: usize = 4;
+    const COLUMN_TYPE_FIELD_INDEX: usize = 5;
+    const TEMPORAL_TYPE_FIELD_INDEX: usize = 6;
+    const GTIN_TYPE_FIELD_INDEX: usize = 7;
+    const COLUMN_ROUNDING_FIELD_INDEX: usize = 8;
+    const COLUMN_CURRENCY_FIELD_INDEX: usize = 9;
+    const COLUMN_INDEXING_FIELD_INDEX: usize = 10;
+    const COLUMN_QUANTITY_LEDGER_FIELD_INDEX: usize = 11;
+
+    pub fn is_global(&self) -> bool {
+        self.scope_input.eq_ignore_ascii_case("global")
+    }
 
     pub fn input_field_count(&self) -> usize {
         (0..Self::FIELD_COUNT)
@@ -754,6 +761,7 @@ impl DataProvider for AddTableState {
 
     fn field_name(&self, index: usize) -> &str {
         match index {
+            Self::SCOPE_FIELD_INDEX => "Scope",
             Self::PROFILE_NAME_FIELD_INDEX => "Profile name",
             Self::ACCOUNTING_CURRENCY_FIELD_INDEX => "Accounting currency",
             Self::TABLE_NAME_FIELD_INDEX => "Table name",
@@ -771,6 +779,7 @@ impl DataProvider for AddTableState {
 
     fn field_value(&self, index: usize) -> &str {
         match index {
+            Self::SCOPE_FIELD_INDEX => &self.scope_input,
             Self::PROFILE_NAME_FIELD_INDEX => &self.profile_name_input,
             Self::ACCOUNTING_CURRENCY_FIELD_INDEX => &self.accounting_currency,
             Self::TABLE_NAME_FIELD_INDEX => &self.table_name,
@@ -788,6 +797,7 @@ impl DataProvider for AddTableState {
 
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
+            Self::SCOPE_FIELD_INDEX => self.scope_input = value,
             Self::PROFILE_NAME_FIELD_INDEX => self.profile_name_input = value,
             Self::ACCOUNTING_CURRENCY_FIELD_INDEX => self.accounting_currency = value,
             Self::TABLE_NAME_FIELD_INDEX => self.table_name = value,
@@ -821,9 +831,9 @@ impl DataProvider for AddTableState {
         _context: FieldVisibilityContext,
     ) -> FieldVisibility {
         match field_index {
-            Self::PROFILE_NAME_FIELD_INDEX => FieldVisibility::when(self.creating_new_profile),
+            Self::PROFILE_NAME_FIELD_INDEX => FieldVisibility::when(self.creating_new_profile && !self.is_global()),
             Self::ACCOUNTING_CURRENCY_FIELD_INDEX => {
-                FieldVisibility::when(self.creating_new_profile)
+                FieldVisibility::when(self.creating_new_profile && !self.is_global())
             }
             Self::TEMPORAL_TYPE_FIELD_INDEX => {
                 FieldVisibility::when(self.is_temporal_column_input())
@@ -837,7 +847,8 @@ impl DataProvider for AddTableState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        self.is_profile_name_field(field_index)
+        field_index == Self::SCOPE_FIELD_INDEX
+            || self.is_profile_name_field(field_index)
             || (self.creating_new_profile
                 && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
             || (self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX)
@@ -850,7 +861,8 @@ impl DataProvider for AddTableState {
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        if self.is_profile_name_field(field_index)
+        if field_index == Self::SCOPE_FIELD_INDEX
+            || self.is_profile_name_field(field_index)
             || (self.creating_new_profile
                 && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
             || (self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX)
@@ -868,7 +880,9 @@ impl DataProvider for AddTableState {
     }
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
-        if self.is_profile_name_field(field_index) {
+        if field_index == Self::SCOPE_FIELD_INDEX {
+            fixed_suggestions(query, &["profile", "global"])
+        } else if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
         } else if self.creating_new_profile
             && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX

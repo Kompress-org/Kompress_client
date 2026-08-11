@@ -67,6 +67,11 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         ResolvedAction::Keybind(KeybindAction::DeleteEntry)
     );
     register_aliases!(
+        "archive_entry",
+        &commands.archive_entry,
+        ResolvedAction::Keybind(KeybindAction::ArchiveEntry)
+    );
+    register_aliases!(
         "find_file_palette_toggle",
         &commands.find_file_palette_toggle,
         ResolvedAction::Keybind(KeybindAction::CommandLine(

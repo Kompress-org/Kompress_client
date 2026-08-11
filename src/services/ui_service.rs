@@ -78,6 +78,11 @@ impl UiService {
                 )
             })
             .collect::<std::collections::HashMap<_, _>>();
+        let is_global = profile_details
+            .tables
+            .iter()
+            .find(|table| table.name == table_name)
+            .is_some_and(|table| table.global);
 
         let table_scripts: Vec<FormTableScript> = grpc_client
             .get_table_scripts(profile_name.to_string(), table_name.to_string())
@@ -244,6 +249,7 @@ impl UiService {
         }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+        form_state.is_global = is_global;
         form_state.set_reference_displays(reference_displays);
         form_state.set_child_references(child_references);
         let quantity_ledger_fields = form_state
@@ -576,10 +582,7 @@ impl UiService {
                 .await
                 .context("Failed to load selected filtered form row")?;
             let position = form_state.current_position;
-            form_state.update_from_response(LoadedFormRecord::from_position_response(
-                response.data,
-                position,
-            ))
+            form_state.update_from_response(LoadedFormRecord::from_table_response(response, position))
             .map_err(anyhow::Error::msg)?;
             crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
             Self::refresh_child_reference_counts(grpc_client, form_state).await?;
@@ -664,10 +667,7 @@ impl UiService {
             .await
             .context("Failed to load filtered form row data")?;
         let position = form_state.current_position;
-        form_state.update_from_response(LoadedFormRecord::from_position_response(
-            response.data,
-            position,
-        ))
+        form_state.update_from_response(LoadedFormRecord::from_table_response(response, position))
         .map_err(anyhow::Error::msg)?;
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
         Self::refresh_child_reference_counts(grpc_client, form_state).await?;
@@ -714,8 +714,8 @@ impl UiService {
             .await
         {
             Ok(response) => {
-                form_state.update_from_response(LoadedFormRecord::from_position_response(
-                    response.data,
+                form_state.update_from_response(LoadedFormRecord::from_table_response(
+                    response,
                     form_state.current_position,
                 ))
                 .map_err(anyhow::Error::msg)?;
@@ -803,10 +803,7 @@ impl UiService {
 
             if row_id == record_id {
                 form_state.total_count = total_count;
-                form_state.update_from_response(LoadedFormRecord::from_position_response(
-                    response.data,
-                    position,
-                ))
+                form_state.update_from_response(LoadedFormRecord::from_table_response(response, position))
                 .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;

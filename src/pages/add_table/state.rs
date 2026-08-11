@@ -173,7 +173,7 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
 
         let profile_name = self.state.effective_profile_name();
-        if let Some(error) =
+        if !self.state.is_global() && let Some(error) =
             validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
             return Ok(PageActionResult::app(save_error(error)));
@@ -232,7 +232,7 @@ impl AddTablePageState {
         self.sync_from_editor();
 
         let profile_name = self.state.effective_profile_name();
-        if self.state.creating_new_profile && profile_name.is_empty() {
+        if !self.state.is_global() && self.state.creating_new_profile && profile_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: crate::tr!("dialog-save-error-title"),
                 message: crate::tr!("error-profile-name-empty"),
@@ -244,7 +244,7 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
         self.sync_editor_from_state();
 
-        if let Some(error) =
+        if !self.state.is_global() && let Some(error) =
             validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
             return Ok(Some(save_error(error)));
@@ -399,7 +399,7 @@ impl Focusable for AddTablePageState {
 }
 
 fn validate_accounting_currency(state: &AddTableState) -> Option<String> {
-    if !state.creating_new_profile {
+    if !state.creating_new_profile || state.is_global() {
         return None;
     }
 

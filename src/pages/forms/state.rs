@@ -278,6 +278,8 @@ pub struct FormState {
     pub row_revision: i64,
     pub profile_name: String,
     pub table_name: String,
+    pub is_global: bool,
+    pub confirm_global_update: bool,
     pub total_count: u64,
     pub current_position: u64,
     pub active_filter: Option<FormFilter>,
@@ -298,6 +300,7 @@ pub struct FormState {
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
+    pub link_versions: HashMap<String, i64>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
     pub quantity_ledger_fields: HashSet<usize>,
@@ -328,12 +331,20 @@ pub struct ReferenceSuggestionResult {
 #[derive(Debug, Clone)]
 pub struct LoadedFormRecord {
     data: HashMap<String, String>,
+    link_versions: HashMap<String, i64>,
     position: u64,
 }
 
 impl LoadedFormRecord {
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
-        Self { data, position }
+        Self { data, link_versions: HashMap::new(), position }
+    }
+
+    pub fn from_table_response(
+        response: common::proto::komp_ac::tables_data::GetTableDataResponse,
+        position: u64,
+    ) -> Self {
+        Self { data: response.data, link_versions: response.link_versions, position }
     }
 }
 
@@ -343,6 +354,7 @@ pub struct PendingLinkHydration {
     pub field_index: usize,
     pub table_name: String,
     pub id: i64,
+    pub version: i64,
 }
 
 /// Immutable form fields backed by the configured display columns of a linked row.
@@ -448,6 +460,8 @@ impl FormState {
             row_revision: 0,
             profile_name,
             table_name,
+            is_global: false,
+            confirm_global_update: false,
             total_count: 0,
             current_position: 1,
             active_filter: None,
@@ -465,6 +479,7 @@ impl FormState {
             selected_suggestion_index: None,
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
+            link_versions: HashMap::new(),
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),
             quantity_ledger_fields: HashSet::new(),
@@ -831,6 +846,7 @@ impl FormState {
                     field_index: index,
                     table_name: field.link_target_table.clone()?,
                     id: self.values.get(index)?.trim().parse::<i64>().ok()?,
+                    version: self.link_versions.get(&field.data_key).copied().unwrap_or(0),
                 })
             })
             .collect()
@@ -914,12 +930,14 @@ impl FormState {
         }
         self.deactivate_autocomplete();
         self.link_display_map.clear();
+        self.link_versions.clear();
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
         let response_data = &record.data;
+        self.link_versions = record.link_versions.clone();
         let values = self
             .fields
             .iter()
@@ -1933,6 +1951,7 @@ mod tests {
                 field_index: 0,
                 table_name: "customer".to_string(),
                 id: 42,
+                version: 0,
             }]
         );
 

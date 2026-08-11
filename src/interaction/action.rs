@@ -73,6 +73,8 @@ pub enum KeybindAction {
     NextEntry,
     #[strum(serialize = "delete_entry")]
     DeleteEntry,
+    #[strum(serialize = "archive_entry")]
+    ArchiveEntry,
     #[strum(serialize = "go_to_definition")]
     GoToDefinition,
 

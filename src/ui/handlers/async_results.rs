@@ -289,6 +289,24 @@ pub fn process_form_save_result(
                             vec![crate::tr!("common-ok")],
                             DialogPurpose::ComputedValuesChanged,
                         );
+                    } else if crate::pages::forms::is_global_update_confirmation(&failure.error) {
+                        app_state.pending_global_update_path =
+                            Some(failure.editor_instance.path().to_string());
+                        app_state.interaction.command_message = crate::tr!(
+                            "status-save-failed",
+                            "error" => format!("{}", failure.error)
+                        );
+                        show_dialog(
+                            orchestrator,
+                            "Shared data is in use",
+                            &format!("{:#}", failure.error),
+                            vec![
+                                "Archive first".to_string(),
+                                "Update anyway".to_string(),
+                                crate::tr!("common-cancel"),
+                            ],
+                            DialogPurpose::ConfirmGlobalUpdate,
+                        );
                     } else if crate::pages::forms::is_row_stale(&failure.error) {
                         app_state.interaction.command_message = crate::tr!(
                             "status-save-failed",

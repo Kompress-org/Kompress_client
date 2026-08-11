@@ -160,6 +160,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(NOR),
         BindableActionInfo::new(
+            ResolvedAction::Keybind(K::ArchiveEntry),
+            "archive_entry",
+            "Archive the current global-table version",
+        )
+        .modes(NOR),
+        BindableActionInfo::new(
             ResolvedAction::Keybind(K::GoToDefinition),
             "go_to_definition",
             "Go to the table this reference field points at",

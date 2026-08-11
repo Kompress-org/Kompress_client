@@ -30,7 +30,12 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     let profile_name = form_state.profile_name.clone();
     for pending in form_state.pending_link_hydrations() {
         let response = grpc_client
-            .get_table_data(profile_name.clone(), pending.table_name.clone(), pending.id)
+            .get_table_data_version(
+                profile_name.clone(),
+                pending.table_name.clone(),
+                pending.id,
+                pending.version,
+            )
             .await;
         let Ok(response) = response else {
             tracing::debug!(
@@ -122,6 +127,13 @@ pub fn is_row_stale(error: &anyhow::Error) -> bool {
 
 pub fn is_row_id_conflict(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(error, common::grpc_error::ROW_ID_CONFLICT_REASON)
+}
+
+pub fn is_global_update_confirmation(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(
+        error,
+        common::grpc_error::GLOBAL_UPDATE_CONFIRMATION_REASON,
+    )
 }
 
 fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
@@ -259,8 +271,8 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = grpc_client
-            .put_table_data(
+        let update_result = if form_state.confirm_global_update {
+            grpc_client.put_table_data_confirmed(
                 profile_name.clone(),
                 table_name.clone(),
                 form_state.id,
@@ -268,13 +280,24 @@ async fn persist_form_state(
                 form_state.row_revision,
             )
             .await
-            .context("Failed to put (update) table data");
+        } else {
+            grpc_client.put_table_data(
+                profile_name.clone(),
+                table_name.clone(),
+                form_state.id,
+                converted_data,
+                form_state.row_revision,
+            )
+            .await
+        }
+        .context("Failed to put (update) table data");
         let response = match update_result {
             Ok(result) => result,
             Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
         };
 
         if response.success {
+            form_state.confirm_global_update = false;
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
             SaveOutcome::UpdatedExisting
@@ -518,6 +541,23 @@ pub fn handle_form_action(
     path: &str,
     state: &AppState,
 ) -> PageActionResult {
+    if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry)) {
+        let Some(form) = state.form_state_for_path_ref(path) else {
+            return PageActionResult::none();
+        };
+        if !form.is_global || form.id <= 0 {
+            return PageActionResult::app(AppAction::ShowDialog {
+                title: "Archive entry".to_string(),
+                message: "Only a saved row from a global table can be archived.".to_string(),
+                buttons: vec![crate::tr!("common-ok")],
+                purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
+            });
+        }
+        return PageActionResult::app(AppAction::ArchiveGlobalFormRow {
+            path: path.to_string(),
+            save_after: false,
+        });
+    }
     if matches!(action, ResolvedAction::Keybind(KeybindAction::DeleteEntry)) {
         let Some(form) = state.form_state_for_path_ref(path) else {
             return PageActionResult::none();
@@ -933,6 +973,46 @@ pub fn handle_side_effect(
                     }
                 }
                 state.apply_form_draft_for_current_row(&path);
+            }
+        }
+        AppAction::ArchiveGlobalFormRow { path, save_after } => {
+            let Some(form) = state.form_state_for_path_ref(&path).cloned() else {
+                return tui_pages::ActionExecution::Failed;
+            };
+            let result = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(grpc.archive_global_table_data(
+                    common::proto::komp_ac::tables_data::ArchiveGlobalTableDataRequest {
+                        profile_name: form.profile_name,
+                        table_name: form.table_name,
+                        id: form.id,
+                        expected_revision: form.row_revision,
+                    },
+                ))
+            });
+            match result {
+                Ok(response) if response.success => {
+                    if let Some(form) = state.form_state_for_path(&path) {
+                        form.row_revision = response.row_revision;
+                    }
+                    state.interaction.command_message = format!(
+                        "Archived current version for profiles: {}",
+                        if response.affected_profiles.is_empty() {
+                            "none".to_string()
+                        } else {
+                            response.affected_profiles.join(", ")
+                        }
+                    );
+                    if save_after {
+                        return crate::pages::forms::event::schedule_save_form(
+                            state, grpc, &path, action_ticket,
+                        );
+                    }
+                }
+                Ok(_) => return tui_pages::ActionExecution::Failed,
+                Err(error) => {
+                    state.interaction.command_message = format!("Archive failed: {error:#}");
+                    return tui_pages::ActionExecution::Failed;
+                }
             }
         }
         AppAction::TriggerDeleteFormRow { path, record_id } => {

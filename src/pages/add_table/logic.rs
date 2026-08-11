@@ -47,6 +47,7 @@ async fn handle_save_table_action(
         } else {
             String::new()
         },
+        global: add_table_state.is_global(),
     };
 
     let response = grpc_client.post_table_definition(request).await?;

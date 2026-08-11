@@ -117,6 +117,25 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
+            Some(DialogPurpose::ConfirmGlobalUpdate) => {
+                let Some(path) = state.pending_global_update_path.take() else {
+                    return None;
+                };
+                if index == 0 {
+                    return Some(AppAction::ArchiveGlobalFormRow {
+                        path,
+                        save_after: true,
+                    });
+                }
+                if index == 1 {
+                    if let Some(form) = state.form_state_for_path(&path) {
+                        form.confirm_global_update = true;
+                    }
+                    return Some(AppAction::FormSave { path });
+                }
+                state.interaction.command_message = crate::tr!("status-save-cancelled");
+            }
+
             Some(DialogPurpose::ConfirmDeleteValidationLibraryItems) => {
                 if index == 0 {
                     let targets = state.interaction.pending_validation_delete_targets.clone();

@@ -86,6 +86,10 @@ pub enum AppAction {
         path: String,
         record_id: i64,
     },
+    ArchiveGlobalFormRow {
+        path: String,
+        save_after: bool,
+    },
     SetSelectedProfile {
         profile_name: Option<String>,
     },

@@ -22,19 +22,21 @@ pub async fn refresh_active_add_table_relations(
     };
 
     // Read the live editor state without disturbing what the user is typing.
-    let (column_types_loaded, profiles_loaded, effective_profile, relations_loaded_for) = {
+    let (column_types_loaded, profiles_loaded, effective_profile, global, relations_loaded_for) = {
         let data = page.editor.data_provider();
         (
             data.column_types_loaded,
             data.profiles_loaded,
             data.effective_profile_name(),
+            data.is_global(),
             data.relations_loaded_for_profile.clone(),
         )
     };
 
     let needs_column_types = !column_types_loaded;
     let needs_profiles = !profiles_loaded;
-    let needs_relations = relations_loaded_for.as_deref() != Some(effective_profile.as_str());
+    let relation_scope = format!("{}:{effective_profile}", if global { "global" } else { "profile" });
+    let needs_relations = relations_loaded_for.as_deref() != Some(relation_scope.as_str());
     if !needs_column_types && !needs_profiles && !needs_relations {
         return Ok(false);
     }
@@ -82,7 +84,20 @@ pub async fn refresh_active_add_table_relations(
     }
 
     if needs_relations {
-        match app_state
+        if global {
+            let global_tables = app_state.profile_tree.profiles.iter()
+                .flat_map(|profile| profile.tables.iter())
+                .filter(|table| table.global)
+                .map(|table| table.name.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter().collect::<Vec<_>>();
+            page.state.existing_profile_tables = app_state.profile_tree.profiles.iter()
+                .flat_map(|profile| profile.tables.iter())
+                .map(|table| table.name.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter().collect();
+            page.state.set_available_relation_tables(global_tables);
+        } else { match app_state
             .profile_tree
             .profiles
             .iter()
@@ -105,8 +120,8 @@ pub async fn refresh_active_add_table_relations(
                 page.state.existing_profile_tables.clear();
                 page.state.relation_tables.clear();
             }
-        }
-        page.state.relations_loaded_for_profile = Some(effective_profile);
+        }}
+        page.state.relations_loaded_for_profile = Some(relation_scope);
     }
 
     page.sync_editor_from_state();

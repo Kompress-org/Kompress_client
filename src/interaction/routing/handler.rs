@@ -180,6 +180,7 @@ impl ActionDecider {
                     KeybindAction::PreviousEntry
                     | KeybindAction::NextEntry
                     | KeybindAction::DeleteEntry
+                    | KeybindAction::ArchiveEntry
                     | KeybindAction::GoToDefinition
                         if matches!(page_id, PageIdentifier::Form(_)) =>
                     {
