@@ -423,6 +423,7 @@ impl FormState {
                         ResolvedTableLinkStatus::Unavailable => {
                             "Current row unavailable".to_string()
                         }
+                        ResolvedTableLinkStatus::Deleted => "Current row deleted".to_string(),
                     },
                 ));
 
@@ -1644,6 +1645,17 @@ mod tests {
         assert!(rows.contains(&("Saved version".to_string(), "2".to_string())));
         assert!(rows.contains(&("Current version".to_string(), "7".to_string())));
         assert!(rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
+
+        let link = state.resolved_links.get_mut("customer").unwrap();
+        link.status =
+            common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Deleted as i32;
+        link.newer = None;
+        let (_, deleted_rows) = state.semantic_data_menu(0).expect("deleted link data menu");
+        assert!(deleted_rows.contains(&(
+            "Status".to_string(),
+            "Current row deleted".to_string(),
+        )));
+        assert!(!deleted_rows.iter().any(|(label, _)| label == "Current version"));
     }
 
     #[test]
