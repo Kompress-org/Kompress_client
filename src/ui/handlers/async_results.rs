@@ -14,7 +14,7 @@ use anyhow::Result;
 use tokio::sync::mpsc;
 use tracing::error;
 
-pub fn process_login_result(
+pub async fn process_login_result(
     receiver: &mut mpsc::Receiver<LoginResult>,
     router: &mut Router,
     app_state: &mut AppState,
@@ -27,6 +27,24 @@ pub fn process_login_result(
     };
 
     match receiver.try_recv() {
+        Ok(LoginResult::Success(response)) => {
+            grpc_client.set_auth_token(Some(response.access_token.clone()));
+            let result = match grpc_client.get_profile_tree().await {
+                Ok(profile_tree) => {
+                    app_state.profile_tree = profile_tree;
+                    LoginResult::Success(response)
+                }
+                Err(error) => {
+                    grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
+                    LoginResult::ConnectionError(format!(
+                        "Login succeeded, but the authorized profile tree could not be loaded: {error:#}"
+                    ))
+                }
+            };
+            let needs_redraw = login::handle_login_result(result, app_state, page, orchestrator);
+            grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
+            needs_redraw
+        }
         Ok(result) => {
             let needs_redraw = login::handle_login_result(result, app_state, page, orchestrator);
             grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());

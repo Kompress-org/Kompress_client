@@ -14,7 +14,7 @@ use common::proto::komp_ac::document_data::{
     document_data_service_client::DocumentDataServiceClient,
 };
 use common::proto::komp_ac::search::{
-    ColumnConstraint, MatchMode, SearchOrder, SearchResponse,
+    ColumnConstraint, MatchMode, SearchOrder, SearchRequest, SearchResponse,
 };
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, PostTableDefinitionRequest,
@@ -87,6 +87,15 @@ impl PostOperation {
     }
 }
 
+fn request_with_auth_token<T>(auth_token: Option<&str>, message: T) -> Result<Request<T>> {
+    let token = auth_token.context("Authentication is required for this request")?;
+    let mut request = Request::new(message);
+    let auth_value = MetadataValue::try_from(format!("Bearer {token}"))
+        .context("Failed to encode authorization header")?;
+    request.metadata_mut().insert("authorization", auth_value);
+    Ok(request)
+}
+
 #[derive(Clone)]
 pub struct GrpcClient {
     channel: Channel,
@@ -154,33 +163,26 @@ impl GrpcClient {
         row_id: i64,
         row_data: HashMap<String, String>,
     ) -> Result<HydrateScriptDependenciesResponse> {
+        let request = self.authenticated_request(HydrateScriptDependenciesRequest {
+            profile_name,
+            table_name,
+            row_id,
+            row_data,
+        })?;
         let response = self
             .table_script_client
-            .hydrate_script_dependencies(Request::new(HydrateScriptDependenciesRequest {
-                profile_name,
-                table_name,
-                row_id,
-                row_data,
-            }))
+            .hydrate_script_dependencies(request)
             .await
             .context("gRPC HydrateScriptDependencies call failed")?;
         Ok(response.into_inner())
     }
 
-    fn tables_data_request<T>(&self, message: T) -> Result<Request<T>> {
-        let mut request = Request::new(message);
-
-        if let Some(token) = &self.auth_token {
-            let auth_value = MetadataValue::try_from(format!("Bearer {token}"))
-                .context("Failed to encode authorization header")?;
-            request.metadata_mut().insert("authorization", auth_value);
-        }
-
-        Ok(request)
+    fn authenticated_request<T>(&self, message: T) -> Result<Request<T>> {
+        request_with_auth_token(self.auth_token.as_deref(), message)
     }
 
     pub async fn get_journal(&mut self, profile_name: String, journal_id: i64) -> Result<Journal> {
-        let request = self.tables_data_request(GetJournalRequest {
+        let request = self.authenticated_request(GetJournalRequest {
             profile_name,
             journal_id,
             include_deleted: false,
@@ -200,7 +202,7 @@ impl GrpcClient {
         page_size: i32,
         page_token: String,
     ) -> Result<SearchJournalsResponse> {
-        let request = self.tables_data_request(SearchJournalsRequest {
+        let request = self.authenticated_request(SearchJournalsRequest {
             profile_name,
             name_query,
             page_size,
@@ -224,9 +226,10 @@ impl GrpcClient {
             profile_name,
             table_name,
         };
+        let request = self.authenticated_request(req)?;
         let resp = self
             .table_validation_client
-            .get_table_validation(tonic::Request::new(req))
+            .get_table_validation(request)
             .await
             .context("gRPC GetTableValidation call failed")?;
         Ok(resp.into_inner())
@@ -245,9 +248,10 @@ impl GrpcClient {
             data_key,
             validation: Some(validation),
         };
+        let request = self.authenticated_request(req)?;
         let resp = self
             .table_validation_client
-            .update_field_validation(tonic::Request::new(req))
+            .update_field_validation(request)
             .await
             .context("gRPC UpdateFieldValidation call failed")?;
         Ok(resp.into_inner())
@@ -257,9 +261,10 @@ impl GrpcClient {
         &mut self,
         request: UpsertValidationRuleRequest,
     ) -> Result<UpsertValidationRuleResponse> {
+        let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
-            .upsert_validation_rule(tonic::Request::new(request))
+            .upsert_validation_rule(request)
             .await
             .map_err(|e| anyhow!("gRPC UpsertValidationRule call failed: {}", e))?;
         Ok(resp.into_inner())
@@ -269,9 +274,10 @@ impl GrpcClient {
         &mut self,
         request: UpsertValidationSetRequest,
     ) -> Result<UpsertValidationSetResponse> {
+        let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
-            .upsert_validation_set(tonic::Request::new(request))
+            .upsert_validation_set(request)
             .await
             .map_err(|e| anyhow!("gRPC UpsertValidationSet call failed: {}", e))?;
         Ok(resp.into_inner())
@@ -281,9 +287,10 @@ impl GrpcClient {
         &mut self,
         request: DeleteValidationRuleRequest,
     ) -> Result<DeleteValidationRuleResponse> {
+        let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
-            .delete_validation_rule(tonic::Request::new(request))
+            .delete_validation_rule(request)
             .await
             .context("gRPC DeleteValidationRule call failed")?;
         Ok(resp.into_inner())
@@ -293,9 +300,10 @@ impl GrpcClient {
         &mut self,
         request: DeleteValidationSetRequest,
     ) -> Result<DeleteValidationSetResponse> {
+        let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
-            .delete_validation_set(tonic::Request::new(request))
+            .delete_validation_set(request)
             .await
             .context("gRPC DeleteValidationSet call failed")?;
         Ok(resp.into_inner())
@@ -306,9 +314,10 @@ impl GrpcClient {
         profile_name: String,
     ) -> Result<ListValidationRulesResponse> {
         let req = ListValidationRulesRequest { profile_name };
+        let request = self.authenticated_request(req)?;
         let resp = self
             .table_validation_client
-            .list_validation_rules(tonic::Request::new(req))
+            .list_validation_rules(request)
             .await
             .context("gRPC ListValidationRules call failed")?;
         Ok(resp.into_inner())
@@ -319,9 +328,10 @@ impl GrpcClient {
         profile_name: String,
     ) -> Result<ListValidationSetsResponse> {
         let req = ListValidationSetsRequest { profile_name };
+        let request = self.authenticated_request(req)?;
         let resp = self
             .table_validation_client
-            .list_validation_sets(tonic::Request::new(req))
+            .list_validation_sets(request)
             .await
             .context("gRPC ListValidationSets call failed")?;
         Ok(resp.into_inner())
@@ -331,9 +341,10 @@ impl GrpcClient {
         &mut self,
         request: ApplyValidationSetRequest,
     ) -> Result<ApplyValidationSetResponse> {
+        let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
-            .apply_validation_set(tonic::Request::new(request))
+            .apply_validation_set(request)
             .await
             .context("gRPC ApplyValidationSet call failed")?;
         Ok(resp.into_inner())
@@ -343,9 +354,10 @@ impl GrpcClient {
         &mut self,
         request: ReplaceTableValidationRequest,
     ) -> Result<ReplaceTableValidationResponse> {
+        let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
-            .replace_table_validation(tonic::Request::new(request))
+            .replace_table_validation(request)
             .await
             .context("gRPC ReplaceTableValidation call failed")?;
         Ok(resp.into_inner())
@@ -360,7 +372,7 @@ impl GrpcClient {
             profile_name,
             table_names,
         };
-        let request = tonic::Request::new(grpc_request);
+        let request = self.authenticated_request(grpc_request)?;
         let response = self
             .table_structure_client
             .get_table_structure(request)
@@ -394,7 +406,7 @@ impl GrpcClient {
     }
 
     pub async fn get_profile_tree(&mut self) -> Result<ProfileTreeResponse> {
-        let request = tonic::Request::new(Empty::default());
+        let request = self.authenticated_request(Empty::default())?;
         let response = self
             .table_definition_client
             .get_profile_tree(request)
@@ -404,7 +416,7 @@ impl GrpcClient {
     }
 
     pub async fn list_column_types(&mut self) -> Result<ListColumnTypesResponse> {
-        let request = tonic::Request::new(Empty::default());
+        let request = self.authenticated_request(Empty::default())?;
         let response = self
             .table_definition_client
             .list_column_types(request)
@@ -417,9 +429,10 @@ impl GrpcClient {
         &mut self,
         profile_name: String,
     ) -> Result<GetProfileDetailsResponse> {
+        let request = self.authenticated_request(GetProfileDetailsRequest { profile_name })?;
         let response = self
             .table_definition_client
-            .get_profile_details(Request::new(GetProfileDetailsRequest { profile_name }))
+            .get_profile_details(request)
             .await
             .context("gRPC GetProfileDetails call failed")?;
         Ok(response.into_inner())
@@ -429,7 +442,7 @@ impl GrpcClient {
         &mut self,
         request: PostTableDefinitionRequest,
     ) -> Result<TableDefinitionResponse> {
-        let tonic_request = tonic::Request::new(request);
+        let tonic_request = self.authenticated_request(request)?;
         let response = self
             .table_definition_client
             .post_table_definition(tonic_request)
@@ -442,7 +455,7 @@ impl GrpcClient {
         &mut self,
         request: RenameColumnAliasRequest,
     ) -> Result<RenameColumnAliasResponse> {
-        let tonic_request = tonic::Request::new(request);
+        let tonic_request = self.authenticated_request(request)?;
         let response = self
             .table_definition_client
             .rename_column_alias(tonic_request)
@@ -455,7 +468,7 @@ impl GrpcClient {
         &mut self,
         request: PostTableScriptRequest,
     ) -> Result<TableScriptResponse> {
-        let tonic_request = tonic::Request::new(request);
+        let tonic_request = self.authenticated_request(request)?;
         let response = self
             .table_script_client
             .post_table_script(tonic_request)
@@ -469,10 +482,10 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
     ) -> Result<GetTableScriptsResponse> {
-        let request = tonic::Request::new(GetTableScriptsRequest {
+        let request = self.authenticated_request(GetTableScriptsRequest {
             profile_name,
             table_name,
-        });
+        })?;
         let response = self
             .table_script_client
             .get_table_scripts(request)
@@ -491,7 +504,7 @@ impl GrpcClient {
             profile_name,
             table_name,
         };
-        let request = self.tables_data_request(grpc_request)?;
+        let request = self.authenticated_request(grpc_request)?;
         let response = self
             .tables_data_client
             .get_table_data_count(request)
@@ -513,7 +526,7 @@ impl GrpcClient {
             table_name,
             position,
         };
-        let request = self.tables_data_request(grpc_request)?;
+        let request = self.authenticated_request(grpc_request)?;
         let response = self
             .tables_data_client
             .get_table_data_by_position(request)
@@ -534,7 +547,7 @@ impl GrpcClient {
             table_name,
             id,
         };
-        let request = self.tables_data_request(grpc_request)?;
+        let request = self.authenticated_request(grpc_request)?;
         let response = self
             .tables_data_client
             .get_table_data(request)
@@ -557,7 +570,7 @@ impl GrpcClient {
             record_id,
             expected_revision,
         };
-        let request = self.tables_data_request(grpc_request)?;
+        let request = self.authenticated_request(grpc_request)?;
         let response = self
             .tables_data_client
             .delete_table_data(request)
@@ -578,7 +591,7 @@ impl GrpcClient {
             table_name,
             data,
         };
-        let mut request = self.tables_data_request(grpc_request)?;
+        let mut request = self.authenticated_request(grpc_request)?;
         operation.add_metadata(&mut request)?;
         let response = self
             .tables_data_client
@@ -592,7 +605,7 @@ impl GrpcClient {
         &mut self,
         request: PostTableDataBulkRequest,
     ) -> Result<PostTableDataBulkResponse> {
-        let request = self.tables_data_request(request)?;
+        let request = self.authenticated_request(request)?;
         let response = self
             .tables_data_client
             .post_table_data_bulk(request)
@@ -616,7 +629,7 @@ impl GrpcClient {
             data,
             expected_revision,
         };
-        let request = self.tables_data_request(grpc_request)?;
+        let request = self.authenticated_request(grpc_request)?;
         let response = self
             .tables_data_client
             .put_table_data(request)
@@ -629,7 +642,7 @@ impl GrpcClient {
         &mut self,
         request: SaveDocumentRequest,
     ) -> Result<SaveDocumentResponse> {
-        let request = self.tables_data_request(request)?;
+        let request = self.authenticated_request(request)?;
         let response = self
             .document_data_client
             .save_document(request)
@@ -642,7 +655,7 @@ impl GrpcClient {
         &mut self,
         request: UpdateDocumentRequest,
     ) -> Result<UpdateDocumentResponse> {
-        let request = self.tables_data_request(request)?;
+        let request = self.authenticated_request(request)?;
         let response = self
             .document_data_client
             .update_document(request)
@@ -655,7 +668,7 @@ impl GrpcClient {
         &mut self,
         request: GetDocumentsRequest,
     ) -> Result<GetDocumentsResponse> {
-        let request = self.tables_data_request(request)?;
+        let request = self.authenticated_request(request)?;
         let response = self
             .document_data_client
             .get_documents(request)
@@ -668,7 +681,7 @@ impl GrpcClient {
         &mut self,
         request: GetDocumentRequest,
     ) -> Result<GetDocumentResponse> {
-        let request = self.tables_data_request(request)?;
+        let request = self.authenticated_request(request)?;
         let response = self
             .document_data_client
             .get_document(request)
@@ -681,7 +694,7 @@ impl GrpcClient {
         &mut self,
         request: GetDocumentVersionRequest,
     ) -> Result<GetDocumentVersionResponse> {
-        let request = self.tables_data_request(request)?;
+        let request = self.authenticated_request(request)?;
         let response = self
             .document_data_client
             .get_document_version(request)
@@ -700,17 +713,16 @@ impl GrpcClient {
         offset: Option<u32>,
         order: Option<SearchOrder>,
     ) -> Result<SearchResponse> {
-        self.search_client
-            .search(
-                profile_name,
-                table_name,
-                free_query,
-                must,
-                limit,
-                offset,
-                order,
-            )
-            .await
+        let request = self.authenticated_request(SearchRequest {
+            profile_name,
+            table_name,
+            free_query,
+            must,
+            limit,
+            offset,
+            order,
+        })?;
+        self.search_client.search(request).await
     }
 
     pub async fn count_table_rows(
@@ -768,7 +780,7 @@ impl GrpcClient {
 
 #[cfg(test)]
 mod tests {
-    use super::PostOperation;
+    use super::{PostOperation, request_with_auth_token};
     use tonic::Request;
     use uuid::Uuid;
 
@@ -800,6 +812,31 @@ mod tests {
                 .to_str()
                 .unwrap(),
             "2026-07-30T12:00:00Z"
+        );
+    }
+
+    #[test]
+    fn authenticated_request_adds_bearer_token() {
+        let request = request_with_auth_token(Some("access-token"), ()).unwrap();
+
+        assert_eq!(
+            request
+                .metadata()
+                .get("authorization")
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "Bearer access-token"
+        );
+    }
+
+    #[test]
+    fn authenticated_request_requires_token() {
+        let error = request_with_auth_token(None, ()).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "Authentication is required for this request"
         );
     }
 }

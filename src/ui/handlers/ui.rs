@@ -4,7 +4,7 @@ use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
 use crate::config::storage::ClientPaths;
-use crate::config::storage::storage::load_auth_data;
+use crate::config::storage::storage::{delete_auth_data, load_auth_data};
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
@@ -193,9 +193,26 @@ pub async fn run_ui() -> Result<()> {
     // INITIAL APP SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    UiService::initialize_app_state(&mut grpc_client, &mut app_state)
-        .await
-        .context("Failed to initialize app state")?;
+    if auto_logged_in {
+        match UiService::initialize_app_state(&mut grpc_client, &mut app_state).await {
+            Ok(()) => {}
+            Err(error) if error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<tonic::Status>()
+                    .is_some_and(|status| status.code() == tonic::Code::Unauthenticated)
+            }) => {
+                error!("Stored authentication is no longer valid: {error:#}");
+                app_state.auth_state = Default::default();
+                app_state.selected_profile = None;
+                grpc_client.set_auth_token(None);
+                auto_logged_in = false;
+                if let Err(delete_error) = delete_auth_data() {
+                    error!("Failed to delete invalid stored authentication: {delete_error}");
+                }
+            }
+            Err(error) => return Err(error).context("Failed to initialize app state"),
+        }
+    }
 
     let initial_view = AppView::Intro;
     let (_, focus_intent) = NavigationCoordinator::navigate(
@@ -381,7 +398,8 @@ pub async fn run_ui() -> Result<()> {
                 &mut app_state,
                 &mut grpc_client,
                 &mut event_handler.tui.focus,
-            );
+            )
+            .await;
 
             needs_redraw |= process_register_result(
                 &mut register_result_receiver,

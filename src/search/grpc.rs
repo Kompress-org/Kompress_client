@@ -2,8 +2,9 @@
 
 use anyhow::Result;
 use common::proto::komp_ac::search::{
-    ColumnConstraint, SearchOrder, SearchRequest, SearchResponse, searcher_client::SearcherClient,
+    SearchRequest, SearchResponse, searcher_client::SearcherClient,
 };
+use tonic::Request;
 use tonic::transport::Channel;
 
 /// Internal search gRPC wrapper
@@ -21,23 +22,8 @@ impl SearchGrpc {
 
     pub async fn search(
         &mut self,
-        profile_name: String,
-        table_name: Option<String>,
-        free_query: String,
-        must: Vec<ColumnConstraint>,
-        limit: Option<u32>,
-        offset: Option<u32>,
-        order: Option<SearchOrder>,
+        request: Request<SearchRequest>,
     ) -> Result<SearchResponse> {
-        let request = tonic::Request::new(SearchRequest {
-            profile_name,
-            table_name,
-            free_query,
-            must,
-            limit,
-            offset,
-            order,
-        });
         let response = self.client.search(request).await?;
         Ok(response.into_inner())
     }
