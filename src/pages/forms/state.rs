@@ -7,12 +7,13 @@ use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder};
+use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
@@ -301,7 +302,7 @@ pub struct FormState {
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
-    pub link_versions: HashMap<String, i64>,
+    pub resolved_links: HashMap<String, ResolvedTableLink>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
     pub quantity_ledger_fields: HashSet<usize>,
@@ -332,20 +333,20 @@ pub struct ReferenceSuggestionResult {
 #[derive(Debug, Clone)]
 pub struct LoadedFormRecord {
     data: HashMap<String, String>,
-    link_versions: HashMap<String, i64>,
+    resolved_links: HashMap<String, ResolvedTableLink>,
     position: u64,
 }
 
 impl LoadedFormRecord {
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
-        Self { data, link_versions: HashMap::new(), position }
+        Self { data, resolved_links: HashMap::new(), position }
     }
 
     pub fn from_table_response(
         response: common::proto::komp_ac::tables_data::GetTableDataResponse,
         position: u64,
     ) -> Self {
-        Self { data: response.data, link_versions: response.link_versions, position }
+        Self { data: response.data, resolved_links: response.resolved_links, position }
     }
 }
 
@@ -405,6 +406,59 @@ impl FormState {
         field_index: usize,
     ) -> Option<(String, Vec<(String, String)>)> {
         let field = self.fields.get(field_index)?;
+        if field.is_link {
+            let mut rows = vec![("Type".to_string(), field.data_type.clone())];
+            if let Some(link) = self.resolved_links.get(&field.data_key) {
+                let saved = link.saved.as_ref()?;
+                rows.push(("Saved version".to_string(), saved.version.to_string()));
+                let status = ResolvedTableLinkStatus::try_from(link.status)
+                    .unwrap_or(ResolvedTableLinkStatus::Unavailable);
+                rows.push((
+                    "Status".to_string(),
+                    match status {
+                        ResolvedTableLinkStatus::Current => "Current".to_string(),
+                        ResolvedTableLinkStatus::Superseded => {
+                            "Newer version available".to_string()
+                        }
+                        ResolvedTableLinkStatus::Unavailable => {
+                            "Current row unavailable".to_string()
+                        }
+                    },
+                ));
+
+                let newer = link.newer.as_ref();
+                if let Some(newer) = newer {
+                    rows.push(("Current version".to_string(), newer.version.to_string()));
+                }
+                let changed = newer
+                    .map(|newer| newer.changed_fields.iter().collect::<HashSet<_>>())
+                    .unwrap_or_default();
+                let columns = saved
+                    .data
+                    .keys()
+                    .chain(newer.into_iter().flat_map(|newer| newer.data.keys()))
+                    .filter(|column| {
+                        !matches!(column.as_str(), "id" | "deleted" | "row_revision")
+                    })
+                    .collect::<BTreeSet<_>>();
+                for column in columns {
+                    let saved_value = saved.data.get(column).cloned().unwrap_or_default();
+                    let current = newer
+                        .and_then(|newer| newer.data.get(column))
+                        .cloned()
+                        .unwrap_or_default();
+                    if changed.contains(column) {
+                        rows.push((
+                            format!("{column} changed"),
+                            format!("{saved_value} → {current}"),
+                        ));
+                    } else {
+                        rows.push((column.clone(), saved_value));
+                    }
+                }
+            }
+            return Some((field.display_name.clone(), rows));
+        }
         let raw = self.values.get(field_index)?.as_str();
         let semantic = self.field_semantics.get(field_index)?.as_ref().copied();
         let Some(semantic) = semantic else {
@@ -481,7 +535,7 @@ impl FormState {
             selected_suggestion_index: None,
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
-            link_versions: HashMap::new(),
+            resolved_links: HashMap::new(),
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),
             quantity_ledger_fields: HashSet::new(),
@@ -848,7 +902,12 @@ impl FormState {
                     field_index: index,
                     table_name: field.link_target_table.clone()?,
                     id: self.values.get(index)?.trim().parse::<i64>().ok()?,
-                    version: self.link_versions.get(&field.data_key).copied().unwrap_or(0),
+                    version: self
+                        .resolved_links
+                        .get(&field.data_key)
+                        .and_then(|link| link.saved.as_ref())
+                        .map(|saved| saved.version)
+                        .unwrap_or(0),
                 })
             })
             .collect()
@@ -862,6 +921,9 @@ impl FormState {
 
     fn clear_reference_display(&mut self, reference_field: usize) {
         self.link_display_map.remove(&reference_field);
+        if let Some(data_key) = self.fields.get(reference_field).map(|field| field.data_key.clone()) {
+            self.resolved_links.remove(&data_key);
+        }
         let read_only_fields = self
             .reference_displays
             .get(&reference_field)
@@ -932,14 +994,14 @@ impl FormState {
         }
         self.deactivate_autocomplete();
         self.link_display_map.clear();
-        self.link_versions.clear();
+        self.resolved_links.clear();
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
         let response_data = &record.data;
-        self.link_versions = record.link_versions.clone();
+        self.resolved_links = record.resolved_links.clone();
         let values = self
             .fields
             .iter()
@@ -991,6 +1053,22 @@ impl FormState {
         self.sync_baseline();
         self.deactivate_autocomplete();
         self.link_display_map.clear();
+        let link_hydrations = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter_map(|(field_index, field)| {
+                let link = self.resolved_links.get(&field.data_key)?;
+                let saved = link.saved.as_ref()?;
+                let stored_id = self.values.get(field_index)?.parse::<i64>().ok()?;
+                (stored_id == link.id).then(|| {
+                    (field_index, saved.row_display_values.clone(), link.id)
+                })
+            })
+            .collect::<Vec<_>>();
+        for (field_index, display_values, id) in link_hydrations {
+            self.apply_link_hydration(field_index, &display_values, id);
+        }
         Ok(())
     }
 
@@ -1519,6 +1597,53 @@ mod tests {
                 .iter()
                 .any(|(label, _)| label == "Status" || label == "Error")
         );
+    }
+
+    #[test]
+    fn linked_row_versions_and_changes_are_available_in_the_data_menu() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer".to_string(),
+                data_type: "BIGINT".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customers".to_string()),
+            }],
+        );
+        state.resolved_links.insert(
+            "customer".to_string(),
+            common::proto::komp_ac::tables_data::ResolvedTableLink {
+                id: 7,
+                saved: Some(
+                    common::proto::komp_ac::tables_data::ResolvedTableLinkVersion {
+                        version: 2,
+                        data: HashMap::from([("vat".to_string(), "123".to_string())]),
+                        ..Default::default()
+                    },
+                ),
+                status:
+                    common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Superseded
+                        as i32,
+                newer: Some(
+                    common::proto::komp_ac::tables_data::ResolvedTableLinkUpdate {
+                        version: 7,
+                        data: HashMap::from([("vat".to_string(), "456".to_string())]),
+                        changed_fields: vec!["vat".to_string()],
+                        ..Default::default()
+                    },
+                ),
+            },
+        );
+
+        let (_, rows) = state.semantic_data_menu(0).expect("link data menu");
+
+        assert!(rows.contains(&("Saved version".to_string(), "2".to_string())));
+        assert!(rows.contains(&("Current version".to_string(), "7".to_string())));
+        assert!(rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
     }
 
     #[test]
