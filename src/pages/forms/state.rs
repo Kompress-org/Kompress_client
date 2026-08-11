@@ -249,7 +249,7 @@ impl FieldSemantic for ClientFieldSemantic {
                 .chars()
                 .any(|character| matches!(character, '-' | ':' | '.' | ' ' | 'T'));
             let maximum = if has_separators {
-                19 + usize::from(precision)
+                19 + usize::from(precision) + usize::from(precision > 0)
             } else {
                 14 + usize::from(precision)
             };

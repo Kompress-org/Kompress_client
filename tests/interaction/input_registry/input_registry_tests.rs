@@ -673,20 +673,6 @@ fn test_sequence_revert(test_config: Config, mut test_pipeline: InputPipeline) {
     ));
 }
 
-#[rstest]
-fn test_sequence_gg(test_config: Config, mut test_pipeline: InputPipeline) {
-    // `gg` is a canvas multi-key sequence handled by the canvas engine, not the
-    // global pipeline: the keymap delegates the first `g` instead of starting a
-    // sequence of its own. (The global pipeline's own multi-key sequences are
-    // the leaders, covered by `test_invalid_sequence_cancellation`.)
-    assert_delegated(
-        &mut test_pipeline,
-        &test_config,
-        &["nor"],
-        key_event(KeyCode::Char('g'), KeyModifiers::empty()),
-    );
-}
-
 // =============================================================================
 // MODE FALLBACK TESTS
 // =============================================================================

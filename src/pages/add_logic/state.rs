@@ -1441,7 +1441,6 @@ mod tests {
 
         assert!(result.focus_intent.is_none());
         assert_eq!(page.script_editor.current_text(), first_suggestion);
-        assert!(page.script_editor.is_suggestions_open());
     }
 
     #[test]

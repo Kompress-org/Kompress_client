@@ -970,7 +970,7 @@ mod tests {
         assert_eq!(state.input_field_count(), 5);
         assert_eq!(state.field_name(9), "Indexing");
         assert_eq!(state.field_value(9), "no");
-        assert_eq!(state.field_name(10), "Auto-update");
+        assert_eq!(state.field_name(10), "Quantity ledger");
         assert_eq!(state.field_value(10), "no");
         assert_eq!(
             state.field_visibility(7, FieldVisibilityContext::new(None)),
@@ -986,7 +986,7 @@ mod tests {
         assert_eq!(state.field_name(8), "Currency");
         assert_eq!(state.field_value(8), "EUR");
         assert_eq!(state.field_name(9), "Indexing");
-        assert_eq!(state.field_name(10), "Auto-update");
+        assert_eq!(state.field_name(10), "Quantity ledger");
     }
 
     #[test]

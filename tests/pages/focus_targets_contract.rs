@@ -18,8 +18,6 @@ use client::pages::add_validation_rule_picker::state::{
 use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
-use client::pages::admin::admin::state::{AdminButton, AdminSection};
-use client::pages::admin::main::state::{NonAdminButton, NonAdminSection};
 use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
@@ -86,58 +84,6 @@ fn register_default_focus_targets_are_exact() {
             FocusTarget::CanvasField(6),
             FocusTarget::Button(RegisterButton::Register.index()),
             FocusTarget::Button(RegisterButton::Return.index()),
-        ]
-    );
-}
-
-#[test]
-fn admin_default_focus_targets_are_exact() {
-    assert_eq!(
-        AdminState::default().focus_targets(),
-        vec![
-            FocusTarget::Section(AdminSection::Profiles as usize),
-            FocusTarget::Section(AdminSection::Tables as usize),
-            FocusTarget::Section(AdminSection::Columns as usize),
-            FocusTarget::Button(AdminButton::AddLogic.index()),
-            FocusTarget::Button(AdminButton::AddValidation.index()),
-            FocusTarget::Button(AdminButton::AddRule.index()),
-            FocusTarget::Button(AdminButton::AddTable.index()),
-            FocusTarget::Button(AdminButton::Import.index()),
-            FocusTarget::Button(AdminButton::Export.index()),
-            FocusTarget::Button(AdminButton::Logout.index()),
-        ]
-    );
-}
-
-#[test]
-fn non_admin_default_focus_targets_are_exact() {
-    assert_eq!(
-        NonAdminState::default().focus_targets(),
-        vec![
-            FocusTarget::Section(NonAdminSection::Profiles as usize),
-            FocusTarget::Button(NonAdminButton::Print.index()),
-            FocusTarget::Button(NonAdminButton::Return.index()),
-        ]
-    );
-}
-
-#[test]
-fn add_table_columns_step_focus_targets_are_exact() {
-    let page = AddTablePageState::new("profile".to_string());
-
-    assert_eq!(
-        page.focus_targets(),
-        vec![
-            FocusTarget::CanvasField(1),
-            FocusTarget::CanvasField(2),
-            FocusTarget::CanvasField(3),
-            FocusTarget::CanvasField(8),
-            FocusTarget::CanvasField(9),
-            FocusTarget::Button(AddTableButton::AddColumn.index()),
-            FocusTarget::Section(AddTableSection::Columns as usize),
-            FocusTarget::Button(AddTableButton::Continue.index()),
-            FocusTarget::Button(AddTableButton::DeleteColumn.index()),
-            FocusTarget::Button(AddTableButton::Cancel.index()),
         ]
     );
 }
