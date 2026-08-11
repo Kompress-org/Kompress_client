@@ -675,7 +675,7 @@ fn form_path_preserved_across_pane_operations() {
 // =============================================================================
 
 #[test]
-fn sanitize_for_role_authenticated_admin_keeps_all_views() {
+fn sanitize_for_role_admin_sees_admin_views() {
     let mut state = BufferState::default();
     state.update_history(AppView::Admin);
     state.update_history(AppView::NonAdmin);
@@ -683,13 +683,13 @@ fn sanitize_for_role_authenticated_admin_keeps_all_views() {
 
     let result = state.sanitize_for_role(Some(&UserRole::Admin));
 
-    assert!(!result);
+    assert!(result);
     assert!(state.history.contains(&AppView::Admin));
-    assert!(state.history.contains(&AppView::NonAdmin));
+    assert!(!state.history.contains(&AppView::NonAdmin));
 }
 
 #[test]
-fn sanitize_for_role_authenticated_data_role_keeps_all_views() {
+fn sanitize_for_role_data_role_sees_non_admin_views() {
     let mut state = BufferState::default();
     state.update_history(AppView::Admin);
     state.update_history(AppView::NonAdmin);
@@ -697,8 +697,8 @@ fn sanitize_for_role_authenticated_data_role_keeps_all_views() {
 
     let result = state.sanitize_for_role(Some(&UserRole::Data("guest".to_string())));
 
-    assert!(!result);
-    assert!(state.history.contains(&AppView::Admin));
+    assert!(result);
+    assert!(!state.history.contains(&AppView::Admin));
     assert!(state.history.contains(&AppView::NonAdmin));
 }
 
@@ -740,7 +740,7 @@ fn sanitize_for_role_intro_unchanged() {
 }
 
 #[test]
-fn sanitize_for_role_add_validation_set_is_available_to_every_authenticated_role() {
+fn sanitize_for_role_add_validation_set_normalizes_to_role() {
     let mut state = BufferState::default();
     state.update_history(AppView::AddValidationSet {
         profile_name: "test".to_string(),
@@ -753,15 +753,12 @@ fn sanitize_for_role_add_validation_set_is_available_to_every_authenticated_role
         profile_name: "test".to_string(),
     }));
 
-    // Data roles keep the same administration views too.
+    // Reset and try as a data role.
     state.update_history(AppView::Admin);
     let result_data =
         state.sanitize_for_role(Some(&UserRole::Data("guest".to_string())));
-    assert!(!result_data);
-    assert!(state.history.contains(&AppView::AddValidationSet {
-        profile_name: "test".to_string(),
-    }));
-    assert!(state.history.contains(&AppView::Admin));
+    assert!(result_data);
+    assert!(state.history.contains(&AppView::NonAdmin));
 }
 
 #[test]
@@ -891,11 +888,11 @@ fn normalize_view_for_role_admin_to_admin() {
 }
 
 #[test]
-fn normalize_view_for_role_data_role_keeps_admin_view() {
+fn normalize_view_for_role_admin_to_non_admin() {
     let view = AppView::Admin;
     let normalized =
         normalize_view_for_role(&view, Some(&UserRole::Data("guest".to_string())));
-    assert!(matches!(normalized, AppView::Admin));
+    assert!(matches!(normalized, AppView::NonAdmin));
 }
 
 #[test]
@@ -906,10 +903,10 @@ fn normalize_view_for_role_admin_to_unauthenticated() {
 }
 
 #[test]
-fn normalize_view_for_role_admin_keeps_non_admin_view() {
+fn normalize_view_for_role_non_admin_to_admin() {
     let view = AppView::NonAdmin;
     let normalized = normalize_view_for_role(&view, Some(&UserRole::Admin));
-    assert!(matches!(normalized, AppView::NonAdmin));
+    assert!(matches!(normalized, AppView::Admin));
 }
 
 #[test]

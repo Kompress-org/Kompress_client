@@ -29,6 +29,12 @@ impl UserRole {
             UserRole::Data(role) => role.as_str(),
         }
     }
+
+    /// Structural roles use the administration workspace; runtime data roles
+    /// use the data-entry workspace. Authorization remains server-enforced.
+    pub fn is_admin(&self) -> bool {
+        matches!(self, UserRole::Superadmin | UserRole::Admin)
+    }
 }
 
 /// Represents the authenticated session state
@@ -50,7 +56,8 @@ impl AuthState {
 
 pub fn default_view_for_role(role: Option<&UserRole>) -> AppView {
     match role {
-        Some(_) => AppView::Admin,
+        Some(role) if role.is_admin() => AppView::Admin,
+        Some(_) => AppView::NonAdmin,
         None => AppView::Login,
     }
 }
@@ -66,9 +73,14 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
         | AppView::AddTable { .. }
         | AppView::AddLogic { .. }
         | AppView::Import { .. }
-        | AppView::Export { .. }
-        | AppView::NonAdmin => match role {
-            Some(_) => view.clone(),
+        | AppView::Export { .. } => match role {
+            Some(role) if role.is_admin() => view.clone(),
+            Some(_) => AppView::NonAdmin,
+            None => AppView::Login,
+        },
+        AppView::NonAdmin => match role {
+            Some(role) if role.is_admin() => AppView::Admin,
+            Some(_) => AppView::NonAdmin,
             None => AppView::Login,
         },
         AppView::Print { context } => {
@@ -119,20 +131,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn authenticated_data_role_can_open_admin_view() {
+    fn data_role_uses_data_entry_view() {
         let role = UserRole::Data("guest".to_string());
 
         assert_eq!(
             normalize_view_for_role(&AppView::Admin, Some(&role)),
-            AppView::Admin
+            AppView::NonAdmin
         );
     }
 
     #[test]
-    fn authenticated_admin_can_open_data_view() {
+    fn admin_uses_administration_view() {
         assert_eq!(
             normalize_view_for_role(&AppView::NonAdmin, Some(&UserRole::Admin)),
-            AppView::NonAdmin
+            AppView::Admin
         );
     }
 

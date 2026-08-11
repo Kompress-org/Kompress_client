@@ -72,7 +72,8 @@ pub fn persist_selected_profile_for_auth(
     auth_state: &AuthState,
     selected_profile: Option<String>,
 ) -> Result<()> {
-    let should_persist_selection = auth_state.auth_token.is_some() && auth_state.role.is_some();
+    let should_persist_selection = auth_state.auth_token.is_some()
+        && matches!(auth_state.role.as_ref(), Some(role) if !role.is_admin());
 
     if !should_persist_selection {
         return Ok(());
