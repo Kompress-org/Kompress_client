@@ -10,6 +10,7 @@ use crate::interaction::actions;
 use crate::key_menu::DataMenu;
 use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
+use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::forms::AsyncFormSaveCompletion;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
@@ -230,6 +231,7 @@ pub struct InteractionState {
     pub keybinding_menu: Option<KeyMenuData>,
     pub login_result_sender: mpsc::Sender<LoginResult>,
     pub register_result_sender: mpsc::Sender<RegisterResult>,
+    pub change_password_result_sender: mpsc::Sender<ChangePasswordResult>,
     pub save_table_result_sender: mpsc::Sender<Result<String>>,
     pub save_logic_result_sender: mpsc::Sender<Result<String>>,
     pub save_validation_result_sender: mpsc::Sender<Result<String>>,
@@ -304,6 +306,7 @@ impl AppState {
     pub fn new(
         login_tx: mpsc::Sender<LoginResult>,
         register_tx: mpsc::Sender<RegisterResult>,
+        change_password_tx: mpsc::Sender<ChangePasswordResult>,
         save_table_tx: mpsc::Sender<Result<String>>,
         save_logic_tx: mpsc::Sender<Result<String>>,
         save_validation_tx: mpsc::Sender<Result<String>>,
@@ -343,6 +346,7 @@ impl AppState {
                 keybinding_menu: None,
                 login_result_sender: login_tx,
                 register_result_sender: register_tx,
+                change_password_result_sender: change_password_tx,
                 save_table_result_sender: save_table_tx,
                 save_logic_result_sender: save_logic_tx,
                 save_validation_result_sender: save_validation_tx,

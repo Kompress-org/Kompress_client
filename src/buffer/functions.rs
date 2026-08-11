@@ -8,6 +8,8 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         AppView::Intro => 1,
         AppView::Login
         | AppView::Register
+        | AppView::ChangePassword
+        | AppView::ResetPassword
         | AppView::Admin
         | AppView::NonAdmin
         | AppView::AddValidation { .. }

@@ -24,6 +24,17 @@ pub enum AppAction {
         timezone: String,
         phone_country: String,
     },
+    /// Request to change the authenticated user's password over gRPC
+    TriggerChangePassword {
+        current_password: String,
+        new_password: String,
+        new_password_confirmation: String,
+    },
+    TriggerResetUserPassword {
+        username: String,
+        new_password: String,
+        new_password_confirmation: String,
+    },
     /// Request to show a global dialog box
     ShowDialog {
         title: String,

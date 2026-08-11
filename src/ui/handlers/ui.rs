@@ -12,6 +12,7 @@ use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
 use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
+use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::register::RegisterResult;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
@@ -20,8 +21,9 @@ use crate::state::pages::auth::normalize_view_for_role;
 use crate::state::pages::auth::UserRole;
 use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::async_results::{
-    process_form_save_result, process_import_result, process_login_result, process_register_result,
-    process_save_logic_result, process_save_table_result, process_save_validation_result,
+    process_change_password_result, process_form_save_result, process_import_result,
+    process_login_result, process_register_result, process_save_logic_result,
+    process_save_table_result, process_save_validation_result,
 };
 use crate::ui::handlers::autocomplete::{
     process_autocomplete_results, schedule_form_reference_suggestions,
@@ -122,6 +124,8 @@ pub async fn run_ui() -> Result<()> {
     // Channels for async operations
     let (login_result_sender, mut login_result_receiver) = mpsc::channel::<LoginResult>(1);
     let (register_result_sender, mut register_result_receiver) = mpsc::channel::<RegisterResult>(1);
+    let (change_password_result_sender, mut change_password_result_receiver) =
+        mpsc::channel::<ChangePasswordResult>(1);
     let (save_table_result_sender, mut save_table_result_receiver) =
         mpsc::channel::<Result<String>>(1);
     let (save_logic_result_sender, mut save_logic_result_receiver) =
@@ -141,6 +145,7 @@ pub async fn run_ui() -> Result<()> {
     let mut app_state = AppState::new(
         login_result_sender.clone(),
         register_result_sender.clone(),
+        change_password_result_sender.clone(),
         save_table_result_sender.clone(),
         save_logic_result_sender.clone(),
         save_validation_result_sender.clone(),
@@ -380,6 +385,13 @@ pub async fn run_ui() -> Result<()> {
 
             needs_redraw |= process_register_result(
                 &mut register_result_receiver,
+                &mut app_state,
+                &mut router,
+                &mut event_handler.tui.focus,
+            );
+
+            needs_redraw |= process_change_password_result(
+                &mut change_password_result_receiver,
                 &mut app_state,
                 &mut router,
                 &mut event_handler.tui.focus,

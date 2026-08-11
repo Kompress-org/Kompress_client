@@ -37,6 +37,30 @@ register-button-register = Register
 register-button-return = Return
 register-optional-fields-hint = * are optional fields
 
+# --- Change password page (src/pages/change_password) ----------------------
+password-title = Change password
+password-reset-title = Reset user password
+password-button-change = Change password
+password-button-reset = Reset password
+password-button-return = Return
+password-empty-current-hint = Leave current password empty on a freshly seeded account.
+password-reset-hint = Enter the username of a lower-ranked account and its new password.
+dialog-password-success-title = Password changed
+dialog-password-reset-success-title = Password reset
+dialog-password-failed-title = Password change failed
+dialog-password-reset-failed-title = Password reset failed
+dialog-password-error-title = Password error
+password-changed-message = Your new password is active.
+password-reset-message = The user's new password is active.
+field-current-password = Current password
+field-new-password = New password
+field-confirm-new-password = Confirm new password
+error-new-password-empty = New password is required
+error-password-mismatch = New passwords do not match
+error-reset-username-empty = Username is required
+error-not-authenticated = Not authenticated. Please log in again.
+error-auth-client-creation = Failed to connect to the auth service.
+
 # --- Admin page (src/pages/admin) -----------------------------------------
 admin-title = Admin Panel
 admin-profiles-title = Profiles

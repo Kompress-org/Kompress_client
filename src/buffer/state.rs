@@ -86,6 +86,8 @@ pub enum AppView {
     Intro,
     Login,
     Register,
+    ChangePassword,
+    ResetPassword,
     Admin,
     NonAdmin,
     Print {
@@ -172,6 +174,8 @@ impl AppView {
             AppView::Intro => "Intro",
             AppView::Login => "Login",
             AppView::Register => "Register",
+            AppView::ChangePassword => "Change Password",
+            AppView::ResetPassword => "Reset Password",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
             AppView::Print { .. } => "Print",

@@ -911,6 +911,7 @@ mod tests {
     fn build_app_state() -> AppState {
         let (login_tx, _) = tokio::sync::mpsc::channel(1);
         let (register_tx, _) = tokio::sync::mpsc::channel(1);
+        let (change_password_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_validation_tx, _) = tokio::sync::mpsc::channel(1);
@@ -919,6 +920,7 @@ mod tests {
         let mut app_state = AppState::new(
             login_tx,
             register_tx,
+            change_password_tx,
             save_table_tx,
             save_logic_tx,
             save_validation_tx,

@@ -22,6 +22,7 @@ use crate::pages::add_validation_set::state::is_add_validation_set_library_picke
 use crate::pages::add_validation_set::ui::{
     render_add_validation_set, render_add_validation_set_picker_preview,
 };
+use crate::pages::change_password::render_change_password;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
@@ -124,6 +125,9 @@ pub fn render_ui(
         }
         Page::Register(state) => {
             render_register(f, main_content_area, theme, state, app_state, &focus_query)
+        }
+        Page::ChangePassword(state) => {
+            render_change_password(f, main_content_area, theme, state, app_state, &focus_query)
         }
         Page::Admin(state) => {
             crate::pages::admin::admin::ui::render_admin_panel_admin(
@@ -596,6 +600,15 @@ fn render_canvas_suggestions_overlay(
             );
         }
         Page::Register(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &theme.styles,
+                &page.editor,
+            );
+        }
+        Page::ChangePassword(page) => {
             render_suggestions_dropdown(
                 f,
                 anchor.frame_area,

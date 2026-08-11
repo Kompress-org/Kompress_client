@@ -83,6 +83,18 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
             Some(_) => AppView::NonAdmin,
             None => AppView::Login,
         },
+        AppView::ChangePassword => {
+            if role.is_some() {
+                AppView::ChangePassword
+            } else {
+                AppView::Login
+            }
+        }
+        AppView::ResetPassword => match role {
+            Some(role) if role.is_admin() => AppView::ResetPassword,
+            Some(_) => AppView::NonAdmin,
+            None => AppView::Login,
+        },
         AppView::Print { context } => {
             if role.is_some() {
                 AppView::Print {
@@ -152,6 +164,25 @@ mod tests {
     fn unauthenticated_user_cannot_open_protected_view() {
         assert_eq!(
             normalize_view_for_role(&AppView::Admin, None),
+            AppView::Login
+        );
+    }
+
+    #[test]
+    fn only_structural_roles_can_open_password_reset() {
+        assert_eq!(
+            normalize_view_for_role(&AppView::ResetPassword, Some(&UserRole::Admin)),
+            AppView::ResetPassword
+        );
+        assert_eq!(
+            normalize_view_for_role(
+                &AppView::ResetPassword,
+                Some(&UserRole::Data("accountant".to_string()))
+            ),
+            AppView::NonAdmin
+        );
+        assert_eq!(
+            normalize_view_for_role(&AppView::ResetPassword, None),
             AppView::Login
         );
     }

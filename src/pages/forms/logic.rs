@@ -1119,6 +1119,7 @@ mod tests {
             tokio::sync::mpsc::channel(1).0,
             tokio::sync::mpsc::channel(1).0,
             tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
         )
         .expect("test AppState should initialize")
     }

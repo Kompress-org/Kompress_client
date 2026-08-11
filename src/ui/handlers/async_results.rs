@@ -1,6 +1,7 @@
 use crate::dialog::{hide_dialog, show_dialog};
 use crate::focus_manager::ClientFocusManager;
 use crate::navigation::{Page, Router};
+use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login;
 use crate::pages::login::LoginResult;
@@ -57,6 +58,32 @@ pub fn process_register_result(
         Err(mpsc::error::TryRecvError::Empty) => false,
         Err(mpsc::error::TryRecvError::Disconnected) => {
             error!("Register result channel disconnected unexpectedly.");
+            false
+        }
+    }
+}
+
+pub fn process_change_password_result(
+    receiver: &mut mpsc::Receiver<ChangePasswordResult>,
+    app_state: &mut AppState,
+    router: &mut Router,
+    orchestrator: &mut ClientFocusManager,
+) -> bool {
+    let Page::ChangePassword(change_password_state) = &mut router.current else {
+        let _ = receiver.try_recv();
+        return false;
+    };
+
+    match receiver.try_recv() {
+        Ok(result) => crate::pages::change_password::handle_change_password_result(
+            result,
+            app_state,
+            change_password_state,
+            orchestrator,
+        ),
+        Err(mpsc::error::TryRecvError::Empty) => false,
+        Err(mpsc::error::TryRecvError::Disconnected) => {
+            error!("Change password result channel disconnected unexpectedly.");
             false
         }
     }

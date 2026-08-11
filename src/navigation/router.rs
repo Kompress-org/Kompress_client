@@ -9,6 +9,7 @@ use crate::pages::add_validation_rule_picker::state::AddValidationRulePickerPage
 use crate::pages::add_validation_set::state::AddValidationSetPageState;
 use crate::pages::admin::AdminState;
 use crate::pages::admin::main::NonAdminState;
+use crate::pages::change_password::ChangePasswordFormState;
 use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
@@ -20,6 +21,7 @@ pub enum Page {
     Intro(IntroState),
     Login(LoginFormState),
     Register(RegisterFormState),
+    ChangePassword(ChangePasswordFormState),
     Admin(AdminState),
     NonAdmin(NonAdminState),
     Print(PrintState),
@@ -96,6 +98,24 @@ impl Router {
     pub fn go_to_register(&mut self) {
         if !matches!(self.current, Page::Register(_)) {
             self.set_current(Page::Register(RegisterFormState::new()));
+        }
+    }
+
+    /// Navigate to the Change Password page
+    pub fn go_to_change_password(&mut self) {
+        if !matches!(self.current, Page::ChangePassword(_)) {
+            self.set_current(Page::ChangePassword(ChangePasswordFormState::new()));
+        }
+    }
+
+    pub fn go_to_reset_password(&mut self) {
+        if !matches!(
+            &self.current,
+            Page::ChangePassword(state)
+                if state.operation()
+                    == crate::pages::change_password::PasswordOperation::ResetUser
+        ) {
+            self.set_current(Page::ChangePassword(ChangePasswordFormState::new_reset()));
         }
     }
 
@@ -212,6 +232,7 @@ impl Router {
             Page::Intro(_) => AppView::Intro,
             Page::Login(_) => AppView::Login,
             Page::Register(_) => AppView::Register,
+            Page::ChangePassword(state) => state.app_view(),
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
             Page::Print(page) => AppView::Print {

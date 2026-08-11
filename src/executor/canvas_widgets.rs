@@ -36,6 +36,7 @@ pub(crate) fn canvas_form_editor_ref<'a>(
     match &router.current {
         Page::Login(page) => Some(&page.editor),
         Page::Register(page) => Some(&page.editor),
+        Page::ChangePassword(page) => Some(&page.editor),
         Page::AddTable(page) => Some(&page.editor),
         Page::AddValidation(page) => Some(&page.editor),
         Page::AddValidationSet(page) => Some(&page.editor),
@@ -96,6 +97,7 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
         match &mut self.router.current {
             Page::Login(page) => Some(&mut page.editor),
             Page::Register(page) => Some(&mut page.editor),
+            Page::ChangePassword(page) => Some(&mut page.editor),
             Page::AddTable(page) => Some(&mut page.editor),
             Page::AddValidation(page) => Some(&mut page.editor),
             Page::AddValidationSet(page) => Some(&mut page.editor),

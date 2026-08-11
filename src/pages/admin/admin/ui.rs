@@ -290,14 +290,16 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Buttons ---
-    let buttons: [(usize, String); 7] = [
+    let buttons: [(usize, String); 9] = [
         (0, crate::tr!("admin-btn-add-logic")),
         (1, crate::tr!("admin-btn-add-validation")),
         (2, crate::tr!("admin-btn-add-rules")),
         (3, crate::tr!("admin-btn-add-table")),
         (4, crate::tr!("common-import")),
         (5, crate::tr!("common-export")),
-        (6, crate::tr!("common-cancel")),
+        (6, crate::tr!("password-button-change")),
+        (7, crate::tr!("password-button-reset")),
+        (8, crate::tr!("common-cancel")),
     ];
 
     let button_rows = Layout::default()
@@ -309,7 +311,7 @@ pub fn render_admin_panel_admin(
     {
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Ratio(1, 4); 4])
+            .constraints([Constraint::Ratio(1, 5); 5])
             .split(button_rows[0]);
         for i in 0..4 {
             let (btn_index, label) = &buttons[i];
@@ -327,9 +329,9 @@ pub fn render_admin_panel_admin(
     {
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Ratio(1, 3); 3])
+            .constraints([Constraint::Ratio(1, 4); 4])
             .split(button_rows[1]);
-        for i in 4..7 {
+        for i in 4..9 {
             let (btn_index, label) = &buttons[i];
             render_button(
                 f,

@@ -1073,6 +1073,7 @@ impl ActionExecutor {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
+                Page::ChangePassword(page) => page.handle_button(button_name),
                 Page::AddValidation(page) => page.handle_button(button_name),
                 Page::AddValidationSet(page) => page.handle_button(button_name),
                 Page::AddValidationRule(page) => page.handle_button(button_name),
@@ -1188,6 +1189,11 @@ impl ActionExecutor {
                 &action,
             ),
             Page::Register(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::ChangePassword(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
@@ -2027,6 +2033,38 @@ impl ActionExecutor {
                     password_confirmation,
                     timezone,
                     phone_country,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
+            AppAction::TriggerChangePassword {
+                current_password,
+                new_password,
+                new_password_confirmation,
+            } => {
+                crate::pages::change_password::logic::handle_change_password_side_effect(
+                    state.auth_state.auth_token.clone(),
+                    current_password,
+                    new_password,
+                    new_password_confirmation,
+                    state,
+                    grpc,
+                    orchestrator,
+                );
+                None
+            }
+            AppAction::TriggerResetUserPassword {
+                username,
+                new_password,
+                new_password_confirmation,
+            } => {
+                crate::pages::change_password::logic::handle_reset_password_side_effect(
+                    state.auth_state.auth_token.clone(),
+                    username,
+                    new_password,
+                    new_password_confirmation,
                     state,
                     grpc,
                     orchestrator,

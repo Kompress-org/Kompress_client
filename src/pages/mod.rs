@@ -7,6 +7,7 @@ pub mod add_validation_rule;
 pub mod add_validation_rule_picker;
 pub mod add_validation_set;
 pub mod admin;
+pub mod change_password;
 pub mod forms;
 pub mod import_export;
 pub mod intro;

@@ -17,6 +17,8 @@ define_buttons!(AdminButton {
     AddTable,
     Import,
     Export,
+    ChangePassword,
+    ResetPassword,
     Logout
 });
 
@@ -45,6 +47,8 @@ pub enum AdminFocus {
     Button5,
     Button6,
     Button7,
+    Button8,
+    Button9,
 }
 
 /// Full admin panel state (for logged-in admins)
@@ -233,6 +237,12 @@ impl AdminState {
             Some(FocusTarget::Button(6)) => {
                 self.current_focus = AdminFocus::Button7;
             }
+            Some(FocusTarget::Button(7)) => {
+                self.current_focus = AdminFocus::Button8;
+            }
+            Some(FocusTarget::Button(8)) => {
+                self.current_focus = AdminFocus::Button9;
+            }
             _ => {
                 // Not inside a section - list selection stays as is
             }
@@ -321,6 +331,8 @@ impl Focusable for AdminState {
             .button(AdminButton::AddTable.index())
             .button(AdminButton::Import.index())
             .button(AdminButton::Export.index())
+            .button(AdminButton::ChangePassword.index())
+            .button(AdminButton::ResetPassword.index())
             .button(AdminButton::Logout.index())
             .build()
     }
@@ -608,6 +620,12 @@ impl ActionHandler for AdminState {
             AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,
             ))),
+            AdminButton::ChangePassword => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::ChangePassword,
+            ))),
+            AdminButton::ResetPassword => Ok(PageActionResult::app(AppAction::Navigate(
+                crate::buffer::AppView::ResetPassword,
+            ))),
         }
     }
 }
@@ -640,6 +658,7 @@ mod tests {
     fn make_app_state() -> Result<AppState> {
         let (login_tx, _) = tokio::sync::mpsc::channel(1);
         let (register_tx, _) = tokio::sync::mpsc::channel(1);
+        let (change_password_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_table_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_logic_tx, _) = tokio::sync::mpsc::channel(1);
         let (save_validation_tx, _) = tokio::sync::mpsc::channel(1);
@@ -649,6 +668,7 @@ mod tests {
         AppState::new(
             login_tx,
             register_tx,
+            change_password_tx,
             save_table_tx,
             save_logic_tx,
             save_validation_tx,

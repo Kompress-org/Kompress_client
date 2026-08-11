@@ -685,6 +685,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::Intro(state) => state.focus_targets(),
         Page::Login(state) => state.focus_targets(),
         Page::Register(state) => state.focus_targets(),
+        Page::ChangePassword(state) => state.focus_targets(),
         Page::Admin(state) => state.focus_targets(),
         Page::NonAdmin(state) => state.focus_targets(),
         Page::Print(state) => state.focus_targets(),

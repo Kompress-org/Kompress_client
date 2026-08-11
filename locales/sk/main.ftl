@@ -32,6 +32,30 @@ register-button-register = Registrovať sa
 register-button-return = Späť
 register-optional-fields-hint = * sú voliteľné polia
 
+# --- Change password page (src/pages/change_password) ----------------------
+password-title = Zmena hesla
+password-reset-title = Obnovenie hesla používateľa
+password-button-change = Zmeniť heslo
+password-button-reset = Obnoviť heslo
+password-button-return = Späť
+password-empty-current-hint = Pri čerstvo vytvorenom účte nechajte aktuálne heslo prázdne.
+password-reset-hint = Zadajte používateľské meno účtu s nižšou rolou a jeho nové heslo.
+dialog-password-success-title = Heslo zmenené
+dialog-password-reset-success-title = Heslo obnovené
+dialog-password-failed-title = Zmena hesla zlyhala
+dialog-password-reset-failed-title = Obnovenie hesla zlyhalo
+dialog-password-error-title = Chyba hesla
+password-changed-message = Vaše nové heslo je aktívne.
+password-reset-message = Nové heslo používateľa je aktívne.
+field-current-password = Aktuálne heslo
+field-new-password = Nové heslo
+field-confirm-new-password = Potvrdiť nové heslo
+error-new-password-empty = Nové heslo je povinné
+error-password-mismatch = Nové heslá sa nezhodujú
+error-reset-username-empty = Používateľské meno je povinné
+error-not-authenticated = Nie ste prihlásený. Prihláste sa znova.
+error-auth-client-creation = Nepodarilo sa pripojiť k overovacej službe.
+
 # --- Admin page (src/pages/admin) -----------------------------------------
 admin-title = Administrácia
 admin-profiles-title = Profily

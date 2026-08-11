@@ -7,6 +7,8 @@ pub enum DialogPurpose {
     LogoutSuccess,
     RegisterSuccess,
     RegisterFailed,
+    ChangePasswordSuccess,
+    ChangePasswordFailed,
     ConfirmDeleteColumns,
     ConfirmDeleteFormRow,
     ConfirmDeleteValidationLibraryItems,
@@ -42,6 +44,7 @@ impl DialogPurpose {
             self,
             Self::LoginFailed
                 | Self::RegisterFailed
+                | Self::ChangePasswordFailed
                 | Self::SaveFormFailed
                 | Self::RowStale
                 | Self::ComputedRefreshFailed
@@ -59,6 +62,7 @@ impl DialogPurpose {
             Self::LoginSuccess
                 | Self::LogoutSuccess
                 | Self::RegisterSuccess
+                | Self::ChangePasswordSuccess
                 | Self::SaveTableSuccess
                 | Self::SaveLogicSuccess
                 | Self::SaveValidationSuccess

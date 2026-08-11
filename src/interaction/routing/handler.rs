@@ -10,6 +10,8 @@ pub enum PageIdentifier {
     Intro,
     Login,
     Register,
+    ChangePassword,
+    ResetPassword,
     Admin,
     NonAdmin,
     AddValidation,

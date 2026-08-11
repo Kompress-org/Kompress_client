@@ -124,10 +124,14 @@ pub fn render_non_admin_panel(
 
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Ratio(1, 2); 2])
+        .constraints([Constraint::Ratio(1, 3); 3])
         .split(main_chunks[1]);
     let buttons = [
         (NonAdminButton::Print.index(), crate::tr!("common-print")),
+        (
+            NonAdminButton::ChangePassword.index(),
+            crate::tr!("password-button-change"),
+        ),
         (NonAdminButton::Return.index(), crate::tr!("common-cancel")),
     ];
 
