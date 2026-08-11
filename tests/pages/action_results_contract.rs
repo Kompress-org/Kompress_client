@@ -16,6 +16,7 @@ use client::pages::add_validation_rule_picker::state::{
 };
 use client::pages::admin::AdminState;
 use client::pages::admin::admin::state::AdminButton;
+use client::pages::auth::{AuthButton, AuthPageState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
 use client::pages::register::{RegisterButton, RegisterFormState};
@@ -35,12 +36,8 @@ fn intro_buttons_create_expected_actions() {
         Some(AppAction::Navigate(AppView::Admin))
     ));
     assert!(matches!(
-        app_action(page.handle_button(IntroButton::Login.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Login))
-    ));
-    assert!(matches!(
-        app_action(page.handle_button(IntroButton::Register.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Register))
+        app_action(page.handle_button(IntroButton::Auth.index()).unwrap()),
+        Some(AppAction::Navigate(AppView::Auth))
     ));
     assert!(matches!(
         app_action(page.handle_button(IntroButton::Continue.index()).unwrap()),
@@ -56,12 +53,30 @@ fn intro_buttons_create_expected_actions() {
 }
 
 #[test]
+fn auth_buttons_create_expected_actions() {
+    let mut page = AuthPageState;
+
+    for (button, expected) in [
+        (AuthButton::Login, AppView::Login),
+        (AuthButton::Register, AppView::Register),
+        (AuthButton::ChangePassword, AppView::ChangePassword),
+        (AuthButton::ResetPassword, AppView::ResetPassword),
+        (AuthButton::Return, AppView::Intro),
+    ] {
+        match app_action(page.handle_button(button.index()).unwrap()) {
+            Some(AppAction::Navigate(actual)) => assert_eq!(actual, expected),
+            other => panic!("expected navigation action, got {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn login_return_button_navigates_to_intro() {
     let mut page = LoginFormState::new();
 
     assert!(matches!(
         app_action(page.handle_button(LoginButton::Return.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Intro))
+        Some(AppAction::Navigate(AppView::Auth))
     ));
 }
 
@@ -88,7 +103,7 @@ fn register_return_button_navigates_to_intro() {
 
     assert!(matches!(
         app_action(page.handle_button(RegisterButton::Return.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Intro))
+        Some(AppAction::Navigate(AppView::Auth))
     ));
 }
 

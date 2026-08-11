@@ -9,6 +9,7 @@ use crate::pages::add_validation_rule_picker::state::AddValidationRulePickerPage
 use crate::pages::add_validation_set::state::AddValidationSetPageState;
 use crate::pages::admin::AdminState;
 use crate::pages::admin::main::NonAdminState;
+use crate::pages::auth::AuthPageState;
 use crate::pages::change_password::ChangePasswordFormState;
 use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
@@ -19,6 +20,7 @@ use crate::pages::register::RegisterFormState;
 #[derive(Debug)]
 pub enum Page {
     Intro(IntroState),
+    Auth(AuthPageState),
     Login(LoginFormState),
     Register(RegisterFormState),
     ChangePassword(ChangePasswordFormState),
@@ -84,6 +86,12 @@ impl Router {
         // Only recreate if not already on intro
         if !matches!(self.current, Page::Intro(_)) {
             self.set_current(Page::Intro(IntroState::default()));
+        }
+    }
+
+    pub fn go_to_auth(&mut self) {
+        if !matches!(self.current, Page::Auth(_)) {
+            self.set_current(Page::Auth(AuthPageState));
         }
     }
 
@@ -230,6 +238,7 @@ impl Router {
     pub fn current_as_view(&self) -> AppView {
         match &self.current {
             Page::Intro(_) => AppView::Intro,
+            Page::Auth(_) => AppView::Auth,
             Page::Login(_) => AppView::Login,
             Page::Register(_) => AppView::Register,
             Page::ChangePassword(state) => state.app_view(),

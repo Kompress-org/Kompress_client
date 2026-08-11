@@ -46,9 +46,7 @@ impl ActionExecutor {
             Some(DialogPurpose::ChangePasswordSuccess) => {
                 if index == 0 {
                     buffer.close_active_buffer();
-                    return Some(AppAction::Navigate(default_view_for_role(
-                        state.auth_state.role.as_ref(),
-                    )));
+                    return Some(AppAction::Navigate(AppView::Auth));
                 }
             }
 

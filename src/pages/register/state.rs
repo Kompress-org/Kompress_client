@@ -346,7 +346,7 @@ impl ActionHandler for RegisterFormState {
                 self.try_register().map(Into::into)
             }
             RegisterButton::Return => {
-                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
+                Ok(PageActionResult::app(AppAction::Navigate(AppView::Auth)))
             }
         }
     }

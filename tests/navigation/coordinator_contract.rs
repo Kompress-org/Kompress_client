@@ -32,6 +32,14 @@ fn intro_maps_to_intro() {
 }
 
 #[test]
+fn auth_maps_to_auth() {
+    let view = AppView::Auth;
+    let page_id = PageIdentifier::from(&view);
+
+    assert!(matches!(page_id, PageIdentifier::Auth));
+}
+
+#[test]
 fn login_maps_to_login() {
     let view = AppView::Login;
     let page_id = PageIdentifier::from(&view);

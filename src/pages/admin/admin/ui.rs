@@ -5,7 +5,7 @@ use crate::config::colors::themes::Theme;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
 use crate::pages::admin::AdminState;
-use crate::pages::admin::admin::state::AdminSection;
+use crate::pages::admin::admin::state::{AdminButton, AdminSection};
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
@@ -290,16 +290,17 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Buttons ---
-    let buttons: [(usize, String); 9] = [
-        (0, crate::tr!("admin-btn-add-logic")),
-        (1, crate::tr!("admin-btn-add-validation")),
-        (2, crate::tr!("admin-btn-add-rules")),
-        (3, crate::tr!("admin-btn-add-table")),
-        (4, crate::tr!("common-import")),
-        (5, crate::tr!("common-export")),
-        (6, crate::tr!("password-button-change")),
-        (7, crate::tr!("password-button-reset")),
-        (8, crate::tr!("common-cancel")),
+    let buttons: [(usize, String); 7] = [
+        (AdminButton::AddLogic.index(), crate::tr!("admin-btn-add-logic")),
+        (
+            AdminButton::AddValidation.index(),
+            crate::tr!("admin-btn-add-validation"),
+        ),
+        (AdminButton::AddRule.index(), crate::tr!("admin-btn-add-rules")),
+        (AdminButton::AddTable.index(), crate::tr!("admin-btn-add-table")),
+        (AdminButton::Import.index(), crate::tr!("common-import")),
+        (AdminButton::Export.index(), crate::tr!("common-export")),
+        (AdminButton::Logout.index(), crate::tr!("common-cancel")),
     ];
 
     let button_rows = Layout::default()

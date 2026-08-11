@@ -8,6 +8,7 @@ use tui_pages::{InputHint, KeyChord};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
     Intro,
+    Auth,
     Login,
     Register,
     ChangePassword,

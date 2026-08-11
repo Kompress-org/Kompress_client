@@ -780,6 +780,7 @@ fn sanitize_for_role_form_preserves_path_when_authenticated() {
 #[test]
 fn display_name_simple_views() {
     assert_eq!(AppView::Intro.display_name(), "Intro");
+    assert_eq!(AppView::Auth.display_name(), "Auth");
     assert_eq!(AppView::Login.display_name(), "Login");
     assert_eq!(AppView::Register.display_name(), "Register");
     assert_eq!(AppView::Admin.display_name(), "Admin_Panel");

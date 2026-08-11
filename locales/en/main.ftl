@@ -278,9 +278,11 @@ dialog-close-unsaved-buffer-message = Throw away unsaved changes and close this 
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-btn-continue = Continue
 intro-btn-admin = Admin
+intro-btn-auth = Authentication
 intro-btn-login = Login
 intro-btn-register = Register
 intro-btn-document-archive = Documents
+auth-title = Authentication
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
 dialog-no-profile-selected-title = No Profile Selected

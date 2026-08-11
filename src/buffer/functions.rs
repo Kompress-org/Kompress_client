@@ -6,7 +6,8 @@ use crate::buffer::state::BufferState;
 pub fn get_view_layer(view: &AppView) -> u8 {
     match view {
         AppView::Intro => 1,
-        AppView::Login
+        AppView::Auth
+        | AppView::Login
         | AppView::Register
         | AppView::ChangePassword
         | AppView::ResetPassword

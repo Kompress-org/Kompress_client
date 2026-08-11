@@ -273,9 +273,11 @@ dialog-close-unsaved-buffer-message = Zahodiť neuložené zmeny a zatvoriť ten
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-btn-continue = Pokračovať
 intro-btn-admin = Administrácia
+intro-btn-auth = Autentifikácia
 intro-btn-login = Prihlásenie
 intro-btn-register = Registrácia
 intro-btn-document-archive = Dokumenty
+auth-title = Autentifikácia
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
 dialog-no-profile-selected-title = Žiadny profil nie je vybraný

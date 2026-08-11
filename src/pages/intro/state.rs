@@ -10,8 +10,7 @@ use tui_pages::define_buttons;
 define_buttons!(IntroButton {
     Continue,
     Admin,
-    Login,
-    Register,
+    Auth,
     DocumentArchive
 });
 
@@ -43,8 +42,7 @@ impl ActionHandler for IntroState {
         let action = match button {
             IntroButton::Continue => AppAction::ContinueSelectedProfile,
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
-            IntroButton::Login => AppAction::Navigate(AppView::Login),
-            IntroButton::Register => AppAction::Navigate(AppView::Register),
+            IntroButton::Auth => AppAction::Navigate(AppView::Auth),
             IntroButton::DocumentArchive => AppAction::OpenDocumentArchive,
         };
         Ok(PageActionResult::app(action))
@@ -56,8 +54,7 @@ impl Focusable for IntroState {
         crate::focus_manager::PageFocusBuilder::new()
             .button(IntroButton::Continue.index())
             .button(IntroButton::Admin.index())
-            .button(IntroButton::Login.index())
-            .button(IntroButton::Register.index())
+            .button(IntroButton::Auth.index())
             .button(IntroButton::DocumentArchive.index())
             .build()
     }

@@ -8,7 +8,7 @@ use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 use tui_pages::define_buttons;
 
-define_buttons!(NonAdminButton { Print, ChangePassword, Return });
+define_buttons!(NonAdminButton { Print, Return });
 
 /// Section IDs for the non-admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +86,6 @@ impl Focusable for NonAdminState {
         PageFocusBuilder::new()
             .section(NonAdminSection::Profiles as usize)
             .button(NonAdminButton::Print.index())
-            .button(NonAdminButton::ChangePassword.index())
             .button(NonAdminButton::Return.index())
             .build()
     }
@@ -142,9 +141,6 @@ impl ActionHandler for NonAdminState {
         match button {
             NonAdminButton::Print => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Print { context: None },
-            ))),
-            NonAdminButton::ChangePassword => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::ChangePassword,
             ))),
             NonAdminButton::Return => Ok(PageActionResult::app(AppAction::Navigate(
                 crate::buffer::AppView::Intro,

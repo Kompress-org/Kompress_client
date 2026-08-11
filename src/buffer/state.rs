@@ -84,6 +84,7 @@ impl PrintPreviewData {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
     Intro,
+    Auth,
     Login,
     Register,
     ChangePassword,
@@ -172,6 +173,7 @@ impl AppView {
     pub fn display_name(&self) -> &str {
         match self {
             AppView::Intro => "Intro",
+            AppView::Auth => "Auth",
             AppView::Login => "Login",
             AppView::Register => "Register",
             AppView::ChangePassword => "Change Password",

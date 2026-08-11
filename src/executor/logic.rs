@@ -1071,6 +1071,7 @@ impl ActionExecutor {
 
             let result = match &mut router.current {
                 Page::Intro(page) => page.handle_button(button_name),
+                Page::Auth(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
                 Page::ChangePassword(page) => page.handle_button(button_name),
@@ -1183,6 +1184,11 @@ impl ActionExecutor {
 
         // Normal keybind handling
         let result = match &mut router.current {
+            Page::Auth(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
             Page::Login(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),

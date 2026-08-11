@@ -273,9 +273,11 @@ dialog-close-unsaved-buffer-message = Zahodit neuložené změny a zavřít tent
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-btn-continue = Pokračovat
 intro-btn-admin = Administrace
+intro-btn-auth = Autentizace
 intro-btn-login = Přihlášení
 intro-btn-register = Registrace
 intro-btn-document-archive = Dokumenty
+auth-title = Autentizace
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
 dialog-no-profile-selected-title = Žádný profil není vybrán

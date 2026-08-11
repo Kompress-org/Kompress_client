@@ -253,6 +253,7 @@ impl NavigationCoordinator {
 
         match view {
             AppView::Intro => router.go_to_intro(),
+            AppView::Auth => router.go_to_auth(),
             AppView::Login => router.go_to_login(),
             AppView::Register => router.go_to_register(),
             AppView::ChangePassword => router.go_to_change_password(),
@@ -313,6 +314,7 @@ impl NavigationCoordinator {
     fn router_to_view(router: &Router) -> AppView {
         match &router.current {
             Page::Intro(_) => AppView::Intro,
+            Page::Auth(_) => AppView::Auth,
             Page::Login(_) => AppView::Login,
             Page::Register(_) => AppView::Register,
             Page::ChangePassword(state) => state.app_view(),
@@ -367,6 +369,7 @@ impl NavigationCoordinator {
     fn get_focus_targets_for_view(router: &Router) -> Vec<FocusTarget> {
         match &router.current {
             Page::Intro(state) => state.focus_targets(),
+            Page::Auth(state) => state.focus_targets(),
             Page::Login(state) => state.focus_targets(),
             Page::Register(state) => state.focus_targets(),
             Page::ChangePassword(state) => state.focus_targets(),
@@ -397,6 +400,7 @@ impl From<&AppView> for PageIdentifier {
     fn from(view: &AppView) -> Self {
         match view {
             AppView::Intro => PageIdentifier::Intro,
+            AppView::Auth => PageIdentifier::Auth,
             AppView::Login => PageIdentifier::Login,
             AppView::Register => PageIdentifier::Register,
             AppView::ChangePassword => PageIdentifier::ChangePassword,

@@ -64,7 +64,9 @@ pub fn default_view_for_role(role: Option<&UserRole>) -> AppView {
 
 pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppView {
     match view {
-        AppView::Intro | AppView::Login | AppView::Register | AppView::Scratch => view.clone(),
+        AppView::Intro | AppView::Auth | AppView::Login | AppView::Register | AppView::Scratch => {
+            view.clone()
+        }
         AppView::Admin
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }

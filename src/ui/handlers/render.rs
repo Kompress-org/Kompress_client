@@ -23,6 +23,7 @@ use crate::pages::add_validation_set::ui::{
     render_add_validation_set, render_add_validation_set_picker_preview,
 };
 use crate::pages::change_password::render_change_password;
+use crate::pages::auth::render_auth;
 use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
@@ -118,6 +119,10 @@ pub fn render_ui(
     let canvas_suggestions_anchor = match current_page {
         Page::Intro(state) => {
             render_intro(f, state, main_content_area, theme, &focus_query);
+            None
+        }
+        Page::Auth(state) => {
+            render_auth(f, state, main_content_area, theme, &focus_query);
             None
         }
         Page::Login(page) => {

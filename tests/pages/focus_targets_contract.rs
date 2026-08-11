@@ -19,6 +19,7 @@ use client::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_SETS_SECTION, AddValidationSetButton, AddValidationSetPageState,
 };
 use client::pages::admin::{AdminState, NonAdminState};
+use client::pages::auth::{AuthButton, AuthPageState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
 use client::pages::print::state::{PrintPreviewButton, PrintPreviewState};
@@ -35,9 +36,22 @@ fn intro_default_focus_targets_are_exact() {
         vec![
             FocusTarget::Button(IntroButton::Continue.index()),
             FocusTarget::Button(IntroButton::Admin.index()),
-            FocusTarget::Button(IntroButton::Login.index()),
-            FocusTarget::Button(IntroButton::Register.index()),
+            FocusTarget::Button(IntroButton::Auth.index()),
             FocusTarget::Button(IntroButton::DocumentArchive.index()),
+        ]
+    );
+}
+
+#[test]
+fn auth_default_focus_targets_are_exact() {
+    assert_eq!(
+        AuthPageState.focus_targets(),
+        vec![
+            FocusTarget::Button(AuthButton::Login.index()),
+            FocusTarget::Button(AuthButton::Register.index()),
+            FocusTarget::Button(AuthButton::ChangePassword.index()),
+            FocusTarget::Button(AuthButton::ResetPassword.index()),
+            FocusTarget::Button(AuthButton::Return.index()),
         ]
     );
 }
