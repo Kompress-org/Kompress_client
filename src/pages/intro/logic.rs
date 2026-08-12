@@ -35,13 +35,12 @@ pub fn handle_continue_selected_profile(
     config: &Config,
     orchestrator: &mut ClientFocusManager,
 ) -> Option<AppAction> {
-    let selected_profile = state
-        .selected_profile
-        .clone()
-        .filter(|profile_name| !profile_name.trim().is_empty());
+    let scope = crate::table_scope::TableScope::from_selected_profile(
+        state.selected_profile.as_deref(),
+    );
     let catalog = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current()
-            .block_on(grpc.get_table_catalog(selected_profile.clone()))
+            .block_on(grpc.get_table_catalog(scope.catalog_profile_name()))
     });
     let catalog = match catalog {
         Ok(catalog) => catalog,
@@ -55,28 +54,19 @@ pub fn handle_continue_selected_profile(
         }
     };
 
-    let profile_name = selected_profile.unwrap_or_else(|| "__global".to_string());
-    state.cache_table_catalog(&profile_name, catalog.tables);
-    let profile = state
-        .profile_tree
-        .profiles
-        .iter()
-        .find(|profile| profile.name == profile_name)
-        .expect("the table catalog was just cached");
-    let Some(table) = profile.tables.first() else {
-        let profile_label = if profile_name == "__global" {
-            "Global"
-        } else {
-            &profile_name
-        };
+    state.set_table_catalog(scope.clone(), catalog.tables);
+    let Some(table) = state
+        .table_catalog
+        .as_ref()
+        .and_then(|catalog| catalog.tables.first())
+    else {
         return show_failure(
             orchestrator,
             crate::tr!("dialog-no-table-title"),
-            crate::tr!("dialog-no-table-message", "profile" => profile_label),
+            crate::tr!("dialog-no-table-message", "profile" => scope.to_string()),
         );
     };
     let table_name = table.name.clone();
-
     let load_result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(
             crate::pages::forms::loader::ensure_form_loaded_and_count(
@@ -84,21 +74,20 @@ pub fn handle_continue_selected_profile(
                 state,
                 config,
                 orchestrator,
-                &profile_name,
+                scope.path_component(),
                 &table_name,
             ),
         )
     });
 
     match load_result {
-        Ok(()) => Some(AppAction::Navigate(crate::buffer::AppView::Form(format!(
-            "{}/{}",
-            profile_name, table_name
-        )))),
+        Ok(()) => Some(AppAction::Navigate(crate::buffer::AppView::Form(
+            scope.form_path(&table_name),
+        ))),
         Err(e) => {
             tracing::error!(
                 "Failed to load selected profile form {}.{}: {:#}",
-                profile_name,
+                scope,
                 table_name,
                 e
             );
@@ -107,7 +96,7 @@ pub fn handle_continue_selected_profile(
                 crate::tr!("dialog-continue-failed-title"),
                 crate::tr!(
                     "dialog-continue-failed-message",
-                    "profile" => profile_name.clone(),
+                    "profile" => scope.to_string(),
                     "table" => table_name.clone(),
                     "error" => format!("{:#}", e)
                 ),

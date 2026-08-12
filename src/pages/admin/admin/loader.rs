@@ -7,6 +7,7 @@ use crate::picker::PickerData;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
+use crate::table_scope::TableScope;
 use std::sync::Arc;
 use tracing::warn;
 
@@ -125,13 +126,12 @@ pub async fn build_admin_picker_with_server_data(
 pub async fn build_object_picker_with_server_data(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
-    selected_profile: Option<&str>,
-    data_profile: &str,
+    scope: TableScope,
     selected_table_name: Option<&str>,
     current_columns: Vec<String>,
 ) -> Result<PickerData> {
     let catalog = grpc_client
-        .get_table_catalog(selected_profile.map(str::to_string))
+        .get_table_catalog(scope.catalog_profile_name())
         .await
         .context("Failed to load table catalog for picker")?;
     let table_names = catalog
@@ -139,17 +139,20 @@ pub async fn build_object_picker_with_server_data(
         .iter()
         .map(|table| table.name.clone())
         .collect();
-    app_state.cache_table_catalog(data_profile, catalog.tables);
+    app_state.set_table_catalog(scope.clone(), catalog.tables);
     hydrate_one_profile_schema_cache(
         grpc_client,
         app_state,
-        data_profile,
+        scope.path_component(),
         table_names,
     )
     .await;
-    Ok(crate::picker::object::build_admin_picker_for_profile(
+    Ok(crate::picker::object::build_admin_picker_for_catalog(
         app_state,
-        data_profile,
+        app_state
+            .table_catalog
+            .as_ref()
+            .expect("the picker table catalog was just cached"),
         selected_table_name,
         &current_columns,
     ))

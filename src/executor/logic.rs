@@ -2088,6 +2088,7 @@ impl ActionExecutor {
             }
             AppAction::SetSelectedProfile { profile_name } => {
                 state.selected_profile = profile_name.clone();
+                state.table_catalog = None;
                 if let Err(e) = persist_selected_profile_for_auth(&state.auth_state, profile_name) {
                     tracing::error!("Failed to persist selected profile: {}", e);
                 }

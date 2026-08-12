@@ -277,16 +277,15 @@ pub fn schedule_profile_schema_hydration(
     app_state: &mut AppState,
     profile_name: &str,
 ) -> bool {
-    let Some(profile) = app_state
-        .profile_tree
-        .profiles
-        .iter()
-        .find(|profile| profile.name == profile_name)
+    let Some(catalog) = app_state
+        .table_catalog
+        .as_ref()
+        .filter(|catalog| catalog.scope.path_component() == profile_name)
     else {
         return false;
     };
 
-    let table_names = profile
+    let table_names = catalog
         .tables
         .iter()
         .map(|table| table.name.clone())

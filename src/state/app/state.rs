@@ -19,11 +19,9 @@ use crate::pages::ledger::{LedgerKey, LedgerViewState};
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
+use crate::table_scope::{TableCatalog, TableScope};
 use anyhow::Result;
-use common::proto::komp_ac::table_definition::{
-    ProfileTreeResponse,
-    profile_tree_response::{Profile, Table},
-};
+use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
@@ -276,6 +274,7 @@ pub struct AppState {
     pub client_paths: ClientPaths,
     pub output_dir: PathBuf,
     pub profile_tree: ProfileTreeResponse,
+    pub table_catalog: Option<TableCatalog>,
     pub selected_profile: Option<String>,
     pub current_view_profile_name: Option<String>,
     pub current_view_table_name: Option<String>,
@@ -313,20 +312,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn cache_table_catalog(&mut self, profile_name: &str, tables: Vec<Table>) {
-        if let Some(profile) = self
-            .profile_tree
-            .profiles
-            .iter_mut()
-            .find(|profile| profile.name == profile_name)
-        {
-            profile.tables = tables;
-        } else {
-            self.profile_tree.profiles.push(Profile {
-                name: profile_name.to_string(),
-                tables,
-            });
-        }
+    pub fn set_table_catalog(
+        &mut self,
+        scope: TableScope,
+        tables: Vec<common::proto::komp_ac::table_definition::profile_tree_response::Table>,
+    ) {
+        self.table_catalog = Some(TableCatalog { scope, tables });
     }
 
     pub fn new(
@@ -353,6 +344,7 @@ impl AppState {
             client_paths,
             output_dir,
             profile_tree: ProfileTreeResponse::default(),
+            table_catalog: None,
             selected_profile: None,
             current_view_profile_name: None,
             current_view_table_name: None,

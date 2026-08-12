@@ -24,6 +24,7 @@ pub mod services;
 pub mod sidebar;
 pub mod state;
 pub mod steel;
+pub mod table_scope;
 #[cfg(feature = "text-template")]
 pub mod text_template;
 pub mod tui;

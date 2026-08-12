@@ -20,8 +20,10 @@ use crate::picker::{
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::table_scope::TableCatalog;
 use crate::utils::columns::is_system_column;
 use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
+use common::proto::komp_ac::table_definition::profile_tree_response::Profile;
 use std::collections::{HashMap, HashSet};
 
 const ADMIN_PICKER_ROW_RESULT_LIMIT: u32 = 25;
@@ -40,12 +42,20 @@ pub struct AdminObjectPickerRowHit {
 }
 
 pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> PickerData {
+    build_admin_picker_from_profiles(app_state, admin_state, &app_state.profile_tree.profiles)
+}
+
+fn build_admin_picker_from_profiles(
+    app_state: &AppState,
+    admin_state: &AdminState,
+    profiles: &[Profile],
+) -> PickerData {
     let cached_columns = collect_cached_columns(app_state, admin_state);
     let cached_scripts = collect_cached_scripts(app_state);
 
     let mut entries = Vec::new();
 
-    for profile in &app_state.profile_tree.profiles {
+    for profile in profiles {
         for table in &profile.tables {
             let key = table_key(&profile.name, &table.name);
             let columns = cached_columns.get(&key).cloned().unwrap_or_default();
@@ -121,6 +131,54 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
         picker.set_implicit_scope("profile", profile_name);
     }
     picker.set_selected_source_index(find_selected_table_entry_source_index(&picker, admin_state));
+    picker
+}
+
+pub fn build_admin_picker_for_catalog(
+    app_state: &AppState,
+    catalog: &TableCatalog,
+    selected_table_name: Option<&str>,
+    current_columns: &[String],
+) -> PickerData {
+    let profile_name = catalog.scope.path_component();
+    let mut admin_state = AdminState::default();
+    admin_state.set_profiles(vec![profile_name.to_string()]);
+    admin_state.selected_profile_index = Some(0);
+    admin_state.profile_list_state.select(Some(0));
+    admin_state.set_current_tables(
+        catalog
+            .tables
+            .iter()
+            .map(|table| AdminTableEntry {
+                id: table.id,
+                name: table.name.clone(),
+            })
+            .collect(),
+    );
+    if let Some(table_index) = selected_table_name.and_then(|selected| {
+        admin_state
+            .current_tables
+            .iter()
+            .position(|table| table.name == selected)
+    }) {
+        admin_state.selected_table_index = Some(table_index);
+        admin_state.table_list_state.select(Some(table_index));
+        if let Some(table) = admin_state.current_tables.get(table_index) {
+            admin_state.current_columns_table_id = Some(table.id);
+            admin_state.current_columns = current_columns.to_vec();
+        }
+    }
+
+    let profiles = vec![Profile {
+        name: profile_name.to_string(),
+        tables: catalog.tables.clone(),
+    }];
+    let mut picker = build_admin_picker_from_profiles(app_state, &admin_state, &profiles);
+    let table_entries = picker.rows.entries().to_vec();
+    picker.set_admin_object_mode(AdminObjectPickerState::new(
+        profile_name.to_string(),
+        table_entries,
+    ));
     picker
 }
 
@@ -522,18 +580,27 @@ fn resolve_column_search_targets(
     profile_name: &str,
     column_query: Option<&str>,
 ) -> Vec<ColumnSearchTarget> {
-    let Some(profile) = app_state
-        .profile_tree
-        .profiles
-        .iter()
-        .find(|profile| profile.name == profile_name)
+    let tables = app_state
+        .table_catalog
+        .as_ref()
+        .filter(|catalog| catalog.scope.path_component() == profile_name)
+        .map(|catalog| catalog.tables.as_slice())
+        .or_else(|| {
+            app_state
+                .profile_tree
+                .profiles
+                .iter()
+                .find(|profile| profile.name == profile_name)
+                .map(|profile| profile.tables.as_slice())
+        });
+    let Some(tables) = tables
     else {
         return Vec::new();
     };
 
     let normalized_query = column_query.map(|query| query.to_ascii_lowercase());
     let mut targets = Vec::new();
-    for table in &profile.tables {
+    for table in tables {
         let cache_key = table_key(profile_name, &table.name);
         let Some(structure) = app_state.schema_cache.get(&cache_key) else {
             continue;
@@ -661,8 +728,8 @@ fn collect_cached_columns(
 
     if let Some(profile_name) = admin_state
         .selected_profile_index
-        .and_then(|index| app_state.profile_tree.profiles.get(index))
-        .map(|profile| profile.name.clone())
+        .and_then(|index| admin_state.profiles.get(index))
+        .cloned()
     {
         if let Some(table) = admin_state
             .selected_table_index

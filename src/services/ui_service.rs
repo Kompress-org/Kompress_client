@@ -133,14 +133,14 @@ impl UiService {
         {
             let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
             let full_target_table_name = app_state
-                .profile_tree
-                .profiles
-                .iter()
-                .find(|p| p.name == profile_name)
-                .and_then(|p| {
-                    p.tables
+                .table_catalog
+                .as_ref()
+                .filter(|catalog| catalog.scope.path_component() == profile_name)
+                .and_then(|catalog| {
+                    catalog
+                        .tables
                         .iter()
-                        .find(|t| t.name.ends_with(target_table_base))
+                        .find(|table| table.name.ends_with(target_table_base))
                 })
                 .map_or(target_table_base.to_string(), |t| t.name.clone());
             let field_display_name = full_target_table_name.clone();
@@ -198,12 +198,11 @@ impl UiService {
         // Reverse relationships are view-only and stay below all stored fields
         // and forward (parent) relationships.
         let child_references = app_state
-            .profile_tree
-            .profiles
-            .iter()
-            .find(|profile| profile.name == profile_name)
+            .table_catalog
+            .as_ref()
+            .filter(|catalog| catalog.scope.path_component() == profile_name)
             .into_iter()
-            .flat_map(|profile| profile.tables.iter())
+            .flat_map(|catalog| catalog.tables.iter())
             .flat_map(|candidate| {
                 candidate
                     .depends_on

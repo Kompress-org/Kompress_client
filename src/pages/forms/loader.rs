@@ -15,10 +15,12 @@ pub async fn ensure_form_loaded_and_count(
     app_state: &mut AppState,
     config: &Config,
     orchestrator: &mut ClientFocusManager,
-    profile: &str,
+    scope_component: &str,
     table: &str,
 ) -> Result<()> {
-    let path = format!("{}/{}", profile, table);
+    let scope = crate::table_scope::TableScope::from_path_component(scope_component);
+    let profile = scope.path_component().to_string();
+    let path = scope.form_path(table);
 
     if app_state.editor_for_path_ref(&path).is_some() {
         if let Some(form_state) = app_state.form_state_for_path(&path) {
@@ -34,12 +36,12 @@ pub async fn ensure_form_loaded_and_count(
         return Ok(());
     }
 
-    info!("Loading form for {}/{} ...", profile, table);
-    let mut form_state = UiService::load_table_view(grpc_client, app_state, profile, table)
+    info!("Loading form for {}/{} ...", scope, table);
+    let mut form_state = UiService::load_table_view(grpc_client, app_state, &profile, table)
         .await
         .context(format!(
             "Failed to load form definition for {}.{}",
-            profile, table
+            scope, table
         ))?;
     form_state.set_jiff_date_order(match config.i18n.date_order {
         crate::config::binds::config::DateOrder::YearMonthDay => {
@@ -67,7 +69,7 @@ pub async fn ensure_form_loaded_and_count(
         }
     }
 
-    info!("Inserting FormState into editor: {}/{}", profile, table);
+    info!("Inserting FormState into editor: {}/{}", scope, table);
     app_state.replace_form_editor(&path, form_state);
 
     let editor_instance = crate::editor_instance::EditorInstanceId::canonical(path.clone());
@@ -117,7 +119,7 @@ pub async fn ensure_form_loaded_and_count(
         orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
     }
 
-    let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, profile);
+    let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile);
 
     Ok(())
 }
