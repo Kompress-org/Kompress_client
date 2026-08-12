@@ -20,7 +20,7 @@ use crate::picker::{
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::table_scope::TableCatalog;
+use crate::table_scope::{TableCatalog, TableScope};
 use crate::utils::columns::is_system_column;
 use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
 use common::proto::komp_ac::table_definition::profile_tree_response::Profile;
@@ -42,13 +42,19 @@ pub struct AdminObjectPickerRowHit {
 }
 
 pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> PickerData {
-    build_admin_picker_from_profiles(app_state, admin_state, &app_state.profile_tree.profiles)
+    build_admin_picker_from_profiles(
+        app_state,
+        admin_state,
+        &app_state.profile_tree.profiles,
+        false,
+    )
 }
 
 fn build_admin_picker_from_profiles(
     app_state: &AppState,
     admin_state: &AdminState,
     profiles: &[Profile],
+    preserve_global_ownership: bool,
 ) -> PickerData {
     let cached_columns = collect_cached_columns(app_state, admin_state);
     let cached_scripts = collect_cached_scripts(app_state);
@@ -60,9 +66,14 @@ fn build_admin_picker_from_profiles(
             let key = table_key(&profile.name, &table.name);
             let columns = cached_columns.get(&key).cloned().unwrap_or_default();
             let scripts = cached_scripts.get(&key).cloned().unwrap_or_default();
+            let owner_profile = if preserve_global_ownership && table.global {
+                TableScope::Global.path_component()
+            } else {
+                &profile.name
+            };
 
             entries.push(build_table_entry(
-                &profile.name,
+                owner_profile,
                 &table.name,
                 &table
                     .depends_on
@@ -173,8 +184,17 @@ pub fn build_admin_picker_for_catalog(
         name: profile_name.to_string(),
         tables: catalog.tables.clone(),
     }];
-    let mut picker = build_admin_picker_from_profiles(app_state, &admin_state, &profiles);
+    let mut picker = build_admin_picker_from_profiles(app_state, &admin_state, &profiles, true);
+    picker.set_implicit_scope("profile", "");
     let table_entries = picker.rows.entries().to_vec();
+    picker.set_selected_source_index(selected_table_name.and_then(|selected| {
+        table_entries.iter().position(|entry| {
+            entry
+                .fields
+                .iter()
+                .any(|field| field.key == "table" && field.value == selected)
+        })
+    }));
     picker.set_admin_object_mode(AdminObjectPickerState::new(
         profile_name.to_string(),
         table_entries,
@@ -1097,6 +1117,50 @@ mod tests {
                 .fields
                 .iter()
                 .any(|f| f.key == "column" && f.value.contains("amount"))
+        }));
+    }
+
+    #[test]
+    fn profile_catalog_picker_preserves_global_table_ownership() {
+        let app_state = build_app_state();
+        let catalog = TableCatalog {
+            scope: TableScope::Profile("finance".to_string()),
+            tables: vec![
+                Table {
+                    id: 1,
+                    name: "invoice".to_string(),
+                    global: false,
+                    ..Table::default()
+                },
+                Table {
+                    id: 4,
+                    name: "currency".to_string(),
+                    global: true,
+                    ..Table::default()
+                },
+            ],
+        };
+
+        let picker = build_admin_picker_for_catalog(&app_state, &catalog, None, &[]);
+
+        let currency = picker
+            .rows
+            .entries()
+            .iter()
+            .find(|entry| {
+                entry
+                    .fields
+                    .iter()
+                    .any(|field| field.key == "table" && field.value == "currency")
+            })
+            .expect("global table should remain visible in the profile catalog picker");
+        assert!(currency.fields.iter().any(|field| {
+            field.key == "profile" && field.value == TableScope::Global.path_component()
+        }));
+        assert!(picker.rows.entries().iter().any(|entry| {
+            entry.fields.iter().any(|field| {
+                field.key == "profile" && field.value == "finance"
+            })
         }));
     }
 
