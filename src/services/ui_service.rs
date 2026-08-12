@@ -104,6 +104,21 @@ impl UiService {
             .iter()
             .map(|projection| projection.0.as_str())
             .collect::<std::collections::HashSet<_>>();
+        let accounting_account_columns = profile_details
+            .tables
+            .iter()
+            .find(|table| table.name == table_name)
+            .into_iter()
+            .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
+            .filter(|(table, column)| {
+                column.field_type.eq_ignore_ascii_case("link(accounts)")
+                    && table
+                        .column_behaviors
+                        .get(&column.name)
+                        .is_some_and(|behavior| behavior.generated_from == "accounting")
+            })
+            .map(|(_, column)| column.name.as_str())
+            .collect::<std::collections::HashSet<_>>();
         let current_column_types = table_column_types
             .get(table_name)
             .cloned()
@@ -135,7 +150,8 @@ impl UiService {
                     && col.name != "created_at"
                     && col.name != "row_revision"
                     && (!col.read_only || table_name == "accounts" || col.quantity_ledger)
-                    && !logical_type.to_ascii_lowercase().starts_with("link(")
+                    && (!logical_type.to_ascii_lowercase().starts_with("link(")
+                        || accounting_account_columns.contains(col.name.as_str()))
                     && !projection_names.contains(col.name.as_str())
             })
             .map(|col| FieldDefinition {
@@ -161,7 +177,8 @@ impl UiService {
             .columns
             .iter()
             .filter(|col| {
-                current_column_types
+                !accounting_account_columns.contains(col.name.as_str())
+                    && current_column_types
                     .get(&col.name)
                     .is_some_and(|field_type| field_type.to_ascii_lowercase().starts_with("link("))
             })
