@@ -35,12 +35,12 @@ pub fn handle_continue_selected_profile(
     config: &Config,
     orchestrator: &mut ClientFocusManager,
 ) -> Option<AppAction> {
-    let Some(profile_name) = state.selected_profile.clone() else {
-        return show_failure(
-            orchestrator,
-            crate::tr!("dialog-no-profile-selected-title"),
-            crate::tr!("dialog-no-profile-selected-message"),
-        );
+    let Some(profile_name) = state
+        .selected_profile
+        .clone()
+        .filter(|profile_name| !profile_name.trim().is_empty())
+    else {
+        return Some(AppAction::Navigate(crate::buffer::AppView::NonAdmin));
     };
 
     let Some(profile) = state
@@ -65,6 +65,7 @@ pub fn handle_continue_selected_profile(
     };
 
     let table_name = table.name.clone();
+
     let load_result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(
             crate::pages::forms::loader::ensure_form_loaded_and_count(
@@ -85,7 +86,7 @@ pub fn handle_continue_selected_profile(
         )))),
         Err(e) => {
             tracing::error!(
-                "Failed to load selected profile form {}.{}: {}",
+                "Failed to load selected profile form {}.{}: {:#}",
                 profile_name,
                 table_name,
                 e
@@ -97,7 +98,7 @@ pub fn handle_continue_selected_profile(
                     "dialog-continue-failed-message",
                     "profile" => profile_name.clone(),
                     "table" => table_name.clone(),
-                    "error" => format!("{}", e)
+                    "error" => format!("{:#}", e)
                 ),
             )
         }
