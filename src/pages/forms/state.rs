@@ -306,6 +306,8 @@ pub struct FormState {
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
     pub quantity_ledger_fields: HashSet<usize>,
+    pub server_owned_fields: HashSet<usize>,
+    pub link_projection_fields: HashMap<usize, Vec<(usize, String)>>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
@@ -543,6 +545,8 @@ impl FormState {
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),
             quantity_ledger_fields: HashSet::new(),
+            server_owned_fields: HashSet::new(),
+            link_projection_fields: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
@@ -640,6 +644,7 @@ impl FormState {
                 !self.is_reference_display(*index)
                     && !self.is_child_reference(*index)
                     && !self.quantity_ledger_fields.contains(index)
+                    && !self.server_owned_fields.contains(index)
             })
             .map(|(index, (field, value))| {
                 self.canonical_server_value(index, value)
@@ -690,11 +695,14 @@ impl FormState {
 
         for (index, field) in self.fields.iter_mut().enumerate() {
             field.is_computed = self.quantity_ledger_fields.contains(&index)
+                || self.server_owned_fields.contains(&index)
                 || reference_display_fields.contains(&index)
                 || child_reference_fields.contains(&index)
                 || computed_targets.contains(field.data_key.as_str());
             field.display_name = if child_reference_fields.contains(&index) {
                 format!("{} [children]", field.original_display_name)
+            } else if self.server_owned_fields.contains(&index) {
+                format!("{} [linked]", field.original_display_name)
             } else if field.is_computed {
                 format!("{} [auto]", field.original_display_name)
             } else {
@@ -715,6 +723,40 @@ impl FormState {
             }
         }
         self.sync_baseline();
+    }
+
+    pub fn set_link_projection_fields(
+        &mut self,
+        fields: HashMap<usize, Vec<(usize, String)>>,
+    ) {
+        self.server_owned_fields = fields
+            .values()
+            .flat_map(|fields| fields.iter().map(|(index, _)| *index))
+            .collect();
+        self.link_projection_fields = fields;
+        for index in &self.server_owned_fields {
+            if let Some(field) = self.fields.get_mut(*index) {
+                field.is_computed = true;
+                field.display_name = format!("{} [linked]", field.original_display_name);
+            }
+        }
+    }
+
+    pub fn apply_link_projection_hydration(
+        &mut self,
+        reference_field: usize,
+        data: &HashMap<String, String>,
+    ) {
+        for (field_index, source_column) in self
+            .link_projection_fields
+            .get(&reference_field)
+            .cloned()
+            .unwrap_or_default()
+        {
+            if let Some(value) = self.values.get_mut(field_index) {
+                *value = data.get(&source_column).cloned().unwrap_or_default();
+            }
+        }
     }
 
     pub fn set_reference_displays(&mut self, displays: Vec<ReferenceDisplayFields>) {
@@ -900,7 +942,11 @@ impl FormState {
         self.fields
             .iter()
             .enumerate()
-            .filter(|(index, field)| field.is_link && !self.link_display_map.contains_key(index))
+            .filter(|(index, field)| {
+                field.is_link
+                    && (!self.link_display_map.contains_key(index)
+                        || self.link_projection_fields.contains_key(index))
+            })
             .filter_map(|(index, field)| {
                 Some(PendingLinkHydration {
                     field_index: index,
@@ -934,6 +980,16 @@ impl FormState {
             .map(|display| display.read_only_fields.clone())
             .unwrap_or_default();
         for field_index in read_only_fields {
+            if let Some(value) = self.values.get_mut(field_index) {
+                value.clear();
+            }
+        }
+        for (field_index, _) in self
+            .link_projection_fields
+            .get(&reference_field)
+            .cloned()
+            .unwrap_or_default()
+        {
             if let Some(value) = self.values.get_mut(field_index) {
                 value.clear();
             }

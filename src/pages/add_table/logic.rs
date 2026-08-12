@@ -33,7 +33,6 @@ async fn handle_save_table_action(
             required: false,
         })
         .collect();
-
     let indexes = add_table_state.selected_index_names();
 
     let request = PostTableDefinitionRequest {

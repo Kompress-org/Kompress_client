@@ -83,6 +83,31 @@ impl UiService {
             .iter()
             .find(|table| table.name == table_name)
             .is_some_and(|table| table.global);
+        let link_projections = profile_details
+            .tables
+            .iter()
+            .find(|table| table.name == table_name)
+            .into_iter()
+            .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
+            .filter_map(|(table, column)| {
+                let behavior = table.column_behaviors.get(&column.name)?;
+                let (link_column, source_column) = behavior.generated_from.split_once('.')?;
+                Some((
+                    column.name.clone(),
+                    link_column.to_string(),
+                    source_column.to_string(),
+                    column.field_type.clone(),
+                ))
+            })
+            .collect::<Vec<_>>();
+        let projection_names = link_projections
+            .iter()
+            .map(|projection| projection.0.as_str())
+            .collect::<std::collections::HashSet<_>>();
+        let current_column_types = table_column_types
+            .get(table_name)
+            .cloned()
+            .unwrap_or_default();
 
         let table_scripts: Vec<FormTableScript> = grpc_client
             .get_table_scripts(profile_name.to_string(), table_name.to_string())
@@ -101,12 +126,17 @@ impl UiService {
             .columns
             .iter()
             .filter(|col| {
+                let logical_type = current_column_types
+                    .get(&col.name)
+                    .map(String::as_str)
+                    .unwrap_or_default();
                 !col.is_primary_key
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
                     && (!col.read_only || table_name == "accounts" || col.quantity_ledger)
-                    && !col.name.ends_with("_id") // Filter out ALL potential links
+                    && !logical_type.to_ascii_lowercase().starts_with("link(")
+                    && !projection_names.contains(col.name.as_str())
             })
             .map(|col| FieldDefinition {
                 original_display_name: col.name.clone(),
@@ -126,24 +156,25 @@ impl UiService {
         // Append each real link field followed by immutable projections of its
         // target table's additional configured display columns.
         let mut reference_displays = Vec::new();
+        let mut projection_fields = std::collections::HashMap::new();
         for col in table_structure
             .columns
             .iter()
-            .filter(|col| col.name.ends_with("_id"))
+            .filter(|col| {
+                current_column_types
+                    .get(&col.name)
+                    .is_some_and(|field_type| field_type.to_ascii_lowercase().starts_with("link("))
+            })
         {
-            let target_table_base = col.name.strip_suffix("_id").unwrap_or(&col.name);
-            let full_target_table_name = app_state
-                .table_catalog
-                .as_ref()
-                .filter(|catalog| catalog.scope.path_component() == profile_name)
-                .and_then(|catalog| {
-                    catalog
-                        .tables
-                        .iter()
-                        .find(|table| table.name.ends_with(target_table_base))
-                })
-                .map_or(target_table_base.to_string(), |t| t.name.clone());
-            let field_display_name = full_target_table_name.clone();
+            let field_type = current_column_types.get(&col.name).cloned().unwrap_or_default();
+            let normalized_field_type = field_type.to_ascii_lowercase();
+            let full_target_table_name = normalized_field_type
+                .trim()
+                .strip_prefix("link(")
+                .and_then(|value| value.strip_suffix(')'))
+                .unwrap_or_default()
+                .to_string();
+            let field_display_name = col.name.clone();
             let target_detail = profile_details
                 .tables
                 .iter()
@@ -193,6 +224,27 @@ impl UiService {
                 reference_field,
                 read_only_fields,
             });
+
+            let mut owned = Vec::new();
+            for projection in link_projections
+                .iter()
+                .filter(|projection| projection.1 == col.name)
+            {
+                let field_index = fields.len();
+                fields.push(FieldDefinition {
+                    original_display_name: projection.0.clone(),
+                    display_name: format!("{} [linked]", projection.0),
+                    data_key: projection.0.clone(),
+                    data_type: projection.3.clone(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                });
+                owned.push((field_index, projection.2.clone()));
+            }
+            if !owned.is_empty() {
+                projection_fields.insert(reference_field, owned);
+            }
         }
 
         // Reverse relationships are view-only and stay below all stored fields
@@ -250,6 +302,7 @@ impl UiService {
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.is_global = is_global;
         form_state.set_reference_displays(reference_displays);
+        form_state.set_link_projection_fields(projection_fields);
         form_state.set_child_references(child_references);
         let quantity_ledger_fields = form_state
             .fields

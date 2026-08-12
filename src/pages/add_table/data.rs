@@ -506,6 +506,20 @@ impl AddTableState {
     }
 
     pub fn supports_column_type(&self, field_type: &str) -> bool {
+        let normalized = field_type.trim().to_ascii_lowercase();
+        if let Some(target) = normalized
+            .strip_prefix("link(")
+            .and_then(|value| value.strip_suffix(')'))
+        {
+            return self.relation_tables.iter().any(|table| table == target);
+        }
+        if let Some((link, source)) = parse_projection_type(&normalized) {
+            return !source.is_empty()
+                && self.columns.iter().any(|column| {
+                    column.name == link
+                        && column.data_type.to_ascii_lowercase().starts_with("link(")
+                });
+        }
         self.available_column_types.iter().any(|entry| {
             entry.declarable
                 && entry.spelling() == ColumnTypeSpelling::Bare
@@ -754,6 +768,14 @@ impl AddTableState {
     }
 }
 
+pub fn parse_projection_type(field_type: &str) -> Option<(String, String)> {
+    let value = field_type.trim().to_ascii_lowercase();
+    let inner = value.strip_prefix("from(")?.strip_suffix(')')?;
+    let (link, source) = inner.split_once('.')?;
+    (!link.is_empty() && !source.is_empty())
+        .then(|| (link.to_string(), source.to_string()))
+}
+
 impl DataProvider for AddTableState {
     fn field_count(&self) -> usize {
         Self::FIELD_COUNT
@@ -891,7 +913,25 @@ impl DataProvider for AddTableState {
         } else if self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
-            column_type_suggestions_sync(query, &self.available_column_types)
+            let mut suggestions = column_type_suggestions_sync(query, &self.available_column_types);
+            let needle = query.to_ascii_lowercase();
+            suggestions.extend(self.relation_tables.iter().filter_map(|table| {
+                let value = format!("link({table})");
+                (needle.is_empty() || value.starts_with(&needle)).then(|| SuggestionItem {
+                    display_text: value.clone(),
+                    value_to_store: value,
+                })
+            }));
+            suggestions.extend(self.columns.iter().filter_map(|column| {
+                column.data_type.to_ascii_lowercase().starts_with("link(").then(|| {
+                    let value = format!("from({}.)", column.name);
+                    SuggestionItem {
+                        display_text: format!("from({}.<column>)", column.name),
+                        value_to_store: value,
+                    }
+                }).filter(|suggestion| needle.is_empty() || suggestion.value_to_store.starts_with(&needle))
+            }));
+            suggestions
         } else if self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX
         {
             grouped_type_suggestions(query, "temporal", &self.available_column_types)
@@ -1238,5 +1278,29 @@ mod tests {
         assert!(suggestions.iter().any(|suggestion| {
             suggestion.value_to_store == "GBP" && suggestion.display_text.contains("Pound")
         }));
+    }
+
+    #[test]
+    fn linked_projection_type_names_a_draft_link_and_source_column() {
+        assert_eq!(
+            parse_projection_type("from(customer.name)"),
+            Some(("customer".to_string(), "name".to_string()))
+        );
+        assert_eq!(parse_projection_type("from(customer)"), None);
+
+        let mut state = AddTableState::default();
+        state.relation_tables.push("customers".to_string());
+        assert!(state.supports_column_type("link(customers)"));
+        state.columns.push(ColumnDefinition {
+            name: "customer".to_string(),
+            data_type: "link(customers)".to_string(),
+            indexed: false,
+            quantity_ledger: false,
+            money_mode: MoneyMode::Exact,
+            currency: String::new(),
+            selected: false,
+        });
+        assert!(state.supports_column_type("from(customer.name)"));
+        assert!(!state.supports_column_type("from(supplier.name)"));
     }
 }

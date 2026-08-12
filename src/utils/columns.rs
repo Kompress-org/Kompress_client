@@ -2,7 +2,6 @@
 pub fn is_system_column(column_name: &str) -> bool {
     match column_name {
         "id" | "deleted" | "created_at" | "row_revision" => true,
-        name if name.ends_with("_id") => true,
         _ => false,
     }
 }

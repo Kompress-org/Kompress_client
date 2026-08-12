@@ -51,6 +51,7 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
             &response.row_display_values,
             pending.id,
         );
+        form_state.apply_link_projection_hydration(pending.field_index, &response.data);
     }
 }
 
