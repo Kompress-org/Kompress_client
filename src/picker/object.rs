@@ -946,6 +946,7 @@ mod tests {
                                 .collect(),
                             row_display_columns: vec!["id".to_string()],
                             table_kind: "dynamic".to_string(),
+                            global: false,
                         },
                         Table {
                             id: 2,
@@ -953,6 +954,7 @@ mod tests {
                             depends_on: vec![],
                             row_display_columns: vec!["id".to_string()],
                             table_kind: "dynamic".to_string(),
+                            global: false,
                         },
                     ],
                 },
@@ -964,6 +966,7 @@ mod tests {
                         depends_on: vec![],
                         row_display_columns: vec!["id".to_string()],
                         table_kind: "dynamic".to_string(),
+                        global: false,
                     }],
                 },
             ],

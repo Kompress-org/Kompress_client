@@ -980,27 +980,27 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 11);
-        assert_eq!(state.input_field_count(), 5);
-        assert_eq!(state.field_name(9), "Indexing");
-        assert_eq!(state.field_value(9), "no");
-        assert_eq!(state.field_name(10), "Quantity ledger");
+        assert_eq!(state.field_count(), 12);
+        assert_eq!(state.input_field_count(), 6);
+        assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_value(10), "no");
+        assert_eq!(state.field_name(11), "Quantity ledger");
+        assert_eq!(state.field_value(11), "no");
         assert_eq!(
-            state.field_visibility(7, FieldVisibilityContext::new(None)),
+            state.field_visibility(8, FieldVisibilityContext::new(None)),
             FieldVisibility::Hidden
         );
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 11);
-        assert_eq!(state.input_field_count(), 7);
-        assert_eq!(state.field_name(7), "Rounding");
-        assert_eq!(state.field_value(7), "none");
-        assert_eq!(state.field_name(8), "Currency");
-        assert_eq!(state.field_value(8), "EUR");
-        assert_eq!(state.field_name(9), "Indexing");
-        assert_eq!(state.field_name(10), "Quantity ledger");
+        assert_eq!(state.field_count(), 12);
+        assert_eq!(state.input_field_count(), 8);
+        assert_eq!(state.field_name(8), "Rounding");
+        assert_eq!(state.field_value(8), "none");
+        assert_eq!(state.field_name(9), "Currency");
+        assert_eq!(state.field_value(9), "EUR");
+        assert_eq!(state.field_name(10), "Indexing");
+        assert_eq!(state.field_name(11), "Quantity ledger");
     }
 
     #[test]
@@ -1008,17 +1008,17 @@ mod tests {
         let mut state = AddTableState::default();
         state.available_column_types = server_column_types();
         state.column_name_input = "occurred_at".to_string();
-        state.set_field_value(4, "temporal".to_string());
+        state.set_field_value(5, "temporal".to_string());
 
-        assert_eq!(state.input_field_count(), 6);
-        assert_eq!(state.field_name(5), "Temporal type");
+        assert_eq!(state.input_field_count(), 7);
+        assert_eq!(state.field_name(6), "Temporal type");
         assert_eq!(
-            state.field_visibility(5, FieldVisibilityContext::new(None)),
+            state.field_visibility(6, FieldVisibilityContext::new(None)),
             FieldVisibility::Visible
         );
 
         for temporal_type in ["date", "time", "instant", "raw_datetime"] {
-            state.set_field_value(5, temporal_type.to_string());
+            state.set_field_value(6, temporal_type.to_string());
             assert_eq!(
                 state.canonical_column_type_input().as_deref(),
                 Some(temporal_type)
@@ -1036,10 +1036,10 @@ mod tests {
         let mut state = AddTableState::default();
         state.available_column_types = server_column_types();
         state.column_name_input = "barcode".to_string();
-        state.set_field_value(4, "gtin".to_string());
+        state.set_field_value(5, "gtin".to_string());
 
-        assert_eq!(state.input_field_count(), 6);
-        assert_eq!(state.field_name(6), "GTIN type");
+        assert_eq!(state.input_field_count(), 7);
+        assert_eq!(state.field_name(7), "GTIN type");
 
         for (gtin_type, canonical_type) in [
             ("8", "gtin_8"),
@@ -1047,7 +1047,7 @@ mod tests {
             ("13", "gtin_13"),
             ("14", "gtin_14"),
         ] {
-            state.set_field_value(6, gtin_type.to_string());
+            state.set_field_value(7, gtin_type.to_string());
             assert_eq!(
                 state.canonical_column_type_input().as_deref(),
                 Some(canonical_type)

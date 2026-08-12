@@ -519,17 +519,19 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 7);
-        assert_eq!(page.state.field_name(0), "Profile name");
-        assert_eq!(page.state.field_name(1), "Accounting currency");
-        assert_eq!(page.state.field_value(1), "EUR");
-        assert_eq!(page.state.field_name(2), "Table name");
-        assert_eq!(page.state.field_name(3), "Column name");
+        assert_eq!(page.state.input_field_count(), 8);
+        assert_eq!(page.state.field_name(0), "Scope");
+        assert_eq!(page.state.field_name(1), "Profile name");
+        assert_eq!(page.state.field_name(2), "Accounting currency");
+        assert_eq!(page.state.field_value(2), "EUR");
+        assert_eq!(page.state.field_name(3), "Table name");
+        assert_eq!(page.state.field_name(4), "Column name");
         assert!(page.state.supports_suggestions(0));
         assert!(page.state.supports_suggestions(1));
-        assert!(page.state.supports_suggestions(4));
-        assert!(page.state.supports_suggestions(9));
+        assert!(page.state.supports_suggestions(2));
+        assert!(page.state.supports_suggestions(5));
         assert!(page.state.supports_suggestions(10));
+        assert!(page.state.supports_suggestions(11));
     }
 
     #[test]

@@ -190,7 +190,7 @@ mod tests {
 
         assert_eq!(
             registry.match_action("archive"),
-            Some(&ResolvedAction::Keybind(KeybindAction::ArchiveEntry))
+            Some(ResolvedAction::Keybind(KeybindAction::ArchiveEntry))
         );
     }
 }
