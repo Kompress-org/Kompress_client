@@ -424,6 +424,9 @@ impl FormState {
                             "Current row unavailable".to_string()
                         }
                         ResolvedTableLinkStatus::Deleted => "Current row deleted".to_string(),
+                        ResolvedTableLinkStatus::Restricted => {
+                            "Target details restricted".to_string()
+                        }
                     },
                 ));
 
