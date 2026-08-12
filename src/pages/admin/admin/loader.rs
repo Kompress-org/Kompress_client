@@ -122,21 +122,34 @@ pub async fn build_admin_picker_with_server_data(
     ))
 }
 
-pub async fn build_profile_object_picker_with_server_data(
+pub async fn build_object_picker_with_server_data(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
-    profile_name: &str,
+    selected_profile: Option<&str>,
+    data_profile: &str,
     selected_table_name: Option<&str>,
     current_columns: Vec<String>,
 ) -> Result<PickerData> {
-    app_state.profile_tree = grpc_client
-        .get_profile_tree()
+    let catalog = grpc_client
+        .get_table_catalog(selected_profile.map(str::to_string))
         .await
-        .context("Failed to refresh profile tree for picker")?;
-    hydrate_profile_schema_cache(grpc_client, app_state, profile_name).await;
+        .context("Failed to load table catalog for picker")?;
+    let table_names = catalog
+        .tables
+        .iter()
+        .map(|table| table.name.clone())
+        .collect();
+    app_state.cache_table_catalog(data_profile, catalog.tables);
+    hydrate_one_profile_schema_cache(
+        grpc_client,
+        app_state,
+        data_profile,
+        table_names,
+    )
+    .await;
     Ok(crate::picker::object::build_admin_picker_for_profile(
         app_state,
-        profile_name,
+        data_profile,
         selected_table_name,
         &current_columns,
     ))
@@ -162,29 +175,6 @@ async fn hydrate_picker_schema_cache(grpc_client: &mut GrpcClient, app_state: &m
     for (profile_name, table_names) in profiles {
         hydrate_one_profile_schema_cache(grpc_client, app_state, &profile_name, table_names).await;
     }
-}
-
-async fn hydrate_profile_schema_cache(
-    grpc_client: &mut GrpcClient,
-    app_state: &mut AppState,
-    profile_name: &str,
-) {
-    let Some(profile) = app_state
-        .profile_tree
-        .profiles
-        .iter()
-        .find(|profile| profile.name == profile_name)
-    else {
-        return;
-    };
-
-    let table_names = profile
-        .tables
-        .iter()
-        .map(|table| table.name.clone())
-        .collect::<Vec<_>>();
-
-    hydrate_one_profile_schema_cache(grpc_client, app_state, profile_name, table_names).await;
 }
 
 async fn hydrate_one_profile_schema_cache(

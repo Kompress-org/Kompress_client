@@ -35,35 +35,46 @@ pub fn handle_continue_selected_profile(
     config: &Config,
     orchestrator: &mut ClientFocusManager,
 ) -> Option<AppAction> {
-    let Some(profile_name) = state
+    let selected_profile = state
         .selected_profile
         .clone()
-        .filter(|profile_name| !profile_name.trim().is_empty())
-    else {
-        return Some(AppAction::Navigate(crate::buffer::AppView::NonAdmin));
+        .filter(|profile_name| !profile_name.trim().is_empty());
+    let catalog = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current()
+            .block_on(grpc.get_table_catalog(selected_profile.clone()))
+    });
+    let catalog = match catalog {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            tracing::error!("Failed to load table catalog: {:#}", error);
+            return show_failure(
+                orchestrator,
+                crate::tr!("dialog-continue-failed-title"),
+                format!("{:#}", error),
+            );
+        }
     };
 
-    let Some(profile) = state
+    let profile_name = selected_profile.unwrap_or_else(|| "__global".to_string());
+    state.cache_table_catalog(&profile_name, catalog.tables);
+    let profile = state
         .profile_tree
         .profiles
         .iter()
         .find(|profile| profile.name == profile_name)
-    else {
-        return show_failure(
-            orchestrator,
-            crate::tr!("dialog-profile-missing-title"),
-            crate::tr!("dialog-profile-missing-message", "profile" => profile_name.clone()),
-        );
-    };
-
+        .expect("the table catalog was just cached");
     let Some(table) = profile.tables.first() else {
+        let profile_label = if profile_name == "__global" {
+            "Global"
+        } else {
+            &profile_name
+        };
         return show_failure(
             orchestrator,
             crate::tr!("dialog-no-table-title"),
-            crate::tr!("dialog-no-table-message", "profile" => profile_name.clone()),
+            crate::tr!("dialog-no-table-message", "profile" => profile_label),
         );
     };
-
     let table_name = table.name.clone();
 
     let load_result = tokio::task::block_in_place(|| {

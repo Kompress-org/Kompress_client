@@ -20,7 +20,10 @@ use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
 use anyhow::Result;
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use common::proto::komp_ac::table_definition::{
+    ProfileTreeResponse,
+    profile_tree_response::{Profile, Table},
+};
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
@@ -310,6 +313,22 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn cache_table_catalog(&mut self, profile_name: &str, tables: Vec<Table>) {
+        if let Some(profile) = self
+            .profile_tree
+            .profiles
+            .iter_mut()
+            .find(|profile| profile.name == profile_name)
+        {
+            profile.tables = tables;
+        } else {
+            self.profile_tree.profiles.push(Profile {
+                name: profile_name.to_string(),
+                tables,
+            });
+        }
+    }
+
     pub fn new(
         login_tx: mpsc::Sender<LoginResult>,
         register_tx: mpsc::Sender<RegisterResult>,

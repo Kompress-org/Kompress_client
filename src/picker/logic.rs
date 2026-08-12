@@ -503,12 +503,21 @@ pub fn toggle_form_picker(
 
     match search_scope {
         crate::picker::FormPickerSearchScope::ProfileWide => {
+            let selected_profile = state
+                .selected_profile
+                .clone()
+                .filter(|profile| !profile.trim().is_empty());
+            let data_profile = selected_profile
+                .as_deref()
+                .unwrap_or("__global")
+                .to_string();
             let picker_result = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(
-                    crate::pages::admin::admin::loader::build_profile_object_picker_with_server_data(
+                    crate::pages::admin::admin::loader::build_object_picker_with_server_data(
                         grpc,
                         state,
-                        &form_state.profile_name,
+                        selected_profile.as_deref(),
+                        &data_profile,
                         Some(&form_state.table_name),
                         form_state
                             .fields
@@ -578,9 +587,10 @@ pub fn toggle_print_picker(
 
     let picker_result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(
-            crate::pages::admin::admin::loader::build_profile_object_picker_with_server_data(
+            crate::pages::admin::admin::loader::build_object_picker_with_server_data(
                 grpc,
                 state,
+                Some(&context.profile_name),
                 &context.profile_name,
                 Some(&table_name),
                 current_columns,

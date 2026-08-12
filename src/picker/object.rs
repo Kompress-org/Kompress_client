@@ -178,8 +178,8 @@ pub fn build_admin_picker_for_profile(
     }
 
     let mut picker = build_admin_picker(app_state, &admin_state);
-    let all_table_entries = picker.rows.entries().to_vec();
-    picker.set_entries(profile_table_entries(&all_table_entries, profile_name));
+    let table_entries = profile_table_entries(picker.rows.entries(), profile_name);
+    picker.set_entries(table_entries.clone());
     picker.set_implicit_scope("profile", profile_name);
     picker.set_selected_source_index(find_selected_table_entry_source_index(
         &picker,
@@ -187,7 +187,7 @@ pub fn build_admin_picker_for_profile(
     ));
     picker.set_admin_object_mode(AdminObjectPickerState::new(
         profile_name.to_string(),
-        all_table_entries,
+        table_entries,
     ));
     picker
 }
@@ -1034,10 +1034,10 @@ mod tests {
     }
 
     #[test]
-    fn profile_object_picker_defaults_to_requested_profile_until_profile_scope_is_explicit() {
+    fn profile_object_picker_contains_only_the_server_scoped_profile() {
         let app_state = build_app_state();
 
-        let mut picker =
+        let picker =
             build_admin_picker_for_profile(&app_state, "finance", Some("invoice"), &[]);
 
         assert!(picker.rows.entries().iter().all(|entry| {
@@ -1053,28 +1053,12 @@ mod tests {
                 .any(|field| field.key == "table" && field.value == "shipment")
         }));
         assert!(picker.admin_object_mode_ref().is_some_and(|mode| {
-            mode.table_entries.iter().any(|entry| {
+            mode.table_entries.iter().all(|entry| {
                 entry
                     .fields
                     .iter()
-                    .any(|field| field.key == "profile" && field.value == "ops")
+                    .any(|field| field.key == "profile" && field.value == "finance")
             })
-        }));
-
-        picker.input_mut().set_text("%profile ops".to_string());
-        let query = picker.input_ref().text();
-        let explicit_profile_entries = picker
-            .admin_object_mode_ref()
-            .map(|mode| admin_object_table_entries_for_query(mode, &query))
-            .unwrap_or_default();
-        picker.set_entries(explicit_profile_entries);
-        picker.refresh_filter();
-
-        assert!(picker.visible_entries().any(|(_, entry)| {
-            entry
-                .fields
-                .iter()
-                .any(|field| field.key == "table" && field.value == "shipment")
         }));
     }
 }
