@@ -84,6 +84,7 @@ mod tests {
                 generated: false,
                 read_only: false,
                 generated_from: String::new(),
+                renameable: true,
             }],
         }
     }

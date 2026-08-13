@@ -976,6 +976,7 @@ mod tests {
             creation_only: name == "accounting",
             allows_quantity_ledger: matches!(name, "int" | "bigint" | "money"),
             group: group.to_string(),
+            generated_columns: Vec::new(),
         }
     }
 

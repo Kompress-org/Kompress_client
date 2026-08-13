@@ -508,6 +508,7 @@ mod tests {
             creation_only: name == "accounting",
             allows_quantity_ledger: matches!(name, "money" | "int" | "bigint"),
             group: String::new(),
+            generated_columns: Vec::new(),
         })
         .collect();
         state
