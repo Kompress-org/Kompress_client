@@ -1264,6 +1264,7 @@ async fn perform_form_picker_position_lookup(
         row_display_values: response.row_display_values,
         row_display_columns: response.row_display_columns,
         position: Some(position as u64),
+        ..Default::default()
     }])
 }
 
@@ -2255,6 +2256,7 @@ mod tests {
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: None,
+            ..Default::default()
         };
 
         let entry = build_picker_entry(
@@ -2298,6 +2300,7 @@ mod tests {
             row_display_values: vec!["abcdefghijklmnopqrstuvwxyz1234567890".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: None,
+            ..Default::default()
         };
 
         let entry = build_picker_entry(
@@ -2329,6 +2332,7 @@ mod tests {
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: Some(5000),
+            ..Default::default()
         };
 
         let entry = build_picker_entry(
@@ -2361,6 +2365,7 @@ mod tests {
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: Some(1),
+            ..Default::default()
         };
         let entries = build_picker_entries(
             "invoice",
@@ -2394,6 +2399,7 @@ mod tests {
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: None,
+            ..Default::default()
         };
 
         let entry = build_picker_entry(
@@ -2432,6 +2438,7 @@ mod tests {
             row_display_values: vec!["aa".to_string(), "Long name".to_string()],
             row_display_columns: vec!["short_name".to_string(), "long_name".to_string()],
             position: None,
+            ..Default::default()
         };
 
         let entry = build_picker_entry(
@@ -2458,6 +2465,7 @@ mod tests {
             row_display_values: vec!["a".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: None,
+            ..Default::default()
         };
 
         let entry = build_picker_entry(
@@ -2517,6 +2525,7 @@ mod tests {
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: None,
+            ..Default::default()
         };
 
         let entry = build_picker_entry(

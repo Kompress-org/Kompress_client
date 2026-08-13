@@ -846,6 +846,7 @@ impl GrpcClient {
             limit,
             offset,
             order,
+            version_scope: 0,
         })?;
         self.search_client.search(request).await
     }
@@ -877,29 +878,22 @@ impl GrpcClient {
         free_query: String,
         constraints: Vec<ColumnConstraint>,
     ) -> Result<u64> {
-        const PAGE_SIZE: u32 = 200;
-        let mut count = 0u64;
-        loop {
-            let offset = u32::try_from(count)
-                .context("Child relationship count exceeds the supported search offset")?;
-            let response = self
-                .search(
-                    profile_name.clone(),
-                    Some(table_name.clone()),
-                    free_query.clone(),
-                    constraints.clone(),
-                    Some(PAGE_SIZE),
-                    Some(offset),
-                    None,
-                )
-                .await
-                .context("gRPC child relationship count search failed")?;
-            let page_count = u64::try_from(response.hits.len()).unwrap_or(u64::MAX);
-            count = count.saturating_add(page_count);
-            if page_count < u64::from(PAGE_SIZE) {
-                return Ok(count);
-            }
-        }
+        let request = self.authenticated_request(SearchRequest {
+            profile_name: data_profile_name(profile_name),
+            table_name: Some(table_name),
+            free_query,
+            must: constraints,
+            limit: None,
+            offset: None,
+            order: None,
+            version_scope: 0,
+        })?;
+        let response = self
+            .search_client
+            .count(request)
+            .await
+            .context("gRPC child relationship count search failed")?;
+        Ok(response.count)
     }
 }
 

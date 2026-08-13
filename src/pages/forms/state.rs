@@ -1987,6 +1987,7 @@ mod tests {
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],
             position: None,
+            ..Default::default()
         }];
 
         let suggestions = state.fetch_suggestions_sync(0, "ac");
@@ -2046,6 +2047,7 @@ mod tests {
             row_display_values: vec!["ACME".to_string(), "Acme Corporation".to_string()],
             row_display_columns: vec!["short_name".to_string(), "long_name".to_string()],
             position: None,
+            ..Default::default()
         }];
 
         state.accept_suggestion(

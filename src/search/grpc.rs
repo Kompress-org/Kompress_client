@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use common::proto::komp_ac::search::{
-    SearchRequest, SearchResponse, searcher_client::SearcherClient,
+    SearchCountResponse, SearchRequest, SearchResponse, searcher_client::SearcherClient,
 };
 use tonic::Request;
 use tonic::transport::Channel;
@@ -25,6 +25,14 @@ impl SearchGrpc {
         request: Request<SearchRequest>,
     ) -> Result<SearchResponse> {
         let response = self.client.search(request).await?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn count(
+        &mut self,
+        request: Request<SearchRequest>,
+    ) -> Result<SearchCountResponse> {
+        let response = self.client.count(request).await?;
         Ok(response.into_inner())
     }
 }
