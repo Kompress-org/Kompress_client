@@ -47,6 +47,9 @@ async fn handle_save_table_action(
             String::new()
         },
         global: add_table_state.is_global(),
+        // The TUI does not offer aliases for generated columns yet; the web
+        // builder does, and both reach the same handler.
+        generated_aliases: Vec::new(),
     };
 
     let response = grpc_client.post_table_definition(request).await?;
