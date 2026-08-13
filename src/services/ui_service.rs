@@ -169,6 +169,32 @@ impl UiService {
             })
             .collect();
 
+        if table_name == "accounts" {
+            fields.retain(|field| {
+                !matches!(field.data_key.as_str(), "segment" | "parent_account_id")
+            });
+            if let Some(currency) = fields
+                .iter_mut()
+                .find(|field| field.data_key == "denomination_currency")
+            {
+                currency.is_computed = false;
+                currency.original_display_name = "denomination_currency".to_string();
+                currency.display_name = "denomination_currency".to_string();
+            }
+            fields.insert(
+                0,
+                FieldDefinition {
+                    original_display_name: "account".to_string(),
+                    display_name: "account".to_string(),
+                    data_key: "account".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                },
+            );
+        }
+
         // Append each real link field followed by immutable projections of its
         // target table's additional configured display columns.
         let mut reference_displays = Vec::new();

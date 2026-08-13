@@ -253,7 +253,17 @@ pub struct PendingFormPickerSelection {
 pub enum PendingFormTarget {
     Record(i64),
     NewEntry,
+    PrefilledNewEntry(HashMap<String, String>),
     FilteredNewEntry(crate::pages::forms::FormFilter),
+}
+
+#[derive(Debug, Clone)]
+pub struct PendingMissingAccount {
+    pub field_index: usize,
+    pub profile_name: String,
+    pub account: String,
+    pub existing_prefix: String,
+    pub currency: String,
 }
 
 #[derive(Debug, Clone)]
@@ -307,6 +317,7 @@ pub struct AppState {
     pub pending_form_archive: Option<PendingFormArchive>,
     pub pending_post_as_new_path: Option<String>,
     pub pending_versioned_update_path: Option<String>,
+    pub pending_missing_account: Option<PendingMissingAccount>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
 }
@@ -387,6 +398,7 @@ impl AppState {
             pending_form_archive: None,
             pending_post_as_new_path: None,
             pending_versioned_update_path: None,
+            pending_missing_account: None,
 
             #[cfg(feature = "ui-debug")]
             debug_state: None,

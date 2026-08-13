@@ -1399,15 +1399,22 @@ impl DataProvider for FormState {
     fn is_computed_field(&self, field_index: usize) -> bool {
         self.fields
             .get(field_index)
-            .map(|field| field.is_computed)
+            .map(|field| {
+                field.is_computed
+                    || (self.table_name == "accounts"
+                        && self.id > 0
+                        && matches!(
+                            field.data_key.as_str(),
+                            "account" | "denomination_currency"
+                        ))
+            })
             .unwrap_or(false)
     }
 
     fn computed_field_value(&self, field_index: usize) -> Option<String> {
-        self.fields
-            .get(field_index)
-            .filter(|field| field.is_computed)
-            .and_then(|_| self.values.get(field_index).cloned())
+        self.is_computed_field(field_index)
+            .then(|| self.values.get(field_index).cloned())
+            .flatten()
     }
 }
 

@@ -151,6 +151,37 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
+            Some(DialogPurpose::MissingAccount) => {
+                let pending = state.pending_missing_account.take()?;
+                if index == 0 {
+                    if let Some(orchestrator) = orchestrator {
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_set(
+                            crate::focus_manager::FocusTarget::CanvasField(pending.field_index),
+                        ));
+                    }
+                    state.interaction.command_message =
+                        "Save cancelled. Change the account and save again.".to_string();
+                    return None;
+                }
+                if index == 1 {
+                    let target_path = format!("{}/accounts", pending.profile_name);
+                    crate::pages::forms::picker::set_pending_prefilled_new_entry(
+                        state,
+                        target_path.clone(),
+                        std::collections::HashMap::from([
+                            ("account".to_string(), pending.account),
+                            ("denomination_currency".to_string(), pending.currency),
+                        ]),
+                    );
+                    state.interaction.command_message = if pending.existing_prefix.is_empty() {
+                        "Complete the account details and save the account.".to_string()
+                    } else {
+                        "Complete the subaccount details and save the subaccount.".to_string()
+                    };
+                    return Some(AppAction::Navigate(AppView::Form(target_path)));
+                }
+            }
+
             Some(DialogPurpose::ConfirmDeleteValidationLibraryItems) => {
                 if index == 0 {
                     let targets = state.interaction.pending_validation_delete_targets.clone();

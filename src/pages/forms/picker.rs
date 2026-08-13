@@ -910,6 +910,32 @@ pub async fn apply_pending_selection(
                 "table" => format!("{profile_name}/{table_name}")
             )
         }
+        PendingFormTarget::PrefilledNewEntry(values) => {
+            let (profile_name, table_name) = app_state
+                .form_state_for_path(path)
+                .map(|form_state| {
+                    form_state.reset_to_empty();
+                    for (data_key, value) in values {
+                        if let Some(field_index) = form_state
+                            .fields
+                            .iter()
+                            .position(|field| field.data_key == data_key)
+                        {
+                            form_state.set_field_value_with_mode(field_index, value, true);
+                        }
+                    }
+                    (
+                        form_state.profile_name.clone(),
+                        form_state.table_name.clone(),
+                    )
+                })
+                .context("Form state not found for prefilled new entry navigation")?;
+            let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+            crate::tr!(
+                "status-goto-definition-new",
+                "table" => format!("{profile_name}/{table_name}")
+            )
+        }
         PendingFormTarget::FilteredNewEntry(filter) => {
             if let Some(form_state) = app_state.form_state_for_path(path) {
                 crate::services::ui_service::UiService::apply_form_filter(
@@ -980,6 +1006,17 @@ pub fn set_pending_new_entry(app_state: &mut AppState, path: String) {
     app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
         path,
         target: PendingFormTarget::NewEntry,
+    });
+}
+
+pub fn set_pending_prefilled_new_entry(
+    app_state: &mut AppState,
+    path: String,
+    values: HashMap<String, String>,
+) {
+    app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
+        path,
+        target: PendingFormTarget::PrefilledNewEntry(values),
     });
 }
 

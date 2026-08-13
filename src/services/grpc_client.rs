@@ -3,7 +3,8 @@
 use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::accounting::{
-    GetJournalRequest, Journal, SearchJournalsRequest, SearchJournalsResponse,
+    Account, EnsureAccountRequest, GetJournalRequest, Journal, SearchJournalsRequest,
+    SearchJournalsResponse,
     accounting_client::AccountingClient,
 };
 use common::proto::komp_ac::common::Empty;
@@ -200,6 +201,25 @@ impl GrpcClient {
             .get_journal(request)
             .await
             .context("gRPC GetJournal call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn ensure_account(
+        &mut self,
+        profile_name: String,
+        account: String,
+        denomination_currency: String,
+    ) -> Result<Account> {
+        let request = self.authenticated_request(EnsureAccountRequest {
+            profile_name,
+            account,
+            denomination_currency,
+        })?;
+        let response = self
+            .accounting_client
+            .ensure_account(request)
+            .await
+            .context("gRPC EnsureAccount call failed")?;
         Ok(response.into_inner())
     }
 

@@ -274,7 +274,84 @@ pub fn process_form_save_result(
                     save_result,
                 ),
                 Err(failure) => {
-                    if crate::pages::forms::is_computed_value_mismatch(&failure.error) {
+                    if let Some(details) =
+                        crate::pages::forms::missing_account_details(&failure.error)
+                    {
+                        let field_index = app_state
+                            .form_state_for_instance_ref(&failure.editor_instance)
+                            .and_then(|form| {
+                                form.fields
+                                    .iter()
+                                    .position(|field| field.data_key == details.field)
+                            });
+                        if let Some(field_index) = field_index {
+                            let is_subaccount = !details.existing_prefix.is_empty();
+                            let missing_suffix = details
+                                .account
+                                .strip_prefix(&details.existing_prefix)
+                                .unwrap_or(&details.account)
+                                .trim_start_matches('/');
+                            let title = if is_subaccount {
+                                "Subaccount not found"
+                            } else {
+                                "Account not found"
+                            };
+                            let message = if is_subaccount {
+                                format!(
+                                    "Account '{}' exists, but subaccount '{}' does not.\n\
+                                     Creating it will add '{}' in {}.",
+                                    details.existing_prefix,
+                                    missing_suffix,
+                                    details.account,
+                                    details.currency,
+                                )
+                            } else {
+                                format!(
+                                    "Account '{}' does not exist.\n\
+                                     No matching parent account was found.",
+                                    details.account,
+                                )
+                            };
+                            let create_label = if is_subaccount {
+                                "Create subaccount"
+                            } else {
+                                "Create account"
+                            };
+                            app_state.pending_missing_account = Some(
+                                crate::state::app::state::PendingMissingAccount {
+                                    field_index,
+                                    profile_name: app_state
+                                        .form_state_for_instance_ref(&failure.editor_instance)
+                                        .map(|form| form.profile_name.clone())
+                                        .unwrap_or_default(),
+                                    account: details.account,
+                                    existing_prefix: details.existing_prefix,
+                                    currency: details.currency,
+                                },
+                            );
+                            app_state.interaction.command_message =
+                                "Account must be created before this row can be saved.".to_string();
+                            show_dialog(
+                                orchestrator,
+                                title,
+                                &message,
+                                vec!["Cancel".to_string(), create_label.to_string()],
+                                DialogPurpose::MissingAccount,
+                            );
+                        } else {
+                            app_state.interaction.command_message = crate::tr!(
+                                "status-save-failed",
+                                "error" => format!("{}", failure.error)
+                            );
+                            show_dialog(
+                                orchestrator,
+                                &crate::tr!("dialog-save-failed-title"),
+                                &format!("{:#}", failure.error),
+                                vec![crate::tr!("common-ok")],
+                                DialogPurpose::SaveFormFailed,
+                            );
+                        }
+                    } else if crate::pages::forms::is_computed_value_mismatch(&failure.error) {
                         let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(
                             grpc_client,
                             app_state,

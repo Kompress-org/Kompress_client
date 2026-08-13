@@ -18,6 +18,7 @@ pub enum DialogPurpose {
     SaveValidationSuccess,
     DeleteValidationSuccess,
     SaveFormFailed,
+    MissingAccount,
     RowStale,
     ConfirmPostAsNew,
     ConfirmVersionedUpdate,
@@ -48,6 +49,7 @@ impl DialogPurpose {
                 | Self::RegisterFailed
                 | Self::ChangePasswordFailed
                 | Self::SaveFormFailed
+                | Self::MissingAccount
                 | Self::RowStale
                 | Self::ComputedRefreshFailed
                 | Self::ExportFailed

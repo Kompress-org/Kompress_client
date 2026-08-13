@@ -130,6 +130,46 @@ pub fn is_row_id_conflict(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(error, common::grpc_error::ROW_ID_CONFLICT_REASON)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingAccountDetails {
+    pub account: String,
+    pub existing_prefix: String,
+    pub currency: String,
+    pub field: String,
+}
+
+pub fn missing_account_details(error: &anyhow::Error) -> Option<MissingAccountDetails> {
+    let status = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())?;
+    if status
+        .metadata()
+        .get(common::grpc_error::ERROR_REASON_METADATA_KEY)?
+        != common::grpc_error::ACCOUNT_NOT_FOUND_REASON
+    {
+        return None;
+    }
+    let binary = |key| {
+        status
+            .metadata()
+            .get_bin(key)
+            .and_then(|value| value.to_bytes().ok())
+            .and_then(|value| String::from_utf8(value.to_vec()).ok())
+    };
+    Some(MissingAccountDetails {
+        account: binary(common::grpc_error::ACCOUNT_PATH_METADATA_KEY)?,
+        existing_prefix: binary(common::grpc_error::ACCOUNT_PREFIX_METADATA_KEY)
+            .unwrap_or_default(),
+        currency: status
+            .metadata()
+            .get(common::grpc_error::ACCOUNT_CURRENCY_METADATA_KEY)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string(),
+        field: binary(common::grpc_error::ACCOUNT_FIELD_METADATA_KEY)?,
+    })
+}
+
 pub fn is_versioned_update_confirmation(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(
         error,
@@ -244,6 +284,73 @@ async fn persist_form_state(
 ) -> Result<SaveOutcome> {
     if !form_state.has_unsaved_changes {
         return Ok(SaveOutcome::NoChange);
+    }
+
+    if form_state.table_name == "accounts" {
+        if !is_new_entry(form_state) {
+            return Err(anyhow!("Existing accounts cannot be changed"));
+        }
+        let value = |data_key: &str| {
+            form_state
+                .fields
+                .iter()
+                .position(|field| field.data_key == data_key)
+                .and_then(|index| form_state.values.get(index))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let account_path = value("account");
+        let currency = value("denomination_currency");
+        let account = grpc_client
+            .ensure_account(
+                form_state.profile_name.clone(),
+                account_path,
+                currency,
+            )
+            .await
+            .context("Failed to create account")?;
+        let response = grpc_client
+            .get_table_data(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+                account.id,
+            )
+            .await;
+        let refreshed_count = grpc_client
+            .get_table_data_count(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+            )
+            .await
+            .unwrap_or_else(|_| form_state.total_count.saturating_add(1));
+        form_state.total_count = refreshed_count;
+        form_state.current_position = refreshed_count.max(1);
+        if let Ok(response) = response {
+            form_state
+                .update_from_response(super::LoadedFormRecord::from_table_response(
+                    response,
+                    refreshed_count.max(1),
+                ))
+                .map_err(anyhow::Error::msg)?;
+        } else {
+            form_state.id = account.id;
+            form_state.row_revision = 0;
+            for (data_key, saved_value) in [
+                ("account", account.account),
+                ("denomination_currency", account.denomination_currency),
+            ] {
+                if let Some(index) = form_state
+                    .fields
+                    .iter()
+                    .position(|field| field.data_key == data_key)
+                    && let Some(value) = form_state.values.get_mut(index)
+                {
+                    *value = saved_value;
+                }
+            }
+            form_state.has_unsaved_changes = false;
+        }
+        return Ok(SaveOutcome::CreatedNew(account.id));
     }
 
     #[cfg(feature = "validation")]
@@ -1281,6 +1388,44 @@ mod tests {
         assert!(!super::is_computed_value_mismatch(&anyhow::anyhow!(
             "ordinary save failure"
         )));
+    }
+
+    #[test]
+    fn reads_structured_missing_account_details() {
+        let mut status = tonic::Status::not_found("account was not found");
+        status.metadata_mut().insert(
+            common::grpc_error::ERROR_REASON_METADATA_KEY,
+            tonic::metadata::MetadataValue::from_static(
+                common::grpc_error::ACCOUNT_NOT_FOUND_REASON,
+            ),
+        );
+        status.metadata_mut().insert_bin(
+            common::grpc_error::ACCOUNT_PATH_METADATA_KEY,
+            tonic::metadata::MetadataValue::from_bytes(b"133/50/01"),
+        );
+        status.metadata_mut().insert_bin(
+            common::grpc_error::ACCOUNT_PREFIX_METADATA_KEY,
+            tonic::metadata::MetadataValue::from_bytes(b"133/50"),
+        );
+        status.metadata_mut().insert_bin(
+            common::grpc_error::ACCOUNT_FIELD_METADATA_KEY,
+            tonic::metadata::MetadataValue::from_bytes(b"ucet"),
+        );
+        status.metadata_mut().insert(
+            common::grpc_error::ACCOUNT_CURRENCY_METADATA_KEY,
+            "EUR".parse().unwrap(),
+        );
+        let error = anyhow::Error::new(status).context("save request failed");
+
+        assert_eq!(
+            super::missing_account_details(&error),
+            Some(super::MissingAccountDetails {
+                account: "133/50/01".to_string(),
+                existing_prefix: "133/50".to_string(),
+                currency: "EUR".to_string(),
+                field: "ucet".to_string(),
+            })
+        );
     }
 
     fn app_state() -> AppState {
