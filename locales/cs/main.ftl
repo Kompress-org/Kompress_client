@@ -175,6 +175,7 @@ status-export-failed = Export selhal: { $error }
 status-cannot-close-only-pane = Nelze zavřít jediný panel
 status-splits-form-buffers-only = Rozdělení je momentálně dostupné pouze pro formulářové buffery
 status-split-editor-failed = Nepodařilo se vytvořit samostatný editor pro rozdělený panel
+status-current-row-has-no-ledger = Aktuální řádek nemá účetní deník.
 status-loading-table = Načítají se data pro { $profile }.{ $table }...
 status-error-loading-table = Chyba při načítání tabulky: { $error }
 status-error-loading-data = Chyba při načítání dat: { $error }

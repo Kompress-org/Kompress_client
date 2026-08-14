@@ -78,6 +78,28 @@ impl LedgerPreviewRuntime {
         self.pending = Some(PreviewRequest::Close);
     }
 
+    pub fn promote_matching(
+        &mut self,
+        buffer: &mut BufferState,
+        target: &AppView,
+    ) -> bool {
+        let Some(lease) = self.lease.as_ref() else {
+            return false;
+        };
+        if buffer.transient_pane_view(lease) != Some(target) {
+            return false;
+        }
+        if !buffer.promote_transient_view(lease) {
+            return false;
+        }
+
+        self.lease = None;
+        self.source = None;
+        self.desired = None;
+        self.pending = None;
+        true
+    }
+
     pub fn apply_pending(&mut self, buffer: &mut BufferState) -> bool {
         let Some(request) = self.pending.take() else {
             return false;

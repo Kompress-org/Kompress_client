@@ -139,6 +139,7 @@ pub enum AppAction {
     RunPrintJsonExport,
     OpenDocumentArchive,
     SavePrintPreview,
+    OpenCurrentRowLedger,
     TriggerSaveTable {
         draft: AddTableState,
     },

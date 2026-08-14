@@ -372,6 +372,38 @@ impl BufferState {
         self.pane_view(lease.pane_id)
     }
 
+    pub fn promote_transient_view(&mut self, replacement: &TemporaryPaneReplacement) -> bool {
+        let Some(pane_index) = self
+            .workspace
+            .panes
+            .iter()
+            .position(|pane| pane.pane_id == replacement.pane_id)
+        else {
+            return false;
+        };
+        if self.workspace.panes[pane_index].view != replacement.transient_view {
+            return false;
+        }
+
+        self.workspace.active_pane = pane_index;
+        self.update_history(replacement.transient_view.clone());
+        true
+    }
+
+    pub fn focus_pane_containing(&mut self, target: &AppView) -> bool {
+        let Some(pane_index) = self
+            .workspace
+            .panes
+            .iter()
+            .position(|pane| &pane.view == target)
+        else {
+            return false;
+        };
+        self.workspace.active_pane = pane_index;
+        self.update_history(target.clone());
+        true
+    }
+
     pub fn active_pane_view(&self) -> Option<&AppView> {
         self.workspace
             .panes

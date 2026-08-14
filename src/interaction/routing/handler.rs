@@ -22,6 +22,7 @@ pub enum PageIdentifier {
     AddLogic,
     AddTable,
     Form(String),
+    Ledger,
 }
 
 #[derive(Debug, Clone)]

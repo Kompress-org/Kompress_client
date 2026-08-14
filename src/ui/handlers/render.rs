@@ -263,7 +263,7 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
-        Page::Form(path) => {
+        Page::Form(_) | Page::Ledger { .. } => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
@@ -338,16 +338,21 @@ pub fn render_ui(
 
                 active_anchor
             } else {
-                render_form_buffer(
-                    f,
-                    form_actual_area,
-                    app_state,
-                    path,
-                    None,
-                    theme,
-                    true,
-                    focus_query.is_on_canvas(),
-                )
+                buffer_state
+                    .panes()
+                    .get(buffer_state.active_pane_index())
+                    .and_then(|pane| {
+                        render_split_pane(
+                            f,
+                            form_actual_area,
+                            app_state,
+                            theme,
+                            pane,
+                            buffer_state.editor_instance_for_pane(pane),
+                            true,
+                            focus_query.is_on_canvas(),
+                        )
+                    })
             }
         }
     };

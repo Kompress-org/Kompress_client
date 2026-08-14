@@ -83,6 +83,13 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         &commands.print,
         ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Print))
     );
+    register_aliases!(
+        "preview_ledger",
+        &commands.preview_ledger,
+        ResolvedAction::Keybind(KeybindAction::CommandLine(
+            KeybindActionCommand::PreviewLedger
+        ))
+    );
 
     info!("CommandRegistry loaded: {} bindings", registry.len());
     registry
@@ -154,6 +161,13 @@ pub fn system_defaults() -> CommandRegistry {
             "print",
             "print",
             ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Print)),
+        ),
+        (
+            "preview_ledger",
+            "preview ledger",
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PreviewLedger,
+            )),
         ),
         (
             "next_buffer",

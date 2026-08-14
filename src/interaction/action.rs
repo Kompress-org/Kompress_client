@@ -19,6 +19,7 @@ pub enum KeybindActionCommand {
     PickerToggleCurrent,
     KeybindingsPicker,
     Print,
+    PreviewLedger,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

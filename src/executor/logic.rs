@@ -481,6 +481,48 @@ impl ActionExecutor {
                 Self::navigate_to_view(view, role, buffer, router, orchestrator);
                 Self::sync_active_editor_instance(state, buffer);
             }
+            AppAction::OpenCurrentRowLedger => {
+                let target = match buffer.active_pane_view() {
+                    Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => state
+                        .form_state_for_path_ref(path)
+                        .and_then(|form| {
+                            form.journal_id.map(|journal_id| AppView::Ledger {
+                                profile_name: form.profile_name.clone(),
+                                journal_id,
+                            })
+                        }),
+                    Some(view @ AppView::Ledger { .. }) => Some(view.clone()),
+                    _ => None,
+                };
+                let Some(target) = target else {
+                    state.interaction.command_message =
+                        crate::tr!("status-current-row-has-no-ledger");
+                    return;
+                };
+
+                if let AppView::Ledger {
+                    profile_name,
+                    journal_id,
+                } = &target
+                {
+                    state
+                        .ledger_preview
+                        .invalidate_server_state(profile_name, Some(*journal_id));
+                }
+
+                if state
+                    .ledger_preview
+                    .promote_matching(buffer, &target)
+                    || buffer.focus_pane_containing(&target)
+                {
+                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                } else {
+                    state.ledger_preview.suspend();
+                    state.ledger_preview.apply_pending(buffer);
+                    Self::navigate_to_view(target, role, buffer, router, orchestrator);
+                    Self::sync_active_editor_instance(state, buffer);
+                }
+            }
             AppAction::OpenAddTable { profile_name } => {
                 Self::navigate_to_view(
                     AppView::AddTable { profile_name },
@@ -1086,7 +1128,7 @@ impl ActionExecutor {
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_path) => Ok(PageActionResult::unhandled()),
+                Page::Form(_) | Page::Ledger { .. } => Ok(PageActionResult::unhandled()),
             };
 
             return match result {
@@ -1636,6 +1678,16 @@ impl ActionExecutor {
                                 navigation_state,
                             );
                             RoutingOutcome::effect(AppAction::Navigate(AppView::Print { context }))
+                        }
+                        KeybindActionCommand::PreviewLedger => {
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            RoutingOutcome::effect(AppAction::OpenCurrentRowLedger)
                         }
                         KeybindActionCommand::PickerToggle
                         | KeybindActionCommand::PickerToggleCurrent => {

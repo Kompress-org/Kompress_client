@@ -170,3 +170,28 @@ fn invalidating_background_journal_does_not_switch_active_preview() {
         .iter()
         .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 42, .. })));
 }
+
+#[test]
+fn promoting_automatic_preview_makes_it_a_persistent_buffer_without_a_new_split() {
+    let mut buffer = BufferState::default();
+    let mut preview = LedgerPreviewRuntime::default();
+    buffer.update_history(AppView::Form("profile/invoice".to_string()));
+    let ledger = AppView::Ledger {
+        profile_name: "profile".to_string(),
+        journal_id: 42,
+    };
+
+    preview.request_row_state("profile", "invoice", 1, Some(42));
+    assert!(preview.apply_pending(&mut buffer));
+    assert_eq!(buffer.panes().len(), 2);
+
+    assert!(preview.promote_matching(&mut buffer, &ledger));
+    assert_eq!(buffer.panes().len(), 2);
+    assert_eq!(buffer.active_pane_view(), Some(&ledger));
+    assert!(buffer.history.iter().any(|view| view == &ledger));
+
+    preview.suspend();
+    assert!(!preview.apply_pending(&mut buffer));
+    assert_eq!(buffer.panes().len(), 2);
+    assert_eq!(buffer.active_pane_view(), Some(&ledger));
+}

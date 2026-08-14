@@ -660,6 +660,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
             .editor_for_path_ref(path)
             .map(|editor| editor.data_provider().focus_targets())
             .unwrap_or_default(),
+        Page::Ledger { .. } => Vec::new(),
     }
 }
 

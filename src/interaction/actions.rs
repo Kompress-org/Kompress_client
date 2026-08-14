@@ -194,6 +194,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         ),
         BindableActionInfo::new(cmd(KeybindActionCommand::Print), "print", "Open print page"),
         BindableActionInfo::new(
+            cmd(KeybindActionCommand::PreviewLedger),
+            "preview_ledger",
+            "Open the current row's ledger as a buffer",
+        ),
+        BindableActionInfo::new(
             cmd(KeybindActionCommand::EnterCommandMode),
             "enter_command_mode",
             "Enter command mode",

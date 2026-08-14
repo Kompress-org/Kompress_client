@@ -37,6 +37,10 @@ pub enum Page {
     Import(ImportPageState),
     Export(ExportPageState),
     Form(String),
+    Ledger {
+        profile_name: String,
+        journal_id: i64,
+    },
 }
 
 impl PaneLayoutOwner for Page {
@@ -138,6 +142,21 @@ impl Router {
     pub fn go_to_non_admin(&mut self) {
         if !matches!(self.current, Page::NonAdmin(_)) {
             self.set_current(Page::NonAdmin(NonAdminState::default()));
+        }
+    }
+
+    pub fn go_to_ledger(&mut self, profile_name: String, journal_id: i64) {
+        if !matches!(
+            &self.current,
+            Page::Ledger {
+                profile_name: current_profile,
+                journal_id: current_journal,
+            } if current_profile == &profile_name && *current_journal == journal_id
+        ) {
+            self.set_current(Page::Ledger {
+                profile_name,
+                journal_id,
+            });
         }
     }
 
@@ -285,6 +304,13 @@ impl Router {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
+            Page::Ledger {
+                profile_name,
+                journal_id,
+            } => AppView::Ledger {
+                profile_name: profile_name.clone(),
+                journal_id: *journal_id,
+            },
         }
     }
 
