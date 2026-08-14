@@ -4,7 +4,6 @@ use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState, PrintContext, PrintPreviewData, get_view_layer};
 use crate::config::binds::Config;
-use crate::config::storage::persist_selected_profile_for_auth;
 use crate::dialog::DialogResult;
 use crate::dialog::state::DialogData;
 use crate::editor_instance::EditorInstanceId;
@@ -2087,9 +2086,7 @@ impl ActionExecutor {
                 )
             }
             AppAction::SetSelectedProfile { profile_name } => {
-                state.selected_profile = profile_name.clone();
-                state.table_catalog = None;
-                if let Err(e) = persist_selected_profile_for_auth(&state.auth_state, profile_name) {
+                if let Err(e) = state.set_selected_profile(profile_name) {
                     tracing::error!("Failed to persist selected profile: {}", e);
                 }
                 None

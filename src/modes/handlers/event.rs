@@ -1,4 +1,5 @@
 use crate::buffer::{AppView, BufferState};
+use crate::bottom_panel::command::{BuiltinCommandResult, execute_builtin_command};
 use crate::config::binds::Config;
 use crate::executor::canvas_widgets::{
     ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref,
@@ -295,79 +296,27 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         }
 
         let cmd = self.app_state.interaction.command_input.submit();
-        if cmd == "theme" {
-            return ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::CommandIncomplete,
-            ));
-        }
-        if let Some(theme_ref) = parse_theme_command(&cmd) {
-            let theme_ref = theme_ref.to_string();
-            match self.app_state.load_theme(&theme_ref) {
-                Ok(()) => {}
-                Err(err) => {
-                    self.app_state.interaction.pending_theme_message =
-                        Some(format!("[Theme Error: {}]", err));
-                }
-            }
-            return ResolvedAction::Intent(tui_pages::InteractionIntent::Exit);
-        }
-        if self.try_execute_form_row_command(&cmd) {
-            return ResolvedAction::Intent(tui_pages::InteractionIntent::Exit);
-        }
-        match commands.process(&cmd) {
-            CommandResponse::Execute(action) => action,
-            CommandResponse::Incomplete(_) => ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::CommandIncomplete,
-            )),
-            CommandResponse::Unknown => ResolvedAction::Keybind(KeybindAction::CommandLine(
-                KeybindActionCommand::CommandUnknown,
-            )),
-            CommandResponse::Empty => {
+        match execute_builtin_command(&cmd, self.app_state, self.grpc, &self.router.current) {
+            BuiltinCommandResult::Incomplete => ResolvedAction::Keybind(
+                KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),
+            ),
+            BuiltinCommandResult::Handled => {
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
             }
+            BuiltinCommandResult::NotHandled => match commands.process(&cmd) {
+                CommandResponse::Execute(action) => action,
+                CommandResponse::Incomplete(_) => ResolvedAction::Keybind(
+                    KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),
+                ),
+                CommandResponse::Unknown => ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CommandUnknown,
+                )),
+                CommandResponse::Empty => {
+                    ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
+                }
+            },
         }
     }
-}
-
-impl ClientTuiState<'_> {
-    fn try_execute_form_row_command(&mut self, command: &str) -> bool {
-        let Some(record_id) = crate::pages::forms::picker::parse_form_row_command(command, true)
-        else {
-            return false;
-        };
-        let Page::Form(path) = &self.router.current else {
-            return false;
-        };
-        let path = path.clone();
-
-        let result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(
-                crate::pages::forms::picker::load_selected_record(
-                    self.app_state,
-                    self.grpc,
-                    &path,
-                    record_id,
-                ),
-            )
-        });
-        self.app_state.interaction.pending_command_message = Some(match result {
-            Ok(message) => message,
-            Err(error) => format!("Failed to load row {}: {}", record_id, error),
-        });
-        true
-    }
-}
-
-fn parse_theme_command(cmd: &str) -> Option<&str> {
-    let mut parts = cmd.split_whitespace();
-    if !matches!(parts.next(), Some("theme")) {
-        return None;
-    }
-    let theme_ref = parts.next()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(theme_ref)
 }
 
 #[cfg(test)]
@@ -452,6 +401,7 @@ mod tests {
             Some(5000)
         );
     }
+
 }
 
 impl CanvasWidgetState for ClientTuiState<'_> {

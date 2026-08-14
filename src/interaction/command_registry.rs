@@ -8,6 +8,24 @@ use tracing::info;
 
 pub type CommandRegistry = tui_pages::CommandRegistry<ResolvedAction>;
 
+pub struct ParameterizedCommand {
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub const THEME_COMMAND: &str = "theme";
+pub const PROFILE_COMMAND: &str = "profile";
+pub const PARAMETERIZED_COMMANDS: &[ParameterizedCommand] = &[
+    ParameterizedCommand {
+        name: THEME_COMMAND,
+        description: "Switch color theme",
+    },
+    ParameterizedCommand {
+        name: PROFILE_COMMAND,
+        description: "Select profile",
+    },
+];
+
 pub fn build_resolver(
     config: &Config,
     timeout_ms: u64,

@@ -3,10 +3,13 @@
 use crate::buffer::PrintPreviewData;
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
-use crate::config::storage::ClientPaths;
+use crate::config::storage::{ClientPaths, persist_selected_profile_for_auth};
 use crate::editor_instance::EditorInstanceId;
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;
+use crate::interaction::command_registry::{
+    PARAMETERIZED_COMMANDS, PROFILE_COMMAND, THEME_COMMAND,
+};
 use crate::key_menu::DataMenu;
 use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
@@ -49,6 +52,7 @@ pub struct UiState {
 pub struct CommandBarState {
     prompt: PromptData,
     theme_names: Vec<String>,
+    profile_names: Vec<String>,
 }
 
 impl CommandBarState {
@@ -133,7 +137,25 @@ impl CommandBarState {
             .filter(|name| name.to_lowercase().starts_with(&query))
             .map(|name| {
                 CompletionEntry::new(name, "Switch color theme")
-                    .with_insert_text(format!("theme {name}"))
+                    .with_insert_text(format!("{THEME_COMMAND} {name}"))
+            })
+            .collect::<Vec<_>>();
+        self.prompt.set_completions(entries);
+    }
+
+    pub fn set_profile_names(&mut self, profile_names: Vec<String>) {
+        self.profile_names = profile_names;
+    }
+
+    fn set_profile_completions(&mut self, query: &str) {
+        let query = query.to_lowercase();
+        let entries = self
+            .profile_names
+            .iter()
+            .filter(|name| name.to_lowercase().starts_with(&query))
+            .map(|name| {
+                CompletionEntry::new(name, "Select profile")
+                    .with_insert_text(format!("{PROFILE_COMMAND} {name}"))
             })
             .collect::<Vec<_>>();
         self.prompt.set_completions(entries);
@@ -141,11 +163,18 @@ impl CommandBarState {
 
     pub fn refresh_completions(&mut self, registry: &CommandRegistry<ResolvedAction>) {
         let input = self.text().trim_start();
-        if let Some(theme_query) = input.strip_prefix("theme").filter(|suffix| {
+        if let Some(theme_query) = input.strip_prefix(THEME_COMMAND).filter(|suffix| {
             suffix.is_empty() || suffix.starts_with(char::is_whitespace)
         }) {
             let theme_query = theme_query.trim().to_string();
             self.set_theme_completions(&theme_query);
+            return;
+        }
+        if let Some(profile_query) = input.strip_prefix(PROFILE_COMMAND).filter(|suffix| {
+            suffix.is_empty() || suffix.starts_with(char::is_whitespace)
+        }) {
+            let profile_query = profile_query.trim().to_string();
+            self.set_profile_completions(&profile_query);
             return;
         }
 
@@ -167,10 +196,15 @@ impl CommandBarState {
                 CompletionEntry::new(hint.alias, description)
             })
             .collect::<Vec<_>>();
-        if !input.is_empty() && "theme".starts_with(input) {
-            entries.push(
-                CompletionEntry::new("theme", "Switch color theme").with_insert_text("theme "),
-            );
+        for command in PARAMETERIZED_COMMANDS {
+            if input.is_empty() || command.name.starts_with(input) {
+                entries.push(
+                    CompletionEntry::new(command.name, command.description)
+                        .with_insert_text(format!("{} ", command.name)),
+                );
+            }
+        }
+        if !entries.is_empty() {
             entries.sort_by(|left, right| left.value.cmp(&right.value));
         }
         self.prompt.set_completions(entries);
@@ -182,6 +216,7 @@ impl Default for CommandBarState {
         Self {
             prompt: PromptData::default(),
             theme_names: Vec::new(),
+            profile_names: Vec::new(),
         }
     }
 }
@@ -324,6 +359,12 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn set_selected_profile(&mut self, profile_name: Option<String>) -> Result<()> {
+        self.selected_profile = profile_name.clone();
+        self.table_catalog = None;
+        persist_selected_profile_for_auth(&self.auth_state, profile_name)
+    }
+
     pub fn set_table_catalog(
         &mut self,
         scope: TableScope,
@@ -760,11 +801,13 @@ mod tests {
     use crate::interaction::command_registry;
 
     fn command_bar() -> CommandBarState {
-        CommandBarState::with_theme_names(vec![
+        let mut command_bar = CommandBarState::with_theme_names(vec![
             "catppuccin_frappe".to_string(),
             "catppuccin_mocha".to_string(),
             "gruvbox".to_string(),
-        ])
+        ]);
+        command_bar.set_profile_names(vec!["finance".to_string(), "sales".to_string()]);
+        command_bar
     }
 
     #[test]
@@ -830,6 +873,59 @@ mod tests {
             "catppuccin_frappe"
         );
         assert_eq!(command_bar.completions().entries()[2].value, "gruvbox");
+    }
+
+    #[test]
+    fn profile_completions_filter_available_profile_names() {
+        let mut command_bar = command_bar();
+        command_bar.input_mut().set_text("profile fi");
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        assert_eq!(command_bar.completions().entries().len(), 1);
+        assert_eq!(command_bar.completions().entries()[0].value, "finance");
+        assert_eq!(
+            command_bar.completions().entries()[0].insert_text,
+            "profile finance"
+        );
+    }
+
+    #[test]
+    fn partial_profile_command_can_be_completed_without_registering_an_action() {
+        let mut command_bar = command_bar();
+        command_bar.input_mut().set_text("pro");
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        let profile = command_bar
+            .completions()
+            .entries()
+            .iter()
+            .find(|entry| entry.value == "profile")
+            .expect("profile completion is available");
+        assert_eq!(profile.insert_text, "profile ");
+    }
+
+    #[test]
+    fn parameterized_commands_are_in_the_initial_command_list() {
+        let mut command_bar = command_bar();
+
+        command_bar.refresh_completions(&command_registry::system_defaults());
+
+        assert!(
+            command_bar
+                .completions()
+                .entries()
+                .iter()
+                .any(|entry| entry.value == "profile")
+        );
+        assert!(
+            command_bar
+                .completions()
+                .entries()
+                .iter()
+                .any(|entry| entry.value == "theme")
+        );
     }
 
     #[test]

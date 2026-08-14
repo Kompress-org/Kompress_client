@@ -23,6 +23,16 @@ impl CommandHandler {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
+        let profile_names = state
+            .profile_tree
+            .profiles
+            .iter()
+            .map(|profile| profile.name.clone())
+            .collect();
+        state
+            .interaction
+            .command_input
+            .set_profile_names(profile_names);
         state
             .interaction
             .command_input
