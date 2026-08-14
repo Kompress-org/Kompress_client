@@ -30,10 +30,10 @@ pub fn route_char(
         FocusTarget::CommandBar => {
             state.interaction.command_input.push_char(c);
             command_resolver.touch();
-            state
-                .interaction
-                .command_input
-                .refresh_completions(&command_resolver.registry);
+            crate::bottom_panel::handler::CommandHandler::refresh_completions(
+                state,
+                command_resolver,
+            );
             OverlayInputResult::Consumed
         }
         FocusTarget::FindFilePalette => {
@@ -56,10 +56,10 @@ pub fn route_backspace(
         FocusTarget::CommandBar => {
             state.interaction.command_input.backspace();
             command_resolver.touch();
-            state
-                .interaction
-                .command_input
-                .refresh_completions(&command_resolver.registry);
+            crate::bottom_panel::handler::CommandHandler::refresh_completions(
+                state,
+                command_resolver,
+            );
             OverlayInputResult::Consumed
         }
         FocusTarget::FindFilePalette => {

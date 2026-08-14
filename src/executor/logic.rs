@@ -1474,10 +1474,7 @@ impl ActionExecutor {
             if before != state.interaction.command_input.text() {
                 state.interaction.command_input.input_changed();
                 command_resolver.touch();
-                state
-                    .interaction
-                    .command_input
-                    .refresh_completions(&command_resolver.registry);
+                CommandHandler::refresh_completions(state, command_resolver);
             }
             return None;
         }

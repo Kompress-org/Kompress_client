@@ -1,0 +1,199 @@
+mod profile;
+mod theme;
+
+use crate::interaction::action::ResolvedAction;
+use crate::interaction::actions;
+use crate::navigation::Page;
+use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
+use tui_pages::{CommandRegistry, CompletionEntry};
+
+pub struct CommandCompletionContext<'a> {
+    pub theme_names: &'a [String],
+    pub profile_names: &'a [String],
+}
+
+pub struct CommandExecutionContext<'a> {
+    pub state: &'a mut AppState,
+    pub grpc: &'a mut GrpcClient,
+    pub current_page: &'a Page,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandExecutionResult {
+    NotHandled,
+    Incomplete,
+    Handled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandArguments {
+    None,
+    Required,
+}
+
+pub trait ContextualCommand: Sync {
+    fn name(&self) -> &'static str;
+    fn description(&self) -> &'static str;
+    fn arguments(&self) -> CommandArguments;
+    fn complete(
+        &self,
+        arguments: &str,
+        context: &CommandCompletionContext<'_>,
+    ) -> Vec<CompletionEntry>;
+    fn execute(
+        &self,
+        arguments: &str,
+        context: &mut CommandExecutionContext<'_>,
+    ) -> CommandExecutionResult;
+}
+
+static COMMANDS: [&dyn ContextualCommand; 2] = [&profile::PROFILE_COMMAND, &theme::THEME_COMMAND];
+
+pub fn completions(
+    input: &str,
+    action_commands: &CommandRegistry<ResolvedAction>,
+    context: &CommandCompletionContext<'_>,
+) -> Vec<CompletionEntry> {
+    let input = input.trim_start();
+    if let Some((command, arguments)) = contextual_command(input) {
+        return command.complete(arguments, context);
+    }
+
+    let action_registry = actions::action_registry();
+    let mut entries = action_commands
+        .completions(input)
+        .into_iter()
+        .map(|hint| {
+            let description = action_commands
+                .match_action(&hint.alias)
+                .and_then(|action| {
+                    action_registry
+                        .entries()
+                        .iter()
+                        .find(|entry| entry.action == action)
+                        .map(|entry| entry.description.to_string())
+                })
+                .unwrap_or_else(|| hint.action_name.replace('_', " "));
+            CompletionEntry::new(hint.alias, description)
+        })
+        .collect::<Vec<_>>();
+
+    for command in COMMANDS {
+        if input.is_empty() || command.name().starts_with(input) {
+            let insert_text = match command.arguments() {
+                CommandArguments::None => command.name().to_string(),
+                CommandArguments::Required => format!("{} ", command.name()),
+            };
+            entries.push(
+                CompletionEntry::new(command.name(), command.description())
+                    .with_insert_text(insert_text),
+            );
+        }
+    }
+    entries.sort_by(|left, right| left.value.cmp(&right.value));
+    entries
+}
+
+pub fn execute(
+    input: &str,
+    context: &mut CommandExecutionContext<'_>,
+) -> CommandExecutionResult {
+    if let Some((command, arguments)) = contextual_command(input.trim()) {
+        if command.arguments() == CommandArguments::Required && arguments.is_empty() {
+            return CommandExecutionResult::Incomplete;
+        }
+        return command.execute(arguments, context);
+    }
+    if execute_form_row_command(input, context) {
+        return CommandExecutionResult::Handled;
+    }
+    CommandExecutionResult::NotHandled
+}
+
+fn contextual_command(input: &str) -> Option<(&'static dyn ContextualCommand, &str)> {
+    let command_end = input.find(char::is_whitespace).unwrap_or(input.len());
+    let name = &input[..command_end];
+    COMMANDS
+        .iter()
+        .copied()
+        .find(|command| command.name() == name)
+        .map(|command| (command, input[command_end..].trim_start()))
+}
+
+fn single_argument(arguments: &str) -> Option<&str> {
+    let mut parts = arguments.split_whitespace();
+    let argument = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(argument)
+}
+
+fn execute_form_row_command(input: &str, context: &mut CommandExecutionContext<'_>) -> bool {
+    let Some(record_id) = crate::pages::forms::picker::parse_form_row_command(input, true) else {
+        return false;
+    };
+    let Page::Form(path) = context.current_page else {
+        return false;
+    };
+
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(
+            crate::pages::forms::picker::load_selected_record(
+                context.state,
+                context.grpc,
+                path,
+                record_id,
+            ),
+        )
+    });
+    context.state.interaction.pending_command_message = Some(match result {
+        Ok(message) => message,
+        Err(error) => format!("Failed to load row {}: {}", record_id, error),
+    });
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CommandCompletionContext, completions};
+    use crate::interaction::command_registry;
+
+    fn context<'a>(themes: &'a [String], profiles: &'a [String]) -> CommandCompletionContext<'a> {
+        CommandCompletionContext {
+            theme_names: themes,
+            profile_names: profiles,
+        }
+    }
+
+    #[test]
+    fn contextual_and_action_commands_share_the_initial_list() {
+        let themes = vec!["gruvbox".to_string()];
+        let profiles = vec!["finance".to_string()];
+        let entries = completions(
+            "",
+            &command_registry::system_defaults(),
+            &context(&themes, &profiles),
+        );
+
+        assert!(entries.iter().any(|entry| entry.value == "bd"));
+        assert!(entries.iter().any(|entry| entry.value == "profile"));
+        assert!(entries.iter().any(|entry| entry.value == "theme"));
+    }
+
+    #[test]
+    fn contextual_command_owns_its_argument_completions() {
+        let themes = vec!["gruvbox".to_string()];
+        let profiles = vec!["finance".to_string(), "sales".to_string()];
+        let entries = completions(
+            "profile fi",
+            &command_registry::system_defaults(),
+            &context(&themes, &profiles),
+        );
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].value, "finance");
+        assert_eq!(entries[0].insert_text, "profile finance");
+    }
+}

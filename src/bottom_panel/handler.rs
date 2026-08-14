@@ -15,6 +15,29 @@ use tui_pages::{CommandResolver, RoutingOutcome};
 pub struct CommandHandler;
 
 impl CommandHandler {
+    pub fn refresh_completions(
+        state: &mut AppState,
+        command_resolver: &CommandResolver<ResolvedAction>,
+    ) {
+        let profile_names = state
+            .profile_tree
+            .profiles
+            .iter()
+            .map(|profile| profile.name.clone())
+            .collect::<Vec<_>>();
+        let command_input = &state.interaction.command_input;
+        let context = crate::bottom_panel::commands::CommandCompletionContext {
+            theme_names: command_input.theme_names(),
+            profile_names: &profile_names,
+        };
+        let entries = crate::bottom_panel::commands::completions(
+            command_input.text(),
+            &command_resolver.registry,
+            &context,
+        );
+        state.interaction.command_input.set_completions(entries);
+    }
+
     pub fn open(
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
@@ -23,20 +46,7 @@ impl CommandHandler {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
-        let profile_names = state
-            .profile_tree
-            .profiles
-            .iter()
-            .map(|profile| profile.name.clone())
-            .collect();
-        state
-            .interaction
-            .command_input
-            .set_profile_names(profile_names);
-        state
-            .interaction
-            .command_input
-            .refresh_completions(&command_resolver.registry);
+        Self::refresh_completions(state, command_resolver);
         orchestrator
             .apply_client_focus_intent(crate::focus_manager::focus_open(FocusTarget::CommandBar));
     }
@@ -76,10 +86,7 @@ impl CommandHandler {
             FocusTarget::CommandBar => {
                 state.interaction.command_input.backspace();
                 command_resolver.touch();
-                state
-                    .interaction
-                    .command_input
-                    .refresh_completions(&command_resolver.registry);
+                Self::refresh_completions(state, command_resolver);
             }
             FocusTarget::FindFilePalette => {
                 navigation_state.backspace();
@@ -237,10 +244,7 @@ pub fn handle_command_bar_nav(
                 return RoutingOutcome::continue_routing();
             }
             if !completion_active {
-                state
-                    .interaction
-                    .command_input
-                    .refresh_completions(&command_resolver.registry);
+                CommandHandler::refresh_completions(state, command_resolver);
             }
             RoutingOutcome::none()
         }
@@ -256,10 +260,7 @@ pub fn handle_command_bar_nav(
                 return RoutingOutcome::continue_routing();
             }
             if !completion_active {
-                state
-                    .interaction
-                    .command_input
-                    .refresh_completions(&command_resolver.registry);
+                CommandHandler::refresh_completions(state, command_resolver);
             }
             RoutingOutcome::none()
         }

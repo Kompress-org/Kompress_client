@@ -1,5 +1,7 @@
 use crate::buffer::{AppView, BufferState};
-use crate::bottom_panel::command::{BuiltinCommandResult, execute_builtin_command};
+use crate::bottom_panel::commands::{
+    CommandExecutionContext, CommandExecutionResult, execute as execute_contextual_command,
+};
 use crate::config::binds::Config;
 use crate::executor::canvas_widgets::{
     ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref,
@@ -296,14 +298,19 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         }
 
         let cmd = self.app_state.interaction.command_input.submit();
-        match execute_builtin_command(&cmd, self.app_state, self.grpc, &self.router.current) {
-            BuiltinCommandResult::Incomplete => ResolvedAction::Keybind(
+        let mut context = CommandExecutionContext {
+            state: self.app_state,
+            grpc: self.grpc,
+            current_page: &self.router.current,
+        };
+        match execute_contextual_command(&cmd, &mut context) {
+            CommandExecutionResult::Incomplete => ResolvedAction::Keybind(
                 KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),
             ),
-            BuiltinCommandResult::Handled => {
+            CommandExecutionResult::Handled => {
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
             }
-            BuiltinCommandResult::NotHandled => match commands.process(&cmd) {
+            CommandExecutionResult::NotHandled => match commands.process(&cmd) {
                 CommandResponse::Execute(action) => action,
                 CommandResponse::Incomplete(_) => ResolvedAction::Keybind(
                     KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),

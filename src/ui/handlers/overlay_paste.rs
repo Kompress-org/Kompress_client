@@ -22,10 +22,10 @@ pub fn handle_manual_overlay_paste(
                 ) {
                     app_state.interaction.command_input.input_changed();
                     command_resolver.touch();
-                    app_state
-                        .interaction
-                        .command_input
-                        .refresh_completions(&command_resolver.registry);
+                    crate::bottom_panel::handler::CommandHandler::refresh_completions(
+                        app_state,
+                        command_resolver,
+                    );
                 }
                 true
             }
