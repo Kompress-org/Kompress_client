@@ -221,6 +221,13 @@ pub struct BufferState {
     pub workspace: WorkspaceState,
 }
 
+#[derive(Debug, Clone)]
+pub struct TransientPaneLease {
+    pane_id: PaneId,
+    transient_view: AppView,
+    displaced: Option<(AppView, Option<EditorInstanceId>)>,
+}
+
 impl Default for BufferState {
     fn default() -> Self {
         let initial_view = AppView::Intro;
@@ -361,8 +368,41 @@ impl BufferState {
             .map(|pane| &pane.view)
     }
 
-    pub fn open_transient_sibling(&mut self, view: AppView, split: PaneSplit) -> PaneId {
+    pub fn transient_pane_view(&self, lease: &TransientPaneLease) -> Option<&AppView> {
+        self.pane_view(lease.pane_id)
+    }
+
+    pub fn active_pane_view(&self) -> Option<&AppView> {
+        self.workspace
+            .panes
+            .get(self.workspace.active_pane)
+            .map(|pane| &pane.view)
+    }
+
+    pub fn open_transient_view(
+        &mut self,
+        view: AppView,
+        split: PaneSplit,
+    ) -> TransientPaneLease {
         self.ensure_workspace_pane();
+        let active_pane = self.workspace.active_pane;
+        if let Some(pane) = self
+            .workspace
+            .panes
+            .iter_mut()
+            .enumerate()
+            .find(|(index, _)| *index != active_pane)
+            .map(|(_, pane)| pane)
+        {
+            let displaced_view = std::mem::replace(&mut pane.view, view.clone());
+            let displaced_state = pane.state.take();
+            return TransientPaneLease {
+                pane_id: pane.pane_id,
+                transient_view: view,
+                displaced: Some((displaced_view, displaced_state)),
+            };
+        }
+
         let source_index = self.workspace.active_pane;
         let pane_id = PaneId(self.workspace.next_pane_id);
         self.workspace.next_pane_id += 1;
@@ -370,15 +410,24 @@ impl BufferState {
             source_index + 1,
             WorkspacePane {
                 pane_id,
-                view,
+                view: view.clone(),
                 state: None,
             },
         );
         self.workspace.split = Some(split);
-        pane_id
+        TransientPaneLease {
+            pane_id,
+            transient_view: view,
+            displaced: None,
+        }
     }
 
-    pub fn close_transient_pane(&mut self, pane_id: PaneId) -> bool {
+    pub fn close_transient_view(&mut self, lease: TransientPaneLease) -> bool {
+        let TransientPaneLease {
+            pane_id,
+            transient_view,
+            displaced,
+        } = lease;
         let Some(pane_index) = self
             .workspace
             .panes
@@ -387,25 +436,38 @@ impl BufferState {
         else {
             return false;
         };
-        if self.workspace.panes.len() <= 1 {
+        if self.workspace.panes[pane_index].view != transient_view {
             return false;
         }
 
-        let removed = self.workspace.panes.remove(pane_index);
-        if pane_index < self.workspace.active_pane {
-            self.workspace.active_pane -= 1;
-        } else if self.workspace.active_pane >= self.workspace.panes.len() {
-            self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
-        }
-        if self.workspace.panes.len() == 1 {
-            self.workspace.split = None;
+        if let Some((view, state)) = displaced {
+            let pane = &mut self.workspace.panes[pane_index];
+            pane.view = view;
+            pane.state = state;
+        } else {
+            if self.workspace.panes.len() <= 1 {
+                return false;
+            }
+            self.workspace.panes.remove(pane_index);
+            if pane_index < self.workspace.active_pane {
+                self.workspace.active_pane -= 1;
+            } else if self.workspace.active_pane >= self.workspace.panes.len() {
+                self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
+            }
+            if self.workspace.panes.len() == 1 {
+                self.workspace.split = None;
+            }
         }
 
-        if !self.workspace.panes.iter().any(|pane| pane.view == removed.view)
+        if !self
+            .workspace
+            .panes
+            .iter()
+            .any(|pane| pane.view == transient_view)
             && let Some(history_index) = self
                 .history
                 .iter()
-                .position(|view| view == &removed.view)
+                .position(|view| view == &transient_view)
         {
             self.history.remove(history_index);
             if history_index < self.active_index {
@@ -414,6 +476,7 @@ impl BufferState {
                 self.active_index = self.history.len().saturating_sub(1);
             }
         }
+        self.sync_active_history_to_active_pane();
         true
     }
 

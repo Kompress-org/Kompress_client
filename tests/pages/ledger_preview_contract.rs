@@ -65,15 +65,57 @@ fn manual_ledger_pane_is_preserved_when_automatic_preview_changes() {
     preview.request_row_state("profile", "invoice", 2, Some(84));
     assert!(preview.apply_pending(&mut buffer));
 
-    assert_eq!(buffer.panes().len(), 3);
-    assert!(buffer
-        .panes()
-        .iter()
-        .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 7, .. })));
+    assert_eq!(buffer.panes().len(), 2);
     assert!(buffer
         .panes()
         .iter()
         .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 84, .. })));
+
+    preview.suspend();
+    assert!(preview.apply_pending(&mut buffer));
+
+    assert_eq!(buffer.panes().len(), 2);
+    assert!(buffer
+        .panes()
+        .iter()
+        .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 7, .. })));
+}
+
+#[test]
+fn focus_switch_restores_existing_buffer_and_focus_return_reopens_preview() {
+    let mut buffer = BufferState::default();
+    let mut preview = LedgerPreviewRuntime::default();
+    buffer.update_history(AppView::Form("profile/invoice".to_string()));
+    buffer.split_active_pane(PaneSplit::Horizontal);
+    buffer.update_history(AppView::Scratch);
+    buffer.focus_previous_pane();
+
+    preview.request_row_state("profile", "invoice", 1, Some(42));
+    assert!(preview.apply_pending(&mut buffer));
+
+    assert_eq!(buffer.panes().len(), 2);
+    assert!(matches!(
+        &buffer.panes()[1].view,
+        AppView::Ledger { journal_id: 42, .. }
+    ));
+
+    buffer.focus_next_pane();
+    preview.suspend();
+    assert!(preview.apply_pending(&mut buffer));
+
+    assert_eq!(buffer.panes().len(), 2);
+    assert_eq!(buffer.active_pane_index(), 1);
+    assert!(matches!(&buffer.panes()[1].view, AppView::Scratch));
+
+    buffer.focus_previous_pane();
+    preview.request_row_state("profile", "invoice", 1, Some(42));
+    assert!(preview.apply_pending(&mut buffer));
+
+    assert_eq!(buffer.panes().len(), 2);
+    assert!(matches!(
+        &buffer.panes()[1].view,
+        AppView::Ledger { journal_id: 42, .. }
+    ));
 }
 
 #[test]

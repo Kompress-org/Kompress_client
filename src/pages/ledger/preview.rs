@@ -1,8 +1,8 @@
 use super::{LedgerKey, LedgerViewState};
-use crate::buffer::{AppView, BufferState};
+use crate::buffer::{AppView, BufferState, TransientPaneLease};
 use crate::services::grpc_client::GrpcClient;
 use std::collections::HashMap;
-use tui_pages::{PaneId, PaneSplit};
+use tui_pages::PaneSplit;
 
 #[derive(Debug, Clone)]
 enum PreviewRequest {
@@ -20,7 +20,7 @@ struct PreviewSource {
 #[derive(Debug, Clone, Default)]
 pub struct LedgerPreviewRuntime {
     views: HashMap<LedgerKey, LedgerViewState>,
-    automatic_pane: Option<PaneId>,
+    lease: Option<TransientPaneLease>,
     source: Option<PreviewSource>,
     desired: Option<LedgerKey>,
     pending: Option<PreviewRequest>,
@@ -68,6 +68,14 @@ impl LedgerPreviewRuntime {
 
     pub fn view(&self, key: &LedgerKey) -> Option<&LedgerViewState> {
         self.views.get(key)
+    }
+
+    pub fn suspend(&mut self) {
+        if self.desired.is_none() && self.lease.is_none() {
+            return;
+        }
+        self.desired = None;
+        self.pending = Some(PreviewRequest::Close);
     }
 
     pub fn apply_pending(&mut self, buffer: &mut BufferState) -> bool {
@@ -124,8 +132,8 @@ impl LedgerPreviewRuntime {
             profile_name: key.profile_name,
             journal_id: key.journal_id,
         };
-        if let Some(pane_id) = self.automatic_pane
-            && buffer.pane_view(pane_id) == Some(&target)
+        if let Some(lease) = &self.lease
+            && buffer.transient_pane_view(lease) == Some(&target)
         {
             return false;
         }
@@ -135,16 +143,19 @@ impl LedgerPreviewRuntime {
             return changed;
         }
 
-        self.automatic_pane = Some(buffer.open_transient_sibling(target, PaneSplit::Vertical));
+        self.lease = Some(buffer.open_transient_view(target, PaneSplit::Vertical));
         true
     }
 
     fn close(&mut self, buffer: &mut BufferState) -> bool {
-        let Some(pane_id) = self.automatic_pane.take() else {
+        let Some(lease) = self.lease.take() else {
             return false;
         };
-        if buffer.pane_view(pane_id).is_some_and(AppView::is_ledger) {
-            buffer.close_transient_pane(pane_id)
+        if buffer
+            .transient_pane_view(&lease)
+            .is_some_and(AppView::is_ledger)
+        {
+            buffer.close_transient_view(lease)
         } else {
             false
         }

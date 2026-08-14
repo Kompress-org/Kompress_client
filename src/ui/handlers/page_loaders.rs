@@ -130,6 +130,7 @@ pub async fn process_page_loaders(
 
     let current_position = get_current_position(router, app_state);
     let position_changed = current_position != position_before_event;
+    let mut preview_source_focused = false;
 
     if let Page::Form(path) = &router.current {
         needs_redraw |=
@@ -156,7 +157,14 @@ pub async fn process_page_loaders(
             app_state.interaction.command_message = command_message;
         }
 
-        if let Some(form) = app_state.form_state_for_path_ref(path) {
+        let form_is_focused = buffer_state
+            .active_pane_view()
+            .and_then(AppView::form_path)
+            .is_some_and(|active_path| active_path == path);
+        if form_is_focused
+            && let Some(form) = app_state.form_state_for_path_ref(path)
+        {
+            preview_source_focused = true;
             app_state
                 .ledger_preview
                 .request_row_state(
@@ -168,7 +176,20 @@ pub async fn process_page_loaders(
         }
     }
 
-    needs_redraw |= app_state.ledger_preview.apply_pending(buffer_state);
+    if !preview_source_focused {
+        app_state.ledger_preview.suspend();
+    }
+
+    let active_view_before_preview = buffer_state.active_pane_view().cloned();
+    let preview_changed = app_state.ledger_preview.apply_pending(buffer_state);
+    needs_redraw |= preview_changed;
+    let active_view_after_preview = buffer_state.active_pane_view().cloned();
+    if preview_changed && active_view_before_preview != active_view_after_preview
+        && let Some(view) = active_view_after_preview
+    {
+        navigate_to_view(view, orchestrator, router, buffer_state);
+        app_state.set_active_editor_instance(buffer_state.active_editor_instance().cloned());
+    }
     needs_redraw |= app_state
         .ledger_preview
         .sync_visible(grpc_client, buffer_state)
