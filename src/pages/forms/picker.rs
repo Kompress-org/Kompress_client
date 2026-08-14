@@ -1716,23 +1716,14 @@ fn target_schema_is_missing(
 fn column_options_from_schema(
     schema: &common::proto::komp_ac::table_structure::TableStructureResponse,
 ) -> Vec<FormPickerColumnOption> {
-    let mut next_user_column_ordinal = 1usize;
     schema
         .columns
         .iter()
         .filter(|column| !PICKER_IGNORED_KEYS.contains(&column.name.as_str()))
         .map(|column| {
-            let search_name = if column.name.ends_with("_id") {
-                column.name.clone()
-            } else {
-                let physical_name = next_user_column_ordinal.to_string();
-                next_user_column_ordinal += 1;
-                physical_name
-            };
-
             FormPickerColumnOption {
                 display_name: column.name.clone(),
-                search_name,
+                search_name: column.name.clone(),
             }
         })
         .collect()
@@ -1941,11 +1932,11 @@ mod tests {
                     },
                     FormPickerColumnOption {
                         display_name: "name".to_string(),
-                        search_name: "1".to_string(),
+                        search_name: "name".to_string(),
                     },
                     FormPickerColumnOption {
                         display_name: "city".to_string(),
-                        search_name: "2".to_string(),
+                        search_name: "city".to_string(),
                     },
                 ],
             )]),
@@ -2082,7 +2073,7 @@ mod tests {
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "1");
+        assert_eq!(parsed.must[0].column, "name");
         assert_eq!(parsed.must[0].query, "acme");
         assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
     }
@@ -2096,7 +2087,7 @@ mod tests {
 
         assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
         assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "2");
+        assert_eq!(parsed.must[0].column, "city");
         assert_eq!(parsed.must[0].query, "bratislava");
         assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
         assert_eq!(parsed.column_filters, vec!["city"]);
@@ -2390,11 +2381,11 @@ mod tests {
     }
 
     #[test]
-    fn picker_entries_display_aliases_for_physical_content_keys() {
+    fn picker_entries_display_public_alias_content_keys() {
         let hit = Hit {
             id: 42,
             score: 1.0,
-            content_json: r#"{"id":42,"1":"Acme","2":"Bratislava"}"#.to_string(),
+            content_json: r#"{"id":42,"name":"Acme","city":"Bratislava"}"#.to_string(),
             table_name: "customer".to_string(),
             row_display_values: vec!["Acme".to_string()],
             row_display_columns: vec!["name".to_string()],

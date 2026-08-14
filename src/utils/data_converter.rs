@@ -76,6 +76,7 @@ mod tests {
     fn schema(data_type: &str) -> TableStructureResponse {
         TableStructureResponse {
             columns: vec![TableColumn {
+                column_id: 1,
                 name: "amount".to_string(),
                 data_type: data_type.to_string(),
                 is_nullable: true,

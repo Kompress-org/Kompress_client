@@ -20,7 +20,7 @@ use common::proto::komp_ac::search::{
 use common::proto::komp_ac::table_definition::{
     GetProfileDetailsRequest, GetProfileDetailsResponse, GetTableCatalogRequest,
     GetTableCatalogResponse, PostTableDefinitionRequest, ListColumnTypesResponse,
-    ProfileTreeResponse, RenameColumnAliasRequest, RenameColumnAliasResponse,
+    ProfileTreeResponse, SetColumnPresentationRequest, SetColumnPresentationResponse,
     TableDefinitionResponse, table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
@@ -499,16 +499,16 @@ impl GrpcClient {
         Ok(response.into_inner())
     }
 
-    pub async fn rename_column_alias(
+    pub async fn set_column_presentation(
         &mut self,
-        request: RenameColumnAliasRequest,
-    ) -> Result<RenameColumnAliasResponse> {
+        request: SetColumnPresentationRequest,
+    ) -> Result<SetColumnPresentationResponse> {
         let tonic_request = self.authenticated_request(request)?;
         let response = self
             .table_definition_client
-            .rename_column_alias(tonic_request)
+            .set_column_presentation(tonic_request)
             .await
-            .context("gRPC RenameColumnAlias call failed")?;
+            .context("gRPC SetColumnPresentation call failed")?;
         Ok(response.into_inner())
     }
 

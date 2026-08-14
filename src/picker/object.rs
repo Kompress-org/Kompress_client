@@ -1064,12 +1064,14 @@ mod tests {
             Arc::new(TableStructureResponse {
                 columns: vec![
                     TableColumn {
+                        column_id: 1,
                         name: "id".to_string(),
                         data_type: "int8".to_string(),
                         is_primary_key: true,
                         ..TableColumn::default()
                     },
                     TableColumn {
+                        column_id: 2,
                         name: "amount".to_string(),
                         data_type: "numeric".to_string(),
                         ..TableColumn::default()

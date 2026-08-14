@@ -86,6 +86,7 @@ mod tests {
 
     fn column(name: &str, read_only: bool) -> TableColumn {
         TableColumn {
+            column_id: 1,
             name: name.to_string(),
             read_only,
             ..TableColumn::default()
