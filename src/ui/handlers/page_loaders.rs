@@ -161,28 +161,24 @@ pub async fn process_page_loaders(
             .active_pane_view()
             .and_then(AppView::form_path)
             .is_some_and(|active_path| active_path == path);
-        if config.ledger.automatic_preview
-            && form_is_focused
+        if form_is_focused
             && let Some(form) = app_state.form_state_for_path_ref(path)
         {
-            preview_source_focused = true;
-            app_state
-                .ledger_preview
-                .request_row_state(
-                    form.profile_name.clone(),
-                    form.table_name.clone(),
-                    form.id,
-                    form.journal_id,
-                );
+            let source = crate::pages::preview::PreviewSource::from_form(form);
+            let target = crate::pages::preview::resolve_automatic_form(config, form);
+            if target.is_some() {
+                preview_source_focused = true;
+                app_state.preview.request_row_target(source, target);
+            }
         }
     }
 
     if !preview_source_focused {
-        app_state.ledger_preview.suspend();
+        app_state.preview.suspend();
     }
 
     let active_view_before_preview = buffer_state.active_pane_view().cloned();
-    let preview_changed = app_state.ledger_preview.apply_pending(buffer_state);
+    let preview_changed = app_state.preview.apply_pending(buffer_state);
     needs_redraw |= preview_changed;
     let active_view_after_preview = buffer_state.active_pane_view().cloned();
     if preview_changed && active_view_before_preview != active_view_after_preview
@@ -192,7 +188,7 @@ pub async fn process_page_loaders(
         app_state.set_active_editor_instance(buffer_state.active_editor_instance().cloned());
     }
     needs_redraw |= app_state
-        .ledger_preview
+        .preview
         .sync_visible(grpc_client, buffer_state)
         .await;
 

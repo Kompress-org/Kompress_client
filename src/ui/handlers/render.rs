@@ -263,7 +263,7 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
-        Page::Form(_) | Page::Ledger { .. } => {
+        Page::Form(_) | Page::Preview(_) => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
@@ -465,17 +465,13 @@ fn render_split_pane(
             focused,
             draw_cursor,
         ),
-        AppView::Ledger {
-            profile_name,
-            journal_id,
-        } => {
-            let key = crate::pages::ledger::LedgerKey::new(profile_name.clone(), *journal_id);
-            crate::pages::ledger::render_ledger_preview(
+        AppView::Preview { target } => {
+            crate::pages::preview::render_preview(
                 f,
                 area,
                 theme,
-                &key,
-                app_state.ledger_preview.view(&key),
+                target,
+                app_state.preview.view(target),
                 focused,
             );
             None

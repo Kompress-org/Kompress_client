@@ -113,7 +113,7 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
                 AppView::Login
             }
         }
-        AppView::Ledger { .. } => {
+        AppView::Preview { .. } => {
             if role.is_some() {
                 view.clone()
             } else {

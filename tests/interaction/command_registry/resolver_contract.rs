@@ -4,7 +4,7 @@
 
 use client::config::binds::config::Config;
 use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
-use client::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use client::interaction::action::ResolvedAction;
 use client::interaction::command_registry;
 use tui_pages::{CommandResolver as TuiCommandResolver, CommandResponse as TuiCommandResponse};
 
@@ -29,18 +29,6 @@ fn make_config() -> Config {
         commands: CommandAliases::default(),
         storage: Default::default(),
     }
-}
-
-#[test]
-fn preview_ledger_command_with_parameter_resolves() {
-    let resolver = make_resolver();
-
-    assert!(matches!(
-        resolver.process("preview ledger"),
-        CommandResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-            KeybindActionCommand::PreviewLedger
-        )))
-    ));
 }
 
 mod empty_input {

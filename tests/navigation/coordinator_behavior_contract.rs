@@ -106,12 +106,11 @@ mod navigate_to {
     }
 
     #[test]
-    fn navigate_to_ledger_uses_the_active_pane_without_creating_a_split() {
+    fn navigate_to_preview_uses_the_active_pane_without_creating_a_split() {
         let mut router = make_router();
         let mut buffer = make_buffer();
-        let ledger = client::buffer::AppView::Ledger {
-            profile_name: "profile".to_string(),
-            journal_id: 42,
+        let ledger = client::buffer::AppView::Preview {
+            target: client::pages::ledger::preview::target("profile", 42),
         };
 
         NavigationCoordinator::navigate(
@@ -124,7 +123,7 @@ mod navigate_to {
         assert_eq!(buffer.active_pane_view(), Some(&ledger));
         assert!(matches!(
             router.current,
-            client::navigation::Page::Ledger { journal_id: 42, .. }
+            client::navigation::Page::Preview(_)
         ));
     }
 

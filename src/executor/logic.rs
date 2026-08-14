@@ -481,47 +481,36 @@ impl ActionExecutor {
                 Self::navigate_to_view(view, role, buffer, router, orchestrator);
                 Self::sync_active_editor_instance(state, buffer);
             }
-            // TODO(preview-generalization): Dispatch `preview <kind>` through a shared resolver
-            // that derives the selected resource from the active page. Ledger should become one
-            // provider instead of having a dedicated action and execution branch.
-            AppAction::OpenCurrentRowLedger => {
+            AppAction::OpenPreview { kind } => {
                 let target = match buffer.active_pane_view() {
                     Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => state
                         .form_state_for_path_ref(path)
-                        .and_then(|form| {
-                            form.journal_id.map(|journal_id| AppView::Ledger {
-                                profile_name: form.profile_name.clone(),
-                                journal_id,
-                            })
-                        }),
-                    Some(view @ AppView::Ledger { .. }) => Some(view.clone()),
+                        .and_then(|form| crate::pages::preview::resolve_form(&kind, form)),
+                    Some(AppView::Preview { target }) if target.kind == kind => {
+                        Some(target.clone())
+                    }
                     _ => None,
                 };
                 let Some(target) = target else {
-                    state.interaction.command_message =
-                        crate::tr!("status-current-row-has-no-ledger");
+                    state.interaction.command_message = crate::tr!(
+                        "status-current-row-has-no-preview",
+                        "kind" => kind
+                    );
                     return;
                 };
 
-                if let AppView::Ledger {
-                    profile_name,
-                    journal_id,
-                } = &target
-                {
-                    state
-                        .ledger_preview
-                        .invalidate_server_state(profile_name, Some(*journal_id));
-                }
+                state.preview.invalidate(Some(target.clone()));
+                let target = AppView::Preview { target };
 
                 if state
-                    .ledger_preview
+                    .preview
                     .promote_matching(buffer, &target)
                     || buffer.focus_pane_containing(&target)
                 {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {
-                    state.ledger_preview.suspend();
-                    state.ledger_preview.apply_pending(buffer);
+                    state.preview.suspend();
+                    state.preview.apply_pending(buffer);
                     Self::navigate_to_view(target, role, buffer, router, orchestrator);
                     Self::sync_active_editor_instance(state, buffer);
                 }
@@ -1131,7 +1120,7 @@ impl ActionExecutor {
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_) | Page::Ledger { .. } => Ok(PageActionResult::unhandled()),
+                Page::Form(_) | Page::Preview(_) => Ok(PageActionResult::unhandled()),
             };
 
             return match result {
@@ -1682,7 +1671,7 @@ impl ActionExecutor {
                             );
                             RoutingOutcome::effect(AppAction::Navigate(AppView::Print { context }))
                         }
-                        KeybindActionCommand::PreviewLedger => {
+                        KeybindActionCommand::OpenPreview(kind) => {
                             CommandHandler::close(
                                 target,
                                 state,
@@ -1690,7 +1679,7 @@ impl ActionExecutor {
                                 command_resolver,
                                 navigation_state,
                             );
-                            RoutingOutcome::effect(AppAction::OpenCurrentRowLedger)
+                            RoutingOutcome::effect(AppAction::OpenPreview { kind })
                         }
                         KeybindActionCommand::PickerToggle
                         | KeybindActionCommand::PickerToggleCurrent => {

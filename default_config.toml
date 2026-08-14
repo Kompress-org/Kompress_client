@@ -67,7 +67,6 @@ save_and_quit = ["wq"]
 revert = ["r"]
 find_file_palette_toggle = ["ff"]
 print = ["print"]
-preview_ledger = ["preview ledger"]
 delete = ["delete"]
 archive_entry = ["archive"]
 

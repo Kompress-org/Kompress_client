@@ -1,189 +1,85 @@
-use super::{LedgerKey, LedgerViewState};
-use crate::buffer::{AppView, BufferState, TemporaryPaneReplacement};
+use super::render_journal;
+use crate::config::colors::themes::Theme;
+use crate::config::binds::Config;
+use crate::pages::forms::FormState;
+use crate::pages::preview::{PreviewDocument, PreviewProvider, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
-use std::collections::HashMap;
-use tui_pages::PaneSplit;
+use async_trait::async_trait;
+use common::proto::komp_ac::accounting::Journal;
+use ratatui::{Frame, layout::Rect};
+use std::sync::Arc;
 
-#[derive(Debug, Clone)]
-enum PreviewRequest {
-    Show(LedgerKey),
-    Close,
+pub const LEDGER_PREVIEW_KIND: &str = "ledger";
+
+pub struct LedgerPreviewProvider;
+
+pub static LEDGER_PREVIEW_PROVIDER: LedgerPreviewProvider = LedgerPreviewProvider;
+
+pub fn target(profile_name: impl Into<String>, journal_id: i64) -> PreviewTarget {
+    PreviewTarget::new(
+        LEDGER_PREVIEW_KIND,
+        profile_name,
+        journal_id.to_string(),
+    )
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct PreviewSource {
-    profile_name: String,
-    table_name: String,
-    row_id: i64,
+fn journal_id(target: &PreviewTarget) -> Result<i64, String> {
+    target
+        .resource_id
+        .parse::<i64>()
+        .map_err(|_| format!("Invalid ledger resource id '{}'.", target.resource_id))
 }
 
-#[derive(Debug, Clone, Default)]
-// TODO(preview-generalization): Extract the transient lifecycle, promotion, visible-resource
-// discovery, and cache invalidation into a preview runtime that is independent of LedgerKey and
-// LedgerViewState. Each preview kind should provide its source-to-resource resolver and async
-// loader, while retaining the shared TemporaryPaneReplacement behavior.
-pub struct LedgerPreviewRuntime {
-    views: HashMap<LedgerKey, LedgerViewState>,
-    lease: Option<TemporaryPaneReplacement>,
-    source: Option<PreviewSource>,
-    desired: Option<LedgerKey>,
-    pending: Option<PreviewRequest>,
-}
-
-impl LedgerPreviewRuntime {
-    pub fn invalidate_server_state(
-        &mut self,
-        profile_name: impl Into<String>,
-        journal_id: Option<i64>,
-    ) {
-        if let Some(journal_id) = journal_id {
-            self.views
-                .remove(&LedgerKey::new(profile_name, journal_id));
-        }
+#[async_trait]
+impl PreviewProvider for LedgerPreviewProvider {
+    fn kind(&self) -> &'static str {
+        LEDGER_PREVIEW_KIND
     }
 
-    pub fn request_row_state(
-        &mut self,
-        profile_name: impl Into<String>,
-        table_name: impl Into<String>,
-        row_id: i64,
-        journal_id: Option<i64>,
-    ) {
-        let profile_name = profile_name.into();
-        let source = PreviewSource {
-            profile_name: profile_name.clone(),
-            table_name: table_name.into(),
-            row_id,
-        };
-        let desired = journal_id.map(|journal_id| LedgerKey::new(profile_name, journal_id));
-        if self.source.as_ref() == Some(&source) && self.desired == desired {
-            return;
-        }
-        self.source = Some(source);
-        self.desired = desired.clone();
-        self.pending = match desired {
-            Some(key) => {
-                self.views.remove(&key);
-                Some(PreviewRequest::Show(key))
-            }
-            None => Some(PreviewRequest::Close),
-        };
+    fn description(&self) -> &'static str {
+        "Open the current row's ledger as a read-only buffer"
     }
 
-    pub fn view(&self, key: &LedgerKey) -> Option<&LedgerViewState> {
-        self.views.get(key)
+    fn automatic_enabled(&self, config: &Config) -> bool {
+        config.ledger.automatic_preview
     }
 
-    pub fn suspend(&mut self) {
-        if self.desired.is_none() && self.lease.is_none() {
-            return;
-        }
-        self.desired = None;
-        self.pending = Some(PreviewRequest::Close);
+    fn resolve_form(&self, form: &FormState) -> Option<PreviewTarget> {
+        form.journal_id
+            .map(|journal_id| target(form.profile_name.clone(), journal_id))
     }
 
-    pub fn promote_matching(
-        &mut self,
-        buffer: &mut BufferState,
-        target: &AppView,
-    ) -> bool {
-        let Some(lease) = self.lease.as_ref() else {
-            return false;
-        };
-        if buffer.transient_pane_view(lease) != Some(target) {
-            return false;
-        }
-        if !buffer.promote_transient_view(lease) {
-            return false;
-        }
-
-        self.lease = None;
-        self.source = None;
-        self.desired = None;
-        self.pending = None;
-        true
+    fn pending_title(&self, target: &PreviewTarget) -> String {
+        journal_id(target)
+            .map(|journal_id| format!("Ledger #{journal_id}"))
+            .unwrap_or_else(|_| "Ledger preview".to_string())
     }
 
-    pub fn apply_pending(&mut self, buffer: &mut BufferState) -> bool {
-        let Some(request) = self.pending.take() else {
-            return false;
-        };
-        match request {
-            PreviewRequest::Show(key) => self.show(buffer, key),
-            PreviewRequest::Close => self.close(buffer),
-        }
-    }
-
-    pub async fn sync_visible(
-        &mut self,
+    async fn load(
+        &self,
         grpc_client: &mut GrpcClient,
-        buffer: &BufferState,
-    ) -> bool {
-        let ledger_keys = buffer
-            .panes()
-            .iter()
-            .filter_map(|pane| match &pane.view {
-                AppView::Ledger {
-                    profile_name,
-                    journal_id,
-                } if *journal_id > 0 => Some(LedgerKey::new(profile_name.clone(), *journal_id)),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        let mut changed = false;
+        target: &PreviewTarget,
+    ) -> Result<Arc<dyn PreviewDocument>, String> {
+        let journal_id = journal_id(target)?;
+        grpc_client
+            .get_journal(target.profile_name.clone(), journal_id)
+            .await
+            .map(|journal| Arc::new(LedgerDocument { journal }) as Arc<dyn PreviewDocument>)
+            .map_err(|error| format!("Failed to load ledger #{journal_id}: {error:#}"))
+    }
+}
 
-        for key in ledger_keys {
-            if self.views.contains_key(&key) {
-                continue;
-            }
-            let state = match grpc_client
-                .get_journal(key.profile_name.clone(), key.journal_id)
-                .await
-            {
-                Ok(journal) => LedgerViewState::Loaded(journal),
-                Err(error) => LedgerViewState::Error(format!(
-                    "Failed to load ledger #{}: {:#}",
-                    key.journal_id, error
-                )),
-            };
-            self.views.insert(key, state);
-            changed = true;
-        }
+#[derive(Debug)]
+struct LedgerDocument {
+    journal: Journal,
+}
 
-        changed
+impl PreviewDocument for LedgerDocument {
+    fn title(&self) -> String {
+        format!("{} · #{}", self.journal.journal_name, self.journal.id)
     }
 
-    fn show(&mut self, buffer: &mut BufferState, key: LedgerKey) -> bool {
-        let target = AppView::Ledger {
-            profile_name: key.profile_name,
-            journal_id: key.journal_id,
-        };
-        if let Some(lease) = &self.lease
-            && buffer.transient_pane_view(lease) == Some(&target)
-        {
-            return false;
-        }
-
-        let changed = self.close(buffer);
-        if buffer.contains_view(&target) {
-            return changed;
-        }
-
-        self.lease = Some(buffer.open_transient_view(target, PaneSplit::Vertical));
-        true
-    }
-
-    fn close(&mut self, buffer: &mut BufferState) -> bool {
-        let Some(lease) = self.lease.take() else {
-            return false;
-        };
-        if buffer
-            .transient_pane_view(&lease)
-            .is_some_and(AppView::is_ledger)
-        {
-            buffer.close_transient_view(lease)
-        } else {
-            false
-        }
+    fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
+        render_journal(frame, area, theme, &self.journal);
     }
 }

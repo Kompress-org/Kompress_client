@@ -6,85 +6,10 @@ use ratatui::{
     Frame,
     layout::{Constraint, Rect},
     text::{Line, Span},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
+    widgets::{Cell, Paragraph, Row, Table},
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct LedgerKey {
-    pub profile_name: String,
-    pub journal_id: i64,
-}
-
-impl LedgerKey {
-    pub fn new(profile_name: impl Into<String>, journal_id: i64) -> Self {
-        Self {
-            profile_name: profile_name.into(),
-            journal_id,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum LedgerViewState {
-    Loaded(Journal),
-    Error(String),
-}
-
-pub fn render_ledger_preview(
-    frame: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    key: &LedgerKey,
-    state: Option<&LedgerViewState>,
-    focused: bool,
-) {
-    let border_style = if focused {
-        theme.border_active
-    } else {
-        theme.border
-    };
-    let title = match state {
-        Some(LedgerViewState::Loaded(journal)) => {
-            format!(" {} · #{} ", journal.journal_name, journal.id)
-        }
-        _ if key.journal_id > 0 => format!(" Ledger #{} ", key.journal_id),
-        _ => " Ledger preview ".to_string(),
-    };
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(border_style)
-        .title(title)
-        .style(theme.app_bg);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-
-    match state {
-        Some(LedgerViewState::Loaded(journal)) => {
-            render_journal(frame, inner, theme, journal);
-        }
-        Some(LedgerViewState::Error(error)) => {
-            frame.render_widget(
-                Paragraph::new(error.as_str())
-                    .style(theme.error)
-                    .wrap(Wrap { trim: false }),
-                inner,
-            );
-        }
-        None if key.journal_id <= 0 => {
-            frame.render_widget(
-                Paragraph::new("Select a ledger to display its journal lines.")
-                    .style(theme.muted)
-                    .wrap(Wrap { trim: false }),
-                inner,
-            );
-        }
-        None => {
-            frame.render_widget(Paragraph::new("Loading ledger…").style(theme.muted), inner);
-        }
-    }
-}
-
-fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journal) {
+pub(super) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journal) {
     if area.height == 0 || area.width == 0 {
         return;
     }

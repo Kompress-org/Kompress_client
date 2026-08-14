@@ -11,11 +11,15 @@ pub async fn save_form(
         FormOutcome::Saved(result) => {
             let outcome = result.outcome;
             app_state
-                .ledger_preview
-                .invalidate_server_state(&result.profile_name, result.previous_journal_id);
+                .preview
+                .invalidate(result.previous_journal_id.map(|journal_id| {
+                    crate::pages::ledger::preview::target(&result.profile_name, journal_id)
+                }));
             app_state
-                .ledger_preview
-                .invalidate_server_state(result.profile_name, result.journal_id);
+                .preview
+                .invalidate(result.journal_id.map(|journal_id| {
+                    crate::pages::ledger::preview::target(result.profile_name, journal_id)
+                }));
             app_state.interaction.command_message = match outcome {
                 SaveOutcome::NoChange => crate::tr!("status-no-changes"),
                 SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
@@ -106,11 +110,15 @@ pub fn apply_async_save_result(
     result: AsyncFormSaveResult,
 ) {
     app_state
-        .ledger_preview
-        .invalidate_server_state(&result.profile_name, result.previous_journal_id);
+        .preview
+        .invalidate(result.previous_journal_id.map(|journal_id| {
+            crate::pages::ledger::preview::target(&result.profile_name, journal_id)
+        }));
     app_state
-        .ledger_preview
-        .invalidate_server_state(result.profile_name.clone(), result.journal_id);
+        .preview
+        .invalidate(result.journal_id.map(|journal_id| {
+            crate::pages::ledger::preview::target(result.profile_name.clone(), journal_id)
+        }));
 
     let mut saved_values = None;
     if let Some(form_state) = app_state

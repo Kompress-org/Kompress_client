@@ -15,5 +15,6 @@ pub mod intro;
 pub mod ledger;
 pub mod login;
 pub mod print;
+pub mod preview;
 pub mod register;
 pub mod unsaved_close;

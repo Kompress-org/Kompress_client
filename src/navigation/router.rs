@@ -15,6 +15,7 @@ use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
 use crate::pages::print::{PrintPreviewState, PrintState};
+use crate::pages::preview::PreviewTarget;
 use crate::pages::register::RegisterFormState;
 
 #[derive(Debug)]
@@ -37,14 +38,7 @@ pub enum Page {
     Import(ImportPageState),
     Export(ExportPageState),
     Form(String),
-    // TODO(preview-generalization): Replace the ledger-specific read-only page with a generic
-    // preview page identity carrying a preview kind and resource key. Rendering and loading should
-    // be dispatched through registered preview-kind handlers so documents, images, and other
-    // physical records can use the same normal-buffer navigation and read-only input behavior.
-    Ledger {
-        profile_name: String,
-        journal_id: i64,
-    },
+    Preview(PreviewTarget),
 }
 
 impl PaneLayoutOwner for Page {
@@ -149,18 +143,9 @@ impl Router {
         }
     }
 
-    pub fn go_to_ledger(&mut self, profile_name: String, journal_id: i64) {
-        if !matches!(
-            &self.current,
-            Page::Ledger {
-                profile_name: current_profile,
-                journal_id: current_journal,
-            } if current_profile == &profile_name && *current_journal == journal_id
-        ) {
-            self.set_current(Page::Ledger {
-                profile_name,
-                journal_id,
-            });
+    pub fn go_to_preview(&mut self, target: PreviewTarget) {
+        if !matches!(&self.current, Page::Preview(current) if current == &target) {
+            self.set_current(Page::Preview(target));
         }
     }
 
@@ -308,12 +293,8 @@ impl Router {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
-            Page::Ledger {
-                profile_name,
-                journal_id,
-            } => AppView::Ledger {
-                profile_name: profile_name.clone(),
-                journal_id: *journal_id,
+            Page::Preview(target) => AppView::Preview {
+                target: target.clone(),
             },
         }
     }

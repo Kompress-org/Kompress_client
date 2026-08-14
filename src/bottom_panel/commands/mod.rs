@@ -1,4 +1,5 @@
 mod profile;
+mod preview;
 mod theme;
 
 use crate::interaction::action::ResolvedAction;
@@ -19,11 +20,12 @@ pub struct CommandExecutionContext<'a> {
     pub current_page: &'a Page,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandExecutionResult {
     NotHandled,
     Incomplete,
     Handled,
+    Action(ResolvedAction),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +50,11 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 2] = [&profile::PROFILE_COMMAND, &theme::THEME_COMMAND];
+static COMMANDS: [&dyn ContextualCommand; 3] = [
+    &profile::PROFILE_COMMAND,
+    &preview::PREVIEW_COMMAND,
+    &theme::THEME_COMMAND,
+];
 
 pub fn completions(
     input: &str,
@@ -178,6 +184,7 @@ mod tests {
         );
 
         assert!(entries.iter().any(|entry| entry.value == "bd"));
+        assert!(entries.iter().any(|entry| entry.value == "preview"));
         assert!(entries.iter().any(|entry| entry.value == "profile"));
         assert!(entries.iter().any(|entry| entry.value == "theme"));
     }
@@ -195,5 +202,18 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].value, "finance");
         assert_eq!(entries[0].insert_text, "profile finance");
+    }
+
+    #[test]
+    fn preview_command_completes_registered_provider_kinds() {
+        let entries = completions(
+            "preview led",
+            &command_registry::system_defaults(),
+            &context(&[], &[]),
+        );
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].value, "ledger");
+        assert_eq!(entries[0].insert_text, "preview ledger");
     }
 }

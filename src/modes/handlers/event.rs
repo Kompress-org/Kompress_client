@@ -310,6 +310,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             CommandExecutionResult::Handled => {
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
             }
+            CommandExecutionResult::Action(action) => action,
             CommandExecutionResult::NotHandled => match commands.process(&cmd) {
                 CommandResponse::Execute(action) => action,
                 CommandResponse::Incomplete(_) => ResolvedAction::Keybind(
@@ -660,7 +661,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
             .editor_for_path_ref(path)
             .map(|editor| editor.data_provider().focus_targets())
             .unwrap_or_default(),
-        Page::Ledger { .. } => Vec::new(),
+        Page::Preview(_) => Vec::new(),
     }
 }
 

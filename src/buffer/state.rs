@@ -1,6 +1,7 @@
 // src/buffer/state/buffer.rs
 
 use crate::editor_instance::EditorInstanceId;
+use crate::pages::preview::PreviewTarget;
 use crate::state::pages::auth::{UserRole, normalize_view_for_role};
 use common::proto::komp_ac::document_data::SourceRecord;
 use tui_pages::{PaneId, PaneSession, PaneSplit, WorkspaceState as TuiWorkspaceState};
@@ -136,9 +137,8 @@ pub enum AppView {
         path: String,
         key: usize,
     },
-    Ledger {
-        profile_name: String,
-        journal_id: i64,
+    Preview {
+        target: PreviewTarget,
     },
     Scratch,
 }
@@ -164,8 +164,8 @@ impl AppView {
         self.form_path().is_some()
     }
 
-    pub fn is_ledger(&self) -> bool {
-        matches!(self, AppView::Ledger { .. })
+    pub fn is_preview(&self) -> bool {
+        matches!(self, AppView::Preview { .. })
     }
 
     /// Returns the display name for the view.
@@ -191,7 +191,7 @@ impl AppView {
             AppView::Import { .. } => "Import",
             AppView::Export { .. } => "Export",
             AppView::Form(_) | AppView::FormBuffer { .. } => "Form",
-            AppView::Ledger { .. } => "Ledger",
+            AppView::Preview { .. } => "Preview",
             AppView::Scratch => "*scratch*",
         }
     }
@@ -208,7 +208,9 @@ impl AppView {
                     current_table_name.unwrap_or("Data Form").to_string()
                 }
             }
-            AppView::Ledger { journal_id, .. } => format!("Ledger #{}", journal_id),
+            AppView::Preview { target } => crate::pages::preview::provider(&target.kind)
+                .map(|provider| provider.pending_title(target))
+                .unwrap_or_else(|| format!("{} preview", target.kind)),
             _ => self.display_name().to_string(),
         }
     }

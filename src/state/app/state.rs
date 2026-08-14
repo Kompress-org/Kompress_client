@@ -13,7 +13,7 @@ use crate::pages::forms::AsyncFormSaveCompletion;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
 use crate::pages::import_export::import::logic::ImportResult;
-use crate::pages::ledger::preview::LedgerPreviewRuntime;
+use crate::pages::preview::PreviewRuntime;
 use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
@@ -263,7 +263,7 @@ pub struct AppState {
     pub theme: Theme,
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
-    pub ledger_preview: LedgerPreviewRuntime,
+    pub preview: PreviewRuntime,
     pub active_editor_instance: Option<EditorInstanceId>,
     pub form_drafts: HashMap<FormDraftKey, FormState>,
     pub forms_runtime: FormRuntime,
@@ -350,7 +350,7 @@ impl AppState {
             theme_manager,
             theme,
             form_editor: HashMap::new(),
-            ledger_preview: LedgerPreviewRuntime::default(),
+            preview: PreviewRuntime::default(),
             active_editor_instance: None,
             form_drafts: HashMap::new(),
             forms_runtime: FormRuntime::new(),

@@ -72,14 +72,13 @@ fn non_admin_maps_to_non_admin() {
 }
 
 #[test]
-fn ledger_maps_to_ledger() {
-    let view = AppView::Ledger {
-        profile_name: "profile".to_string(),
-        journal_id: 42,
+fn preview_maps_to_preview() {
+    let view = AppView::Preview {
+        target: client::pages::ledger::preview::target("profile", 42),
     };
     let page_id = PageIdentifier::from(&view);
 
-    assert!(matches!(page_id, PageIdentifier::Ledger));
+    assert!(matches!(page_id, PageIdentifier::Preview));
 }
 
 #[test]
