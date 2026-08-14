@@ -481,6 +481,9 @@ impl ActionExecutor {
                 Self::navigate_to_view(view, role, buffer, router, orchestrator);
                 Self::sync_active_editor_instance(state, buffer);
             }
+            // TODO(preview-generalization): Dispatch `preview <kind>` through a shared resolver
+            // that derives the selected resource from the active page. Ledger should become one
+            // provider instead of having a dedicated action and execution branch.
             AppAction::OpenCurrentRowLedger => {
                 let target = match buffer.active_pane_view() {
                     Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => state

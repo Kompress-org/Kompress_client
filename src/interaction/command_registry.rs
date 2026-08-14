@@ -83,6 +83,9 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         &commands.print,
         ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Print))
     );
+    // TODO(preview-generalization): Parse `preview` as the command and `ledger` as a typed
+    // argument, with argument validation and completion, instead of registering each
+    // `preview <kind>` combination as a separate exact command alias and action variant.
     register_aliases!(
         "preview_ledger",
         &commands.preview_ledger,

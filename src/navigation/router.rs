@@ -37,6 +37,10 @@ pub enum Page {
     Import(ImportPageState),
     Export(ExportPageState),
     Form(String),
+    // TODO(preview-generalization): Replace the ledger-specific read-only page with a generic
+    // preview page identity carrying a preview kind and resource key. Rendering and loading should
+    // be dispatched through registered preview-kind handlers so documents, images, and other
+    // physical records can use the same normal-buffer navigation and read-only input behavior.
     Ledger {
         profile_name: String,
         journal_id: i64,

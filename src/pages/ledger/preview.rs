@@ -18,6 +18,10 @@ struct PreviewSource {
 }
 
 #[derive(Debug, Clone, Default)]
+// TODO(preview-generalization): Extract the transient lifecycle, promotion, visible-resource
+// discovery, and cache invalidation into a preview runtime that is independent of LedgerKey and
+// LedgerViewState. Each preview kind should provide its source-to-resource resolver and async
+// loader, while retaining the shared TemporaryPaneReplacement behavior.
 pub struct LedgerPreviewRuntime {
     views: HashMap<LedgerKey, LedgerViewState>,
     lease: Option<TemporaryPaneReplacement>,
