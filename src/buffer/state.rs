@@ -222,7 +222,7 @@ pub struct BufferState {
 }
 
 #[derive(Debug, Clone)]
-pub struct TransientPaneLease {
+pub struct TemporaryPaneReplacement {
     pane_id: PaneId,
     transient_view: AppView,
     displaced: Option<(AppView, Option<EditorInstanceId>)>,
@@ -368,7 +368,7 @@ impl BufferState {
             .map(|pane| &pane.view)
     }
 
-    pub fn transient_pane_view(&self, lease: &TransientPaneLease) -> Option<&AppView> {
+    pub fn transient_pane_view(&self, lease: &TemporaryPaneReplacement) -> Option<&AppView> {
         self.pane_view(lease.pane_id)
     }
 
@@ -383,7 +383,7 @@ impl BufferState {
         &mut self,
         view: AppView,
         split: PaneSplit,
-    ) -> TransientPaneLease {
+    ) -> TemporaryPaneReplacement {
         self.ensure_workspace_pane();
         let active_pane = self.workspace.active_pane;
         if let Some(pane) = self
@@ -396,7 +396,7 @@ impl BufferState {
         {
             let displaced_view = std::mem::replace(&mut pane.view, view.clone());
             let displaced_state = pane.state.take();
-            return TransientPaneLease {
+            return TemporaryPaneReplacement {
                 pane_id: pane.pane_id,
                 transient_view: view,
                 displaced: Some((displaced_view, displaced_state)),
@@ -415,15 +415,15 @@ impl BufferState {
             },
         );
         self.workspace.split = Some(split);
-        TransientPaneLease {
+        TemporaryPaneReplacement {
             pane_id,
             transient_view: view,
             displaced: None,
         }
     }
 
-    pub fn close_transient_view(&mut self, lease: TransientPaneLease) -> bool {
-        let TransientPaneLease {
+    pub fn close_transient_view(&mut self, lease: TemporaryPaneReplacement) -> bool {
+        let TemporaryPaneReplacement {
             pane_id,
             transient_view,
             displaced,

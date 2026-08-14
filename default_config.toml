@@ -81,6 +81,10 @@ default_order_by = "row_display_columns asc"
 # does not disable the keybindings themselves or the application data menu.
 show_keybindings = true
 
+[ledger]
+# Automatically show the current accounting row's ledger in another pane.
+automatic_preview = true
+
 [i18n]
 language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Czech)
 date_order = "day-month-year"  # Date display/input. Options: "year-month-day", "day-month-year"

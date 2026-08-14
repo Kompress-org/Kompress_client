@@ -1,5 +1,5 @@
 use super::{LedgerKey, LedgerViewState};
-use crate::buffer::{AppView, BufferState, TransientPaneLease};
+use crate::buffer::{AppView, BufferState, TemporaryPaneReplacement};
 use crate::services::grpc_client::GrpcClient;
 use std::collections::HashMap;
 use tui_pages::PaneSplit;
@@ -20,7 +20,7 @@ struct PreviewSource {
 #[derive(Debug, Clone, Default)]
 pub struct LedgerPreviewRuntime {
     views: HashMap<LedgerKey, LedgerViewState>,
-    lease: Option<TransientPaneLease>,
+    lease: Option<TemporaryPaneReplacement>,
     source: Option<PreviewSource>,
     desired: Option<LedgerKey>,
     pending: Option<PreviewRequest>,

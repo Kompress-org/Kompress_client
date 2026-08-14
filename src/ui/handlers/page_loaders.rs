@@ -161,7 +161,8 @@ pub async fn process_page_loaders(
             .active_pane_view()
             .and_then(AppView::form_path)
             .is_some_and(|active_path| active_path == path);
-        if form_is_focused
+        if config.ledger.automatic_preview
+            && form_is_focused
             && let Some(form) = app_state.form_state_for_path_ref(path)
         {
             preview_source_focused = true;

@@ -159,6 +159,24 @@ impl Default for KeyMenuConfig {
     }
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct LedgerConfig {
+    #[serde(default = "default_automatic_preview")]
+    pub automatic_preview: bool,
+}
+
+fn default_automatic_preview() -> bool {
+    true
+}
+
+impl Default for LedgerConfig {
+    fn default() -> Self {
+        Self {
+            automatic_preview: default_automatic_preview(),
+        }
+    }
+}
+
 impl PickerConfig {
     fn validate(&self) -> Result<()> {
         let terms = self.default_order_by.split_whitespace().collect::<Vec<_>>();
@@ -331,6 +349,8 @@ pub struct Config {
     pub picker: PickerConfig,
     #[serde(default)]
     pub key_menu: KeyMenuConfig,
+    #[serde(default)]
+    pub ledger: LedgerConfig,
     #[serde(default)]
     pub commands: CommandAliases,
     #[serde(default)]
@@ -540,6 +560,20 @@ show_keybindings = false
 "#,
         );
         assert!(!hidden.key_menu.show_keybindings);
+    }
+
+    #[test]
+    fn automatic_ledger_preview_is_configurable() {
+        let default_config = config_from("");
+        assert!(default_config.ledger.automatic_preview);
+
+        let disabled = config_from(
+            r#"
+[ledger]
+automatic_preview = false
+"#,
+        );
+        assert!(!disabled.ledger.automatic_preview);
     }
 
     #[test]

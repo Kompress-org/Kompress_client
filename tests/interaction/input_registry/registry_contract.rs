@@ -24,6 +24,7 @@ fn make_config() -> Config {
         editor: EditorConfig::default(),
         picker: Default::default(),
         key_menu: Default::default(),
+        ledger: Default::default(),
         commands: CommandAliases::default(),
         storage: Default::default(),
     }
