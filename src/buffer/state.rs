@@ -219,6 +219,7 @@ pub struct BufferState {
     pub history: Vec<AppView>,
     pub active_index: usize,
     pub workspace: WorkspaceState,
+    automatic_ledger_preview: Option<PaneId>,
 }
 
 impl Default for BufferState {
@@ -228,6 +229,7 @@ impl Default for BufferState {
             history: vec![initial_view.clone()],
             active_index: 0,
             workspace: WorkspaceState::new_with_pane_state(initial_view, None),
+            automatic_ledger_preview: None,
         }
     }
 }
@@ -356,22 +358,25 @@ impl BufferState {
             journal_id,
         };
 
-        if self.workspace.panes.iter().any(|pane| pane.view == target) {
+        if let Some(preview_pane_id) = self.automatic_ledger_preview
+            && self
+                .workspace
+                .panes
+                .iter()
+                .find(|pane| pane.pane_id == preview_pane_id)
+                .is_some_and(|pane| pane.view == target)
+        {
             return false;
         }
 
-        if let Some(preview) = self
+        let changed = self.close_ledger_preview();
+        if self
             .workspace
             .panes
-            .iter_mut()
-            .find(|pane| pane.view.is_ledger())
+            .iter()
+            .any(|pane| pane.view == target)
         {
-            preview.view = target.clone();
-            preview.state = None;
-            if !self.history.contains(&target) {
-                self.history.push(target);
-            }
-            return true;
+            return changed;
         }
 
         let source_index = self.workspace.active_pane;
@@ -385,9 +390,49 @@ impl BufferState {
                 state: None,
             },
         );
+        self.automatic_ledger_preview = Some(pane_id);
         self.workspace.split = Some(PaneSplit::Vertical);
-        if !self.history.contains(&target) {
-            self.history.push(target);
+        true
+    }
+
+    pub fn close_ledger_preview(&mut self) -> bool {
+        let Some(preview_pane_id) = self.automatic_ledger_preview.take() else {
+            return false;
+        };
+        let Some(preview_index) = self
+            .workspace
+            .panes
+            .iter()
+            .position(|pane| pane.pane_id == preview_pane_id)
+        else {
+            return false;
+        };
+        if self.workspace.panes.len() <= 1 {
+            return false;
+        }
+
+        let removed = self.workspace.panes.remove(preview_index);
+        if preview_index < self.workspace.active_pane {
+            self.workspace.active_pane -= 1;
+        } else if self.workspace.active_pane >= self.workspace.panes.len() {
+            self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
+        }
+        if self.workspace.panes.len() == 1 {
+            self.workspace.split = None;
+        }
+
+        if !self.workspace.panes.iter().any(|pane| pane.view == removed.view)
+            && let Some(history_index) = self
+                .history
+                .iter()
+                .position(|view| view == &removed.view)
+        {
+            self.history.remove(history_index);
+            if history_index < self.active_index {
+                self.active_index -= 1;
+            } else if self.active_index >= self.history.len() {
+                self.active_index = self.history.len().saturating_sub(1);
+            }
         }
         true
     }
@@ -397,7 +442,10 @@ impl BufferState {
             return false;
         }
 
-        self.workspace.panes.remove(self.workspace.active_pane);
+        let removed = self.workspace.panes.remove(self.workspace.active_pane);
+        if self.automatic_ledger_preview == Some(removed.pane_id) {
+            self.automatic_ledger_preview = None;
+        }
         if self.workspace.active_pane >= self.workspace.panes.len() {
             self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
         }
@@ -433,6 +481,9 @@ impl BufferState {
         if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
             pane.view = view;
             Self::sync_pane_editor_instance(pane);
+            if self.automatic_ledger_preview == Some(pane.pane_id) && !pane.view.is_ledger() {
+                self.automatic_ledger_preview = None;
+            }
         }
     }
 
@@ -468,6 +519,9 @@ impl BufferState {
         if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
             pane.view = view.clone();
             pane.state = Some(editor_instance.clone());
+            if self.automatic_ledger_preview == Some(pane.pane_id) {
+                self.automatic_ledger_preview = None;
+            }
         }
         (view, editor_instance)
     }

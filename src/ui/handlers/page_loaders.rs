@@ -162,14 +162,17 @@ pub async fn process_page_loaders(
 
         if should_refresh_ledger_preview
             && let Some(form) = app_state.form_state_for_path_ref(path)
-            && let Some(journal_id) = form.journal_id
         {
-            let key = crate::pages::ledger::LedgerKey::new(
-                form.profile_name.clone(),
-                journal_id,
-            );
-            app_state.ledger_views.remove(&key);
-            app_state.pending_ledger_preview = Some(key);
+            if let Some(journal_id) = form.journal_id {
+                let key = crate::pages::ledger::LedgerKey::new(
+                    form.profile_name.clone(),
+                    journal_id,
+                );
+                app_state.ledger_views.remove(&key);
+                app_state.pending_ledger_preview = Some(key);
+            } else {
+                needs_redraw |= buffer_state.close_ledger_preview();
+            }
         }
     }
 

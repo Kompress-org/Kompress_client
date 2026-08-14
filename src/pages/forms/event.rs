@@ -98,6 +98,15 @@ pub fn apply_async_save_result(
     app_state: &mut AppState,
     result: AsyncFormSaveResult,
 ) {
+    if let Some(journal_id) = result.journal_id {
+        let key = crate::pages::ledger::LedgerKey::new(
+            result.profile_name.clone(),
+            journal_id,
+        );
+        app_state.ledger_views.remove(&key);
+        app_state.pending_ledger_preview = Some(key);
+    }
+
     let mut saved_values = None;
     if let Some(form_state) = app_state
         .editor_for_instance(&result.editor_instance)
@@ -145,6 +154,17 @@ pub fn apply_async_save_result(
     }
     app_state.clear_form_draft(&result.path, result.current_position, result.id);
 
+    for (instance, editor) in &mut app_state.form_editor {
+        if instance == &result.editor_instance || instance.path() != result.path {
+            continue;
+        }
+
+        let form_state = editor.data_provider_mut();
+        if !form_state.has_unsaved_changes && form_state.id == result.id {
+            form_state.journal_id = result.journal_id;
+        }
+    }
+
     if let Some((
         id,
         total_count,
@@ -167,6 +187,7 @@ pub fn apply_async_save_result(
 
             form_state.id = id;
             form_state.row_revision = result.row_revision;
+            form_state.journal_id = result.journal_id;
             form_state.total_count = total_count;
             form_state.current_position = current_position;
             form_state.values = values.clone();

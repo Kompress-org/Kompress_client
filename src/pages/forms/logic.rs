@@ -534,6 +534,7 @@ pub async fn save(
     path: &str,
     grpc_client: &mut GrpcClient,
 ) -> Result<SaveOutcome> {
+    let editor_instance = app_state.editor_instance_for_path(path);
     let schema = if let Some(fs) = app_state.form_state_for_path_ref(path) {
         let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
         app_state
@@ -554,16 +555,42 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
-    let outcome = if let Some(fs) = app_state.form_state_for_path(path) {
+    let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
         let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
-        fs.journal_id = journal_id;
-        if !matches!(outcome, SaveOutcome::NoChange) {
+        let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
+            None
+        } else {
+            fs.journal_id = journal_id;
             fs.sync_baseline();
-        }
-        outcome
+            Some((fs.id, fs.profile_name.clone(), journal_id))
+        };
+        (outcome, saved_row)
     } else {
-        SaveOutcome::NoChange
+        (SaveOutcome::NoChange, None)
     };
+
+    if let Some((saved_id, profile_name, journal_id)) = saved_row {
+        for (instance, editor) in &mut app_state.form_editor {
+            if instance == &editor_instance || instance.path() != path {
+                continue;
+            }
+
+            let form_state = editor.data_provider_mut();
+            if form_state.has_unsaved_changes || form_state.id != saved_id {
+                continue;
+            }
+            form_state.journal_id = journal_id;
+        }
+
+        if let Some(journal_id) = journal_id {
+            let key = crate::pages::ledger::LedgerKey::new(
+                profile_name,
+                journal_id,
+            );
+            app_state.ledger_views.remove(&key);
+            app_state.pending_ledger_preview = Some(key);
+        }
+    }
 
     app_state.clear_form_draft_for_current_row(path);
     Ok(outcome)

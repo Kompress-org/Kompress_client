@@ -321,7 +321,7 @@ fn ensuring_visible_ledger_preview_is_idempotent() {
             .iter()
             .filter(|view| matches!(view, AppView::Ledger { journal_id: 42, .. }))
             .count(),
-        1
+        0
     );
 }
 
@@ -334,9 +334,20 @@ fn existing_ledger_preview_switches_buffers_without_replacing_normal_panes() {
 
     assert!(state.ensure_ledger_preview("profile", 42));
     assert_eq!(state.panes().len(), 3);
+    let first_preview_pane = state
+        .panes()
+        .iter()
+        .find(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 42, .. }))
+        .map(|pane| pane.pane_id)
+        .unwrap();
     assert!(state.ensure_ledger_preview("profile", 84));
 
     assert_eq!(state.panes().len(), 3);
+    assert!(!state.panes().iter().any(|pane| pane.pane_id == first_preview_pane));
+    assert!(!state
+        .panes()
+        .iter()
+        .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 42, .. })));
     assert!(
         state
             .panes()
@@ -347,6 +358,53 @@ fn existing_ledger_preview_switches_buffers_without_replacing_normal_panes() {
         &pane.view,
         AppView::Form(path) if path == "profile/invoice"
     )));
+}
+
+#[test]
+fn automatic_ledger_preview_does_not_replace_manual_ledger_pane() {
+    let mut state = BufferState::default();
+    state.update_history(AppView::Form("profile/invoice".to_string()));
+    state.split_active_pane(PaneSplit::Horizontal);
+    state.update_history(AppView::Ledger {
+        profile_name: "profile".to_string(),
+        journal_id: 7,
+    });
+    state.focus_previous_pane();
+
+    assert!(state.ensure_ledger_preview("profile", 42));
+    assert!(state.ensure_ledger_preview("profile", 84));
+
+    assert_eq!(state.panes().len(), 3);
+    assert!(state
+        .panes()
+        .iter()
+        .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 7, .. })));
+    assert!(state
+        .panes()
+        .iter()
+        .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 84, .. })));
+}
+
+#[test]
+fn navigating_automatic_ledger_preview_to_normal_buffer_releases_it() {
+    let mut state = BufferState::default();
+    state.update_history(AppView::Form("profile/invoice".to_string()));
+    assert!(state.ensure_ledger_preview("profile", 42));
+    state.focus_next_pane();
+    state.update_history(AppView::Scratch);
+    state.focus_previous_pane();
+
+    assert!(state.ensure_ledger_preview("profile", 84));
+
+    assert_eq!(state.panes().len(), 3);
+    assert!(state
+        .panes()
+        .iter()
+        .any(|pane| matches!(&pane.view, AppView::Scratch)));
+    assert!(state
+        .panes()
+        .iter()
+        .any(|pane| matches!(&pane.view, AppView::Ledger { journal_id: 84, .. })));
 }
 
 #[test]
