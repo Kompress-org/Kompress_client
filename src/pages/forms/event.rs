@@ -99,6 +99,9 @@ pub fn apply_async_save_result(
     result: AsyncFormSaveResult,
 ) {
     app_state.ledger_views.clear();
+    app_state.pending_ledger_preview = result.journal_id.map(|journal_id| {
+        crate::pages::ledger::LedgerKey::new(result.profile_name.clone(), journal_id)
+    });
     let mut saved_values = None;
     if let Some(form_state) = app_state
         .editor_for_instance(&result.editor_instance)

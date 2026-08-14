@@ -17,7 +17,7 @@ pub struct AuthClient {
 impl AuthClient {
     pub async fn new() -> Result<Self> {
         // Kept for backward compatibility; opens a new connection.
-        let client = AuthServiceClient::connect("http://[::1]:50051")
+        let client = AuthServiceClient::connect(super::grpc_endpoint())
             .await
             .context("Failed to connect to auth service")?;
         Ok(Self { client })

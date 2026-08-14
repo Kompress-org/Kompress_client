@@ -93,6 +93,8 @@ pub struct AsyncFormSaveResult {
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub profile_name: String,
+    pub journal_id: Option<i64>,
 }
 
 pub struct AsyncFormSaveFailure {
@@ -281,9 +283,9 @@ async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
     schema: &TableStructureResponse,
-) -> Result<SaveOutcome> {
+) -> Result<(SaveOutcome, Option<i64>)> {
     if !form_state.has_unsaved_changes {
-        return Ok(SaveOutcome::NoChange);
+        return Ok((SaveOutcome::NoChange, None));
     }
 
     if form_state.table_name == "accounts" {
@@ -350,7 +352,7 @@ async fn persist_form_state(
             }
             form_state.has_unsaved_changes = false;
         }
-        return Ok(SaveOutcome::CreatedNew(account.id));
+        return Ok((SaveOutcome::CreatedNew(account.id), None));
     }
 
     #[cfg(feature = "validation")]
@@ -367,7 +369,7 @@ async fn persist_form_state(
 
     let is_new_entry = is_new_entry(form_state);
 
-    let outcome = if is_new_entry {
+    let (outcome, journal_id) = if is_new_entry {
         let operation = form_state.post_operation();
         let response = grpc_client
             .post_table_data(
@@ -386,7 +388,7 @@ async fn persist_form_state(
             form_state.total_count += 1;
             form_state.current_position = form_state.total_count;
             form_state.has_unsaved_changes = false;
-            SaveOutcome::CreatedNew(response.inserted_id)
+            (SaveOutcome::CreatedNew(response.inserted_id), response.journal_id)
         } else {
             return Err(anyhow!(
                 "Server failed to insert data: {}",
@@ -430,7 +432,7 @@ async fn persist_form_state(
             form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
-            SaveOutcome::UpdatedExisting
+            (SaveOutcome::UpdatedExisting, response.journal_id)
         } else {
             return Err(anyhow!(
                 "Server failed to update data: {}",
@@ -439,7 +441,7 @@ async fn persist_form_state(
         }
     };
 
-    Ok(outcome)
+    Ok((outcome, journal_id))
 }
 
 fn is_new_entry(form_state: &FormState) -> bool {
@@ -506,7 +508,7 @@ pub async fn execute_save_request(
             .map_err(|error| anyhow::Error::new(ComputedPreparationError(error)))?;
     }
 
-    let outcome =
+    let (outcome, journal_id) =
         persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 
     Ok(AsyncFormSaveResult {
@@ -522,6 +524,8 @@ pub async fn execute_save_request(
         related_row_cache: form_state.related_row_cache,
         script_dependency_cache: form_state.script_dependency_cache,
         table_column_types: form_state.table_column_types,
+        profile_name: form_state.profile_name,
+        journal_id,
     })
 }
 
@@ -550,15 +554,26 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
-    let outcome = if let Some(fs) = app_state.form_state_for_path(path) {
-        let outcome = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+    let (outcome, ledger_preview) = if let Some(fs) = app_state.form_state_for_path(path) {
+        let profile_name = fs.profile_name.clone();
+        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
         if !matches!(outcome, SaveOutcome::NoChange) {
             fs.sync_baseline();
         }
-        outcome
+        (
+            outcome,
+            journal_id.map(|journal_id| {
+                crate::pages::ledger::LedgerKey::new(profile_name, journal_id)
+            }),
+        )
     } else {
-        SaveOutcome::NoChange
+        (SaveOutcome::NoChange, None)
     };
+
+    if ledger_preview.is_some() {
+        app_state.pending_ledger_preview = ledger_preview;
+        app_state.ledger_views.clear();
+    }
 
     app_state.clear_form_draft_for_current_row(path);
     Ok(outcome)

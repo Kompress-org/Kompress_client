@@ -120,7 +120,8 @@ pub struct GrpcClient {
 
 impl GrpcClient {
     pub async fn new() -> Result<Self> {
-        let endpoint = Endpoint::from_static("http://[::1]:50051")
+        let endpoint = Endpoint::from_shared(super::grpc_endpoint())
+            .context("GRPC_ENDPOINT is not a valid URI")?
             .connect_timeout(Duration::from_secs(5))
             .tcp_keepalive(Some(Duration::from_secs(30)))
             .keep_alive_while_idle(true)

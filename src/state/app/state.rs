@@ -309,6 +309,7 @@ pub struct AppState {
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub ledger_views: HashMap<LedgerKey, LedgerViewState>,
+    pub pending_ledger_preview: Option<LedgerKey>,
     pub active_editor_instance: Option<EditorInstanceId>,
     pub form_drafts: HashMap<FormDraftKey, FormState>,
     pub forms_runtime: FormRuntime,
@@ -390,6 +391,7 @@ impl AppState {
             theme,
             form_editor: HashMap::new(),
             ledger_views: HashMap::new(),
+            pending_ledger_preview: None,
             active_editor_instance: None,
             form_drafts: HashMap::new(),
             forms_runtime: FormRuntime::new(),
