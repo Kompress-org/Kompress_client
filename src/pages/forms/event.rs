@@ -98,10 +98,6 @@ pub fn apply_async_save_result(
     app_state: &mut AppState,
     result: AsyncFormSaveResult,
 ) {
-    app_state.ledger_views.clear();
-    app_state.pending_ledger_preview = result.journal_id.map(|journal_id| {
-        crate::pages::ledger::LedgerKey::new(result.profile_name.clone(), journal_id)
-    });
     let mut saved_values = None;
     if let Some(form_state) = app_state
         .editor_for_instance(&result.editor_instance)
@@ -113,6 +109,7 @@ pub fn apply_async_save_result(
         }
 
         if unchanged_since_save {
+            form_state.journal_id = result.journal_id;
             form_state.id = result.id;
             form_state.row_revision = result.row_revision;
             form_state.total_count = result.total_count;
@@ -133,6 +130,7 @@ pub fn apply_async_save_result(
             ));
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
             if form_state.id == 0 {
+                form_state.journal_id = result.journal_id;
                 form_state.id = id;
                 form_state.row_revision = result.row_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
@@ -141,6 +139,7 @@ pub fn apply_async_save_result(
         } else if matches!(result.outcome, SaveOutcome::UpdatedExisting)
             && form_state.id == result.id
         {
+            form_state.journal_id = result.journal_id;
             form_state.row_revision = result.row_revision;
         }
     }

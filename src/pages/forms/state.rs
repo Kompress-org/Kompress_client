@@ -277,6 +277,7 @@ impl FieldSemantic for ClientFieldSemantic {
 pub struct FormState {
     pub id: i64,
     pub row_revision: i64,
+    pub journal_id: Option<i64>,
     pub profile_name: String,
     pub table_name: String,
     pub is_global: bool,
@@ -337,18 +338,24 @@ pub struct LoadedFormRecord {
     data: HashMap<String, String>,
     resolved_links: HashMap<String, ResolvedTableLink>,
     position: u64,
+    journal_id: Option<i64>,
 }
 
 impl LoadedFormRecord {
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
-        Self { data, resolved_links: HashMap::new(), position }
+        Self { data, resolved_links: HashMap::new(), position, journal_id: None }
     }
 
     pub fn from_table_response(
         response: common::proto::komp_ac::tables_data::GetTableDataResponse,
         position: u64,
     ) -> Self {
-        Self { data: response.data, resolved_links: response.resolved_links, position }
+        Self {
+            data: response.data,
+            resolved_links: response.resolved_links,
+            position,
+            journal_id: response.journal_id,
+        }
     }
 }
 
@@ -519,6 +526,7 @@ impl FormState {
         FormState {
             id: 0,
             row_revision: 0,
+            journal_id: None,
             profile_name,
             table_name,
             is_global: false,
@@ -1033,6 +1041,7 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
+        self.journal_id = None;
         self.pending_post_operation = None;
         self.id = 0;
         self.row_revision = 0;
@@ -1060,6 +1069,7 @@ impl FormState {
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
+        self.journal_id = record.journal_id;
         let response_data = &record.data;
         self.resolved_links = record.resolved_links.clone();
         let values = self
@@ -1467,6 +1477,32 @@ mod tests {
         state.reset_to_empty();
 
         assert!(state.pending_post_operation.is_none());
+    }
+
+    #[test]
+    fn loaded_journal_is_retained_until_the_form_resets() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "accounting_table".to_string(),
+            Vec::new(),
+        );
+        state
+            .update_from_response(LoadedFormRecord {
+                data: HashMap::from([
+                    ("id".to_string(), "9".to_string()),
+                    ("row_revision".to_string(), "1".to_string()),
+                ]),
+                resolved_links: HashMap::new(),
+                position: 1,
+                journal_id: Some(42),
+            })
+            .expect("row should load");
+
+        assert_eq!(state.journal_id, Some(42));
+
+        state.reset_to_empty();
+
+        assert_eq!(state.journal_id, None);
     }
 
     #[cfg(feature = "validation")]

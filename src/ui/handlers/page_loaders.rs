@@ -138,6 +138,10 @@ pub async fn process_page_loaders(
         let has_unsaved_changes = app_state
             .form_state_for_path_ref(path)
             .is_some_and(|form| form.has_unsaved_changes());
+        let should_refresh_ledger_preview = table_just_switched
+            || (position_changed
+                && !has_unsaved_changes
+                && !app_state.is_canvas_edit_mode_at(path));
         if !table_just_switched
             && position_changed
             && !has_unsaved_changes
@@ -154,6 +158,18 @@ pub async fn process_page_loaders(
             needs_redraw |=
                 handle_position_change(grpc_client, app_state, path, &mut command_message).await;
             app_state.interaction.command_message = command_message;
+        }
+
+        if should_refresh_ledger_preview
+            && let Some(form) = app_state.form_state_for_path_ref(path)
+            && let Some(journal_id) = form.journal_id
+        {
+            let key = crate::pages::ledger::LedgerKey::new(
+                form.profile_name.clone(),
+                journal_id,
+            );
+            app_state.ledger_views.remove(&key);
+            app_state.pending_ledger_preview = Some(key);
         }
     }
 

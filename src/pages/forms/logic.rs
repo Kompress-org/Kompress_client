@@ -554,26 +554,16 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
-    let (outcome, ledger_preview) = if let Some(fs) = app_state.form_state_for_path(path) {
-        let profile_name = fs.profile_name.clone();
+    let outcome = if let Some(fs) = app_state.form_state_for_path(path) {
         let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+        fs.journal_id = journal_id;
         if !matches!(outcome, SaveOutcome::NoChange) {
             fs.sync_baseline();
         }
-        (
-            outcome,
-            journal_id.map(|journal_id| {
-                crate::pages::ledger::LedgerKey::new(profile_name, journal_id)
-            }),
-        )
+        outcome
     } else {
-        (SaveOutcome::NoChange, None)
+        SaveOutcome::NoChange
     };
-
-    if ledger_preview.is_some() {
-        app_state.pending_ledger_preview = ledger_preview;
-        app_state.ledger_views.clear();
-    }
 
     app_state.clear_form_draft_for_current_row(path);
     Ok(outcome)
