@@ -8,7 +8,14 @@ pub async fn save_form(
     grpc_client: &mut crate::services::grpc_client::GrpcClient,
 ) -> Result<()> {
     match logic::handle_save_signal(app_state, path, grpc_client).await? {
-        FormOutcome::Saved(outcome) => {
+        FormOutcome::Saved(result) => {
+            let outcome = result.outcome;
+            app_state
+                .ledger_preview
+                .invalidate_server_state(&result.profile_name, result.previous_journal_id);
+            app_state
+                .ledger_preview
+                .invalidate_server_state(result.profile_name, result.journal_id);
             app_state.interaction.command_message = match outcome {
                 SaveOutcome::NoChange => crate::tr!("status-no-changes"),
                 SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
@@ -98,14 +105,12 @@ pub fn apply_async_save_result(
     app_state: &mut AppState,
     result: AsyncFormSaveResult,
 ) {
-    if let Some(journal_id) = result.journal_id {
-        let key = crate::pages::ledger::LedgerKey::new(
-            result.profile_name.clone(),
-            journal_id,
-        );
-        app_state.ledger_views.remove(&key);
-        app_state.pending_ledger_preview = Some(key);
-    }
+    app_state
+        .ledger_preview
+        .invalidate_server_state(&result.profile_name, result.previous_journal_id);
+    app_state
+        .ledger_preview
+        .invalidate_server_state(result.profile_name.clone(), result.journal_id);
 
     let mut saved_values = None;
     if let Some(form_state) = app_state

@@ -470,7 +470,7 @@ fn render_split_pane(
                 area,
                 theme,
                 &key,
-                app_state.ledger_views.get(&key),
+                app_state.ledger_preview.view(&key),
                 focused,
             );
             None

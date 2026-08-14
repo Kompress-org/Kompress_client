@@ -57,7 +57,7 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormOutcome {
-    Saved(SaveOutcome),
+    Saved(FormSaveResult),
     Reverted(String),
     InputUpdated,
     None,
@@ -68,6 +68,14 @@ pub enum SaveOutcome {
     NoChange,
     UpdatedExisting,
     CreatedNew(i64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormSaveResult {
+    pub outcome: SaveOutcome,
+    pub profile_name: String,
+    pub previous_journal_id: Option<i64>,
+    pub journal_id: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +102,7 @@ pub struct AsyncFormSaveResult {
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub profile_name: String,
+    pub previous_journal_id: Option<i64>,
     pub journal_id: Option<i64>,
 }
 
@@ -500,6 +509,7 @@ pub async fn execute_save_request(
     grpc_client: &mut GrpcClient,
 ) -> Result<AsyncFormSaveResult> {
     let mut form_state = request.form_state;
+    let previous_journal_id = form_state.journal_id;
     if !form_state.table_scripts.is_empty() {
         scripts::refresh_script_context(grpc_client, &mut form_state)
             .await
@@ -525,6 +535,7 @@ pub async fn execute_save_request(
         script_dependency_cache: form_state.script_dependency_cache,
         table_column_types: form_state.table_column_types,
         profile_name: form_state.profile_name,
+        previous_journal_id,
         journal_id,
     })
 }
@@ -533,11 +544,11 @@ pub async fn save(
     app_state: &mut AppState,
     path: &str,
     grpc_client: &mut GrpcClient,
-) -> Result<SaveOutcome> {
+) -> Result<Option<FormSaveResult>> {
     let editor_instance = app_state.editor_instance_for_path(path);
-    let schema = if let Some(fs) = app_state.form_state_for_path_ref(path) {
+    let (schema, profile_name) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
         let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
-        app_state
+        let schema = app_state
             .schema_cache
             .get(&cache_key)
             .cloned()
@@ -546,9 +557,10 @@ pub async fn save(
                     "Schema for table '{}' not found in cache. Cannot save.",
                     fs.table_name
                 )
-            })?
+            })?;
+        (schema, fs.profile_name.clone())
     } else {
-        return Ok(SaveOutcome::NoChange);
+        return Ok(None);
     };
 
     if let Some(editor) = app_state.editor_for_path(path) {
@@ -556,44 +568,43 @@ pub async fn save(
     }
 
     let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
+        let previous_journal_id = fs.journal_id;
         let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
         let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
             None
         } else {
             fs.journal_id = journal_id;
             fs.sync_baseline();
-            Some((fs.id, fs.profile_name.clone(), journal_id))
+            Some((fs.id, previous_journal_id, journal_id))
         };
         (outcome, saved_row)
     } else {
         (SaveOutcome::NoChange, None)
     };
 
-    if let Some((saved_id, profile_name, journal_id)) = saved_row {
-        for (instance, editor) in &mut app_state.form_editor {
-            if instance == &editor_instance || instance.path() != path {
-                continue;
-            }
-
-            let form_state = editor.data_provider_mut();
-            if form_state.has_unsaved_changes || form_state.id != saved_id {
-                continue;
-            }
-            form_state.journal_id = journal_id;
+    let Some((saved_id, previous_journal_id, journal_id)) = saved_row else {
+        app_state.clear_form_draft_for_current_row(path);
+        return Ok(None);
+    };
+    for (instance, editor) in &mut app_state.form_editor {
+        if instance == &editor_instance || instance.path() != path {
+            continue;
         }
 
-        if let Some(journal_id) = journal_id {
-            let key = crate::pages::ledger::LedgerKey::new(
-                profile_name,
-                journal_id,
-            );
-            app_state.ledger_views.remove(&key);
-            app_state.pending_ledger_preview = Some(key);
+        let form_state = editor.data_provider_mut();
+        if form_state.has_unsaved_changes || form_state.id != saved_id {
+            continue;
         }
+        form_state.journal_id = journal_id;
     }
 
     app_state.clear_form_draft_for_current_row(path);
-    Ok(outcome)
+    Ok(Some(FormSaveResult {
+        outcome,
+        profile_name,
+        previous_journal_id,
+        journal_id,
+    }))
 }
 
 pub async fn revert(
@@ -661,12 +672,10 @@ pub async fn handle_save_signal(
     path: &str,
     grpc_client: &mut GrpcClient,
 ) -> Result<FormOutcome> {
-    let outcome = save(app_state, path, grpc_client).await?;
-    match outcome {
-        SaveOutcome::NoChange => Ok(FormOutcome::None),
-        SaveOutcome::UpdatedExisting => Ok(FormOutcome::Saved(SaveOutcome::UpdatedExisting)),
-        SaveOutcome::CreatedNew(id) => Ok(FormOutcome::Saved(SaveOutcome::CreatedNew(id))),
-    }
+    let Some(result) = save(app_state, path, grpc_client).await? else {
+        return Ok(FormOutcome::None);
+    };
+    Ok(FormOutcome::Saved(result))
 }
 
 /// Pure decision and high-level orchestration for reverting.

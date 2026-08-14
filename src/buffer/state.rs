@@ -219,7 +219,6 @@ pub struct BufferState {
     pub history: Vec<AppView>,
     pub active_index: usize,
     pub workspace: WorkspaceState,
-    automatic_ledger_preview: Option<PaneId>,
 }
 
 impl Default for BufferState {
@@ -229,7 +228,6 @@ impl Default for BufferState {
             history: vec![initial_view.clone()],
             active_index: 0,
             workspace: WorkspaceState::new_with_pane_state(initial_view, None),
-            automatic_ledger_preview: None,
         }
     }
 }
@@ -351,34 +349,20 @@ impl BufferState {
         true
     }
 
-    pub fn ensure_ledger_preview(&mut self, profile_name: &str, journal_id: i64) -> bool {
-        self.ensure_workspace_pane();
-        let target = AppView::Ledger {
-            profile_name: profile_name.to_string(),
-            journal_id,
-        };
+    pub fn contains_view(&self, target: &AppView) -> bool {
+        self.workspace.panes.iter().any(|pane| &pane.view == target)
+    }
 
-        if let Some(preview_pane_id) = self.automatic_ledger_preview
-            && self
-                .workspace
-                .panes
-                .iter()
-                .find(|pane| pane.pane_id == preview_pane_id)
-                .is_some_and(|pane| pane.view == target)
-        {
-            return false;
-        }
-
-        let changed = self.close_ledger_preview();
-        if self
-            .workspace
+    pub fn pane_view(&self, pane_id: PaneId) -> Option<&AppView> {
+        self.workspace
             .panes
             .iter()
-            .any(|pane| pane.view == target)
-        {
-            return changed;
-        }
+            .find(|pane| pane.pane_id == pane_id)
+            .map(|pane| &pane.view)
+    }
 
+    pub fn open_transient_sibling(&mut self, view: AppView, split: PaneSplit) -> PaneId {
+        self.ensure_workspace_pane();
         let source_index = self.workspace.active_pane;
         let pane_id = PaneId(self.workspace.next_pane_id);
         self.workspace.next_pane_id += 1;
@@ -386,24 +370,20 @@ impl BufferState {
             source_index + 1,
             WorkspacePane {
                 pane_id,
-                view: target.clone(),
+                view,
                 state: None,
             },
         );
-        self.automatic_ledger_preview = Some(pane_id);
-        self.workspace.split = Some(PaneSplit::Vertical);
-        true
+        self.workspace.split = Some(split);
+        pane_id
     }
 
-    pub fn close_ledger_preview(&mut self) -> bool {
-        let Some(preview_pane_id) = self.automatic_ledger_preview.take() else {
-            return false;
-        };
-        let Some(preview_index) = self
+    pub fn close_transient_pane(&mut self, pane_id: PaneId) -> bool {
+        let Some(pane_index) = self
             .workspace
             .panes
             .iter()
-            .position(|pane| pane.pane_id == preview_pane_id)
+            .position(|pane| pane.pane_id == pane_id)
         else {
             return false;
         };
@@ -411,8 +391,8 @@ impl BufferState {
             return false;
         }
 
-        let removed = self.workspace.panes.remove(preview_index);
-        if preview_index < self.workspace.active_pane {
+        let removed = self.workspace.panes.remove(pane_index);
+        if pane_index < self.workspace.active_pane {
             self.workspace.active_pane -= 1;
         } else if self.workspace.active_pane >= self.workspace.panes.len() {
             self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
@@ -442,10 +422,7 @@ impl BufferState {
             return false;
         }
 
-        let removed = self.workspace.panes.remove(self.workspace.active_pane);
-        if self.automatic_ledger_preview == Some(removed.pane_id) {
-            self.automatic_ledger_preview = None;
-        }
+        self.workspace.panes.remove(self.workspace.active_pane);
         if self.workspace.active_pane >= self.workspace.panes.len() {
             self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
         }
@@ -481,9 +458,6 @@ impl BufferState {
         if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
             pane.view = view;
             Self::sync_pane_editor_instance(pane);
-            if self.automatic_ledger_preview == Some(pane.pane_id) && !pane.view.is_ledger() {
-                self.automatic_ledger_preview = None;
-            }
         }
     }
 
@@ -519,9 +493,6 @@ impl BufferState {
         if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
             pane.view = view.clone();
             pane.state = Some(editor_instance.clone());
-            if self.automatic_ledger_preview == Some(pane.pane_id) {
-                self.automatic_ledger_preview = None;
-            }
         }
         (view, editor_instance)
     }

@@ -1,3 +1,5 @@
+pub mod preview;
+
 use crate::config::colors::themes::Theme;
 use common::proto::komp_ac::accounting::{Journal, JournalSide};
 use ratatui::{
