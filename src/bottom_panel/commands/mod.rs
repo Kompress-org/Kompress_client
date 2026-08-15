@@ -52,8 +52,9 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 5] = [
+static COMMANDS: [&dyn ContextualCommand; 6] = [
     &cursor::CURSOR_COMMAND,
+    &cursor::CURSOR_COLUMN_COMMAND,
     &cursor::CURSOR_SAVE_COMMAND,
     &profile::PROFILE_COMMAND,
     &preview::PREVIEW_COMMAND,
@@ -193,6 +194,7 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "profile"));
         assert!(entries.iter().any(|entry| entry.value == "theme"));
         assert!(entries.iter().any(|entry| entry.value == "cursor"));
+        assert!(entries.iter().any(|entry| entry.value == "cursor-column"));
         assert!(entries.iter().any(|entry| entry.value == "cursor-save"));
     }
 

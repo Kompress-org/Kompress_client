@@ -260,7 +260,7 @@ mod tests {
         fs::write(paths.macros_file(), "[macros]\ncustom = [\"save\"]\n").unwrap();
         fs::write(
             paths.form_navigation_file(),
-            "[cursor]\nstrategy = \"first_editable\"\n",
+            "[cursor]\nrow = \"first_editable\"\n",
         )
         .unwrap();
         fs::write(
@@ -280,7 +280,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(paths.form_navigation_file()).unwrap(),
-            "[cursor]\nstrategy = \"first_editable\"\n"
+            "[cursor]\nrow = \"first_editable\"\n"
         );
         assert_eq!(
             fs::read_to_string(paths.themes_dir().join("catppuccin_frappe.toml")).unwrap(),

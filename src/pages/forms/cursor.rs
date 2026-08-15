@@ -1,9 +1,10 @@
 use crate::config::form_navigation::{
-    FormCursorPlacement, FormCursorPolicy, FormCursorStrategy,
+    FormCursorColumnKeyword, FormCursorColumnPlacement, FormCursorPolicy, FormCursorRowKeyword,
+    FormCursorRowPlacement,
 };
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
-use tui_pages::canvas::{CursorLocation, CursorPlacement, FormEditor, place_form_cursor};
+use tui_pages::canvas::{CursorColumnPlacement, CursorLocation, FormEditor, place_form_cursor};
 
 /// Apply the configured cursor policy after the destination row and its draft
 /// have both been installed in the form editor.
@@ -11,10 +12,17 @@ pub fn apply_navigation_cursor(app_state: &mut AppState, path: &str) -> Option<C
     let policy = app_state.form_navigation.cursor_for_table(path).clone();
     let editor = app_state.editor_for_path(path)?;
     let target = resolve_target_field(editor, &policy)?;
-    let placement = match policy.placement {
-        FormCursorPlacement::Start => CursorPlacement::Start,
-        FormCursorPlacement::End => CursorPlacement::End,
-        FormCursorPlacement::PreserveColumn => CursorPlacement::PreserveColumn,
+    let placement = match policy.column {
+        FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Start) => {
+            CursorColumnPlacement::Start
+        }
+        FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::End) => {
+            CursorColumnPlacement::End
+        }
+        FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Preserve) => {
+            CursorColumnPlacement::Preserve
+        }
+        FormCursorColumnPlacement::Column(column) => CursorColumnPlacement::Column(column),
     };
     place_form_cursor(editor, target, placement)
 }
@@ -31,13 +39,13 @@ fn resolve_target_field(
         .collect::<Vec<_>>();
     let fallback = editable.first().copied().or_else(|| navigable.first().copied());
 
-    match policy.strategy {
-        FormCursorStrategy::PreserveField => editable
+    match &policy.row {
+        FormCursorRowPlacement::Keyword(FormCursorRowKeyword::Preserve) => editable
             .contains(&editor.current_field())
             .then_some(editor.current_field())
             .or(fallback),
-        FormCursorStrategy::FirstEditable => fallback,
-        FormCursorStrategy::FirstEmptyEditable => editable
+        FormCursorRowPlacement::Keyword(FormCursorRowKeyword::FirstEditable) => fallback,
+        FormCursorRowPlacement::Keyword(FormCursorRowKeyword::FirstEmpty) => editable
             .iter()
             .copied()
             .find(|field| {
@@ -48,16 +56,11 @@ fn resolve_target_field(
                     .is_some_and(|value| value.is_empty())
             })
             .or(fallback),
-        FormCursorStrategy::Field => policy
-            .column
-            .as_deref()
-            .and_then(|column| {
-                editor
-                    .data_provider()
-                    .fields
-                    .iter()
-                    .position(|field| field.data_key == column)
-            })
+        FormCursorRowPlacement::Field { field } => editor
+            .data_provider()
+            .fields
+            .iter()
+            .position(|definition| definition.data_key == *field)
             .filter(|field| editable.contains(field))
             .or(fallback),
     }
@@ -93,9 +96,8 @@ mod tests {
     fn first_empty_editable_selects_the_first_blank_value() {
         let editor = editor(["ACME", "INV-1", ""]);
         let policy = FormCursorPolicy {
-            strategy: FormCursorStrategy::FirstEmptyEditable,
-            placement: FormCursorPlacement::Start,
-            column: None,
+            row: FormCursorRowPlacement::Keyword(FormCursorRowKeyword::FirstEmpty),
+            column: FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Start),
         };
 
         assert_eq!(resolve_target_field(&editor, &policy), Some(2));
@@ -105,9 +107,10 @@ mod tests {
     fn named_field_uses_data_key() {
         let editor = editor(["ACME", "INV-1", "memo"]);
         let policy = FormCursorPolicy {
-            strategy: FormCursorStrategy::Field,
-            placement: FormCursorPlacement::End,
-            column: Some("document_number".to_string()),
+            row: FormCursorRowPlacement::Field {
+                field: "document_number".to_string(),
+            },
+            column: FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::End),
         };
 
         assert_eq!(resolve_target_field(&editor, &policy), Some(1));

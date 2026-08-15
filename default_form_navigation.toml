@@ -1,23 +1,28 @@
-# Cursor placement applied after a form loads another row.
+# Default cursor behavior used after moving between rows on a form page.
 [cursor]
-strategy = "preserve_field"
-placement = "preserve_column"
+row = "first_editable"
+column = "start"
 
-# Table-specific rules override the global cursor rule above. Tables are keyed
-# by their form path: "profile/table".
-#
+# Per-table overrides use the "profile/table" path shown by form pages.
 # [tables."sales/invoices".cursor]
-# strategy = "field"
-# column = "document_number"
-# placement = "end"
-#
+# row = { field = "document_number" }
+# column = "end"
+
 # [tables."sales/invoice_lines".cursor]
-# strategy = "first_empty_editable"
-# placement = "start"
-#
-# On a form page, use :cursor to try a table-specific rule and :cursor-save to
-# persist it here. Examples:
-#   :cursor preserve_field preserve_column
-#   :cursor first_empty_editable start
-#   :cursor field document_number end
+# row = "first_empty"
+# column = "start"
+
+# Change the active table at runtime with:
+#   :cursor preserve
+#   :cursor first-editable
+#   :cursor first-empty
+#   :cursor field document_number
 #   :cursor default
+#   :cursor-column preserve
+#   :cursor-column start
+#   :cursor-column end
+# Numeric columns are zero-based character positions and clamp to the value.
+#   :cursor-column 5
+#   :cursor-column default
+# Persist the active table override with:
+#   :cursor-save

@@ -3,25 +3,28 @@ use super::{
     ContextualCommand,
 };
 use crate::config::form_navigation::{
-    FormCursorPlacement, FormCursorPolicy, FormCursorStrategy, PersistTableCursorResult,
+    FormCursorColumnKeyword, FormCursorColumnPlacement, FormCursorRowKeyword,
+    FormCursorRowPlacement, PersistTableCursorResult,
 };
 use crate::navigation::Page;
 use tui_pages::CompletionEntry;
 
 pub struct CursorCommand;
+pub struct CursorColumnCommand;
 pub struct CursorSaveCommand;
 
 pub static CURSOR_COMMAND: CursorCommand = CursorCommand;
+pub static CURSOR_COLUMN_COMMAND: CursorColumnCommand = CursorColumnCommand;
 pub static CURSOR_SAVE_COMMAND: CursorSaveCommand = CursorSaveCommand;
 
-const STRATEGIES: [&str; 5] = [
+const ROW_PLACEMENTS: [&str; 5] = [
     "default",
-    "preserve_field",
-    "first_editable",
-    "first_empty_editable",
+    "preserve",
+    "first-editable",
+    "first-empty",
     "field",
 ];
-const PLACEMENTS: [&str; 3] = ["start", "end", "preserve_column"];
+const COLUMN_PLACEMENTS: [&str; 4] = ["default", "preserve", "start", "end"];
 
 impl ContextualCommand for CursorCommand {
     fn name(&self) -> &'static str {
@@ -29,7 +32,7 @@ impl ContextualCommand for CursorCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Change cursor behavior for the active form table"
+        "Choose the destination field when changing form rows"
     }
 
     fn arguments(&self) -> CommandArguments {
@@ -53,31 +56,26 @@ impl ContextualCommand for CursorCommand {
             set_message(context, "The cursor command is only available on a form page.");
             return CommandExecutionResult::Handled;
         };
-        let current = context.state.form_navigation.cursor_for_table(path);
-        let global = &context.state.form_navigation.cursor;
-        let policy = match parse_policy(arguments, current, global) {
-            Ok(policy) => policy,
+        let row = match parse_row(arguments, &context.state.form_navigation.cursor.row) {
+            Ok(row) => row,
             Err(message) => {
                 set_message(context, message);
                 return CommandExecutionResult::Handled;
             }
         };
-        if let Some(column) = policy.column.as_deref() {
-            let column_is_editable = context
+        if let FormCursorRowPlacement::Field { field } = &row {
+            let field_is_editable = context
                 .state
                 .form_state_for_path_ref(path)
                 .is_some_and(|form| {
-                    form.fields.iter().enumerate().any(|(index, field)| {
-                        field.data_key == column
-                            && !field.is_computed
+                    form.fields.iter().enumerate().any(|(index, definition)| {
+                        definition.data_key == *field
+                            && !definition.is_computed
                             && !form.is_filter_locked_field(index)
                     })
                 });
-            if !column_is_editable {
-                set_message(
-                    context,
-                    format!("Editable form column not found: {column}"),
-                );
+            if !field_is_editable {
+                set_message(context, format!("Editable form field not found: {field}"));
                 return CommandExecutionResult::Handled;
             }
         }
@@ -85,26 +83,57 @@ impl ContextualCommand for CursorCommand {
         context
             .state
             .form_navigation
-            .set_cursor_for_table(path, policy.clone());
-        let location = crate::pages::forms::cursor::apply_navigation_cursor(context.state, path);
-        let suffix = location.map_or_else(
-            || "no editable field is available".to_string(),
-            |location| {
-                format!(
-                    "cursor moved to field {} column {}",
-                    location.field_index + 1,
-                    location.column
-                )
-            },
-        );
-        set_message(
-            context,
-            format!(
-                "Cursor behavior for {path}: {} / {}; {suffix}. Use :cursor-save to persist it.",
-                policy.strategy.as_str(),
-                policy.placement.as_str()
-            ),
-        );
+            .set_row_for_table(path, row);
+        apply_and_report(context, path);
+        CommandExecutionResult::Handled
+    }
+}
+
+impl ContextualCommand for CursorColumnCommand {
+    fn name(&self) -> &'static str {
+        "cursor-column"
+    }
+
+    fn description(&self) -> &'static str {
+        "Choose the character column within the destination form field"
+    }
+
+    fn arguments(&self) -> CommandArguments {
+        CommandArguments::Required
+    }
+
+    fn complete(
+        &self,
+        arguments: &str,
+        _context: &CommandCompletionContext<'_>,
+    ) -> Vec<CompletionEntry> {
+        value_completions(arguments, "cursor-column", &COLUMN_PLACEMENTS)
+    }
+
+    fn execute(
+        &self,
+        arguments: &str,
+        context: &mut CommandExecutionContext<'_>,
+    ) -> CommandExecutionResult {
+        let Page::Form(path) = context.current_page else {
+            set_message(
+                context,
+                "The cursor-column command is only available on a form page.",
+            );
+            return CommandExecutionResult::Handled;
+        };
+        let column = match parse_column(arguments, &context.state.form_navigation.cursor.column) {
+            Ok(column) => column,
+            Err(message) => {
+                set_message(context, message);
+                return CommandExecutionResult::Handled;
+            }
+        };
+        context
+            .state
+            .form_navigation
+            .set_column_for_table(path, column);
+        apply_and_report(context, path);
         CommandExecutionResult::Handled
     }
 }
@@ -168,80 +197,75 @@ impl ContextualCommand for CursorSaveCommand {
     }
 }
 
-fn parse_policy(
+fn parse_row(
     arguments: &str,
-    current: &FormCursorPolicy,
-    global: &FormCursorPolicy,
-) -> Result<FormCursorPolicy, String> {
-    let arguments = tui_pages::canvas::parse_command_args(arguments).map_err(|error| match error {
+    global: &FormCursorRowPlacement,
+) -> Result<FormCursorRowPlacement, String> {
+    let arguments = parse_arguments(arguments, cursor_usage)?;
+    match arguments.as_slice() {
+        [value] if value == "default" => Ok(global.clone()),
+        [value] if value == "preserve" => Ok(FormCursorRowPlacement::Keyword(
+            FormCursorRowKeyword::Preserve,
+        )),
+        [value] if value == "first-editable" => Ok(FormCursorRowPlacement::Keyword(
+            FormCursorRowKeyword::FirstEditable,
+        )),
+        [value] if value == "first-empty" => Ok(FormCursorRowPlacement::Keyword(
+            FormCursorRowKeyword::FirstEmpty,
+        )),
+        [value, field] if value == "field" && !field.is_empty() => {
+            Ok(FormCursorRowPlacement::Field {
+                field: field.clone(),
+            })
+        }
+        _ => Err(cursor_usage()),
+    }
+}
+
+fn parse_column(
+    arguments: &str,
+    global: &FormCursorColumnPlacement,
+) -> Result<FormCursorColumnPlacement, String> {
+    let arguments = parse_arguments(arguments, cursor_column_usage)?;
+    let [value] = arguments.as_slice() else {
+        return Err(cursor_column_usage());
+    };
+    match value.as_str() {
+        "default" => Ok(global.clone()),
+        "preserve" => Ok(FormCursorColumnPlacement::Keyword(
+            FormCursorColumnKeyword::Preserve,
+        )),
+        "start" => Ok(FormCursorColumnPlacement::Keyword(
+            FormCursorColumnKeyword::Start,
+        )),
+        "end" => Ok(FormCursorColumnPlacement::Keyword(
+            FormCursorColumnKeyword::End,
+        )),
+        value => value
+            .parse::<usize>()
+            .map(FormCursorColumnPlacement::Column)
+            .map_err(|_| cursor_column_usage()),
+    }
+}
+
+fn parse_arguments(
+    arguments: &str,
+    usage: fn() -> String,
+) -> Result<Vec<String>, String> {
+    tui_pages::canvas::parse_command_args(arguments).map_err(|error| match error {
         tui_pages::canvas::CommandLineParseError::Empty => usage(),
         tui_pages::canvas::CommandLineParseError::UnterminatedQuote { quote } => {
             format!("Cursor command has an unterminated {quote} quote.")
         }
-    })?;
-    if arguments.first().is_some_and(|value| value == "default") {
-        return if arguments.len() == 1 {
-            Ok(global.clone())
-        } else {
-            Err(usage())
-        };
-    }
-    let Some(strategy) = arguments.first().and_then(|value| parse_strategy(value)) else {
-        return Err(usage());
-    };
-
-    let (column, placement_argument) = if strategy == FormCursorStrategy::Field {
-        let Some(column) = arguments.get(1).filter(|column| !column.is_empty()) else {
-            return Err(usage());
-        };
-        if arguments.len() > 3 {
-            return Err(usage());
-        }
-        (Some(column.clone()), arguments.get(2))
-    } else {
-        if arguments.len() > 2 {
-            return Err(usage());
-        }
-        (None, arguments.get(1))
-    };
-    let placement = placement_argument
-        .map(|value| parse_placement(value).ok_or_else(usage))
-        .transpose()?
-        .unwrap_or(current.placement);
-
-    Ok(FormCursorPolicy {
-        strategy,
-        placement,
-        column,
     })
 }
 
-fn parse_strategy(value: &str) -> Option<FormCursorStrategy> {
-    match value {
-        "preserve_field" => Some(FormCursorStrategy::PreserveField),
-        "first_editable" => Some(FormCursorStrategy::FirstEditable),
-        "first_empty_editable" => Some(FormCursorStrategy::FirstEmptyEditable),
-        "field" => Some(FormCursorStrategy::Field),
-        _ => None,
-    }
+fn cursor_usage() -> String {
+    "Usage: cursor <default|preserve|first-editable|first-empty|field FIELD>".to_string()
 }
 
-fn parse_placement(value: &str) -> Option<FormCursorPlacement> {
-    match value {
-        "start" => Some(FormCursorPlacement::Start),
-        "end" => Some(FormCursorPlacement::End),
-        "preserve_column" => Some(FormCursorPlacement::PreserveColumn),
-        _ => None,
-    }
-}
-
-fn usage() -> String {
-    concat!(
-        "Usage: cursor default, cursor ",
-        "<preserve_field|first_editable|first_empty_editable> ",
-        "[start|end|preserve_column], or cursor field <column> [placement]"
-    )
-    .to_string()
+fn cursor_column_usage() -> String {
+    "Usage: cursor-column <default|preserve|start|end|COLUMN>".to_string()
 }
 
 fn cursor_completions(
@@ -250,54 +274,76 @@ fn cursor_completions(
 ) -> Vec<CompletionEntry> {
     let tokens = arguments.split_whitespace().collect::<Vec<_>>();
     let at_new_token = arguments.chars().last().is_some_and(char::is_whitespace);
-    let (candidates, query, prefix): (Vec<&str>, &str, String) = match tokens.as_slice() {
-        [] => (STRATEGIES.to_vec(), "", "cursor ".to_string()),
-        [strategy] if !at_new_token => (STRATEGIES.to_vec(), strategy, "cursor ".to_string()),
-        ["field"] if at_new_token => (
-            context.form_columns.iter().map(String::as_str).collect(),
-            "",
-            "cursor field ".to_string(),
-        ),
-        ["field", column] if !at_new_token => (
-            context.form_columns.iter().map(String::as_str).collect(),
-            column,
-            "cursor field ".to_string(),
-        ),
-        ["field", column] if at_new_token => (
-            PLACEMENTS.to_vec(),
-            "",
-            format!("cursor field {column} "),
-        ),
-        ["field", column, placement] if !at_new_token => (
-            PLACEMENTS.to_vec(),
-            placement,
-            format!("cursor field {column} "),
-        ),
-        [strategy]
-            if at_new_token
-                && parse_strategy(strategy).is_some()
-                && parse_strategy(strategy) != Some(FormCursorStrategy::Field) =>
-        {
-            (PLACEMENTS.to_vec(), "", format!("cursor {strategy} "))
+    match tokens.as_slice() {
+        [] => value_completions(arguments, "cursor", &ROW_PLACEMENTS),
+        [_] if !at_new_token => value_completions(arguments, "cursor", &ROW_PLACEMENTS),
+        [value] if *value == "field" && at_new_token => {
+            field_completions("", context, "cursor field ")
         }
-        [strategy, placement]
-            if !at_new_token
-                && parse_strategy(strategy).is_some()
-                && parse_strategy(strategy) != Some(FormCursorStrategy::Field) =>
-        {
-            (PLACEMENTS.to_vec(), placement, format!("cursor {strategy} "))
+        [value, field] if *value == "field" && !at_new_token => {
+            field_completions(field, context, "cursor field ")
         }
-        _ => return Vec::new(),
-    };
+        _ => Vec::new(),
+    }
+}
 
+fn value_completions(
+    arguments: &str,
+    command: &str,
+    candidates: &[&str],
+) -> Vec<CompletionEntry> {
+    let query = arguments.trim();
+    if query.contains(char::is_whitespace) {
+        return Vec::new();
+    }
     candidates
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|candidate| candidate.starts_with(query))
         .map(|candidate| {
             CompletionEntry::new(candidate, "Form cursor behavior")
-                .with_insert_text(format!("{prefix}{candidate}"))
+                .with_insert_text(format!("{command} {candidate}"))
         })
         .collect()
+}
+
+fn field_completions(
+    query: &str,
+    context: &CommandCompletionContext<'_>,
+    prefix: &str,
+) -> Vec<CompletionEntry> {
+    context
+        .form_columns
+        .iter()
+        .filter(|field| field.starts_with(query))
+        .map(|field| {
+            CompletionEntry::new(field, "Editable form field")
+                .with_insert_text(format!("{prefix}{field}"))
+        })
+        .collect()
+}
+
+fn apply_and_report(context: &mut CommandExecutionContext<'_>, path: &str) {
+    let location = crate::pages::forms::cursor::apply_navigation_cursor(context.state, path);
+    let policy = context.state.form_navigation.cursor_for_table(path);
+    let suffix = location.map_or_else(
+        || "no editable field is available".to_string(),
+        |location| {
+            format!(
+                "cursor moved to field {} column {}",
+                location.field_index + 1,
+                location.column
+            )
+        },
+    );
+    set_message(
+        context,
+        format!(
+            "Cursor behavior for {path}: row {} / column {}; {suffix}. Use :cursor-save to persist it.",
+            policy.row.description(),
+            policy.column.description()
+        ),
+    );
 }
 
 fn set_message(context: &mut CommandExecutionContext<'_>, message: impl Into<String>) {
@@ -309,40 +355,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_named_field_with_end_placement() {
-        let default = FormCursorPolicy::default();
-        let policy = parse_policy("field document_number end", &default, &default).unwrap();
-        assert_eq!(policy.strategy, FormCursorStrategy::Field);
-        assert_eq!(policy.column.as_deref(), Some("document_number"));
-        assert_eq!(policy.placement, FormCursorPlacement::End);
-    }
-
-    #[test]
-    fn changing_only_strategy_preserves_current_placement() {
-        let current = FormCursorPolicy {
-            placement: FormCursorPlacement::End,
-            ..FormCursorPolicy::default()
-        };
-        let policy = parse_policy(
-            "first_empty_editable",
-            &current,
-            &FormCursorPolicy::default(),
-        )
-        .unwrap();
-        assert_eq!(policy.strategy, FormCursorStrategy::FirstEmptyEditable);
-        assert_eq!(policy.placement, FormCursorPlacement::End);
-    }
-
-    #[test]
-    fn default_uses_the_global_policy() {
-        let global = FormCursorPolicy {
-            strategy: FormCursorStrategy::FirstEditable,
-            placement: FormCursorPlacement::Start,
-            column: None,
-        };
+    fn parses_named_field() {
         assert_eq!(
-            parse_policy("default", &FormCursorPolicy::default(), &global).unwrap(),
-            global
+            parse_row("field document_number", &FormCursorRowPlacement::default()).unwrap(),
+            FormCursorRowPlacement::Field {
+                field: "document_number".to_string()
+            }
         );
+    }
+
+    #[test]
+    fn row_default_uses_the_global_row_placement() {
+        let global = FormCursorRowPlacement::Keyword(FormCursorRowKeyword::FirstEditable);
+        assert_eq!(parse_row("default", &global).unwrap(), global);
+    }
+
+    #[test]
+    fn parses_numeric_column() {
+        assert_eq!(
+            parse_column("5", &FormCursorColumnPlacement::default()).unwrap(),
+            FormCursorColumnPlacement::Column(5)
+        );
+    }
+
+    #[test]
+    fn column_default_uses_the_global_column_placement() {
+        let global = FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::End);
+        assert_eq!(parse_column("default", &global).unwrap(), global);
     }
 }

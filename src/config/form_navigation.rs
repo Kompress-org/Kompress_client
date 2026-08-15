@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, InlineTable, Item, Table, Value, value};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -33,40 +33,62 @@ pub struct TableNavigationConfig {
 #[serde(deny_unknown_fields)]
 pub struct FormCursorPolicy {
     #[serde(default)]
-    pub strategy: FormCursorStrategy,
+    pub row: FormCursorRowPlacement,
     #[serde(default)]
-    pub placement: FormCursorPlacement,
-    #[serde(default)]
-    pub column: Option<String>,
+    pub column: FormCursorColumnPlacement,
 }
 
 impl Default for FormCursorPolicy {
     fn default() -> Self {
         Self {
-            strategy: FormCursorStrategy::PreserveField,
-            placement: FormCursorPlacement::PreserveColumn,
-            column: None,
+            row: FormCursorRowPlacement::default(),
+            column: FormCursorColumnPlacement::default(),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum FormCursorStrategy {
+pub enum FormCursorRowKeyword {
+    Preserve,
     #[default]
-    PreserveField,
     FirstEditable,
-    FirstEmptyEditable,
-    Field,
+    FirstEmpty,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum FormCursorRowPlacement {
+    Keyword(FormCursorRowKeyword),
+    Field { field: String },
+}
+
+impl Default for FormCursorRowPlacement {
+    fn default() -> Self {
+        Self::Keyword(FormCursorRowKeyword::FirstEditable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum FormCursorPlacement {
+pub enum FormCursorColumnKeyword {
+    Preserve,
+    #[default]
     Start,
     End,
-    #[default]
-    PreserveColumn,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum FormCursorColumnPlacement {
+    Keyword(FormCursorColumnKeyword),
+    Column(usize),
+}
+
+impl Default for FormCursorColumnPlacement {
+    fn default() -> Self {
+        Self::Keyword(FormCursorColumnKeyword::Start)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,22 +124,16 @@ impl FormNavigationConfig {
             .unwrap_or(&self.cursor)
     }
 
-    pub fn set_cursor_for_table(&mut self, path: &str, policy: FormCursorPolicy) {
-        if policy == self.cursor {
-            if let Some(table) = self.tables.get_mut(path) {
-                table.cursor = None;
-                if table == &TableNavigationConfig::default() {
-                    self.tables.remove(path);
-                }
-            }
-            return;
-        }
-        self.tables.insert(
-            path.to_string(),
-            TableNavigationConfig {
-                cursor: Some(policy),
-            },
-        );
+    pub fn set_row_for_table(&mut self, path: &str, row: FormCursorRowPlacement) {
+        let mut policy = self.cursor_for_table(path).clone();
+        policy.row = row;
+        self.set_cursor_for_table(path, policy);
+    }
+
+    pub fn set_column_for_table(&mut self, path: &str, column: FormCursorColumnPlacement) {
+        let mut policy = self.cursor_for_table(path).clone();
+        policy.column = column;
+        self.set_cursor_for_table(path, policy);
     }
 
     pub fn persist_table_cursor(
@@ -179,6 +195,24 @@ impl FormNavigationConfig {
         Ok(result)
     }
 
+    fn set_cursor_for_table(&mut self, path: &str, policy: FormCursorPolicy) {
+        if policy == self.cursor {
+            if let Some(table) = self.tables.get_mut(path) {
+                table.cursor = None;
+                if table == &TableNavigationConfig::default() {
+                    self.tables.remove(path);
+                }
+            }
+            return;
+        }
+        self.tables.insert(
+            path.to_string(),
+            TableNavigationConfig {
+                cursor: Some(policy),
+            },
+        );
+    }
+
     fn validate(&self) -> Result<()> {
         validate_policy("cursor", &self.cursor)?;
         for (path, table) in &self.tables {
@@ -194,23 +228,24 @@ impl FormNavigationConfig {
     }
 }
 
-impl FormCursorStrategy {
-    pub const fn as_str(self) -> &'static str {
+impl FormCursorRowPlacement {
+    pub fn description(&self) -> String {
         match self {
-            Self::PreserveField => "preserve_field",
-            Self::FirstEditable => "first_editable",
-            Self::FirstEmptyEditable => "first_empty_editable",
-            Self::Field => "field",
+            Self::Keyword(FormCursorRowKeyword::Preserve) => "preserve".to_string(),
+            Self::Keyword(FormCursorRowKeyword::FirstEditable) => "first-editable".to_string(),
+            Self::Keyword(FormCursorRowKeyword::FirstEmpty) => "first-empty".to_string(),
+            Self::Field { field } => format!("field {field}"),
         }
     }
 }
 
-impl FormCursorPlacement {
-    pub const fn as_str(self) -> &'static str {
+impl FormCursorColumnPlacement {
+    pub fn description(&self) -> String {
         match self {
-            Self::Start => "start",
-            Self::End => "end",
-            Self::PreserveColumn => "preserve_column",
+            Self::Keyword(FormCursorColumnKeyword::Preserve) => "preserve".to_string(),
+            Self::Keyword(FormCursorColumnKeyword::Start) => "start".to_string(),
+            Self::Keyword(FormCursorColumnKeyword::End) => "end".to_string(),
+            Self::Column(column) => column.to_string(),
         }
     }
 }
@@ -242,14 +277,37 @@ fn write_table_cursor(
         .as_table_mut()
         .with_context(|| format!("form navigation cursor for '{table_path}' must be a TOML table"))?;
 
-    cursor["strategy"] = value(policy.strategy.as_str());
-    cursor["placement"] = value(policy.placement.as_str());
-    if let Some(column) = &policy.column {
-        cursor["column"] = value(column);
-    } else {
-        cursor.remove("column");
-    }
+    cursor["row"] = row_item(&policy.row);
+    cursor["column"] = column_item(&policy.column)?;
     Ok(())
+}
+
+fn row_item(row: &FormCursorRowPlacement) -> Item {
+    match row {
+        FormCursorRowPlacement::Keyword(FormCursorRowKeyword::Preserve) => value("preserve"),
+        FormCursorRowPlacement::Keyword(FormCursorRowKeyword::FirstEditable) => {
+            value("first_editable")
+        }
+        FormCursorRowPlacement::Keyword(FormCursorRowKeyword::FirstEmpty) => value("first_empty"),
+        FormCursorRowPlacement::Field { field } => {
+            let mut table = InlineTable::new();
+            table.insert("field", Value::from(field.as_str()));
+            Item::Value(Value::InlineTable(table))
+        }
+    }
+}
+
+fn column_item(column: &FormCursorColumnPlacement) -> Result<Item> {
+    match column {
+        FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Preserve) => {
+            Ok(value("preserve"))
+        }
+        FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Start) => Ok(value("start")),
+        FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::End) => Ok(value("end")),
+        FormCursorColumnPlacement::Column(column) => Ok(value(i64::try_from(*column).context(
+            "Configured cursor column is too large to store in TOML",
+        )?)),
+    }
 }
 
 fn remove_table_cursor(document: &mut DocumentMut, table_path: &str) {
@@ -272,16 +330,10 @@ fn remove_table_cursor(document: &mut DocumentMut, table_path: &str) {
 }
 
 fn validate_policy(name: &str, policy: &FormCursorPolicy) -> Result<()> {
-    match policy.strategy {
-        FormCursorStrategy::Field => {
-            if policy.column.as_ref().is_none_or(|column| column.trim().is_empty()) {
-                bail!("{name}.column is required when strategy is 'field'");
-            }
-        }
-        _ if policy.column.is_some() => {
-            bail!("{name}.column is only valid when strategy is 'field'");
-        }
-        _ => {}
+    if let FormCursorRowPlacement::Field { field } = &policy.row
+        && field.trim().is_empty()
+    {
+        bail!("{name}.row field must not be empty");
     }
     Ok(())
 }
@@ -305,55 +357,44 @@ mod tests {
         let config: FormNavigationConfig = toml::from_str(
             r#"
                 [cursor]
-                strategy = "preserve_field"
-                placement = "preserve_column"
+                row = "preserve"
+                column = "preserve"
 
                 [tables."sales/invoices".cursor]
-                strategy = "field"
-                column = "document_number"
-                placement = "end"
+                row = { field = "document_number" }
+                column = "end"
             "#,
         )
         .unwrap();
         config.validate().unwrap();
 
         assert_eq!(
-            config.cursor_for_table("sales/invoices").strategy,
-            FormCursorStrategy::Field
+            config.cursor_for_table("sales/invoices").row,
+            FormCursorRowPlacement::Field {
+                field: "document_number".to_string()
+            }
         );
         assert_eq!(
-            config.cursor_for_table("sales/customers").strategy,
-            FormCursorStrategy::PreserveField
+            config.cursor_for_table("sales/customers").row,
+            FormCursorRowPlacement::Keyword(FormCursorRowKeyword::Preserve)
         );
-    }
-
-    #[test]
-    fn field_strategy_requires_a_column() {
-        let config: FormNavigationConfig = toml::from_str(
-            r#"
-                [cursor]
-                strategy = "field"
-                placement = "start"
-            "#,
-        )
-        .unwrap();
-
-        assert!(config.validate().is_err());
     }
 
     #[test]
     fn persistence_keeps_comments_and_writes_only_the_table_override() {
         let path = temporary_config(
-            "# keep this comment\n[cursor]\nstrategy = \"preserve_field\"\nplacement = \"preserve_column\"\n",
+            "# keep this comment\n[cursor]\nrow = \"preserve\"\ncolumn = \"preserve\"\n",
         );
         let mut config = FormNavigationConfig::load_from_path(&path).unwrap();
-        config.set_cursor_for_table(
+        config.set_row_for_table(
             "sales/invoices",
-            FormCursorPolicy {
-                strategy: FormCursorStrategy::Field,
-                placement: FormCursorPlacement::End,
-                column: Some("document_number".to_string()),
+            FormCursorRowPlacement::Field {
+                field: "document_number".to_string(),
             },
+        );
+        config.set_column_for_table(
+            "sales/invoices",
+            FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::End),
         );
 
         assert_eq!(
@@ -374,8 +415,7 @@ mod tests {
 
     #[test]
     fn default_policy_does_not_rewrite_the_file() {
-        let contents =
-            "# untouched\n[cursor]\nstrategy = \"preserve_field\"\nplacement = \"preserve_column\"\n";
+        let contents = "# untouched\n[cursor]\nrow = \"preserve\"\ncolumn = \"preserve\"\n";
         let path = temporary_config(contents);
         let config = FormNavigationConfig::load_from_path(&path).unwrap();
 
@@ -390,13 +430,19 @@ mod tests {
     }
 
     #[test]
-    fn persisting_default_removes_an_existing_override() {
+    fn persisting_both_defaults_removes_an_existing_override() {
         let path = temporary_config(
-            "# global remains\n[cursor]\nstrategy = \"preserve_field\"\nplacement = \"preserve_column\"\n\n[tables.\"sales/invoices\".cursor]\nstrategy = \"first_editable\"\nplacement = \"start\"\n",
+            "# global remains\n[cursor]\nrow = \"preserve\"\ncolumn = \"preserve\"\n\n[tables.\"sales/invoices\".cursor]\nrow = \"first_editable\"\ncolumn = \"start\"\n",
         );
         let mut config = FormNavigationConfig::load_from_path(&path).unwrap();
-        let global = config.cursor.clone();
-        config.set_cursor_for_table("sales/invoices", global);
+        config.set_row_for_table(
+            "sales/invoices",
+            FormCursorRowPlacement::Keyword(FormCursorRowKeyword::Preserve),
+        );
+        config.set_column_for_table(
+            "sales/invoices",
+            FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Preserve),
+        );
 
         assert_eq!(
             config
@@ -408,5 +454,17 @@ mod tests {
         assert!(saved.contains("# global remains"));
         assert!(!saved.contains("sales/invoices"));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn numeric_column_round_trips() {
+        let config: FormNavigationConfig = toml::from_str(
+            "[cursor]\nrow = \"first_empty\"\ncolumn = 12\n",
+        )
+        .unwrap();
+        assert_eq!(
+            config.cursor.column,
+            FormCursorColumnPlacement::Column(12)
+        );
     }
 }
