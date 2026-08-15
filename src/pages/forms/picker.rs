@@ -896,7 +896,7 @@ pub async fn apply_pending_selection(
             let (profile_name, table_name) = app_state
                 .form_state_for_path(path)
                 .map(|form_state| {
-                    form_state.reset_to_empty();
+                    form_state.begin_new_row();
                     (
                         form_state.profile_name.clone(),
                         form_state.table_name.clone(),
@@ -914,7 +914,9 @@ pub async fn apply_pending_selection(
             let (profile_name, table_name) = app_state
                 .form_state_for_path(path)
                 .map(|form_state| {
-                    form_state.reset_to_empty();
+                    // The caller's values are written after `begin_new_row`, so an
+                    // explicit prefill wins over anything a new row carries by rule.
+                    form_state.begin_new_row();
                     for (data_key, value) in values {
                         if let Some(field_index) = form_state
                             .fields

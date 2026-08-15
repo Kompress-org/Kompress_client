@@ -365,8 +365,7 @@ async fn handle_position_change(
                 form_state.current_position,
                 form_state.total_count
             );
-            form_state.reset_to_empty();
-            form_state.apply_filter_locked_values();
+            form_state.begin_new_row();
             *command_message = crate::tr!(
                 "status-new-entry",
                 "profile" => form_state.profile_name.to_string(),

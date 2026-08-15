@@ -97,7 +97,7 @@ pub async fn ensure_form_loaded_and_count(
                     .await
                     .context("Failed to load table data")?;
             } else {
-                editor.data_provider_mut().reset_to_empty();
+                editor.data_provider_mut().begin_new_row();
                 UiService::refresh_child_reference_counts(
                     grpc_client,
                     editor.data_provider_mut(),

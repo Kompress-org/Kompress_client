@@ -619,15 +619,7 @@ pub async fn revert(
             || (fs.total_count > 0 && fs.current_position > fs.total_count)
             || (fs.total_count == 0 && fs.current_position == 1)
         {
-            let old_total_count = fs.total_count;
-            fs.reset_to_empty();
-            fs.total_count = old_total_count;
-            if fs.total_count > 0 {
-                fs.current_position = fs.total_count + 1;
-            } else {
-                fs.current_position = 1;
-            }
-            fs.apply_filter_locked_values();
+            fs.begin_new_row();
             clear_draft = true;
             refresh_computed = true;
             "New entry cleared".to_string()
@@ -635,7 +627,7 @@ pub async fn revert(
             if (fs.current_position == 0 || fs.current_position > fs.total_count)
                 && fs.total_count == 0
             {
-                fs.reset_to_empty();
+                fs.begin_new_row();
                 clear_draft = true;
                 refresh_computed = true;
                 "No saved data to revert to; form cleared.".to_string()

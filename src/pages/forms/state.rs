@@ -821,6 +821,18 @@ impl FormState {
         }
     }
 
+    /// Put the form on a fresh new row.
+    ///
+    /// Every route into a new entry — navigating past the last row, opening an
+    /// empty table, reverting, the picker — goes through here so they all end up
+    /// in the same state: the row blanked, then the values a new row must always
+    /// carry put back on top. Values restored here are deliberately written after
+    /// the baseline is synced, so the row reads as unsaved.
+    pub fn begin_new_row(&mut self) {
+        self.reset_to_empty();
+        self.apply_filter_locked_values();
+    }
+
     pub fn is_filter_locked_field(&self, field_index: usize) -> bool {
         self.fields
             .get(field_index)
@@ -2283,5 +2295,72 @@ mod tests {
 
         state.set_field_value(0, "99".to_string());
         assert_eq!(state.field_value(0), "42");
+    }
+
+    fn new_row_fixture() -> FormState {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "items".to_string(),
+            ["orders_id", "name", "stock"]
+                .into_iter()
+                .map(|name| FieldDefinition {
+                    original_display_name: name.to_string(),
+                    display_name: name.to_string(),
+                    data_key: name.to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                })
+                .collect(),
+        );
+        state.set_quantity_ledger_fields(vec![2]);
+        state
+    }
+
+    #[test]
+    fn begin_new_row_restores_filter_locked_values_as_unsaved() {
+        let mut state = new_row_fixture();
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: Vec::new(),
+            order: None,
+            locked_values: HashMap::from([("orders_id".to_string(), "42".to_string())]),
+        });
+        state.set_field_value(1, "Widget".to_string());
+        state.total_count = 7;
+        state.current_position = 3;
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.field_value(1), "");
+        assert!(state.has_unsaved_changes());
+        assert_eq!(state.total_count, 7);
+        assert_eq!(state.current_position, 8);
+    }
+
+    #[test]
+    fn begin_new_row_keeps_the_defaults_reset_to_empty_installs() {
+        let mut state = new_row_fixture();
+        state.set_field_value(1, "Widget".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(2), "0");
+    }
+
+    #[test]
+    fn begin_new_row_without_a_filter_leaves_a_clean_empty_row() {
+        let mut state = new_row_fixture();
+        state.id = 12;
+        state.set_field_value(1, "Widget".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.id, 0);
+        assert_eq!(state.field_value(0), "");
+        assert_eq!(state.field_value(1), "");
+        assert!(!state.has_unsaved_changes());
     }
 }

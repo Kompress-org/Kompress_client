@@ -723,11 +723,7 @@ impl UiService {
             || form_state.current_position > form_state.total_count
             || form_state.total_count == 0
         {
-            let total_count = form_state.total_count;
-            form_state.reset_to_empty();
-            form_state.total_count = total_count;
-            form_state.current_position = if total_count > 0 { total_count + 1 } else { 1 };
-            form_state.apply_filter_locked_values();
+            form_state.begin_new_row();
             return Ok(format!(
                 "New filtered entry for table {}.{}",
                 form_state.profile_name, form_state.table_name
@@ -786,14 +782,14 @@ impl UiService {
         if form_state.current_position == 0
             || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
         {
-            form_state.reset_to_empty();
+            form_state.begin_new_row();
             return Ok(format!(
                 "New entry mode for table {}.{}",
                 form_state.profile_name, form_state.table_name
             ));
         }
         if form_state.total_count == 0 && form_state.current_position == 1 {
-            form_state.reset_to_empty();
+            form_state.begin_new_row();
             return Ok(format!(
                 "New entry mode for empty table {}.{}",
                 form_state.profile_name, form_state.table_name
