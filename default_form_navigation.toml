@@ -1,6 +1,13 @@
-# Default cursor behavior used after moving between rows on a form page.
+# How form pages behave when the row changes.
+
+# Where the cursor lands, used by every table that does not override it.
 [cursor]
-row = "first_editable"
+# preserve         - stay on the field the cursor was already on
+# start            - the first editable field
+# end              - the last editable field
+# { field = "x" }  - that field by name
+row = "start"
+# preserve | start | end | a zero-based character position, e.g. 5
 column = "start"
 
 # Per-table overrides use the "profile/table" path shown by form pages.
@@ -8,21 +15,27 @@ column = "start"
 # row = { field = "document_number" }
 # column = "end"
 
-# [tables."sales/invoice_lines".cursor]
-# row = "first_empty"
-# column = "start"
+# What each field is filled with on a new row:
+#   copy   - the value from the row you left
+#   sticky - the value you last typed in this field
+#   +1     - the value from the row you left, trailing number raised by one
+#   today  - today's date
+#   clear  - empty, even where a new row would install a default
+#   unset  - nothing
+# [tables."sales/invoice_lines".fields]
+# document_number = "copy"
+# accounting_date = "copy"
+# line_number = "+1"
+# item_code = "sticky"
+# issue_date = "today"
 
-# Change the active table at runtime with:
-#   :cursor preserve
-#   :cursor first-editable
-#   :cursor first-empty
-#   :cursor field document_number
-#   :cursor default
-#   :cursor-column preserve
-#   :cursor-column start
-#   :cursor-column end
-# Numeric columns are zero-based character positions and clamp to the value.
-#   :cursor-column 5
-#   :cursor-column default
-# Persist the active table override with:
+# Change the cursor for the active table at runtime with:
+#   :cursor preserve | start | end | field document_number | default
+#   :cursor-column preserve | start | end | 5 | default
 #   :cursor-save
+#
+# Change its field rules with:
+#   :carry line_number +1
+#   :carry line_number default
+#   :carry-reset
+#   :carry-save

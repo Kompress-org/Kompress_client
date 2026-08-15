@@ -1,6 +1,8 @@
+mod carry;
 mod cursor;
 mod profile;
 mod preview;
+mod shared;
 pub mod theme;
 
 use crate::interaction::action::ResolvedAction;
@@ -52,10 +54,13 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 6] = [
+static COMMANDS: [&dyn ContextualCommand; 9] = [
     &cursor::CURSOR_COMMAND,
     &cursor::CURSOR_COLUMN_COMMAND,
     &cursor::CURSOR_SAVE_COMMAND,
+    &carry::CARRY_COMMAND,
+    &carry::CARRY_SAVE_COMMAND,
+    &carry::CARRY_RESET_COMMAND,
     &profile::PROFILE_COMMAND,
     &preview::PREVIEW_COMMAND,
     &theme::THEME_COMMAND,
@@ -196,6 +201,8 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "cursor"));
         assert!(entries.iter().any(|entry| entry.value == "cursor-column"));
         assert!(entries.iter().any(|entry| entry.value == "cursor-save"));
+        assert!(entries.iter().any(|entry| entry.value == "carry"));
+        assert!(entries.iter().any(|entry| entry.value == "carry-save"));
     }
 
     #[test]
