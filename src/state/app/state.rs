@@ -1,5 +1,6 @@
 // src/state/app/state.rs
 
+use crate::bottom_panel::commands::theme::preview::ThemePreview;
 use crate::buffer::PrintPreviewData;
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
@@ -263,6 +264,8 @@ pub struct AppState {
     pub auth_state: AuthState,
     pub theme_manager: tui_pages::ThemeManager,
     pub theme: Theme,
+    /// Undo state for the `:theme` live preview.
+    pub theme_preview: ThemePreview,
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub preview: PreviewRuntime,
@@ -352,6 +355,7 @@ impl AppState {
             auth_state: AuthState::new(),
             theme_manager,
             theme,
+            theme_preview: ThemePreview::default(),
             form_editor: HashMap::new(),
             preview: PreviewRuntime::default(),
             active_editor_instance: None,

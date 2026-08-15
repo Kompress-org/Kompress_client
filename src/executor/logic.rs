@@ -314,12 +314,14 @@ impl ActionExecutor {
             Some(KeybindActionCommand::CommandAutocomplete) => {
                 if state.interaction.command_input.completion_next() {
                     command_resolver.touch();
+                    crate::bottom_panel::commands::theme::preview::sync(state);
                 }
                 RoutingOutcome::none()
             }
             Some(KeybindActionCommand::CommandAutocompletePrevious) => {
                 if state.interaction.command_input.completion_previous() {
                     command_resolver.touch();
+                    crate::bottom_panel::commands::theme::preview::sync(state);
                 }
                 RoutingOutcome::none()
             }

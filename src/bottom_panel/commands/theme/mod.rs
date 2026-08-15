@@ -4,13 +4,19 @@ use super::{
 };
 use tui_pages::CompletionEntry;
 
+pub mod preview;
+
 pub struct ThemeCommand;
+
+impl ThemeCommand {
+    pub const NAME: &'static str = "theme";
+}
 
 pub static THEME_COMMAND: ThemeCommand = ThemeCommand;
 
 impl ContextualCommand for ThemeCommand {
     fn name(&self) -> &'static str {
-        "theme"
+        Self::NAME
     }
 
     fn description(&self) -> &'static str {
@@ -46,6 +52,9 @@ impl ContextualCommand for ThemeCommand {
         let Some(theme_ref) = single_argument(arguments) else {
             return CommandExecutionResult::Incomplete;
         };
+        // The preview may already have applied this theme; committing keeps it
+        // so closing the command bar does not roll it back.
+        preview::commit(context.state);
         if let Err(error) = context.state.load_theme(theme_ref) {
             context.state.interaction.pending_theme_message =
                 Some(format!("[Theme Error: {error}]"));

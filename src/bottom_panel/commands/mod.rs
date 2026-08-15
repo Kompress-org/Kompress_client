@@ -1,7 +1,7 @@
 mod cursor;
 mod profile;
 mod preview;
-mod theme;
+pub mod theme;
 
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;

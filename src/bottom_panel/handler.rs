@@ -55,6 +55,7 @@ impl CommandHandler {
             &context,
         );
         state.interaction.command_input.set_completions(entries);
+        crate::bottom_panel::commands::theme::preview::sync(state);
     }
 
     pub fn open(
@@ -79,6 +80,7 @@ impl CommandHandler {
     ) {
         let Some(t) = target else { return };
 
+        crate::bottom_panel::commands::theme::preview::restore(state);
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
@@ -262,7 +264,9 @@ pub fn handle_command_bar_nav(
             if !outcome.is_handled() {
                 return RoutingOutcome::continue_routing();
             }
-            if !completion_active {
+            if completion_active {
+                crate::bottom_panel::commands::theme::preview::sync(state);
+            } else {
                 CommandHandler::refresh_completions(state, command_resolver);
             }
             RoutingOutcome::none()
@@ -278,7 +282,9 @@ pub fn handle_command_bar_nav(
             if !outcome.is_handled() {
                 return RoutingOutcome::continue_routing();
             }
-            if !completion_active {
+            if completion_active {
+                crate::bottom_panel::commands::theme::preview::sync(state);
+            } else {
                 CommandHandler::refresh_completions(state, command_resolver);
             }
             RoutingOutcome::none()
