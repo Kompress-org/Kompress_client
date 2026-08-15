@@ -81,6 +81,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             row_display_columns: Vec::new(),
             accounting_currency: "EUR".to_string(),
             global: false,
+            generated_aliases: Vec::new(),
         })
         .await?;
 
