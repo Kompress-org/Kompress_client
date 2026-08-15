@@ -3,6 +3,7 @@
 use crate::buffer::state::AppView;
 use crate::buffer::state::BufferState;
 use crate::config::binds::config::Config;
+use crate::config::form_navigation::FormNavigationConfig;
 use crate::config::storage::ClientPaths;
 use crate::config::storage::storage::{delete_auth_data, load_auth_data};
 use crate::executor::canvas_widgets::ActiveCanvasWidgets;
@@ -111,6 +112,9 @@ pub async fn run_ui() -> Result<()> {
         .context("Failed to initialize client configuration")?;
     let config = Config::load_from_path(&client_paths.config_file())
         .context("Failed to load configuration")?;
+    let form_navigation =
+        FormNavigationConfig::load_from_path(&client_paths.form_navigation_file())
+            .context("Failed to load form navigation configuration")?;
     let action_macros_toml = std::fs::read_to_string(client_paths.macros_file())
         .context("Failed to load action macros")?;
     crate::i18n::set_language(config.i18n.language);
@@ -153,6 +157,7 @@ pub async fn run_ui() -> Result<()> {
         import_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
+    app_state.form_navigation = form_navigation;
 
     app_state
         .configure_output_directory(&config)

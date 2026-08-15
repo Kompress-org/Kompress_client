@@ -1,6 +1,7 @@
 // src/pages/forms/mod.rs
 
 mod decimal;
+pub mod cursor;
 pub mod definition;
 pub mod event;
 pub mod loader;

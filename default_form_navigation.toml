@@ -1,0 +1,16 @@
+# Cursor placement applied after a form loads another row.
+[cursor]
+strategy = "preserve_field"
+placement = "preserve_column"
+
+# Table-specific rules override the global cursor rule above. Tables are keyed
+# by their form path: "profile/table".
+#
+# [tables."sales/invoices".cursor]
+# strategy = "field"
+# column = "document_number"
+# placement = "end"
+#
+# [tables."sales/invoice_lines".cursor]
+# strategy = "first_empty_editable"
+# placement = "start"

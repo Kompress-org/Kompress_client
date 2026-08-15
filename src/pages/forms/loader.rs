@@ -107,6 +107,7 @@ pub async fn ensure_form_loaded_and_count(
             }
         }
         app_state.apply_form_draft_for_current_row(&path);
+        crate::pages::forms::cursor::apply_navigation_cursor(app_state, &path);
         if let Some(editor) = app_state.editor_for_instance(&editor_instance) {
             runtime::refresh_computed_form(grpc_client, editor, false)
                 .await

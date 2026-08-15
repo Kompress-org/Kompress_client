@@ -351,7 +351,7 @@ async fn handle_position_change(
     path: &str,
     command_message: &mut String,
 ) -> bool {
-    {
+    let destination_loaded = {
         let Some(editor) = app_state.editor_for_path(path) else {
             return false;
         };
@@ -372,6 +372,7 @@ async fn handle_position_change(
                 "profile" => form_state.profile_name.to_string(),
                 "table" => form_state.table_name.to_string()
             );
+            true
         } else {
             tracing::info!(
                 target: "form_entry_navigation",
@@ -385,14 +386,16 @@ async fn handle_position_change(
                     if command_message.is_empty() || !load_message.starts_with("Error") {
                         *command_message = load_message;
                     }
+                    true
                 }
                 Err(e) => {
                     *command_message =
                         crate::tr!("status-error-loading-data", "error" => format!("{}", e));
+                    false
                 }
             }
         }
-    }
+    };
 
     if app_state.apply_form_draft_for_current_row(path) {
         tracing::info!(
@@ -400,6 +403,9 @@ async fn handle_position_change(
             "restored unsaved draft for path={}",
             path
         );
+    }
+    if destination_loaded {
+        crate::pages::forms::cursor::apply_navigation_cursor(app_state, path);
     }
     let _ = forms::runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
 

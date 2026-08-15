@@ -3,6 +3,7 @@
 use crate::buffer::PrintPreviewData;
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
+use crate::config::form_navigation::FormNavigationConfig;
 use crate::config::storage::{ClientPaths, persist_selected_profile_for_auth};
 use crate::editor_instance::EditorInstanceId;
 use crate::key_menu::DataMenu;
@@ -256,6 +257,7 @@ pub struct AppState {
     // UI preferences
     pub ui: UiState,
     pub interaction: InteractionState,
+    pub form_navigation: FormNavigationConfig,
 
     // Auth / Theme
     pub auth_state: AuthState,
@@ -346,6 +348,7 @@ impl AppState {
                 import_result_sender: import_tx,
                 should_exit: false,
             },
+            form_navigation: FormNavigationConfig::default(),
             auth_state: AuthState::new(),
             theme_manager,
             theme,

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::storage::APP_NAME;
 
 const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
+const DEFAULT_FORM_NAVIGATION: &str = include_str!("../../../default_form_navigation.toml");
 const DEFAULT_MACROS: &str = include_str!("../../../default_macros.toml");
 include!(concat!(env!("OUT_DIR"), "/bundled_themes.rs"));
 
@@ -60,6 +61,10 @@ impl ClientPaths {
         self.config_dir.join("macros.toml")
     }
 
+    pub fn form_navigation_file(&self) -> PathBuf {
+        self.config_dir.join("form_navigation.toml")
+    }
+
     pub fn themes_dir(&self) -> PathBuf {
         self.config_dir.join("themes")
     }
@@ -108,6 +113,16 @@ impl ClientPaths {
                 format!(
                     "Failed to create default action macros '{}'",
                     macros_file.display()
+                )
+            })?;
+        }
+
+        let form_navigation_file = self.form_navigation_file();
+        if !form_navigation_file.exists() {
+            fs::write(&form_navigation_file, DEFAULT_FORM_NAVIGATION).with_context(|| {
+                format!(
+                    "Failed to create default form navigation config '{}'",
+                    form_navigation_file.display()
                 )
             })?;
         }
@@ -237,11 +252,17 @@ mod tests {
         paths.bootstrap_config().unwrap();
         assert!(paths.config_file().is_file());
         assert!(paths.macros_file().is_file());
+        assert!(paths.form_navigation_file().is_file());
         assert!(paths.themes_dir().join("catppuccin_frappe.toml").is_file());
         assert!(paths.print_templates_dir().is_dir());
 
         fs::write(paths.config_file(), "user config").unwrap();
         fs::write(paths.macros_file(), "[macros]\ncustom = [\"save\"]\n").unwrap();
+        fs::write(
+            paths.form_navigation_file(),
+            "[cursor]\nstrategy = \"first_editable\"\n",
+        )
+        .unwrap();
         fs::write(
             paths.themes_dir().join("catppuccin_frappe.toml"),
             "user theme",
@@ -256,6 +277,10 @@ mod tests {
         assert_eq!(
             fs::read_to_string(paths.macros_file()).unwrap(),
             "[macros]\ncustom = [\"save\"]\n"
+        );
+        assert_eq!(
+            fs::read_to_string(paths.form_navigation_file()).unwrap(),
+            "[cursor]\nstrategy = \"first_editable\"\n"
         );
         assert_eq!(
             fs::read_to_string(paths.themes_dir().join("catppuccin_frappe.toml")).unwrap(),

@@ -1212,6 +1212,7 @@ pub fn handle_side_effect(
                     }
                 }
                 state.apply_form_draft_for_current_row(&path);
+                crate::pages::forms::cursor::apply_navigation_cursor(state, &path);
             }
         }
         AppAction::ArchiveFormRow { path, save_after } => {
@@ -1362,6 +1363,7 @@ fn delete_form_row(
 
     match reload_result {
         Ok(message) => {
+            crate::pages::forms::cursor::apply_navigation_cursor(state, path);
             state.interaction.command_message = format!("Deleted entry {}. {}", record_id, message);
         }
         Err(error) => {

@@ -951,6 +951,7 @@ pub async fn apply_pending_selection(
             crate::tr!("status-goto-definition-new", "table" => path.to_string())
         }
     };
+    crate::pages::forms::cursor::apply_navigation_cursor(app_state, path);
     app_state.pending_form_picker_selection = None;
     Ok(Some(message))
 }
