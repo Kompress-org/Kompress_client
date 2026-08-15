@@ -25,10 +25,29 @@ impl CommandHandler {
             .iter()
             .map(|profile| profile.name.clone())
             .collect::<Vec<_>>();
+        let form_columns = state
+            .current_view_profile_name
+            .as_deref()
+            .zip(state.current_view_table_name.as_deref())
+            .and_then(|(profile, table)| {
+                state.form_state_for_path_ref(&format!("{profile}/{table}"))
+            })
+            .map(|form| {
+                form.fields
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, field)| {
+                        !field.is_computed && !form.is_filter_locked_field(*index)
+                    })
+                    .map(|(_, field)| field.data_key.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let command_input = &state.interaction.command_input;
         let context = crate::bottom_panel::commands::CommandCompletionContext {
             theme_names: command_input.theme_names(),
             profile_names: &profile_names,
+            form_columns: &form_columns,
         };
         let entries = crate::bottom_panel::commands::completions(
             command_input.text(),

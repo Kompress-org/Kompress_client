@@ -14,3 +14,10 @@ placement = "preserve_column"
 # [tables."sales/invoice_lines".cursor]
 # strategy = "first_empty_editable"
 # placement = "start"
+#
+# On a form page, use :cursor to try a table-specific rule and :cursor-save to
+# persist it here. Examples:
+#   :cursor preserve_field preserve_column
+#   :cursor first_empty_editable start
+#   :cursor field document_number end
+#   :cursor default

@@ -1,3 +1,4 @@
+mod cursor;
 mod profile;
 mod preview;
 mod theme;
@@ -12,6 +13,7 @@ use tui_pages::{CommandRegistry, CompletionEntry};
 pub struct CommandCompletionContext<'a> {
     pub theme_names: &'a [String],
     pub profile_names: &'a [String],
+    pub form_columns: &'a [String],
 }
 
 pub struct CommandExecutionContext<'a> {
@@ -50,7 +52,9 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 3] = [
+static COMMANDS: [&dyn ContextualCommand; 5] = [
+    &cursor::CURSOR_COMMAND,
+    &cursor::CURSOR_SAVE_COMMAND,
     &profile::PROFILE_COMMAND,
     &preview::PREVIEW_COMMAND,
     &theme::THEME_COMMAND,
@@ -170,6 +174,7 @@ mod tests {
         CommandCompletionContext {
             theme_names: themes,
             profile_names: profiles,
+            form_columns: &[],
         }
     }
 
@@ -187,6 +192,8 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "preview"));
         assert!(entries.iter().any(|entry| entry.value == "profile"));
         assert!(entries.iter().any(|entry| entry.value == "theme"));
+        assert!(entries.iter().any(|entry| entry.value == "cursor"));
+        assert!(entries.iter().any(|entry| entry.value == "cursor-save"));
     }
 
     #[test]
