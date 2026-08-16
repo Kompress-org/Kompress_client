@@ -7,9 +7,7 @@
 
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
-use crate::pages::preview::{PreviewDocument, PreviewProvider, PreviewTarget};
-use crate::services::grpc_client::GrpcClient;
-use async_trait::async_trait;
+use crate::pages::preview::{PreviewContent, PreviewDocument, PreviewProvider, PreviewTarget};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -98,7 +96,6 @@ pub fn document(rows: Vec<CarryRow>, table: String) -> Arc<dyn PreviewDocument> 
     Arc::new(CarryDocument { rows, table })
 }
 
-#[async_trait]
 impl PreviewProvider for CarryPreviewProvider {
     fn kind(&self) -> &'static str {
         CARRY_PREVIEW_KIND
@@ -108,8 +105,8 @@ impl PreviewProvider for CarryPreviewProvider {
         "Show what the next new row would be filled with"
     }
 
-    fn builds_locally(&self) -> bool {
-        true
+    fn content(&self) -> PreviewContent<'_> {
+        PreviewContent::Local
     }
 
     fn resolve_form(&self, form: &FormState) -> Option<PreviewTarget> {
@@ -118,17 +115,6 @@ impl PreviewProvider for CarryPreviewProvider {
 
     fn pending_title(&self, target: &PreviewTarget) -> String {
         format!("Next row · {}", target.resource_id)
-    }
-
-    async fn load(
-        &self,
-        _grpc_client: &mut GrpcClient,
-        target: &PreviewTarget,
-    ) -> Result<Arc<dyn PreviewDocument>, String> {
-        Err(format!(
-            "The {} preview is built from the open form, not loaded.",
-            target.kind
-        ))
     }
 }
 

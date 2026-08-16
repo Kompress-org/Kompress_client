@@ -64,26 +64,41 @@ pub enum PreviewViewState {
     Error(String),
 }
 
+/// Where a preview's content comes from. A provider says this once, and the
+/// answer decides whether it must supply a loader at all — so a preview built
+/// from state the client already holds has no unreachable fetch to write.
+pub enum PreviewContent<'a> {
+    /// Fetched from the server by this loader.
+    Remote(&'a dyn RemotePreviewLoader),
+    /// Built by whoever holds the state it is made from, and handed to the
+    /// runtime through [`PreviewRuntime::seed_local_view`].
+    Local,
+}
+
+impl PreviewContent<'_> {
+    pub fn is_local(&self) -> bool {
+        matches!(self, Self::Local)
+    }
+}
+
 #[async_trait]
+pub trait RemotePreviewLoader: Sync {
+    async fn load(
+        &self,
+        grpc_client: &mut GrpcClient,
+        target: &PreviewTarget,
+    ) -> Result<Arc<dyn PreviewDocument>, String>;
+}
+
 pub trait PreviewProvider: Sync {
     fn kind(&self) -> &'static str;
     fn description(&self) -> &'static str;
     fn automatic_enabled(&self, _config: &Config) -> bool {
         false
     }
-    /// Built from state the client already holds, with no round trip. The
-    /// runtime seeds these views itself and never calls [`PreviewProvider::load`]
-    /// for them.
-    fn builds_locally(&self) -> bool {
-        false
-    }
+    fn content(&self) -> PreviewContent<'_>;
     fn resolve_form(&self, form: &FormState) -> Option<PreviewTarget>;
     fn pending_title(&self, target: &PreviewTarget) -> String;
-    async fn load(
-        &self,
-        grpc_client: &mut GrpcClient,
-        target: &PreviewTarget,
-    ) -> Result<Arc<dyn PreviewDocument>, String>;
 }
 
 static PROVIDERS: [&dyn PreviewProvider; 2] = [

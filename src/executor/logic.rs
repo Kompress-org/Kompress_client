@@ -506,7 +506,7 @@ impl ActionExecutor {
                 // the active page, so dropping it here would leave the pane
                 // empty for good.
                 if !crate::pages::preview::provider(&target.kind)
-                    .is_some_and(|provider| provider.builds_locally())
+                    .is_some_and(|provider| provider.content().is_local())
                 {
                     state.preview.invalidate(Some(target.clone()));
                 }

@@ -2,7 +2,9 @@ use super::render_journal;
 use crate::config::colors::themes::Theme;
 use crate::config::binds::Config;
 use crate::pages::forms::FormState;
-use crate::pages::preview::{PreviewDocument, PreviewProvider, PreviewTarget};
+use crate::pages::preview::{
+    PreviewContent, PreviewDocument, PreviewProvider, PreviewTarget, RemotePreviewLoader,
+};
 use crate::services::grpc_client::GrpcClient;
 use async_trait::async_trait;
 use common::proto::komp_ac::accounting::Journal;
@@ -30,10 +32,13 @@ fn journal_id(target: &PreviewTarget) -> Result<i64, String> {
         .map_err(|_| format!("Invalid ledger resource id '{}'.", target.resource_id))
 }
 
-#[async_trait]
 impl PreviewProvider for LedgerPreviewProvider {
     fn kind(&self) -> &'static str {
         LEDGER_PREVIEW_KIND
+    }
+
+    fn content(&self) -> PreviewContent<'_> {
+        PreviewContent::Remote(self)
     }
 
     fn description(&self) -> &'static str {
@@ -54,7 +59,10 @@ impl PreviewProvider for LedgerPreviewProvider {
             .map(|journal_id| format!("Ledger #{journal_id}"))
             .unwrap_or_else(|_| "Ledger preview".to_string())
     }
+}
 
+#[async_trait]
+impl RemotePreviewLoader for LedgerPreviewProvider {
     async fn load(
         &self,
         grpc_client: &mut GrpcClient,

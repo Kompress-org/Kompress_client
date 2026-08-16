@@ -1,4 +1,4 @@
-use super::{PreviewSource, PreviewTarget, PreviewViewState, provider};
+use super::{PreviewContent, PreviewSource, PreviewTarget, PreviewViewState, provider};
 use crate::buffer::{AppView, BufferState, TemporaryPaneReplacement};
 use crate::services::grpc_client::GrpcClient;
 use std::collections::HashMap;
@@ -132,12 +132,16 @@ impl PreviewRuntime {
                 continue;
             }
             let state = match provider(&target.kind) {
-                // Seeded by whoever holds the state it is built from; asking the
-                // server for it would only produce an error.
-                Some(provider) if provider.builds_locally() => continue,
-                Some(provider) => match provider.load(grpc_client, &target).await {
-                    Ok(document) => PreviewViewState::Loaded(document),
-                    Err(error) => PreviewViewState::Error(error),
+                Some(provider) => match provider.content() {
+                    // Seeded by whoever holds the state it is built from; there
+                    // is nothing here to ask the server for.
+                    PreviewContent::Local => continue,
+                    PreviewContent::Remote(loader) => {
+                        match loader.load(grpc_client, &target).await {
+                            Ok(document) => PreviewViewState::Loaded(document),
+                            Err(error) => PreviewViewState::Error(error),
+                        }
+                    }
                 },
                 None => PreviewViewState::Error(format!(
                     "Preview provider '{}' is not available",

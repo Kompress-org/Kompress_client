@@ -229,8 +229,14 @@ pub fn handle_find_file_nav(
 
             if let Err(e) = result {
                 tracing::error!("Failed to load form: {}", e);
+                let reason = e
+                    .chain()
+                    .rev()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(": ");
                 state.interaction.command_message =
-                    crate::tr!("cmdline-load-error", "error" => e.to_string());
+                    crate::tr!("cmdline-load-error", "error" => reason);
                 return RoutingOutcome::none();
             }
 
