@@ -3,6 +3,7 @@
 use client::config::binds::config::Config;
 use client::editor_instance::EditorInstanceId;
 use client::pages::forms::{FieldDefinition, FormState};
+use tui_pages::CompletionEntry;
 use tui_pages::PaneId;
 use tui_pages::canvas::DataProvider;
 use tui_pages::canvas::{AppMode, FormEditor};
@@ -246,6 +247,29 @@ fn command_input_push_backspace_and_clear() {
 
     state.interaction.command_input.clear();
     assert_eq!(state.interaction.command_input.text(), "");
+}
+
+#[test]
+fn completion_cycle_walks_the_commands_and_leaves_the_cursor_after_the_name() {
+    let mut state = app_state();
+    state.interaction.command_input.set_completions(vec![
+        CompletionEntry::new("profile", ""),
+        CompletionEntry::new("theme", ""),
+    ]);
+
+    assert!(state.interaction.command_input.completion_next());
+    assert_eq!(state.interaction.command_input.text(), "profile");
+    assert!(state.interaction.command_input.completion_next());
+    assert_eq!(state.interaction.command_input.text(), "theme");
+    // Wrapping stays inside the same candidates instead of descending into the
+    // arguments of whichever entry was applied last.
+    assert!(state.interaction.command_input.completion_next());
+    assert_eq!(state.interaction.command_input.text(), "profile");
+
+    // Typing continues from the end of the completed name.
+    state.interaction.command_input.push_char(' ');
+    state.interaction.command_input.push_char('x');
+    assert_eq!(state.interaction.command_input.text(), "profile x");
 }
 
 #[test]

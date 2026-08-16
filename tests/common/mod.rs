@@ -54,6 +54,7 @@ pub fn config_with_bindings(configure: impl FnOnce(&mut ModeKeybindings)) -> Con
         picker: Default::default(),
         key_menu: Default::default(),
         ledger: Default::default(),
+        carry: Default::default(),
         commands: CommandAliases::default(),
         storage: Default::default(),
     }

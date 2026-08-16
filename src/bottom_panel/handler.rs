@@ -19,21 +19,6 @@ impl CommandHandler {
         state: &mut AppState,
         command_resolver: &CommandResolver<ResolvedAction>,
     ) {
-        Self::refresh_completions_with_cycle(state, command_resolver, false);
-    }
-
-    pub fn refresh_completions_preserving_cycle(
-        state: &mut AppState,
-        command_resolver: &CommandResolver<ResolvedAction>,
-    ) {
-        Self::refresh_completions_with_cycle(state, command_resolver, true);
-    }
-
-    fn refresh_completions_with_cycle(
-        state: &mut AppState,
-        command_resolver: &CommandResolver<ResolvedAction>,
-        preserve_cycle: bool,
-    ) {
         let profile_names = state
             .profile_tree
             .profiles
@@ -81,14 +66,32 @@ impl CommandHandler {
             &command_resolver.registry,
             &context,
         );
-        if preserve_cycle {
-            state
-                .interaction
-                .command_input
-                .set_completions_preserving_cycle(entries);
+        state.interaction.command_input.set_completions(entries);
+        crate::bottom_panel::commands::theme::preview::sync(state);
+        crate::bottom_panel::commands::carry::sync_preview(state);
+    }
+
+    /// Tab / Shift-Tab through the completion menu.
+    ///
+    /// Cycling only writes the selected entry into the input, leaving the
+    /// cursor at its end. The candidate list is never rebuilt here: the menu
+    /// belongs to the text the user typed, so repeated Tab walks the same
+    /// candidates instead of descending into whatever the entry it just
+    /// inserted offers next. Typing is what moves to the next level.
+    pub fn cycle_completions(
+        state: &mut AppState,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        forward: bool,
+    ) {
+        let moved = if forward {
+            state.interaction.command_input.completion_next()
         } else {
-            state.interaction.command_input.set_completions(entries);
+            state.interaction.command_input.completion_previous()
+        };
+        if !moved {
+            return;
         }
+        command_resolver.touch();
         crate::bottom_panel::commands::theme::preview::sync(state);
         crate::bottom_panel::commands::carry::sync_preview(state);
     }

@@ -41,8 +41,7 @@ pub enum CommandExecutionResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandArguments {
     None,
-    /// Runs with or without arguments, and completes with the space a user who
-    /// means to pass some would type next.
+    /// Runs with or without arguments.
     Optional,
     Required,
 }
@@ -106,16 +105,7 @@ pub fn completions(
 
     for command in COMMANDS {
         if input.is_empty() || command.name().starts_with(input) {
-            let insert_text = match command.arguments() {
-                CommandArguments::None => command.name().to_string(),
-                CommandArguments::Optional | CommandArguments::Required => {
-                    format!("{} ", command.name())
-                }
-            };
-            entries.push(
-                CompletionEntry::new(command.name(), command.description())
-                    .with_insert_text(insert_text),
-            );
+            entries.push(CompletionEntry::new(command.name(), command.description()));
         }
     }
     entries.sort_by(|left, right| left.value.cmp(&right.value));
