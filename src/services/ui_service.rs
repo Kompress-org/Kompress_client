@@ -127,8 +127,13 @@ impl UiService {
         let table_scripts: Vec<FormTableScript> = grpc_client
             .get_table_scripts(profile_name.to_string(), table_name.to_string())
             .await
-            .map(form_scripts_from_response)
-            .unwrap_or_default();
+            .with_context(|| {
+                format!(
+                    "Failed to load computed-field scripts for {}.{}",
+                    profile_name, table_name
+                )
+            })
+            .map(form_scripts_from_response)?;
         let quantity_ledger_columns = table_structure
             .columns
             .iter()
