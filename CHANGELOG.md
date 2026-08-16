@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [v0.8.46] — 2026-08-16
 
 ### Added
 
@@ -19,9 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   format (`today`), force an empty field (`clear`), or leave the new row's
   default alone (`unset`). `:carry <field> <rule>` sets a rule, `:carry <field>
   default` removes it, `:carry-reset` drops every override, and `:carry-save`
-  writes the current rules into `default_form_navigation.toml` — all with
+  writes the current rules into `form_navigation.toml` — all with
   completions for field names and rules.
-- **Form behaviour configuration** — `default_form_navigation.toml` now
+- **Form behaviour configuration** — `form_navigation.toml` now
   describes what a form page does when the row changes, with per-table
   overrides keyed by `profile/table`: where the cursor lands (`[cursor]` —
   `preserve`, `start`, `end` or a named field, plus a column placement) and the
@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file share one engine.
 - **Redundant form logic removed** — the forms page state and UI service were
   deduplicated, folding repeated loader and picker paths into one.
+- **CSV import no longer trims cells** — a cell is sent exactly as the file
+  supplied it, so an imported value cannot differ from what the file visibly
+  contains or slip past a check the form path would reject.
 
 ## [v0.8.45] — 2026-08-16
 
