@@ -177,6 +177,21 @@ impl Default for LedgerConfig {
     }
 }
 
+/// The preview `:carry` opens beside the form.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct CarryConfig {
+    #[serde(default = "default_automatic_preview")]
+    pub automatic_preview: bool,
+}
+
+impl Default for CarryConfig {
+    fn default() -> Self {
+        Self {
+            automatic_preview: default_automatic_preview(),
+        }
+    }
+}
+
 impl PickerConfig {
     fn validate(&self) -> Result<()> {
         let terms = self.default_order_by.split_whitespace().collect::<Vec<_>>();
@@ -351,6 +366,8 @@ pub struct Config {
     pub key_menu: KeyMenuConfig,
     #[serde(default)]
     pub ledger: LedgerConfig,
+    #[serde(default)]
+    pub carry: CarryConfig,
     #[serde(default)]
     pub commands: CommandAliases,
     #[serde(default)]
@@ -574,6 +591,21 @@ automatic_preview = false
 "#,
         );
         assert!(!disabled.ledger.automatic_preview);
+    }
+
+    #[test]
+    fn automatic_carry_preview_is_configurable() {
+        let default_config = Config::default();
+        assert!(default_config.carry.automatic_preview);
+
+        let disabled: Config = toml::from_str(
+            r#"
+[carry]
+automatic_preview = false
+"#,
+        )
+        .unwrap();
+        assert!(!disabled.carry.automatic_preview);
     }
 
     #[test]

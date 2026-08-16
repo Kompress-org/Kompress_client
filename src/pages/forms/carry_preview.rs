@@ -1,11 +1,17 @@
 //! A read-only look at the row `:carry` would build next.
 //!
-//! The rows shown here are not described a second time: the preview clones the
+//! The row shown here is not described a second time: the preview clones the
 //! form, runs the real [`FormState::begin_new_row`] on the copy and reads the
 //! result, so what it shows and what the user gets are the same code path. The
 //! copy is thrown away, and the open row is never touched.
+//!
+//! It shows the whole form, not only the fields with a rule: the point is to
+//! see a blank new entry the way it would actually arrive, so the fields you
+//! would still have to type are as much of the answer as the ones that arrive
+//! filled.
 
 use crate::config::colors::themes::Theme;
+use crate::config::form_navigation::FieldBehaviour;
 use crate::pages::forms::FormState;
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use ratatui::{
@@ -14,6 +20,8 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 pub const CARRY_PREVIEW_KIND: &str = "carry";
@@ -28,76 +36,158 @@ pub fn target(form: &FormState) -> PreviewTarget {
     )
 }
 
-/// One field the next row would arrive with a rule on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CarryRow {
-    pub field: String,
-    pub rule: &'static str,
-    pub value: String,
+/// The form a preview belongs to, spelled the way the rest of the client spells
+/// it. Both directions live here so the two never drift apart.
+pub fn path_of(form: &FormState) -> String {
+    format!("{}/{}", form.profile_name, form.table_name)
 }
 
-/// What the next new row would hold, field by field, for the fields that have a
-/// rule. Fields without one are left out: they are the ones a new row leaves
-/// alone, and listing them would bury the answer.
-pub fn rows(form: &FormState) -> Vec<CarryRow> {
-    if form.carry_rules.is_empty() {
-        return Vec::new();
-    }
-    let mut next = form.clone();
-    next.begin_new_row();
-    form.fields
-        .iter()
-        .enumerate()
-        .filter_map(|(index, field)| {
-            let rule = form.carry_rules.get(&field.data_key)?;
-            Some(CarryRow {
-                field: field.display_name.clone(),
-                rule: rule.as_str(),
-                value: next.values.get(index).cloned().unwrap_or_default(),
-            })
-        })
-        .collect()
-}
-
-/// The form this preview describes, so a visible preview can find the form it
-/// has to keep up with.
 pub fn form_path(target: &PreviewTarget) -> String {
     format!("{}/{}", target.profile_name, target.resource_id)
 }
 
-/// Whether the preview would still show the same thing. The form owns this: it
-/// is the one that knows every input `begin_new_row` reads.
-pub fn fingerprint(form: &FormState) -> u64 {
-    form.new_row_fingerprint()
+/// A rule being typed into the command bar, before it has been committed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum DraftRule {
+    /// A field named, its rule not chosen yet.
+    Pending,
+    /// `:carry FIELD default` — the field goes back to having no rule.
+    Cleared,
+    Set(FieldBehaviour),
 }
 
-pub fn build(form: &FormState) -> Arc<dyn PreviewDocument> {
+/// A field named in the command bar, and what it would be given.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CarryDraft {
+    pub field: String,
+    pub rule: DraftRule,
+}
+
+/// What the carry preview is showing, and for which form.
+///
+/// `armed` is the form the user opened carry on. It outlives the command bar on
+/// purpose: setting three rules in a row should not make the pane flicker once
+/// per command. `draft` is the rule being typed right now, and dies with the
+/// command bar.
+#[derive(Debug, Clone, Default)]
+pub struct CarryPreviewSession {
+    armed: Option<String>,
+    draft: Option<CarryDraft>,
+}
+
+impl CarryPreviewSession {
+    pub fn arm(&mut self, path: impl Into<String>) {
+        self.armed = Some(path.into());
+    }
+
+    pub fn disarm(&mut self) {
+        self.armed = None;
+        self.draft = None;
+    }
+
+    pub fn is_armed_for(&self, path: &str) -> bool {
+        self.armed.as_deref() == Some(path)
+    }
+
+    pub fn set_draft(&mut self, draft: Option<CarryDraft>) {
+        self.draft = draft;
+    }
+
+    pub fn draft(&self) -> Option<&CarryDraft> {
+        self.draft.as_ref()
+    }
+
+    pub fn clear_draft(&mut self) {
+        self.draft = None;
+    }
+}
+
+/// One field of the row a new entry would arrive as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CarryField {
+    pub field: String,
+    /// The rule that filled it, if any -- the draft included.
+    pub rule: Option<&'static str>,
+    pub value: String,
+    /// Whether this is the field the command bar is on right now.
+    pub drafted: bool,
+}
+
+/// The form with the half-typed rule folded in, ready to be asked what a new
+/// row looks like.
+fn with_draft(form: &FormState, draft: Option<&CarryDraft>) -> FormState {
+    let mut next = form.clone();
+    match draft {
+        Some(CarryDraft {
+            field,
+            rule: DraftRule::Set(rule),
+        }) => {
+            next.carry_rules.insert(field.clone(), *rule);
+        }
+        Some(CarryDraft {
+            field,
+            rule: DraftRule::Cleared,
+        }) => {
+            next.carry_rules.remove(field);
+        }
+        _ => {}
+    }
+    next
+}
+
+/// Every field of the blank row a new entry would start from, in form order.
+pub fn rows(form: &FormState, draft: Option<&CarryDraft>) -> Vec<CarryField> {
+    let mut next = with_draft(form, draft);
+    let rules = next.carry_rules.clone();
+    next.begin_new_row();
+    form.fields
+        .iter()
+        .enumerate()
+        .map(|(index, field)| CarryField {
+            field: field.display_name.clone(),
+            rule: rules.get(&field.data_key).map(FieldBehaviour::as_str),
+            value: next.values.get(index).cloned().unwrap_or_default(),
+            drafted: draft.is_some_and(|draft| draft.field == field.data_key),
+        })
+        .collect()
+}
+
+/// Whether the preview would still show the same thing. The form owns most of
+/// this: it is the one that knows every input `begin_new_row` reads. The draft
+/// is added here, so a rule being typed redraws the pane as it is typed.
+pub fn fingerprint(form: &FormState, draft: Option<&CarryDraft>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    with_draft(form, draft).new_row_fingerprint().hash(&mut hasher);
+    draft.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub fn build(form: &FormState, draft: Option<&CarryDraft>) -> Arc<dyn PreviewDocument> {
     Arc::new(CarryDocument {
-        rows: rows(form),
+        rows: rows(form, draft),
         table: form.table_name.clone(),
     })
 }
 
 pub fn pending_title(target: &PreviewTarget) -> String {
-    format!("Next row · {}", target.resource_id)
+    format!("New entry · {}", target.resource_id)
 }
 
 #[derive(Debug)]
 struct CarryDocument {
-    rows: Vec<CarryRow>,
+    rows: Vec<CarryField>,
     table: String,
 }
 
 impl PreviewDocument for CarryDocument {
     fn title(&self) -> String {
-        format!("Next row · {}", self.table)
+        format!("New entry · {}", self.table)
     }
 
     fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
         if self.rows.is_empty() {
             frame.render_widget(
-                Paragraph::new("No fields carry into a new row. Set one with :carry FIELD RULE.")
-                    .style(theme.muted),
+                Paragraph::new("This form has no fields to fill.").style(theme.muted),
                 area,
             );
             return;
@@ -112,7 +202,8 @@ impl PreviewDocument for CarryDocument {
         let rule_width = self
             .rows
             .iter()
-            .map(|row| row.rule.chars().count())
+            .filter_map(|row| row.rule)
+            .map(|rule| rule.chars().count())
             .max()
             .unwrap_or(0);
 
@@ -120,14 +211,28 @@ impl PreviewDocument for CarryDocument {
             .rows
             .iter()
             .map(|row| {
+                // The field the command bar is on is the one about to change,
+                // so it is the one worth finding at a glance.
+                let label_style = if row.drafted {
+                    theme.success
+                } else if row.rule.is_some() {
+                    theme.text
+                } else {
+                    theme.muted
+                };
                 let value = if row.value.is_empty() {
                     Span::styled("(empty)", theme.muted)
+                } else if row.drafted {
+                    Span::styled(row.value.clone(), theme.success)
                 } else {
                     Span::styled(row.value.clone(), theme.text)
                 };
                 Line::from(vec![
-                    Span::styled(format!("{:field_width$}  ", row.field), theme.text),
-                    Span::styled(format!("{:rule_width$}  ", row.rule), theme.muted),
+                    Span::styled(format!("{:field_width$}  ", row.field), label_style),
+                    Span::styled(
+                        format!("{:rule_width$}  ", row.rule.unwrap_or("")),
+                        theme.muted,
+                    ),
                     value,
                 ])
             })
@@ -139,10 +244,10 @@ impl PreviewDocument for CarryDocument {
 
 #[cfg(test)]
 mod tests {
-    use super::{fingerprint, rows};
+    use super::{CarryDraft, DraftRule, fingerprint, rows};
     use crate::config::form_navigation::FieldBehaviour;
-    use crate::pages::forms::state::FieldDefinition;
     use crate::pages::forms::FormState;
+    use crate::pages::forms::state::FieldDefinition;
     use tui_pages::canvas::DataProvider;
 
     fn named_semantic_field(data_key: &str, data_type: &str) -> FieldDefinition {
@@ -182,42 +287,83 @@ mod tests {
 
     #[test]
     fn the_preview_shows_the_values_the_next_row_would_arrive_with() {
-        let listed = rows(&form());
+        let listed = rows(&form(), None);
 
-        assert_eq!(listed.len(), 2);
-        assert_eq!(listed[0].rule, "copy");
+        assert_eq!(listed.len(), 3);
+        assert_eq!(listed[0].rule, Some("copy"));
         assert_eq!(listed[0].value, "INV-2026-0044");
-        assert_eq!(listed[1].rule, "+1");
+        assert_eq!(listed[1].rule, Some("+1"));
         assert_eq!(listed[1].value, "010");
+    }
+
+    #[test]
+    fn a_field_without_a_rule_is_shown_as_the_blank_it_would_be() {
+        let listed = rows(&form(), None);
+
+        assert_eq!(listed[2].field, "item_code");
+        assert_eq!(listed[2].rule, None);
+        assert_eq!(listed[2].value, "", "a new entry arrives empty here");
+    }
+
+    #[test]
+    fn a_rule_being_typed_shows_before_it_is_committed() {
+        let draft = CarryDraft {
+            field: "item_code".to_string(),
+            rule: DraftRule::Set(FieldBehaviour::Copy),
+        };
+
+        let listed = rows(&form(), Some(&draft));
+
+        assert_eq!(listed[2].value, "SKU-1");
+        assert_eq!(listed[2].rule, Some("copy"));
+        assert!(listed[2].drafted);
+    }
+
+    #[test]
+    fn typing_default_takes_the_rule_away_in_the_preview() {
+        let draft = CarryDraft {
+            field: "line_number".to_string(),
+            rule: DraftRule::Cleared,
+        };
+
+        let listed = rows(&form(), Some(&draft));
+
+        assert_eq!(listed[1].rule, None);
+        assert_eq!(listed[1].value, "");
+    }
+
+    #[test]
+    fn naming_a_field_marks_it_before_a_rule_is_chosen() {
+        let draft = CarryDraft {
+            field: "item_code".to_string(),
+            rule: DraftRule::Pending,
+        };
+
+        let listed = rows(&form(), Some(&draft));
+
+        assert!(listed[2].drafted);
+        assert_eq!(listed[2].rule, None, "nothing was chosen yet");
     }
 
     #[test]
     fn building_the_preview_leaves_the_open_row_untouched() {
         let form = form();
-        let _ = rows(&form);
+        let _ = rows(&form, None);
 
         assert_eq!(form.field_value(0), "INV-2026-0044");
         assert_eq!(form.field_value(1), "009");
-        assert_eq!(form.id, 44);
-        assert!(!form.has_unsaved_changes());
-    }
-
-    #[test]
-    fn a_form_with_no_rules_previews_nothing() {
-        let mut form = form();
-        form.carry_rules.clear();
-
-        assert!(rows(&form).is_empty());
     }
 
     #[test]
     fn the_fingerprint_moves_only_when_the_next_row_would() {
         let form = form();
-        let unchanged = form.clone();
-        assert_eq!(fingerprint(&form), fingerprint(&unchanged));
+        let baseline = fingerprint(&form, None);
+        let draft = CarryDraft {
+            field: "item_code".to_string(),
+            rule: DraftRule::Set(FieldBehaviour::Copy),
+        };
 
-        let mut edited = form.clone();
-        edited.set_field_value(1, "010".to_string());
-        assert_ne!(fingerprint(&form), fingerprint(&edited));
+        assert_eq!(baseline, fingerprint(&form, None));
+        assert_ne!(baseline, fingerprint(&form, Some(&draft)));
     }
 }

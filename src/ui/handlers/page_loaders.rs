@@ -165,7 +165,19 @@ pub async fn process_page_loaders(
             && let Some(form) = app_state.form_state_for_path_ref(path)
         {
             let source = crate::pages::preview::PreviewSource::from_form(form);
-            let target = crate::pages::preview::resolve_automatic_form(config, form);
+            // A kind the user asked for by hand outranks the automatic one, and
+            // is resolved against the row the form is on now.
+            let target = app_state
+                .preview
+                .pinned_kind()
+                .and_then(|kind| crate::pages::preview::resolve_form(kind, form))
+                .or_else(|| {
+                    crate::pages::preview::resolve_automatic_form(
+                        config,
+                        form,
+                        &app_state.carry_preview,
+                    )
+                });
             if target.is_some() {
                 preview_source_focused = true;
                 app_state.preview.request_row_target(source, target);

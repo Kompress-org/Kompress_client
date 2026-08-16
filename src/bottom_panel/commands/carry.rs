@@ -9,7 +9,63 @@ use super::{
     ContextualCommand,
 };
 use crate::config::form_navigation::{FieldBehaviour, PersistTableResult};
+use crate::pages::forms::carry_preview::{CarryDraft, DraftRule};
+use crate::state::app::state::AppState;
 use tui_pages::CompletionEntry;
+
+/// Keep the carry preview in step with the command bar.
+///
+/// Called on every keystroke, so the pane opens the moment the user starts a
+/// carry command and shows the rule while it is still being typed. The preview
+/// stays armed once the command bar closes: setting several rules in a row
+/// should not make the pane appear and disappear once per command.
+pub fn sync_preview(state: &mut AppState) {
+    let text = state.interaction.command_input.text().trim_start().to_string();
+    let Some(rest) = text.strip_prefix("carry") else {
+        state.carry_preview.clear_draft();
+        return;
+    };
+    // `carry-save` and `carry-reset` are their own commands and change nothing
+    // about the next row on their own.
+    if !(rest.is_empty() || rest.starts_with(char::is_whitespace)) {
+        state.carry_preview.clear_draft();
+        return;
+    }
+    let Some(path) = current_form_path(state) else {
+        return;
+    };
+    let draft = parse_draft(rest);
+    state.carry_preview.arm(path);
+    state.carry_preview.set_draft(draft);
+}
+
+/// Forget the half-typed rule. The pane itself stays.
+pub fn forget_draft(state: &mut AppState) {
+    state.carry_preview.clear_draft();
+}
+
+fn current_form_path(state: &AppState) -> Option<String> {
+    let profile = state.current_view_profile_name.as_deref()?;
+    let table = state.current_view_table_name.as_deref()?;
+    Some(format!("{profile}/{table}"))
+}
+
+/// What the arguments typed so far would do, as far as they go. A rule that is
+/// not a rule yet -- half a word, or nothing at all -- leaves the field marked
+/// and the row unchanged rather than guessing.
+fn parse_draft(arguments: &str) -> Option<CarryDraft> {
+    let tokens = arguments.split_whitespace().collect::<Vec<_>>();
+    let field = tokens.first()?;
+    let rule = match tokens.get(1) {
+        None => DraftRule::Pending,
+        Some(&"default") => DraftRule::Cleared,
+        Some(rule) => FieldBehaviour::parse(rule).map_or(DraftRule::Pending, DraftRule::Set),
+    };
+    Some(CarryDraft {
+        field: (*field).to_string(),
+        rule,
+    })
+}
 
 pub struct CarryCommand;
 pub struct CarrySaveCommand;
@@ -270,6 +326,36 @@ mod tests {
             parse_carry("line_number default").unwrap(),
             ("line_number".to_string(), None)
         );
+    }
+
+    #[test]
+    fn a_draft_marks_the_field_before_a_rule_is_typed() {
+        let draft = parse_draft(" line_number").unwrap();
+        assert_eq!(draft.field, "line_number");
+        assert_eq!(draft.rule, DraftRule::Pending);
+    }
+
+    #[test]
+    fn a_draft_carries_the_rule_as_soon_as_it_is_a_rule() {
+        assert_eq!(
+            parse_draft(" line_number +1").unwrap().rule,
+            DraftRule::Set(FieldBehaviour::Increment)
+        );
+        assert_eq!(
+            parse_draft(" line_number default").unwrap().rule,
+            DraftRule::Cleared
+        );
+        assert_eq!(
+            parse_draft(" line_number cop").unwrap().rule,
+            DraftRule::Pending,
+            "half a rule is not a rule"
+        );
+    }
+
+    #[test]
+    fn an_empty_carry_command_drafts_nothing() {
+        assert!(parse_draft("").is_none());
+        assert!(parse_draft("   ").is_none());
     }
 
     #[test]

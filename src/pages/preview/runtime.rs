@@ -20,6 +20,10 @@ pub struct PreviewRuntime {
     source: Option<PreviewSource>,
     desired: Option<PreviewTarget>,
     pending: Option<PreviewRequest>,
+    /// The kind the user asked for by hand. It outranks the automatic preview
+    /// and, like it, is re-resolved against whatever row the form is on, so a
+    /// manual preview follows the cursor instead of freezing on one row.
+    pinned: Option<String>,
 }
 
 impl PreviewRuntime {
@@ -68,6 +72,16 @@ impl PreviewRuntime {
         };
     }
 
+    /// Ask for `kind` beside the form, from now until the preview is closed or
+    /// promoted to a pane of its own.
+    pub fn pin_kind(&mut self, kind: impl Into<String>) {
+        self.pinned = Some(kind.into());
+    }
+
+    pub fn pinned_kind(&self) -> Option<&str> {
+        self.pinned.as_deref()
+    }
+
     pub fn view(&self, target: &PreviewTarget) -> Option<&PreviewViewState> {
         self.views.get(target)
     }
@@ -99,6 +113,9 @@ impl PreviewRuntime {
         self.source = None;
         self.desired = None;
         self.pending = None;
+        // The view now owns a pane of its own; nothing left to keep beside the
+        // form.
+        self.pinned = None;
         true
     }
 
@@ -182,5 +199,80 @@ impl PreviewRuntime {
         } else {
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form_buffer() -> BufferState {
+        let mut buffer = BufferState::default();
+        buffer.update_history(AppView::Form("profile.table".to_string()));
+        buffer
+    }
+
+    fn source() -> PreviewSource {
+        PreviewSource {
+            profile_name: "profile".to_string(),
+            table_name: "table".to_string(),
+            row_id: 1,
+        }
+    }
+
+    fn target() -> PreviewTarget {
+        PreviewTarget::new("carry", "profile", "profile.table")
+    }
+
+    #[test]
+    fn a_requested_preview_splits_beside_the_form_it_came_from() {
+        let mut buffer = form_buffer();
+        let mut runtime = PreviewRuntime::default();
+
+        runtime.request_row_target(source(), Some(target()));
+        assert!(runtime.apply_pending(&mut buffer));
+
+        assert_eq!(buffer.panes().len(), 2, "the form pane was replaced");
+        assert_eq!(
+            buffer.active_pane_view(),
+            Some(&AppView::Form("profile.table".to_string())),
+            "focus left the form"
+        );
+        assert!(
+            buffer
+                .panes()
+                .iter()
+                .any(|pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "carry")),
+            "no preview pane"
+        );
+    }
+
+    #[test]
+    fn a_pinned_kind_survives_the_preview_being_suspended() {
+        let mut buffer = form_buffer();
+        let mut runtime = PreviewRuntime::default();
+        runtime.pin_kind("carry");
+        runtime.request_row_target(source(), Some(target()));
+        runtime.apply_pending(&mut buffer);
+
+        runtime.suspend();
+        runtime.apply_pending(&mut buffer);
+
+        assert_eq!(buffer.panes().len(), 1);
+        assert_eq!(runtime.pinned_kind(), Some("carry"));
+    }
+
+    #[test]
+    fn promoting_the_preview_to_its_own_pane_drops_the_pin() {
+        let mut buffer = form_buffer();
+        let mut runtime = PreviewRuntime::default();
+        runtime.pin_kind("carry");
+        runtime.request_row_target(source(), Some(target()));
+        runtime.apply_pending(&mut buffer);
+
+        let view = AppView::Preview { target: target() };
+        assert!(runtime.promote_matching(&mut buffer, &view));
+        assert_eq!(runtime.pinned_kind(), None);
+        assert_eq!(buffer.active_pane_view(), Some(&view));
     }
 }

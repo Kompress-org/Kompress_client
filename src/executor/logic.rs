@@ -484,11 +484,17 @@ impl ActionExecutor {
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::OpenPreview { kind } => {
-                let target = match buffer.active_pane_view() {
-                    Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => state
+                let source_form = match buffer.active_pane_view() {
+                    Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => {
+                        Some(path.clone())
+                    }
+                    _ => None,
+                };
+                let target = match (&source_form, buffer.active_pane_view()) {
+                    (Some(path), _) => state
                         .form_state_for_path_ref(path)
                         .and_then(|form| crate::pages::preview::resolve_form(&kind, form)),
-                    Some(AppView::Preview { target }) if target.kind == kind => {
+                    (None, Some(AppView::Preview { target })) if target.kind == kind => {
                         Some(target.clone())
                     }
                     _ => None,
@@ -510,18 +516,29 @@ impl ActionExecutor {
                 {
                     crate::ui::handlers::previews::refresh_local(state, local, &target);
                 }
-                let target = AppView::Preview { target };
+                let view = AppView::Preview {
+                    target: target.clone(),
+                };
 
-                if state
-                    .preview
-                    .promote_matching(buffer, &target)
-                    || buffer.focus_pane_containing(&target)
+                if state.preview.promote_matching(buffer, &view)
+                    || buffer.focus_pane_containing(&view)
                 {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                } else if let Some(path) = source_form.as_ref().and_then(|path| {
+                    state
+                        .form_state_for_path_ref(path)
+                        .map(crate::pages::preview::PreviewSource::from_form)
+                }) {
+                    // Beside the form, through the same machinery the automatic
+                    // preview uses: the form keeps its pane and its focus, and
+                    // the preview follows the row from here on.
+                    state.preview.pin_kind(&target.kind);
+                    state.preview.request_row_target(path, Some(target));
+                    state.preview.apply_pending(buffer);
                 } else {
                     state.preview.suspend();
                     state.preview.apply_pending(buffer);
-                    Self::navigate_to_view(target, role, buffer, router, orchestrator);
+                    Self::navigate_to_view(view, role, buffer, router, orchestrator);
                     Self::sync_active_editor_instance(state, buffer);
                 }
             }
@@ -754,6 +771,15 @@ impl ActionExecutor {
                 Self::split_pane(PaneSplit::Horizontal, state, buffer, router, orchestrator);
             }
             AppAction::ClosePane => {
+                // Closing the carry preview is how the user says they are done
+                // with it; it must not come straight back on the next frame.
+                if buffer
+                    .active_pane_view()
+                    .is_some_and(|view| matches!(view, AppView::Preview { target }
+                        if target.kind == crate::pages::forms::carry_preview::CARRY_PREVIEW_KIND))
+                {
+                    state.carry_preview.disarm();
+                }
                 if buffer.close_active_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {

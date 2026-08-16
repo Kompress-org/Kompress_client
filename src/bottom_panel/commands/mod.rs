@@ -1,4 +1,4 @@
-mod carry;
+pub mod carry;
 mod cursor;
 mod profile;
 mod preview;

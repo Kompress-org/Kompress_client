@@ -17,7 +17,7 @@ pub fn refresh_local(state: &mut AppState, local: LocalPreview, target: &Preview
     let path = local.form_path(target);
     let Some(fingerprint) = state
         .form_state_for_path_ref(&path)
-        .map(|form| local.fingerprint(form))
+        .map(|form| local.fingerprint(form, &state.carry_preview))
     else {
         return false;
     };
@@ -26,7 +26,7 @@ pub fn refresh_local(state: &mut AppState, local: LocalPreview, target: &Preview
     }
     let Some(document) = state
         .form_state_for_path_ref(&path)
-        .map(|form| local.build(form))
+        .map(|form| local.build(form, &state.carry_preview))
     else {
         return false;
     };

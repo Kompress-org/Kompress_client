@@ -266,6 +266,8 @@ pub struct AppState {
     pub theme: Theme,
     /// Undo state for the `:theme` live preview.
     pub theme_preview: ThemePreview,
+    /// Which form `:carry` has its preview open on, and the rule being typed.
+    pub carry_preview: crate::pages::forms::carry_preview::CarryPreviewSession,
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub preview: PreviewRuntime,
@@ -356,6 +358,7 @@ impl AppState {
             theme_manager,
             theme,
             theme_preview: ThemePreview::default(),
+            carry_preview: Default::default(),
             form_editor: HashMap::new(),
             preview: PreviewRuntime::default(),
             active_editor_instance: None,

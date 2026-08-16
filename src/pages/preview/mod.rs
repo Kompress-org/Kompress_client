@@ -110,7 +110,7 @@ impl PreviewProvider {
     pub fn automatic_enabled(self, config: &Config) -> bool {
         match self {
             Self::Remote(RemotePreview::Ledger) => config.ledger.automatic_preview,
-            Self::Local(LocalPreview::Carry) => false,
+            Self::Local(LocalPreview::Carry) => config.carry.automatic_preview,
         }
     }
 
@@ -154,15 +154,19 @@ impl LocalPreview {
 
     /// Whether the form would still produce the same document. Cheap, so it can
     /// be asked every frame the preview is on screen.
-    pub fn fingerprint(self, form: &FormState) -> u64 {
+    pub fn fingerprint(self, form: &FormState, session: &carry::CarryPreviewSession) -> u64 {
         match self {
-            Self::Carry => carry::fingerprint(form),
+            Self::Carry => carry::fingerprint(form, session.draft()),
         }
     }
 
-    pub fn build(self, form: &FormState) -> Arc<dyn PreviewDocument> {
+    pub fn build(
+        self,
+        form: &FormState,
+        session: &carry::CarryPreviewSession,
+    ) -> Arc<dyn PreviewDocument> {
         match self {
-            Self::Carry => carry::build(form),
+            Self::Carry => carry::build(form, session.draft()),
         }
     }
 }
@@ -182,13 +186,27 @@ pub fn resolve_form(kind: &str, form: &FormState) -> Option<PreviewTarget> {
     provider(kind)?.resolve_form(form)
 }
 
-pub fn resolve_automatic_form(config: &Config, form: &FormState) -> Option<PreviewTarget> {
+/// What would open by itself for this form, if anything.
+///
+/// The carry preview is only automatic once the user has opened carry on this
+/// form: unlike the ledger, carry rules live on ordinary forms everywhere, and
+/// a pane appearing on all of them would be noise. Once it is open it comes
+/// first, including on an accounting form that would otherwise show its ledger:
+/// the user asked for carry, and the automatic one did not.
+pub fn resolve_automatic_form(
+    config: &Config,
+    form: &FormState,
+    carry_session: &carry::CarryPreviewSession,
+) -> Option<PreviewTarget> {
+    let carry = PreviewProvider::Local(LocalPreview::Carry);
+    if carry.automatic_enabled(config) && carry_session.is_armed_for(&carry::path_of(form)) {
+        return Some(carry::target(form));
+    }
     providers()
         .iter()
-        .filter(|provider| provider.automatic_enabled(config))
+        .filter(|provider| provider.automatic_enabled(config) && **provider != carry)
         .find_map(|provider| provider.resolve_form(form))
 }
-
 
 pub fn render_preview(
     frame: &mut Frame,
@@ -229,5 +247,73 @@ pub fn render_preview(
             Paragraph::new(format!("Loading {}…", target.kind)).style(theme.muted),
             inner,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pages::forms::state::FieldDefinition;
+
+    fn field(data_key: &str) -> FieldDefinition {
+        FieldDefinition {
+            original_display_name: data_key.to_string(),
+            display_name: data_key.to_string(),
+            data_key: data_key.to_string(),
+            data_type: "text".to_string(),
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        }
+    }
+
+    fn form() -> FormState {
+        FormState::new(
+            "sales".to_string(),
+            "invoice_lines".to_string(),
+            vec![field("document_number")],
+        )
+    }
+
+    #[test]
+    fn carry_stays_shut_on_a_form_the_user_has_not_opened_it_on() {
+        let session = carry::CarryPreviewSession::default();
+
+        assert_eq!(
+            resolve_automatic_form(&Config::default(), &form(), &session),
+            None
+        );
+    }
+
+    #[test]
+    fn carry_opens_by_itself_once_the_user_has_opened_it_on_this_form() {
+        let mut session = carry::CarryPreviewSession::default();
+        session.arm("sales/invoice_lines");
+
+        let target = resolve_automatic_form(&Config::default(), &form(), &session).unwrap();
+
+        assert_eq!(target.kind, carry::CARRY_PREVIEW_KIND);
+        assert_eq!(target.resource_id, "invoice_lines");
+    }
+
+    #[test]
+    fn arming_carry_on_one_form_leaves_the_others_alone() {
+        let mut session = carry::CarryPreviewSession::default();
+        session.arm("sales/invoices");
+
+        assert_eq!(
+            resolve_automatic_form(&Config::default(), &form(), &session),
+            None
+        );
+    }
+
+    #[test]
+    fn turning_the_automatic_carry_preview_off_keeps_it_shut() {
+        let mut config = Config::default();
+        config.carry.automatic_preview = false;
+        let mut session = carry::CarryPreviewSession::default();
+        session.arm("sales/invoice_lines");
+
+        assert_eq!(resolve_automatic_form(&config, &form(), &session), None);
     }
 }
