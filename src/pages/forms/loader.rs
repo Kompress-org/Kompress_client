@@ -51,6 +51,7 @@ pub async fn ensure_form_loaded_and_count(
             tui_pages::canvas::JiffDateOrder::DayMonthYear
         }
     });
+    form_state.carry_rules = app_state.form_navigation.fields_for_table(&path).clone();
 
     #[cfg(feature = "ui-debug")]
     {

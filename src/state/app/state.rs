@@ -542,7 +542,15 @@ impl AppState {
     }
 
     pub fn apply_form_draft_for_current_row(&mut self, path: &str) -> bool {
-        let Some((position, id, total_count, active_filter)) = self
+        let Some((
+            position,
+            id,
+            total_count,
+            active_filter,
+            carry_rules,
+            sticky_values,
+            last_row_values,
+        )) = self
             .form_state_for_path_ref(path)
             .map(|form_state| {
                 (
@@ -550,6 +558,9 @@ impl AppState {
                     form_state.id,
                     form_state.total_count,
                     form_state.active_filter.clone(),
+                    form_state.carry_rules.clone(),
+                    form_state.sticky_values.clone(),
+                    form_state.last_row_values.clone(),
                 )
             })
         else {
@@ -581,6 +592,11 @@ impl AppState {
             form_state.current_position = position;
             form_state.total_count = total_count;
             form_state.active_filter = active_filter;
+            // The draft is a snapshot of the row, not of how the form behaves:
+            // rules edited since it was cached still hold.
+            form_state.carry_rules = carry_rules;
+            form_state.sticky_values = sticky_values;
+            form_state.last_row_values = last_row_values;
             form_state.apply_filter_locked_values();
             true
         } else {

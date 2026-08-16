@@ -75,6 +75,7 @@ impl ContextualCommand for CarryCommand {
             .state
             .form_navigation
             .set_field_for_table(&path, &field, rule);
+        sync_form_rules(context, &path);
         let description = rule.map_or("nothing", |rule| rule.as_str());
         set_message(
             context,
@@ -176,11 +177,21 @@ impl ContextualCommand for CarryResetCommand {
             return CommandExecutionResult::Handled;
         };
         context.state.form_navigation.clear_fields_for_table(&path);
+        sync_form_rules(context, &path);
         set_message(
             context,
             format!("Cleared the field rules for {path}. Use :carry-save to persist it."),
         );
         CommandExecutionResult::Handled
+    }
+}
+
+/// Hand the edited rules to the live form, so the next new row uses them
+/// whether or not they are ever saved.
+fn sync_form_rules(context: &mut CommandExecutionContext<'_>, path: &str) {
+    let rules = context.state.form_navigation.fields_for_table(path).clone();
+    if let Some(form_state) = context.state.form_state_for_path(path) {
+        form_state.carry_rules = rules;
     }
 }
 

@@ -1,6 +1,8 @@
 // src/pages/forms/state.rs
 
+use crate::config::form_navigation::FieldBehaviour;
 use crate::focus_manager::{FocusTarget, Focusable};
+use crate::pages::forms::behaviour::{NewRowField, NewRowSources, resolve_new_row_values};
 use crate::pages::forms::decimal::{self, DecimalField};
 use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
@@ -13,7 +15,7 @@ use common::proto::komp_ac::table_validation::FieldValidation;
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
@@ -317,6 +319,18 @@ pub struct FormState {
     pub table_column_currencies: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
+    /// What each field is filled with on a new row, keyed by data key. Copied
+    /// from the form navigation configuration when the form is loaded and kept
+    /// in step by the `:carry` commands.
+    pub carry_rules: BTreeMap<String, FieldBehaviour>,
+    /// The last value the user entered into each field, keyed by data key. It
+    /// outlives the row it was typed on, which is what separates `sticky` from
+    /// `copy`.
+    pub sticky_values: HashMap<String, String>,
+    /// The last saved row this form stood on, keyed by data key. It is what
+    /// `copy` and `+1` read, and it deliberately survives a new row, so
+    /// clearing a new entry and starting it again lands on the same values.
+    pub last_row_values: HashMap<String, String>,
     // Server-owned validation documents translated into canvas runtime config
     // plus the original field rules for pre-save validation parity.
     #[cfg(feature = "validation")]
@@ -563,6 +577,9 @@ impl FormState {
             table_column_currencies: HashMap::new(),
             computed_recompute_version: 0,
             edit_version: 0,
+            carry_rules: BTreeMap::new(),
+            sticky_values: HashMap::new(),
+            last_row_values: HashMap::new(),
             #[cfg(feature = "validation")]
             field_validations: vec![None; len],
             #[cfg(feature = "validation")]
@@ -829,8 +846,136 @@ impl FormState {
     /// carry put back on top. Values restored here are deliberately written after
     /// the baseline is synced, so the row reads as unsaved.
     pub fn begin_new_row(&mut self) {
+        self.remember_row_left();
         self.reset_to_empty();
         self.apply_filter_locked_values();
+        self.apply_carry_rules();
+    }
+
+    /// Keep the row being blanked as the one a new row carries from — but only
+    /// when it is a saved row. Clearing a new entry and starting it over must
+    /// carry the same values rather than incrementing off its own.
+    fn remember_row_left(&mut self) {
+        if self.id == 0 {
+            return;
+        }
+        self.last_row_values = self
+            .fields
+            .iter()
+            .zip(self.values.iter())
+            .map(|(field, value)| (field.data_key.clone(), value.clone()))
+            .collect();
+    }
+
+    /// Fill the fields of a blank row from their configured rules.
+    ///
+    /// Written with `mark_unsaved`, on top of the filter-locked values and the
+    /// defaults `reset_to_empty` installs, so a carried row is one the user can
+    /// still walk away from.
+    fn apply_carry_rules(&mut self) {
+        if self.carry_rules.is_empty() {
+            return;
+        }
+        let today = self.today_date();
+        let fields = self
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(index, field)| NewRowField {
+                data_key: &field.data_key,
+                current: &self.values[index],
+                writable: self.is_carry_writable(index),
+            })
+            .collect::<Vec<_>>();
+        let resolved = resolve_new_row_values(
+            &fields,
+            &self.carry_rules,
+            &NewRowSources {
+                last_row: &self.last_row_values,
+                sticky: &self.sticky_values,
+                today: &today.to_string(),
+            },
+        );
+
+        for (index, value) in resolved.into_iter().enumerate() {
+            let Some(value) = value else {
+                continue;
+            };
+            let rule = self
+                .carry_rules
+                .get(self.fields[index].data_key.as_str())
+                .copied();
+            // The resolver works in plain text; a temporal field needs today
+            // written the way it displays it.
+            let value = match rule {
+                Some(FieldBehaviour::Today) => self.today_for_field(index, today),
+                _ => value,
+            };
+            if value.is_empty() && rule != Some(FieldBehaviour::Clear) {
+                continue;
+            }
+            self.set_field_value_with_mode(index, value, true);
+        }
+    }
+
+    /// Fields a new row's rules may write: everything the user could type into
+    /// themselves.
+    fn is_carry_writable(&self, index: usize) -> bool {
+        self.fields
+            .get(index)
+            .is_some_and(|field| !field.is_computed)
+            && !self.is_filter_locked_field(index)
+            && !self.is_reference_display(index)
+            && !self.is_child_reference(index)
+            && !self.server_owned_fields.contains(&index)
+    }
+
+    /// Record what the user just entered so a `sticky` rule can hand it back on
+    /// a later row. Only the editor's own write path calls this, so a value put
+    /// there by a script, a filter or a rule never counts as something typed.
+    fn remember_sticky_value(&mut self, index: usize) {
+        if self.is_filter_locked_field(index) {
+            return;
+        }
+        let Some((data_key, value)) = self
+            .fields
+            .get(index)
+            .zip(self.values.get(index))
+            .filter(|(_, value)| !value.is_empty())
+            .map(|(field, value)| (field.data_key.clone(), value.clone()))
+        else {
+            return;
+        };
+        self.sticky_values.insert(data_key, value);
+    }
+
+    /// Today in the timezone this user's rows are stamped in.
+    fn today_date(&self) -> civil::Date {
+        self.user_timezone
+            .as_deref()
+            .and_then(|timezone| jiff::tz::TimeZone::get(timezone).ok())
+            .map_or_else(jiff::Zoned::now, |timezone| {
+                jiff::Zoned::now().with_time_zone(timezone)
+            })
+            .date()
+    }
+
+    /// Today written the way this field displays it: a date field takes the
+    /// date, a date-and-time field the start of the day, a time-only field
+    /// nothing at all.
+    fn today_for_field(&self, index: usize, today: civil::Date) -> String {
+        let Some(semantic) = self.field_semantics.get(index).and_then(|semantic| *semantic) else {
+            return today.to_string();
+        };
+        let ClientFieldSemantic::Jiff(jiff) = semantic else {
+            return today.to_string();
+        };
+        let canonical = match jiff.field_type() {
+            JiffFieldType::Date => today.to_string(),
+            JiffFieldType::Time { .. } => return String::new(),
+            _ => today.to_datetime(civil::Time::midnight()).to_string(),
+        };
+        semantic.presentation_value(&canonical)
     }
 
     pub fn is_filter_locked_field(&self, field_index: usize) -> bool {
@@ -1326,6 +1471,7 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
+            self.remember_sticky_value(index);
             self.clear_reference_display(index);
             self.bump_edit_version();
             self.recompute_unsaved_changes();
@@ -1450,8 +1596,8 @@ impl Focusable for FormState {
 #[cfg(test)]
 mod tests {
     use super::{
-        ClientFieldSemantic, FieldDefinition, FormFilter, FormState, LoadedFormRecord,
-        ReferenceDisplayFields,
+        ClientFieldSemantic, FieldBehaviour, FieldDefinition, FormFilter, FormState,
+        LoadedFormRecord, ReferenceDisplayFields,
     };
     use crate::services::grpc_client::PostOperation;
     use common::proto::komp_ac::search::{
@@ -2362,5 +2508,156 @@ mod tests {
         assert_eq!(state.field_value(0), "");
         assert_eq!(state.field_value(1), "");
         assert!(!state.has_unsaved_changes());
+    }
+
+    fn invoice_lines_fixture() -> FormState {
+        let mut state = FormState::new(
+            "sales".to_string(),
+            "invoice_lines".to_string(),
+            vec![
+                named_semantic_field("document_number", "text"),
+                named_semantic_field("line_number", "text"),
+                named_semantic_field("issue_date", "date"),
+                named_semantic_field("item_code", "text"),
+            ],
+        );
+        state.carry_rules = [
+            ("document_number", FieldBehaviour::Copy),
+            ("line_number", FieldBehaviour::Increment),
+            ("issue_date", FieldBehaviour::Today),
+        ]
+        .into_iter()
+        .map(|(data_key, rule)| (data_key.to_string(), rule))
+        .collect();
+        // A saved row: the one a new row carries from.
+        state.id = 44;
+        state
+    }
+
+    fn today_compact() -> String {
+        jiff::Zoned::now().date().strftime("%Y%m%d").to_string()
+    }
+
+    #[test]
+    fn a_new_row_copies_increments_and_dates_the_fields_it_was_told_to() {
+        let mut state = invoice_lines_fixture();
+        state.set_field_value(0, "INV-2026-0044".to_string());
+        state.set_field_value(1, "009".to_string());
+        state.set_field_value(3, "SKU-1".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "INV-2026-0044");
+        assert_eq!(state.field_value(1), "010");
+        assert_eq!(state.field_value(2), today_compact());
+        // No rule, so the field is left the way a new row found it.
+        assert_eq!(state.field_value(3), "");
+        assert!(state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn a_field_with_nothing_to_carry_from_stays_empty() {
+        let mut state = invoice_lines_fixture();
+        state.carry_rules.remove("issue_date");
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "");
+        assert_eq!(state.field_value(1), "");
+        assert!(!state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn increment_leaves_a_value_it_cannot_raise() {
+        let mut state = invoice_lines_fixture();
+        state.carry_rules.remove("issue_date");
+        state.set_field_value(1, "draft".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn today_lands_on_a_datetime_field_at_the_start_of_the_day() {
+        let mut state = FormState::new(
+            "sales".to_string(),
+            "invoice_lines".to_string(),
+            vec![named_semantic_field("created_at", "user_datetime")],
+        );
+        state
+            .carry_rules
+            .insert("created_at".to_string(), FieldBehaviour::Today);
+        state.id = 44;
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), format!("{}000000", today_compact()));
+    }
+
+    #[test]
+    fn clearing_a_new_row_and_starting_it_again_carries_the_same_values() {
+        let mut state = invoice_lines_fixture();
+        state.set_field_value(0, "INV-2026-0044".to_string());
+        state.set_field_value(1, "009".to_string());
+
+        state.begin_new_row();
+        // What reverting a new entry does.
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "INV-2026-0044");
+        assert_eq!(state.field_value(1), "010");
+    }
+
+    #[test]
+    fn sticky_hands_back_the_last_value_the_user_entered() {
+        let mut state = invoice_lines_fixture();
+        state
+            .carry_rules
+            .insert("item_code".to_string(), FieldBehaviour::Sticky);
+        // Typed on one row, then a different row is loaded over it.
+        state.set_field_value(3, "SKU-8841".to_string());
+        state.update_from_response(LoadedFormRecord::from_position_response(
+            HashMap::from([("item_code".to_string(), "SKU-2".to_string())]),
+            1,
+        ))
+        .expect("row loads");
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(3), "SKU-8841");
+    }
+
+    #[test]
+    fn a_rule_never_overwrites_a_filter_locked_field() {
+        let mut state = invoice_lines_fixture();
+        state
+            .carry_rules
+            .insert("document_number".to_string(), FieldBehaviour::Copy);
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: Vec::new(),
+            order: None,
+            locked_values: HashMap::from([(
+                "document_number".to_string(),
+                "INV-2026-0100".to_string(),
+            )]),
+        });
+        state.values[0] = "INV-2026-0044".to_string();
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "INV-2026-0100");
+    }
+
+    #[test]
+    fn a_rule_never_writes_a_computed_field() {
+        let mut state = invoice_lines_fixture();
+        state.fields[0].is_computed = true;
+        state.values[0] = "INV-2026-0044".to_string();
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "");
     }
 }
