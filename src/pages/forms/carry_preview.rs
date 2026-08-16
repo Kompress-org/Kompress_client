@@ -63,21 +63,51 @@ pub struct CarryDraft {
     pub rule: DraftRule,
 }
 
+/// Why the preview is open, which is what decides when it shuts again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarryArm {
+    /// The user is typing a carry command. Backing the command out again takes
+    /// the preview with it -- it was only ever there to show what was being
+    /// typed.
+    Typing,
+    /// A carry command was run. The pane outlives the command bar on purpose:
+    /// setting three rules in a row should not make it flicker once per
+    /// command.
+    Committed,
+}
+
 /// What the carry preview is showing, and for which form.
-///
-/// `armed` is the form the user opened carry on. It outlives the command bar on
-/// purpose: setting three rules in a row should not make the pane flicker once
-/// per command. `draft` is the rule being typed right now, and dies with the
-/// command bar.
 #[derive(Debug, Clone, Default)]
 pub struct CarryPreviewSession {
-    armed: Option<String>,
+    armed: Option<(String, CarryArm)>,
     draft: Option<CarryDraft>,
 }
 
 impl CarryPreviewSession {
-    pub fn arm(&mut self, path: impl Into<String>) {
-        self.armed = Some(path.into());
+    /// Open the preview for as long as the command is being typed. A form that
+    /// already ran a carry command keeps the stronger reason.
+    pub fn arm_typing(&mut self, path: impl Into<String>) {
+        let path = path.into();
+        if self.armed.as_ref().is_some_and(|(armed, arm)| {
+            *armed == path && *arm == CarryArm::Committed
+        }) {
+            return;
+        }
+        self.armed = Some((path, CarryArm::Typing));
+    }
+
+    /// Open the preview until it is closed by hand.
+    pub fn arm_committed(&mut self, path: impl Into<String>) {
+        self.armed = Some((path.into(), CarryArm::Committed));
+    }
+
+    /// The command being typed is gone -- backed out, or abandoned with the
+    /// command bar. A preview that only existed to show it goes too.
+    pub fn abandon_typing(&mut self) {
+        self.draft = None;
+        if self.armed.as_ref().is_some_and(|(_, arm)| *arm == CarryArm::Typing) {
+            self.armed = None;
+        }
     }
 
     pub fn disarm(&mut self) {
@@ -86,7 +116,9 @@ impl CarryPreviewSession {
     }
 
     pub fn is_armed_for(&self, path: &str) -> bool {
-        self.armed.as_deref() == Some(path)
+        self.armed
+            .as_ref()
+            .is_some_and(|(armed, _)| armed == path)
     }
 
     pub fn set_draft(&mut self, draft: Option<CarryDraft>) {
@@ -244,7 +276,7 @@ impl PreviewDocument for CarryDocument {
 
 #[cfg(test)]
 mod tests {
-    use super::{CarryDraft, DraftRule, fingerprint, rows};
+    use super::{CarryDraft, CarryPreviewSession, DraftRule, fingerprint, rows};
     use crate::config::form_navigation::FieldBehaviour;
     use crate::pages::forms::FormState;
     use crate::pages::forms::state::FieldDefinition;
@@ -343,6 +375,38 @@ mod tests {
 
         assert!(listed[2].drafted);
         assert_eq!(listed[2].rule, None, "nothing was chosen yet");
+    }
+
+    #[test]
+    fn backing_out_of_a_half_typed_command_shuts_the_preview() {
+        let mut session = CarryPreviewSession::default();
+        session.arm_typing("sales/invoice_lines");
+        assert!(session.is_armed_for("sales/invoice_lines"));
+
+        session.abandon_typing();
+
+        assert!(!session.is_armed_for("sales/invoice_lines"));
+    }
+
+    #[test]
+    fn a_command_that_was_run_keeps_the_preview_open() {
+        let mut session = CarryPreviewSession::default();
+        session.arm_committed("sales/invoice_lines");
+
+        session.abandon_typing();
+
+        assert!(session.is_armed_for("sales/invoice_lines"));
+    }
+
+    #[test]
+    fn typing_a_command_again_does_not_weaken_one_that_was_run() {
+        let mut session = CarryPreviewSession::default();
+        session.arm_committed("sales/invoice_lines");
+
+        session.arm_typing("sales/invoice_lines");
+        session.abandon_typing();
+
+        assert!(session.is_armed_for("sales/invoice_lines"));
     }
 
     #[test]

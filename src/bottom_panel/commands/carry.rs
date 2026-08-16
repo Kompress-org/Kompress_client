@@ -16,32 +16,34 @@ use tui_pages::CompletionEntry;
 /// Keep the carry preview in step with the command bar.
 ///
 /// Called on every keystroke, so the pane opens the moment the user starts a
-/// carry command and shows the rule while it is still being typed. The preview
-/// stays armed once the command bar closes: setting several rules in a row
-/// should not make the pane appear and disappear once per command.
+/// carry command and follows the rule while it is still being typed. Backing
+/// the command out again -- down to `carr`, or to nothing -- shuts it, unless a
+/// carry command has already been run on this form.
 pub fn sync_preview(state: &mut AppState) {
-    let text = state.interaction.command_input.text().trim_start().to_string();
-    let Some(rest) = text.strip_prefix("carry") else {
-        state.carry_preview.clear_draft();
-        return;
-    };
+    let text = state
+        .interaction
+        .command_input
+        .text()
+        .trim_start()
+        .to_string();
     // `carry-save` and `carry-reset` are their own commands and change nothing
     // about the next row on their own.
-    if !(rest.is_empty() || rest.starts_with(char::is_whitespace)) {
-        state.carry_preview.clear_draft();
-        return;
-    }
-    let Some(path) = current_form_path(state) else {
+    let arguments = text
+        .strip_prefix("carry")
+        .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
+    let (Some(arguments), Some(path)) = (arguments, current_form_path(state)) else {
+        state.carry_preview.abandon_typing();
         return;
     };
-    let draft = parse_draft(rest);
-    state.carry_preview.arm(path);
+    let draft = parse_draft(arguments);
+    state.carry_preview.arm_typing(path);
     state.carry_preview.set_draft(draft);
 }
 
-/// Forget the half-typed rule. The pane itself stays.
+/// The command bar is gone. A preview that was only showing what was being
+/// typed goes with it; one a carry command opened stays.
 pub fn forget_draft(state: &mut AppState) {
-    state.carry_preview.clear_draft();
+    state.carry_preview.abandon_typing();
 }
 
 fn current_form_path(state: &AppState) -> Option<String> {
@@ -125,6 +127,9 @@ impl ContextualCommand for CarryCommand {
         if arguments.trim().is_empty() {
             let listing = list_rules(context, &path);
             set_message(context, listing);
+            // Asking what the form does is asking to see it, so the preview
+            // stays after the command bar closes.
+            context.state.carry_preview.arm_committed(&path);
             return CommandExecutionResult::Handled;
         }
         let (field, rule) = match parse_carry(arguments) {
@@ -143,6 +148,8 @@ impl ContextualCommand for CarryCommand {
             .form_navigation
             .set_field_for_table(&path, &field, rule);
         sync_form_rules(context, &path);
+        // The rule is real now, so the preview stays until it is closed.
+        context.state.carry_preview.arm_committed(&path);
         let description = rule.map_or("nothing", |rule| rule.as_str());
         set_message(
             context,

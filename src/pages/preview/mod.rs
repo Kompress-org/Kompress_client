@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn carry_opens_by_itself_once_the_user_has_opened_it_on_this_form() {
         let mut session = carry::CarryPreviewSession::default();
-        session.arm("sales/invoice_lines");
+        session.arm_committed("sales/invoice_lines");
 
         let target = resolve_automatic_form(&Config::default(), &form(), &session).unwrap();
 
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn arming_carry_on_one_form_leaves_the_others_alone() {
         let mut session = carry::CarryPreviewSession::default();
-        session.arm("sales/invoices");
+        session.arm_committed("sales/invoices");
 
         assert_eq!(
             resolve_automatic_form(&Config::default(), &form(), &session),
@@ -312,7 +312,7 @@ mod tests {
         let mut config = Config::default();
         config.carry.automatic_preview = false;
         let mut session = carry::CarryPreviewSession::default();
-        session.arm("sales/invoice_lines");
+        session.arm_committed("sales/invoice_lines");
 
         assert_eq!(resolve_automatic_form(&config, &form(), &session), None);
     }
