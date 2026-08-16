@@ -7,22 +7,18 @@
 
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
-use crate::pages::preview::{PreviewContent, PreviewDocument, PreviewProvider, PreviewTarget};
+use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use ratatui::{
     Frame,
     layout::Rect,
     text::{Line, Span},
     widgets::Paragraph,
 };
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 pub const CARRY_PREVIEW_KIND: &str = "carry";
 
-pub struct CarryPreviewProvider;
-
-pub static CARRY_PREVIEW_PROVIDER: CarryPreviewProvider = CarryPreviewProvider;
+pub const DESCRIPTION: &str = "Show what the next new row would be filled with";
 
 pub fn target(form: &FormState) -> PreviewTarget {
     PreviewTarget::new(
@@ -63,59 +59,27 @@ pub fn rows(form: &FormState) -> Vec<CarryRow> {
         .collect()
 }
 
-/// Everything the next row's values are a function of. The preview is rebuilt
-/// when this changes and left alone when it does not, which keeps a per-frame
-/// clone of the form off the render path.
-///
-/// The two source maps are hashed outright rather than trusted to move with
-/// `edit_version`. Sorting a handful of entries each frame is far cheaper than
-/// the clone this avoids, and it leaves no way for a source to change behind a
-/// version number that happened not to bump.
+/// The form this preview describes, so a visible preview can find the form it
+/// has to keep up with.
+pub fn form_path(target: &PreviewTarget) -> String {
+    format!("{}/{}", target.profile_name, target.resource_id)
+}
+
+/// Whether the preview would still show the same thing. The form owns this: it
+/// is the one that knows every input `begin_new_row` reads.
 pub fn fingerprint(form: &FormState) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    form.id.hash(&mut hasher);
-    form.edit_version.hash(&mut hasher);
-    form.carry_rules.hash(&mut hasher);
-    hash_unordered(&form.sticky_values, &mut hasher);
-    hash_unordered(&form.last_row_values, &mut hasher);
-    if let Some(filter) = &form.active_filter {
-        hash_unordered(&filter.locked_values, &mut hasher);
-    }
-    hasher.finish()
+    form.new_row_fingerprint()
 }
 
-/// Hash a map by its sorted entries, so an unchanged map hashes the same way
-/// twice regardless of how it happens to be laid out.
-fn hash_unordered(values: &std::collections::HashMap<String, String>, hasher: &mut DefaultHasher) {
-    let mut entries = values.iter().collect::<Vec<_>>();
-    entries.sort_unstable();
-    entries.hash(hasher);
+pub fn build(form: &FormState) -> Arc<dyn PreviewDocument> {
+    Arc::new(CarryDocument {
+        rows: rows(form),
+        table: form.table_name.clone(),
+    })
 }
 
-pub fn document(rows: Vec<CarryRow>, table: String) -> Arc<dyn PreviewDocument> {
-    Arc::new(CarryDocument { rows, table })
-}
-
-impl PreviewProvider for CarryPreviewProvider {
-    fn kind(&self) -> &'static str {
-        CARRY_PREVIEW_KIND
-    }
-
-    fn description(&self) -> &'static str {
-        "Show what the next new row would be filled with"
-    }
-
-    fn content(&self) -> PreviewContent<'_> {
-        PreviewContent::Local
-    }
-
-    fn resolve_form(&self, form: &FormState) -> Option<PreviewTarget> {
-        Some(target(form))
-    }
-
-    fn pending_title(&self, target: &PreviewTarget) -> String {
-        format!("Next row · {}", target.resource_id)
-    }
+pub fn pending_title(target: &PreviewTarget) -> String {
+    format!("Next row · {}", target.resource_id)
 }
 
 #[derive(Debug)]
@@ -255,18 +219,5 @@ mod tests {
         let mut edited = form.clone();
         edited.set_field_value(1, "010".to_string());
         assert_ne!(fingerprint(&form), fingerprint(&edited));
-
-        let mut reruled = form.clone();
-        reruled
-            .carry_rules
-            .insert("item_code".to_string(), FieldBehaviour::Sticky);
-        assert_ne!(fingerprint(&form), fingerprint(&reruled));
-
-        // A source moving on its own, with no edit to bump the version.
-        let mut restuck = form.clone();
-        restuck
-            .sticky_values
-            .insert("item_code".to_string(), "SKU-8841".to_string());
-        assert_ne!(fingerprint(&form), fingerprint(&restuck));
     }
 }

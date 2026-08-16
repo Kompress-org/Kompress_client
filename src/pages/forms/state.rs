@@ -15,7 +15,9 @@ use common::proto::komp_ac::table_validation::FieldValidation;
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
@@ -411,6 +413,14 @@ impl FormFilter {
     pub fn restricts_rows(&self) -> bool {
         !self.free_query.trim().is_empty() || !self.constraints.is_empty()
     }
+}
+
+/// Hash a map by its sorted entries, so an unchanged map hashes the same way
+/// twice regardless of how it happens to be laid out.
+fn hash_sorted(values: &HashMap<String, String>, hasher: &mut DefaultHasher) {
+    let mut entries = values.iter().collect::<Vec<_>>();
+    entries.sort_unstable();
+    entries.hash(hasher);
 }
 
 impl FormState {
@@ -958,6 +968,39 @@ impl FormState {
                 jiff::Zoned::now().with_time_zone(timezone)
             })
             .date()
+    }
+
+    /// Everything [`FormState::begin_new_row`] reads when it fills a new row,
+    /// hashed. Two forms with the same fingerprint would build the same new row,
+    /// so anything cached off a new row can be kept until this moves.
+    ///
+    /// It lives here because this is what knows the full set of inputs: the
+    /// rules, the three sources they draw from, and — for a `today` rule — the
+    /// date, which moves on its own at midnight with nothing else changing.
+    pub fn new_row_fingerprint(&self) -> u64 {
+        self.new_row_fingerprint_on(self.today_date())
+    }
+
+    fn new_row_fingerprint_on(&self, today: civil::Date) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.id.hash(&mut hasher);
+        self.edit_version.hash(&mut hasher);
+        self.carry_rules.hash(&mut hasher);
+        hash_sorted(&self.sticky_values, &mut hasher);
+        hash_sorted(&self.last_row_values, &mut hasher);
+        if let Some(filter) = &self.active_filter {
+            hash_sorted(&filter.locked_values, &mut hasher);
+        }
+        // Only where a rule actually reads the clock: a form without one must
+        // not rebuild everything it caches once a day for no reason.
+        if self
+            .carry_rules
+            .values()
+            .any(|rule| *rule == FieldBehaviour::Today)
+        {
+            today.to_string().hash(&mut hasher);
+        }
+        hasher.finish()
     }
 
     /// Today written the way this field displays it: a date field takes the
@@ -2576,6 +2619,55 @@ mod tests {
         state.begin_new_row();
 
         assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn the_new_row_fingerprint_moves_when_only_the_date_has() {
+        let state = invoice_lines_fixture();
+        let today = jiff::civil::date(2026, 8, 16);
+        let tomorrow = jiff::civil::date(2026, 8, 17);
+
+        // The fixture has a `today` rule, so a new day is a different new row
+        // even though nothing else about the form moved.
+        assert_ne!(
+            state.new_row_fingerprint_on(today),
+            state.new_row_fingerprint_on(tomorrow)
+        );
+    }
+
+    #[test]
+    fn a_form_that_never_asks_for_the_date_is_not_stirred_by_it() {
+        let mut state = invoice_lines_fixture();
+        state.carry_rules.remove("issue_date");
+
+        assert_eq!(
+            state.new_row_fingerprint_on(jiff::civil::date(2026, 8, 16)),
+            state.new_row_fingerprint_on(jiff::civil::date(2026, 8, 17))
+        );
+    }
+
+    #[test]
+    fn the_new_row_fingerprint_moves_when_a_source_does() {
+        let state = invoice_lines_fixture();
+        let today = jiff::civil::date(2026, 8, 16);
+
+        let mut restuck = state.clone();
+        restuck
+            .sticky_values
+            .insert("item_code".to_string(), "SKU-8841".to_string());
+        assert_ne!(
+            state.new_row_fingerprint_on(today),
+            restuck.new_row_fingerprint_on(today)
+        );
+
+        let mut reruled = state.clone();
+        reruled
+            .carry_rules
+            .insert("item_code".to_string(), FieldBehaviour::Sticky);
+        assert_ne!(
+            state.new_row_fingerprint_on(today),
+            reruled.new_row_fingerprint_on(today)
+        );
     }
 
     #[test]

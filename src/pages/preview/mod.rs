@@ -1,10 +1,11 @@
 pub mod runtime;
 
-use crate::config::colors::themes::Theme;
 use crate::config::binds::Config;
+use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
+use crate::pages::forms::carry_preview as carry;
+use crate::pages::ledger::preview as ledger;
 use crate::services::grpc_client::GrpcClient;
-use async_trait::async_trait;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -64,53 +65,113 @@ pub enum PreviewViewState {
     Error(String),
 }
 
-/// Where a preview's content comes from. A provider says this once, and the
-/// answer decides whether it must supply a loader at all — so a preview built
-/// from state the client already holds has no unreachable fetch to write.
-pub enum PreviewContent<'a> {
-    /// Fetched from the server by this loader.
-    Remote(&'a dyn RemotePreviewLoader),
-    /// Built by whoever holds the state it is made from, and handed to the
-    /// runtime through [`PreviewRuntime::seed_local_view`].
-    Local,
+/// Every preview the client knows how to show. The list is closed, so adding
+/// one is a compiler error everywhere it has to be handled rather than a
+/// surprise at runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreviewProvider {
+    /// Fetched from the server.
+    Remote(RemotePreview),
+    /// Built here, from state the client already holds.
+    Local(LocalPreview),
 }
 
-impl PreviewContent<'_> {
-    pub fn is_local(&self) -> bool {
-        matches!(self, Self::Local)
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemotePreview {
+    Ledger,
 }
 
-#[async_trait]
-pub trait RemotePreviewLoader: Sync {
-    async fn load(
-        &self,
-        grpc_client: &mut GrpcClient,
-        target: &PreviewTarget,
-    ) -> Result<Arc<dyn PreviewDocument>, String>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalPreview {
+    Carry,
 }
 
-pub trait PreviewProvider: Sync {
-    fn kind(&self) -> &'static str;
-    fn description(&self) -> &'static str;
-    fn automatic_enabled(&self, _config: &Config) -> bool {
-        false
-    }
-    fn content(&self) -> PreviewContent<'_>;
-    fn resolve_form(&self, form: &FormState) -> Option<PreviewTarget>;
-    fn pending_title(&self, target: &PreviewTarget) -> String;
-}
-
-static PROVIDERS: [&dyn PreviewProvider; 2] = [
-    &crate::pages::ledger::preview::LEDGER_PREVIEW_PROVIDER,
-    &crate::pages::forms::carry_preview::CARRY_PREVIEW_PROVIDER,
+pub const PROVIDERS: [PreviewProvider; 2] = [
+    PreviewProvider::Remote(RemotePreview::Ledger),
+    PreviewProvider::Local(LocalPreview::Carry),
 ];
 
-pub fn providers() -> &'static [&'static dyn PreviewProvider] {
+impl PreviewProvider {
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Remote(RemotePreview::Ledger) => ledger::LEDGER_PREVIEW_KIND,
+            Self::Local(LocalPreview::Carry) => carry::CARRY_PREVIEW_KIND,
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Remote(RemotePreview::Ledger) => ledger::DESCRIPTION,
+            Self::Local(LocalPreview::Carry) => carry::DESCRIPTION,
+        }
+    }
+
+    /// Whether this preview opens by itself as the user moves between rows.
+    pub fn automatic_enabled(self, config: &Config) -> bool {
+        match self {
+            Self::Remote(RemotePreview::Ledger) => config.ledger.automatic_preview,
+            Self::Local(LocalPreview::Carry) => false,
+        }
+    }
+
+    /// What this preview would show for the given form, if anything.
+    pub fn resolve_form(self, form: &FormState) -> Option<PreviewTarget> {
+        match self {
+            Self::Remote(RemotePreview::Ledger) => ledger::resolve_form(form),
+            Self::Local(LocalPreview::Carry) => Some(carry::target(form)),
+        }
+    }
+
+    /// The pane's title before its contents exist.
+    pub fn pending_title(self, target: &PreviewTarget) -> String {
+        match self {
+            Self::Remote(RemotePreview::Ledger) => ledger::pending_title(target),
+            Self::Local(LocalPreview::Carry) => carry::pending_title(target),
+        }
+    }
+}
+
+impl RemotePreview {
+    pub async fn load(
+        self,
+        grpc_client: &mut GrpcClient,
+        target: &PreviewTarget,
+    ) -> Result<Arc<dyn PreviewDocument>, String> {
+        match self {
+            Self::Ledger => ledger::load(grpc_client, target).await,
+        }
+    }
+}
+
+impl LocalPreview {
+    /// The form this preview is built from. A visible preview finds its form
+    /// through here, so the runtime never has to know how a target is spelled.
+    pub fn form_path(self, target: &PreviewTarget) -> String {
+        match self {
+            Self::Carry => carry::form_path(target),
+        }
+    }
+
+    /// Whether the form would still produce the same document. Cheap, so it can
+    /// be asked every frame the preview is on screen.
+    pub fn fingerprint(self, form: &FormState) -> u64 {
+        match self {
+            Self::Carry => carry::fingerprint(form),
+        }
+    }
+
+    pub fn build(self, form: &FormState) -> Arc<dyn PreviewDocument> {
+        match self {
+            Self::Carry => carry::build(form),
+        }
+    }
+}
+
+pub fn providers() -> &'static [PreviewProvider] {
     &PROVIDERS
 }
 
-pub fn provider(kind: &str) -> Option<&'static dyn PreviewProvider> {
+pub fn provider(kind: &str) -> Option<PreviewProvider> {
     providers()
         .iter()
         .copied()
@@ -127,6 +188,7 @@ pub fn resolve_automatic_form(config: &Config, form: &FormState) -> Option<Previ
         .filter(|provider| provider.automatic_enabled(config))
         .find_map(|provider| provider.resolve_form(form))
 }
+
 
 pub fn render_preview(
     frame: &mut Frame,

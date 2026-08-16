@@ -501,14 +501,14 @@ impl ActionExecutor {
                     return;
                 };
 
-                // A locally built view is already current — its fingerprint says
-                // so — and nothing would rebuild it once the form stops being
-                // the active page, so dropping it here would leave the pane
-                // empty for good.
-                if !crate::pages::preview::provider(&target.kind)
-                    .is_some_and(|provider| provider.content().is_local())
+                state.preview.invalidate(Some(target.clone()));
+                // A local preview is built here and now, out of the form the
+                // user is looking at, so opening one never depends on something
+                // else having kept it warm.
+                if let Some(crate::pages::preview::PreviewProvider::Local(local)) =
+                    crate::pages::preview::provider(&target.kind)
                 {
-                    state.preview.invalidate(Some(target.clone()));
+                    crate::ui::handlers::previews::refresh_local(state, local, &target);
                 }
                 let target = AppView::Preview { target };
 
