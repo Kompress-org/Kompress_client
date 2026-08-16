@@ -10,7 +10,179 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
----
+### Added
+
+- **`carry` command** — choose what a form field is filled with when a new row
+  appears, per table. A rule can copy the value from the last saved row this
+  form stood on (`copy`), keep the value you last typed on any row (`sticky`),
+  raise a trailing number (`+1`), write today's date in the field's display
+  format (`today`), force an empty field (`clear`), or leave the new row's
+  default alone (`unset`). `:carry <field> <rule>` sets a rule, `:carry <field>
+  default` removes it, `:carry-reset` drops every override, and `:carry-save`
+  writes the current rules into `default_form_navigation.toml` — all with
+  completions for field names and rules.
+- **Form behaviour configuration** — `default_form_navigation.toml` now
+  describes what a form page does when the row changes, with per-table
+  overrides keyed by `profile/table`: where the cursor lands (`[cursor]` —
+  `preserve`, `start`, `end` or a named field, plus a column placement) and the
+  per-field carry rules above. A rule never overwrites a value a filter locked
+  or a new row installed.
+- **Script permissions respected** — table-script actions are only offered and
+  executed when the server's permission check passes, instead of being gated by
+  a role name.
+
+### Changed
+
+- **Cursor behaviour and data movement between rows** — the cursor-preservation
+  work from 0.8.45 grew into a full behaviour model wired through the form
+  state: when the row changes, the engine decides where the cursor lands and
+  what each field is filled with. `:cursor` and `:cursor-column` adjust the
+  active table's policy at runtime, and the runtime commands and the config
+  file share one engine.
+- **Redundant form logic removed** — the forms page state and UI service were
+  deduplicated, folding repeated loader and picker paths into one.
+
+## [v0.8.45] — 2026-08-16
+
+### Added
+
+- **Dynamic themes with live preview** — the theme command gained a preview
+  mode that renders the chosen theme before it is applied, so the current theme
+  stays until the switch is accepted.
+- **Cursor preservation, saved to the config** — where the cursor lands after a
+  form row changes is configurable per table and persisted to
+  `default_form_navigation.toml`; preservation is tracked separately for the
+  row and the character column.
+
+### Changed
+
+- **Aliasing also moves column position** — column pickers and the
+  import/export schema follow the alias order, so a column moved in the
+  definition workspace appears moved everywhere else.
+
+## [v0.8.44] — 2026-08-14
+
+### Added
+
+- **Config can disable the automatic preview** — a new option turns off the
+  preview that opens automatically; the preview stays available on demand.
+- **Preview generalized** — the preview pane was generalized beyond the ledger
+  into a reusable buffer feature, and the preview command moved into the
+  command bar.
+
+## [v0.8.43] — 2026-08-14
+
+### Added
+
+- **Preview pane in the client** — a dedicated pane previews the resolved row
+  for the highlighted entry — in the ledger first — showing how the data reads
+  after aliases, links and formatting are applied. The pane is a first-class
+  buffer with its own state and tests.
+- **Command bar scalable and redesigned** — the command bar was rewritten into
+  per-command modules with shared helpers, and a profile picker now runs from
+  the command bar, replacing the previous profile-switching flow.
+
+## [v0.8.42] — 2026-08-13
+
+### Added
+
+- **Form catalog** — forms and pickers are driven by the server's new
+  `GetTableCatalog` instead of locally assembled lists, so the menu of tables
+  matches exactly what the caller may work with.
+- **Global tables** — global (profile-independent) tables are selectable and
+  behave as global from the client, including inside the pickers.
+- **FK columns can be referenced directly** — pickers can jump straight to a
+  foreign-key column and resolve its target.
+- **`account` as a string** — account fields are sent and displayed as the
+  slash-delimited account path; the ledger and form scripts use the alias
+  instead of `account_id`.
+- **Automatic account creation** — when a posted account path does not exist,
+  the client asks whether to create the account and does so on confirmation
+  instead of failing the row.
+- **Search on the alias architecture** — full-text and structured search were
+  moved to the server's new alias-based lookup.
+
+## [v0.8.40] — 2026-08-12
+
+### Added
+
+- **Dynamic roles come from the server** — the client no longer decides roles:
+  it caches the login role returned by the server and renders pages from it,
+  and the register page dropped its client-side role picker.
+- **Permissions-driven display** — what the client shows and allows is based on
+  the server's permission response, with the server as the single source of
+  truth.
+- **Archiving in the data menu** — rows are versioned for archiving; the data
+  menu displays archived and versioned rows, and a new `:archive` command
+  archives the current row version after a confirmation dialog.
+- **Password reset** — the client implements the reset-password flow.
+
+## [v0.8.39] — 2026-08-08
+
+### Added
+
+- **Go-to-definition (`gd`)** — a binding jumps from a foreign-key field to the
+  referenced row — now resolved through the child FK — with a picker for the
+  target.
+- **Filtering in pickers** — form pickers filter choices by column constraints
+  on the server side, and the filter UI was reworked.
+- **Display masks as data** — a mask can now be part of the stored value, and
+  the add-validation screen exposes the choice.
+- **Accounts as strings** — accounts are displayed and submitted as path
+  strings, aligning the client with the server's account field.
+- **Table-definition column types** — the add-table screen consumes the
+  server's column-type vocabulary (types, per-column currency, predefined
+  order) instead of its own list.
+- **Keybindings unified** — keybindings are generated from the same macro as
+  tui-pages, and key sequences no longer expire on a timeout.
+
+## [v0.8.37] — 2026-08-03
+
+### Added
+
+- **Aliases are macros** — the alias system became macros: reusable command
+  sequences defined in `default_macros.toml`, with a better macro design and
+  polish.
+- **Bubbling architecture** — page choices and events register and bubble
+  through a unified executor instead of per-page handlers, and the choice
+  surfaces (suggestions, pickers, menus) were generalized behind the new
+  interaction vocabulary.
+- **Idempotent form requests** — form write requests carry an idempotency key,
+  so a retried submission cannot duplicate a row.
+
+### Changed
+
+- **Picker, suggestions and command bar redesigned** — the three surfaces were
+  rebuilt on the generalized choice architecture.
+- **Runtime theme state** — a theme state was introduced (finished in 0.8.45),
+  plus ESC and focus fixes across the pickers.
+
+## [v0.8.35] — 2026-07-29
+
+### Added
+
+- **Multirow references** — a field can reference several rows at once; the
+  link display renders multi-row targets and the add-table screen configures
+  them.
+- **Quantity ledger in table definition** — the add-table screen exposes the
+  quantity-ledger choice for a column.
+- **Account tables are automatic** — the account table and its data are
+  maintained automatically; the client stopped recomputing account data
+  locally, and `account` is always a foreign key from now on.
+
+## [v0.8.34] — 2026-07-27
+
+### Added
+
+- **Automatic accounting** — accounting setup in the add-table screen became
+  automatic, and the manual accounting handlers, scripts and page loaders were
+  removed as legacy.
+- **Accounting period** — the add-table screen configures the accounting
+  period.
+- **Local timezone display** — values render in the user's local timezone,
+  separate from how they are stored, with a config toggle; the forms state was
+  reworked around it.
+- **Currency for profile** — the add-table screen handles the profile currency.
 
 ## [v0.8.31] — 2026-07-21
 
