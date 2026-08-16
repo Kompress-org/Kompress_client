@@ -802,7 +802,10 @@ fn row_to_table_data(
         let Some(data_type) = table.type_map.get(target_column) else {
             continue;
         };
-        let raw = row.get(index).map(|value| value.trim()).unwrap_or("");
+        // A cell is sent exactly as the file supplied it. Trimming here would
+        // make an imported value differ from what the file visibly contains,
+        // and would let the CSV path accept spellings the form path rejects.
+        let raw = row.get(index).map(String::as_str).unwrap_or("");
         data.insert(target_column.clone(), csv_value_to_proto(raw, data_type)?);
     }
     Ok(PostTableDataBulkRow { data })
