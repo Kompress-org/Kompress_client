@@ -132,6 +132,10 @@ impl CommandBarState {
     pub fn set_completions(&mut self, entries: Vec<CompletionEntry>) {
         self.prompt.set_completions(entries);
     }
+
+    pub fn set_completions_preserving_cycle(&mut self, entries: Vec<CompletionEntry>) {
+        self.prompt.set_completions_preserving_cycle(entries);
+    }
 }
 
 impl Default for CommandBarState {

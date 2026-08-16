@@ -312,16 +312,38 @@ impl ActionExecutor {
                 RoutingOutcome::none()
             }
             Some(KeybindActionCommand::CommandAutocomplete) => {
+                let was_cycling = state
+                    .interaction
+                    .command_input
+                    .is_completion_cycle_active();
                 if state.interaction.command_input.completion_next() {
                     command_resolver.touch();
-                    crate::bottom_panel::commands::theme::preview::sync(state);
+                    if was_cycling {
+                        crate::bottom_panel::commands::theme::preview::sync(state);
+                    } else {
+                        CommandHandler::refresh_completions_preserving_cycle(
+                            state,
+                            command_resolver,
+                        );
+                    }
                 }
                 RoutingOutcome::none()
             }
             Some(KeybindActionCommand::CommandAutocompletePrevious) => {
+                let was_cycling = state
+                    .interaction
+                    .command_input
+                    .is_completion_cycle_active();
                 if state.interaction.command_input.completion_previous() {
                     command_resolver.touch();
-                    crate::bottom_panel::commands::theme::preview::sync(state);
+                    if was_cycling {
+                        crate::bottom_panel::commands::theme::preview::sync(state);
+                    } else {
+                        CommandHandler::refresh_completions_preserving_cycle(
+                            state,
+                            command_resolver,
+                        );
+                    }
                 }
                 RoutingOutcome::none()
             }

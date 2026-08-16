@@ -19,6 +19,21 @@ impl CommandHandler {
         state: &mut AppState,
         command_resolver: &CommandResolver<ResolvedAction>,
     ) {
+        Self::refresh_completions_with_cycle(state, command_resolver, false);
+    }
+
+    pub fn refresh_completions_preserving_cycle(
+        state: &mut AppState,
+        command_resolver: &CommandResolver<ResolvedAction>,
+    ) {
+        Self::refresh_completions_with_cycle(state, command_resolver, true);
+    }
+
+    fn refresh_completions_with_cycle(
+        state: &mut AppState,
+        command_resolver: &CommandResolver<ResolvedAction>,
+        preserve_cycle: bool,
+    ) {
         let profile_names = state
             .profile_tree
             .profiles
@@ -66,7 +81,14 @@ impl CommandHandler {
             &command_resolver.registry,
             &context,
         );
-        state.interaction.command_input.set_completions(entries);
+        if preserve_cycle {
+            state
+                .interaction
+                .command_input
+                .set_completions_preserving_cycle(entries);
+        } else {
+            state.interaction.command_input.set_completions(entries);
+        }
         crate::bottom_panel::commands::theme::preview::sync(state);
         crate::bottom_panel::commands::carry::sync_preview(state);
     }
