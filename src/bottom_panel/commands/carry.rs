@@ -19,8 +19,6 @@ pub static CARRY_COMMAND: CarryCommand = CarryCommand;
 pub static CARRY_SAVE_COMMAND: CarrySaveCommand = CarrySaveCommand;
 pub static CARRY_RESET_COMMAND: CarryResetCommand = CarryResetCommand;
 
-const DESCRIPTION: &str = "New row field rule";
-
 impl ContextualCommand for CarryCommand {
     fn name(&self) -> &'static str {
         "carry"
@@ -30,8 +28,10 @@ impl ContextualCommand for CarryCommand {
         "Choose what a form field is filled with on a new row"
     }
 
+    /// No arguments lists the table's rules rather than complaining, so the
+    /// command answers "what does this form do?" as well as changing it.
     fn arguments(&self) -> CommandArguments {
-        CommandArguments::Required
+        CommandArguments::Optional
     }
 
     fn complete(
@@ -41,12 +41,18 @@ impl ContextualCommand for CarryCommand {
     ) -> Vec<CompletionEntry> {
         let tokens = arguments.split_whitespace().collect::<Vec<_>>();
         let at_new_token = arguments.chars().last().is_some_and(char::is_whitespace);
+        let describe = |field: &str| {
+            context
+                .carry_rules
+                .get(field)
+                .map_or_else(|| "not set".to_string(), |rule| rule.as_str().to_string())
+        };
         match tokens.as_slice() {
-            [] => field_completions("", context, "carry "),
-            [field] if !at_new_token => field_completions(field, context, "carry "),
-            [field] => value_completions("", &format!("carry {field}"), &rules(), DESCRIPTION),
+            [] => field_completions("", context, "carry ", describe),
+            [field] if !at_new_token => field_completions(field, context, "carry ", describe),
+            [field] => value_completions("", &format!("carry {field}"), &rules()),
             [field, rule] if !at_new_token => {
-                value_completions(rule, &format!("carry {field}"), &rules(), DESCRIPTION)
+                value_completions(rule, &format!("carry {field}"), &rules())
             }
             _ => Vec::new(),
         }
@@ -60,6 +66,11 @@ impl ContextualCommand for CarryCommand {
         let Some(path) = form_path(context, "carry") else {
             return CommandExecutionResult::Handled;
         };
+        if arguments.trim().is_empty() {
+            let listing = list_rules(context, &path);
+            set_message(context, listing);
+            return CommandExecutionResult::Handled;
+        }
         let (field, rule) = match parse_carry(arguments) {
             Ok(parsed) => parsed,
             Err(message) => {
@@ -195,9 +206,27 @@ fn sync_form_rules(context: &mut CommandExecutionContext<'_>, path: &str) {
     }
 }
 
-fn rules() -> Vec<&'static str> {
-    std::iter::once("default")
-        .chain(FieldBehaviour::ALL.iter().map(FieldBehaviour::as_str))
+/// What the table fills new rows with, as one line for the message area.
+fn list_rules(context: &CommandExecutionContext<'_>, path: &str) -> String {
+    let rules = context.state.form_navigation.fields_for_table(path);
+    if rules.is_empty() {
+        return format!("No new-row field rules for {path}.");
+    }
+    let listing = rules
+        .iter()
+        .map(|(field, rule)| format!("{field}: {}", rule.as_str()))
+        .collect::<Vec<_>>()
+        .join("  ");
+    format!("{path} fills new rows — {listing}")
+}
+
+fn rules() -> Vec<(&'static str, &'static str)> {
+    std::iter::once(("default", "whatever the table falls back to"))
+        .chain(
+            FieldBehaviour::ALL
+                .iter()
+                .map(|rule| (rule.as_str(), rule.description())),
+        )
         .collect()
 }
 

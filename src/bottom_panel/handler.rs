@@ -43,11 +43,23 @@ impl CommandHandler {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let carry_rules = state
+            .current_view_profile_name
+            .as_deref()
+            .zip(state.current_view_table_name.as_deref())
+            .map(|(profile, table)| {
+                state
+                    .form_navigation
+                    .fields_for_table(&format!("{profile}/{table}"))
+                    .clone()
+            })
+            .unwrap_or_default();
         let command_input = &state.interaction.command_input;
         let context = crate::bottom_panel::commands::CommandCompletionContext {
             theme_names: command_input.theme_names(),
             profile_names: &profile_names,
             form_columns: &form_columns,
+            carry_rules,
         };
         let entries = crate::bottom_panel::commands::completions(
             command_input.text(),

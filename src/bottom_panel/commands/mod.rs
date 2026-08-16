@@ -5,8 +5,10 @@ mod preview;
 mod shared;
 pub mod theme;
 
+use crate::config::form_navigation::FieldBehaviour;
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;
+use std::collections::BTreeMap;
 use crate::navigation::Page;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -16,6 +18,10 @@ pub struct CommandCompletionContext<'a> {
     pub theme_names: &'a [String],
     pub profile_names: &'a [String],
     pub form_columns: &'a [String],
+    /// New-row rules for the active form table, so `:carry` can show what each
+    /// field is already set to. Owned rather than borrowed: the completion list
+    /// is built while the command input is being written to.
+    pub carry_rules: BTreeMap<String, FieldBehaviour>,
 }
 
 pub struct CommandExecutionContext<'a> {
@@ -35,6 +41,9 @@ pub enum CommandExecutionResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandArguments {
     None,
+    /// Runs with or without arguments, and completes with the space a user who
+    /// means to pass some would type next.
+    Optional,
     Required,
 }
 
@@ -99,7 +108,9 @@ pub fn completions(
         if input.is_empty() || command.name().starts_with(input) {
             let insert_text = match command.arguments() {
                 CommandArguments::None => command.name().to_string(),
-                CommandArguments::Required => format!("{} ", command.name()),
+                CommandArguments::Optional | CommandArguments::Required => {
+                    format!("{} ", command.name())
+                }
             };
             entries.push(
                 CompletionEntry::new(command.name(), command.description())
@@ -173,7 +184,7 @@ fn execute_form_row_command(input: &str, context: &mut CommandExecutionContext<'
 
 #[cfg(test)]
 mod tests {
-    use super::{CommandCompletionContext, completions};
+    use super::{BTreeMap, CommandCompletionContext, completions};
     use crate::interaction::command_registry;
 
     fn context<'a>(themes: &'a [String], profiles: &'a [String]) -> CommandCompletionContext<'a> {
@@ -181,6 +192,7 @@ mod tests {
             theme_names: themes,
             profile_names: profiles,
             form_columns: &[],
+            carry_rules: BTreeMap::new(),
         }
     }
 

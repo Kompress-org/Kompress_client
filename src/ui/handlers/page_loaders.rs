@@ -5,6 +5,7 @@ use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
 use crate::pages::forms;
+use crate::pages::forms::carry_preview;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
@@ -155,6 +156,32 @@ pub async fn process_page_loaders(
             needs_redraw |=
                 handle_position_change(grpc_client, app_state, path, &mut command_message).await;
             app_state.interaction.command_message = command_message;
+        }
+
+        // Kept current whether or not the preview is open: an unchanged form
+        // costs a hash per frame, and opening the pane must not wait a frame
+        // for its contents.
+        if let Some((target, fingerprint)) = app_state
+            .form_state_for_path_ref(path)
+            .map(|form| {
+                (
+                    carry_preview::target(form),
+                    carry_preview::fingerprint(form),
+                )
+            })
+            .filter(|(target, fingerprint)| {
+                app_state.preview.needs_local_view(target, *fingerprint)
+            })
+        {
+            let document = app_state.form_state_for_path_ref(path).map(|form| {
+                carry_preview::document(carry_preview::rows(form), form.table_name.clone())
+            });
+            if let Some(document) = document {
+                app_state
+                    .preview
+                    .seed_local_view(target, fingerprint, document);
+                needs_redraw = true;
+            }
         }
 
         let form_is_focused = buffer_state

@@ -22,9 +22,25 @@ pub static CURSOR_COMMAND: CursorCommand = CursorCommand;
 pub static CURSOR_COLUMN_COMMAND: CursorColumnCommand = CursorColumnCommand;
 pub static CURSOR_SAVE_COMMAND: CursorSaveCommand = CursorSaveCommand;
 
-const ROW_PLACEMENTS: [&str; 5] = ["default", "preserve", "start", "end", "field"];
-const COLUMN_PLACEMENTS: [&str; 4] = ["default", "preserve", "start", "end"];
-const DESCRIPTION: &str = "Form cursor placement";
+const ROW_PLACEMENTS: [(&str, &str); 5] = [
+    ("default", "whatever the form falls back to"),
+    ("preserve", "the field the cursor was already on"),
+    ("start", "the first editable field"),
+    ("end", "the last editable field"),
+    ("field", "a field you name"),
+];
+const COLUMN_PLACEMENTS: [(&str, &str); 4] = [
+    ("default", "whatever the form falls back to"),
+    ("preserve", "the column the cursor was already on"),
+    ("start", "the first character of the field"),
+    ("end", "the last character of the field"),
+];
+
+/// Cursor commands describe fields by name only; the interesting text is on the
+/// placements.
+fn editable_field(_field: &str) -> String {
+    "Editable form field".to_string()
+}
 
 impl ContextualCommand for CursorCommand {
     fn name(&self) -> &'static str {
@@ -47,13 +63,13 @@ impl ContextualCommand for CursorCommand {
         let tokens = arguments.split_whitespace().collect::<Vec<_>>();
         let at_new_token = arguments.chars().last().is_some_and(char::is_whitespace);
         match tokens.as_slice() {
-            [] => value_completions(arguments, "cursor", &ROW_PLACEMENTS, DESCRIPTION),
-            [_] if !at_new_token => {
-                value_completions(arguments, "cursor", &ROW_PLACEMENTS, DESCRIPTION)
+            [] => value_completions(arguments, "cursor", &ROW_PLACEMENTS),
+            [_] if !at_new_token => value_completions(arguments, "cursor", &ROW_PLACEMENTS),
+            [keyword] if *keyword == "field" => {
+                field_completions("", context, "cursor field ", editable_field)
             }
-            [keyword] if *keyword == "field" => field_completions("", context, "cursor field "),
             [keyword, field] if *keyword == "field" && !at_new_token => {
-                field_completions(field, context, "cursor field ")
+                field_completions(field, context, "cursor field ", editable_field)
             }
             _ => Vec::new(),
         }
@@ -104,7 +120,7 @@ impl ContextualCommand for CursorColumnCommand {
         arguments: &str,
         _context: &CommandCompletionContext<'_>,
     ) -> Vec<CompletionEntry> {
-        value_completions(arguments, "cursor-column", &COLUMN_PLACEMENTS, DESCRIPTION)
+        value_completions(arguments, "cursor-column", &COLUMN_PLACEMENTS)
     }
 
     fn execute(

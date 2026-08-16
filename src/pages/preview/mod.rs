@@ -71,6 +71,12 @@ pub trait PreviewProvider: Sync {
     fn automatic_enabled(&self, _config: &Config) -> bool {
         false
     }
+    /// Built from state the client already holds, with no round trip. The
+    /// runtime seeds these views itself and never calls [`PreviewProvider::load`]
+    /// for them.
+    fn builds_locally(&self) -> bool {
+        false
+    }
     fn resolve_form(&self, form: &FormState) -> Option<PreviewTarget>;
     fn pending_title(&self, target: &PreviewTarget) -> String;
     async fn load(
@@ -80,8 +86,10 @@ pub trait PreviewProvider: Sync {
     ) -> Result<Arc<dyn PreviewDocument>, String>;
 }
 
-static PROVIDERS: [&dyn PreviewProvider; 1] =
-    [&crate::pages::ledger::preview::LEDGER_PREVIEW_PROVIDER];
+static PROVIDERS: [&dyn PreviewProvider; 2] = [
+    &crate::pages::ledger::preview::LEDGER_PREVIEW_PROVIDER,
+    &crate::pages::forms::carry_preview::CARRY_PREVIEW_PROVIDER,
+];
 
 pub fn providers() -> &'static [&'static dyn PreviewProvider] {
     &PROVIDERS

@@ -13,6 +13,9 @@ enum PreviewRequest {
 #[derive(Debug, Clone, Default)]
 pub struct PreviewRuntime {
     views: HashMap<PreviewTarget, PreviewViewState>,
+    /// What each locally built view was made from, so it is rebuilt when its
+    /// inputs move and left alone when they do not.
+    local: HashMap<PreviewTarget, u64>,
     replacement: Option<TemporaryPaneReplacement>,
     source: Option<PreviewSource>,
     desired: Option<PreviewTarget>,
@@ -23,7 +26,27 @@ impl PreviewRuntime {
     pub fn invalidate(&mut self, target: Option<PreviewTarget>) {
         if let Some(target) = target {
             self.views.remove(&target);
+            self.local.remove(&target);
         }
+    }
+
+    /// Whether a locally built view is missing or was built from inputs that
+    /// have since moved. Asked before building the document, so an unchanged
+    /// form costs a hash rather than a rebuild.
+    pub fn needs_local_view(&self, target: &PreviewTarget, fingerprint: u64) -> bool {
+        self.local.get(target) != Some(&fingerprint) || !self.views.contains_key(target)
+    }
+
+    /// Install a view built from state the client already holds.
+    pub fn seed_local_view(
+        &mut self,
+        target: PreviewTarget,
+        fingerprint: u64,
+        document: std::sync::Arc<dyn super::PreviewDocument>,
+    ) {
+        self.local.insert(target.clone(), fingerprint);
+        self.views
+            .insert(target, PreviewViewState::Loaded(document));
     }
 
     pub fn request_row_target(
@@ -109,6 +132,9 @@ impl PreviewRuntime {
                 continue;
             }
             let state = match provider(&target.kind) {
+                // Seeded by whoever holds the state it is built from; asking the
+                // server for it would only produce an error.
+                Some(provider) if provider.builds_locally() => continue,
                 Some(provider) => match provider.load(grpc_client, &target).await {
                     Ok(document) => PreviewViewState::Loaded(document),
                     Err(error) => PreviewViewState::Error(error),

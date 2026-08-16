@@ -18,12 +18,14 @@ column = "start"
 # What each field is filled with on a new row:
 #   copy   - the value from the last saved row this form stood on
 #   sticky - the value you last typed in this field, on any row
-#   +1     - that same value with its trailing number raised by one
+#   +1     - the copied value with its trailing number raised by one
 #   today  - today's date, written the way the field displays it
 #   clear  - empty, even where a new row would install a default
 #   unset  - nothing
 # A field that already holds something keeps it, so a rule never overwrites a
 # value a filter locked or a default a new row installs.
+# ":carry" lists what a table does, and ":preview carry" shows the row it would
+# build next.
 # [tables."sales/invoice_lines".fields]
 # document_number = "copy"
 # accounting_date = "copy"

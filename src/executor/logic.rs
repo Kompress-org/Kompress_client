@@ -501,7 +501,15 @@ impl ActionExecutor {
                     return;
                 };
 
-                state.preview.invalidate(Some(target.clone()));
+                // A locally built view is already current — its fingerprint says
+                // so — and nothing would rebuild it once the form stops being
+                // the active page, so dropping it here would leave the pane
+                // empty for good.
+                if !crate::pages::preview::provider(&target.kind)
+                    .is_some_and(|provider| provider.builds_locally())
+                {
+                    state.preview.invalidate(Some(target.clone()));
+                }
                 let target = AppView::Preview { target };
 
                 if state

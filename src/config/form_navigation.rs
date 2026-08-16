@@ -93,7 +93,7 @@ impl Default for FormCursorColumnPlacement {
 }
 
 /// What one field is filled with when a new row appears.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldBehaviour {
     /// Nothing. Spelled out so a table can opt a field out of a rule it would
@@ -352,6 +352,20 @@ impl FieldBehaviour {
             Self::Increment => "+1",
             Self::Today => "today",
             Self::Clear => "clear",
+        }
+    }
+
+    /// What the rule does, phrased for the reader of a completion list. Kept in
+    /// step with the comments at the top of `form_navigation.toml`, so the two
+    /// places a user meets these words say the same thing.
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::Unset => "nothing — opt the field out of a rule",
+            Self::Copy => "the value from the last saved row",
+            Self::Sticky => "the value you last typed in this field, on any row",
+            Self::Increment => "the copied value, trailing number raised by one",
+            Self::Today => "today's date, written the way the field displays it",
+            Self::Clear => "empty, even where a new row installs a default",
         }
     }
 

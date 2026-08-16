@@ -27,11 +27,13 @@ pub(super) fn parse_single_argument(
     Ok(value.clone())
 }
 
+/// Completions for a fixed set of values, each with its own description: the
+/// list is where a user learns what the values mean, so no two entries share a
+/// line of text.
 pub(super) fn value_completions(
     arguments: &str,
     command: &str,
-    candidates: &[&str],
-    description: &'static str,
+    candidates: &[(&str, &str)],
 ) -> Vec<CompletionEntry> {
     let query = arguments.trim();
     if query.contains(char::is_whitespace) {
@@ -39,26 +41,29 @@ pub(super) fn value_completions(
     }
     candidates
         .iter()
-        .copied()
-        .filter(|candidate| candidate.starts_with(query))
-        .map(|candidate| {
-            CompletionEntry::new(candidate, description)
+        .filter(|(candidate, _)| candidate.starts_with(query))
+        .map(|(candidate, description)| {
+            CompletionEntry::new(*candidate, *description)
                 .with_insert_text(format!("{command} {candidate}"))
         })
         .collect()
 }
 
+/// Completions for the active form's editable fields. `describe` says what to
+/// show beside each one, so a command can put the field's current setting there
+/// rather than repeating its own name.
 pub(super) fn field_completions(
     query: &str,
     context: &CommandCompletionContext<'_>,
     prefix: &str,
+    describe: impl Fn(&str) -> String,
 ) -> Vec<CompletionEntry> {
     context
         .form_columns
         .iter()
         .filter(|field| field.starts_with(query))
         .map(|field| {
-            CompletionEntry::new(field, "Editable form field")
+            CompletionEntry::new(field, describe(field))
                 .with_insert_text(format!("{prefix}{field}"))
         })
         .collect()
