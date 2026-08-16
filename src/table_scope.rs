@@ -1,8 +1,10 @@
 use common::proto::komp_ac::table_definition::profile_tree_response::Table;
 use std::fmt;
 
+/// The profile the server stores shared tables in. It is spelled the same
+/// everywhere — in paths, in requests, and in the profile name the server
+/// reports for a table — so nothing has to translate between spellings.
 const GLOBAL_DATA_PROFILE: &str = "__global";
-const GLOBAL_PATH_COMPONENT: &str = "@global";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TableScope {
@@ -27,23 +29,16 @@ impl TableScope {
 
     pub fn path_component(&self) -> &str {
         match self {
-            Self::Global => GLOBAL_PATH_COMPONENT,
+            Self::Global => GLOBAL_DATA_PROFILE,
             Self::Profile(profile) => profile,
         }
     }
 
     pub fn from_path_component(component: &str) -> Self {
-        if component == GLOBAL_PATH_COMPONENT {
+        if component == GLOBAL_DATA_PROFILE {
             Self::Global
         } else {
             Self::Profile(component.to_string())
-        }
-    }
-
-    pub(crate) fn server_profile_name(&self) -> String {
-        match self {
-            Self::Global => GLOBAL_DATA_PROFILE.to_string(),
-            Self::Profile(profile) => profile.clone(),
         }
     }
 

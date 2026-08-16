@@ -1,8 +1,8 @@
 //! What each form field is filled with when a new row appears.
 
 use super::shared::{
-    field_completions, field_is_editable, form_path, parse_arguments, set_message,
-    value_completions,
+    field_completions, field_is_editable, form_paths, parse_arguments, set_message,
+    value_completions, FormPaths,
 };
 use super::{
     CommandArguments, CommandCompletionContext, CommandExecutionContext, CommandExecutionResult,
@@ -121,15 +121,15 @@ impl ContextualCommand for CarryCommand {
         arguments: &str,
         context: &mut CommandExecutionContext<'_>,
     ) -> CommandExecutionResult {
-        let Some(path) = form_path(context, "carry") else {
+        let Some(paths) = form_paths(context, "carry") else {
             return CommandExecutionResult::Handled;
         };
         if arguments.trim().is_empty() {
-            let listing = list_rules(context, &path);
+            let listing = list_rules(context, &paths.config);
             set_message(context, listing);
             // Asking what the form does is asking to see it, so the preview
             // stays after the command bar closes.
-            context.state.carry_preview.arm_committed(&path);
+            context.state.carry_preview.arm_committed(&paths.raw);
             return CommandExecutionResult::Handled;
         }
         let (field, rule) = match parse_carry(arguments) {
@@ -139,17 +139,17 @@ impl ContextualCommand for CarryCommand {
                 return CommandExecutionResult::Handled;
             }
         };
-        if !field_is_editable(context, &path, &field) {
+        if !field_is_editable(context, &paths.raw, &field) {
             set_message(context, format!("Editable form field not found: {field}"));
             return CommandExecutionResult::Handled;
         }
         context
             .state
             .form_navigation
-            .set_field_for_table(&path, &field, rule);
-        sync_form_rules(context, &path);
+            .set_field_for_table(&paths.config, &field, rule);
+        sync_form_rules(context, &paths);
         // The rule is real now, so the preview stays until it is closed.
-        context.state.carry_preview.arm_committed(&path);
+        context.state.carry_preview.arm_committed(&paths.raw);
         let description = rule.map_or("nothing", |rule| rule.as_str());
         set_message(
             context,
@@ -189,28 +189,34 @@ impl ContextualCommand for CarrySaveCommand {
             set_message(context, "Usage: carry-save");
             return CommandExecutionResult::Handled;
         }
-        let Some(path) = form_path(context, "carry-save") else {
+        let Some(paths) = form_paths(context, "carry-save") else {
             return CommandExecutionResult::Handled;
         };
         let config_path = context.state.client_paths.form_navigation_file();
         let message = match context
             .state
             .form_navigation
-            .persist_table_fields(&config_path, &path)
+            .persist_table_fields(&config_path, &paths.config)
         {
             Ok(PersistTableResult::UnchangedDefault) => {
-                format!("No field rules for {path}; nothing was written.")
+                format!("No field rules for {}; nothing was written.", paths.config)
             }
             Ok(PersistTableResult::UnchangedOverride) => {
-                format!("Field rules for {path} are already saved.")
+                format!("Field rules for {} are already saved.", paths.config)
             }
             Ok(PersistTableResult::RemovedOverride) => {
-                format!("Removed the field rules for {path}.")
+                format!("Removed the field rules for {}.", paths.config)
             }
             Ok(PersistTableResult::SavedOverride) => {
-                format!("Saved field rules for {path} to {}.", config_path.display())
+                format!(
+                    "Saved field rules for {} to {}.",
+                    paths.config,
+                    config_path.display()
+                )
             }
-            Err(error) => format!("Failed to save field rules for {path}: {error:#}"),
+            Err(error) => {
+                format!("Failed to save field rules for {}: {error:#}", paths.config)
+            }
         };
         set_message(context, message);
         CommandExecutionResult::Handled
@@ -247,14 +253,20 @@ impl ContextualCommand for CarryResetCommand {
             set_message(context, "Usage: carry-reset");
             return CommandExecutionResult::Handled;
         }
-        let Some(path) = form_path(context, "carry-reset") else {
+        let Some(paths) = form_paths(context, "carry-reset") else {
             return CommandExecutionResult::Handled;
         };
-        context.state.form_navigation.clear_fields_for_table(&path);
-        sync_form_rules(context, &path);
+        context
+            .state
+            .form_navigation
+            .clear_fields_for_table(&paths.config);
+        sync_form_rules(context, &paths);
         set_message(
             context,
-            format!("Cleared the field rules for {path}. Use :carry-save to persist it."),
+            format!(
+                "Cleared the field rules for {}. Use :carry-save to persist it.",
+                paths.config
+            ),
         );
         CommandExecutionResult::Handled
     }
@@ -262,9 +274,13 @@ impl ContextualCommand for CarryResetCommand {
 
 /// Hand the edited rules to the live form, so the next new row uses them
 /// whether or not they are ever saved.
-fn sync_form_rules(context: &mut CommandExecutionContext<'_>, path: &str) {
-    let rules = context.state.form_navigation.fields_for_table(path).clone();
-    if let Some(form_state) = context.state.form_state_for_path(path) {
+fn sync_form_rules(context: &mut CommandExecutionContext<'_>, paths: &FormPaths) {
+    let rules = context
+        .state
+        .form_navigation
+        .fields_for_table(&paths.config)
+        .clone();
+    if let Some(form_state) = context.state.form_state_for_path(&paths.raw) {
         form_state.carry_rules = rules;
     }
 }

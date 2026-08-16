@@ -69,18 +69,32 @@ pub(super) fn field_completions(
         .collect()
 }
 
-/// The active form page's path, or a message saying the command needs one.
-pub(super) fn form_path(context: &mut CommandExecutionContext<'_>, command: &str) -> Option<String> {
-    match context.current_page {
-        Page::Form(path) => Some(path.to_string()),
+/// The active form page's two spellings. The live form editor is stored under
+/// the path the view was opened through; persisted rules are filed under the
+/// physical profile, so a global table opened through any profile path shares
+/// one rule set.
+pub(super) struct FormPaths {
+    pub raw: String,
+    pub config: String,
+}
+
+/// The active form page's paths, or a message saying the command needs one.
+pub(super) fn form_paths(context: &mut CommandExecutionContext<'_>, command: &str) -> Option<FormPaths> {
+    let raw = match context.current_page {
+        Page::Form(path) => path.to_string(),
         _ => {
             set_message(
                 context,
                 format!("The {command} command is only available on a form page."),
             );
-            None
+            return None;
         }
-    }
+    };
+    let config = context
+        .state
+        .form_state_for_path_ref(&raw)
+        .map_or_else(|| raw.clone(), |form| form.navigation_path());
+    Some(FormPaths { raw, config })
 }
 
 pub(super) fn field_is_editable(

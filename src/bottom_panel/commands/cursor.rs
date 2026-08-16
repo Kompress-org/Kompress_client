@@ -1,8 +1,8 @@
 //! Where the cursor lands when a form row changes.
 
 use super::shared::{
-    field_completions, field_is_editable, form_path, parse_arguments, parse_single_argument,
-    set_message, value_completions,
+    field_completions, field_is_editable, form_paths, parse_arguments, parse_single_argument,
+    set_message, value_completions, FormPaths,
 };
 use super::{
     CommandArguments, CommandCompletionContext, CommandExecutionContext, CommandExecutionResult,
@@ -80,7 +80,7 @@ impl ContextualCommand for CursorCommand {
         arguments: &str,
         context: &mut CommandExecutionContext<'_>,
     ) -> CommandExecutionResult {
-        let Some(path) = form_path(context, "cursor") else {
+        let Some(paths) = form_paths(context, "cursor") else {
             return CommandExecutionResult::Handled;
         };
         let row = match parse_row(arguments, &context.state.form_navigation.cursor.row) {
@@ -91,13 +91,16 @@ impl ContextualCommand for CursorCommand {
             }
         };
         if let FormCursorRowPlacement::Field { field } = &row
-            && !field_is_editable(context, &path, field)
+            && !field_is_editable(context, &paths.raw, field)
         {
             set_message(context, format!("Editable form field not found: {field}"));
             return CommandExecutionResult::Handled;
         }
-        context.state.form_navigation.set_row_for_table(&path, row);
-        apply_and_report(context, &path);
+        context
+            .state
+            .form_navigation
+            .set_row_for_table(&paths.config, row);
+        apply_and_report(context, &paths);
         CommandExecutionResult::Handled
     }
 }
@@ -128,7 +131,7 @@ impl ContextualCommand for CursorColumnCommand {
         arguments: &str,
         context: &mut CommandExecutionContext<'_>,
     ) -> CommandExecutionResult {
-        let Some(path) = form_path(context, "cursor-column") else {
+        let Some(paths) = form_paths(context, "cursor-column") else {
             return CommandExecutionResult::Handled;
         };
         let column = match parse_column(arguments, &context.state.form_navigation.cursor.column) {
@@ -141,8 +144,8 @@ impl ContextualCommand for CursorColumnCommand {
         context
             .state
             .form_navigation
-            .set_column_for_table(&path, column);
-        apply_and_report(context, &path);
+            .set_column_for_table(&paths.config, column);
+        apply_and_report(context, &paths);
         CommandExecutionResult::Handled
     }
 }
@@ -177,28 +180,40 @@ impl ContextualCommand for CursorSaveCommand {
             set_message(context, "Usage: cursor-save");
             return CommandExecutionResult::Handled;
         }
-        let Some(path) = form_path(context, "cursor-save") else {
+        let Some(paths) = form_paths(context, "cursor-save") else {
             return CommandExecutionResult::Handled;
         };
         let config_path = context.state.client_paths.form_navigation_file();
         let message = match context
             .state
             .form_navigation
-            .persist_table_cursor(&config_path, &path)
+            .persist_table_cursor(&config_path, &paths.config)
         {
             Ok(PersistTableResult::UnchangedDefault) => {
-                format!("Cursor for {path} is the global default; nothing was written.")
+                format!(
+                    "Cursor for {} is the global default; nothing was written.",
+                    paths.config
+                )
             }
             Ok(PersistTableResult::UnchangedOverride) => {
-                format!("Cursor for {path} is already saved.")
+                format!("Cursor for {} is already saved.", paths.config)
             }
             Ok(PersistTableResult::RemovedOverride) => {
-                format!("Removed the cursor override for {path}; the global default now applies.")
+                format!(
+                    "Removed the cursor override for {}; the global default now applies.",
+                    paths.config
+                )
             }
             Ok(PersistTableResult::SavedOverride) => {
-                format!("Saved cursor for {path} to {}.", config_path.display())
+                format!(
+                    "Saved cursor for {} to {}.",
+                    paths.config,
+                    config_path.display()
+                )
             }
-            Err(error) => format!("Failed to save cursor for {path}: {error:#}"),
+            Err(error) => {
+                format!("Failed to save cursor for {}: {error:#}", paths.config)
+            }
         };
         set_message(context, message);
         CommandExecutionResult::Handled
@@ -260,9 +275,9 @@ fn cursor_column_usage() -> String {
     "Usage: cursor-column <default|preserve|start|end|COLUMN>".to_string()
 }
 
-fn apply_and_report(context: &mut CommandExecutionContext<'_>, path: &str) {
-    let location = crate::pages::forms::cursor::apply_navigation_cursor(context.state, path);
-    let policy = context.state.form_navigation.cursor_for_table(path);
+fn apply_and_report(context: &mut CommandExecutionContext<'_>, paths: &FormPaths) {
+    let location = crate::pages::forms::cursor::apply_navigation_cursor(context.state, &paths.raw);
+    let policy = context.state.form_navigation.cursor_for_table(&paths.config);
     let (row, column) = (policy.row.description(), policy.column.description());
     let suffix = location.map_or_else(
         || "no editable field is available".to_string(),
@@ -277,7 +292,8 @@ fn apply_and_report(context: &mut CommandExecutionContext<'_>, path: &str) {
     set_message(
         context,
         format!(
-            "Cursor for {path}: row {row} / column {column}; {suffix}. Use :cursor-save to persist it."
+            "Cursor for {}: row {row} / column {column}; {suffix}. Use :cursor-save to persist it.",
+            paths.config
         ),
     );
 }

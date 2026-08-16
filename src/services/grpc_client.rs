@@ -58,10 +58,6 @@ use tonic::metadata::MetadataValue;
 use tonic::transport::{Channel, Endpoint};
 use uuid::Uuid;
 
-fn data_profile_name(profile_name: String) -> String {
-    crate::table_scope::TableScope::from_path_component(&profile_name).server_profile_name()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PostOperation {
     idempotency_key: Uuid,
@@ -172,7 +168,6 @@ impl GrpcClient {
         row_id: i64,
         row_data: HashMap<String, String>,
     ) -> Result<HydrateScriptDependenciesResponse> {
-        let profile_name = data_profile_name(profile_name);
         let request = self.authenticated_request(HydrateScriptDependenciesRequest {
             profile_name,
             table_name,
@@ -251,7 +246,6 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
     ) -> Result<TableValidationResponse> {
-        let profile_name = data_profile_name(profile_name);
         let req = GetTableValidationRequest {
             profile_name,
             table_name,
@@ -272,7 +266,6 @@ impl GrpcClient {
         data_key: String,
         validation: FieldValidation,
     ) -> Result<UpdateFieldValidationResponse> {
-        let profile_name = data_profile_name(profile_name);
         let req = UpdateFieldValidationRequest {
             profile_name,
             table_name,
@@ -370,9 +363,8 @@ impl GrpcClient {
 
     pub async fn apply_validation_set(
         &mut self,
-        mut request: ApplyValidationSetRequest,
+        request: ApplyValidationSetRequest,
     ) -> Result<ApplyValidationSetResponse> {
-        request.profile_name = data_profile_name(request.profile_name);
         let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
@@ -384,9 +376,8 @@ impl GrpcClient {
 
     pub async fn replace_table_validation(
         &mut self,
-        mut request: ReplaceTableValidationRequest,
+        request: ReplaceTableValidationRequest,
     ) -> Result<ReplaceTableValidationResponse> {
-        request.profile_name = data_profile_name(request.profile_name);
         let request = self.authenticated_request(request)?;
         let resp = self
             .table_validation_client
@@ -401,7 +392,6 @@ impl GrpcClient {
         profile_name: String,
         table_names: Vec<String>,
     ) -> Result<GetTableStructureResponse> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = GetTableStructureRequest {
             profile_name,
             table_names,
@@ -476,7 +466,6 @@ impl GrpcClient {
         &mut self,
         profile_name: String,
     ) -> Result<GetProfileDetailsResponse> {
-        let profile_name = data_profile_name(profile_name);
         let request = self.authenticated_request(GetProfileDetailsRequest { profile_name })?;
         let response = self
             .table_definition_client
@@ -530,7 +519,6 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
     ) -> Result<GetTableScriptsResponse> {
-        let profile_name = data_profile_name(profile_name);
         let request = self.authenticated_request(GetTableScriptsRequest {
             profile_name,
             table_name,
@@ -549,7 +537,6 @@ impl GrpcClient {
         profile_name: String,
         table_name: String,
     ) -> Result<u64> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = GetTableDataCountRequest {
             profile_name,
             table_name,
@@ -571,7 +558,6 @@ impl GrpcClient {
         table_name: String,
         position: i32,
     ) -> Result<GetTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = GetTableDataByPositionRequest {
             profile_name,
             table_name,
@@ -593,7 +579,6 @@ impl GrpcClient {
         table_name: String,
         id: i64,
     ) -> Result<GetTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = GetTableDataRequest {
             profile_name,
             table_name,
@@ -615,7 +600,6 @@ impl GrpcClient {
         id: i64,
         version: i64,
     ) -> Result<GetTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let request = self.authenticated_request(
             common::proto::komp_ac::tables_data::GetTableDataVersionRequest {
                 profile_name,
@@ -639,7 +623,6 @@ impl GrpcClient {
         record_id: i64,
         expected_revision: i64,
     ) -> Result<DeleteTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = DeleteTableDataRequest {
             profile_name,
             table_name,
@@ -662,7 +645,6 @@ impl GrpcClient {
         data: HashMap<String, Value>,
         operation: PostOperation,
     ) -> Result<PostTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = PostTableDataRequest {
             profile_name,
             table_name,
@@ -680,9 +662,8 @@ impl GrpcClient {
 
     pub async fn post_table_data_bulk(
         &mut self,
-        mut request: PostTableDataBulkRequest,
+        request: PostTableDataBulkRequest,
     ) -> Result<PostTableDataBulkResponse> {
-        request.profile_name = data_profile_name(request.profile_name);
         let request = self.authenticated_request(request)?;
         let response = self
             .tables_data_client
@@ -700,7 +681,6 @@ impl GrpcClient {
         data: HashMap<String, Value>,
         expected_revision: i64,
     ) -> Result<PutTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let grpc_request = PutTableDataRequest {
             profile_name,
             table_name,
@@ -726,7 +706,6 @@ impl GrpcClient {
         expected_revision: i64,
         expected_affected_profiles: Vec<String>,
     ) -> Result<PutTableDataResponse> {
-        let profile_name = data_profile_name(profile_name);
         let request = self.authenticated_request(
             common::proto::komp_ac::tables_data::PutTableDataConfirmedRequest {
                 update: Some(PutTableDataRequest {
@@ -745,9 +724,8 @@ impl GrpcClient {
 
     pub async fn get_table_update_impact(
         &mut self,
-        mut request: TableUpdateImpactRequest,
+        request: TableUpdateImpactRequest,
     ) -> Result<TableUpdateImpactResponse> {
-        request.profile_name = data_profile_name(request.profile_name);
         let request = self.authenticated_request(request)?;
         Ok(self.tables_data_client.get_table_update_impact(request).await
             .context("gRPC table update impact call failed")?.into_inner())
@@ -755,9 +733,8 @@ impl GrpcClient {
 
     pub async fn archive_table_data(
         &mut self,
-        mut request: ArchiveTableDataRequest,
+        request: ArchiveTableDataRequest,
     ) -> Result<ArchiveTableDataResponse> {
-        request.profile_name = data_profile_name(request.profile_name);
         let request = self.authenticated_request(request)?;
         Ok(self.tables_data_client.archive_table_data(request).await
             .context("gRPC row archive call failed")?.into_inner())
@@ -838,7 +815,6 @@ impl GrpcClient {
         offset: Option<u32>,
         order: Option<SearchOrder>,
     ) -> Result<SearchResponse> {
-        let profile_name = data_profile_name(profile_name);
         let request = self.authenticated_request(SearchRequest {
             profile_name,
             table_name,
@@ -880,7 +856,7 @@ impl GrpcClient {
         constraints: Vec<ColumnConstraint>,
     ) -> Result<u64> {
         let request = self.authenticated_request(SearchRequest {
-            profile_name: data_profile_name(profile_name),
+            profile_name,
             table_name: Some(table_name),
             free_query,
             must: constraints,

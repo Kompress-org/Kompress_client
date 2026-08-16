@@ -25,13 +25,14 @@ impl CommandHandler {
             .iter()
             .map(|profile| profile.name.clone())
             .collect::<Vec<_>>();
-        let form_columns = state
+        let form = state
             .current_view_profile_name
             .as_deref()
             .zip(state.current_view_table_name.as_deref())
             .and_then(|(profile, table)| {
                 state.form_state_for_path_ref(&format!("{profile}/{table}"))
-            })
+            });
+        let form_columns = form
             .map(|form| {
                 form.fields
                     .iter()
@@ -43,14 +44,11 @@ impl CommandHandler {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        let carry_rules = state
-            .current_view_profile_name
-            .as_deref()
-            .zip(state.current_view_table_name.as_deref())
-            .map(|(profile, table)| {
+        let carry_rules = form
+            .map(|form| {
                 state
                     .form_navigation
-                    .fields_for_table(&format!("{profile}/{table}"))
+                    .fields_for_table(&form.navigation_path())
                     .clone()
             })
             .unwrap_or_default();

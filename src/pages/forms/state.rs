@@ -283,6 +283,10 @@ pub struct FormState {
     pub row_revision: i64,
     pub journal_id: Option<i64>,
     pub profile_name: String,
+    /// The profile the server stores this table in, as the server reported it.
+    /// Equal to `profile_name` except for a global table, which is visible from
+    /// every profile but belongs to only one.
+    pub owner_profile: String,
     pub table_name: String,
     pub is_global: bool,
     pub confirm_versioned_update: bool,
@@ -432,6 +436,13 @@ impl FormState {
         self.autocomplete_loading = false;
     }
 
+    /// The key this table's persisted form-navigation rules are filed under.
+    /// It uses the profile the server stores the table in, so a global table
+    /// opened through any profile shares one rule set.
+    pub fn navigation_path(&self) -> String {
+        format!("{}/{}", self.owner_profile, self.table_name)
+    }
+
     /// Build automatic data-menu rows for the active field. Specialized fields
     /// include parsed semantic data; every other column still reports its type.
     pub fn semantic_data_menu(
@@ -551,6 +562,7 @@ impl FormState {
             id: 0,
             row_revision: 0,
             journal_id: None,
+            owner_profile: profile_name.clone(),
             profile_name,
             table_name,
             is_global: false,
@@ -1664,6 +1676,24 @@ mod tests {
             is_computed: false,
             link_target_table: None,
         }
+    }
+
+    #[test]
+    fn navigation_path_uses_the_profile_the_server_reported() {
+        let mut via_palette =
+            FormState::new("eco_test".to_string(), "a_tab1".to_string(), Vec::new());
+        via_palette.owner_profile = "__global".to_string();
+        assert_eq!(via_palette.navigation_path(), "__global/a_tab1");
+
+        let mut via_continue =
+            FormState::new("__global".to_string(), "a_tab1".to_string(), Vec::new());
+        via_continue.owner_profile = "__global".to_string();
+        assert_eq!(via_continue.navigation_path(), "__global/a_tab1");
+
+        // A table the server reports no differently keeps the profile it was
+        // opened through, which is the same name.
+        let scoped = FormState::new("eco_test".to_string(), "b_tab1".to_string(), Vec::new());
+        assert_eq!(scoped.navigation_path(), "eco_test/b_tab1");
     }
 
     #[test]

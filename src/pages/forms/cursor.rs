@@ -9,7 +9,13 @@ use tui_pages::canvas::{CursorColumnPlacement, CursorLocation, FormEditor, place
 /// Apply the configured cursor policy after the destination row and its draft
 /// have both been installed in the form editor.
 pub fn apply_navigation_cursor(app_state: &mut AppState, path: &str) -> Option<CursorLocation> {
-    let policy = app_state.form_navigation.cursor_for_table(path).clone();
+    let policy = {
+        let form = app_state.form_state_for_path_ref(path)?;
+        app_state
+            .form_navigation
+            .cursor_for_table(&form.navigation_path())
+            .clone()
+    };
     let editor = app_state.editor_for_path(path)?;
     let target = resolve_target_field(editor, &policy)?;
     let placement = match policy.column {

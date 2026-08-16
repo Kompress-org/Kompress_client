@@ -1559,6 +1559,7 @@ mod relationship_tests {
             row_display_columns: vec!["id".to_string()],
             table_kind: "dynamic".to_string(),
             global: false,
+            profile_name: "test_profile".to_string(),
         }
     }
 

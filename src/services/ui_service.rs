@@ -78,11 +78,17 @@ impl UiService {
                 )
             })
             .collect::<std::collections::HashMap<_, _>>();
-        let is_global = profile_details
+        let table_detail = profile_details
             .tables
             .iter()
-            .find(|table| table.name == table_name)
-            .is_some_and(|table| table.global);
+            .find(|table| table.name == table_name);
+        let is_global = table_detail.is_some_and(|table| table.global);
+        // The profile the server stores this table in. For a global table that
+        // is not the profile the view was opened through, so it is taken from
+        // the server rather than worked out here.
+        let owner_profile = table_detail
+            .map(|table| table.profile_name.clone())
+            .unwrap_or_else(|| profile_name.to_string());
         let link_projections = profile_details
             .tables
             .iter()
@@ -349,6 +355,7 @@ impl UiService {
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.is_global = is_global;
+        form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);
         form_state.set_link_projection_fields(projection_fields);
         form_state.set_child_references(child_references);
