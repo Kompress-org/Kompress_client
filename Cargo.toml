@@ -43,7 +43,7 @@ strum = "0.28.0"
 strum_macros = "0.28.0"
 regex = { workspace = true }
 quick-xml = "0.39.4"
-rusty-money = "0.5.0"
+rusty-money = { workspace = true }
 rust_decimal = { workspace = true }
 steel-core = { version = "0.8.2", features = ["anyhow", "dylibs", "sync"] }
 steel-decimal = "1.0.3"

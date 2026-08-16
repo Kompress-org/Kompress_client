@@ -1,7 +1,5 @@
 use regex::Regex;
-use rust_decimal::Decimal;
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use steel::rvals::{FromSteelVal, IntoSteelVal, SteelVal};
 use steel::steel_vm::engine::{Engine, GlobalCheckpoint};
@@ -574,7 +572,7 @@ pub(crate) fn script_value(
 ) -> Result<ScriptValue, String> {
     if field_type.is_some_and(|field_type| normalize_data_type(field_type) == "MONEY") {
         let currency = currency.ok_or_else(|| "Money script input has no currency".to_string())?;
-        let amount = Decimal::from_str(value)
+        let amount = common::decimal::parse_decimal_exact(value)
             .map_err(|_| format!("Invalid stored money amount: {value}"))?;
         return SteelMoney::new(amount, currency).map(ScriptValue::Money);
     }

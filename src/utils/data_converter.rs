@@ -5,6 +5,25 @@ use common::proto::komp_ac::table_structure::TableStructureResponse;
 use prost_types::{NullValue, Value, value::Kind};
 use std::collections::HashMap;
 
+/// The boolean spellings every client entry point accepts, named so an error
+/// message and the parser cannot drift apart.
+pub const BOOLEAN_INPUT_VOCABULARY: &str =
+    "must be one of true/t/yes/y/1 or false/f/no/n/0, in any case";
+
+/// Parses a boolean the same way for typed input and for imported CSV.
+///
+/// The vocabulary is deliberately permissive: every accepted spelling is
+/// normalised to a protobuf `BoolValue` before transport, so the server never
+/// sees the difference and the two entry points cannot disagree about which
+/// cell is true.
+pub fn parse_boolean_input(raw: &str) -> Option<bool> {
+    match raw.to_ascii_lowercase().as_str() {
+        "true" | "t" | "yes" | "y" | "1" => Some(true),
+        "false" | "f" | "no" | "n" | "0" => Some(false),
+        _ => None,
+    }
+}
+
 pub fn convert_and_validate_data(
     data: &HashMap<String, String>,
     schema: &TableStructureResponse,
@@ -25,26 +44,40 @@ pub fn convert_and_validate_data(
             } else {
                 // Attempt to parse the string based on the expected type
                 match *expected_type {
-                    "BOOL" => match str_value.to_lowercase().parse::<bool>() {
-                        Ok(v) => Kind::BoolValue(v),
+                    "BOOL" | "BOOLEAN" => match parse_boolean_input(str_value) {
+                        Some(value) => Kind::BoolValue(value),
+                        None => {
+                            return Err(format!(
+                                "Invalid boolean for '{}': {}",
+                                key, BOOLEAN_INPUT_VOCABULARY
+                            ));
+                        }
+                    },
+                    // BIGINT cannot travel through protobuf NumberValue without
+                    // losing precision above 2^53. The server accepts an exact
+                    // integer string for the full i64 range.
+                    "INT8" | "BIGINT" | "BIGSERIAL" => match str_value.parse::<i64>() {
+                        Ok(value) => Kind::StringValue(value.to_string()),
                         Err(_) => {
                             return Err(format!(
-                                "Invalid boolean for '{}': must be 'true' or 'false'",
+                                "Invalid big integer for '{}': value must fit in 64 bits",
                                 key
                             ));
                         }
                     },
-                    "INT8" | "INT4" | "INT2" | "SERIAL" | "BIGSERIAL" => {
-                        match str_value.parse::<f64>() {
-                            Ok(v) => Kind::NumberValue(v),
-                            Err(_) => {
-                                return Err(format!(
-                                    "Invalid number for '{}': must be a whole number",
-                                    key
-                                ));
-                            }
+                    // Every i32 value is exactly representable by f64, which is
+                    // the only numeric protobuf Value representation. SMALLINT
+                    // is deliberately absent: no user-defined column can
+                    // declare it, so there is nothing to convert.
+                    "INT" | "INT4" | "INTEGER" | "SERIAL" => match str_value.parse::<i32>() {
+                        Ok(value) => Kind::NumberValue(f64::from(value)),
+                        Err(_) => {
+                            return Err(format!(
+                                "Invalid integer for '{}': value must fit in 32 bits",
+                                key
+                            ));
                         }
-                    }
+                    },
                     // NUMERIC, NUMERIC(p) and NUMERIC(p,s) — the spellings behind
                     // `numeric`, `money` and `decimal(p,s)`. The server accepts
                     // nothing but a string here and parses it with the same
@@ -154,10 +187,51 @@ mod tests {
     #[test]
     fn non_decimal_columns_keep_their_conversions() {
         assert_eq!(convert("BOOL", "true").unwrap(), Kind::BoolValue(true));
-        assert_eq!(convert("INT8", "42").unwrap(), Kind::NumberValue(42.0));
+        assert_eq!(
+            convert("INT8", "9223372036854775807").unwrap(),
+            Kind::StringValue("9223372036854775807".to_string())
+        );
+        assert_eq!(convert("INT4", "2147483647").unwrap(), Kind::NumberValue(2147483647.0));
         assert_eq!(
             convert("TEXT", "12.50").unwrap(),
             Kind::StringValue("12.50".to_string())
         );
+    }
+
+    #[test]
+    fn integer_conversion_enforces_each_sql_width_without_f64_loss() {
+        assert_eq!(
+            convert("INT8", "-9223372036854775808").unwrap(),
+            Kind::StringValue("-9223372036854775808".to_string())
+        );
+        assert!(convert("INT8", "9223372036854775808").is_err());
+        assert!(convert("INT8", "1.5").is_err());
+
+        assert_eq!(
+            convert("INT4", "-2147483648").unwrap(),
+            Kind::NumberValue(-2147483648.0)
+        );
+        assert!(convert("INT4", "2147483648").is_err());
+    }
+
+    #[test]
+    fn booleans_accept_the_one_shared_vocabulary() {
+        for raw in ["true", "TRUE", "t", "yes", "Y", "1"] {
+            assert_eq!(
+                convert("BOOL", raw).unwrap(),
+                Kind::BoolValue(true),
+                "unexpectedly rejected {raw}"
+            );
+        }
+        for raw in ["false", "FALSE", "f", "no", "N", "0"] {
+            assert_eq!(
+                convert("BOOL", raw).unwrap(),
+                Kind::BoolValue(false),
+                "unexpectedly rejected {raw}"
+            );
+        }
+        for raw in ["maybe", "2", "yeah", " true"] {
+            assert!(convert("BOOL", raw).is_err(), "unexpectedly accepted {raw}");
+        }
     }
 }
