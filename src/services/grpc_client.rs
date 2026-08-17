@@ -18,6 +18,7 @@ use common::proto::komp_ac::search::{
     ColumnConstraint, MatchMode, SearchOrder, SearchRequest, SearchResponse,
 };
 use common::proto::komp_ac::table_definition::{
+    CreateCustomExchangeRatesTableRequest, CreateCustomExchangeRatesTableResponse,
     GetProfileDetailsRequest, GetProfileDetailsResponse, GetTableCatalogRequest,
     GetTableCatalogResponse, PostTableDefinitionRequest, ListColumnTypesResponse,
     ProfileTreeResponse, SetColumnPresentationRequest, SetColumnPresentationResponse,
@@ -485,6 +486,21 @@ impl GrpcClient {
             .post_table_definition(tonic_request)
             .await
             .context("gRPC PostTableDefinition call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn create_custom_exchange_rates_table(
+        &mut self,
+        profile_name: String,
+    ) -> Result<CreateCustomExchangeRatesTableResponse> {
+        let request = self.authenticated_request(CreateCustomExchangeRatesTableRequest {
+            profile_name,
+        })?;
+        let response = self
+            .table_definition_client
+            .create_custom_exchange_rates_table(request)
+            .await
+            .context("gRPC CreateCustomExchangeRatesTable call failed")?;
         Ok(response.into_inner())
     }
 
