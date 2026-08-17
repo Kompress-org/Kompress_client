@@ -1,9 +1,9 @@
 // src/services/auth.rs
 use anyhow::{Context, Result};
 use common::proto::komp_ac::auth::{
-    AuthResponse, ChangePasswordRequest, LoginRequest, LoginResponse, PasswordOperationResponse,
-    RegisterRequest, ResetUserPasswordRequest,
-    auth_service_client::AuthServiceClient,
+    AuthResponse, ChangePasswordRequest, LoginRequest, LoginResponse, LogoutRequest,
+    PasswordOperationResponse, RegisterRequest, ResetUserPasswordRequest,
+    RevokeUserSessionsRequest, auth_service_client::AuthServiceClient,
 };
 use tonic::metadata::MetadataValue;
 use tonic::Request;
@@ -12,6 +12,11 @@ use tonic::transport::Channel;
 #[derive(Clone)]
 pub struct AuthClient {
     client: AuthServiceClient<Channel>,
+}
+
+fn bearer(auth_token: &str) -> Result<MetadataValue<tonic::metadata::Ascii>> {
+    MetadataValue::try_from(format!("Bearer {auth_token}"))
+        .context("Failed to encode authorization header")
 }
 
 impl AuthClient {
@@ -82,6 +87,25 @@ impl AuthClient {
         request.metadata_mut().insert("authorization", auth_value);
         let response = self.client.change_password(request).await?.into_inner();
         Ok(response)
+    }
+
+    /// Ends every session of the authenticated user, on every device. The token
+    /// stops being accepted the moment this returns, so a caller must clear its
+    /// local copy either way -- see `tui::functions::common::logout`.
+    pub async fn logout(&mut self, auth_token: &str) -> Result<()> {
+        let mut request = Request::new(LogoutRequest {});
+        request.metadata_mut().insert("authorization", bearer(auth_token)?);
+        self.client.logout(request).await?;
+        Ok(())
+    }
+
+    /// Ends every session of another user. Requires the struct:user area, and
+    /// the target must rank below the caller.
+    pub async fn revoke_user_sessions(&mut self, auth_token: &str, username: String) -> Result<()> {
+        let mut request = Request::new(RevokeUserSessionsRequest { username });
+        request.metadata_mut().insert("authorization", bearer(auth_token)?);
+        self.client.revoke_user_sessions(request).await?;
+        Ok(())
     }
 
     pub async fn reset_user_password(
