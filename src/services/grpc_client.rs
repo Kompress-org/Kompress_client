@@ -441,7 +441,7 @@ impl GrpcClient {
 
     pub async fn get_table_catalog(
         &mut self,
-        profile_name: String,
+        profile_name: Option<String>,
     ) -> Result<GetTableCatalogResponse> {
         let request = self.authenticated_request(GetTableCatalogRequest { profile_name })?;
         let response = self

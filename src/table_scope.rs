@@ -28,6 +28,10 @@ impl TableScope {
         &self.0
     }
 
+    pub fn catalog_profile_name(&self, shared_profile: &str) -> Option<String> {
+        (self.0 != shared_profile).then(|| self.0.clone())
+    }
+
     pub fn form_path(&self, table: &str) -> String {
         format!("{}/{}", self.0, table)
     }
@@ -43,4 +47,27 @@ impl fmt::Display for TableScope {
 pub struct TableCatalog {
     pub scope: TableScope,
     pub tables: Vec<Table>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_scope_uses_the_global_only_catalog_request() {
+        let scope = TableScope::from_selected_profile(None, "server-owned-global");
+
+        assert_eq!(scope.profile_name(), "server-owned-global");
+        assert_eq!(scope.catalog_profile_name("server-owned-global"), None);
+    }
+
+    #[test]
+    fn selected_profile_uses_a_named_catalog_request() {
+        let scope = TableScope::from_selected_profile(Some("books"), "server-owned-global");
+
+        assert_eq!(
+            scope.catalog_profile_name("server-owned-global"),
+            Some("books".to_string())
+        );
+    }
 }
