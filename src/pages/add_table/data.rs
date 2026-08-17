@@ -9,6 +9,7 @@ const COLUMN_TYPE_DISPLAY_ORDER: &[&str] = &[
     "text",
     "boolean",
     "money",
+    "account",
     "accounting",
     "int",
     "temporal",
@@ -973,7 +974,7 @@ mod tests {
             compound: name == "accounting",
             spelling: ColumnTypeSpelling::Bare.into(),
             requires_currency: matches!(name, "money" | "accounting"),
-            creation_only: name == "accounting",
+            creation_only: matches!(name, "account" | "accounting"),
             allows_quantity_ledger: matches!(name, "int" | "bigint" | "money"),
             group: group.to_string(),
             generated_columns: Vec::new(),
@@ -982,6 +983,7 @@ mod tests {
 
     fn server_column_types() -> Vec<ColumnType> {
         vec![
+            column_type("account", ""),
             column_type("accounting", ""),
             column_type("bigint", ""),
             column_type("date", "temporal"),
@@ -1118,6 +1120,7 @@ mod tests {
             values,
             [
                 "text",
+                "account",
                 "accounting",
                 "temporal",
                 "gtin",

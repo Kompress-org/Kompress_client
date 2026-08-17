@@ -493,6 +493,7 @@ mod tests {
             "gtin_13",
             "gtin_14",
             "money",
+            "account",
             "accounting",
             "int",
             "bigint",
@@ -505,7 +506,7 @@ mod tests {
             compound: name == "accounting",
             spelling: ColumnTypeSpelling::Bare.into(),
             requires_currency: matches!(name, "money" | "accounting"),
-            creation_only: name == "accounting",
+            creation_only: matches!(name, "account" | "accounting"),
             allows_quantity_ledger: matches!(name, "money" | "int" | "bigint"),
             group: String::new(),
             generated_columns: Vec::new(),
@@ -580,6 +581,7 @@ mod tests {
             "gtin_12",
             "gtin_13",
             "gtin_14",
+            "account",
             "accounting",
         ] {
             assert_eq!(validate_field_type(&state, field_type), None);
