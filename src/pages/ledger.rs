@@ -8,6 +8,55 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Cell, Paragraph, Row, Table},
 };
+use unicode_width::UnicodeWidthStr;
+
+const COLUMN_SPACING: u16 = 1;
+const COLUMN_COUNT: u16 = 6;
+
+fn journal_column_widths(journal: &Journal, table_width: u16) -> [Constraint; 6] {
+    let display_width = |value: &str| UnicodeWidthStr::width(value).min(u16::MAX as usize) as u16;
+    let account_width = journal
+        .lines
+        .iter()
+        .map(|line| display_width(&line.account))
+        .max()
+        .unwrap_or_default()
+        .max(display_width("Account"));
+    let debit_width = journal
+        .lines
+        .iter()
+        .filter(|line| JournalSide::try_from(line.side) == Ok(JournalSide::Debit))
+        .map(|line| display_width(&line.amount))
+        .max()
+        .unwrap_or_default()
+        .max(display_width("Debit"));
+    let credit_width = journal
+        .lines
+        .iter()
+        .filter(|line| JournalSide::try_from(line.side) == Ok(JournalSide::Credit))
+        .map(|line| display_width(&line.amount))
+        .max()
+        .unwrap_or_default()
+        .max(display_width("Credit"));
+
+    let content_width = table_width.saturating_sub(COLUMN_SPACING * (COLUMN_COUNT - 1));
+    let primary_width = 4_u16
+        .saturating_add(account_width)
+        .saturating_add(debit_width)
+        .saturating_add(credit_width);
+    let secondary_width = content_width.saturating_sub(primary_width);
+    let source_width = secondary_width.min(18);
+    let description_width = secondary_width.saturating_sub(source_width);
+
+    [
+        Constraint::Length(4),
+        Constraint::Length(account_width),
+        Constraint::Length(debit_width),
+        Constraint::Length(credit_width),
+        Constraint::Length(source_width),
+        Constraint::Length(description_width),
+    ]
+}
 
 pub(super) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journal) {
     if area.height == 0 || area.width == 0 {
@@ -61,22 +110,12 @@ pub(super) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         })
     });
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Length(4),
-            Constraint::Length(10),
-            Constraint::Length(12),
-            Constraint::Length(12),
-            Constraint::Length(18),
-            Constraint::Min(12),
-        ],
-    )
-    .header(
-        Row::new(["#", "Account", "Debit", "Credit", "Source", "Description"])
-            .style(theme.statusline),
-    )
-    .column_spacing(1);
+    let table = Table::new(rows, journal_column_widths(journal, area.width))
+        .header(
+            Row::new(["#", "Account", "Debit", "Credit", "Source", "Description"])
+                .style(theme.statusline),
+        )
+        .column_spacing(COLUMN_SPACING);
 
     let chunks =
         ratatui::layout::Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
