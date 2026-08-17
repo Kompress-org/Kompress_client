@@ -14,7 +14,7 @@ use client::pages::add_validation_rule::state::{
 use client::pages::add_validation_rule_picker::state::{
     AddValidationRulePickerButton, AddValidationRulePickerPageState,
 };
-use client::pages::admin::AdminState;
+use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::admin::admin::state::AdminButton;
 use client::pages::auth::{AuthButton, AuthPageState};
 use client::pages::intro::{IntroButton, IntroState};
@@ -146,6 +146,56 @@ fn admin_add_table_without_selection_opens_new_profile_flow() {
     assert!(matches!(
         app_action(page.handle_button(AdminButton::AddTable.index()).unwrap()),
         Some(AppAction::OpenAddTable { profile_name }) if profile_name.is_empty()
+    ));
+}
+
+#[test]
+fn non_admin_selects_profile_from_shared_app_state() {
+    let mut page = NonAdminState::default();
+    page.profiles = vec!["books".to_string(), "billing".to_string()];
+    page.profile_list_state.select(Some(1));
+    let state = app_state();
+
+    let result = page
+        .handle_action(
+            &state,
+            &FocusTarget::SectionItem {
+                section: 0,
+                item: 1,
+            },
+            &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.app_action,
+        Some(AppAction::SetSelectedProfile { profile_name })
+            if profile_name.as_deref() == Some("billing")
+    ));
+}
+
+#[test]
+fn non_admin_deselects_profile_from_shared_app_state() {
+    let mut page = NonAdminState::default();
+    page.profiles = vec!["books".to_string(), "billing".to_string()];
+    page.profile_list_state.select(Some(1));
+    let mut state = app_state();
+    state.selected_profile = Some("billing".to_string());
+
+    let result = page
+        .handle_action(
+            &state,
+            &FocusTarget::SectionItem {
+                section: 0,
+                item: 1,
+            },
+            &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
+        )
+        .unwrap();
+
+    assert!(matches!(
+        result.app_action,
+        Some(AppAction::SetSelectedProfile { profile_name: None })
     ));
 }
 

@@ -19,9 +19,8 @@ pub enum NonAdminSection {
 /// State for non-admin users (simple profile browser)
 #[derive(Default, Clone, Debug)]
 pub struct NonAdminState {
-    pub profiles: Vec<String>,                 // profile names
-    pub profile_list_state: ListState,         // highlight state
-    pub selected_profile_index: Option<usize>, // persistent selection
+    pub profiles: Vec<String>,         // profile names
+    pub profile_list_state: ListState, // highlight state
 }
 
 impl NonAdminState {
@@ -94,7 +93,7 @@ impl Focusable for NonAdminState {
 impl ActionHandler for NonAdminState {
     fn handle_action(
         &mut self,
-        _app_state: &AppState,
+        app_state: &AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageActionResult> {
@@ -111,17 +110,12 @@ impl ActionHandler for NonAdminState {
                     }
                     FocusTarget::SectionItem { section: 0, .. } => {
                         let item_to_select = self.profile_list_state.selected();
-                        let profile_name = if let Some(idx) = item_to_select {
-                            if self.selected_profile_index == Some(idx) {
-                                self.selected_profile_index = None;
-                                None
-                            } else {
-                                self.selected_profile_index = Some(idx);
-                                self.profiles.get(idx).cloned()
-                            }
-                        } else {
-                            None
-                        };
+                        let profile_name = item_to_select
+                            .and_then(|idx| self.profiles.get(idx))
+                            .filter(|profile| {
+                                app_state.selected_profile.as_deref() != Some(profile.as_str())
+                            })
+                            .cloned();
                         Ok(PageActionResult::app(AppAction::SetSelectedProfile {
                             profile_name,
                         }))

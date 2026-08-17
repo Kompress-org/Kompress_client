@@ -63,7 +63,8 @@ pub fn render_non_admin_panel(
         .iter()
         .enumerate()
         .map(|(idx, p)| {
-            let is_persistently_selected = state.selected_profile_index == Some(idx);
+            let is_persistently_selected =
+                app_state.selected_profile.as_deref() == Some(p.as_str());
             let is_nav_highlighted = profiles_section_item == Some(idx);
 
             let (prefix, item_style) = if is_nav_highlighted && is_persistently_selected {
@@ -105,7 +106,12 @@ pub fn render_non_admin_panel(
     f.render_stateful_widget(list, profiles_inner_area, &mut state.profile_list_state);
 
     // Show profile details based on current selection
-    let details_index = state.get_selected_index().or(state.selected_profile_index);
+    let details_index = state.get_selected_index().or_else(|| {
+        app_state
+            .selected_profile
+            .as_ref()
+            .and_then(|selected| state.profiles.iter().position(|profile| profile == selected))
+    });
     let details_text = if let Some(idx) = details_index {
         if idx < state.profiles.len() {
             let profile_name = &state.profiles[idx];

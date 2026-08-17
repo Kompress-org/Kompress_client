@@ -34,13 +34,11 @@ pub async fn refresh_non_admin_state(
             .iter()
             .position(|profile| profile == selected_profile)
         {
-            non_admin_state.selected_profile_index = Some(selected_index);
             non_admin_state
                 .profile_list_state
                 .select(Some(selected_index));
         } else {
             app_state.selected_profile = None;
-            non_admin_state.selected_profile_index = None;
             if let Err(e) = persist_selected_profile_for_auth(&app_state.auth_state, None) {
                 tracing::error!("Failed to clear stale selected profile: {}", e);
             }
