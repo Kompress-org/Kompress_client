@@ -285,6 +285,15 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// The profile to browse, which is the shared one until a profile is
+    /// selected. Its name comes from the profile tree, loaded at login.
+    pub fn browsing_scope(&self) -> TableScope {
+        TableScope::from_selected_profile(
+            self.selected_profile.as_deref(),
+            &self.profile_tree.shared_profile_name,
+        )
+    }
+
     pub fn set_selected_profile(&mut self, profile_name: Option<String>) -> Result<()> {
         self.selected_profile = profile_name.clone();
         self.table_catalog = None;

@@ -131,7 +131,7 @@ pub async fn build_object_picker_with_server_data(
     current_columns: Vec<String>,
 ) -> Result<PickerData> {
     let catalog = grpc_client
-        .get_table_catalog(scope.catalog_profile_name())
+        .get_table_catalog(scope.profile_name().to_string())
         .await
         .context("Failed to load table catalog for picker")?;
     let table_names = catalog
@@ -143,7 +143,7 @@ pub async fn build_object_picker_with_server_data(
     hydrate_one_profile_schema_cache(
         grpc_client,
         app_state,
-        scope.path_component(),
+        scope.profile_name(),
         table_names,
     )
     .await;

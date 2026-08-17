@@ -1565,6 +1565,7 @@ mod relationship_tests {
 
     fn tree(tables: Vec<Table>) -> ProfileTreeResponse {
         ProfileTreeResponse {
+            shared_profile_name: "__global".to_string(),
             profiles: vec![Profile {
                 name: "sales".to_string(),
                 tables,

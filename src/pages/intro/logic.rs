@@ -35,12 +35,10 @@ pub fn handle_continue_selected_profile(
     config: &Config,
     orchestrator: &mut ClientFocusManager,
 ) -> Option<AppAction> {
-    let scope = crate::table_scope::TableScope::from_selected_profile(
-        state.selected_profile.as_deref(),
-    );
+    let scope = state.browsing_scope();
     let catalog = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current()
-            .block_on(grpc.get_table_catalog(scope.catalog_profile_name()))
+            .block_on(grpc.get_table_catalog(scope.profile_name().to_string()))
     });
     let catalog = match catalog {
         Ok(catalog) => catalog,
@@ -74,7 +72,7 @@ pub fn handle_continue_selected_profile(
                 state,
                 config,
                 orchestrator,
-                scope.path_component(),
+                scope.profile_name(),
                 &table_name,
             ),
         )

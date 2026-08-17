@@ -20,7 +20,7 @@ use crate::picker::{
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::table_scope::{TableCatalog, TableScope};
+use crate::table_scope::TableCatalog;
 use crate::utils::columns::is_system_column;
 use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
 use common::proto::komp_ac::table_definition::profile_tree_response::Profile;
@@ -46,7 +46,6 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
         app_state,
         admin_state,
         &app_state.profile_tree.profiles,
-        false,
     )
 }
 
@@ -54,7 +53,6 @@ fn build_admin_picker_from_profiles(
     app_state: &AppState,
     admin_state: &AdminState,
     profiles: &[Profile],
-    preserve_global_ownership: bool,
 ) -> PickerData {
     let cached_columns = collect_cached_columns(app_state, admin_state);
     let cached_scripts = collect_cached_scripts(app_state);
@@ -66,11 +64,10 @@ fn build_admin_picker_from_profiles(
             let key = table_key(&profile.name, &table.name);
             let columns = cached_columns.get(&key).cloned().unwrap_or_default();
             let scripts = cached_scripts.get(&key).cloned().unwrap_or_default();
-            let owner_profile = if preserve_global_ownership && table.global {
-                TableScope::Global.path_component()
-            } else {
-                &profile.name
-            };
+            // The profile the server stores the table in. A global table is
+            // listed under every profile, so the enclosing group's name is not
+            // its owner.
+            let owner_profile: &str = &table.profile_name;
 
             entries.push(build_table_entry(
                 owner_profile,
@@ -151,7 +148,7 @@ pub fn build_admin_picker_for_catalog(
     selected_table_name: Option<&str>,
     current_columns: &[String],
 ) -> PickerData {
-    let profile_name = catalog.scope.path_component();
+    let profile_name = catalog.scope.profile_name();
     let mut admin_state = AdminState::default();
     admin_state.set_profiles(vec![profile_name.to_string()]);
     admin_state.selected_profile_index = Some(0);
@@ -184,7 +181,7 @@ pub fn build_admin_picker_for_catalog(
         name: profile_name.to_string(),
         tables: catalog.tables.clone(),
     }];
-    let mut picker = build_admin_picker_from_profiles(app_state, &admin_state, &profiles, true);
+    let mut picker = build_admin_picker_from_profiles(app_state, &admin_state, &profiles);
     picker.set_implicit_scope("profile", "");
     let table_entries = picker.rows.entries().to_vec();
     picker.set_selected_source_index(selected_table_name.and_then(|selected| {
@@ -603,7 +600,7 @@ fn resolve_column_search_targets(
     let tables = app_state
         .table_catalog
         .as_ref()
-        .filter(|catalog| catalog.scope.path_component() == profile_name)
+        .filter(|catalog| catalog.scope.profile_name() == profile_name)
         .map(|catalog| catalog.tables.as_slice())
         .or_else(|| {
             app_state
@@ -990,6 +987,7 @@ fn query_has_explicit_profile_scope(query: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::table_scope::TableScope;
     use common::proto::komp_ac::table_definition::ProfileTreeResponse;
     use common::proto::komp_ac::table_definition::profile_tree_response::{Dependency, Profile, Table};
     use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
@@ -1017,6 +1015,7 @@ mod tests {
         .expect("app state should build");
 
         app_state.profile_tree = ProfileTreeResponse {
+            shared_profile_name: "__global".to_string(),
             profiles: vec![
                 Profile {
                     name: "finance".to_string(),
@@ -1129,18 +1128,20 @@ mod tests {
     fn profile_catalog_picker_preserves_global_table_ownership() {
         let app_state = build_app_state();
         let catalog = TableCatalog {
-            scope: TableScope::Profile("finance".to_string()),
+            scope: TableScope::from_path_component("finance"),
             tables: vec![
                 Table {
                     id: 1,
                     name: "invoice".to_string(),
                     global: false,
+                    profile_name: "finance".to_string(),
                     ..Table::default()
                 },
                 Table {
                     id: 4,
                     name: "currency".to_string(),
                     global: true,
+                    profile_name: "__global".to_string(),
                     ..Table::default()
                 },
             ],
@@ -1160,7 +1161,7 @@ mod tests {
             })
             .expect("global table should remain visible in the profile catalog picker");
         assert!(currency.fields.iter().any(|field| {
-            field.key == "profile" && field.value == TableScope::Global.path_component()
+            field.key == "profile" && field.value == "__global"
         }));
         assert!(picker.rows.entries().iter().any(|entry| {
             entry.fields.iter().any(|field| {

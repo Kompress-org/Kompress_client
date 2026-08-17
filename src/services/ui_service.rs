@@ -306,7 +306,7 @@ impl UiService {
         let child_references = app_state
             .table_catalog
             .as_ref()
-            .filter(|catalog| catalog.scope.path_component() == profile_name)
+            .filter(|catalog| catalog.scope.profile_name() == profile_name)
             .into_iter()
             .flat_map(|catalog| catalog.tables.iter())
             .flat_map(|candidate| {

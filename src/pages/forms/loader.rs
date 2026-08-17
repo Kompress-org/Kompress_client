@@ -19,7 +19,7 @@ pub async fn ensure_form_loaded_and_count(
     table: &str,
 ) -> Result<()> {
     let scope = crate::table_scope::TableScope::from_path_component(scope_component);
-    let profile = scope.path_component().to_string();
+    let profile = scope.profile_name().to_string();
     let path = scope.form_path(table);
 
     if app_state.editor_for_path_ref(&path).is_some() {

@@ -503,9 +503,7 @@ pub fn toggle_form_picker(
 
     match search_scope {
         crate::picker::FormPickerSearchScope::ProfileWide => {
-            let scope = crate::table_scope::TableScope::from_selected_profile(
-                state.selected_profile.as_deref(),
-            );
+            let scope = state.browsing_scope();
             let picker_result = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(
                     crate::pages::admin::admin::loader::build_object_picker_with_server_data(
