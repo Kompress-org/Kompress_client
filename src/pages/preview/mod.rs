@@ -9,7 +9,8 @@ use crate::services::grpc_client::GrpcClient;
 use ratatui::{
     Frame,
     layout::Rect,
-    widgets::{Block, Borders, Paragraph, Wrap},
+    style::Style,
+    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 use std::fmt::Debug;
 use std::sync::Arc;
@@ -214,12 +215,11 @@ pub fn render_preview(
     theme: &Theme,
     target: &PreviewTarget,
     state: Option<&PreviewViewState>,
-    focused: bool,
+    _focused: bool,
 ) {
-    let border_style = if focused {
-        theme.border_active
-    } else {
-        theme.border
+    let border_style = Style {
+        bg: None,
+        ..theme.border_active
     };
     let title = match state {
         Some(PreviewViewState::Loaded(document)) => document.title(),
@@ -229,6 +229,7 @@ pub fn render_preview(
     };
     let block = Block::default()
         .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
         .border_style(border_style)
         .title(format!(" {title} "))
         .style(theme.app_bg);
