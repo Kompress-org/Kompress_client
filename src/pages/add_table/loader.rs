@@ -109,7 +109,7 @@ pub async fn refresh_active_add_table_relations(
                 let table_names = profile
                     .tables
                     .iter()
-                    .filter(|table| table.name != "accounts")
+                    .filter(|table| table.name != "ledger_accounts")
                     .map(|table| table.name.clone())
                     .collect::<Vec<_>>();
                 page.state.existing_profile_tables = table_names.clone();

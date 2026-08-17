@@ -117,7 +117,7 @@ impl UiService {
             .into_iter()
             .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
             .filter(|(table, column)| {
-                column.field_type.eq_ignore_ascii_case("link(accounts)")
+                column.field_type.eq_ignore_ascii_case("link(ledger_accounts)")
                     && table
                         .column_behaviors
                         .get(&column.name)
@@ -160,7 +160,7 @@ impl UiService {
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
-                    && (!col.read_only || table_name == "accounts" || col.quantity_ledger)
+                    && (!col.read_only || table_name == "ledger_accounts" || col.quantity_ledger)
                     && (!logical_type.to_ascii_lowercase().starts_with("link(")
                         || accounting_account_columns.contains(col.name.as_str()))
                     && !projection_names.contains(col.name.as_str())
@@ -180,7 +180,7 @@ impl UiService {
             })
             .collect();
 
-        if table_name == "accounts" {
+        if table_name == "ledger_accounts" {
             fields.retain(|field| {
                 !matches!(field.data_key.as_str(), "segment" | "parent_account_id")
             });

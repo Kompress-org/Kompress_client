@@ -164,7 +164,7 @@ impl ActionExecutor {
                     return None;
                 }
                 if index == 1 {
-                    let target_path = format!("{}/accounts", pending.profile_name);
+                    let target_path = format!("{}/ledger_accounts", pending.profile_name);
                     crate::pages::forms::picker::set_pending_prefilled_new_entry(
                         state,
                         target_path.clone(),

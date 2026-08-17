@@ -147,7 +147,7 @@ fn find_file_route_char_navigation_backspace_and_submit_use_navigation_state() {
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
     navigation.activate_find_file(vec![
-        "profile/accounts".to_string(),
+        "profile/ledger_accounts".to_string(),
         "profile/invoices".to_string(),
     ]);
 

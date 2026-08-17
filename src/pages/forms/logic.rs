@@ -297,9 +297,9 @@ async fn persist_form_state(
         return Ok((SaveOutcome::NoChange, None));
     }
 
-    if form_state.table_name == "accounts" {
+    if form_state.table_name == "ledger_accounts" {
         if !is_new_entry(form_state) {
-            return Err(anyhow!("Existing accounts cannot be changed"));
+            return Err(anyhow!("Existing ledger accounts cannot be changed"));
         }
         let value = |data_key: &str| {
             form_state

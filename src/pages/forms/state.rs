@@ -1624,7 +1624,7 @@ impl DataProvider for FormState {
             .get(field_index)
             .map(|field| {
                 field.is_computed
-                    || (self.table_name == "accounts"
+                    || (self.table_name == "ledger_accounts"
                         && self.id > 0
                         && matches!(
                             field.data_key.as_str(),
