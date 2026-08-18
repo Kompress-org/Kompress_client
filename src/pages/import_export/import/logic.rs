@@ -716,7 +716,7 @@ async fn send_table_chunk(
             .filter(|row| row.inserted_id > 0)
             .count()),
         Err(error) => {
-            let message = format!("{:#}", error);
+            let message = format!("{error:#?}");
             state.progress.last_error = message.clone();
             state.status_message = format!(
                 "Import stopped while inserting table '{}': {}",
