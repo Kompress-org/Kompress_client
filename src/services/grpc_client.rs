@@ -4,8 +4,7 @@ use crate::search::SearchGrpc;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::accounting::{
     Account, EnsureAccountRequest, GetJournalRequest, Journal, SearchJournalsRequest,
-    SearchJournalsResponse,
-    accounting_client::AccountingClient,
+    SearchJournalsResponse, accounting_client::AccountingClient,
 };
 use common::proto::komp_ac::common::Empty;
 use common::proto::komp_ac::document_data::{
@@ -20,7 +19,7 @@ use common::proto::komp_ac::search::{
 use common::proto::komp_ac::table_definition::{
     CreateCustomExchangeRatesTableRequest, CreateCustomExchangeRatesTableResponse,
     GetProfileDetailsRequest, GetProfileDetailsResponse, GetTableCatalogRequest,
-    GetTableCatalogResponse, PostTableDefinitionRequest, ListColumnTypesResponse,
+    GetTableCatalogResponse, ListColumnTypesResponse, PostTableDefinitionRequest,
     ProfileTreeResponse, SetColumnPresentationRequest, SetColumnPresentationResponse,
     TableDefinitionResponse, table_definition_client::TableDefinitionClient,
 };
@@ -44,12 +43,14 @@ use common::proto::komp_ac::table_validation::{
     table_validation_service_client::TableValidationServiceClient,
 };
 use common::proto::komp_ac::tables_data::{
-    DeleteTableDataRequest, DeleteTableDataResponse, GetTableDataByPositionRequest,
-    GetTableDataCountRequest, GetTableDataRequest, GetTableDataResponse, PostTableDataBulkRequest,
-    PostTableDataBulkResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
-    PutTableDataResponse, tables_data_client::TablesDataClient,
-    ArchiveTableDataRequest, ArchiveTableDataResponse,
-    TableUpdateImpactRequest, TableUpdateImpactResponse,
+    AbortTableDataImportRequest, AbortTableDataImportResponse, ArchiveTableDataRequest,
+    ArchiveTableDataResponse, BeginTableDataImportRequest, BeginTableDataImportResponse,
+    CommitTableDataImportRequest, CommitTableDataImportResponse, DeleteTableDataRequest,
+    DeleteTableDataResponse, GetTableDataByPositionRequest, GetTableDataCountRequest,
+    GetTableDataRequest, GetTableDataResponse, PostTableDataBulkRequest, PostTableDataBulkResponse,
+    PostTableDataRequest, PostTableDataResponse, PutTableDataRequest, PutTableDataResponse,
+    StageTableDataImportRequest, StageTableDataImportResponse, TableUpdateImpactRequest,
+    TableUpdateImpactResponse, tables_data_client::TablesDataClient,
 };
 use prost_types::Value;
 use std::collections::HashMap;
@@ -493,9 +494,8 @@ impl GrpcClient {
         &mut self,
         profile_name: String,
     ) -> Result<CreateCustomExchangeRatesTableResponse> {
-        let request = self.authenticated_request(CreateCustomExchangeRatesTableRequest {
-            profile_name,
-        })?;
+        let request =
+            self.authenticated_request(CreateCustomExchangeRatesTableRequest { profile_name })?;
         let response = self
             .table_definition_client
             .create_custom_exchange_rates_table(request)
@@ -624,7 +624,8 @@ impl GrpcClient {
                 version,
             },
         )?;
-        Ok(self.tables_data_client
+        Ok(self
+            .tables_data_client
             .get_table_data_version(request)
             .await
             .context("gRPC GetTableDataVersion call failed")?
@@ -689,6 +690,77 @@ impl GrpcClient {
         Ok(response.into_inner())
     }
 
+    pub async fn begin_table_data_import(
+        &mut self,
+        profile_name: String,
+    ) -> Result<BeginTableDataImportResponse> {
+        let request = self.authenticated_request(BeginTableDataImportRequest { profile_name })?;
+        Ok(self
+            .tables_data_client
+            .begin_table_data_import(request)
+            .await
+            .context("gRPC BeginTableDataImport call failed")?
+            .into_inner())
+    }
+
+    pub async fn stage_table_data_import(
+        &mut self,
+        request: StageTableDataImportRequest,
+    ) -> Result<StageTableDataImportResponse> {
+        let request = self.authenticated_request(request)?;
+        Ok(self
+            .tables_data_client
+            .stage_table_data_import(request)
+            .await
+            .context("gRPC StageTableDataImport call failed")?
+            .into_inner())
+    }
+
+    pub async fn commit_table_data_import(
+        &mut self,
+        import_id: String,
+    ) -> Result<CommitTableDataImportResponse> {
+        for attempt in 0..2 {
+            let request = self.authenticated_request(CommitTableDataImportRequest {
+                import_id: import_id.clone(),
+            })?;
+            match self
+                .tables_data_client
+                .commit_table_data_import(request)
+                .await
+            {
+                Ok(response) => return Ok(response.into_inner()),
+                Err(status)
+                    if attempt == 0
+                        && matches!(
+                            status.code(),
+                            tonic::Code::Cancelled
+                                | tonic::Code::Unknown
+                                | tonic::Code::DeadlineExceeded
+                                | tonic::Code::Internal
+                                | tonic::Code::Unavailable
+                        ) => {}
+                Err(status) => {
+                    return Err(status).context("gRPC CommitTableDataImport call failed");
+                }
+            }
+        }
+        unreachable!("the commit retry loop returns on its second attempt")
+    }
+
+    pub async fn abort_table_data_import(
+        &mut self,
+        import_id: String,
+    ) -> Result<AbortTableDataImportResponse> {
+        let request = self.authenticated_request(AbortTableDataImportRequest { import_id })?;
+        Ok(self
+            .tables_data_client
+            .abort_table_data_import(request)
+            .await
+            .context("gRPC AbortTableDataImport call failed")?
+            .into_inner())
+    }
+
     pub async fn put_table_data(
         &mut self,
         profile_name: String,
@@ -734,8 +806,12 @@ impl GrpcClient {
                 expected_affected_profiles,
             },
         )?;
-        Ok(self.tables_data_client.put_table_data_confirmed(request).await
-            .context("gRPC confirmed PutTableData call failed")?.into_inner())
+        Ok(self
+            .tables_data_client
+            .put_table_data_confirmed(request)
+            .await
+            .context("gRPC confirmed PutTableData call failed")?
+            .into_inner())
     }
 
     pub async fn get_table_update_impact(
@@ -743,8 +819,12 @@ impl GrpcClient {
         request: TableUpdateImpactRequest,
     ) -> Result<TableUpdateImpactResponse> {
         let request = self.authenticated_request(request)?;
-        Ok(self.tables_data_client.get_table_update_impact(request).await
-            .context("gRPC table update impact call failed")?.into_inner())
+        Ok(self
+            .tables_data_client
+            .get_table_update_impact(request)
+            .await
+            .context("gRPC table update impact call failed")?
+            .into_inner())
     }
 
     pub async fn archive_table_data(
@@ -752,8 +832,12 @@ impl GrpcClient {
         request: ArchiveTableDataRequest,
     ) -> Result<ArchiveTableDataResponse> {
         let request = self.authenticated_request(request)?;
-        Ok(self.tables_data_client.archive_table_data(request).await
-            .context("gRPC row archive call failed")?.into_inner())
+        Ok(self
+            .tables_data_client
+            .archive_table_data(request)
+            .await
+            .context("gRPC row archive call failed")?
+            .into_inner())
     }
 
     pub async fn save_document(
@@ -899,8 +983,7 @@ mod tests {
     #[test]
     fn post_operation_adds_required_grpc_metadata() {
         let operation = PostOperation {
-            idempotency_key: Uuid::parse_str("1c32db5c-b7af-4427-bf6e-8f48f75d26bd")
-                .unwrap(),
+            idempotency_key: Uuid::parse_str("1c32db5c-b7af-4427-bf6e-8f48f75d26bd").unwrap(),
             created_at: "2026-07-30T12:00:00Z".parse().unwrap(),
         };
         let mut request = Request::new(());

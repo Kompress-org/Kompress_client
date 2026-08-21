@@ -10,7 +10,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-use common::proto::komp_ac::tables_data::{PostTableDataBulkRequest, PostTableDataBulkRow};
+use common::proto::komp_ac::tables_data::{PostTableDataBulkRow, StageTableDataImportRequest};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
@@ -204,59 +204,79 @@ pub async fn import_csv(
         rows: Vec::new(),
     };
 
-    let mut progress = load_progress().unwrap_or_default();
-    if progress.source_table != state.source_table
-        || progress.target_profile != state.target_profile
-        || progress.target_table != state.target_table
-    {
-        progress = ImportProgress {
-            source_table: state.source_table.clone(),
-            target_profile: state.target_profile.clone(),
-            target_table: state.target_table.clone(),
-            ..ImportProgress::default()
-        };
-    }
-
-    for _ in 0..progress.rows_imported {
-        if reader.next_record()?.is_none() {
-            state.progress = progress.clone();
-            state.status_message = crate::tr!("status-import-already-complete");
-            return Ok(state.status_message.clone());
-        }
-    }
+    // Atomic imports cannot resume after partially committed chunks because no chunk commits
+    // independently anymore. A fresh server staging session replaces the old local checkpoint.
+    let mut progress = ImportProgress {
+        source_table: state.source_table.clone(),
+        target_profile: state.target_profile.clone(),
+        target_table: state.target_table.clone(),
+        ..ImportProgress::default()
+    };
+    let import_id = grpc
+        .begin_table_data_import(state.target_profile.clone())
+        .await?
+        .import_id;
 
     let mut chunk = Vec::with_capacity(IMPORT_CHUNK_SIZE);
-    while let Some(row) = reader.next_record()? {
+    loop {
+        let row = match reader.next_record() {
+            Ok(Some(row)) => row,
+            Ok(None) => break,
+            Err(error) => {
+                let _ = grpc.abort_table_data_import(import_id.clone()).await;
+                return Err(error);
+            }
+        };
         chunk.push(row);
 
         if chunk.len() >= IMPORT_CHUNK_SIZE {
-            send_data_row_chunk(
+            let result = send_data_row_chunk(
                 state,
                 grpc,
                 &mut progress,
+                &import_id,
                 &resolved.tables,
                 &resolved.header,
                 std::mem::take(&mut chunk),
             )
-            .await?;
+            .await;
+            if let Err(error) = result {
+                let _ = grpc.abort_table_data_import(import_id.clone()).await;
+                return Err(error);
+            }
         }
     }
 
     if !chunk.is_empty() {
-        send_data_row_chunk(
+        let result = send_data_row_chunk(
             state,
             grpc,
             &mut progress,
+            &import_id,
             &resolved.tables,
             &resolved.header,
             std::mem::take(&mut chunk),
         )
-        .await?;
+        .await;
+        if let Err(error) = result {
+            let _ = grpc.abort_table_data_import(import_id.clone()).await;
+            return Err(error);
+        }
     }
 
+    let committed = match grpc.commit_table_data_import(import_id.clone()).await {
+        Ok(committed) => committed,
+        Err(error) => {
+            let _ = grpc.abort_table_data_import(import_id).await;
+            return Err(error);
+        }
+    };
+    progress.inserted_ids_count = usize::try_from(committed.inserted_rows).unwrap_or_default();
     progress.last_error.clear();
     state.progress = progress.clone();
-    save_progress(&progress)?;
+    // The server has committed at this point. A local checkpoint failure must not report the
+    // import itself as failed, because there is no longer anything to roll back.
+    let _ = save_progress(&progress);
     let message = format!(
         "Import complete: {} row(s), {} inserted id(s)",
         progress.rows_imported, progress.inserted_ids_count
@@ -664,24 +684,21 @@ async fn send_data_row_chunk(
     state: &mut ImportData,
     grpc: &mut GrpcClient,
     progress: &mut ImportProgress,
+    import_id: &str,
     tables: &[ImportTable],
     header: &ImportHeader,
     rows: Vec<Vec<String>>,
 ) -> Result<()> {
     let row_count = rows.len();
-    let mut inserted_ids = 0;
-
     for table in tables {
         let table_rows = rows
             .iter()
             .map(|row| row_to_table_data(table, header, row))
             .collect::<Result<Vec<_>>>()?;
-        let response_count = send_table_chunk(state, grpc, table, table_rows).await?;
-        inserted_ids += response_count;
+        send_table_chunk(state, grpc, import_id, table, table_rows).await?;
     }
 
     progress.rows_imported += row_count;
-    progress.inserted_ids_count += inserted_ids;
     progress.last_source_primary_key = rows
         .iter()
         .rev()
@@ -690,7 +707,7 @@ async fn send_data_row_chunk(
     progress.last_error.clear();
     state.progress = progress.clone();
     state.status_message = format!(
-        "Imported {} row(s). Last chunk: {} row(s).",
+        "Staged {} row(s). Last chunk: {} row(s).",
         progress.rows_imported, row_count
     );
     save_progress(progress)?;
@@ -700,26 +717,23 @@ async fn send_data_row_chunk(
 async fn send_table_chunk(
     state: &mut ImportData,
     grpc: &mut GrpcClient,
+    import_id: &str,
     table: &ImportTable,
     rows: Vec<PostTableDataBulkRow>,
-) -> Result<usize> {
-    let request = PostTableDataBulkRequest {
-        profile_name: state.target_profile.clone(),
+) -> Result<()> {
+    let request = StageTableDataImportRequest {
+        import_id: import_id.to_string(),
         table_name: table.name.clone(),
         rows,
     };
 
-    match grpc.post_table_data_bulk(request).await {
-        Ok(response) => Ok(response
-            .responses
-            .iter()
-            .filter(|row| row.inserted_id > 0)
-            .count()),
+    match grpc.stage_table_data_import(request).await {
+        Ok(_) => Ok(()),
         Err(error) => {
             let message = format!("{error:#?}");
             state.progress.last_error = message.clone();
             state.status_message = format!(
-                "Import stopped while inserting table '{}': {}",
+                "Import stopped while staging table '{}': {}",
                 table.name, message
             );
             Err(anyhow!(state.status_message.clone()))
@@ -830,12 +844,6 @@ fn source_primary_key(headers: &[String], row: &[String]) -> Option<String> {
 
 fn progress_path() -> Result<PathBuf> {
     Ok(ClientPaths::discover()?.import_progress_file())
-}
-
-fn load_progress() -> Result<ImportProgress> {
-    let path = progress_path()?;
-    let content = std::fs::read_to_string(path)?;
-    Ok(serde_json::from_str(&content)?)
 }
 
 fn save_progress(progress: &ImportProgress) -> Result<()> {
