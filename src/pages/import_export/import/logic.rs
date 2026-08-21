@@ -10,7 +10,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-use common::proto::komp_ac::tables_data::{PostTableDataBulkRow, StageTableDataImportRequest};
+use common::proto::komp_ac::tables_data::{StageTableDataImportRequest, TableDataImportRow};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
@@ -719,7 +719,7 @@ async fn send_table_chunk(
     grpc: &mut GrpcClient,
     import_id: &str,
     table: &ImportTable,
-    rows: Vec<PostTableDataBulkRow>,
+    rows: Vec<TableDataImportRow>,
 ) -> Result<()> {
     let request = StageTableDataImportRequest {
         import_id: import_id.to_string(),
@@ -804,7 +804,7 @@ fn row_to_table_data(
     table: &ImportTable,
     header: &ImportHeader,
     row: &[String],
-) -> Result<PostTableDataBulkRow> {
+) -> Result<TableDataImportRow> {
     let mut data = HashMap::new();
     for (index, target_column) in header.columns.iter().enumerate() {
         if table_name_for_column(header, index).is_some_and(|name| name != table.name) {
@@ -822,7 +822,7 @@ fn row_to_table_data(
         let raw = row.get(index).map(String::as_str).unwrap_or("");
         data.insert(target_column.clone(), csv_value_to_proto(raw, data_type)?);
     }
-    Ok(PostTableDataBulkRow { data })
+    Ok(TableDataImportRow { data })
 }
 
 fn table_name_for_column(header: &ImportHeader, index: usize) -> Option<&str> {
