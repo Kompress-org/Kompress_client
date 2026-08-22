@@ -46,11 +46,11 @@ use common::proto::komp_ac::tables_data::{
     AbortTableDataImportRequest, AbortTableDataImportResponse, ArchiveTableDataRequest,
     ArchiveTableDataResponse, BeginTableDataImportRequest, BeginTableDataImportResponse,
     CommitTableDataImportRequest, CommitTableDataImportResponse, DeleteTableDataRequest,
-    DeleteTableDataResponse, GetTableDataByPositionRequest, GetTableDataCountRequest,
-    GetTableDataRequest, GetTableDataResponse, PostTableDataRequest, PostTableDataResponse,
-    PutTableDataRequest, PutTableDataResponse, StageTableDataImportRequest,
-    StageTableDataImportResponse, TableUpdateImpactRequest, TableUpdateImpactResponse,
-    tables_data_client::TablesDataClient,
+    DeleteTableDataResponse, GetLastTableDataRequest, GetLastTableDataResponse,
+    GetTableDataByPositionRequest, GetTableDataCountRequest, GetTableDataRequest,
+    GetTableDataResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
+    PutTableDataResponse, StageTableDataImportRequest, StageTableDataImportResponse,
+    TableUpdateImpactRequest, TableUpdateImpactResponse, tables_data_client::TablesDataClient,
 };
 use prost_types::Value;
 use std::collections::HashMap;
@@ -566,6 +566,23 @@ impl GrpcClient {
         let count = response.into_inner().count;
         u64::try_from(count)
             .with_context(|| format!("gRPC GetTableDataCount returned negative count {count}"))
+    }
+
+    pub async fn get_last_table_data(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+    ) -> Result<GetLastTableDataResponse> {
+        let request = self.authenticated_request(GetLastTableDataRequest {
+            profile_name,
+            table_name,
+        })?;
+        let response = self
+            .tables_data_client
+            .get_last_table_data(request)
+            .await
+            .context("gRPC GetLastTableData call failed")?;
+        Ok(response.into_inner())
     }
 
     pub async fn get_table_data_by_position(

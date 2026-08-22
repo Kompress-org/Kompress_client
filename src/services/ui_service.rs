@@ -606,6 +606,65 @@ impl UiService {
         Ok(())
     }
 
+    /// Load the exact row count and the last row without addressing that row
+    /// through an ordinal OFFSET. This is the initial form-opening path.
+    pub async fn load_last_table_data(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+    ) -> Result<String> {
+        let response = grpc_client
+            .get_last_table_data(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+            )
+            .await
+            .context(format!(
+                "Failed to load last row for table {}.{}",
+                form_state.profile_name, form_state.table_name
+            ))?;
+        let total_count = u64::try_from(response.total_count).with_context(|| {
+            format!(
+                "GetLastTableData returned negative count {} for {}.{}",
+                response.total_count, form_state.profile_name, form_state.table_name
+            )
+        })?;
+        form_state.total_count = total_count;
+        form_state.current_position = total_count.max(1);
+
+        match response.row {
+            Some(row) if total_count > 0 => {
+                form_state
+                    .update_from_response(LoadedFormRecord::from_table_response(row, total_count))
+                    .map_err(anyhow::Error::msg)?;
+                crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+            }
+            None if total_count == 0 => {
+                form_state.begin_new_row();
+                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+            }
+            Some(_) => bail!(
+                "GetLastTableData returned a row with zero count for {}.{}",
+                form_state.profile_name,
+                form_state.table_name
+            ),
+            None => bail!(
+                "GetLastTableData returned count {} without a row for {}.{}",
+                total_count,
+                form_state.profile_name,
+                form_state.table_name
+            ),
+        }
+
+        Ok(format!(
+            "Loaded last entry {}/{} for table {}.{}",
+            form_state.current_position,
+            form_state.total_count,
+            form_state.profile_name,
+            form_state.table_name
+        ))
+    }
+
     pub async fn refresh_child_reference_counts(
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,

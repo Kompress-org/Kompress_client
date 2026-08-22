@@ -92,23 +92,9 @@ pub async fn ensure_form_loaded_and_count(
                     .any(Option::is_some);
                 editor.set_validation_enabled(validation_enabled);
             }
-            UiService::fetch_and_set_table_count(grpc_client, editor.data_provider_mut())
+            UiService::load_last_table_data(grpc_client, editor.data_provider_mut())
                 .await
-                .context("Failed to fetch table count")?;
-
-            if editor.data_provider().total_count > 0 {
-                UiService::load_table_data_by_position(grpc_client, editor.data_provider_mut())
-                    .await
-                    .context("Failed to load table data")?;
-            } else {
-                editor.data_provider_mut().begin_new_row();
-                UiService::refresh_child_reference_counts(
-                    grpc_client,
-                    editor.data_provider_mut(),
-                )
-                .await
-                .context("Failed to initialize child relationship counts")?;
-            }
+                .context("Failed to load the last table row")?;
         }
         app_state.apply_form_draft_for_current_row(&path);
         crate::pages::forms::cursor::apply_navigation_cursor(app_state, &path);
