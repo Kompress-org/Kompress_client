@@ -606,8 +606,7 @@ impl UiService {
         Ok(())
     }
 
-    /// Load the exact row count and the last row without addressing that row
-    /// through an ordinal OFFSET. This is the initial form-opening path.
+    /// Load the last row by stable id without OFFSET or COUNT(*).
     pub async fn load_last_table_data(
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,
@@ -622,47 +621,114 @@ impl UiService {
                 "Failed to load last row for table {}.{}",
                 form_state.profile_name, form_state.table_name
             ))?;
-        let total_count = u64::try_from(response.total_count).with_context(|| {
+        let last_id = u64::try_from(response.last_id).with_context(|| {
             format!(
-                "GetLastTableData returned negative count {} for {}.{}",
-                response.total_count, form_state.profile_name, form_state.table_name
+                "GetLastTableData returned negative id {} for {}.{}",
+                response.last_id, form_state.profile_name, form_state.table_name
             )
         })?;
-        form_state.total_count = total_count;
-        form_state.current_position = total_count.max(1);
+        // Unfiltered forms use these legacy navigation slots as stable id
+        // bounds. Filtered forms continue to use ordinal positions/counts.
+        form_state.total_count = last_id;
+        form_state.current_position = last_id.max(1);
 
         match response.row {
-            Some(row) if total_count > 0 => {
+            Some(row) if last_id > 0 => {
                 form_state
-                    .update_from_response(LoadedFormRecord::from_table_response(row, total_count))
+                    .update_from_response(LoadedFormRecord::from_table_response(row, last_id))
                     .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
             }
-            None if total_count == 0 => {
+            None if last_id == 0 => {
                 form_state.begin_new_row();
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
             }
             Some(_) => bail!(
-                "GetLastTableData returned a row with zero count for {}.{}",
+                "GetLastTableData returned a row with zero last id for {}.{}",
                 form_state.profile_name,
                 form_state.table_name
             ),
             None => bail!(
-                "GetLastTableData returned count {} without a row for {}.{}",
-                total_count,
+                "GetLastTableData returned last id {} without a row for {}.{}",
+                last_id,
                 form_state.profile_name,
                 form_state.table_name
             ),
         }
 
         Ok(format!(
-            "Loaded last entry {}/{} for table {}.{}",
-            form_state.current_position,
-            form_state.total_count,
+            "Loaded record #{} for table {}.{}",
+            form_state.id,
             form_state.profile_name,
             form_state.table_name
         ))
+    }
+
+    /// Navigate an unfiltered form by stable row id. Deleted rows and gaps in
+    /// BIGSERIAL values are skipped by the server's keyset query.
+    pub async fn load_adjacent_table_data(
+        grpc_client: &mut GrpcClient,
+        form_state: &mut FormState,
+        delta: i32,
+    ) -> Result<String> {
+        use common::proto::komp_ac::tables_data::RowIdDirection;
+
+        let direction = if delta < 0 {
+            RowIdDirection::Previous
+        } else {
+            RowIdDirection::Next
+        };
+        let anchor_id = if form_state.id > 0 {
+            form_state.id
+        } else if delta < 0 {
+            i64::try_from(form_state.total_count)
+                .context("Last form row id exceeds the supported range")?
+                .saturating_add(1)
+        } else {
+            0
+        };
+        let response = grpc_client
+            .get_adjacent_table_data(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+                anchor_id,
+                direction,
+            )
+            .await?;
+
+        match response.row {
+            Some(row) => {
+                form_state
+                    .update_from_response(LoadedFormRecord::from_table_response(row, 0))
+                    .map_err(anyhow::Error::msg)?;
+                form_state.current_position = u64::try_from(form_state.id)
+                    .context("Server returned a negative row id")?;
+                form_state.total_count = form_state.total_count.max(form_state.current_position);
+                crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+                Ok(format!(
+                    "Loaded record #{} for table {}.{}",
+                    form_state.id, form_state.profile_name, form_state.table_name
+                ))
+            }
+            None if delta > 0 => {
+                form_state.begin_new_row();
+                Ok(format!(
+                    "New entry mode for table {}.{}",
+                    form_state.profile_name, form_state.table_name
+                ))
+            }
+            None => {
+                form_state.current_position = if form_state.id > 0 {
+                    u64::try_from(form_state.id)
+                        .context("Current row id exceeds the supported range")?
+                } else {
+                    form_state.total_count.saturating_add(1).max(1)
+                };
+                Ok("Already at the first record".to_string())
+            }
+        }
     }
 
     pub async fn refresh_child_reference_counts(
@@ -915,6 +981,23 @@ impl UiService {
     ) -> Result<String> {
         let profile_name = form_state.profile_name.clone();
         let table_name = form_state.table_name.clone();
+        if form_state.active_filter.is_none() {
+            let response = grpc_client
+                .get_table_data(profile_name.clone(), table_name.clone(), record_id)
+                .await
+                .context("Failed to load form row by id")?;
+            let row_id = u64::try_from(record_id).context("Record id cannot be negative")?;
+            form_state
+                .update_from_response(LoadedFormRecord::from_table_response(response, row_id))
+                .map_err(anyhow::Error::msg)?;
+            form_state.total_count = form_state.total_count.max(row_id);
+            crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+            Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+            return Ok(format!(
+                "Loaded record #{} for table {}.{}",
+                record_id, profile_name, table_name
+            ));
+        }
         let total_count = grpc_client
             .get_table_data_count(profile_name.clone(), table_name.clone())
             .await

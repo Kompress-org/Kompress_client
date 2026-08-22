@@ -46,11 +46,12 @@ use common::proto::komp_ac::tables_data::{
     AbortTableDataImportRequest, AbortTableDataImportResponse, ArchiveTableDataRequest,
     ArchiveTableDataResponse, BeginTableDataImportRequest, BeginTableDataImportResponse,
     CommitTableDataImportRequest, CommitTableDataImportResponse, DeleteTableDataRequest,
-    DeleteTableDataResponse, GetLastTableDataRequest, GetLastTableDataResponse,
-    GetTableDataByPositionRequest, GetTableDataCountRequest, GetTableDataRequest,
-    GetTableDataResponse, PostTableDataRequest, PostTableDataResponse, PutTableDataRequest,
-    PutTableDataResponse, StageTableDataImportRequest, StageTableDataImportResponse,
-    TableUpdateImpactRequest, TableUpdateImpactResponse, tables_data_client::TablesDataClient,
+    DeleteTableDataResponse, GetAdjacentTableDataRequest, GetAdjacentTableDataResponse,
+    GetLastTableDataRequest, GetLastTableDataResponse, GetTableDataByPositionRequest,
+    GetTableDataCountRequest, GetTableDataRequest, GetTableDataResponse, PostTableDataRequest,
+    PostTableDataResponse, PutTableDataRequest, PutTableDataResponse, RowIdDirection,
+    StageTableDataImportRequest, StageTableDataImportResponse, TableUpdateImpactRequest,
+    TableUpdateImpactResponse, tables_data_client::TablesDataClient,
 };
 use prost_types::Value;
 use std::collections::HashMap;
@@ -582,6 +583,27 @@ impl GrpcClient {
             .get_last_table_data(request)
             .await
             .context("gRPC GetLastTableData call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn get_adjacent_table_data(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        anchor_id: i64,
+        direction: RowIdDirection,
+    ) -> Result<GetAdjacentTableDataResponse> {
+        let request = self.authenticated_request(GetAdjacentTableDataRequest {
+            profile_name,
+            table_name,
+            anchor_id,
+            direction: direction as i32,
+        })?;
+        let response = self
+            .tables_data_client
+            .get_adjacent_table_data(request)
+            .await
+            .context("gRPC GetAdjacentTableData call failed")?;
         Ok(response.into_inner())
     }
 

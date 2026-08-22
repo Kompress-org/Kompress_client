@@ -291,7 +291,11 @@ pub struct FormState {
     pub is_global: bool,
     pub confirm_versioned_update: bool,
     pub confirmed_affected_profiles: Vec<String>,
+    /// Highest observed visible row id for an unfiltered form; exact result
+    /// count when `active_filter` is set.
     pub total_count: u64,
+    /// Current/requested row id for an unfiltered form; ordinal position when
+    /// `active_filter` is set. A value above `total_count` is the new-row slot.
     pub current_position: u64,
     pub active_filter: Option<FormFilter>,
     pub fields: Vec<FieldDefinition>,

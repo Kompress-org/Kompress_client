@@ -394,8 +394,15 @@ async fn persist_form_state(
             form_state.pending_post_operation = None;
             form_state.id = response.inserted_id;
             form_state.row_revision = response.row_revision;
-            form_state.total_count += 1;
-            form_state.current_position = form_state.total_count;
+            if form_state.active_filter.is_none() {
+                let inserted_id = u64::try_from(response.inserted_id)
+                    .context("Server returned a negative inserted row id")?;
+                form_state.total_count = form_state.total_count.max(inserted_id);
+                form_state.current_position = inserted_id;
+            } else {
+                form_state.total_count += 1;
+                form_state.current_position = form_state.total_count;
+            }
             form_state.has_unsaved_changes = false;
             (SaveOutcome::CreatedNew(response.inserted_id), response.journal_id)
         } else {
@@ -635,11 +642,28 @@ pub async fn revert(
                 if fs.current_position == 0 || fs.current_position > fs.total_count {
                     fs.current_position = 1;
                 }
-                crate::services::ui_service::UiService::load_table_data_by_position(
-                    grpc_client,
-                    fs,
-                )
-                .await?;
+                if fs.active_filter.is_none() {
+                    let response = grpc_client
+                        .get_table_data(fs.profile_name.clone(), fs.table_name.clone(), fs.id)
+                        .await?;
+                    let row_id = u64::try_from(fs.id).context("Stored row id is negative")?;
+                    fs.update_from_response(super::LoadedFormRecord::from_table_response(
+                        response, row_id,
+                    ))
+                    .map_err(anyhow::Error::msg)?;
+                    crate::pages::forms::logic::hydrate_link_display(grpc_client, fs).await;
+                    crate::services::ui_service::UiService::refresh_child_reference_counts(
+                        grpc_client,
+                        fs,
+                    )
+                    .await?;
+                } else {
+                    crate::services::ui_service::UiService::load_table_data_by_position(
+                        grpc_client,
+                        fs,
+                    )
+                    .await?;
+                }
                 clear_draft = true;
                 refresh_computed = true;
                 "Changes discarded, reloaded last saved version".to_string()
@@ -1193,11 +1217,26 @@ pub fn handle_side_effect(
                         return tui_pages::ActionExecution::Completed;
                     };
                     let loaded = tokio::task::block_in_place(|| {
-                        tokio::runtime::Handle::current().block_on(
-                            crate::services::ui_service::UiService::load_table_data_by_position(
-                                grpc, fs,
-                            ),
-                        )
+                        tokio::runtime::Handle::current().block_on(async {
+                            if fs.active_filter.is_some() {
+                                crate::services::ui_service::UiService::load_table_data_by_position(
+                                    grpc, fs,
+                                )
+                                .await
+                            } else {
+                                let delta = if fs.id == 0
+                                    || fs.current_position < fs.id as u64
+                                {
+                                    -1
+                                } else {
+                                    1
+                                };
+                                crate::services::ui_service::UiService::load_adjacent_table_data(
+                                    grpc, fs, delta,
+                                )
+                                .await
+                            }
+                        })
                     });
                     if loaded.is_err() {
                         return tui_pages::ActionExecution::Failed;
@@ -1335,6 +1374,23 @@ fn delete_form_row(
         };
         tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(async {
+                if form_state.active_filter.is_none() {
+                    let mut message = crate::services::ui_service::UiService::load_adjacent_table_data(
+                        grpc,
+                        form_state,
+                        1,
+                    )
+                    .await?;
+                    if form_state.id == 0 && form_state.total_count > 0 {
+                        message = crate::services::ui_service::UiService::load_adjacent_table_data(
+                            grpc,
+                            form_state,
+                            -1,
+                        )
+                        .await?;
+                    }
+                    return Ok(message);
+                }
                 let total_count =
                     crate::services::ui_service::UiService::refresh_form_count(grpc, form_state)
                         .await?;

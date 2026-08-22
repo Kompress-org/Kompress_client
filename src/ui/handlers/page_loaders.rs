@@ -379,7 +379,9 @@ async fn handle_position_change(
         };
 
         let form_state = editor.data_provider_mut();
-        if form_state.current_position > form_state.total_count {
+        if form_state.active_filter.is_some()
+            && form_state.current_position > form_state.total_count
+        {
             tracing::info!(
                 target: "form_entry_navigation",
                 "switching to new-entry view: path={} current_position={} total_count={}",
@@ -402,7 +404,19 @@ async fn handle_position_change(
                 form_state.current_position,
                 form_state.total_count
             );
-            match UiService::load_table_data_by_position(grpc_client, form_state).await {
+            let load_result = if form_state.active_filter.is_some() {
+                UiService::load_table_data_by_position(grpc_client, form_state).await
+            } else {
+                let delta = if form_state.id == 0 {
+                    -1
+                } else if form_state.current_position < form_state.id as u64 {
+                    -1
+                } else {
+                    1
+                };
+                UiService::load_adjacent_table_data(grpc_client, form_state, delta).await
+            };
+            match load_result {
                 Ok(load_message) => {
                     if command_message.is_empty() || !load_message.starts_with("Error") {
                         *command_message = load_message;

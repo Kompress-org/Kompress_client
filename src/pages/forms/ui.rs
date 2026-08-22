@@ -27,7 +27,13 @@ pub fn render_form_page(
         .constraints([Constraint::Length(1), Constraint::Min(1)])
         .split(area);
 
-    let position_text = if total_count == 0 && current_position == 1 {
+    let position_text = if editor.data_provider().active_filter.is_none() {
+        if editor.data_provider().id > 0 {
+            format!("Record #{}", editor.data_provider().id)
+        } else {
+            "New Entry".to_string()
+        }
+    } else if total_count == 0 && current_position == 1 {
         "New Entry".to_string()
     } else if current_position > total_count && total_count > 0 {
         format!("New Entry ({})", current_position)
