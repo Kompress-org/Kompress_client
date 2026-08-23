@@ -14,7 +14,7 @@ impl ContextualCommand for ExchangeRatesCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Inspect immutable profile rate settings, or append a foreign currency"
+        "Inspect profile rates, or append a direct currency/source binding"
     }
 
     fn arguments(&self) -> CommandArguments {
@@ -62,52 +62,50 @@ impl ContextualCommand for ExchangeRatesCommand {
                             .foreign_currencies
                             .iter()
                             .map(|item| {
-                                format!(
-                                    "{} ({})",
-                                    item.currency,
-                                    if item.coverage_complete {
-                                        "ready"
-                                    } else {
-                                        "backfill pending"
-                                    }
-                                )
+                                let sources = item.sources.iter().map(|source| format!(
+                                    "{}{} ({})",
+                                    source.source_id,
+                                    if source.source_id == item.default_source_id { "*" } else { "" },
+                                    if source.coverage_complete { "ready" } else { "backfill pending" }
+                                )).collect::<Vec<_>>().join("/");
+                                format!("{} [{}]", item.currency, sources)
                             })
                             .collect::<Vec<_>>()
                             .join(", ")
                     };
                     anyhow::Ok(format!(
-                        "{}: accounting currency {} (immutable), source {} (immutable), foreign currencies: {}. Add with :exchange-rates {} CODE",
+                        "{}: accounting currency {} (immutable), enabled sources: {}, currency bindings: {}. Add with :exchange-rates {} CODE SOURCE [default]",
                         settings.profile_name,
                         settings.accounting_currency,
-                        settings.rate_source_id,
+                        settings.enabled_source_ids.join(", "),
                         currencies,
                         settings.profile_name
                     ))
                 })
             }),
-            [profile_name, currency] => tokio::task::block_in_place(|| {
+            [profile_name, currency, source_id] | [profile_name, currency, source_id, "default"] => tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(async {
+                    let make_default = parts.len() == 4;
                     let result = context
                         .grpc
-                        .add_profile_foreign_currency(
+                        .add_profile_currency_source(
                             (*profile_name).to_string(),
                             (*currency).to_string(),
+                            (*source_id).to_string(),
+                            make_default,
                         )
                         .await?;
                     anyhow::Ok(format!(
-                        "Added {} to {} ({})",
+                        "Added {}/{} to {}{}",
                         result.currency,
+                        source_id,
                         profile_name,
-                        if result.coverage_complete {
-                            "ready"
-                        } else {
-                            "backfill pending; posting remains unavailable"
-                        }
+                        if make_default { " as default" } else { "" }
                     ))
                 })
             }),
             _ => Err(anyhow::anyhow!(
-                "Usage: exchange-rates PROFILE [FOREIGN_CURRENCY]"
+                "Usage: exchange-rates PROFILE [FOREIGN_CURRENCY SOURCE [default]]"
             )),
         };
         context.state.interaction.pending_command_message = Some(match message {

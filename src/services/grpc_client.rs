@@ -14,7 +14,7 @@ use common::proto::komp_ac::document_data::{
     document_data_service_client::DocumentDataServiceClient,
 };
 use common::proto::komp_ac::exchange_rates::{
-    AddProfileForeignCurrencyRequest, GetProfileExchangeRateSettingsRequest,
+    AddProfileCurrencySourceRequest, GetProfileExchangeRateSettingsRequest,
     ProfileExchangeRateSettings, ProfileForeignCurrency,
     exchange_rate_service_client::ExchangeRateServiceClient,
 };
@@ -500,20 +500,24 @@ impl GrpcClient {
             .into_inner())
     }
 
-    pub async fn add_profile_foreign_currency(
+    pub async fn add_profile_currency_source(
         &mut self,
         profile_name: String,
         currency: String,
+        source_id: String,
+        make_default: bool,
     ) -> Result<ProfileForeignCurrency> {
-        let request = self.authenticated_request(AddProfileForeignCurrencyRequest {
+        let request = self.authenticated_request(AddProfileCurrencySourceRequest {
             profile_name,
             currency,
+            source_id,
+            make_default,
         })?;
         Ok(self
             .exchange_rate_client
-            .add_profile_foreign_currency(request)
+            .add_profile_currency_source(request)
             .await
-            .context("gRPC AddProfileForeignCurrency call failed")?
+            .context("gRPC AddProfileCurrencySource call failed")?
             .into_inner())
     }
 
