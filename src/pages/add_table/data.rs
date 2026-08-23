@@ -404,10 +404,10 @@ impl Default for AddTableState {
             creating_new_profile: false,
             table_name: String::new(),
             row_display_columns: Vec::new(),
-            accounting_currency: "EUR".to_string(),
-            rate_source_id: "ecb".to_string(),
+            accounting_currency: String::new(),
+            rate_source_id: String::new(),
             initial_foreign_currencies: String::new(),
-            column_currency_input: "EUR".to_string(),
+            column_currency_input: String::new(),
             column_name_input: String::new(),
             column_type_input: String::new(),
             temporal_type_input: String::new(),
@@ -616,7 +616,11 @@ impl AddTableState {
         self.column_indexing_input = "no".to_string();
         self.column_quantity_ledger_input = "no".to_string();
         self.column_rounding_input = "none".to_string();
-        self.column_currency_input = "EUR".to_string();
+        self.column_currency_input = if self.creating_new_profile {
+            self.accounting_currency.clone()
+        } else {
+            String::new()
+        };
         self.has_unsaved_changes = true;
 
         Some(crate::tr!("status-column-added", "column" => column_name.clone()))
@@ -923,8 +927,6 @@ impl DataProvider for AddTableState {
         } else if self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX
         {
             currency_suggestions(query)
-        } else if self.creating_new_profile && field_index == Self::RATE_SOURCE_FIELD_INDEX {
-            fixed_suggestions(query, &["ecb"])
         } else if self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
