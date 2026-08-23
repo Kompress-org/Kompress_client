@@ -13,6 +13,11 @@ use common::proto::komp_ac::document_data::{
     UpdateDocumentRequest, UpdateDocumentResponse,
     document_data_service_client::DocumentDataServiceClient,
 };
+use common::proto::komp_ac::exchange_rates::{
+    AddProfileForeignCurrencyRequest, GetProfileExchangeRateSettingsRequest,
+    ProfileExchangeRateSettings, ProfileForeignCurrency,
+    exchange_rate_service_client::ExchangeRateServiceClient,
+};
 use common::proto::komp_ac::search::{
     ColumnConstraint, MatchMode, SearchOrder, SearchRequest, SearchResponse,
 };
@@ -114,6 +119,7 @@ pub struct GrpcClient {
     search_client: SearchGrpc,
     table_validation_client: TableValidationServiceClient<Channel>,
     accounting_client: AccountingClient<Channel>,
+    exchange_rate_client: ExchangeRateServiceClient<Channel>,
     auth_token: Option<String>,
 }
 
@@ -140,6 +146,7 @@ impl GrpcClient {
         let search_client = SearchGrpc::new(channel.clone());
         let table_validation_client = TableValidationServiceClient::new(channel.clone());
         let accounting_client = AccountingClient::new(channel.clone());
+        let exchange_rate_client = ExchangeRateServiceClient::new(channel.clone());
 
         Ok(Self {
             channel,
@@ -151,6 +158,7 @@ impl GrpcClient {
             search_client,
             table_validation_client,
             accounting_client,
+            exchange_rate_client,
             auth_token: None,
         })
     }
@@ -476,6 +484,37 @@ impl GrpcClient {
             .await
             .context("gRPC GetProfileDetails call failed")?;
         Ok(response.into_inner())
+    }
+
+    pub async fn get_profile_exchange_rate_settings(
+        &mut self,
+        profile_name: String,
+    ) -> Result<ProfileExchangeRateSettings> {
+        let request =
+            self.authenticated_request(GetProfileExchangeRateSettingsRequest { profile_name })?;
+        Ok(self
+            .exchange_rate_client
+            .get_profile_exchange_rate_settings(request)
+            .await
+            .context("gRPC GetProfileExchangeRateSettings call failed")?
+            .into_inner())
+    }
+
+    pub async fn add_profile_foreign_currency(
+        &mut self,
+        profile_name: String,
+        currency: String,
+    ) -> Result<ProfileForeignCurrency> {
+        let request = self.authenticated_request(AddProfileForeignCurrencyRequest {
+            profile_name,
+            currency,
+        })?;
+        Ok(self
+            .exchange_rate_client
+            .add_profile_foreign_currency(request)
+            .await
+            .context("gRPC AddProfileForeignCurrency call failed")?
+            .into_inner())
     }
 
     pub async fn post_table_definition(

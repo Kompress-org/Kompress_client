@@ -1,17 +1,18 @@
 pub mod carry;
 mod cursor;
-mod profile;
+mod exchange_rates;
 mod preview;
+mod profile;
 mod shared;
 pub mod theme;
 
 use crate::config::form_navigation::FieldBehaviour;
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;
-use std::collections::BTreeMap;
 use crate::navigation::Page;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use std::collections::BTreeMap;
 use tui_pages::{CommandRegistry, CompletionEntry};
 
 pub struct CommandCompletionContext<'a> {
@@ -62,13 +63,14 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 9] = [
+static COMMANDS: [&dyn ContextualCommand; 10] = [
     &cursor::CURSOR_COMMAND,
     &cursor::CURSOR_COLUMN_COMMAND,
     &cursor::CURSOR_SAVE_COMMAND,
     &carry::CARRY_COMMAND,
     &carry::CARRY_SAVE_COMMAND,
     &carry::CARRY_RESET_COMMAND,
+    &exchange_rates::EXCHANGE_RATES_COMMAND,
     &profile::PROFILE_COMMAND,
     &preview::PREVIEW_COMMAND,
     &theme::THEME_COMMAND,
@@ -112,10 +114,7 @@ pub fn completions(
     entries
 }
 
-pub fn execute(
-    input: &str,
-    context: &mut CommandExecutionContext<'_>,
-) -> CommandExecutionResult {
+pub fn execute(input: &str, context: &mut CommandExecutionContext<'_>) -> CommandExecutionResult {
     if let Some((command, arguments)) = contextual_command(input.trim()) {
         if command.arguments() == CommandArguments::Required && arguments.is_empty() {
             return CommandExecutionResult::Incomplete;
@@ -205,6 +204,7 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "cursor-save"));
         assert!(entries.iter().any(|entry| entry.value == "carry"));
         assert!(entries.iter().any(|entry| entry.value == "carry-save"));
+        assert!(entries.iter().any(|entry| entry.value == "exchange-rates"));
     }
 
     #[test]

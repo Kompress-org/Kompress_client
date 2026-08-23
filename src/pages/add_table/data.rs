@@ -1,9 +1,9 @@
+use common::proto::komp_ac::table_definition::{
+    ColumnTypeSpelling, list_column_types_response::ColumnType,
+};
 use ratatui::widgets::TableState;
 use tui_pages::canvas::{
     DataProvider, FieldVisibility, FieldVisibilityContext, SuggestionItem, SuggestionTrigger,
-};
-use common::proto::komp_ac::table_definition::{
-    ColumnTypeSpelling, list_column_types_response::ColumnType,
 };
 const COLUMN_TYPE_DISPLAY_ORDER: &[&str] = &[
     "text",
@@ -42,10 +42,7 @@ fn column_type_suggestions_sync(
             };
             seen.insert(value.to_string()).then_some(value)
         })
-        .filter(|value| {
-            query.is_empty()
-                || value.to_lowercase().starts_with(&query)
-        })
+        .filter(|value| query.is_empty() || value.to_lowercase().starts_with(&query))
         .map(|value| SuggestionItem {
             display_text: value.to_string(),
             value_to_store: value.to_string(),
@@ -364,6 +361,9 @@ pub struct AddTableState {
     /// Empty means rows are identified by their id alone.
     pub row_display_columns: Vec<String>,
     pub accounting_currency: String,
+    pub rate_source_id: String,
+    /// Comma-separated ISO codes enabled when a profile is created.
+    pub initial_foreign_currencies: String,
     pub column_currency_input: String,
     pub column_name_input: String,
     pub column_type_input: String,
@@ -405,6 +405,8 @@ impl Default for AddTableState {
             table_name: String::new(),
             row_display_columns: Vec::new(),
             accounting_currency: "EUR".to_string(),
+            rate_source_id: "ecb".to_string(),
+            initial_foreign_currencies: String::new(),
             column_currency_input: "EUR".to_string(),
             column_name_input: String::new(),
             column_type_input: String::new(),
@@ -432,7 +434,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 12;
+    const FIELD_COUNT: usize = 14;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -445,6 +447,8 @@ impl AddTableState {
     const COLUMN_CURRENCY_FIELD_INDEX: usize = 9;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 10;
     const COLUMN_QUANTITY_LEDGER_FIELD_INDEX: usize = 11;
+    const RATE_SOURCE_FIELD_INDEX: usize = 12;
+    const INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX: usize = 13;
 
     pub fn is_global(&self) -> bool {
         self.scope_input.eq_ignore_ascii_case("global")
@@ -485,9 +489,7 @@ impl AddTableState {
                 self.available_column_types
                     .iter()
                     .any(|entry| {
-                        entry.declarable
-                            && entry.group == "temporal"
-                            && entry.name == temporal_type
+                        entry.declarable && entry.group == "temporal" && entry.name == temporal_type
                     })
                     .then_some(temporal_type)
             }
@@ -752,7 +754,11 @@ impl AddTableState {
             return;
         }
 
-        let Some(column) = self.columns.get(index - 1).map(|column| column.name.clone()) else {
+        let Some(column) = self
+            .columns
+            .get(index - 1)
+            .map(|column| column.name.clone())
+        else {
             return;
         };
         match self
@@ -773,8 +779,7 @@ pub fn parse_projection_type(field_type: &str) -> Option<(String, String)> {
     let value = field_type.trim().to_ascii_lowercase();
     let inner = value.strip_prefix("from(")?.strip_suffix(')')?;
     let (link, source) = inner.split_once('.')?;
-    (!link.is_empty() && !source.is_empty())
-        .then(|| (link.to_string(), source.to_string()))
+    (!link.is_empty() && !source.is_empty()).then(|| (link.to_string(), source.to_string()))
 }
 
 impl DataProvider for AddTableState {
@@ -796,6 +801,8 @@ impl DataProvider for AddTableState {
             Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => "Quantity ledger",
             Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
             Self::COLUMN_CURRENCY_FIELD_INDEX => "Currency",
+            Self::RATE_SOURCE_FIELD_INDEX => "Rate source",
+            Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => "Initial foreign currencies",
             _ => "",
         }
     }
@@ -814,6 +821,8 @@ impl DataProvider for AddTableState {
             Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => &self.column_quantity_ledger_input,
             Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
             Self::COLUMN_CURRENCY_FIELD_INDEX => &self.column_currency_input,
+            Self::RATE_SOURCE_FIELD_INDEX => &self.rate_source_id,
+            Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => &self.initial_foreign_currencies,
             _ => "",
         }
     }
@@ -837,11 +846,11 @@ impl DataProvider for AddTableState {
             Self::TEMPORAL_TYPE_FIELD_INDEX => self.temporal_type_input = value,
             Self::GTIN_TYPE_FIELD_INDEX => self.gtin_type_input = value,
             Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
-            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => {
-                self.column_quantity_ledger_input = value
-            }
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => self.column_quantity_ledger_input = value,
             Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
             Self::COLUMN_CURRENCY_FIELD_INDEX => self.column_currency_input = value,
+            Self::RATE_SOURCE_FIELD_INDEX => self.rate_source_id = value,
+            Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => self.initial_foreign_currencies = value,
             _ => return,
         }
 
@@ -854,8 +863,12 @@ impl DataProvider for AddTableState {
         _context: FieldVisibilityContext,
     ) -> FieldVisibility {
         match field_index {
-            Self::PROFILE_NAME_FIELD_INDEX => FieldVisibility::when(self.creating_new_profile && !self.is_global()),
-            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => {
+            Self::PROFILE_NAME_FIELD_INDEX => {
+                FieldVisibility::when(self.creating_new_profile && !self.is_global())
+            }
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX
+            | Self::RATE_SOURCE_FIELD_INDEX
+            | Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => {
                 FieldVisibility::when(self.creating_new_profile && !self.is_global())
             }
             Self::TEMPORAL_TYPE_FIELD_INDEX => {
@@ -872,8 +885,8 @@ impl DataProvider for AddTableState {
     fn supports_suggestions(&self, field_index: usize) -> bool {
         field_index == Self::SCOPE_FIELD_INDEX
             || self.is_profile_name_field(field_index)
-            || (self.creating_new_profile
-                && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
+            || (self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
+            || (self.creating_new_profile && field_index == Self::RATE_SOURCE_FIELD_INDEX)
             || (self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
             || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
@@ -886,8 +899,8 @@ impl DataProvider for AddTableState {
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if field_index == Self::SCOPE_FIELD_INDEX
             || self.is_profile_name_field(field_index)
-            || (self.creating_new_profile
-                && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
+            || (self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
+            || (self.creating_new_profile && field_index == Self::RATE_SOURCE_FIELD_INDEX)
             || (self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX)
             || field_index == Self::COLUMN_TYPE_FIELD_INDEX
             || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
@@ -907,10 +920,11 @@ impl DataProvider for AddTableState {
             fixed_suggestions(query, &["profile", "global"])
         } else if self.is_profile_name_field(field_index) {
             profile_name_suggestions(query, &self.available_profiles)
-        } else if self.creating_new_profile
-            && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX
+        } else if self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX
         {
             currency_suggestions(query)
+        } else if self.creating_new_profile && field_index == Self::RATE_SOURCE_FIELD_INDEX {
+            fixed_suggestions(query, &["ecb"])
         } else if self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
@@ -924,13 +938,20 @@ impl DataProvider for AddTableState {
                 })
             }));
             suggestions.extend(self.columns.iter().filter_map(|column| {
-                column.data_type.to_ascii_lowercase().starts_with("link(").then(|| {
-                    let value = format!("from({}.)", column.name);
-                    SuggestionItem {
-                        display_text: format!("from({}.<column>)", column.name),
-                        value_to_store: value,
-                    }
-                }).filter(|suggestion| needle.is_empty() || suggestion.value_to_store.starts_with(&needle))
+                column
+                    .data_type
+                    .to_ascii_lowercase()
+                    .starts_with("link(")
+                    .then(|| {
+                        let value = format!("from({}.)", column.name);
+                        SuggestionItem {
+                            display_text: format!("from({}.<column>)", column.name),
+                            value_to_store: value,
+                        }
+                    })
+                    .filter(|suggestion| {
+                        needle.is_empty() || suggestion.value_to_store.starts_with(&needle)
+                    })
             }));
             suggestions
         } else if self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX

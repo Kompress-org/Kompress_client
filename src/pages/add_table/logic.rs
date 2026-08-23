@@ -46,6 +46,22 @@ async fn handle_save_table_action(
         } else {
             String::new()
         },
+        rate_source_id: if add_table_state.creating_new_profile {
+            add_table_state.rate_source_id.trim().to_ascii_lowercase()
+        } else {
+            String::new()
+        },
+        foreign_currencies: if add_table_state.creating_new_profile {
+            add_table_state
+                .initial_foreign_currencies
+                .split(',')
+                .map(str::trim)
+                .filter(|currency| !currency.is_empty())
+                .map(str::to_ascii_uppercase)
+                .collect()
+        } else {
+            Vec::new()
+        },
         global: add_table_state.is_global(),
         // The TUI does not offer aliases for generated columns yet; the web
         // builder does, and both reach the same handler.
