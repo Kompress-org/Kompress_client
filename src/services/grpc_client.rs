@@ -25,8 +25,9 @@ use common::proto::komp_ac::table_definition::{
     CreateCustomExchangeRatesTableRequest, CreateCustomExchangeRatesTableResponse,
     GetProfileDetailsRequest, GetProfileDetailsResponse, GetTableCatalogRequest,
     GetTableCatalogResponse, ListColumnTypesResponse, PostTableDefinitionRequest,
-    ProfileTreeResponse, SetColumnPresentationRequest, SetColumnPresentationResponse,
-    TableDefinitionResponse, table_definition_client::TableDefinitionClient,
+    ProfileTreeResponse, PutTableDefinitionRequest, PutTableDefinitionResponse,
+    SetColumnPresentationRequest, SetColumnPresentationResponse, TableDefinitionResponse,
+    table_definition_client::TableDefinitionClient,
 };
 use common::proto::komp_ac::table_script::{
     GetTableScriptsRequest, GetTableScriptsResponse, HydrateScriptDependenciesRequest,
@@ -531,6 +532,19 @@ impl GrpcClient {
             .post_table_definition(tonic_request)
             .await
             .context("gRPC PostTableDefinition call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn put_table_definition(
+        &mut self,
+        request: PutTableDefinitionRequest,
+    ) -> Result<PutTableDefinitionResponse> {
+        let tonic_request = self.authenticated_request(request)?;
+        let response = self
+            .table_definition_client
+            .put_table_definition(tonic_request)
+            .await
+            .context("gRPC PutTableDefinition call failed")?;
         Ok(response.into_inner())
     }
 

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Empty-table definition update client** — the gRPC client exposes
+  `PutTableDefinition`, allowing administrative callers to atomically remove
+  and add columns before data has been posted.
 - **`carry` command** — choose what a form field is filled with when a new row
   appears, per table. A rule can copy the value from the last saved row this
   form stood on (`copy`), keep the value you last typed on any row (`sticky`),
