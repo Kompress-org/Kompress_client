@@ -467,7 +467,6 @@ error-identifier-too-long = { $label } překračuje limit 63 znaků
 error-identifier-charset = { $label } může obsahovat pouze malá písmena, čísla a podtržítka
 error-identifier-reserved-table = { $label } nemůže být 'id', 'deleted', 'created_at', 'row_revision' ani končit na '_id'
 error-invalid-field-type = Neplatný typ pole: { $type }
-error-invalid-decimal-format = Neplatný formát decimal. Očekává se decimal(precision, scale)
 error-precision-min = Precision musí být >= 1
 error-scale-gt-precision = Scale nemůže být > precision
 error-decimal-arg-signs = { $label } nemůže mít explicitní znaménka plus/mínus

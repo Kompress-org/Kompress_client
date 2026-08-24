@@ -78,8 +78,7 @@ pub fn convert_and_validate_data(
                             ));
                         }
                     },
-                    // NUMERIC, NUMERIC(p) and NUMERIC(p,s) — the spellings behind
-                    // `numeric`, `money` and `decimal(p,s)`. The server accepts
+                    // NUMERIC — the SQL type behind `numeric` and `money`. The server accepts
                     // nothing but a string here and parses it with the same
                     // function, so no decimal ever passes through f64.
                     decimal_type if is_decimal_data_type(decimal_type) => {
@@ -134,16 +133,11 @@ mod tests {
     }
 
     #[test]
-    fn every_decimal_spelling_is_sent_as_a_string() {
-        // `numeric` and `money` are unconstrained NUMERIC; `decimal(p,s)`
-        // carries its precision and scale.
-        for data_type in ["NUMERIC", "NUMERIC(12)", "NUMERIC(12,3)"] {
-            assert_eq!(
-                convert(data_type, "12.50").unwrap(),
-                Kind::StringValue("12.50".to_string()),
-                "{data_type} did not convert to a string"
-            );
-        }
+    fn numeric_is_sent_as_a_string() {
+        assert_eq!(
+            convert("NUMERIC", "12.50").unwrap(),
+            Kind::StringValue("12.50".to_string())
+        );
     }
 
     #[test]
@@ -157,7 +151,7 @@ mod tests {
             "123456789012345678901.25",
         ] {
             assert_eq!(
-                convert("NUMERIC(30,10)", value).unwrap(),
+                convert("NUMERIC", value).unwrap(),
                 Kind::StringValue(value.to_string()),
                 "{value} did not round trip"
             );

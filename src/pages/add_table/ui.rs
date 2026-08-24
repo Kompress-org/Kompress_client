@@ -160,20 +160,13 @@ fn render_columns_step(
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(input_height),
-            Constraint::Length(if state.state.fixed_decimal_enabled() { 2 } else { 1 }),
+            Constraint::Length(1),
             Constraint::Length(3),
             Constraint::Min(0),
         ])
         .split(area);
 
     let anchor = render_input_panel(f, chunks[0], theme, state, focus_query);
-    if state.state.fixed_decimal_enabled() {
-        f.render_widget(
-            Paragraph::new("Advanced fixed scale: out-of-scale values are refused; scripts must round explicitly.")
-                .style(theme.muted),
-            chunks[1],
-        );
-    }
     render_button(
         f,
         chunks[2],

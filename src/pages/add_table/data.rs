@@ -26,40 +26,25 @@ const INDEXING_VALUES: &[&str] = &["no", "yes"];
 fn column_type_suggestions_sync(
     query: &str,
     available_column_types: &[ColumnType],
-    fixed_decimal_enabled: bool,
 ) -> Vec<SuggestionItem> {
     let query = query.to_lowercase();
     let mut seen = std::collections::HashSet::new();
     let mut suggestions = available_column_types
         .iter()
         .filter(|column_type| {
-            column_type.declarable
-                && (column_type.spelling() == ColumnTypeSpelling::Bare
-                    || (fixed_decimal_enabled
-                        && column_type.spelling() == ColumnTypeSpelling::Decimal))
+            column_type.declarable && column_type.spelling() == ColumnTypeSpelling::Bare
         })
         .filter_map(|column_type| {
-            let value = if column_type.spelling() == ColumnTypeSpelling::Decimal {
-                "decimal(p,s)"
-            } else if column_type.group.is_empty() {
+            let value = if column_type.group.is_empty() {
                 column_type.name.as_str()
             } else {
                 column_type.group.as_str()
             };
             seen.insert(value.to_string()).then_some(value)
         })
-        .filter(|value| {
-            query.is_empty()
-                || value.to_lowercase().starts_with(&query)
-                || (*value == "numeric" && "decimal".starts_with(&query))
-                || (*value == "decimal(p,s)" && "fixed-scale decimal".starts_with(&query))
-        })
+        .filter(|value| query.is_empty() || value.to_lowercase().starts_with(&query))
         .map(|value| SuggestionItem {
-            display_text: match value {
-                "numeric" => "decimal — exact (recommended)".to_string(),
-                "decimal(p,s)" => "fixed-scale decimal(p,s) — advanced".to_string(),
-                _ => value.to_string(),
-            },
+            display_text: value.to_string(),
             value_to_store: value.to_string(),
         })
         .collect::<Vec<_>>();
@@ -387,9 +372,6 @@ pub struct AddTableState {
     pub column_indexing_input: String,
     pub column_quantity_ledger_input: String,
     pub column_rounding_input: String,
-    /// The fixed-scale decimal syntax is deliberately hidden until this is
-    /// enabled. Ordinary exact decimals use the bare `numeric` type.
-    pub fixed_decimal_input: String,
     pub columns: Vec<ColumnDefinition>,
     /// Tables in the target profile, offered as `link(...)` targets when a
     /// column type is chosen.
@@ -433,7 +415,6 @@ impl Default for AddTableState {
             column_indexing_input: "no".to_string(),
             column_quantity_ledger_input: "no".to_string(),
             column_rounding_input: "none".to_string(),
-            fixed_decimal_input: "no".to_string(),
             columns: Vec::new(),
             relation_tables: Vec::new(),
             step: AddTableStep::Columns,
@@ -453,7 +434,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 15;
+    const FIELD_COUNT: usize = 14;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -466,9 +447,8 @@ impl AddTableState {
     const COLUMN_CURRENCY_FIELD_INDEX: usize = 9;
     const COLUMN_INDEXING_FIELD_INDEX: usize = 10;
     const COLUMN_QUANTITY_LEDGER_FIELD_INDEX: usize = 11;
-    const FIXED_DECIMAL_FIELD_INDEX: usize = 12;
-    const RATE_SOURCE_FIELD_INDEX: usize = 13;
-    const INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX: usize = 14;
+    const RATE_SOURCE_FIELD_INDEX: usize = 12;
+    const INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX: usize = 13;
 
     pub fn is_global(&self) -> bool {
         self.scope_input.eq_ignore_ascii_case("global")
@@ -501,10 +481,6 @@ impl AddTableState {
         self.column_type_input.trim().eq_ignore_ascii_case("gtin")
     }
 
-    pub fn fixed_decimal_enabled(&self) -> bool {
-        self.fixed_decimal_input.trim().eq_ignore_ascii_case("yes")
-    }
-
     fn canonical_column_type_input(&self) -> Option<String> {
         let column_type = self.column_type_input.trim().to_ascii_lowercase();
         match column_type.as_str() {
@@ -534,33 +510,6 @@ impl AddTableState {
 
     pub fn supports_column_type(&self, field_type: &str) -> bool {
         let normalized = field_type.trim().to_ascii_lowercase();
-        if let Some(arguments) = normalized
-            .strip_prefix("decimal(")
-            .and_then(|value| value.strip_suffix(')'))
-        {
-            let valid_arguments = arguments.split_once(',').is_some_and(|(precision, scale)| {
-                let precision = precision.trim();
-                let scale = scale.trim();
-                let canonical = |value: &str| {
-                    !value.is_empty()
-                        && value.bytes().all(|byte| byte.is_ascii_digit())
-                        && (value == "0" || !value.starts_with('0'))
-                };
-                canonical(precision)
-                    && canonical(scale)
-                    && precision.parse::<u32>().is_ok_and(|precision| precision >= 1)
-                    && scale
-                        .parse::<u32>()
-                        .is_ok_and(|scale| scale <= precision.parse::<u32>().unwrap_or(0))
-            });
-            return self.fixed_decimal_enabled()
-                && valid_arguments
-                && self.available_column_types.iter().any(|entry| {
-                    entry.declarable
-                        && entry.spelling() == ColumnTypeSpelling::Decimal
-                        && entry.name.eq_ignore_ascii_case("decimal")
-                });
-        }
         if let Some(target) = normalized
             .strip_prefix("link(")
             .and_then(|value| value.strip_suffix(')'))
@@ -617,11 +566,10 @@ impl AddTableState {
             .eq_ignore_ascii_case("yes");
         let normalized_type = column_type.to_ascii_lowercase();
         if quantity_ledger
-            && !matches!(normalized_type.as_str(), "int" | "bigint" | "money")
-            && !(normalized_type.starts_with("decimal(") && normalized_type.ends_with(')'))
+            && !matches!(normalized_type.as_str(), "int" | "bigint" | "numeric" | "money")
         {
             return Some(
-                "Quantity-ledger columns must use INT, BIGINT, DECIMAL, or MONEY".to_string(),
+                "Quantity-ledger columns must use INT, BIGINT, NUMERIC, or MONEY".to_string(),
             );
         }
 
@@ -856,7 +804,6 @@ impl DataProvider for AddTableState {
             Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => "Quantity ledger",
             Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
             Self::COLUMN_CURRENCY_FIELD_INDEX => "Currency",
-            Self::FIXED_DECIMAL_FIELD_INDEX => "Advanced fixed scale",
             Self::RATE_SOURCE_FIELD_INDEX => "Rate source",
             Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => "Initial foreign currencies",
             _ => "",
@@ -877,7 +824,6 @@ impl DataProvider for AddTableState {
             Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => &self.column_quantity_ledger_input,
             Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
             Self::COLUMN_CURRENCY_FIELD_INDEX => &self.column_currency_input,
-            Self::FIXED_DECIMAL_FIELD_INDEX => &self.fixed_decimal_input,
             Self::RATE_SOURCE_FIELD_INDEX => &self.rate_source_id,
             Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => &self.initial_foreign_currencies,
             _ => "",
@@ -906,14 +852,6 @@ impl DataProvider for AddTableState {
             Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => self.column_quantity_ledger_input = value,
             Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
             Self::COLUMN_CURRENCY_FIELD_INDEX => self.column_currency_input = value,
-            Self::FIXED_DECIMAL_FIELD_INDEX => {
-                self.fixed_decimal_input = value;
-                if !self.fixed_decimal_enabled()
-                    && self.column_type_input.trim().to_ascii_lowercase().starts_with("decimal(")
-                {
-                    self.column_type_input.clear();
-                }
-            }
             Self::RATE_SOURCE_FIELD_INDEX => self.rate_source_id = value,
             Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => self.initial_foreign_currencies = value,
             _ => return,
@@ -958,7 +896,6 @@ impl DataProvider for AddTableState {
             || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX
-            || field_index == Self::FIXED_DECIMAL_FIELD_INDEX
             || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
     }
 
@@ -973,7 +910,6 @@ impl DataProvider for AddTableState {
             || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
             || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
             || field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX
-            || field_index == Self::FIXED_DECIMAL_FIELD_INDEX
             || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
         {
             SuggestionTrigger::WhenFieldStarts
@@ -993,11 +929,7 @@ impl DataProvider for AddTableState {
         } else if self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX {
             currency_suggestions(query)
         } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
-            let mut suggestions = column_type_suggestions_sync(
-                query,
-                &self.available_column_types,
-                self.fixed_decimal_enabled(),
-            );
+            let mut suggestions = column_type_suggestions_sync(query, &self.available_column_types);
             let needle = query.to_ascii_lowercase();
             suggestions.extend(self.relation_tables.iter().filter_map(|table| {
                 let value = format!("link({table})");
@@ -1032,8 +964,6 @@ impl DataProvider for AddTableState {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
-        } else if field_index == Self::FIXED_DECIMAL_FIELD_INDEX {
-            fixed_suggestions(query, INDEXING_VALUES)
         } else if self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX {
             fixed_suggestions(query, ROUNDING_VALUES)
         } else {
@@ -1067,7 +997,7 @@ mod tests {
             spelling: ColumnTypeSpelling::Bare.into(),
             requires_currency: matches!(name, "money" | "accounting"),
             creation_only: matches!(name, "account" | "accounting"),
-            allows_quantity_ledger: matches!(name, "int" | "bigint" | "money"),
+            allows_quantity_ledger: matches!(name, "int" | "bigint" | "numeric" | "money"),
             group: group.to_string(),
             generated_columns: Vec::new(),
         }
@@ -1079,11 +1009,6 @@ mod tests {
             column_type("accounting", ""),
             column_type("bigint", ""),
             column_type("date", "temporal"),
-            ColumnType {
-                name: "decimal".to_string(),
-                spelling: ColumnTypeSpelling::Decimal.into(),
-                ..column_type("decimal", "")
-            },
             column_type("duration", ""),
             column_type("gtin_8", "gtin"),
             column_type("gtin_12", "gtin"),
@@ -1198,7 +1123,7 @@ mod tests {
     #[test]
     fn column_type_suggestions_only_offer_supported_ui_categories() {
         let available = server_column_types();
-        let values = column_type_suggestions_sync("", &available, false)
+        let values = column_type_suggestions_sync("", &available)
             .into_iter()
             .map(|suggestion| suggestion.value_to_store)
             .collect::<Vec<_>>();
@@ -1222,33 +1147,9 @@ mod tests {
             ]
         );
 
-        let exact = column_type_suggestions_sync("", &available, false)
-            .into_iter()
-            .find(|suggestion| suggestion.value_to_store == "numeric")
-            .unwrap();
-        assert_eq!(exact.display_text, "decimal — exact (recommended)");
-    }
-
-    #[test]
-    fn fixed_decimal_requires_explicit_activation() {
-        let mut state = AddTableState::default();
-        state.available_column_types = server_column_types();
-
-        assert!(!state.supports_column_type("decimal(12,3)"));
-        assert!(
-            !column_type_suggestions_sync("", &state.available_column_types, false)
-                .iter()
-                .any(|item| item.value_to_store.starts_with("decimal("))
-        );
-
-        state.fixed_decimal_input = "yes".to_string();
-        assert!(state.supports_column_type("decimal(12,3)"));
-        assert!(!state.supports_column_type("decimal(3,4)"));
-        assert!(
-            column_type_suggestions_sync("", &state.available_column_types, true)
-                .iter()
-                .any(|item| item.value_to_store == "decimal(p,s)")
-        );
+        for suggestion in column_type_suggestions_sync("", &available) {
+            assert_eq!(suggestion.display_text, suggestion.value_to_store);
+        }
     }
 
     #[test]

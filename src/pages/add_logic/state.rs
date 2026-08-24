@@ -298,8 +298,7 @@ impl AddLogicPageState {
                     let mut operations = vec!["count", "count_distinct"];
                     if normalized_type == "int"
                         || normalized_type == "money"
-                        || normalized_type.starts_with("decimal(")
-                        || normalized_type.starts_with("numeric(")
+                        || normalized_type == "numeric"
                     {
                         operations.splice(0..0, ["sum", "min", "max"]);
                     } else if normalized_type == "boolean" {

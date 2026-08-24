@@ -376,7 +376,6 @@ impl AddLogicScriptProvider {
                 normalized == "int"
                     || normalized == "integer"
                     || normalized == "money"
-                    || normalized.starts_with("decimal")
                     || normalized.starts_with("numeric")
             }
             "any" | "all" => normalized == "bool" || normalized == "boolean",

@@ -470,7 +470,6 @@ error-identifier-too-long = { $label } exceeds the 63 character limit
 error-identifier-charset = { $label } can only contain lowercase letters, numbers, and underscores
 error-identifier-reserved-table = { $label } cannot be 'id', 'deleted', 'created_at', 'row_revision' or end with '_id'
 error-invalid-field-type = Invalid field type: { $type }
-error-invalid-decimal-format = Invalid decimal format. Expected decimal(precision, scale)
 error-precision-min = Precision must be >= 1
 error-scale-gt-precision = Scale cannot be > precision
 error-decimal-arg-signs = { $label } cannot have explicit positive/negative signs

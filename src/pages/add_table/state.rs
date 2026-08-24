@@ -507,7 +507,7 @@ mod tests {
             spelling: ColumnTypeSpelling::Bare.into(),
             requires_currency: matches!(name, "money" | "accounting"),
             creation_only: matches!(name, "account" | "accounting"),
-            allows_quantity_ledger: matches!(name, "money" | "int" | "bigint"),
+            allows_quantity_ledger: matches!(name, "money" | "numeric" | "int" | "bigint"),
             group: String::new(),
             generated_columns: Vec::new(),
         })
@@ -590,7 +590,7 @@ mod tests {
         assert!(validate_field_type(&state, "temporal").is_some());
         assert!(validate_field_type(&state, "gtin").is_some());
         assert!(validate_field_type(&state, "timestamptz").is_some());
-        assert!(validate_field_type(&state, "decimal(10,2)").is_some());
+        assert!(validate_field_type(&state, "numeric").is_some());
     }
 
     #[test]
