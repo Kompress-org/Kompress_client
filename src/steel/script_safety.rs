@@ -162,7 +162,6 @@ fn tokenize(script: &str) -> Result<Vec<String>, String> {
 }
 
 const FORBIDDEN_FORMS: &[&str] = &[
-    "steel_query_sql",
     "define",
     "define-syntax",
     "define-values",
