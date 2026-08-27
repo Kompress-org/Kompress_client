@@ -27,21 +27,7 @@ pub fn render_form_page(
         .constraints([Constraint::Length(1), Constraint::Min(1)])
         .split(area);
 
-    let position_text = if editor.data_provider().active_filter.is_none() {
-        if editor.data_provider().id > 0 {
-            format!("Record #{}", editor.data_provider().id)
-        } else {
-            "New Entry".to_string()
-        }
-    } else if total_count == 0 && current_position == 1 {
-        "New Entry".to_string()
-    } else if current_position > total_count && total_count > 0 {
-        format!("New Entry ({})", current_position)
-    } else if total_count == 0 && current_position > 1 {
-        format!("New Entry ({})", current_position)
-    } else {
-        format!("{}/{}", current_position, total_count)
-    };
+    let position_text = form_position_text(total_count, current_position);
 
     let table_title = if editor.data_provider().active_filter.is_some() {
         format!("{} [filtered]", table_name)
@@ -83,5 +69,34 @@ pub fn render_form_page(
         })
     } else {
         None
+    }
+}
+
+fn form_position_text(total_count: u64, current_position: u64) -> String {
+    if total_count == 0 && current_position == 1 {
+        "New Entry".to_string()
+    } else if current_position > total_count && total_count > 0 {
+        format!("New Entry ({})", current_position)
+    } else if total_count == 0 && current_position > 1 {
+        format!("New Entry ({})", current_position)
+    } else {
+        format!("{}/{}", current_position, total_count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::form_position_text;
+
+    #[test]
+    fn existing_rows_always_render_current_over_total() {
+        assert_eq!(form_position_text(10, 4), "4/10");
+        assert_eq!(form_position_text(4, 2), "2/4");
+    }
+
+    #[test]
+    fn new_row_slots_remain_distinct_from_saved_rows() {
+        assert_eq!(form_position_text(0, 1), "New Entry");
+        assert_eq!(form_position_text(10, 11), "New Entry (11)");
     }
 }

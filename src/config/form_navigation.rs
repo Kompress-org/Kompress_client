@@ -9,6 +9,9 @@ use toml_edit::{DocumentMut, InlineTable, Item, Table, Value, value};
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct FormNavigationConfig {
+    /// How unfiltered rows are numbered and navigated.
+    #[serde(default)]
+    pub unfiltered_navigation: UnfilteredNavigationMode,
     #[serde(default)]
     pub cursor: FormCursorPolicy,
     #[serde(default)]
@@ -18,6 +21,9 @@ pub struct FormNavigationConfig {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct TableBehaviour {
+    /// `None` inherits [`FormNavigationConfig::unfiltered_navigation`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unfiltered_navigation: Option<UnfilteredNavigationMode>,
     /// `None` inherits [`FormNavigationConfig::cursor`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<FormCursorPolicy>,
@@ -25,6 +31,18 @@ pub struct TableBehaviour {
     /// that are absent stay as a new row left them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, FieldBehaviour>,
+}
+
+/// The meaning of `current_position` and `total_count` on an unfiltered form.
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UnfilteredNavigationMode {
+    /// Use ordinal row positions and the exact visible-row count. Deleted rows
+    /// disappear from the numbering, so values remain contiguous.
+    Position,
+    /// Use stable row ids and the highest visible id. Gaps remain visible.
+    #[default]
+    Id,
 }
 
 /// Where the cursor lands after a form row changes: which field, and which
@@ -155,6 +173,13 @@ impl FormNavigationConfig {
             .get(path)
             .and_then(|table| table.cursor.as_ref())
             .unwrap_or(&self.cursor)
+    }
+
+    pub fn unfiltered_navigation_for_table(&self, path: &str) -> UnfilteredNavigationMode {
+        self.tables
+            .get(path)
+            .and_then(|table| table.unfiltered_navigation)
+            .unwrap_or(self.unfiltered_navigation)
     }
 
     /// What this table's fields are filled with on a new row.
@@ -496,7 +521,8 @@ fn column_item(column: &FormCursorColumnPlacement) -> Result<Item> {
             FormCursorColumnKeyword::End => "end",
         }),
         FormCursorColumnPlacement::Column(column) => value(
-            i64::try_from(*column).context("Configured cursor column is too large to store in TOML")?,
+            i64::try_from(*column)
+                .context("Configured cursor column is too large to store in TOML")?,
         ),
     })
 }
@@ -528,12 +554,37 @@ mod tests {
     fn the_shipped_default_file_parses() {
         let shipped = config(include_str!("../../default_form_navigation.toml"));
         assert_eq!(
+            shipped.unfiltered_navigation,
+            UnfilteredNavigationMode::Id
+        );
+        assert_eq!(
             shipped.cursor.row,
             FormCursorRowPlacement::Keyword(FormCursorRowKeyword::Start)
         );
         assert_eq!(
             shipped.cursor.column,
             FormCursorColumnPlacement::Keyword(FormCursorColumnKeyword::Start)
+        );
+    }
+
+    #[test]
+    fn a_table_can_override_the_global_unfiltered_navigation_mode() {
+        let config = config(
+            r#"
+                unfiltered_navigation = "position"
+
+                [tables."sales/invoices"]
+                unfiltered_navigation = "id"
+            "#,
+        );
+
+        assert_eq!(
+            config.unfiltered_navigation_for_table("sales/customers"),
+            UnfilteredNavigationMode::Position
+        );
+        assert_eq!(
+            config.unfiltered_navigation_for_table("sales/invoices"),
+            UnfilteredNavigationMode::Id
         );
     }
 
@@ -654,16 +705,20 @@ mod tests {
 
     #[test]
     fn an_unknown_token_is_rejected() {
-        assert!(toml::from_str::<FormNavigationConfig>(
-            "[tables.\"p/t\".fields]\namount = \"carry\"\n"
-        )
-        .is_err());
+        assert!(
+            toml::from_str::<FormNavigationConfig>("[tables.\"p/t\".fields]\namount = \"carry\"\n")
+                .is_err()
+        );
     }
 
     #[test]
     fn editing_a_table_back_to_nothing_drops_its_override() {
         let mut config = FormNavigationConfig::default();
-        config.set_field_for_table("sales/invoices", "document_number", Some(FieldBehaviour::Copy));
+        config.set_field_for_table(
+            "sales/invoices",
+            "document_number",
+            Some(FieldBehaviour::Copy),
+        );
         assert!(config.tables.contains_key("sales/invoices"));
 
         config.set_field_for_table("sales/invoices", "document_number", None);
@@ -682,17 +737,29 @@ mod tests {
                 field: "quantity".to_string(),
             },
         );
-        config.set_field_for_table("sales/invoices", "document_number", Some(FieldBehaviour::Copy));
-        config.set_field_for_table("sales/invoices", "line_number", Some(FieldBehaviour::Increment));
+        config.set_field_for_table(
+            "sales/invoices",
+            "document_number",
+            Some(FieldBehaviour::Copy),
+        );
+        config.set_field_for_table(
+            "sales/invoices",
+            "line_number",
+            Some(FieldBehaviour::Increment),
+        );
 
         assert_eq!(
-            config.persist_table_cursor(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_cursor(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::SavedOverride
         );
         // Saving the cursor leaves the field rules where they were: unwritten.
         assert!(!std::fs::read_to_string(&path).unwrap().contains("fields"));
         assert_eq!(
-            config.persist_table_fields(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_fields(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::SavedOverride
         );
 
@@ -708,11 +775,15 @@ mod tests {
             config.fields_for_table("sales/invoices")
         );
         assert_eq!(
-            config.persist_table_cursor(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_cursor(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::UnchangedOverride
         );
         assert_eq!(
-            config.persist_table_fields(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_fields(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::UnchangedOverride
         );
         std::fs::remove_file(path).unwrap();
@@ -735,13 +806,21 @@ mod tests {
         config.clear_fields_for_table("sales/invoices");
 
         assert_eq!(
-            config.persist_table_cursor(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_cursor(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::RemovedOverride
         );
         // The table survives its cursor being removed, because its rules remain.
-        assert!(std::fs::read_to_string(&path).unwrap().contains("sales/invoices"));
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("sales/invoices")
+        );
         assert_eq!(
-            config.persist_table_fields(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_fields(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::RemovedOverride
         );
 
@@ -760,7 +839,9 @@ mod tests {
         config.set_field_for_table("sales/invoices", "line_number", None);
 
         assert_eq!(
-            config.persist_table_fields(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_fields(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::SavedOverride
         );
         let saved = std::fs::read_to_string(&path).unwrap();
@@ -776,11 +857,15 @@ mod tests {
         let config = FormNavigationConfig::load_from_path(&path).unwrap();
 
         assert_eq!(
-            config.persist_table_cursor(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_cursor(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::UnchangedDefault
         );
         assert_eq!(
-            config.persist_table_fields(&path, "sales/invoices").unwrap(),
+            config
+                .persist_table_fields(&path, "sales/invoices")
+                .unwrap(),
             PersistTableResult::UnchangedDefault
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);

@@ -1,6 +1,6 @@
 // src/pages/forms/state.rs
 
-use crate::config::form_navigation::FieldBehaviour;
+use crate::config::form_navigation::{FieldBehaviour, UnfilteredNavigationMode};
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::behaviour::{NewRowField, NewRowSources, resolve_new_row_values};
 use crate::pages::forms::decimal::{self, DecimalField};
@@ -9,9 +9,9 @@ use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder};
-use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
+use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
@@ -291,13 +291,19 @@ pub struct FormState {
     pub is_global: bool,
     pub confirm_versioned_update: bool,
     pub confirmed_affected_profiles: Vec<String>,
-    /// Highest observed visible row id for an unfiltered form; exact result
-    /// count when `active_filter` is set.
+    /// Highest visible row id in ID mode; exact visible-row count in position
+    /// mode or when `active_filter` is set.
     pub total_count: u64,
-    /// Current/requested row id for an unfiltered form; ordinal position when
-    /// `active_filter` is set. A value above `total_count` is the new-row slot.
+    /// Current/requested row id in ID mode; ordinal position in position mode
+    /// or when `active_filter` is set. A value above `total_count` is the
+    /// new-row slot.
     pub current_position: u64,
+    /// Navigation value of the row currently loaded in `values`. This remains
+    /// stable while the UI changes `current_position` to request another row.
+    pub loaded_position: u64,
     pub active_filter: Option<FormFilter>,
+    /// Navigation/numbering model used when `active_filter` is absent.
+    pub unfiltered_navigation: UnfilteredNavigationMode,
     pub fields: Vec<FieldDefinition>,
     pub field_semantics: Vec<Option<ClientFieldSemantic>>,
     pub user_timezone: Option<String>,
@@ -367,7 +373,12 @@ pub struct LoadedFormRecord {
 
 impl LoadedFormRecord {
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
-        Self { data, resolved_links: HashMap::new(), position, journal_id: None }
+        Self {
+            data,
+            resolved_links: HashMap::new(),
+            position,
+            journal_id: None,
+        }
     }
 
     pub fn from_table_response(
@@ -489,9 +500,7 @@ impl FormState {
                     .data
                     .keys()
                     .chain(newer.into_iter().flat_map(|newer| newer.data.keys()))
-                    .filter(|column| {
-                        !matches!(column.as_str(), "id" | "deleted" | "row_revision")
-                    })
+                    .filter(|column| !matches!(column.as_str(), "id" | "deleted" | "row_revision"))
                     .collect::<BTreeSet<_>>();
                 for column in columns {
                     let saved_value = saved.data.get(column).cloned().unwrap_or_default();
@@ -574,7 +583,9 @@ impl FormState {
             confirmed_affected_profiles: Vec::new(),
             total_count: 0,
             current_position: 1,
+            loaded_position: 1,
             active_filter: None,
+            unfiltered_navigation: UnfilteredNavigationMode::default(),
             fields,
             field_semantics,
             user_timezone: None,
@@ -611,6 +622,11 @@ impl FormState {
             #[cfg(feature = "validation")]
             server_validations: vec![None; len],
         }
+    }
+
+    pub fn uses_ordinal_navigation(&self) -> bool {
+        self.active_filter.is_some()
+            || self.unfiltered_navigation == UnfilteredNavigationMode::Position
     }
 
     pub fn set_user_preferences(
@@ -672,10 +688,7 @@ impl FormState {
             .get(index)
             .and_then(Option::as_ref)
             .and_then(|validation| validation.display_mask.as_ref())
-            .map_or_else(
-                || Ok(stored.to_string()),
-                |mask| mask.parse_stored(stored),
-            )?;
+            .map_or_else(|| Ok(stored.to_string()), |mask| mask.parse_stored(stored))?;
         #[cfg(not(feature = "validation"))]
         let raw = stored.to_string();
 
@@ -776,10 +789,7 @@ impl FormState {
         self.sync_baseline();
     }
 
-    pub fn set_link_projection_fields(
-        &mut self,
-        fields: HashMap<usize, Vec<(usize, String)>>,
-    ) {
+    pub fn set_link_projection_fields(&mut self, fields: HashMap<usize, Vec<(usize, String)>>) {
         self.server_owned_fields = fields
             .values()
             .flat_map(|fields| fields.iter().map(|(index, _)| *index))
@@ -1023,7 +1033,11 @@ impl FormState {
     /// date, a date-and-time field the start of the day, a time-only field
     /// nothing at all.
     fn today_for_field(&self, index: usize, today: civil::Date) -> String {
-        let Some(semantic) = self.field_semantics.get(index).and_then(|semantic| *semantic) else {
+        let Some(semantic) = self
+            .field_semantics
+            .get(index)
+            .and_then(|semantic| *semantic)
+        else {
             return today.to_string();
         };
         let ClientFieldSemantic::Jiff(jiff) = semantic else {
@@ -1195,7 +1209,11 @@ impl FormState {
 
     fn clear_reference_display(&mut self, reference_field: usize) {
         self.link_display_map.remove(&reference_field);
-        if let Some(data_key) = self.fields.get(reference_field).map(|field| field.data_key.clone()) {
+        if let Some(data_key) = self
+            .fields
+            .get(reference_field)
+            .map(|field| field.data_key.clone())
+        {
             self.resolved_links.remove(&data_key);
         }
         let read_only_fields = self
@@ -1224,10 +1242,8 @@ impl FormState {
     /// configured values into read-only form fields.
     pub fn apply_link_hydration(&mut self, field_index: usize, parts: &[String], id: i64) {
         let primary = parts.first().cloned().into_iter().collect::<Vec<_>>();
-        self.link_display_map.insert(
-            field_index,
-            crate::link_display::link_display(&primary, id),
-        );
+        self.link_display_map
+            .insert(field_index, crate::link_display::link_display(&primary, id));
 
         let read_only_fields = self
             .reference_displays
@@ -1297,12 +1313,13 @@ impl FormState {
                     .get(&field_def.data_key)
                     .cloned()
                     .unwrap_or_default();
-                self.editor_value_from_server(index, &stored).map_err(|error| {
-                    format!(
-                        "Invalid stored value for '{}': {error}",
-                        field_def.original_display_name
-                    )
-                })
+                self.editor_value_from_server(index, &stored)
+                    .map_err(|error| {
+                        format!(
+                            "Invalid stored value for '{}': {error}",
+                            field_def.original_display_name
+                        )
+                    })
             })
             .collect::<Result<Vec<_>, _>>()?;
         self.pending_post_operation = None;
@@ -1336,6 +1353,7 @@ impl FormState {
             .unwrap_or(0);
 
         self.current_position = record.position;
+        self.loaded_position = record.position;
         self.sync_baseline();
         self.deactivate_autocomplete();
         self.link_display_map.clear();
@@ -1347,9 +1365,8 @@ impl FormState {
                 let link = self.resolved_links.get(&field.data_key)?;
                 let saved = link.saved.as_ref()?;
                 let stored_id = self.values.get(field_index)?.parse::<i64>().ok()?;
-                (stored_id == link.id).then(|| {
-                    (field_index, saved.row_display_values.clone(), link.id)
-                })
+                (stored_id == link.id)
+                    .then(|| (field_index, saved.row_display_values.clone(), link.id))
             })
             .collect::<Vec<_>>();
         for (field_index, display_values, id) in link_hydrations {
@@ -1630,10 +1647,7 @@ impl DataProvider for FormState {
                 field.is_computed
                     || (self.table_name == "ledger_accounts"
                         && self.id > 0
-                        && matches!(
-                            field.data_key.as_str(),
-                            "account" | "denomination_currency"
-                        ))
+                        && matches!(field.data_key.as_str(), "account" | "denomination_currency"))
             })
             .unwrap_or(false)
     }
@@ -1659,9 +1673,7 @@ mod tests {
         LoadedFormRecord, ReferenceDisplayFields,
     };
     use crate::services::grpc_client::PostOperation;
-    use common::proto::komp_ac::search::{
-        ColumnConstraint, MatchMode, search_response::Hit,
-    };
+    use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
     use std::collections::HashMap;
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
@@ -1760,11 +1772,7 @@ mod tests {
             vec![None],
         );
 
-        for (raw, stored) in [
-            ("ab", "ab"),
-            ("abc", "abc/"),
-            ("abcdefg", "abc/de/fg"),
-        ] {
+        for (raw, stored) in [("ab", "ab"), ("abc", "abc/"), ("abcdefg", "abc/de/fg")] {
             state.values[0] = raw.to_string();
             assert_eq!(state.canonical_server_value(0, raw).unwrap(), stored);
 
@@ -1963,9 +1971,8 @@ mod tests {
                         ..Default::default()
                     },
                 ),
-                status:
-                    common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Superseded
-                        as i32,
+                status: common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Superseded
+                    as i32,
                 newer: Some(
                     common::proto::komp_ac::tables_data::ResolvedTableLinkUpdate {
                         version: 7,
@@ -1984,15 +1991,15 @@ mod tests {
         assert!(rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
 
         let link = state.resolved_links.get_mut("customer").unwrap();
-        link.status =
-            common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Deleted as i32;
+        link.status = common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Deleted as i32;
         link.newer = None;
         let (_, deleted_rows) = state.semantic_data_menu(0).expect("deleted link data menu");
-        assert!(deleted_rows.contains(&(
-            "Status".to_string(),
-            "Current row deleted".to_string(),
-        )));
-        assert!(!deleted_rows.iter().any(|(label, _)| label == "Current version"));
+        assert!(deleted_rows.contains(&("Status".to_string(), "Current row deleted".to_string(),)));
+        assert!(
+            !deleted_rows
+                .iter()
+                .any(|(label, _)| label == "Current version")
+        );
     }
 
     #[test]
@@ -2743,11 +2750,12 @@ mod tests {
             .insert("item_code".to_string(), FieldBehaviour::Sticky);
         // Typed on one row, then a different row is loaded over it.
         state.set_field_value(3, "SKU-8841".to_string());
-        state.update_from_response(LoadedFormRecord::from_position_response(
-            HashMap::from([("item_code".to_string(), "SKU-2".to_string())]),
-            1,
-        ))
-        .expect("row loads");
+        state
+            .update_from_response(LoadedFormRecord::from_position_response(
+                HashMap::from([("item_code".to_string(), "SKU-2".to_string())]),
+                1,
+            ))
+            .expect("row loads");
 
         state.begin_new_row();
 

@@ -56,6 +56,7 @@ use common::proto::komp_ac::tables_data::{
     GetLastTableDataRequest, GetLastTableDataResponse, GetTableDataByPositionRequest,
     GetTableDataCountRequest, GetTableDataRequest, GetTableDataResponse, PostTableDataRequest,
     PostTableDataResponse, PutTableDataRequest, PutTableDataResponse, RowIdDirection,
+    RowNavigationMode,
     StageTableDataImportRequest, StageTableDataImportResponse, TableUpdateImpactRequest,
     TableUpdateImpactResponse, tables_data_client::TablesDataClient,
 };
@@ -630,10 +631,12 @@ impl GrpcClient {
         &mut self,
         profile_name: String,
         table_name: String,
+        navigation_mode: RowNavigationMode,
     ) -> Result<GetLastTableDataResponse> {
         let request = self.authenticated_request(GetLastTableDataRequest {
             profile_name,
             table_name,
+            navigation_mode: navigation_mode as i32,
         })?;
         let response = self
             .tables_data_client
@@ -649,12 +652,16 @@ impl GrpcClient {
         table_name: String,
         anchor_id: i64,
         direction: RowIdDirection,
+        navigation_mode: RowNavigationMode,
+        anchor_position: u64,
     ) -> Result<GetAdjacentTableDataResponse> {
         let request = self.authenticated_request(GetAdjacentTableDataRequest {
             profile_name,
             table_name,
             anchor_id,
             direction: direction as i32,
+            navigation_mode: navigation_mode as i32,
+            anchor_position,
         })?;
         let response = self
             .tables_data_client
@@ -674,6 +681,8 @@ impl GrpcClient {
             profile_name,
             table_name,
             position,
+            record_id: 0,
+            navigation_mode: RowNavigationMode::Position as i32,
         };
         let request = self.authenticated_request(grpc_request)?;
         let response = self
@@ -681,6 +690,28 @@ impl GrpcClient {
             .get_table_data_by_position(request)
             .await
             .context("gRPC GetTableDataByPosition call failed")?;
+        Ok(response.into_inner())
+    }
+
+    pub async fn get_table_data_with_navigation(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+        record_id: i64,
+        navigation_mode: RowNavigationMode,
+    ) -> Result<GetTableDataResponse> {
+        let request = self.authenticated_request(GetTableDataByPositionRequest {
+            profile_name,
+            table_name,
+            position: 0,
+            record_id,
+            navigation_mode: navigation_mode as i32,
+        })?;
+        let response = self
+            .tables_data_client
+            .get_table_data_by_position(request)
+            .await
+            .context("gRPC navigated GetTableData call failed")?;
         Ok(response.into_inner())
     }
 

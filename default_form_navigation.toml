@@ -1,5 +1,12 @@
 # How form pages behave when the row changes.
 
+# How unfiltered forms number and navigate rows:
+#   id       - stable row id / highest visible id; deleted ids leave gaps
+#              (for example 2/10, then 4/10 when id 3 was deleted)
+#   position - ordinal position / exact visible-row count; deleted rows are
+#              omitted and numbering remains contiguous
+unfiltered_navigation = "id"
+
 # Where the cursor lands, used by every table that does not override it.
 [cursor]
 # preserve         - stay on the field the cursor was already on
@@ -11,6 +18,8 @@ row = "start"
 column = "start"
 
 # Per-table overrides use the "profile/table" path shown by form pages.
+# [tables."sales/invoices"]
+# unfiltered_navigation = "position"
 # [tables."sales/invoices".cursor]
 # row = { field = "document_number" }
 # column = "end"

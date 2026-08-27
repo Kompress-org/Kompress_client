@@ -55,6 +55,9 @@ pub async fn ensure_form_loaded_and_count(
         .form_navigation
         .fields_for_table(&form_state.navigation_path())
         .clone();
+    form_state.unfiltered_navigation = app_state
+        .form_navigation
+        .unfiltered_navigation_for_table(&form_state.navigation_path());
 
     #[cfg(feature = "ui-debug")]
     {
@@ -92,7 +95,8 @@ pub async fn ensure_form_loaded_and_count(
                     .any(Option::is_some);
                 editor.set_validation_enabled(validation_enabled);
             }
-            UiService::load_last_table_data(grpc_client, editor.data_provider_mut())
+            let form_state = editor.data_provider_mut();
+            UiService::load_last_table_data(grpc_client, form_state)
                 .await
                 .context("Failed to load the last table row")?;
         }

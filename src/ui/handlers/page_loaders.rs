@@ -153,7 +153,14 @@ pub async fn process_page_loaders(
             );
             let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
             needs_redraw |=
-                handle_position_change(grpc_client, app_state, path, &mut command_message).await;
+                handle_position_change(
+                    grpc_client,
+                    app_state,
+                    path,
+                    position_before_event,
+                    &mut command_message,
+                )
+                .await;
             app_state.interaction.command_message = command_message;
         }
 
@@ -161,9 +168,7 @@ pub async fn process_page_loaders(
             .active_pane_view()
             .and_then(AppView::form_path)
             .is_some_and(|active_path| active_path == path);
-        if form_is_focused
-            && let Some(form) = app_state.form_state_for_path_ref(path)
-        {
+        if form_is_focused && let Some(form) = app_state.form_state_for_path_ref(path) {
             let source = crate::pages::preview::PreviewSource::from_form(form);
             // A kind the user asked for by hand outranks the automatic one, and
             // is resolved against the row the form is on now.
@@ -193,7 +198,8 @@ pub async fn process_page_loaders(
     let preview_changed = app_state.preview.apply_pending(buffer_state);
     needs_redraw |= preview_changed;
     let active_view_after_preview = buffer_state.active_pane_view().cloned();
-    if preview_changed && active_view_before_preview != active_view_after_preview
+    if preview_changed
+        && active_view_before_preview != active_view_after_preview
         && let Some(view) = active_view_after_preview
     {
         navigate_to_view(view, orchestrator, router, buffer_state);
@@ -371,6 +377,7 @@ async fn handle_position_change(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
     path: &str,
+    previous_position: u64,
     command_message: &mut String,
 ) -> bool {
     let destination_loaded = {
@@ -409,7 +416,7 @@ async fn handle_position_change(
             } else {
                 let delta = if form_state.id == 0 {
                     -1
-                } else if form_state.current_position < form_state.id as u64 {
+                } else if form_state.current_position < previous_position {
                     -1
                 } else {
                     1

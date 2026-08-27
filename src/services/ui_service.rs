@@ -15,6 +15,10 @@ use crate::utils::columns::is_system_column;
 use anyhow::{Context, Result, bail};
 use std::sync::Arc;
 
+use common::proto::komp_ac::tables_data::{
+    RowNavigation, RowNavigationMode as ProtoRowNavigationMode,
+};
+
 pub struct UiService;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +75,9 @@ impl UiService {
             .map(|table| {
                 (
                     table.name.clone(),
-                    table.columns.iter()
+                    table
+                        .columns
+                        .iter()
                         .filter(|column| !column.currency.is_empty())
                         .map(|column| (column.name.clone(), column.currency.clone()))
                         .collect::<std::collections::HashMap<_, _>>(),
@@ -117,7 +123,9 @@ impl UiService {
             .into_iter()
             .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
             .filter(|(table, column)| {
-                column.field_type.eq_ignore_ascii_case("link(ledger_accounts)")
+                column
+                    .field_type
+                    .eq_ignore_ascii_case("link(ledger_accounts)")
                     && table
                         .column_behaviors
                         .get(&column.name)
@@ -210,17 +218,16 @@ impl UiService {
         // target table's additional configured display columns.
         let mut reference_displays = Vec::new();
         let mut projection_fields = std::collections::HashMap::new();
-        for col in table_structure
-            .columns
-            .iter()
-            .filter(|col| {
-                !accounting_account_columns.contains(col.name.as_str())
-                    && current_column_types
+        for col in table_structure.columns.iter().filter(|col| {
+            !accounting_account_columns.contains(col.name.as_str())
+                && current_column_types
                     .get(&col.name)
                     .is_some_and(|field_type| field_type.to_ascii_lowercase().starts_with("link("))
-            })
-        {
-            let field_type = current_column_types.get(&col.name).cloned().unwrap_or_default();
+        }) {
+            let field_type = current_column_types
+                .get(&col.name)
+                .cloned()
+                .unwrap_or_default();
             let normalized_field_type = field_type.to_ascii_lowercase();
             let full_target_table_name = normalized_field_type
                 .trim()
@@ -262,10 +269,7 @@ impl UiService {
                     fields.push(FieldDefinition {
                         original_display_name: original_display_name.clone(),
                         display_name: format!("{} [auto]", original_display_name),
-                        data_key: format!(
-                            "__link_display_{}_{}",
-                            col.name, position
-                        ),
+                        data_key: format!("__link_display_{}_{}", col.name, position),
                         data_type,
                         is_link: false,
                         is_computed: true,
@@ -606,7 +610,7 @@ impl UiService {
         Ok(())
     }
 
-    /// Load the last row by stable id without OFFSET or COUNT(*).
+    /// Load the last row and its mode-specific navigation bounds in one RPC.
     pub async fn load_last_table_data(
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,
@@ -615,43 +619,36 @@ impl UiService {
             .get_last_table_data(
                 form_state.profile_name.clone(),
                 form_state.table_name.clone(),
+                proto_navigation_mode(form_state),
             )
             .await
             .context(format!(
                 "Failed to load last row for table {}.{}",
                 form_state.profile_name, form_state.table_name
             ))?;
-        let last_id = u64::try_from(response.last_id).with_context(|| {
-            format!(
-                "GetLastTableData returned negative id {} for {}.{}",
-                response.last_id, form_state.profile_name, form_state.table_name
-            )
-        })?;
-        // Unfiltered forms use these legacy navigation slots as stable id
-        // bounds. Filtered forms continue to use ordinal positions/counts.
-        form_state.total_count = last_id;
-        form_state.current_position = last_id.max(1);
+        apply_navigation(form_state, response.navigation)?;
 
         match response.row {
-            Some(row) if last_id > 0 => {
+            Some(row) if form_state.total_count > 0 => {
+                let position = form_state.current_position;
                 form_state
-                    .update_from_response(LoadedFormRecord::from_table_response(row, last_id))
+                    .update_from_response(LoadedFormRecord::from_table_response(row, position))
                     .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
             }
-            None if last_id == 0 => {
+            None if form_state.total_count == 0 => {
                 form_state.begin_new_row();
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
             }
             Some(_) => bail!(
-                "GetLastTableData returned a row with zero last id for {}.{}",
+                "GetLastTableData returned a row with zero navigation total for {}.{}",
                 form_state.profile_name,
                 form_state.table_name
             ),
             None => bail!(
-                "GetLastTableData returned last id {} without a row for {}.{}",
-                last_id,
+                "GetLastTableData returned navigation total {} without a row for {}.{}",
+                form_state.total_count,
                 form_state.profile_name,
                 form_state.table_name
             ),
@@ -659,9 +656,7 @@ impl UiService {
 
         Ok(format!(
             "Loaded record #{} for table {}.{}",
-            form_state.id,
-            form_state.profile_name,
-            form_state.table_name
+            form_state.id, form_state.profile_name, form_state.table_name
         ))
     }
 
@@ -688,23 +683,29 @@ impl UiService {
         } else {
             0
         };
+        let anchor_position = if delta < 0 {
+            form_state.current_position.saturating_add(1)
+        } else {
+            form_state.current_position.saturating_sub(1)
+        };
         let response = grpc_client
             .get_adjacent_table_data(
                 form_state.profile_name.clone(),
                 form_state.table_name.clone(),
                 anchor_id,
                 direction,
+                proto_navigation_mode(form_state),
+                anchor_position,
             )
             .await?;
+        apply_navigation(form_state, response.navigation)?;
 
         match response.row {
             Some(row) => {
+                let position = form_state.current_position;
                 form_state
-                    .update_from_response(LoadedFormRecord::from_table_response(row, 0))
+                    .update_from_response(LoadedFormRecord::from_table_response(row, position))
                     .map_err(anyhow::Error::msg)?;
-                form_state.current_position = u64::try_from(form_state.id)
-                    .context("Server returned a negative row id")?;
-                form_state.total_count = form_state.total_count.max(form_state.current_position);
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
                 Ok(format!(
@@ -720,12 +721,7 @@ impl UiService {
                 ))
             }
             None => {
-                form_state.current_position = if form_state.id > 0 {
-                    u64::try_from(form_state.id)
-                        .context("Current row id exceeds the supported range")?
-                } else {
-                    form_state.total_count.saturating_add(1).max(1)
-                };
+                form_state.current_position = anchor_position.max(1);
                 Ok("Already at the first record".to_string())
             }
         }
@@ -774,7 +770,11 @@ impl UiService {
             bail!("A form filter must contain search text or a column constraint");
         }
         for data_key in filter.locked_values.keys() {
-            if !form_state.fields.iter().any(|field| &field.data_key == data_key) {
+            if !form_state
+                .fields
+                .iter()
+                .any(|field| &field.data_key == data_key)
+            {
                 bail!(
                     "Filter value targets missing field '{}.{}'",
                     form_state.table_name,
@@ -814,8 +814,9 @@ impl UiService {
                 .await
                 .context("Failed to load selected filtered form row")?;
             let position = form_state.current_position;
-            form_state.update_from_response(LoadedFormRecord::from_table_response(response, position))
-            .map_err(anyhow::Error::msg)?;
+            form_state
+                .update_from_response(LoadedFormRecord::from_table_response(response, position))
+                .map_err(anyhow::Error::msg)?;
             crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
             Self::refresh_child_reference_counts(grpc_client, form_state).await?;
         } else {
@@ -895,8 +896,9 @@ impl UiService {
             .await
             .context("Failed to load filtered form row data")?;
         let position = form_state.current_position;
-        form_state.update_from_response(LoadedFormRecord::from_table_response(response, position))
-        .map_err(anyhow::Error::msg)?;
+        form_state
+            .update_from_response(LoadedFormRecord::from_table_response(response, position))
+            .map_err(anyhow::Error::msg)?;
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
         Self::refresh_child_reference_counts(grpc_client, form_state).await?;
         Ok(format!(
@@ -942,11 +944,15 @@ impl UiService {
             .await
         {
             Ok(response) => {
-                form_state.update_from_response(LoadedFormRecord::from_table_response(
-                    response,
-                    form_state.current_position,
-                ))
-                .map_err(anyhow::Error::msg)?;
+                let navigation = response.navigation;
+                apply_navigation(form_state, navigation)?;
+                let position = form_state.current_position;
+                form_state
+                    .update_from_response(LoadedFormRecord::from_table_response(
+                        response,
+                        position,
+                    ))
+                    .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
                 Self::refresh_child_reference_counts(grpc_client, form_state).await?;
                 Ok(format!(
@@ -981,101 +987,29 @@ impl UiService {
     ) -> Result<String> {
         let profile_name = form_state.profile_name.clone();
         let table_name = form_state.table_name.clone();
-        if form_state.active_filter.is_none() {
-            let response = grpc_client
-                .get_table_data(profile_name.clone(), table_name.clone(), record_id)
-                .await
-                .context("Failed to load form row by id")?;
-            let row_id = u64::try_from(record_id).context("Record id cannot be negative")?;
-            form_state
-                .update_from_response(LoadedFormRecord::from_table_response(response, row_id))
-                .map_err(anyhow::Error::msg)?;
-            form_state.total_count = form_state.total_count.max(row_id);
-            crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-            Self::refresh_child_reference_counts(grpc_client, form_state).await?;
-            return Ok(format!(
-                "Loaded record #{} for table {}.{}",
-                record_id, profile_name, table_name
-            ));
-        }
-        let total_count = grpc_client
-            .get_table_data_count(profile_name.clone(), table_name.clone())
-            .await
-            .with_context(|| {
-                format!(
-                    "Failed to get count for table {}.{}",
-                    profile_name, table_name
-                )
-            })?;
-
-        if total_count == 0 {
-            bail!(
-                "Record {} was not found in empty table {}.{}",
+        let response = grpc_client
+            .get_table_data_with_navigation(
+                profile_name.clone(),
+                table_name.clone(),
                 record_id,
-                profile_name,
-                table_name
-            );
-        }
-
-        let mut low = 1u64;
-        let mut high = total_count;
-        while low <= high {
-            let position = low + (high - low) / 2;
-            let response = grpc_client
-                .get_table_data_by_position(
-                    profile_name.clone(),
-                    table_name.clone(),
-                    position as i32,
-                )
-                .await
-                .with_context(|| {
-                    format!(
-                        "Failed to load position {} for table {}.{}",
-                        position, profile_name, table_name
-                    )
-                })?;
-
-            let row_id = response
-                .data
-                .get("id")
-                .and_then(|id| id.parse::<i64>().ok())
-                .with_context(|| {
-                    format!(
-                        "Loaded position {} for table {}.{} did not include a valid id",
-                        position, profile_name, table_name
-                    )
-                })?;
-
-            if row_id == record_id {
-                form_state.total_count = total_count;
-                form_state.update_from_response(LoadedFormRecord::from_table_response(response, position))
-                .map_err(anyhow::Error::msg)?;
-                crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
-                return Ok(format!(
-                    "Loaded entry {}/{} for table {}.{}",
-                    form_state.current_position,
-                    form_state.total_count,
-                    form_state.profile_name,
-                    form_state.table_name
-                ));
-            }
-
-            if row_id < record_id {
-                low = position + 1;
-            } else if position == 1 {
-                break;
-            } else {
-                high = position - 1;
-            }
-        }
-
-        bail!(
-            "Record {} was not found in table {}.{}",
-            record_id,
+                proto_navigation_mode(form_state),
+            )
+            .await
+            .context("Failed to load form row by id")?;
+        apply_navigation(form_state, response.navigation.clone())?;
+        let position = form_state.current_position;
+        form_state
+            .update_from_response(LoadedFormRecord::from_table_response(response, position))
+            .map_err(anyhow::Error::msg)?;
+        crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
+        Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+        Ok(format!(
+            "Loaded entry {}/{} for table {}.{}",
+            form_state.current_position,
+            form_state.total_count,
             profile_name,
             table_name
-        )
+        ))
     }
 
     pub async fn handle_save_outcome(
@@ -1135,4 +1069,35 @@ impl UiService {
 
         Ok(())
     }
+}
+
+fn proto_navigation_mode(form_state: &FormState) -> ProtoRowNavigationMode {
+    match form_state.unfiltered_navigation {
+        crate::config::form_navigation::UnfilteredNavigationMode::Id => {
+            ProtoRowNavigationMode::Id
+        }
+        crate::config::form_navigation::UnfilteredNavigationMode::Position => {
+            ProtoRowNavigationMode::Position
+        }
+    }
+}
+
+fn apply_navigation(
+    form_state: &mut FormState,
+    navigation: Option<RowNavigation>,
+) -> Result<()> {
+    let navigation = navigation.context("Server omitted form navigation metadata")?;
+    let expected = proto_navigation_mode(form_state);
+    let actual = ProtoRowNavigationMode::try_from(navigation.mode)
+        .map_err(|_| anyhow::anyhow!("Server returned an unknown row navigation mode"))?;
+    if actual != expected {
+        bail!(
+            "Server returned {:?} navigation for a {:?} form",
+            actual,
+            expected
+        );
+    }
+    form_state.current_position = navigation.current;
+    form_state.total_count = navigation.total;
+    Ok(())
 }

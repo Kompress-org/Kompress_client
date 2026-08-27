@@ -4,12 +4,12 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAction};
 use crate::navigation::Page;
+use crate::pages::forms::FormState;
 use crate::pages::forms::runtime;
 use crate::pages::forms::scripts;
 use crate::pages::forms::scripts::ScriptDependencyCache;
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::validate_form_before_save;
-use crate::pages::forms::FormState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::utils::data_converter;
@@ -313,11 +313,7 @@ async fn persist_form_state(
         let account_path = value("account");
         let currency = value("denomination_currency");
         let account = grpc_client
-            .ensure_account(
-                form_state.profile_name.clone(),
-                account_path,
-                currency,
-            )
+            .ensure_account(form_state.profile_name.clone(), account_path, currency)
             .await
             .context("Failed to create account")?;
         let response = grpc_client
@@ -334,13 +330,21 @@ async fn persist_form_state(
             )
             .await
             .unwrap_or_else(|_| form_state.total_count.saturating_add(1));
-        form_state.total_count = refreshed_count;
-        form_state.current_position = refreshed_count.max(1);
+        if form_state.uses_ordinal_navigation() {
+            form_state.total_count = refreshed_count;
+            form_state.current_position = refreshed_count.max(1);
+        } else {
+            let account_id =
+                u64::try_from(account.id).context("Server returned a negative account row id")?;
+            form_state.total_count = form_state.total_count.max(account_id);
+            form_state.current_position = account_id;
+        }
         if let Ok(response) = response {
+            let loaded_position = form_state.current_position;
             form_state
                 .update_from_response(super::LoadedFormRecord::from_table_response(
                     response,
-                    refreshed_count.max(1),
+                    loaded_position,
                 ))
                 .map_err(anyhow::Error::msg)?;
         } else {
@@ -394,7 +398,7 @@ async fn persist_form_state(
             form_state.pending_post_operation = None;
             form_state.id = response.inserted_id;
             form_state.row_revision = response.row_revision;
-            if form_state.active_filter.is_none() {
+            if !form_state.uses_ordinal_navigation() {
                 let inserted_id = u64::try_from(response.inserted_id)
                     .context("Server returned a negative inserted row id")?;
                 form_state.total_count = form_state.total_count.max(inserted_id);
@@ -403,8 +407,12 @@ async fn persist_form_state(
                 form_state.total_count += 1;
                 form_state.current_position = form_state.total_count;
             }
+            form_state.loaded_position = form_state.current_position;
             form_state.has_unsaved_changes = false;
-            (SaveOutcome::CreatedNew(response.inserted_id), response.journal_id)
+            (
+                SaveOutcome::CreatedNew(response.inserted_id),
+                response.journal_id,
+            )
         } else {
             return Err(anyhow!(
                 "Server failed to insert data: {}",
@@ -418,24 +426,26 @@ async fn persist_form_state(
             ));
         }
         let update_result = if form_state.confirm_versioned_update {
-            grpc_client.put_table_data_confirmed(
-                profile_name.clone(),
-                table_name.clone(),
-                form_state.id,
-                converted_data,
-                form_state.row_revision,
-                form_state.confirmed_affected_profiles.clone(),
-            )
-            .await
+            grpc_client
+                .put_table_data_confirmed(
+                    profile_name.clone(),
+                    table_name.clone(),
+                    form_state.id,
+                    converted_data,
+                    form_state.row_revision,
+                    form_state.confirmed_affected_profiles.clone(),
+                )
+                .await
         } else {
-            grpc_client.put_table_data(
-                profile_name.clone(),
-                table_name.clone(),
-                form_state.id,
-                converted_data,
-                form_state.row_revision,
-            )
-            .await
+            grpc_client
+                .put_table_data(
+                    profile_name.clone(),
+                    table_name.clone(),
+                    form_state.id,
+                    converted_data,
+                    form_state.row_revision,
+                )
+                .await
         }
         .context("Failed to put (update) table data");
         let response = match update_result {
@@ -462,8 +472,7 @@ async fn persist_form_state(
 
 fn is_new_entry(form_state: &FormState) -> bool {
     form_state.id == 0
-        || (form_state.total_count > 0
-            && form_state.current_position > form_state.total_count)
+        || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
         || (form_state.total_count == 0 && form_state.current_position == 1)
 }
 
@@ -642,7 +651,7 @@ pub async fn revert(
                 if fs.current_position == 0 || fs.current_position > fs.total_count {
                     fs.current_position = 1;
                 }
-                if fs.active_filter.is_none() {
+                if !fs.uses_ordinal_navigation() {
                     let response = grpc_client
                         .get_table_data(fs.profile_name.clone(), fs.table_name.clone(), fs.id)
                         .await?;
@@ -925,18 +934,17 @@ fn should_full_refresh_for_canvas_action(
     matches!(
         action,
         CanvasAction::Intent(tui_pages::InteractionIntent::Select)
-    )
-        || (current_field_is_link
-            && matches!(
-                action,
-                CanvasAction::NextField
-                    | CanvasAction::PrevField
-                    | CanvasAction::MoveUp
-                    | CanvasAction::MoveDown
-                    | CanvasAction::MoveFirstLine
-                    | CanvasAction::MoveLastLine
-                    | CanvasAction::ExitEditMode
-            ))
+    ) || (current_field_is_link
+        && matches!(
+            action,
+            CanvasAction::NextField
+                | CanvasAction::PrevField
+                | CanvasAction::MoveUp
+                | CanvasAction::MoveDown
+                | CanvasAction::MoveFirstLine
+                | CanvasAction::MoveLastLine
+                | CanvasAction::ExitEditMode
+        ))
 }
 
 fn should_local_recompute_for_canvas_action(action: &CanvasAction) -> bool {
@@ -1000,12 +1008,11 @@ pub fn handle_canvas_side_effects(
                 !should_full_refresh && should_flush_debounced_recompute_for_canvas_action(action);
             let should_local_recompute =
                 !should_full_refresh && should_local_recompute_for_canvas_action(action);
-            let should_clear_dependents =
-                should_local_recompute
-                    || matches!(
-                        action,
-                        CanvasAction::Intent(tui_pages::InteractionIntent::Select)
-                    );
+            let should_clear_dependents = should_local_recompute
+                || matches!(
+                    action,
+                    CanvasAction::Intent(tui_pages::InteractionIntent::Select)
+                );
             if should_clear_dependents {
                 let form_state = editor.data_provider_mut();
                 scripts::clear_dependent_script_fields(form_state, current_field);
@@ -1225,7 +1232,7 @@ pub fn handle_side_effect(
                                 .await
                             } else {
                                 let delta = if fs.id == 0
-                                    || fs.current_position < fs.id as u64
+                                    || fs.current_position < fs.loaded_position
                                 {
                                     -1
                                 } else {
@@ -1275,7 +1282,10 @@ pub fn handle_side_effect(
                     );
                     if save_after {
                         return crate::pages::forms::event::schedule_save_form(
-                            state, grpc, &path, action_ticket,
+                            state,
+                            grpc,
+                            &path,
+                            action_ticket,
                         );
                     }
                 }
@@ -1374,22 +1384,32 @@ fn delete_form_row(
         };
         tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(async {
-                if form_state.active_filter.is_none() {
-                    let mut message = crate::services::ui_service::UiService::load_adjacent_table_data(
-                        grpc,
-                        form_state,
-                        1,
-                    )
-                    .await?;
+                if !form_state.uses_ordinal_navigation() {
+                    let mut message =
+                        crate::services::ui_service::UiService::load_adjacent_table_data(
+                            grpc, form_state, 1,
+                        )
+                        .await?;
                     if form_state.id == 0 && form_state.total_count > 0 {
                         message = crate::services::ui_service::UiService::load_adjacent_table_data(
-                            grpc,
-                            form_state,
-                            -1,
+                            grpc, form_state, -1,
                         )
                         .await?;
                     }
                     return Ok(message);
+                }
+                if form_state.active_filter.is_none() {
+                    if form_state.total_count <= 1 || position >= form_state.total_count {
+                        return crate::services::ui_service::UiService::load_last_table_data(
+                            grpc, form_state,
+                        )
+                        .await;
+                    }
+                    form_state.current_position = position;
+                    return crate::services::ui_service::UiService::load_table_data_by_position(
+                        grpc, form_state,
+                    )
+                    .await;
                 }
                 let total_count =
                     crate::services::ui_service::UiService::refresh_form_count(grpc, form_state)
@@ -1457,10 +1477,10 @@ mod tests {
     };
     use crate::executor::action::AppAction;
     use crate::interaction::action::{KeybindAction, ResolvedAction};
-    use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
     use crate::pages::forms::scripts::{
         FormScriptDependency, FormScriptDependencyKind, FormTableScript,
     };
+    use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
     use crate::state::app::state::AppState;
     use std::collections::HashMap;
 
