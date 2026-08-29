@@ -288,6 +288,7 @@ pub async fn import_csv(
 #[derive(Debug)]
 struct ImportTable {
     name: String,
+    revision: i64,
     columns: Vec<String>,
     type_map: HashMap<String, String>,
 }
@@ -503,12 +504,17 @@ async fn load_import_tables_for_profile(
 ) -> Result<Vec<ImportTable>> {
     let mut tables = Vec::new();
     for table_name in target_tables {
+        let descriptor = grpc
+            .get_table_import_descriptor(profile_name.clone(), table_name.clone())
+            .await
+            .with_context(|| format!("Failed to load import descriptor for table '{}'", table_name))?;
         let schema = grpc
             .get_table_structure(profile_name.clone(), table_name.clone())
             .await
             .with_context(|| format!("Failed to load structure for table '{}'", table_name))?;
         tables.push(ImportTable {
             name: table_name.clone(),
+            revision: descriptor.table_revision,
             columns: exportable_columns(&schema),
             type_map: column_type_map(&schema),
         });
@@ -725,6 +731,7 @@ async fn send_table_chunk(
         import_id: import_id.to_string(),
         table_name: table.name.clone(),
         rows,
+        expected_table_revision: table.revision,
     };
 
     match grpc.stage_table_data_import(request).await {

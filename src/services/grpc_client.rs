@@ -36,7 +36,8 @@ use common::proto::komp_ac::table_script::{
 };
 use common::proto::komp_ac::table_structure::table_structure_service_client::TableStructureServiceClient;
 use common::proto::komp_ac::table_structure::{
-    GetTableStructureRequest, GetTableStructureResponse, TableStructureResponse,
+    GetTableImportDescriptorRequest, GetTableImportDescriptorResponse, GetTableStructureRequest,
+    GetTableStructureResponse, TableStructureResponse,
 };
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, ApplyValidationSetResponse, DeleteValidationRuleRequest,
@@ -440,6 +441,23 @@ impl GrpcClient {
                     table_name
                 )
             })
+    }
+
+    pub async fn get_table_import_descriptor(
+        &mut self,
+        profile_name: String,
+        table_name: String,
+    ) -> Result<GetTableImportDescriptorResponse> {
+        let request = self.authenticated_request(GetTableImportDescriptorRequest {
+            profile_name,
+            table_name,
+        })?;
+        let response = self
+            .table_structure_client
+            .get_table_import_descriptor(request)
+            .await
+            .context("gRPC GetTableImportDescriptor call failed")?;
+        Ok(response.into_inner())
     }
 
     pub async fn get_profile_tree(&mut self) -> Result<ProfileTreeResponse> {
