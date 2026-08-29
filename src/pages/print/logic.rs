@@ -496,30 +496,11 @@ fn build_save_document_request(
         .selected_template()
         .filter(|template| template.kind == PrintTemplateKind::Typst)
         .ok_or_else(|| "Select a Typst template before generating a document".to_string())?;
-    let typst_source = std::fs::read_to_string(&template.template_path).map_err(|error| {
-        format!("Failed to read Typst template {}: {error}", template.template_path.display())
-    })?;
-    let typst_compiler_version = installed_typst_compiler_version()
-        .ok_or_else(|| "Failed to determine the installed Typst compiler version".to_string())?;
     Ok(SaveDocumentRequest {
         source_records: source_records(page, app_state),
         template_name: template.name.clone(),
-        typst_source,
-        typst_compiler_version,
         data_json,
     })
-}
-
-fn installed_typst_compiler_version() -> Option<String> {
-    let output = std::process::Command::new("typst")
-        .arg("--version")
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let version = String::from_utf8(output.stdout).ok()?.trim().to_string();
-    (!version.is_empty()).then_some(version)
 }
 
 fn source_records(page: &PrintState, app_state: &AppState) -> Vec<SourceRecord> {
