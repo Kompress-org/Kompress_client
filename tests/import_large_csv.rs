@@ -71,6 +71,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             table_name: table_name.clone(),
             columns: vec![ColumnDefinition {
                 quantity_ledger: false,
+                boolean_ledger: 0,
                 name: "name".to_string(),
                 field_type: "text".to_string(),
                 rounding: 0,

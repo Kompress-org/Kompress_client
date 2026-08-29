@@ -29,6 +29,7 @@ async fn handle_save_table_action(
                 MoneyMode::Exact => MoneyRounding::None.into(),
             },
             quantity_ledger: column.quantity_ledger,
+            boolean_ledger: 0,
             currency: column.currency.clone(),
             required: false,
         })

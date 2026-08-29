@@ -129,11 +129,19 @@ pub fn handle_export_json_action(
         }
     };
 
-    let request = build_save_document_request(page, app_state, text.clone());
+    let request = match build_save_document_request(page, app_state, text.clone()) {
+        Ok(request) => request,
+        Err(message) => {
+            show_export_failed(app_state, orchestrator, message);
+            return;
+        }
+    };
     let source_records = request.source_records.clone();
-    let template_name = request.template_name.clone();
-    let template_kind = request.template_kind.clone();
-    let template_path = request.template_path.clone();
+    let template_name = page.selected_template().map(|template| template.name.clone());
+    let template_kind = Some(PrintTemplateKind::Typst.label().to_string());
+    let template_path = page
+        .selected_template()
+        .map(|template| template.template_path.display().to_string());
     let save_result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(grpc.save_document(request))
     });
@@ -237,11 +245,6 @@ pub fn handle_save_preview_action(
     };
     let request = UpdateDocumentRequest {
         document_id: page.data.document_run_id,
-        schema_id: page.data.schema_id,
-        source_records: page.data.source_records.clone(),
-        template_name: page.data.template_name.clone(),
-        template_kind: page.data.template_kind.clone(),
-        template_path: page.data.template_path.clone(),
         data_json: data_json.clone(),
     };
     let save_result = tokio::task::block_in_place(|| {
@@ -361,9 +364,9 @@ pub(crate) fn document_to_archive_entry(item: Document) -> DocumentArchiveEntry 
         document_run_id: item.document_id,
         schema_id: item.schema_id,
         source_records: item.source_records,
-        template_name: item.template_name,
-        template_kind: item.template_kind,
-        template_path: item.template_path,
+        template_name: Some(format!("template-version-{}", item.template_version_id)),
+        template_kind: Some(PrintTemplateKind::Typst.label().to_string()),
+        template_path: None,
         data_json: item.data_json,
         change_kind: item.change_kind,
         version_number: item.version_number,
@@ -418,10 +421,7 @@ pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
 }
 
 fn document_picker_entry(document: Document) -> PickerEntry {
-    let template_name = document
-        .template_name
-        .clone()
-        .unwrap_or_else(|| "(no template)".to_string());
+    let template_name = format!("template-version-{}", document.template_version_id);
     let schema = document
         .schema_id
         .map(|schema_id| schema_id.to_string())
@@ -448,10 +448,7 @@ fn document_picker_entry(document: Document) -> PickerEntry {
         format!("version  {}", document.version_number),
         format!("schema   {}", schema),
         format!("template {}", template_name),
-        format!(
-            "kind     {}",
-            document.template_kind.as_deref().unwrap_or("(none)")
-        ),
+        "kind     Typst".to_string(),
         format!("updated  {}", document.updated_at),
         String::new(),
         "sources".to_string(),
@@ -470,8 +467,7 @@ fn document_picker_entry(document: Document) -> PickerEntry {
         PickerField::new("version", document.version_number.to_string()),
         PickerField::new("schema", schema),
         PickerField::new("template", template_name),
-        PickerField::new("kind", document.template_kind.unwrap_or_default()),
-        PickerField::new("path", document.template_path.unwrap_or_default()),
+        PickerField::new("kind", "Typst"),
         PickerField::new("source", source_records),
         PickerField::new("data", data_preview),
         PickerField::new("updated_at", document.updated_at),
@@ -495,16 +491,35 @@ fn build_save_document_request(
     page: &PrintState,
     app_state: &AppState,
     data_json: String,
-) -> SaveDocumentRequest {
-    let template = page.selected_template();
-    SaveDocumentRequest {
-        schema_id: None,
+) -> Result<SaveDocumentRequest, String> {
+    let template = page
+        .selected_template()
+        .filter(|template| template.kind == PrintTemplateKind::Typst)
+        .ok_or_else(|| "Select a Typst template before generating a document".to_string())?;
+    let typst_source = std::fs::read_to_string(&template.template_path).map_err(|error| {
+        format!("Failed to read Typst template {}: {error}", template.template_path.display())
+    })?;
+    let typst_compiler_version = installed_typst_compiler_version()
+        .ok_or_else(|| "Failed to determine the installed Typst compiler version".to_string())?;
+    Ok(SaveDocumentRequest {
         source_records: source_records(page, app_state),
-        template_name: template.map(|template| template.name.clone()),
-        template_kind: template.map(|template| template.kind.label().to_string()),
-        template_path: template.map(|template| template.template_path.display().to_string()),
+        template_name: template.name.clone(),
+        typst_source,
+        typst_compiler_version,
         data_json,
+    })
+}
+
+fn installed_typst_compiler_version() -> Option<String> {
+    let output = std::process::Command::new("typst")
+        .arg("--version")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
     }
+    let version = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    (!version.is_empty()).then_some(version)
 }
 
 fn source_records(page: &PrintState, app_state: &AppState) -> Vec<SourceRecord> {
