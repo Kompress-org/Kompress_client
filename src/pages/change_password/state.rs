@@ -144,6 +144,26 @@ pub struct ChangePasswordFormState {
     pub editor: FormEditor<ChangePasswordState>,
 }
 
+impl crate::pages::widgets::PageCanvasWidgets for ChangePasswordFormState {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _app_state: &'a AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _app_state: &'a mut AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+}
+
 impl ChangePasswordFormState {
     pub fn sync_from_editor(&mut self) {
         let dp = self.editor.data_provider();

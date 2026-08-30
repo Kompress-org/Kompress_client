@@ -3,10 +3,6 @@ use crate::bottom_panel::commands::{
     CommandExecutionContext, CommandExecutionResult, execute as execute_contextual_command,
 };
 use crate::config::binds::Config;
-use crate::executor::canvas_widgets::{
-    ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref, canvas_textinput_entered_ref,
-    canvas_textinput_ref,
-};
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
 use crate::interaction::action::{
@@ -19,6 +15,7 @@ use crate::interaction::routing::handler::{ActionDecider, ActionResolution, Page
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::{Page, Router};
 use crate::pages::forms::ReferenceSuggestionResult;
+use crate::pages::widgets::{ActivePageWidgets, PageCanvasWidgets};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::tui::terminal::TerminalCore;
@@ -146,27 +143,27 @@ impl<'a> PageProvider<AppView, ClientTuiState<'a>, OverlayKind> for ClientPagePr
     }
 }
 
-impl<'a> PageProvider<AppView, ActiveCanvasWidgets<'a>, OverlayKind> for ClientPageProvider {
+impl<'a> PageProvider<AppView, ActivePageWidgets<'a>, OverlayKind> for ClientPageProvider {
     fn page_spec(
         &self,
         view: &AppView,
-        state: &ActiveCanvasWidgets<'a>,
+        state: &ActivePageWidgets<'a>,
         focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
     ) -> PageSpec<OverlayKind> {
         let _ = view;
         let _ = focus;
-        let targets = page_focus_targets(state.router, state.state);
+        let targets = page_focus_targets(state.router, state.app_state);
         PageSpec::new()
-            .focus(tui_focus_builder(targets, state.router, state.state))
+            .focus(tui_focus_builder(targets, state.router, state.app_state))
             .modes(mode_stack_for_focus(
                 state.focus.as_ref(),
                 state.router,
-                state.state,
+                state.app_state,
             ))
             .accepts_text_input(accepts_text_input(
                 state.focus.as_ref(),
                 state.router,
-                state.state,
+                state.app_state,
             ))
     }
 }
@@ -418,120 +415,68 @@ mod tests {
 impl CanvasWidgetState for ClientTuiState<'_> {
     fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
         let focus = self.current_focus();
-        canvas_form_editor_ref(self.router, self.app_state, focus.as_ref(), id)
+        self.router
+            .current
+            .canvas_form_editor_ref(self.app_state, focus.as_ref(), id)
     }
 
     fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
-        if id != 0 {
-            return None;
-        }
-
         let focus = self.current_focus();
-        let router = &mut *self.router;
-        let app_state = &mut *self.app_state;
-        match &mut router.current {
-            Page::Login(page) => Some(&mut page.editor),
-            Page::Register(page) => Some(&mut page.editor),
-            Page::AddTable(page) => Some(&mut page.editor),
-            Page::AddValidation(page) => Some(&mut page.editor),
-            Page::AddValidationSet(page) => Some(&mut page.editor),
-            Page::AddValidationRule(page) => Some(&mut page.editor),
-            Page::AddLogic(page) => {
-                if page.is_script_editor_focus(focus.as_ref()) {
-                    None
-                } else {
-                    Some(&mut page.editor)
-                }
-            }
-            Page::Import(page) => Some(&mut page.editor),
-            Page::Export(page) => Some(&mut page.editor),
-            Page::PrintPreview(page) if page.editing => Some(&mut page.editor),
-            Page::Form(path) if app_state.form_grid_for_path_ref(path).is_none() => app_state
-                .editor_for_path(path)
-                .map(|editor| editor as &mut dyn CanvasFormEditorHost),
-            _ => None,
-        }
+        self.router
+            .current
+            .canvas_form_editor(self.app_state, focus.as_ref(), id)
     }
 
     fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
-        canvas_textarea_ref(self.router, focus.as_ref(), focus_index)
+        self.router
+            .current
+            .canvas_textarea_ref(focus.as_ref(), focus_index)
     }
 
     fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
-        let router = &mut *self.router;
-        match &mut router.current {
-            Page::AddLogic(page)
-                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
-                    && page.is_script_editor_focus(focus.as_ref()) =>
-            {
-                Some(&mut page.script_editor)
-            }
-            _ => None,
-        }
+        self.router
+            .current
+            .canvas_textarea(focus.as_ref(), focus_index)
     }
 
     fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
         let focus = self.current_focus();
-        let router = &*self.router;
-        match &router.current {
-            Page::AddLogic(page)
-                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
-                    && page.is_script_editor_focus(focus.as_ref()) =>
-            {
-                Some(&page.script_editor_fullscreen)
-            }
-            _ => None,
-        }
+        self.router
+            .current
+            .canvas_textarea_entered_ref(focus.as_ref(), focus_index)
     }
 
     fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
         let focus = self.current_focus();
-        let router = &mut *self.router;
-        match &mut router.current {
-            Page::AddLogic(page)
-                if focus_index == crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX
-                    && page.is_script_editor_focus(focus.as_ref()) =>
-            {
-                Some(&mut page.script_editor_fullscreen)
-            }
-            _ => None,
-        }
+        self.router
+            .current
+            .canvas_textarea_entered(focus.as_ref(), focus_index)
     }
 
     fn canvas_textinput_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
-        canvas_textinput_ref(self.router, self.app_state, focus_index)
+        self.router
+            .current
+            .canvas_textinput_ref(self.app_state, focus_index)
     }
 
     fn canvas_textinput(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
-        if focus_index != 0 {
-            return None;
-        }
-        match &self.router.current {
-            Page::Form(path) => self
-                .app_state
-                .form_grid_for_path(path)
-                .map(|grid| &mut grid.cell_input as &mut dyn CanvasTextInputHost),
-            _ => None,
-        }
+        self.router
+            .current
+            .canvas_textinput(self.app_state, focus_index)
     }
 
     fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
-        canvas_textinput_entered_ref(self.router, self.app_state, focus_index)
+        self.router
+            .current
+            .canvas_textinput_entered_ref(self.app_state, focus_index)
     }
 
     fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
-        if focus_index != 0 {
-            return None;
-        }
-        match &self.router.current {
-            Page::Form(path) => self
-                .app_state
-                .form_grid_for_path(path)
-                .map(|grid| &mut grid.editing),
-            _ => None,
-        }
+        self.router
+            .current
+            .canvas_textinput_entered(self.app_state, focus_index)
     }
 }
 
@@ -694,13 +639,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::AddTable(state) => state.focus_targets(),
         Page::Import(state) => state.focus_targets(),
         Page::Export(state) => state.focus_targets(),
-        Page::Form(path) if app_state.form_grid_for_path_ref(path).is_some() => {
-            vec![FocusTarget::CanvasField(0)]
-        }
-        Page::Form(path) => app_state
-            .editor_for_path_ref(path)
-            .map(|editor| editor.data_provider().focus_targets())
-            .unwrap_or_default(),
+        Page::Form(path) => crate::pages::forms::widgets::focus_targets(app_state, path),
         Page::Preview(_) => Vec::new(),
     }
 }

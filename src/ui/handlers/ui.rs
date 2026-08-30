@@ -6,7 +6,6 @@ use crate::config::binds::config::Config;
 use crate::config::form_navigation::FormNavigationConfig;
 use crate::config::storage::ClientPaths;
 use crate::config::storage::storage::{delete_auth_data, load_auth_data};
-use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
@@ -15,6 +14,7 @@ use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
 use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::register::RegisterResult;
+use crate::pages::widgets::ActivePageWidgets;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
@@ -568,7 +568,7 @@ pub async fn run_ui() -> Result<()> {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
                 let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
-                let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
+                let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 if picker_visible || event_handler.navigation_state.active || command_bar_focused {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
@@ -604,7 +604,7 @@ pub async fn run_ui() -> Result<()> {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
                 let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
-                let widgets = ActiveCanvasWidgets::new(&mut app_state, &mut router, current_focus);
+                let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 // Picker, find-file, and command bar render app-owned text cursors.
                 if picker_visible || event_handler.navigation_state.active || command_bar_focused {

@@ -36,6 +36,82 @@ pub struct AddLogicPageState {
     pub script_editor_fullscreen: bool,
 }
 
+impl crate::pages::widgets::PageCanvasWidgets for AddLogicPageState {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _app_state: &'a crate::state::app::state::AppState,
+        focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0 && !self.is_script_editor_focus(focus))
+            .then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _app_state: &'a mut crate::state::app::state::AppState,
+        focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0 && !self.is_script_editor_focus(focus))
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+
+    fn canvas_textarea_ref(
+        &self,
+        focus: Option<&FocusTarget>,
+        focus_index: usize,
+    ) -> Option<&dyn tui_pages::canvas::CanvasTextAreaHost> {
+        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+            .then_some(&self.script_editor as &dyn tui_pages::canvas::CanvasTextAreaHost)
+    }
+
+    fn canvas_textarea(
+        &mut self,
+        focus: Option<&FocusTarget>,
+        focus_index: usize,
+    ) -> Option<&mut dyn tui_pages::canvas::CanvasTextAreaHost> {
+        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+            .then_some(&mut self.script_editor as &mut dyn tui_pages::canvas::CanvasTextAreaHost)
+    }
+
+    fn canvas_textarea_entered_ref(
+        &self,
+        focus: Option<&FocusTarget>,
+        focus_index: usize,
+    ) -> Option<&bool> {
+        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+            .then_some(&self.script_editor_fullscreen)
+    }
+
+    fn canvas_textarea_entered(
+        &mut self,
+        focus: Option<&FocusTarget>,
+        focus_index: usize,
+    ) -> Option<&mut bool> {
+        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+            .then_some(&mut self.script_editor_fullscreen)
+    }
+
+    fn handle_canvas_action(
+        &mut self,
+        app_state: &mut crate::state::app::state::AppState,
+        _grpc: &mut crate::services::grpc_client::GrpcClient,
+        focus: Option<&FocusTarget>,
+        action: &tui_pages::canvas::CanvasAction,
+    ) -> crate::pages::widgets::PageCanvasOutcome {
+        let Some(editor) = self.canvas_form_editor(app_state, focus, 0) else {
+            return crate::pages::widgets::PageCanvasOutcome::Unhandled;
+        };
+        let outcome = editor.dispatch_canvas_action(action.clone());
+        crate::pages::widgets::PageCanvasOutcome::Handled(
+            crate::pages::add_logic::logic::focus_intent_from_canvas_dispatch(
+                self, focus, outcome,
+            ),
+        )
+    }
+}
+
 fn parse_add_logic_picker_command_query(query: &str) -> PickerCommandQuery {
     parse_picker_command_query_with_specs(
         query,

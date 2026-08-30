@@ -8,7 +8,6 @@ use crate::dialog::DialogResult;
 use crate::dialog::state::DialogData;
 use crate::editor_instance::EditorInstanceId;
 use crate::executor::action::AppAction;
-use crate::executor::canvas_widgets::ActiveCanvasWidgets;
 use crate::executor::global_handlers;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::executor::overlay_input;
@@ -22,6 +21,7 @@ use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;
 use crate::navigation::{Page, Router};
+use crate::pages::widgets::{PageCanvasOutcome, PageCanvasWidgets};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::normalize_view_for_role;
@@ -31,7 +31,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use tracing::debug;
 use tui_pages::PaneSplit;
 use tui_pages::canvas::CanvasAction;
-use tui_pages::canvas::CanvasWidgetState;
 use tui_pages::{ActionRouting, CommandResolver, KeyChord, RoutingOutcome};
 
 /// Only routes to handlers, contains no business logic
@@ -422,64 +421,27 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) -> RoutingOutcome<AppAction> {
-        if let Page::Form(path) = &router.current
-            && state.form_grid_for_path_ref(path).is_some()
-            && matches!(
-                resolution,
-                ActionResolution::CanvasLogic { .. } | ActionResolution::Type(_)
-            )
-        {
-            let path = path.clone();
-            if let Some(grid) = state.form_grid_for_path(&path) {
-                let canvas_action = match Self::action_for_resolution(resolution) {
-                    Some(ResolvedAction::Canvas(action)) => Some(action),
-                    _ => None,
-                };
-                if grid.editing {
-                    if let Some(action) = canvas_action {
-                        grid.dispatch_edit_action(action.clone());
-                    }
-                } else {
-                    match canvas_action {
-                        Some(CanvasAction::MoveUp | CanvasAction::PrevField) => grid.move_up(),
-                        Some(CanvasAction::MoveDown | CanvasAction::NextField) => grid.move_down(),
-                        Some(CanvasAction::MoveLeft) => grid.move_left(),
-                        Some(CanvasAction::MoveRight) => grid.move_right(),
-                        Some(CanvasAction::EnterEditMode) => {
-                            grid.begin_edit(false);
-                        }
-                        Some(CanvasAction::EnterEditModeAfter) => {
-                            grid.begin_edit(true);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            // Grid input is applied to its in-memory draft and never reaches
-            // the hidden form until the user toggles back to it.
-            return RoutingOutcome::none();
-        }
-
         match resolution {
             ActionResolution::CanvasLogic { action } => {
-                // The canvas layer owns the action only while the focused
-                // target has a live canvas editor. A stale canvas focus or a
-                // focus the canvas layer cannot resolve declines the action.
                 let current_focus = orchestrator.current_target();
-                let editor_available = {
-                    let widgets = ActiveCanvasWidgets::new(state, router, current_focus.clone());
-                    widgets.canvas_form_editor_ref(0).is_some()
-                };
-                if !editor_available {
+                let ResolvedAction::Canvas(canvas_action) = action else {
                     return RoutingOutcome::continue_routing();
+                };
+                match router.current.handle_canvas_action(
+                    state,
+                    grpc,
+                    current_focus.as_ref(),
+                    canvas_action,
+                ) {
+                    PageCanvasOutcome::Handled(intent) => {
+                        if let Some(intent) = intent {
+                            tracing::info!("Applying focus intent from canvas: {:?}", intent);
+                            orchestrator.apply_client_focus_intent(intent);
+                        }
+                        RoutingOutcome::none()
+                    }
+                    PageCanvasOutcome::Unhandled => RoutingOutcome::continue_routing(),
                 }
-                if let Some(intent) =
-                    Self::route_canvas(action.clone(), state, router, orchestrator, grpc)
-                {
-                    tracing::info!("Applying focus intent from canvas: {:?}", intent);
-                    orchestrator.apply_client_focus_intent(intent);
-                }
-                RoutingOutcome::none()
             }
             ActionResolution::Type(chord) => {
                 let intent = Self::route_type(
@@ -1111,46 +1073,6 @@ impl ActionExecutor {
         state.set_active_editor_instance(buffer.active_editor_instance().cloned());
     }
 
-    fn route_canvas(
-        action: ResolvedAction,
-        state: &mut AppState,
-        router: &mut Router,
-        orchestrator: &ClientFocusManager,
-        grpc: &mut GrpcClient,
-    ) -> Option<FocusIntent> {
-        let ResolvedAction::Canvas(canvas_act) = action else {
-            debug!("Unexpected action in CanvasLogic: {:?}", action);
-            return None;
-        };
-
-        let current_focus = orchestrator.current_target();
-
-        let outcome = {
-            let mut widgets = ActiveCanvasWidgets::new(state, router, current_focus.clone());
-            let Some(editor) = widgets.canvas_form_editor(0) else {
-                return None;
-            };
-            editor.dispatch_canvas_action(canvas_act.clone())
-        };
-
-        crate::pages::forms::logic::handle_canvas_side_effects_for_page(
-            state,
-            grpc,
-            &router.current,
-            &canvas_act,
-        );
-
-        if let Page::AddLogic(page) = &mut router.current {
-            return crate::pages::add_logic::logic::focus_intent_from_canvas_dispatch(
-                page,
-                current_focus.as_ref(),
-                outcome,
-            );
-        }
-
-        crate::pages::add_logic::logic::default_focus_intent_from_canvas_dispatch(outcome)
-    }
-
     fn route_page(
         action: ResolvedAction,
         state: &mut AppState,
@@ -1173,32 +1095,12 @@ impl ActionExecutor {
                 return RoutingOutcome::none();
             };
             let path = path.clone();
-            match state.toggle_form_grid(&path, grpc) {
-                Ok(true) => {
-                    state.interaction.command_message =
-                        "Grid opened; edit cells with i, then Space+G returns to the form"
-                            .to_string();
-                }
-                Ok(false) => {
-                    state.interaction.command_message =
-                        "Selected grid row moved to the form; save it there".to_string();
-                }
-                Err(error) => {
-                    state.interaction.command_message =
-                        format!("Failed to open table grid: {error:#}");
-                }
-            }
+            crate::pages::forms::widgets::toggle_grid(state, grpc, &path);
             return RoutingOutcome::none();
         }
 
         if let Page::Form(path) = &router.current
-            && state.form_grid_for_path_ref(path).is_some()
-            && !matches!(
-                action,
-                ResolvedAction::Keybind(KeybindAction::Buffer(
-                    KeybindActionBuffer::CloseBuffer
-                ))
-            )
+            && crate::pages::forms::widgets::blocks_form_action(state, path, &action)
         {
             // Buffer and pane actions are routed globally. Everything arriving
             // here is a server-facing form operation and stays disabled in the grid.

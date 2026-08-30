@@ -155,6 +155,28 @@ pub struct PrintPreviewState {
     pub output_spans: Vec<PrintPreviewOutputSpan>,
 }
 
+impl crate::pages::widgets::PageCanvasWidgets for PrintPreviewState {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _app_state: &'a AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0 && self.editing)
+            .then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _app_state: &'a mut AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0 && self.editing)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+}
+
 impl PrintPreviewState {
     pub fn new(data: PrintPreviewData) -> Self {
         let mut data = data;

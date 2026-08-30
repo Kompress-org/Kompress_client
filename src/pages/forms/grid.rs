@@ -168,6 +168,27 @@ impl FormGridState {
         }
     }
 
+    pub fn handle_canvas_action(&mut self, action: &CanvasAction) {
+        if self.editing {
+            self.dispatch_edit_action(action.clone());
+            return;
+        }
+
+        match action {
+            CanvasAction::MoveUp | CanvasAction::PrevField => self.move_up(),
+            CanvasAction::MoveDown | CanvasAction::NextField => self.move_down(),
+            CanvasAction::MoveLeft => self.move_left(),
+            CanvasAction::MoveRight => self.move_right(),
+            CanvasAction::EnterEditMode => {
+                self.begin_edit(false);
+            }
+            CanvasAction::EnterEditModeAfter => {
+                self.begin_edit(true);
+            }
+            _ => {}
+        }
+    }
+
     fn displayed_value(&self, row: usize, column: usize) -> String {
         if self.editing && row == self.selected_row && column == self.selected_column {
             self.cell_input.text()

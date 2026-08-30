@@ -11,7 +11,7 @@ pub(crate) fn current_editor_mode(
     router: &Router,
     app_state: &AppState,
 ) -> tui_pages::canvas::AppMode {
-    crate::executor::canvas_widgets::active_canvas_editor_mode(router, app_state, focus)
+    crate::pages::widgets::active_canvas_editor_mode(&router.current, app_state, focus)
 }
 
 pub(crate) fn mode_stack_for_focus(

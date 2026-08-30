@@ -3,7 +3,6 @@ use crate::editor_instance::EditorInstanceId;
 use crate::executor::action::AppAction;
 use crate::executor::handler::PageActionResult;
 use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAction};
-use crate::navigation::Page;
 use crate::pages::forms::FormState;
 use crate::pages::forms::runtime;
 use crate::pages::forms::scripts;
@@ -1042,17 +1041,6 @@ pub fn handle_canvas_side_effects(
             snapshot,
             version,
         );
-    }
-}
-
-pub fn handle_canvas_side_effects_for_page(
-    state: &mut AppState,
-    grpc: &mut GrpcClient,
-    page: &Page,
-    action: &CanvasAction,
-) {
-    if let Page::Form(path) = page {
-        handle_canvas_side_effects(state, grpc, path, action);
     }
 }
 

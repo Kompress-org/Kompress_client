@@ -17,6 +17,7 @@ pub mod state;
 pub mod ui;
 #[cfg(feature = "validation")]
 pub mod validation;
+pub mod widgets;
 
 pub use event::*;
 pub use loader::*;

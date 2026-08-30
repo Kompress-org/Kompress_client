@@ -31,6 +31,26 @@ pub struct AddTablePageState {
     pub editor: FormEditor<AddTableState>,
 }
 
+impl crate::pages::widgets::PageCanvasWidgets for AddTablePageState {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _app_state: &'a crate::state::app::state::AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _app_state: &'a mut crate::state::app::state::AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+}
+
 impl Default for AddTablePageState {
     fn default() -> Self {
         let state = AddTableState::default();

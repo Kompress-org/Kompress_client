@@ -15,6 +15,26 @@ pub struct ExportPageState {
     pub editor: FormEditor<ExportData>,
 }
 
+impl crate::pages::widgets::PageCanvasWidgets for ExportPageState {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _app_state: &'a AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _app_state: &'a mut AppState,
+        _focus: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+}
+
 impl ExportPageState {
     pub fn new(target_profile: String, target_table: String) -> Self {
         let state = ExportData::new(target_profile, target_table);

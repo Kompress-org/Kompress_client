@@ -18,3 +18,4 @@ pub mod print;
 pub mod preview;
 pub mod register;
 pub mod unsaved_close;
+pub mod widgets;
