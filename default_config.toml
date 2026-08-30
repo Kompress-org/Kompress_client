@@ -48,6 +48,7 @@ previous_entry = ["q"]
 next_entry = ["1"]
 save_and_next_entry = ["Home"]
 go_to_definition = ["g+d"]
+toggle_grid_view = ["space+g"]
 revert_and_previous_entry = ["End"]
 
 [keybindings.command]

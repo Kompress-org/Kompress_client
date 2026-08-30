@@ -189,6 +189,12 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Toggle the picker on the current item",
         ),
         BindableActionInfo::new(
+            cmd(KeybindActionCommand::ToggleGridView),
+            "toggle_grid_view",
+            "Toggle the read-only table grid",
+        )
+        .modes(NOR),
+        BindableActionInfo::new(
             cmd(KeybindActionCommand::KeybindingsPicker),
             "keybindings_picker",
             "Show keybindings",

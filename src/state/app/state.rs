@@ -12,6 +12,7 @@ use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::forms::AsyncFormSaveCompletion;
+use crate::pages::forms::grid::FormGridState;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
 use crate::pages::import_export::import::logic::ImportResult;
@@ -20,7 +21,7 @@ use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
 use crate::table_scope::{TableCatalog, TableScope};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::{BTreeSet, HashMap};
@@ -270,6 +271,7 @@ pub struct AppState {
     pub carry_preview: crate::pages::forms::carry_preview::CarryPreviewSession,
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
+    pub form_grids: HashMap<EditorInstanceId, FormGridState>,
     pub preview: PreviewRuntime,
     pub active_editor_instance: Option<EditorInstanceId>,
     pub form_drafts: HashMap<FormDraftKey, FormState>,
@@ -369,6 +371,7 @@ impl AppState {
             theme_preview: ThemePreview::default(),
             carry_preview: Default::default(),
             form_editor: HashMap::new(),
+            form_grids: HashMap::new(),
             preview: PreviewRuntime::default(),
             active_editor_instance: None,
             form_drafts: HashMap::new(),
@@ -510,6 +513,39 @@ impl AppState {
 
     pub fn form_state_for_instance_ref(&self, instance: &EditorInstanceId) -> Option<&FormState> {
         self.form_editor.get(instance).map(|e| e.data_provider())
+    }
+
+    pub fn form_grid_for_path(&mut self, path: &str) -> Option<&mut FormGridState> {
+        let instance = self.editor_instance_for_path(path);
+        self.form_grids.get_mut(&instance)
+    }
+
+    pub fn form_grid_for_path_ref(&self, path: &str) -> Option<&FormGridState> {
+        self.form_grids.get(&self.editor_instance_for_path(path))
+    }
+
+    pub fn form_grid_for_instance_ref(
+        &self,
+        instance: &EditorInstanceId,
+    ) -> Option<&FormGridState> {
+        self.form_grids.get(instance)
+    }
+
+    pub fn toggle_form_grid(
+        &mut self,
+        path: &str,
+        grpc: &mut crate::services::grpc_client::GrpcClient,
+    ) -> Result<bool> {
+        let instance = self.editor_instance_for_path(path);
+        if self.form_grids.remove(&instance).is_some() {
+            return Ok(false);
+        }
+        let form = self
+            .form_state_for_instance_ref(&instance)
+            .context("Form state is not loaded")?;
+        let grid = crate::pages::forms::grid::load_form_grid(grpc, form)?;
+        self.form_grids.insert(instance, grid);
+        Ok(true)
     }
 
     fn draft_keys_for_form(path: &str, form_state: &FormState) -> Vec<FormDraftKey> {

@@ -25,6 +25,7 @@ use crate::pages::add_validation_set::ui::{
 use crate::pages::change_password::render_change_password;
 use crate::pages::auth::render_auth;
 use crate::pages::forms::render_form_page;
+use crate::pages::forms::grid::render_form_grid;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
 use crate::pages::register::render_register;
@@ -530,7 +531,6 @@ fn render_form_buffer(
     focused: bool,
     draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let form_render_area = centered_form_area(area);
     let editor = editor_instance
         .and_then(|instance| app_state.editor_for_instance_ref(instance))
         .or_else(|| app_state.editor_for_path_ref(path));
@@ -546,6 +546,17 @@ fn render_form_buffer(
         (0, 1)
     };
     let table_name = form_title_path(app_state, path);
+
+    let grid = match editor_instance {
+        Some(instance) => app_state.form_grid_for_instance_ref(instance),
+        None => app_state.form_grid_for_path_ref(path),
+    };
+    if let Some(grid) = grid {
+        render_form_grid(f, area, grid, &table_name, theme, focused);
+        return None;
+    }
+
+    let form_render_area = centered_form_area(area);
 
     render_form_page(
         f,

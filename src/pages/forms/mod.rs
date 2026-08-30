@@ -6,6 +6,7 @@ pub mod carry_preview;
 pub mod cursor;
 pub mod definition;
 pub mod event;
+pub mod grid;
 pub mod loader;
 pub mod logic;
 mod phone;

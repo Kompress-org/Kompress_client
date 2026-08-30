@@ -422,6 +422,29 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) -> RoutingOutcome<AppAction> {
+        if let Page::Form(path) = &router.current
+            && state.form_grid_for_path_ref(path).is_some()
+            && matches!(resolution, ActionResolution::CanvasLogic { .. } | ActionResolution::Type(_))
+        {
+            if let Some(grid) = state.form_grid_for_path(path) {
+                match Self::action_for_resolution(resolution) {
+                    Some(ResolvedAction::Canvas(CanvasAction::MoveUp | CanvasAction::PrevField)) => {
+                        grid.move_up();
+                    }
+                    Some(ResolvedAction::Canvas(CanvasAction::MoveDown | CanvasAction::NextField)) => {
+                        grid.move_down();
+                    }
+                    Some(ResolvedAction::Canvas(CanvasAction::MoveLeft)) => grid.move_left(),
+                    Some(ResolvedAction::Canvas(CanvasAction::MoveRight)) => grid.move_right(),
+                    _ => {}
+                }
+            }
+            // A read-only grid never lets raw input or canvas editing reach the
+            // hidden form. Only the explicit toggle handled by the page layer
+            // can leave this view.
+            return RoutingOutcome::none();
+        }
+
         match resolution {
             ActionResolution::CanvasLogic { action } => {
                 // The canvas layer owns the action only while the focused
@@ -1125,6 +1148,46 @@ impl ActionExecutor {
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
 
+        if matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::ToggleGridView
+            ))
+        ) {
+            let Page::Form(path) = &router.current else {
+                return RoutingOutcome::none();
+            };
+            let path = path.clone();
+            match state.toggle_form_grid(&path, grpc) {
+                Ok(true) => {
+                    state.interaction.command_message =
+                        "Read-only grid opened; Space+G returns to the form".to_string();
+                }
+                Ok(false) => {
+                    state.interaction.command_message = "Form view restored".to_string();
+                }
+                Err(error) => {
+                    state.interaction.command_message =
+                        format!("Failed to open table grid: {error:#}");
+                }
+            }
+            return RoutingOutcome::none();
+        }
+
+        if let Page::Form(path) = &router.current
+            && state.form_grid_for_path_ref(path).is_some()
+            && !matches!(
+                action,
+                ResolvedAction::Keybind(KeybindAction::Buffer(
+                    KeybindActionBuffer::CloseBuffer
+                ))
+            )
+        {
+            // Buffer and pane actions are routed globally. Everything arriving
+            // here is a form operation and stays disabled in the read-only grid.
+            return RoutingOutcome::none();
+        }
+
         // Check if this is a button activation (Select on a focused button)
         if Self::is_button_select(&action, &focus) {
             let button_name = match focus {
@@ -1745,6 +1808,7 @@ impl ActionExecutor {
                             // recognized and consumed without an effect.
                             RoutingOutcome::none()
                         }
+                        KeybindActionCommand::ToggleGridView => RoutingOutcome::none(),
                         KeybindActionCommand::KeybindingsPicker => {
                             Self::show_keybindings_picker(state, orchestrator, config);
                             RoutingOutcome::none()
