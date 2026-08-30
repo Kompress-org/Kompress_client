@@ -545,7 +545,7 @@ impl AppState {
         let instance = self.editor_instance_for_path(path);
         if let Some(mut grid) = self.form_grids.remove(&instance) {
             grid.sync_cell_input();
-            let selected_column = grid.selected_column;
+            let selected_field = grid.selected_field_index();
             let Some((record_id, edits)) = grid.selected_row_edits() else {
                 return Ok(false);
             };
@@ -585,22 +585,29 @@ impl AppState {
                 return Err(error.context("Failed to transfer the selected grid row to the form"));
             }
             self.clear_form_editor_diagnostics(&instance);
-            if let Some(editor) = self.form_editor.get_mut(&instance) {
+            if let (Some(editor), Some(selected_field)) =
+                (self.form_editor.get_mut(&instance), selected_field)
+            {
                 let _ = tui_pages::canvas::place_form_cursor(
                     editor,
-                    selected_column,
+                    selected_field,
                     tui_pages::canvas::CursorColumnPlacement::Start,
                 );
             }
             return Ok(false);
         }
+        let selected_field = self
+            .form_editor
+            .get(&instance)
+            .map(|editor| editor.current_field())
+            .unwrap_or_default();
         let form = self
             .form_state_for_instance_ref(&instance)
             .context("Form state is not loaded")?;
         if form.has_unsaved_changes {
             bail!("Save or revert the current form changes before opening the grid");
         }
-        let grid = crate::pages::forms::grid::load_form_grid(grpc, form)?;
+        let grid = crate::pages::forms::grid::load_form_grid(grpc, form, selected_field)?;
         self.form_grids.insert(instance, grid);
         Ok(true)
     }

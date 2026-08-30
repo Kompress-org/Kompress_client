@@ -27,6 +27,7 @@ const MAX_DATA_COLUMN_WIDTH: u16 = 24;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormGridColumn {
+    pub field_index: usize,
     pub data_key: String,
     pub display_name: String,
     pub editable: bool,
@@ -57,6 +58,7 @@ impl FormGridState {
             .iter()
             .enumerate()
             .map(|(index, field)| FormGridColumn {
+                field_index: index,
                 data_key: field.data_key.clone(),
                 display_name: field.original_display_name.clone(),
                 editable: !field.is_computed
@@ -84,6 +86,26 @@ impl FormGridState {
         };
         grid.refresh_cell_input();
         grid
+    }
+
+    pub fn select_cell(&mut self, record_id: i64, field_index: usize) {
+        if record_id > 0
+            && let Some(row) = self.rows.iter().position(|row| row.id == record_id)
+        {
+            self.selected_row = row;
+        }
+        self.selected_column = self
+            .columns
+            .iter()
+            .position(|column| column.field_index == field_index)
+            .unwrap_or_default();
+        self.refresh_cell_input();
+    }
+
+    pub fn selected_field_index(&self) -> Option<usize> {
+        self.columns
+            .get(self.selected_column)
+            .map(|column| column.field_index)
     }
 
     pub fn move_up(&mut self) {
@@ -228,7 +250,11 @@ impl FormGridState {
             .zip(&row.baseline_values)
             .enumerate()
             .filter(|(_, (value, baseline))| value != baseline)
-            .map(|(index, (value, _))| (index, value.clone()))
+            .filter_map(|(column_index, (value, _))| {
+                self.columns
+                    .get(column_index)
+                    .map(|column| (column.field_index, value.clone()))
+            })
             .collect();
         Some((row.id, edits))
     }
@@ -248,7 +274,11 @@ impl FormGridState {
     }
 }
 
-pub fn load_form_grid(grpc: &mut GrpcClient, form: &FormState) -> Result<FormGridState> {
+pub fn load_form_grid(
+    grpc: &mut GrpcClient,
+    form: &FormState,
+    selected_field: usize,
+) -> Result<FormGridState> {
     let request = Search2Request {
         profile_name: form.profile_name.clone(),
         table_name: form.table_name.clone(),
@@ -263,11 +293,7 @@ pub fn load_form_grid(grpc: &mut GrpcClient, form: &FormState) -> Result<FormGri
     })
     .context("Failed to load the table grid")?;
     let mut grid = FormGridState::from_response(form, response);
-    if form.id > 0
-        && let Some(selected) = grid.rows.iter().position(|row| row.id == form.id)
-    {
-        grid.selected_row = selected;
-    }
+    grid.select_cell(form.id, selected_field);
     Ok(grid)
 }
 
@@ -588,6 +614,7 @@ mod tests {
     fn movement_stays_inside_loaded_snapshot() {
         let mut grid = FormGridState {
             columns: vec![FormGridColumn {
+                field_index: 0,
                 data_key: "number".to_string(),
                 display_name: "Number".to_string(),
                 editable: true,
@@ -619,6 +646,46 @@ mod tests {
         grid.move_down();
         grid.move_right();
         assert_eq!((grid.selected_row, grid.column_offset), (1, 0));
+    }
+
+    #[test]
+    fn selected_column_preserves_its_source_form_field() {
+        let mut grid = FormGridState {
+            columns: vec![
+                FormGridColumn {
+                    field_index: 2,
+                    data_key: "number".to_string(),
+                    display_name: "Number".to_string(),
+                    editable: true,
+                },
+                FormGridColumn {
+                    field_index: 5,
+                    data_key: "customer".to_string(),
+                    display_name: "Customer".to_string(),
+                    editable: true,
+                },
+            ],
+            rows: vec![FormGridRow {
+                id: 42,
+                values: vec!["INV-42".to_string(), "Acme".to_string()],
+                baseline_values: vec!["INV-42".to_string(), "Old".to_string()],
+            }],
+            total_count: 1,
+            selected_row: 0,
+            selected_column: 0,
+            column_offset: 0,
+            editing: false,
+            cell_input: TextInputState::from_text(""),
+        };
+
+        grid.select_cell(42, 5);
+
+        assert_eq!(grid.selected_column, 1);
+        assert_eq!(grid.selected_field_index(), Some(5));
+        assert_eq!(
+            grid.selected_row_edits(),
+            Some((42, vec![(5, "Acme".to_string())]))
+        );
     }
 
     #[test]
