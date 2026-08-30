@@ -173,7 +173,7 @@ mod tests {
             name: "invoice".to_string(),
             template_path: root.join("templates").join("invoice.typ"),
             kind: PrintTemplateKind::Typst,
-            sample_json_path: None,
+            field_paths: Vec::new(),
             template_version_id: Some(1),
         }];
         page.selected_template_index = Some(0);

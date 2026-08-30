@@ -98,13 +98,10 @@ fn render_templates(
                     theme.text
                 };
                 let target_source = match template.kind {
-                    PrintTemplateKind::Typst => template
-                        .sample_json_path
-                        .as_ref()
-                        .and_then(|path| path.file_name())
-                        .and_then(|name| name.to_str())
-                        .unwrap_or("no sample json"),
-                    PrintTemplateKind::Text => "{{ ... }} placeholders",
+                    PrintTemplateKind::Typst => {
+                        format!("{} fields", template.field_paths.len())
+                    }
+                    PrintTemplateKind::Text => "{{ ... }} placeholders".to_string(),
                 };
                 ListItem::new(vec![
                     Line::from(Span::styled(template.name.clone(), style)),

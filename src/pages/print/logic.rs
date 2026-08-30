@@ -775,7 +775,7 @@ mod request_tests {
             name: "invoice".to_string(),
             template_path: PathBuf::from("invoice.typ"),
             kind: PrintTemplateKind::Typst,
-            sample_json_path: None,
+            field_paths: Vec::new(),
             template_version_id: Some(42),
         }];
         page.selected_template_index = Some(0);
@@ -790,7 +790,7 @@ mod request_tests {
             name: "invoice".to_string(),
             template_path: PathBuf::from("invoice.typ"),
             kind: PrintTemplateKind::Typst,
-            sample_json_path: None,
+            field_paths: Vec::new(),
             template_version_id: None,
         }];
         page.selected_template_index = Some(0);

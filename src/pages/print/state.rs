@@ -30,7 +30,7 @@ pub struct PrintTemplate {
     pub name: String,
     pub template_path: PathBuf,
     pub kind: PrintTemplateKind,
-    pub sample_json_path: Option<PathBuf>,
+    pub field_paths: Vec<String>,
     pub template_version_id: Option<i64>,
 }
 
@@ -477,9 +477,7 @@ impl PrintState {
             .unwrap_or_default();
         let templates = context
             .as_ref()
-            .map(|context| {
-                enabled_templates(&context.enabled_typst_templates, &local_templates)
-            })
+            .map(|context| enabled_templates(&context.enabled_typst_templates))
             .unwrap_or(local_templates);
         let mut state = Self {
             context,
@@ -697,15 +695,14 @@ impl PrintState {
             .ok_or_else(|| "Select a print template before exporting.".to_string())?;
         match template.kind {
             PrintTemplateKind::Typst => {
-                let sample_json = template
-                    .sample_json_path
-                    .as_ref()
-                    .ok_or_else(|| "Selected template has no matching JSON file.".to_string())?;
-                let stem = sample_json
+                let stem = template
+                    .template_path
                     .file_stem()
                     .and_then(|stem| stem.to_str())
                     .unwrap_or("print");
-                Ok(sample_json.with_file_name(format!("{stem}.export.json")))
+                Ok(template
+                    .template_path
+                    .with_file_name(format!("{stem}.export.json")))
             }
             PrintTemplateKind::Text => {
                 let stem = template
@@ -729,23 +726,20 @@ impl PrintState {
             .form_state_for_path_ref(&context.path)
             .ok_or_else(|| "Current form row is not loaded.".to_string())?;
 
-        let mut root = self
-            .selected_template()
-            .filter(|template| template.kind == PrintTemplateKind::Typst)
-            .and_then(|template| template.sample_json_path.as_ref())
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .unwrap_or_else(|| Value::Object(Map::new()));
-
-        if self
-            .selected_template()
-            .is_some_and(|template| template.kind == PrintTemplateKind::Text)
-        {
-            for target in self.target_entries.iter().filter(|target| target.mappable) {
-                if array_child_path_and_field(&target.path).is_none() {
-                    insert_path(&mut root, &target.path, Value::Null);
-                }
+        let mut root = Value::Object(Map::new());
+        for target in self.target_entries.iter().filter(|target| target.mappable) {
+            if array_child_path_and_field(&target.path).is_none() {
+                insert_path(&mut root, &target.path, Value::Null);
             }
+        }
+        for target in self.target_entries.iter().filter(|target| {
+            target.value_type == "array" && array_child_path_and_field(&target.path).is_none()
+        }) {
+            insert_path(
+                &mut root,
+                target.path.trim_end_matches("[]"),
+                Value::Array(Vec::new()),
+            );
         }
 
         for target in self.target_entries.iter().filter(|target| target.mappable) {
@@ -1165,47 +1159,10 @@ impl Default for PrintState {
 
 fn discover_templates(dir: &Path) -> Vec<PrintTemplate> {
     let mut templates = Vec::new();
-    discover_typst_templates(dir, &mut templates);
     discover_text_templates(dir, &mut templates);
     templates.sort_by(|left, right| left.name.cmp(&right.name));
     templates
 }
-
-#[cfg(feature = "typst-template")]
-fn discover_typst_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-
-    templates.extend(
-        entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "typ"))
-            .map(|typst_path| {
-                let sample_json_path = typst_path
-                    .file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .map(|stem| dir.join(format!("{stem}.json")))
-                    .filter(|path| path.exists());
-                let name = typst_path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("template.typ")
-                    .to_string();
-                PrintTemplate {
-                    name,
-                    template_path: typst_path,
-                    kind: PrintTemplateKind::Typst,
-                    sample_json_path,
-                    template_version_id: None,
-                }
-            }),
-    );
-}
-
-#[cfg(not(feature = "typst-template"))]
-fn discover_typst_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
 
 #[cfg(feature = "text-template")]
 fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
@@ -1228,7 +1185,7 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
                     name,
                     template_path: text_path,
                     kind: PrintTemplateKind::Text,
-                    sample_json_path: None,
+                    field_paths: Vec::new(),
                     template_version_id: None,
                 }
             }),
@@ -1238,29 +1195,15 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
 #[cfg(not(feature = "text-template"))]
 fn discover_text_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
 
-fn enabled_templates(
-    enabled: &[TypstTemplateVersion],
-    local_templates: &[PrintTemplate],
-) -> Vec<PrintTemplate> {
+fn enabled_templates(enabled: &[TypstTemplateVersion]) -> Vec<PrintTemplate> {
     let mut templates = enabled
         .iter()
         .map(|version| {
-            let local = local_templates.iter().find(|template| {
-                template.kind == PrintTemplateKind::Typst
-                    && (template.name == version.template_name
-                        || template
-                            .template_path
-                            .file_stem()
-                            .and_then(|stem| stem.to_str())
-                            .is_some_and(|stem| stem == version.template_name))
-            });
             PrintTemplate {
                 name: version.template_name.clone(),
-                template_path: local
-                    .map(|template| template.template_path.clone())
-                    .unwrap_or_else(|| PathBuf::from(&version.template_name)),
+                template_path: PathBuf::from(&version.template_name),
                 kind: PrintTemplateKind::Typst,
-                sample_json_path: local.and_then(|template| template.sample_json_path.clone()),
+                field_paths: version.field_paths.clone(),
                 template_version_id: Some(version.id),
             }
         })
@@ -1271,25 +1214,38 @@ fn enabled_templates(
 
 fn load_targets_for_template(template: &PrintTemplate) -> Vec<PrintTarget> {
     match template.kind {
-        PrintTemplateKind::Typst => template
-            .sample_json_path
-            .as_ref()
-            .map(|path| load_targets_from_json(path))
-            .unwrap_or_default(),
+        PrintTemplateKind::Typst => targets_from_field_paths(&template.field_paths),
         PrintTemplateKind::Text => load_targets_from_text_template(&template.template_path),
     }
 }
 
-fn load_targets_from_json(path: &Path) -> Vec<PrintTarget> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-
+fn targets_from_field_paths(field_paths: &[String]) -> Vec<PrintTarget> {
     let mut targets = Vec::new();
-    collect_targets(&value, "", 0, &mut targets);
+    let mut parents = HashSet::new();
+    for field_path in field_paths {
+        let segments = field_path.split('.').collect::<Vec<_>>();
+        for index in 0..segments.len().saturating_sub(1) {
+            let path = segments[..=index].join(".");
+            if parents.insert(path.clone()) {
+                targets.push(PrintTarget {
+                    value_type: if segments[index].ends_with("[]") {
+                        "array".to_string()
+                    } else {
+                        "object".to_string()
+                    },
+                    path,
+                    depth: index,
+                    mappable: false,
+                });
+            }
+        }
+        targets.push(PrintTarget {
+            path: field_path.clone(),
+            value_type: "string".to_string(),
+            depth: segments.len().saturating_sub(1),
+            mappable: true,
+        });
+    }
     targets
 }
 
@@ -1313,63 +1269,6 @@ fn load_targets_from_text_template(path: &Path) -> Vec<PrintTarget> {
 #[cfg(not(feature = "text-template"))]
 fn load_targets_from_text_template(_path: &Path) -> Vec<PrintTarget> {
     Vec::new()
-}
-
-fn collect_targets(value: &Value, path: &str, depth: usize, out: &mut Vec<PrintTarget>) {
-    match value {
-        Value::Object(map) => {
-            if !path.is_empty() {
-                out.push(PrintTarget {
-                    path: path.to_string(),
-                    value_type: "object".to_string(),
-                    depth,
-                    mappable: false,
-                });
-            }
-            let mut keys = map.keys().collect::<Vec<_>>();
-            keys.sort();
-            for key in keys {
-                let next_path = if path.is_empty() {
-                    key.to_string()
-                } else {
-                    format!("{path}.{key}")
-                };
-                if let Some(child) = map.get(key) {
-                    collect_targets(
-                        child,
-                        &next_path,
-                        depth + usize::from(!path.is_empty()),
-                        out,
-                    );
-                }
-            }
-        }
-        Value::Array(items) => {
-            let array_path = format!("{path}[]");
-            out.push(PrintTarget {
-                path: array_path.clone(),
-                value_type: "array".to_string(),
-                depth,
-                mappable: false,
-            });
-            if let Some(first) = items.first() {
-                collect_targets(first, &array_path, depth + 1, out);
-            }
-        }
-        Value::String(_) => push_leaf(path, depth, "string", out),
-        Value::Number(_) => push_leaf(path, depth, "number", out),
-        Value::Bool(_) => push_leaf(path, depth, "bool", out),
-        Value::Null => push_leaf(path, depth, "null", out),
-    }
-}
-
-fn push_leaf(path: &str, depth: usize, value_type: &str, out: &mut Vec<PrintTarget>) {
-    out.push(PrintTarget {
-        path: path.to_string(),
-        value_type: value_type.to_string(),
-        depth,
-        mappable: true,
-    });
 }
 
 fn direct_source_for_target(
@@ -1576,9 +1475,9 @@ fn array_row_prototype(root: &Value, array_path: &str) -> Option<Value> {
 #[cfg(test)]
 mod relationship_tests {
     use super::{
-        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget, PrintTemplate,
-        PrintTemplateKind, array_row_prototype, direct_source_for_target, enabled_templates,
-        shortest_print_path, target_table_and_column,
+        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget, array_row_prototype,
+        direct_source_for_target, enabled_templates, shortest_print_path, target_table_and_column,
+        targets_from_field_paths,
     };
     use common::proto::komp_ac::document_data::TypstTemplateVersion;
     use common::proto::komp_ac::table_definition::{
@@ -1586,21 +1485,14 @@ mod relationship_tests {
         profile_tree_response::{Dependency, Profile, Table},
     };
     use std::collections::HashMap;
-    use std::path::PathBuf;
 
     #[test]
-    fn enabled_server_templates_populate_the_picker_with_version_ids() {
-        let local_templates = vec![PrintTemplate {
-            name: "invoice.typ".to_string(),
-            template_path: PathBuf::from("/templates/invoice.typ"),
-            kind: PrintTemplateKind::Typst,
-            sample_json_path: Some(PathBuf::from("/templates/invoice.json")),
-            template_version_id: None,
-        }];
+    fn enabled_server_templates_populate_the_picker_with_fields_and_version_ids() {
         let enabled = vec![
             TypstTemplateVersion {
                 id: 17,
                 template_name: "invoice".to_string(),
+                field_paths: vec!["invoice.number".to_string()],
                 ..Default::default()
             },
             TypstTemplateVersion {
@@ -1610,17 +1502,38 @@ mod relationship_tests {
             },
         ];
 
-        let templates = enabled_templates(&enabled, &local_templates);
+        let templates = enabled_templates(&enabled);
 
         assert_eq!(templates.len(), 2);
         assert_eq!(templates[0].name, "invoice");
         assert_eq!(templates[0].template_version_id, Some(17));
-        assert_eq!(
-            templates[0].sample_json_path,
-            Some(PathBuf::from("/templates/invoice.json"))
-        );
+        assert_eq!(templates[0].field_paths, vec!["invoice.number"]);
         assert_eq!(templates[1].name, "receipt");
         assert_eq!(templates[1].template_version_id, Some(23));
+    }
+
+    #[test]
+    fn typst_contract_paths_become_mapping_targets_without_sample_json() {
+        let targets = targets_from_field_paths(&[
+            "invoice.number".to_string(),
+            "products[].name".to_string(),
+            "products[].allocations[].quantity".to_string(),
+        ]);
+
+        assert_eq!(
+            targets
+                .iter()
+                .map(|target| (target.path.as_str(), target.value_type.as_str(), target.mappable))
+                .collect::<Vec<_>>(),
+            vec![
+                ("invoice", "object", false),
+                ("invoice.number", "string", true),
+                ("products[]", "array", false),
+                ("products[].name", "string", true),
+                ("products[].allocations[]", "array", false),
+                ("products[].allocations[].quantity", "string", true),
+            ]
+        );
     }
 
     fn table(name: &str, parents: &[&str]) -> Table {

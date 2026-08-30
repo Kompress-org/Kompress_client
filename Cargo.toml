@@ -60,8 +60,7 @@ isocountry = "0.3.2"
 uuid = { version = "1.23.3", features = ["v4"] }
 
 [features]
-default = ["typst-template", "validation", "validation-diagnostics"]
-typst-template = []
+default = ["validation", "validation-diagnostics"]
 text-template = []
 ui-debug = []
 validation = []

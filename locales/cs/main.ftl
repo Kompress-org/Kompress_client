@@ -144,7 +144,7 @@ print-targets-title = Cílový JSON
 print-sources-title = Zdroje
 print-selection-title = Výběr
 print-no-templates = Nebyly nalezeny žádné tiskové šablony.
-print-no-targets = Nejsou načtena žádná pole ukázkového JSON.
+print-no-targets = Tato šablona nedeklaruje žádná vstupní pole.
 print-no-form-context = Otevřete tuto stránku příkazem :print z formuláře pro mapování dat aktuálního řádku.
 print-select-source-hint = Vyberte zdroj pro namapování tohoto cíle.
 

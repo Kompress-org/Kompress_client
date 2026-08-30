@@ -149,7 +149,7 @@ print-targets-title = Target JSON
 print-sources-title = Sources
 print-selection-title = Selection
 print-no-templates = No print templates found.
-print-no-targets = No sample JSON fields loaded.
+print-no-targets = This template declares no input fields.
 print-no-form-context = Open this page with :print from a form to map current-row data.
 print-select-source-hint = Select a source to map this target.
 
