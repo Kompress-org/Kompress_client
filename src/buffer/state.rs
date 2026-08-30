@@ -3,7 +3,7 @@
 use crate::editor_instance::EditorInstanceId;
 use crate::pages::preview::PreviewTarget;
 use crate::state::pages::auth::{UserRole, normalize_view_for_role};
-use common::proto::komp_ac::document_data::SourceRecord;
+use common::proto::komp_ac::document_data::{SourceRecord, TypstTemplateVersion};
 use tui_pages::{PaneId, PaneSession, PaneSplit, WorkspaceState as TuiWorkspaceState};
 
 type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
@@ -16,6 +16,7 @@ pub struct PrintContext {
     pub table_name: String,
     pub row_id: i64,
     pub position: u64,
+    pub enabled_typst_templates: Vec<TypstTemplateVersion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

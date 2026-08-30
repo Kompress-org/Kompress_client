@@ -11,10 +11,24 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::document_data::{
     Document, GetDocumentRequest, GetDocumentVersionRequest, SaveDocumentRequest, SourceRecord,
-    UpdateDocumentRequest,
+    TypstTemplateVersion, UpdateDocumentRequest,
 };
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
+
+pub fn list_enabled_typst_templates(
+    grpc: &mut GrpcClient,
+    profile_name: &str,
+) -> Result<Vec<TypstTemplateVersion>, String> {
+    let response = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current()
+            .block_on(grpc.list_enabled_typst_templates(profile_name.to_string()))
+    })
+    .map_err(|error| {
+        format!("Failed to load enabled Typst templates for {profile_name}: {error:#}")
+    })?;
+    Ok(response.templates)
+}
 
 pub fn hydrate_automatic_parent_sources(
     app_state: &mut AppState,
@@ -492,16 +506,27 @@ fn build_save_document_request(
     app_state: &AppState,
     data_json: String,
 ) -> Result<SaveDocumentRequest, String> {
+    let (template_name, expected_template_version_id) = selected_typst_template(page)?;
+    Ok(SaveDocumentRequest {
+        source_records: source_records(page, app_state),
+        template_name: template_name.to_string(),
+        data_json,
+        expected_template_version_id,
+    })
+}
+
+fn selected_typst_template(page: &PrintState) -> Result<(&str, i64), String> {
     let template = page
         .selected_template()
         .filter(|template| template.kind == PrintTemplateKind::Typst)
         .ok_or_else(|| "Select a Typst template before generating a document".to_string())?;
-    Ok(SaveDocumentRequest {
-        source_records: source_records(page, app_state),
-        template_name: template.name.clone(),
-        data_json,
-        expected_template_version_id: 0,
-    })
+    let expected_template_version_id = template
+        .template_version_id
+        .filter(|id| *id > 0)
+        .ok_or_else(|| {
+            "The selected Typst template does not have an enabled server version".to_string()
+        })?;
+    Ok((&template.name, expected_template_version_id))
 }
 
 fn source_records(page: &PrintState, app_state: &AppState) -> Vec<SourceRecord> {
@@ -734,5 +759,45 @@ mod tests {
         assert!(output_path.is_none());
         assert!(!template.with_extension("export.txt").exists());
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::selected_typst_template;
+    use crate::pages::print::state::{PrintState, PrintTemplate, PrintTemplateKind};
+    use std::path::PathBuf;
+
+    #[test]
+    fn selected_server_template_retains_its_version_id() {
+        let mut page = PrintState::new(None);
+        page.templates = vec![PrintTemplate {
+            name: "invoice".to_string(),
+            template_path: PathBuf::from("invoice.typ"),
+            kind: PrintTemplateKind::Typst,
+            sample_json_path: None,
+            template_version_id: Some(42),
+        }];
+        page.selected_template_index = Some(0);
+
+        assert_eq!(selected_typst_template(&page), Ok(("invoice", 42)));
+    }
+
+    #[test]
+    fn local_placeholder_version_is_rejected() {
+        let mut page = PrintState::new(None);
+        page.templates = vec![PrintTemplate {
+            name: "invoice".to_string(),
+            template_path: PathBuf::from("invoice.typ"),
+            kind: PrintTemplateKind::Typst,
+            sample_json_path: None,
+            template_version_id: None,
+        }];
+        page.selected_template_index = Some(0);
+
+        assert_eq!(
+            selected_typst_template(&page),
+            Err("The selected Typst template does not have an enabled server version".to_string())
+        );
     }
 }

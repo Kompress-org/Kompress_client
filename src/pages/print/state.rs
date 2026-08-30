@@ -5,6 +5,7 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
+use common::proto::komp_ac::document_data::TypstTemplateVersion;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::relationship::{RelationshipLink, resolve_relationship_path};
 use ratatui::widgets::ListState;
@@ -30,6 +31,7 @@ pub struct PrintTemplate {
     pub template_path: PathBuf,
     pub kind: PrintTemplateKind,
     pub sample_json_path: Option<PathBuf>,
+    pub template_version_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -470,9 +472,15 @@ fn preview_output_spans(_data: &PrintPreviewData) -> Vec<PrintPreviewOutputSpan>
 
 impl PrintState {
     pub fn new(context: Option<PrintContext>) -> Self {
-        let templates = crate::config::storage::ClientPaths::discover()
+        let local_templates = crate::config::storage::ClientPaths::discover()
             .map(|paths| discover_templates(&paths.print_templates_dir()))
             .unwrap_or_default();
+        let templates = context
+            .as_ref()
+            .map(|context| {
+                enabled_templates(&context.enabled_typst_templates, &local_templates)
+            })
+            .unwrap_or(local_templates);
         let mut state = Self {
             context,
             templates,
@@ -1190,6 +1198,7 @@ fn discover_typst_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
                     template_path: typst_path,
                     kind: PrintTemplateKind::Typst,
                     sample_json_path,
+                    template_version_id: None,
                 }
             }),
     );
@@ -1220,6 +1229,7 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
                     template_path: text_path,
                     kind: PrintTemplateKind::Text,
                     sample_json_path: None,
+                    template_version_id: None,
                 }
             }),
     );
@@ -1227,6 +1237,37 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
 
 #[cfg(not(feature = "text-template"))]
 fn discover_text_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
+
+fn enabled_templates(
+    enabled: &[TypstTemplateVersion],
+    local_templates: &[PrintTemplate],
+) -> Vec<PrintTemplate> {
+    let mut templates = enabled
+        .iter()
+        .map(|version| {
+            let local = local_templates.iter().find(|template| {
+                template.kind == PrintTemplateKind::Typst
+                    && (template.name == version.template_name
+                        || template
+                            .template_path
+                            .file_stem()
+                            .and_then(|stem| stem.to_str())
+                            .is_some_and(|stem| stem == version.template_name))
+            });
+            PrintTemplate {
+                name: version.template_name.clone(),
+                template_path: local
+                    .map(|template| template.template_path.clone())
+                    .unwrap_or_else(|| PathBuf::from(&version.template_name)),
+                kind: PrintTemplateKind::Typst,
+                sample_json_path: local.and_then(|template| template.sample_json_path.clone()),
+                template_version_id: Some(version.id),
+            }
+        })
+        .collect::<Vec<_>>();
+    templates.sort_by(|left, right| left.name.cmp(&right.name));
+    templates
+}
 
 fn load_targets_for_template(template: &PrintTemplate) -> Vec<PrintTarget> {
     match template.kind {
@@ -1535,14 +1576,52 @@ fn array_row_prototype(root: &Value, array_path: &str) -> Option<Value> {
 #[cfg(test)]
 mod relationship_tests {
     use super::{
-        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget, array_row_prototype,
-        direct_source_for_target, shortest_print_path, target_table_and_column,
+        DirectSourceResolution, PrintPathResolution, PrintState, PrintTarget, PrintTemplate,
+        PrintTemplateKind, array_row_prototype, direct_source_for_target, enabled_templates,
+        shortest_print_path, target_table_and_column,
     };
+    use common::proto::komp_ac::document_data::TypstTemplateVersion;
     use common::proto::komp_ac::table_definition::{
         ProfileTreeResponse,
         profile_tree_response::{Dependency, Profile, Table},
     };
     use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    #[test]
+    fn enabled_server_templates_populate_the_picker_with_version_ids() {
+        let local_templates = vec![PrintTemplate {
+            name: "invoice.typ".to_string(),
+            template_path: PathBuf::from("/templates/invoice.typ"),
+            kind: PrintTemplateKind::Typst,
+            sample_json_path: Some(PathBuf::from("/templates/invoice.json")),
+            template_version_id: None,
+        }];
+        let enabled = vec![
+            TypstTemplateVersion {
+                id: 17,
+                template_name: "invoice".to_string(),
+                ..Default::default()
+            },
+            TypstTemplateVersion {
+                id: 23,
+                template_name: "receipt".to_string(),
+                ..Default::default()
+            },
+        ];
+
+        let templates = enabled_templates(&enabled, &local_templates);
+
+        assert_eq!(templates.len(), 2);
+        assert_eq!(templates[0].name, "invoice");
+        assert_eq!(templates[0].template_version_id, Some(17));
+        assert_eq!(
+            templates[0].sample_json_path,
+            Some(PathBuf::from("/templates/invoice.json"))
+        );
+        assert_eq!(templates[1].name, "receipt");
+        assert_eq!(templates[1].template_version_id, Some(23));
+    }
 
     fn table(name: &str, parents: &[&str]) -> Table {
         Table {

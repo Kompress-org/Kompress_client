@@ -174,6 +174,7 @@ mod tests {
             template_path: root.join("templates").join("invoice.typ"),
             kind: PrintTemplateKind::Typst,
             sample_json_path: None,
+            template_version_id: Some(1),
         }];
         page.selected_template_index = Some(0);
 

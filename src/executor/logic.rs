@@ -1670,7 +1670,7 @@ impl ActionExecutor {
                             RoutingOutcome::none()
                         }
                         KeybindActionCommand::Print => {
-                            let context = if let Page::Form(path) = &router.current {
+                            let mut context = if let Page::Form(path) = &router.current {
                                 state
                                     .form_state_for_path_ref(path)
                                     .map(|form_state| PrintContext {
@@ -1679,11 +1679,39 @@ impl ActionExecutor {
                                         table_name: form_state.table_name.clone(),
                                         row_id: form_state.id,
                                         position: form_state.current_position,
+                                        enabled_typst_templates: Vec::new(),
                                     })
                             } else {
                                 None
                             };
-                            if let Some(context) = context.as_ref() {
+                            if let Some(context) = context.as_mut() {
+                                context.enabled_typst_templates =
+                                    match crate::pages::print::logic::list_enabled_typst_templates(
+                                        grpc,
+                                        &context.profile_name,
+                                    ) {
+                                        Ok(templates) => templates,
+                                        Err(message) => {
+                                            state.interaction.command_message = message.clone();
+                                            CommandHandler::close(
+                                                target,
+                                                state,
+                                                orchestrator,
+                                                command_resolver,
+                                                navigation_state,
+                                            );
+                                            orchestrator.apply_client_focus_intent(
+                                                crate::focus_manager::show_dialog(DialogData::new(
+                                                    "Print templates",
+                                                    &message,
+                                                    vec![crate::tr!("common-ok")],
+                                                    crate::ui::handlers::context::DialogPurpose::
+                                                        ServerRequestFailed,
+                                                )),
+                                            );
+                                            return RoutingOutcome::none();
+                                        }
+                                    };
                                 if let Err(message) =
                                     crate::pages::print::logic::hydrate_automatic_parent_sources(
                                         state, grpc, context,

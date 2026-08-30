@@ -90,6 +90,7 @@ fn print_maps_to_non_admin_even_with_form_context() {
             table_name: "table".to_string(),
             row_id: 1,
             position: 1,
+            enabled_typst_templates: Vec::new(),
         }),
     };
     let page_id = PageIdentifier::from(&view);
@@ -107,6 +108,7 @@ fn print_preview_maps_to_non_admin_even_with_form_context() {
                 table_name: "table".to_string(),
                 row_id: 1,
                 position: 1,
+                enabled_typst_templates: Vec::new(),
             }),
             document_run_id: 1,
             schema_id: None,
