@@ -1,0 +1,657 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FormOutcome {
+    Saved(FormSaveResult),
+    Reverted(String),
+    InputUpdated,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveOutcome {
+    NoChange,
+    UpdatedExisting,
+    CreatedNew(i64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormSaveResult {
+    pub outcome: SaveOutcome,
+    pub profile_name: String,
+    pub previous_journal_id: Option<i64>,
+    pub journal_id: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FormSaveRequest {
+    pub path: String,
+    pub editor_instance: EditorInstanceId,
+    pub form_state: FormState,
+    pub schema: Arc<TableStructureResponse>,
+    pub edit_version: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct AsyncFormSaveResult {
+    pub path: String,
+    pub editor_instance: EditorInstanceId,
+    pub outcome: SaveOutcome,
+    pub edit_version: u64,
+    pub id: i64,
+    pub row_revision: i64,
+    pub total_count: u64,
+    pub current_position: u64,
+    pub values: Vec<String>,
+    pub related_row_cache: HashMap<String, HashMap<String, String>>,
+    pub script_dependency_cache: ScriptDependencyCache,
+    pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub profile_name: String,
+    pub previous_journal_id: Option<i64>,
+    pub journal_id: Option<i64>,
+}
+
+pub struct AsyncFormSaveFailure {
+    pub editor_instance: EditorInstanceId,
+    pub error: anyhow::Error,
+}
+
+pub type AsyncFormSaveOutcome = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
+
+pub struct AsyncFormSaveCompletion {
+    pub action_ticket: tui_pages::ActionTicket,
+    pub outcome: AsyncFormSaveOutcome,
+}
+
+#[derive(Debug)]
+struct ComputedPreparationError(String);
+
+impl std::fmt::Display for ComputedPreparationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ComputedPreparationError {}
+
+pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON)
+}
+
+pub fn is_row_stale(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::ROW_STALE_REASON)
+}
+
+pub fn is_row_id_conflict(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::ROW_ID_CONFLICT_REASON)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingAccountDetails {
+    pub account: String,
+    pub existing_prefix: String,
+    pub currency: String,
+    pub field: String,
+}
+
+pub fn missing_account_details(error: &anyhow::Error) -> Option<MissingAccountDetails> {
+    let status = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())?;
+    if status
+        .metadata()
+        .get(common::grpc_error::ERROR_REASON_METADATA_KEY)?
+        != common::grpc_error::ACCOUNT_NOT_FOUND_REASON
+    {
+        return None;
+    }
+    let binary = |key| {
+        status
+            .metadata()
+            .get_bin(key)
+            .and_then(|value| value.to_bytes().ok())
+            .and_then(|value| String::from_utf8(value.to_vec()).ok())
+    };
+    Some(MissingAccountDetails {
+        account: binary(common::grpc_error::ACCOUNT_PATH_METADATA_KEY)?,
+        existing_prefix: binary(common::grpc_error::ACCOUNT_PREFIX_METADATA_KEY)
+            .unwrap_or_default(),
+        currency: status
+            .metadata()
+            .get(common::grpc_error::ACCOUNT_CURRENCY_METADATA_KEY)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string(),
+        field: binary(common::grpc_error::ACCOUNT_FIELD_METADATA_KEY)?,
+    })
+}
+
+pub fn is_versioned_update_confirmation(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(
+        error,
+        common::grpc_error::VERSIONED_UPDATE_CONFIRMATION_REASON,
+    )
+}
+
+pub fn versioned_update_affected_profiles(error: &anyhow::Error) -> Vec<String> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .and_then(|status| {
+            status
+                .metadata()
+                .get(common::grpc_error::AFFECTED_PROFILES_METADATA_KEY)
+        })
+        .and_then(|value| value.to_str().ok())
+        .map(|profiles| {
+            profiles
+                .split(',')
+                .filter(|profile| !profile.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .and_then(|status| {
+            status
+                .metadata()
+                .get(common::grpc_error::ERROR_REASON_METADATA_KEY)
+        })
+        .is_some_and(|reason| reason == expected_reason)
+}
+
+fn with_latest_row_details(
+    error: anyhow::Error,
+    form_state: &FormState,
+    latest: &HashMap<String, String>,
+) -> anyhow::Error {
+    let differences = form_state
+        .fields
+        .iter()
+        .zip(form_state.baseline_values.iter())
+        .zip(form_state.values.iter())
+        .enumerate()
+        .filter(|(index, _)| !form_state.is_reference_display(*index))
+        .filter_map(|(_, ((field, loaded), edited))| {
+            let current = latest.get(&field.data_key).cloned().unwrap_or_default();
+            (current != *loaded).then(|| {
+                if edited == loaded {
+                    format!(
+                        "{}: loaded {:?}, server now has {:?}",
+                        field.original_display_name, loaded, current
+                    )
+                } else {
+                    format!(
+                        "{}: loaded {:?}, server now has {:?}, your edit is {:?}",
+                        field.original_display_name, loaded, current, edited
+                    )
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+
+    if differences.is_empty() {
+        error
+    } else {
+        error.context(format!(
+            "The latest server row differs in these fields:\n{}",
+            differences.join("\n")
+        ))
+    }
+}
+
+async fn enrich_stale_error(
+    grpc_client: &mut GrpcClient,
+    form_state: &FormState,
+    error: anyhow::Error,
+) -> anyhow::Error {
+    if !is_row_stale(&error) || form_state.id <= 0 {
+        return error;
+    }
+
+    match grpc_client
+        .get_table_data(
+            form_state.profile_name.clone(),
+            form_state.table_name.clone(),
+            form_state.id,
+        )
+        .await
+    {
+        Ok(response) => with_latest_row_details(error, form_state, &response.data),
+        Err(_) => error,
+    }
+}
+
+pub fn is_computed_preparation_error(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| cause.downcast_ref::<ComputedPreparationError>().is_some())
+}
+
+async fn persist_form_state(
+    grpc_client: &mut GrpcClient,
+    form_state: &mut FormState,
+    schema: &TableStructureResponse,
+) -> Result<(SaveOutcome, Option<i64>)> {
+    if !form_state.has_unsaved_changes {
+        return Ok((SaveOutcome::NoChange, None));
+    }
+
+    if form_state.table_name == "ledger_accounts" {
+        if !is_new_entry(form_state) {
+            return Err(anyhow!("Existing ledger accounts cannot be changed"));
+        }
+        let value = |data_key: &str| {
+            form_state
+                .fields
+                .iter()
+                .position(|field| field.data_key == data_key)
+                .and_then(|index| form_state.values.get(index))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let account_path = value("account");
+        let currency = value("denomination_currency");
+        let account = grpc_client
+            .ensure_account(form_state.profile_name.clone(), account_path, currency)
+            .await
+            .context("Failed to create account")?;
+        let response = grpc_client
+            .get_table_data(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+                account.id,
+            )
+            .await;
+        let refreshed_count = grpc_client
+            .get_table_data_count(
+                form_state.profile_name.clone(),
+                form_state.table_name.clone(),
+            )
+            .await
+            .unwrap_or_else(|_| form_state.total_count.saturating_add(1));
+        if form_state.uses_ordinal_navigation() {
+            form_state.total_count = refreshed_count;
+            form_state.current_position = refreshed_count.max(1);
+        } else {
+            let account_id =
+                u64::try_from(account.id).context("Server returned a negative account row id")?;
+            form_state.total_count = form_state.total_count.max(account_id);
+            form_state.current_position = account_id;
+        }
+        if let Ok(response) = response {
+            let loaded_position = form_state.current_position;
+            form_state
+                .update_from_response(super::LoadedFormRecord::from_table_response(
+                    response,
+                    loaded_position,
+                ))
+                .map_err(anyhow::Error::msg)?;
+        } else {
+            form_state.id = account.id;
+            form_state.row_revision = 0;
+            for (data_key, saved_value) in [
+                ("account", account.account),
+                ("denomination_currency", account.denomination_currency),
+            ] {
+                if let Some(index) = form_state
+                    .fields
+                    .iter()
+                    .position(|field| field.data_key == data_key)
+                    && let Some(value) = form_state.values.get_mut(index)
+                {
+                    *value = saved_value;
+                }
+            }
+            form_state.has_unsaved_changes = false;
+        }
+        return Ok((SaveOutcome::CreatedNew(account.id), None));
+    }
+
+    #[cfg(feature = "validation")]
+    validate_form_before_save(form_state)?;
+
+    let profile_name = form_state.profile_name.clone();
+    let table_name = form_state.table_name.clone();
+    let data_map: HashMap<String, String> = form_state
+        .canonical_row_data()
+        .map_err(|error| anyhow!(error))?;
+
+    let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
+        .map_err(|user_error| anyhow!(user_error))?;
+
+    let is_new_entry = is_new_entry(form_state);
+
+    let (outcome, journal_id) = if is_new_entry {
+        let operation = form_state.post_operation();
+        let response = grpc_client
+            .post_table_data(
+                profile_name.clone(),
+                table_name.clone(),
+                converted_data,
+                operation,
+            )
+            .await
+            .context("Failed to post new table data")?;
+
+        if response.success {
+            form_state.pending_post_operation = None;
+            form_state.id = response.inserted_id;
+            form_state.row_revision = response.row_revision;
+            if !form_state.uses_ordinal_navigation() {
+                let inserted_id = u64::try_from(response.inserted_id)
+                    .context("Server returned a negative inserted row id")?;
+                form_state.total_count = form_state.total_count.max(inserted_id);
+                form_state.current_position = inserted_id;
+            } else {
+                form_state.total_count += 1;
+                form_state.current_position = form_state.total_count;
+            }
+            form_state.loaded_position = form_state.current_position;
+            form_state.has_unsaved_changes = false;
+            (
+                SaveOutcome::CreatedNew(response.inserted_id),
+                response.journal_id,
+            )
+        } else {
+            return Err(anyhow!(
+                "Server failed to insert data: {}",
+                response.message
+            ));
+        }
+    } else {
+        if form_state.id == 0 {
+            return Err(anyhow!(
+                "Cannot update record: ID is 0, but not classified as new entry."
+            ));
+        }
+        let update_result = if form_state.confirm_versioned_update {
+            grpc_client
+                .put_table_data_confirmed(
+                    profile_name.clone(),
+                    table_name.clone(),
+                    form_state.id,
+                    converted_data,
+                    form_state.row_revision,
+                    form_state.confirmed_affected_profiles.clone(),
+                )
+                .await
+        } else {
+            grpc_client
+                .put_table_data(
+                    profile_name.clone(),
+                    table_name.clone(),
+                    form_state.id,
+                    converted_data,
+                    form_state.row_revision,
+                )
+                .await
+        }
+        .context("Failed to put (update) table data");
+        let response = match update_result {
+            Ok(result) => result,
+            Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
+        };
+
+        if response.success {
+            form_state.confirm_versioned_update = false;
+            form_state.confirmed_affected_profiles.clear();
+            form_state.row_revision = response.row_revision;
+            form_state.has_unsaved_changes = false;
+            (SaveOutcome::UpdatedExisting, response.journal_id)
+        } else {
+            return Err(anyhow!(
+                "Server failed to update data: {}",
+                response.message
+            ));
+        }
+    };
+
+    Ok((outcome, journal_id))
+}
+
+fn is_new_entry(form_state: &FormState) -> bool {
+    form_state.id == 0
+        || (form_state.total_count > 0 && form_state.current_position > form_state.total_count)
+        || (form_state.total_count == 0 && form_state.current_position == 1)
+}
+
+pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option<FormSaveRequest>> {
+    let editor_instance = app_state.editor_instance_for_path(path);
+    let (cache_key, table_name, form_state, edit_version) = {
+        let Some(form_state) = app_state
+            .editor_for_instance(&editor_instance)
+            .map(|editor| editor.data_provider_mut())
+        else {
+            return Ok(None);
+        };
+
+        if !form_state.has_unsaved_changes {
+            return Ok(None);
+        }
+        if is_new_entry(form_state) && form_state.pending_post_operation.is_none() {
+            form_state.post_operation();
+        }
+
+        (
+            format!("{}.{}", form_state.profile_name, form_state.table_name),
+            form_state.table_name.clone(),
+            form_state.clone(),
+            form_state.edit_version,
+        )
+    };
+    let schema = app_state
+        .schema_cache
+        .get(&cache_key)
+        .cloned()
+        .ok_or_else(|| {
+            anyhow!(
+                "Schema for table '{}' not found in cache. Cannot save.",
+                table_name
+            )
+        })?;
+
+    Ok(Some(FormSaveRequest {
+        path: path.to_string(),
+        editor_instance,
+        form_state,
+        schema,
+        edit_version,
+    }))
+}
+
+pub async fn execute_save_request(
+    request: FormSaveRequest,
+    grpc_client: &mut GrpcClient,
+) -> Result<AsyncFormSaveResult> {
+    let mut form_state = request.form_state;
+    let previous_journal_id = form_state.journal_id;
+    if !form_state.table_scripts.is_empty() {
+        scripts::refresh_script_context(grpc_client, &mut form_state)
+            .await
+            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
+        scripts::recompute_script_fields(&mut form_state, true)
+            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error)))?;
+    }
+
+    let (outcome, journal_id) =
+        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
+
+    Ok(AsyncFormSaveResult {
+        path: request.path,
+        editor_instance: request.editor_instance,
+        outcome,
+        edit_version: request.edit_version,
+        id: form_state.id,
+        row_revision: form_state.row_revision,
+        total_count: form_state.total_count,
+        current_position: form_state.current_position,
+        values: form_state.values,
+        related_row_cache: form_state.related_row_cache,
+        script_dependency_cache: form_state.script_dependency_cache,
+        table_column_types: form_state.table_column_types,
+        profile_name: form_state.profile_name,
+        previous_journal_id,
+        journal_id,
+    })
+}
+
+pub async fn save(
+    app_state: &mut AppState,
+    path: &str,
+    grpc_client: &mut GrpcClient,
+) -> Result<Option<FormSaveResult>> {
+    let editor_instance = app_state.editor_instance_for_path(path);
+    let (schema, profile_name) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
+        let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
+        let schema = app_state
+            .schema_cache
+            .get(&cache_key)
+            .cloned()
+            .ok_or_else(|| {
+                anyhow!(
+                    "Schema for table '{}' not found in cache. Cannot save.",
+                    fs.table_name
+                )
+            })?;
+        (schema, fs.profile_name.clone())
+    } else {
+        return Ok(None);
+    };
+
+    if let Some(editor) = app_state.editor_for_path(path) {
+        runtime::refresh_computed_form(grpc_client, editor, true).await?;
+    }
+
+    let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
+        let previous_journal_id = fs.journal_id;
+        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+        let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
+            None
+        } else {
+            fs.journal_id = journal_id;
+            fs.sync_baseline();
+            Some((fs.id, previous_journal_id, journal_id))
+        };
+        (outcome, saved_row)
+    } else {
+        (SaveOutcome::NoChange, None)
+    };
+
+    let Some((saved_id, previous_journal_id, journal_id)) = saved_row else {
+        app_state.clear_form_draft_for_current_row(path);
+        return Ok(None);
+    };
+    for (instance, editor) in &mut app_state.form_editor {
+        if instance == &editor_instance || instance.path() != path {
+            continue;
+        }
+
+        let form_state = editor.data_provider_mut();
+        if form_state.has_unsaved_changes || form_state.id != saved_id {
+            continue;
+        }
+        form_state.journal_id = journal_id;
+    }
+
+    app_state.clear_form_draft_for_current_row(path);
+    Ok(Some(FormSaveResult {
+        outcome,
+        profile_name,
+        previous_journal_id,
+        journal_id,
+    }))
+}
+
+pub async fn revert(
+    app_state: &mut AppState,
+    path: &str,
+    grpc_client: &mut GrpcClient,
+) -> Result<String> {
+    let mut clear_draft = false;
+    let mut refresh_computed = false;
+    let message = if let Some(fs) = app_state.form_state_for_path(path) {
+        if fs.id == 0
+            || (fs.total_count > 0 && fs.current_position > fs.total_count)
+            || (fs.total_count == 0 && fs.current_position == 1)
+        {
+            fs.begin_new_row();
+            clear_draft = true;
+            refresh_computed = true;
+            "New entry cleared".to_string()
+        } else {
+            if (fs.current_position == 0 || fs.current_position > fs.total_count)
+                && fs.total_count == 0
+            {
+                fs.begin_new_row();
+                clear_draft = true;
+                refresh_computed = true;
+                "No saved data to revert to; form cleared.".to_string()
+            } else {
+                if fs.current_position == 0 || fs.current_position > fs.total_count {
+                    fs.current_position = 1;
+                }
+                if !fs.uses_ordinal_navigation() {
+                    let response = grpc_client
+                        .get_table_data(fs.profile_name.clone(), fs.table_name.clone(), fs.id)
+                        .await?;
+                    let row_id = u64::try_from(fs.id).context("Stored row id is negative")?;
+                    fs.update_from_response(super::LoadedFormRecord::from_table_response(
+                        response, row_id,
+                    ))
+                    .map_err(anyhow::Error::msg)?;
+                    crate::pages::forms::logic::hydrate_link_display(grpc_client, fs).await;
+                    crate::services::ui_service::UiService::refresh_child_reference_counts(
+                        grpc_client,
+                        fs,
+                    )
+                    .await?;
+                } else {
+                    crate::services::ui_service::UiService::load_table_data_by_position(
+                        grpc_client,
+                        fs,
+                    )
+                    .await?;
+                }
+                clear_draft = true;
+                refresh_computed = true;
+                "Changes discarded, reloaded last saved version".to_string()
+            }
+        }
+    } else {
+        "Nothing to revert".to_string()
+    };
+
+    if clear_draft {
+        app_state.clear_form_draft_for_current_row(path);
+    }
+    if refresh_computed {
+        let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+    }
+    Ok(message)
+}
+
+/// Pure decision and high-level orchestration for saving.
+pub async fn handle_save_signal(
+    app_state: &mut AppState,
+    path: &str,
+    grpc_client: &mut GrpcClient,
+) -> Result<FormOutcome> {
+    let Some(result) = save(app_state, path, grpc_client).await? else {
+        return Ok(FormOutcome::None);
+    };
+    Ok(FormOutcome::Saved(result))
+}
+
+/// Pure decision and high-level orchestration for reverting.
+pub async fn handle_revert_signal(
+    app_state: &mut AppState,
+    path: &str,
+    grpc_client: &mut GrpcClient,
+) -> Result<FormOutcome> {
+    let msg = revert(app_state, path, grpc_client).await?;
+    Ok(FormOutcome::Reverted(msg))
+}

@@ -1,0 +1,198 @@
+impl DataProvider for AddTableState {
+    fn field_count(&self) -> usize {
+        Self::FIELD_COUNT
+    }
+
+    fn field_name(&self, index: usize) -> &str {
+        match index {
+            Self::SCOPE_FIELD_INDEX => "Scope",
+            Self::PROFILE_NAME_FIELD_INDEX => "Profile name",
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => "Accounting currency",
+            Self::TABLE_NAME_FIELD_INDEX => "Table name",
+            Self::COLUMN_NAME_FIELD_INDEX => "Column name",
+            Self::COLUMN_TYPE_FIELD_INDEX => "Column type",
+            Self::TEMPORAL_TYPE_FIELD_INDEX => "Temporal type",
+            Self::GTIN_TYPE_FIELD_INDEX => "GTIN type",
+            Self::COLUMN_INDEXING_FIELD_INDEX => "Indexing",
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => "Quantity ledger",
+            Self::COLUMN_ROUNDING_FIELD_INDEX => "Rounding",
+            Self::COLUMN_CURRENCY_FIELD_INDEX => "Currency",
+            Self::RATE_SOURCE_FIELD_INDEX => "Rate source",
+            Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => "Initial foreign currencies",
+            _ => "",
+        }
+    }
+
+    fn field_value(&self, index: usize) -> &str {
+        match index {
+            Self::SCOPE_FIELD_INDEX => &self.scope_input,
+            Self::PROFILE_NAME_FIELD_INDEX => &self.profile_name_input,
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => &self.accounting_currency,
+            Self::TABLE_NAME_FIELD_INDEX => &self.table_name,
+            Self::COLUMN_NAME_FIELD_INDEX => &self.column_name_input,
+            Self::COLUMN_TYPE_FIELD_INDEX => &self.column_type_input,
+            Self::TEMPORAL_TYPE_FIELD_INDEX => &self.temporal_type_input,
+            Self::GTIN_TYPE_FIELD_INDEX => &self.gtin_type_input,
+            Self::COLUMN_INDEXING_FIELD_INDEX => &self.column_indexing_input,
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => &self.column_quantity_ledger_input,
+            Self::COLUMN_ROUNDING_FIELD_INDEX => &self.column_rounding_input,
+            Self::COLUMN_CURRENCY_FIELD_INDEX => &self.column_currency_input,
+            Self::RATE_SOURCE_FIELD_INDEX => &self.rate_source_id,
+            Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => &self.initial_foreign_currencies,
+            _ => "",
+        }
+    }
+
+    fn set_field_value(&mut self, index: usize, value: String) {
+        match index {
+            Self::SCOPE_FIELD_INDEX => self.scope_input = value,
+            Self::PROFILE_NAME_FIELD_INDEX => self.profile_name_input = value,
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX => self.accounting_currency = value,
+            Self::TABLE_NAME_FIELD_INDEX => self.table_name = value,
+            Self::COLUMN_NAME_FIELD_INDEX => self.column_name_input = value,
+            Self::COLUMN_TYPE_FIELD_INDEX => {
+                self.column_type_input = value;
+                if !self.is_temporal_column_input() {
+                    self.temporal_type_input.clear();
+                }
+                if !self.is_gtin_column_input() {
+                    self.gtin_type_input.clear();
+                }
+            }
+            Self::TEMPORAL_TYPE_FIELD_INDEX => self.temporal_type_input = value,
+            Self::GTIN_TYPE_FIELD_INDEX => self.gtin_type_input = value,
+            Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
+            Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX => self.column_quantity_ledger_input = value,
+            Self::COLUMN_ROUNDING_FIELD_INDEX => self.column_rounding_input = value,
+            Self::COLUMN_CURRENCY_FIELD_INDEX => self.column_currency_input = value,
+            Self::RATE_SOURCE_FIELD_INDEX => self.rate_source_id = value,
+            Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => self.initial_foreign_currencies = value,
+            _ => return,
+        }
+
+        self.has_unsaved_changes = true;
+    }
+
+    fn field_visibility(
+        &self,
+        field_index: usize,
+        _context: FieldVisibilityContext,
+    ) -> FieldVisibility {
+        match field_index {
+            Self::PROFILE_NAME_FIELD_INDEX => {
+                FieldVisibility::when(self.creating_new_profile && !self.is_global())
+            }
+            Self::ACCOUNTING_CURRENCY_FIELD_INDEX
+            | Self::RATE_SOURCE_FIELD_INDEX
+            | Self::INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX => {
+                FieldVisibility::when(self.creating_new_profile && !self.is_global())
+            }
+            Self::TEMPORAL_TYPE_FIELD_INDEX => {
+                FieldVisibility::when(self.is_temporal_column_input())
+            }
+            Self::GTIN_TYPE_FIELD_INDEX => FieldVisibility::when(self.is_gtin_column_input()),
+            Self::COLUMN_ROUNDING_FIELD_INDEX | Self::COLUMN_CURRENCY_FIELD_INDEX => {
+                FieldVisibility::when(self.is_money_column_input())
+            }
+            _ => FieldVisibility::Visible,
+        }
+    }
+
+    fn supports_suggestions(&self, field_index: usize) -> bool {
+        field_index == Self::SCOPE_FIELD_INDEX
+            || self.is_profile_name_field(field_index)
+            || (self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
+            || (self.creating_new_profile && field_index == Self::RATE_SOURCE_FIELD_INDEX)
+            || (self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX)
+            || field_index == Self::COLUMN_TYPE_FIELD_INDEX
+            || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
+            || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
+            || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
+            || field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX
+            || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
+    }
+
+    fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
+        if field_index == Self::SCOPE_FIELD_INDEX
+            || self.is_profile_name_field(field_index)
+            || (self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX)
+            || (self.creating_new_profile && field_index == Self::RATE_SOURCE_FIELD_INDEX)
+            || (self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX)
+            || field_index == Self::COLUMN_TYPE_FIELD_INDEX
+            || (self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX)
+            || (self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX)
+            || field_index == Self::COLUMN_INDEXING_FIELD_INDEX
+            || field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX
+            || (self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX)
+        {
+            SuggestionTrigger::WhenFieldStarts
+        } else {
+            SuggestionTrigger::None
+        }
+    }
+
+    fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
+        if field_index == Self::SCOPE_FIELD_INDEX {
+            fixed_suggestions(query, &["profile", "global"])
+        } else if self.is_profile_name_field(field_index) {
+            profile_name_suggestions(query, &self.available_profiles)
+        } else if self.creating_new_profile && field_index == Self::ACCOUNTING_CURRENCY_FIELD_INDEX
+        {
+            currency_suggestions(query)
+        } else if self.is_money_column_input() && field_index == Self::COLUMN_CURRENCY_FIELD_INDEX {
+            currency_suggestions(query)
+        } else if field_index == Self::COLUMN_TYPE_FIELD_INDEX {
+            let mut suggestions = column_type_suggestions_sync(query, &self.available_column_types);
+            let needle = query.to_ascii_lowercase();
+            suggestions.extend(self.relation_tables.iter().filter_map(|table| {
+                let value = format!("link({table})");
+                (needle.is_empty() || value.starts_with(&needle)).then(|| SuggestionItem {
+                    display_text: value.clone(),
+                    value_to_store: value,
+                })
+            }));
+            suggestions.extend(self.columns.iter().filter_map(|column| {
+                column
+                    .data_type
+                    .to_ascii_lowercase()
+                    .starts_with("link(")
+                    .then(|| {
+                        let value = format!("from({}.)", column.name);
+                        SuggestionItem {
+                            display_text: format!("from({}.<column>)", column.name),
+                            value_to_store: value,
+                        }
+                    })
+                    .filter(|suggestion| {
+                        needle.is_empty() || suggestion.value_to_store.starts_with(&needle)
+                    })
+            }));
+            suggestions
+        } else if self.is_temporal_column_input() && field_index == Self::TEMPORAL_TYPE_FIELD_INDEX
+        {
+            grouped_type_suggestions(query, "temporal", &self.available_column_types)
+        } else if self.is_gtin_column_input() && field_index == Self::GTIN_TYPE_FIELD_INDEX {
+            grouped_type_suggestions(query, "gtin", &self.available_column_types)
+        } else if field_index == Self::COLUMN_INDEXING_FIELD_INDEX {
+            fixed_suggestions(query, INDEXING_VALUES)
+        } else if field_index == Self::COLUMN_QUANTITY_LEDGER_FIELD_INDEX {
+            fixed_suggestions(query, INDEXING_VALUES)
+        } else if self.is_money_column_input() && field_index == Self::COLUMN_ROUNDING_FIELD_INDEX {
+            fixed_suggestions(query, ROUNDING_VALUES)
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+fn fixed_suggestions(query: &str, values: &[&str]) -> Vec<SuggestionItem> {
+    let query = query.to_ascii_lowercase();
+    values
+        .iter()
+        .filter(|value| query.is_empty() || value.starts_with(&query))
+        .map(|value| SuggestionItem {
+            display_text: (*value).to_string(),
+            value_to_store: (*value).to_string(),
+        })
+        .collect()
+}

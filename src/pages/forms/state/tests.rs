@@ -1,0 +1,1128 @@
+mod tests {
+    use super::{
+        ClientFieldSemantic, FieldBehaviour, FieldDefinition, FormFilter, FormState,
+        LoadedFormRecord, ReferenceDisplayFields,
+    };
+    use crate::services::grpc_client::PostOperation;
+    use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
+    use std::collections::HashMap;
+    use tui_pages::canvas::{
+        AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
+        JiffDateOrder, JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
+    };
+    #[cfg(feature = "validation")]
+    use tui_pages::canvas::{DisplayMask, MaskStorageMode, ValidationConfigBuilder};
+
+    fn semantic_field(data_type: &str) -> FieldDefinition {
+        FieldDefinition {
+            original_display_name: data_type.to_string(),
+            display_name: data_type.to_string(),
+            data_key: data_type.to_string(),
+            data_type: data_type.to_string(),
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        }
+    }
+
+    #[test]
+    fn navigation_path_uses_the_profile_the_server_reported() {
+        let mut via_palette =
+            FormState::new("eco_test".to_string(), "a_tab1".to_string(), Vec::new());
+        via_palette.owner_profile = "__global".to_string();
+        assert_eq!(via_palette.navigation_path(), "__global/a_tab1");
+
+        let mut via_continue =
+            FormState::new("__global".to_string(), "a_tab1".to_string(), Vec::new());
+        via_continue.owner_profile = "__global".to_string();
+        assert_eq!(via_continue.navigation_path(), "__global/a_tab1");
+
+        // A table the server reports no differently keeps the profile it was
+        // opened through, which is the same name.
+        let scoped = FormState::new("eco_test".to_string(), "b_tab1".to_string(), Vec::new());
+        assert_eq!(scoped.navigation_path(), "eco_test/b_tab1");
+    }
+
+    #[test]
+    fn resetting_new_row_discards_pending_post_operation() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("text")],
+        );
+        state.pending_post_operation = Some(PostOperation::new());
+
+        state.reset_to_empty();
+
+        assert!(state.pending_post_operation.is_none());
+    }
+
+    #[test]
+    fn loaded_journal_is_retained_until_the_form_resets() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "accounting_table".to_string(),
+            Vec::new(),
+        );
+        state
+            .update_from_response(LoadedFormRecord {
+                data: HashMap::from([
+                    ("id".to_string(), "9".to_string()),
+                    ("row_revision".to_string(), "1".to_string()),
+                ]),
+                resolved_links: HashMap::new(),
+                position: 1,
+                journal_id: Some(42),
+            })
+            .expect("row should load");
+
+        assert_eq!(state.journal_id, Some(42));
+
+        state.reset_to_empty();
+
+        assert_eq!(state.journal_id, None);
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn formatted_mask_is_applied_only_at_server_boundary() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![named_semantic_field("code", "text")],
+        );
+        let mask = DisplayMask::new("###/##/##", '#')
+            .with_template('_')
+            .with_storage_mode(MaskStorageMode::Formatted);
+        state.set_validation_rules(
+            vec![Some(
+                ValidationConfigBuilder::new()
+                    .with_display_mask(mask)
+                    .build(),
+            )],
+            vec![None],
+        );
+
+        for (raw, stored) in [("ab", "ab"), ("abc", "abc/"), ("abcdefg", "abc/de/fg")] {
+            state.values[0] = raw.to_string();
+            assert_eq!(state.canonical_server_value(0, raw).unwrap(), stored);
+
+            let row = HashMap::from([
+                ("id".to_string(), "1".to_string()),
+                ("row_revision".to_string(), "1".to_string()),
+                ("code".to_string(), stored.to_string()),
+            ]);
+            state
+                .update_from_response(LoadedFormRecord::from_position_response(row, 1))
+                .unwrap();
+            assert_eq!(state.values[0], raw);
+        }
+    }
+
+    #[test]
+    fn new_row_reuses_pending_post_operation_until_reset() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("text")],
+        );
+
+        let first = state.post_operation();
+        let retry = state.post_operation();
+
+        assert_eq!(retry, first);
+    }
+
+    fn named_semantic_field(data_key: &str, data_type: &str) -> FieldDefinition {
+        FieldDefinition {
+            original_display_name: data_key.to_string(),
+            display_name: data_key.to_string(),
+            data_key: data_key.to_string(),
+            data_type: data_type.to_string(),
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        }
+    }
+
+    #[test]
+    fn resolves_and_reports_every_supported_typed_field() {
+        let cases = [
+            ("date", "2026-07-20", ("Weekday", "Monday")),
+            ("phone", "+421905123456", ("Country", "SK")),
+            ("iban", "SK3112000000198742637541", ("Bank", "1200")),
+            (
+                "email_address",
+                "user@example.com",
+                ("Domain", "example.com"),
+            ),
+            ("credit_card", "4539571147647251", ("Card type", "Visa")),
+            ("gtin_13", "1498279802125", ("Format", "GTIN-13")),
+        ];
+
+        for (data_type, value, expected_fact) in cases {
+            let mut state = FormState::new(
+                "profile".to_string(),
+                "table".to_string(),
+                vec![semantic_field(data_type)],
+            );
+            state.values[0] = value.to_string();
+
+            let (_, rows) = state
+                .semantic_data_menu(0)
+                .unwrap_or_else(|| panic!("missing semantic menu for {data_type}"));
+
+            assert!(rows.contains(&("Type".to_string(), data_type.to_string())));
+            assert!(
+                !rows
+                    .iter()
+                    .any(|(label, _)| label == "Status" || label == "Error")
+            );
+            assert!(rows.contains(&(expected_fact.0.to_string(), expected_fact.1.to_string())));
+        }
+    }
+
+    #[test]
+    fn credit_card_menu_never_exposes_the_full_number() {
+        let card_number = "4539571147647251";
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("credit_card")],
+        );
+        state.values[0] = card_number.to_string();
+
+        let (_, rows) = state.semantic_data_menu(0).expect("credit-card data menu");
+
+        assert!(!rows.iter().any(|(_, value)| value.contains(card_number)));
+        assert!(rows.contains(&("Card type".to_string(), "Visa".to_string())));
+    }
+
+    #[test]
+    fn authenticated_country_configures_phone_and_extension_group() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![
+                named_semantic_field("work_phone", "phone"),
+                named_semantic_field("work_phone_ext", "phone_extension"),
+            ],
+        );
+        state.set_user_preferences(
+            Some("Europe/Bratislava".to_string()),
+            Some("sk".to_string()),
+        );
+
+        assert_eq!(state.phone_country, Some(PhoneNumberCountry::SK));
+        assert!(matches!(
+            state.field_semantics[0],
+            Some(ClientFieldSemantic::Phone(phone))
+                if phone.default_country() == Some(PhoneNumberCountry::SK)
+        ));
+        assert!(matches!(
+            state.field_semantics[1],
+            Some(ClientFieldSemantic::PhoneExtension(_))
+        ));
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(Some(0))),
+            FieldVisibility::Hidden
+        );
+
+        state.values[0] = "0905 123 456".to_string();
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(Some(0))),
+            FieldVisibility::Visible
+        );
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(None)),
+            FieldVisibility::Hidden
+        );
+
+        state.values[1] = "123".to_string();
+        assert_eq!(
+            state.field_visibility(1, FieldVisibilityContext::new(None)),
+            FieldVisibility::Visible
+        );
+
+        let (_, rows) = state.semantic_data_menu(0).expect("phone data menu");
+        assert!(rows.contains(&("Country".to_string(), "SK".to_string())));
+        assert!(
+            !rows
+                .iter()
+                .any(|(label, _)| label == "Status" || label == "Error")
+        );
+    }
+
+    #[test]
+    fn authenticated_timezone_is_reported_for_instant_fields() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("instant")],
+        );
+        state.set_user_preferences(
+            Some("Europe/Bratislava".to_string()),
+            Some("SK".to_string()),
+        );
+        state.values[0] = "2026-07-20 13:00:00".to_string();
+
+        let (_, rows) = state.semantic_data_menu(0).expect("instant data menu");
+
+        assert!(rows.contains(&("Timezone".to_string(), "Europe/Bratislava".to_string())));
+        assert!(
+            !rows
+                .iter()
+                .any(|(label, _)| label == "Status" || label == "Error")
+        );
+    }
+
+    #[test]
+    fn linked_row_versions_and_changes_are_available_in_the_data_menu() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer".to_string(),
+                data_type: "BIGINT".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customers".to_string()),
+            }],
+        );
+        state.resolved_links.insert(
+            "customer".to_string(),
+            common::proto::komp_ac::tables_data::ResolvedTableLink {
+                id: 7,
+                saved: Some(
+                    common::proto::komp_ac::tables_data::ResolvedTableLinkVersion {
+                        version: 2,
+                        data: HashMap::from([("vat".to_string(), "123".to_string())]),
+                        ..Default::default()
+                    },
+                ),
+                status: common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Superseded
+                    as i32,
+                newer: Some(
+                    common::proto::komp_ac::tables_data::ResolvedTableLinkUpdate {
+                        version: 7,
+                        data: HashMap::from([("vat".to_string(), "456".to_string())]),
+                        changed_fields: vec!["vat".to_string()],
+                        ..Default::default()
+                    },
+                ),
+            },
+        );
+
+        let (_, rows) = state.semantic_data_menu(0).expect("link data menu");
+
+        assert!(rows.contains(&("Saved version".to_string(), "2".to_string())));
+        assert!(rows.contains(&("Current version".to_string(), "7".to_string())));
+        assert!(rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
+
+        let link = state.resolved_links.get_mut("customer").unwrap();
+        link.status = common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Deleted as i32;
+        link.newer = None;
+        let (_, deleted_rows) = state.semantic_data_menu(0).expect("deleted link data menu");
+        assert!(deleted_rows.contains(&("Status".to_string(), "Current row deleted".to_string(),)));
+        assert!(
+            !deleted_rows
+                .iter()
+                .any(|(label, _)| label == "Current version")
+        );
+    }
+
+    #[test]
+    fn client_instant_has_fixed_compact_and_formatted_capacities() {
+        let semantic = ClientFieldSemantic::Jiff(
+            JiffFieldType::Instant { precision: 3 }.with_date_order(JiffDateOrder::YearMonthDay),
+        );
+
+        assert!(
+            !semantic
+                .input_capacity("20260720123456789")
+                .unwrap()
+                .is_exceeded()
+        );
+        assert!(
+            semantic
+                .input_capacity("202607201234567890")
+                .unwrap()
+                .is_exceeded()
+        );
+        assert!(
+            !semantic
+                .input_capacity("2026-07-20 12:34:56.123")
+                .unwrap()
+                .is_exceeded()
+        );
+        assert!(
+            semantic
+                .input_capacity("2026-07-20 12:34:56.1234")
+                .unwrap()
+                .is_exceeded()
+        );
+    }
+
+    #[test]
+    fn plain_field_menu_falls_back_to_the_column_type() {
+        let state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("money")],
+        );
+
+        let (title, rows) = state.semantic_data_menu(0).expect("plain-field data menu");
+
+        assert_eq!(title, "money");
+        assert_eq!(rows, vec![("Type".to_string(), "money".to_string())]);
+    }
+
+    #[test]
+    fn plain_field_menu_does_not_echo_the_entered_value() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![semantic_field("boolean")],
+        );
+        state.values[0] = "true".to_string();
+
+        let (_, rows) = state.semantic_data_menu(0).expect("boolean data menu");
+
+        assert_eq!(rows, vec![("Type".to_string(), "boolean".to_string())]);
+    }
+
+    #[test]
+    fn forms_start_in_normal_mode() {
+        let state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Name".to_string(),
+                display_name: "Name".to_string(),
+                data_key: "name".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        assert_eq!(state.current_mode(), AppMode::Nor);
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn max_input_width_uses_validation_max_limit() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Code".to_string(),
+                display_name: "Code".to_string(),
+                data_key: "code".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        state.set_validation_rules(
+            vec![None],
+            vec![Some(
+                common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: "code".to_string(),
+                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                        min: 0,
+                        max: 12,
+                        warn_at: None,
+                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                            as i32,
+                    }),
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: None,
+                    required: false,
+                    locked: false,
+                },
+            )],
+        );
+
+        assert_eq!(state.max_input_width_for_field(0), Some(12));
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn max_input_width_includes_mask_literals() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Phone".to_string(),
+                display_name: "Phone".to_string(),
+                data_key: "phone".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        state.set_validation_rules(
+            vec![None],
+            vec![Some(
+                common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: "phone".to_string(),
+                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                        min: 0,
+                        max: 10,
+                        warn_at: None,
+                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                            as i32,
+                    }),
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: Some(common::proto::komp_ac::table_validation::DisplayMask {
+                        pattern: "(###) ###-####".to_string(),
+                        input_char: "#".to_string(),
+                        template_char: None,
+                        storage_mode: None,
+                    }),
+                    required: false,
+                    locked: false,
+                },
+            )],
+        );
+
+        assert_eq!(state.max_input_width_for_field(0), Some(14));
+    }
+
+    #[cfg(feature = "validation")]
+    #[test]
+    fn max_input_width_ignores_unbounded_validation_limit() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Code".to_string(),
+                display_name: "Code".to_string(),
+                data_key: "code".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        state.set_validation_rules(
+            vec![None],
+            vec![Some(
+                common::proto::komp_ac::table_validation::FieldValidation {
+                    data_key: "code".to_string(),
+                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                        min: 0,
+                        max: 0,
+                        warn_at: None,
+                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                            as i32,
+                    }),
+                    pattern: None,
+                    allowed_values: None,
+                    external_validation_enabled: false,
+                    mask: None,
+                    required: false,
+                    locked: false,
+                },
+            )],
+        );
+
+        assert_eq!(state.max_input_width_for_field(0), None);
+    }
+
+    #[test]
+    fn reverting_edit_to_baseline_clears_unsaved_marker() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "table".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "Name".to_string(),
+                display_name: "Name".to_string(),
+                data_key: "name".to_string(),
+                data_type: "text".to_string(),
+                is_link: false,
+                is_computed: false,
+                link_target_table: None,
+            }],
+        );
+
+        // Load a record so "Alice" becomes the saved baseline.
+        state.values[0] = "Alice".to_string();
+        state.sync_baseline();
+        assert!(!state.has_unsaved_changes());
+
+        // Editing away from the baseline shows the marker.
+        state.set_field_value(0, "Bob".to_string());
+        assert!(state.has_unsaved_changes());
+
+        // Reverting back to the baseline clears it again.
+        state.set_field_value(0, "Alice".to_string());
+        assert!(!state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn link_fields_expose_canvas_suggestions_and_store_selected_id() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+        state.autocomplete_suggestions = vec![Hit {
+            id: 42,
+            score: 1.0,
+            content_json: r#"{"id":42,"name":"Acme"}"#.to_string(),
+            table_name: "customer".to_string(),
+            row_display_values: vec!["Acme".to_string()],
+            row_display_columns: vec!["name".to_string()],
+            position: None,
+            ..Default::default()
+        }];
+
+        let suggestions = state.fetch_suggestions_sync(0, "ac");
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].value_to_store, "42");
+
+        let cursor = state.accept_suggestion(
+            0,
+            0,
+            &SuggestionItem::new("Acme:42", "42"),
+            &SuggestionQuery::whole_field("ac"),
+        );
+
+        assert_eq!(cursor, 2);
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.display_value(0), Some("Acme:42"));
+        assert!(state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn additional_link_display_values_populate_read_only_fields() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "customer".to_string(),
+                    display_name: "customer".to_string(),
+                    data_key: "customer_id".to_string(),
+                    data_type: "int8".to_string(),
+                    is_link: true,
+                    is_computed: false,
+                    link_target_table: Some("customer".to_string()),
+                },
+                FieldDefinition {
+                    original_display_name: "customer.long_name".to_string(),
+                    display_name: "customer.long_name [auto]".to_string(),
+                    data_key: "__link_display_customer_id_1".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                },
+            ],
+        );
+        state.set_reference_displays(vec![ReferenceDisplayFields {
+            reference_field: 0,
+            read_only_fields: vec![1],
+        }]);
+        state.set_table_scripts(Vec::new());
+        state.autocomplete_suggestions = vec![Hit {
+            id: 42,
+            score: 1.0,
+            content_json: r#"{"id":42,"short_name":"ACME","long_name":"Acme Corporation"}"#
+                .to_string(),
+            table_name: "customer".to_string(),
+            row_display_values: vec!["ACME".to_string(), "Acme Corporation".to_string()],
+            row_display_columns: vec!["short_name".to_string(), "long_name".to_string()],
+            position: None,
+            ..Default::default()
+        }];
+
+        state.accept_suggestion(
+            0,
+            0,
+            &SuggestionItem::new("ACME Acme Corporation:42", "42"),
+            &SuggestionQuery::whole_field("acme"),
+        );
+
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.display_value(0), Some("ACME:42"));
+        assert_eq!(state.field_value(1), "Acme Corporation");
+        assert!(state.is_computed_field(1));
+        assert_eq!(state.field_name(1), "customer.long_name [auto]");
+        assert_eq!(
+            state.canonical_row_data().unwrap(),
+            HashMap::from([("customer_id".to_string(), "42".to_string())])
+        );
+
+        state.set_field_value(0, String::new());
+        assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn quantity_ledger_field_remains_auto_and_is_not_submitted() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "products".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "name".to_string(),
+                    display_name: "name".to_string(),
+                    data_key: "name".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                },
+                FieldDefinition {
+                    original_display_name: "stock".to_string(),
+                    display_name: "stock [auto]".to_string(),
+                    data_key: "stock".to_string(),
+                    data_type: "int".to_string(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                },
+            ],
+        );
+        state.set_quantity_ledger_fields(vec![1]);
+        state.set_table_scripts(Vec::new());
+
+        assert_eq!(state.field_value(1), "0");
+        assert!(state.is_computed_field(1));
+        assert_eq!(state.field_name(1), "stock [auto]");
+
+        state.set_field_value(0, "Widget".to_string());
+        assert_eq!(
+            state.canonical_row_data().unwrap(),
+            HashMap::from([("name".to_string(), "Widget".to_string())])
+        );
+
+        state.reset_to_empty();
+        assert_eq!(state.field_value(0), "");
+        assert_eq!(state.field_value(1), "0");
+        assert!(!state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn link_display_survives_reloading_the_record() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+
+        // The user picks "Acme" from the picker: the id is stored, the name is shown.
+        state.accept_suggestion(
+            0,
+            0,
+            &SuggestionItem::new("Acme:42", "42"),
+            &SuggestionQuery::whole_field("ac"),
+        );
+        assert_eq!(state.get_display_value_for_field(0), "Acme:42");
+
+        // Navigate away and back: the server sends the raw foreign key.
+        let mut row = std::collections::HashMap::new();
+        row.insert("id".to_string(), "7".to_string());
+        row.insert("customer_id".to_string(), "42".to_string());
+        state
+            .update_from_response(super::LoadedFormRecord::from_position_response(row, 1))
+            .unwrap();
+
+        // The loaded record names the link's target table and id, so the
+        // referenced row can be looked up.
+        let pending = state.pending_link_hydrations();
+        assert_eq!(
+            pending,
+            vec![super::PendingLinkHydration {
+                field_index: 0,
+                table_name: "customer".to_string(),
+                id: 42,
+                version: 0,
+            }]
+        );
+
+        // Applying what that lookup returns restores the name.
+        state.apply_link_hydration(0, &["Acme".to_string()], 42);
+
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.get_display_value_for_field(0), "Acme:42");
+    }
+
+    #[test]
+    fn an_already_named_link_is_not_looked_up_again() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+
+        state.set_field_value(0, "42".to_string());
+        assert_eq!(state.pending_link_hydrations().len(), 1);
+
+        state.apply_link_hydration(0, &["Acme".to_string()], 42);
+        assert!(state.pending_link_hydrations().is_empty());
+    }
+
+    #[test]
+    fn an_empty_link_field_has_nothing_to_look_up() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "customer".to_string(),
+                display_name: "customer".to_string(),
+                data_key: "customer_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("customer".to_string()),
+            }],
+        );
+
+        assert!(state.pending_link_hydrations().is_empty());
+
+        state.set_field_value(0, "not a row id".to_string());
+        assert!(state.pending_link_hydrations().is_empty());
+    }
+
+    #[test]
+    fn relationship_filter_prefills_and_locks_its_foreign_key() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "items".to_string(),
+            vec![FieldDefinition {
+                original_display_name: "orders".to_string(),
+                display_name: "orders".to_string(),
+                data_key: "orders_id".to_string(),
+                data_type: "int8".to_string(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some("orders".to_string()),
+            }],
+        );
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: vec![ColumnConstraint {
+                column: "orders_id".to_string(),
+                query: "42".to_string(),
+                mode: MatchMode::Exact as i32,
+            }],
+            order: None,
+            locked_values: HashMap::from([("orders_id".to_string(), "42".to_string())]),
+        });
+
+        state.apply_filter_locked_values();
+        assert_eq!(state.field_value(0), "42");
+        assert!(state.has_unsaved_changes());
+        assert!(!state.supports_suggestions(0));
+
+        state.set_field_value(0, "99".to_string());
+        assert_eq!(state.field_value(0), "42");
+    }
+
+    fn new_row_fixture() -> FormState {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "items".to_string(),
+            ["orders_id", "name", "stock"]
+                .into_iter()
+                .map(|name| FieldDefinition {
+                    original_display_name: name.to_string(),
+                    display_name: name.to_string(),
+                    data_key: name.to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                })
+                .collect(),
+        );
+        state.set_quantity_ledger_fields(vec![2]);
+        state
+    }
+
+    #[test]
+    fn begin_new_row_restores_filter_locked_values_as_unsaved() {
+        let mut state = new_row_fixture();
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: Vec::new(),
+            order: None,
+            locked_values: HashMap::from([("orders_id".to_string(), "42".to_string())]),
+        });
+        state.set_field_value(1, "Widget".to_string());
+        state.total_count = 7;
+        state.current_position = 3;
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.field_value(1), "");
+        assert!(state.has_unsaved_changes());
+        assert_eq!(state.total_count, 7);
+        assert_eq!(state.current_position, 8);
+    }
+
+    #[test]
+    fn begin_new_row_keeps_the_defaults_reset_to_empty_installs() {
+        let mut state = new_row_fixture();
+        state.set_field_value(1, "Widget".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(2), "0");
+    }
+
+    #[test]
+    fn begin_new_row_without_a_filter_leaves_a_clean_empty_row() {
+        let mut state = new_row_fixture();
+        state.id = 12;
+        state.set_field_value(1, "Widget".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.id, 0);
+        assert_eq!(state.field_value(0), "");
+        assert_eq!(state.field_value(1), "");
+        assert!(!state.has_unsaved_changes());
+    }
+
+    fn invoice_lines_fixture() -> FormState {
+        let mut state = FormState::new(
+            "sales".to_string(),
+            "invoice_lines".to_string(),
+            vec![
+                named_semantic_field("document_number", "text"),
+                named_semantic_field("line_number", "text"),
+                named_semantic_field("issue_date", "date"),
+                named_semantic_field("item_code", "text"),
+            ],
+        );
+        state.carry_rules = [
+            ("document_number", FieldBehaviour::Copy),
+            ("line_number", FieldBehaviour::Increment),
+            ("issue_date", FieldBehaviour::Today),
+        ]
+        .into_iter()
+        .map(|(data_key, rule)| (data_key.to_string(), rule))
+        .collect();
+        // A saved row: the one a new row carries from.
+        state.id = 44;
+        state
+    }
+
+    fn today_compact() -> String {
+        jiff::Zoned::now().date().strftime("%Y%m%d").to_string()
+    }
+
+    #[test]
+    fn a_new_row_copies_increments_and_dates_the_fields_it_was_told_to() {
+        let mut state = invoice_lines_fixture();
+        state.set_field_value(0, "INV-2026-0044".to_string());
+        state.set_field_value(1, "009".to_string());
+        state.set_field_value(3, "SKU-1".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "INV-2026-0044");
+        assert_eq!(state.field_value(1), "010");
+        assert_eq!(state.field_value(2), today_compact());
+        // No rule, so the field is left the way a new row found it.
+        assert_eq!(state.field_value(3), "");
+        assert!(state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn a_field_with_nothing_to_carry_from_stays_empty() {
+        let mut state = invoice_lines_fixture();
+        state.carry_rules.remove("issue_date");
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "");
+        assert_eq!(state.field_value(1), "");
+        assert!(!state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn increment_leaves_a_value_it_cannot_raise() {
+        let mut state = invoice_lines_fixture();
+        state.carry_rules.remove("issue_date");
+        state.set_field_value(1, "draft".to_string());
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn the_new_row_fingerprint_moves_when_only_the_date_has() {
+        let state = invoice_lines_fixture();
+        let today = jiff::civil::date(2026, 8, 16);
+        let tomorrow = jiff::civil::date(2026, 8, 17);
+
+        // The fixture has a `today` rule, so a new day is a different new row
+        // even though nothing else about the form moved.
+        assert_ne!(
+            state.new_row_fingerprint_on(today),
+            state.new_row_fingerprint_on(tomorrow)
+        );
+    }
+
+    #[test]
+    fn a_form_that_never_asks_for_the_date_is_not_stirred_by_it() {
+        let mut state = invoice_lines_fixture();
+        state.carry_rules.remove("issue_date");
+
+        assert_eq!(
+            state.new_row_fingerprint_on(jiff::civil::date(2026, 8, 16)),
+            state.new_row_fingerprint_on(jiff::civil::date(2026, 8, 17))
+        );
+    }
+
+    #[test]
+    fn the_new_row_fingerprint_moves_when_a_source_does() {
+        let state = invoice_lines_fixture();
+        let today = jiff::civil::date(2026, 8, 16);
+
+        let mut restuck = state.clone();
+        restuck
+            .sticky_values
+            .insert("item_code".to_string(), "SKU-8841".to_string());
+        assert_ne!(
+            state.new_row_fingerprint_on(today),
+            restuck.new_row_fingerprint_on(today)
+        );
+
+        let mut reruled = state.clone();
+        reruled
+            .carry_rules
+            .insert("item_code".to_string(), FieldBehaviour::Sticky);
+        assert_ne!(
+            state.new_row_fingerprint_on(today),
+            reruled.new_row_fingerprint_on(today)
+        );
+    }
+
+    #[test]
+    fn today_lands_on_a_datetime_field_at_the_start_of_the_day() {
+        let mut state = FormState::new(
+            "sales".to_string(),
+            "invoice_lines".to_string(),
+            vec![named_semantic_field("created_at", "user_datetime")],
+        );
+        state
+            .carry_rules
+            .insert("created_at".to_string(), FieldBehaviour::Today);
+        state.id = 44;
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), format!("{}000000", today_compact()));
+    }
+
+    #[test]
+    fn clearing_a_new_row_and_starting_it_again_carries_the_same_values() {
+        let mut state = invoice_lines_fixture();
+        state.set_field_value(0, "INV-2026-0044".to_string());
+        state.set_field_value(1, "009".to_string());
+
+        state.begin_new_row();
+        // What reverting a new entry does.
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "INV-2026-0044");
+        assert_eq!(state.field_value(1), "010");
+    }
+
+    #[test]
+    fn sticky_hands_back_the_last_value_the_user_entered() {
+        let mut state = invoice_lines_fixture();
+        state
+            .carry_rules
+            .insert("item_code".to_string(), FieldBehaviour::Sticky);
+        // Typed on one row, then a different row is loaded over it.
+        state.set_field_value(3, "SKU-8841".to_string());
+        state
+            .update_from_response(LoadedFormRecord::from_position_response(
+                HashMap::from([("item_code".to_string(), "SKU-2".to_string())]),
+                1,
+            ))
+            .expect("row loads");
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(3), "SKU-8841");
+    }
+
+    #[test]
+    fn a_rule_never_overwrites_a_filter_locked_field() {
+        let mut state = invoice_lines_fixture();
+        state
+            .carry_rules
+            .insert("document_number".to_string(), FieldBehaviour::Copy);
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: Vec::new(),
+            order: None,
+            locked_values: HashMap::from([(
+                "document_number".to_string(),
+                "INV-2026-0100".to_string(),
+            )]),
+        });
+        state.values[0] = "INV-2026-0044".to_string();
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "INV-2026-0100");
+    }
+
+    #[test]
+    fn a_rule_never_writes_a_computed_field() {
+        let mut state = invoice_lines_fixture();
+        state.fields[0].is_computed = true;
+        state.values[0] = "INV-2026-0044".to_string();
+
+        state.begin_new_row();
+
+        assert_eq!(state.field_value(0), "");
+    }
+}

@@ -1,0 +1,328 @@
+impl ActionExecutor {
+    fn show_keybindings_picker(
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        config: &Config,
+    ) {
+        match crate::command_palette::keybindings::build_picker(config) {
+            Ok(picker) => {
+                orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker))
+            }
+            Err(error) => {
+                state.interaction.command_message =
+                    format!("Failed to open keybindings picker: {}", error);
+            }
+        }
+    }
+
+    fn route_type(
+        chord: KeyChord,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+    ) -> Option<FocusIntent> {
+        let current_focus = orchestrator.current_target();
+        let ev = KeyEvent {
+            code: chord.code,
+            modifiers: chord.modifiers,
+            kind: KeyEventKind::Press,
+            state: crossterm::event::KeyEventState::empty(),
+        };
+
+        if matches!(current_focus, Some(FocusTarget::Picker)) {
+            orchestrator.with_picker_mut(|picker| {
+                let outcome = picker.input_mut().input(ev);
+                if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
+                    picker.refresh_filter();
+                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                        state, grpc, router, picker,
+                    );
+                    crate::pages::forms::picker::schedule_active_form_picker_search(
+                        state, grpc, picker,
+                    );
+                    crate::picker::object::schedule_admin_object_picker_row_search(
+                        state, grpc, picker,
+                    );
+                }
+            });
+            return None;
+        }
+
+        if matches!(current_focus, Some(FocusTarget::CommandBar)) {
+            let before = state.interaction.command_input.text().to_string();
+            let _ = state.interaction.command_input.input_mut().input(ev);
+            if before != state.interaction.command_input.text() {
+                state.interaction.command_input.input_changed();
+                command_resolver.touch();
+                CommandHandler::refresh_completions(state, command_resolver);
+            }
+            return None;
+        }
+
+        if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
+            let outcome = navigation_state.handle_input_key(ev);
+            if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
+                state.interaction.command_message.clear();
+            }
+            return None;
+        }
+
+        // Check if overlay input should handle the character
+        if let Some(ref target) = current_focus {
+            if overlay_input::is_input_overlay(target) {
+                if let KeyCode::Char(c) = chord.code {
+                    let result = overlay_input::route_char(
+                        target,
+                        c,
+                        state,
+                        command_resolver,
+                        navigation_state,
+                    );
+                    if matches!(result, overlay_input::OverlayInputResult::Consumed) {
+                        return None;
+                    }
+                }
+            }
+        }
+
+        if matches!(
+            current_focus,
+            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+        ) {
+            return None;
+        }
+
+        None
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn route_global(
+        action: ResolvedAction,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        terminal: &mut TerminalCore,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        match action {
+            ResolvedAction::Intent(_) => RoutingOutcome::continue_routing(),
+            ResolvedAction::Keybind(kb) => match kb {
+                // App-level
+                KeybindAction::ForceQuit => {
+                    global_handlers::force_quit(state, terminal);
+                    RoutingOutcome::none()
+                }
+                KeybindAction::ToggleSidebar => {
+                    global_handlers::toggle_sidebar(state);
+                    RoutingOutcome::none()
+                }
+
+                // Form-level
+                KeybindAction::Save => {
+                    let execution = global_handlers::save_form(
+                        state,
+                        grpc,
+                        orchestrator,
+                        router,
+                        action_ticket,
+                    );
+                    RoutingOutcome::none().with_execution(execution)
+                }
+                KeybindAction::Revert => {
+                    let execution = global_handlers::revert_form(
+                        state,
+                        grpc,
+                        orchestrator,
+                        router,
+                        action_ticket,
+                    );
+                    RoutingOutcome::none().with_execution(execution)
+                }
+                KeybindAction::SaveAndQuit => {
+                    if let Page::Form(path) = &router.current {
+                        let _ = tokio::task::block_in_place(|| {
+                            tokio::runtime::Handle::current()
+                                .block_on(crate::pages::forms::event::save_form(state, path, grpc))
+                        });
+                    }
+                    global_handlers::force_quit(state, terminal);
+                    RoutingOutcome::none()
+                }
+
+                // Command line actions that may produce events
+                KeybindAction::CommandLine(cmd) => {
+                    let current = orchestrator.current_target();
+                    let target = current.as_ref();
+
+                    match cmd {
+                        KeybindActionCommand::EnterCommandMode => {
+                            crate::bottom_panel::handler::CommandHandler::open(
+                                state,
+                                orchestrator,
+                                command_resolver,
+                            );
+                            RoutingOutcome::none()
+                        }
+                        KeybindActionCommand::CommandBackspace
+                        | KeybindActionCommand::CommandAutocomplete
+                        | KeybindActionCommand::CommandAutocompletePrevious
+                        | KeybindActionCommand::CommandIncomplete
+                        | KeybindActionCommand::CommandUnknown => {
+                            RoutingOutcome::continue_routing()
+                        }
+                        KeybindActionCommand::FindFilePaletteToggle => {
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            CommandHandler::open_find_file(state, orchestrator, navigation_state);
+                            RoutingOutcome::none()
+                        }
+                        KeybindActionCommand::Print => {
+                            let mut context = if let Page::Form(path) = &router.current {
+                                state
+                                    .form_state_for_path_ref(path)
+                                    .map(|form_state| PrintContext {
+                                        path: path.clone(),
+                                        profile_name: form_state.profile_name.clone(),
+                                        table_name: form_state.table_name.clone(),
+                                        row_id: form_state.id,
+                                        position: form_state.current_position,
+                                        enabled_typst_templates: Vec::new(),
+                                    })
+                            } else {
+                                None
+                            };
+                            if let Some(context) = context.as_mut() {
+                                context.enabled_typst_templates =
+                                    match crate::pages::print::logic::list_enabled_typst_templates(
+                                        grpc,
+                                        &context.profile_name,
+                                    ) {
+                                        Ok(templates) => templates,
+                                        Err(message) => {
+                                            state.interaction.command_message = message.clone();
+                                            CommandHandler::close(
+                                                target,
+                                                state,
+                                                orchestrator,
+                                                command_resolver,
+                                                navigation_state,
+                                            );
+                                            orchestrator.apply_client_focus_intent(
+                                                crate::focus_manager::show_dialog(DialogData::new(
+                                                    "Print templates",
+                                                    &message,
+                                                    vec![crate::tr!("common-ok")],
+                                                    crate::ui::handlers::context::DialogPurpose::
+                                                        ServerRequestFailed,
+                                                )),
+                                            );
+                                            return RoutingOutcome::none();
+                                        }
+                                    };
+                                if let Err(message) =
+                                    crate::pages::print::logic::hydrate_automatic_parent_sources(
+                                        state, grpc, context,
+                                    )
+                                {
+                                    state.interaction.command_message = message;
+                                }
+                            }
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            RoutingOutcome::effect(AppAction::Navigate(AppView::Print { context }))
+                        }
+                        KeybindActionCommand::OpenPreview(kind) => {
+                            CommandHandler::close(
+                                target,
+                                state,
+                                orchestrator,
+                                command_resolver,
+                                navigation_state,
+                            );
+                            RoutingOutcome::effect(AppAction::OpenPreview { kind })
+                        }
+                        KeybindActionCommand::PickerToggle
+                        | KeybindActionCommand::PickerToggleCurrent => {
+                            // No page owns a picker to toggle; the command is
+                            // recognized and consumed without an effect.
+                            RoutingOutcome::none()
+                        }
+                        KeybindActionCommand::ToggleGridView => RoutingOutcome::none(),
+                        KeybindActionCommand::KeybindingsPicker => {
+                            Self::show_keybindings_picker(state, orchestrator, config);
+                            RoutingOutcome::none()
+                        }
+                        KeybindActionCommand::ToggleBufferList => RoutingOutcome::none(),
+                    }
+                }
+
+                // Buffer actions
+                KeybindAction::Buffer(buf) => match buf {
+                    KeybindActionBuffer::NextBuffer => {
+                        debug!("Buffer: next");
+                        RoutingOutcome::effect(AppAction::NextBuffer)
+                    }
+                    KeybindActionBuffer::PreviousBuffer => {
+                        debug!("Buffer: previous");
+                        RoutingOutcome::effect(AppAction::PreviousBuffer)
+                    }
+                    KeybindActionBuffer::CloseBuffer => {
+                        debug!("Buffer: close");
+                        RoutingOutcome::effect(AppAction::CloseCurrentBuffer)
+                    }
+                },
+
+                KeybindAction::Pane(pane) => match pane {
+                    KeybindActionPane::SplitVertical => {
+                        RoutingOutcome::effect(AppAction::SplitVertical)
+                    }
+                    KeybindActionPane::SplitHorizontal => {
+                        RoutingOutcome::effect(AppAction::SplitHorizontal)
+                    }
+                    KeybindActionPane::ClosePane => RoutingOutcome::effect(AppAction::ClosePane),
+                    KeybindActionPane::FocusNextPane => {
+                        RoutingOutcome::effect(AppAction::FocusNextPane)
+                    }
+                    KeybindActionPane::FocusPrevPane => {
+                        RoutingOutcome::effect(AppAction::FocusPrevPane)
+                    }
+                },
+
+                // Navigation in general mode
+                KeybindAction::Navigation(_) => RoutingOutcome::continue_routing(),
+                _ => {
+                    debug!("Unhandled keybind: {:?}", kb);
+                    // The application layer has no meaning for this action;
+                    // decline so the runtime fallback may claim the key.
+                    RoutingOutcome::continue_routing()
+                }
+            },
+
+            ResolvedAction::Focus(intent) => {
+                orchestrator.apply_client_focus_intent(intent);
+                RoutingOutcome::none()
+            }
+
+            ResolvedAction::Canvas(_) => RoutingOutcome::continue_routing(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+}

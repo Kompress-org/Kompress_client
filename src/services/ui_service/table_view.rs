@@ -1,0 +1,393 @@
+impl UiService {
+    pub async fn load_table_view(
+        grpc_client: &mut GrpcClient,
+        app_state: &mut AppState,
+        profile_name: &str,
+        table_name: &str,
+    ) -> Result<FormState> {
+        // Fetch and Cache Schema - UNCHANGED
+        let table_structure = grpc_client
+            .get_table_structure(profile_name.to_string(), table_name.to_string())
+            .await
+            .context(format!(
+                "Failed to get table structure for {}.{}",
+                profile_name, table_name
+            ))?;
+        let cache_key = format!("{}.{}", profile_name, table_name);
+        app_state
+            .schema_cache
+            .insert(cache_key, Arc::new(table_structure.clone()));
+        tracing::info!("Schema for '{}.{}' cached.", profile_name, table_name);
+
+        let profile_details = grpc_client
+            .get_profile_details(profile_name.to_string())
+            .await
+            .context(format!(
+                "Failed to get logical table metadata for {}",
+                profile_name
+            ))?;
+        let table_column_types = profile_details
+            .tables
+            .iter()
+            .map(|table| {
+                (
+                    table.name.clone(),
+                    table
+                        .columns
+                        .iter()
+                        .map(|column| (column.name.clone(), column.field_type.clone()))
+                        .collect::<std::collections::HashMap<_, _>>(),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let table_column_currencies = profile_details
+            .tables
+            .iter()
+            .map(|table| {
+                (
+                    table.name.clone(),
+                    table
+                        .columns
+                        .iter()
+                        .filter(|column| !column.currency.is_empty())
+                        .map(|column| (column.name.clone(), column.currency.clone()))
+                        .collect::<std::collections::HashMap<_, _>>(),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let table_detail = profile_details
+            .tables
+            .iter()
+            .find(|table| table.name == table_name);
+        let hidden_form_columns = table_detail
+            .into_iter()
+            .flat_map(|table| table.column_behaviors.iter())
+            .filter(|(_, behavior)| behavior.hidden_from_forms)
+            .map(|(column_name, _)| column_name.as_str())
+            .collect::<std::collections::HashSet<_>>();
+        let is_global = table_detail.is_some_and(|table| table.global);
+        // The profile the server stores this table in. For a global table that
+        // is not the profile the view was opened through, so it is taken from
+        // the server rather than worked out here.
+        let owner_profile = table_detail
+            .map(|table| table.profile_name.clone())
+            .unwrap_or_else(|| profile_name.to_string());
+        let link_projections = profile_details
+            .tables
+            .iter()
+            .find(|table| table.name == table_name)
+            .into_iter()
+            .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
+            .filter_map(|(table, column)| {
+                let behavior = table.column_behaviors.get(&column.name)?;
+                let (link_column, source_column) = behavior.generated_from.split_once('.')?;
+                Some((
+                    column.name.clone(),
+                    link_column.to_string(),
+                    source_column.to_string(),
+                    column.field_type.clone(),
+                ))
+            })
+            .collect::<Vec<_>>();
+        let projection_names = link_projections
+            .iter()
+            .map(|projection| projection.0.as_str())
+            .collect::<std::collections::HashSet<_>>();
+        let accounting_account_columns = profile_details
+            .tables
+            .iter()
+            .find(|table| table.name == table_name)
+            .into_iter()
+            .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
+            .filter(|(table, column)| {
+                column
+                    .field_type
+                    .eq_ignore_ascii_case("link(ledger_accounts)")
+                    && table
+                        .column_behaviors
+                        .get(&column.name)
+                        .is_some_and(|behavior| behavior.generated_from == "accounting")
+            })
+            .map(|(_, column)| column.name.as_str())
+            .collect::<std::collections::HashSet<_>>();
+        let current_column_types = table_column_types
+            .get(table_name)
+            .cloned()
+            .unwrap_or_default();
+
+        let table_scripts: Vec<FormTableScript> = grpc_client
+            .get_table_scripts(profile_name.to_string(), table_name.to_string())
+            .await
+            .with_context(|| {
+                format!(
+                    "Failed to load computed-field scripts for {}.{}",
+                    profile_name, table_name
+                )
+            })
+            .map(form_scripts_from_response)?;
+        let quantity_ledger_columns = table_structure
+            .columns
+            .iter()
+            .filter(|column| column.quantity_ledger)
+            .map(|column| column.name.clone())
+            .collect::<std::collections::HashSet<_>>();
+
+        // Create definitions for REGULAR fields first.
+        let mut fields: Vec<FieldDefinition> = table_structure
+            .columns
+            .iter()
+            .filter(|col| {
+                let logical_type = current_column_types
+                    .get(&col.name)
+                    .map(String::as_str)
+                    .unwrap_or_default();
+                !col.is_primary_key
+                    && !hidden_form_columns.contains(col.name.as_str())
+                    && col.name != "deleted"
+                    && col.name != "created_at"
+                    && col.name != "row_revision"
+                    && (!col.read_only || table_name == "ledger_accounts" || col.quantity_ledger)
+                    && (!logical_type.to_ascii_lowercase().starts_with("link(")
+                        || accounting_account_columns.contains(col.name.as_str()))
+                    && !projection_names.contains(col.name.as_str())
+            })
+            .map(|col| FieldDefinition {
+                original_display_name: col.name.clone(),
+                display_name: if col.read_only {
+                    format!("{} [auto]", col.name)
+                } else {
+                    col.name.clone()
+                },
+                data_key: col.name.clone(),
+                data_type: col.data_type.clone(),
+                is_link: false,
+                is_computed: col.read_only,
+                link_target_table: None,
+            })
+            .collect();
+
+        if table_name == "ledger_accounts" {
+            fields.retain(|field| {
+                !matches!(field.data_key.as_str(), "segment" | "parent_account_id")
+            });
+            if let Some(currency) = fields
+                .iter_mut()
+                .find(|field| field.data_key == "denomination_currency")
+            {
+                currency.is_computed = false;
+                currency.original_display_name = "denomination_currency".to_string();
+                currency.display_name = "denomination_currency".to_string();
+            }
+            fields.insert(
+                0,
+                FieldDefinition {
+                    original_display_name: "account".to_string(),
+                    display_name: "account".to_string(),
+                    data_key: "account".to_string(),
+                    data_type: "text".to_string(),
+                    is_link: false,
+                    is_computed: false,
+                    link_target_table: None,
+                },
+            );
+        }
+
+        // Append each real link field followed by immutable projections of its
+        // target table's additional configured display columns.
+        let mut reference_displays = Vec::new();
+        let mut projection_fields = std::collections::HashMap::new();
+        for col in table_structure.columns.iter().filter(|col| {
+            !hidden_form_columns.contains(col.name.as_str())
+                && !accounting_account_columns.contains(col.name.as_str())
+                && current_column_types
+                    .get(&col.name)
+                    .is_some_and(|field_type| field_type.to_ascii_lowercase().starts_with("link("))
+        }) {
+            let field_type = current_column_types
+                .get(&col.name)
+                .cloned()
+                .unwrap_or_default();
+            let normalized_field_type = field_type.to_ascii_lowercase();
+            let full_target_table_name = normalized_field_type
+                .trim()
+                .strip_prefix("link(")
+                .and_then(|value| value.strip_suffix(')'))
+                .unwrap_or_default()
+                .to_string();
+            let field_display_name = col.name.clone();
+            let target_detail = profile_details
+                .tables
+                .iter()
+                .find(|table| table.name == full_target_table_name);
+
+            let reference_field = fields.len();
+            fields.push(FieldDefinition {
+                original_display_name: field_display_name.clone(),
+                display_name: field_display_name,
+                data_key: col.name.clone(),
+                data_type: col.data_type.clone(),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some(full_target_table_name.clone()),
+            });
+
+            let mut read_only_fields = Vec::new();
+            if let Some(target_detail) = target_detail {
+                for (position, display_column) in
+                    target_detail.row_display_columns.iter().enumerate().skip(1)
+                {
+                    let field_index = fields.len();
+                    let data_type = target_detail
+                        .columns
+                        .iter()
+                        .find(|column| column.name == *display_column)
+                        .map(|column| column.field_type.clone())
+                        .unwrap_or_else(|| "text".to_string());
+                    let original_display_name =
+                        format!("{}.{}", full_target_table_name, display_column);
+                    fields.push(FieldDefinition {
+                        original_display_name: original_display_name.clone(),
+                        display_name: format!("{} [auto]", original_display_name),
+                        data_key: format!("__link_display_{}_{}", col.name, position),
+                        data_type,
+                        is_link: false,
+                        is_computed: true,
+                        link_target_table: None,
+                    });
+                    read_only_fields.push(field_index);
+                }
+            }
+            reference_displays.push(ReferenceDisplayFields {
+                reference_field,
+                read_only_fields,
+            });
+
+            let mut owned = Vec::new();
+            for projection in link_projections
+                .iter()
+                .filter(|projection| {
+                    projection.1 == col.name
+                        && !hidden_form_columns.contains(projection.0.as_str())
+                })
+            {
+                let field_index = fields.len();
+                fields.push(FieldDefinition {
+                    original_display_name: projection.0.clone(),
+                    display_name: format!("{} [linked]", projection.0),
+                    data_key: projection.0.clone(),
+                    data_type: projection.3.clone(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                });
+                owned.push((field_index, projection.2.clone()));
+            }
+            if !owned.is_empty() {
+                projection_fields.insert(reference_field, owned);
+            }
+        }
+
+        // Reverse relationships are view-only and stay below all stored fields
+        // and forward (parent) relationships.
+        let child_references = app_state
+            .table_catalog
+            .as_ref()
+            .filter(|catalog| catalog.scope.profile_name() == profile_name)
+            .into_iter()
+            .flat_map(|catalog| catalog.tables.iter())
+            .flat_map(|candidate| {
+                candidate
+                    .depends_on
+                    .iter()
+                    .filter(|dependency| dependency.table_name == table_name)
+                    .map(move |dependency| (candidate, dependency))
+            })
+            .map(|(candidate, dependency)| {
+                let field_index = fields.len();
+                fields.push(FieldDefinition {
+                    original_display_name: candidate.name.clone(),
+                    display_name: format!("{} [children]", candidate.name),
+                    data_key: format!("__child_reference_{}", candidate.name),
+                    data_type: "count".to_string(),
+                    is_link: false,
+                    is_computed: true,
+                    link_target_table: None,
+                });
+                ChildReferenceField {
+                    field_index,
+                    child_table: candidate.name.clone(),
+                    // The child names the link; that name is its column.
+                    foreign_key: dependency.column_name.clone(),
+                }
+            })
+            .collect::<Vec<_>>();
+
+        #[cfg(feature = "ui-debug")]
+        {
+            use tracing::info;
+            info!(
+                "UiService built {} total fields for {}.{}",
+                fields.len(),
+                profile_name,
+                table_name
+            );
+            for (i, f) in fields.iter().enumerate() {
+                info!(
+                    "  FIELDDEF[{}]: key='{}' display='{}' is_link={}, link_target={:?}",
+                    i, f.data_key, f.display_name, f.is_link, f.link_target_table
+                );
+            }
+        }
+        let mut form_state =
+            FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+        form_state.is_global = is_global;
+        form_state.owner_profile = owner_profile;
+        form_state.set_reference_displays(reference_displays);
+        form_state.set_link_projection_fields(projection_fields);
+        form_state.set_child_references(child_references);
+        let quantity_ledger_fields = form_state
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(_, field)| quantity_ledger_columns.contains(&field.data_key))
+            .map(|(index, _)| index)
+            .collect();
+        form_state.set_quantity_ledger_fields(quantity_ledger_fields);
+        if let Some(current_types) = table_column_types.get(table_name) {
+            for field in &mut form_state.fields {
+                if let Some(logical_type) = current_types.get(&field.data_key) {
+                    field.data_type = logical_type.clone();
+                }
+            }
+        }
+        form_state.set_user_preferences(
+            app_state.auth_state.timezone.clone(),
+            app_state.auth_state.phone_country.clone(),
+        );
+        form_state.table_column_types = table_column_types;
+        form_state.table_column_currencies = table_column_currencies;
+        form_state.set_table_scripts(table_scripts);
+
+        #[cfg(feature = "validation")]
+        match grpc_client
+            .get_table_validation(profile_name.to_string(), table_name.to_string())
+            .await
+        {
+            Ok(response) => {
+                let validation_set = build_form_validation_set(&form_state.fields, response.fields);
+                form_state.set_validation_rules(validation_set.canvas, validation_set.server);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "Failed to fetch validation rules for {}.{}: {}",
+                    profile_name,
+                    table_name,
+                    error
+                );
+            }
+        }
+
+        Ok(form_state)
+    }
+
+}

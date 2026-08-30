@@ -1,0 +1,300 @@
+impl ActionExecutor {
+    fn route_picker_layer(
+        resolution: &ActionResolution,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        terminal: &mut TerminalCore,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        if !matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+            return RoutingOutcome::continue_routing();
+        }
+
+        match Self::command_for_resolution(resolution) {
+            Some(KeybindActionCommand::CommandBackspace) => {
+                let handled = orchestrator
+                    .with_picker_mut(|picker| {
+                        let outcome = picker.input_mut().input(KeyEvent {
+                            code: KeyCode::Backspace,
+                            modifiers: crossterm::event::KeyModifiers::empty(),
+                            kind: KeyEventKind::Press,
+                            state: crossterm::event::KeyEventState::empty(),
+                        });
+                        if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Ignored) {
+                            return false;
+                        }
+                        picker.refresh_filter();
+                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                            state, grpc, router, picker,
+                        );
+                        crate::pages::forms::picker::schedule_active_form_picker_search(
+                            state, grpc, picker,
+                        );
+                        crate::picker::object::schedule_admin_object_picker_row_search(
+                            state, grpc, picker,
+                        );
+                        true
+                    })
+                    .unwrap_or(false);
+                return if handled {
+                    RoutingOutcome::none()
+                } else {
+                    RoutingOutcome::continue_routing()
+                };
+            }
+            Some(KeybindActionCommand::CommandAutocomplete) => {
+                let handled = orchestrator
+                    .with_picker_mut(|picker| {
+                        let outcome = picker.autocomplete_selected();
+                        if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
+                            crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                                state, grpc, router, picker,
+                            );
+                            crate::pages::forms::picker::schedule_active_form_picker_search(
+                                state, grpc, picker,
+                            );
+                            crate::picker::object::schedule_admin_object_picker_row_search(
+                                state, grpc, picker,
+                            );
+                        }
+                        matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled)
+                    })
+                    .unwrap_or(false);
+                return if handled {
+                    RoutingOutcome::none()
+                } else {
+                    RoutingOutcome::continue_routing()
+                };
+            }
+            Some(_) => return RoutingOutcome::continue_routing(),
+            None => {}
+        }
+
+        let Some(nav) = Self::navigation_for_resolution(resolution) else {
+            return RoutingOutcome::continue_routing();
+        };
+        let intent = match nav {
+            KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
+                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
+            }
+            KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
+                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
+            }
+            KeybindDefaults::Select => tui_pages::InteractionIntent::Select,
+            KeybindDefaults::Escape => tui_pages::InteractionIntent::Exit,
+        };
+        let response = orchestrator
+            .with_picker_mut(|picker| {
+                let response = picker.handle_interaction_intent(intent);
+                if matches!(
+                    intent,
+                    tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
+                ) && response
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, tui_pages::PickerEffect::SelectionChanged))
+                {
+                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                        state, grpc, picker,
+                    );
+                }
+                if response
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, tui_pages::PickerEffect::QueryChanged))
+                {
+                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                        state, grpc, router, picker,
+                    );
+                    crate::pages::forms::picker::schedule_active_form_picker_search(
+                        state, grpc, picker,
+                    );
+                    crate::picker::object::schedule_admin_object_picker_row_search(
+                        state, grpc, picker,
+                    );
+                }
+                response
+            })
+            .unwrap_or_else(RoutingOutcome::continue_routing);
+
+        if response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, tui_pages::PickerEffect::Activate(_)))
+        {
+            return Self::activate_picker_selection(
+                state,
+                orchestrator,
+                router,
+                terminal,
+                grpc,
+                command_resolver,
+                navigation_state,
+                config,
+                buffer,
+                action_ticket,
+            );
+        }
+
+        RoutingOutcome {
+            routing: response.routing,
+            effects: Vec::new(),
+            execution: tui_pages::ActionExecution::Completed,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn activate_picker_selection(
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        terminal: &mut TerminalCore,
+        grpc: &mut GrpcClient,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        // The keybinding reference answers for its own rows. A reference-only
+        // row documents a verb the keymap cannot dispatch: it leaves the
+        // overlay open so browsing continues, rather than falling through to
+        // the page handling below, which is about entirely different pickers.
+        if orchestrator
+            .with_picker(crate::picker::ClientPickerExt::is_keybindings_mode)
+            .unwrap_or(false)
+        {
+            let selected = orchestrator
+                .with_picker(crate::command_palette::keybindings::selected_action)
+                .flatten();
+            let Some(selected_action) = selected else {
+                return RoutingOutcome::none();
+            };
+            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+            let outcome = Self::route_global(
+                selected_action,
+                state,
+                orchestrator,
+                router,
+                terminal,
+                grpc,
+                command_resolver,
+                navigation_state,
+                config,
+                action_ticket,
+            );
+            return if outcome.routing == ActionRouting::Continue {
+                RoutingOutcome::none()
+            } else {
+                outcome
+            };
+        }
+
+        if matches!(router.current, Page::AddValidation(_)) {
+            return Self::handle_app_action(
+                AppAction::SelectAddValidationLibrarySearchResult,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            )
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none);
+        }
+        if matches!(router.current, Page::AddValidationSet(_)) {
+            return Self::handle_app_action(
+                AppAction::SelectAddValidationSetLibrarySearchResult,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            )
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none);
+        }
+        crate::picker::logic::select_picker_entry(state, orchestrator, grpc, router)
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn route_focus_navigation(
+        nav: &KeybindDefaults,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        grpc: &mut GrpcClient,
+        config: &Config,
+        buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        match nav {
+            KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
+                orchestrator.apply_client_focus_intent(FocusIntent::Prev);
+                RoutingOutcome::none()
+            }
+            KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
+                orchestrator.apply_client_focus_intent(FocusIntent::Next);
+                orchestrator.with_picker_mut(|picker| {
+                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
+                        state, grpc, picker,
+                    );
+                });
+                RoutingOutcome::none()
+            }
+            KeybindDefaults::Select => {
+                let current_focus = orchestrator.current_target();
+
+                if let Some(FocusTarget::DialogButton(index)) = current_focus {
+                    if let Some(dialog_data) = orchestrator.get_dialog_data() {
+                        if !dialog_data.buttons.is_empty() {
+                            let purpose = orchestrator.get_dialog_purpose();
+                            orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                            return Self::handle_dialog_result(
+                                DialogResult::Selected { purpose, index },
+                                state,
+                                buffer,
+                                router,
+                                Some(orchestrator),
+                            )
+                            .map(|app_action| {
+                                Self::dispatch_app_action(
+                                    app_action,
+                                    state,
+                                    orchestrator,
+                                    grpc,
+                                    router,
+                                    config,
+                                    buffer,
+                                    action_ticket,
+                                )
+                            })
+                            .unwrap_or_else(RoutingOutcome::none);
+                        }
+                    }
+                }
+
+                orchestrator.apply_client_focus_intent(FocusIntent::Activate);
+                RoutingOutcome::none()
+            }
+            KeybindDefaults::Escape => {
+                if orchestrator.is_inside_section() {
+                    orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
+                }
+                orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                RoutingOutcome::none()
+            }
+        }
+    }
+
+}

@@ -11,3 +11,4 @@ docs/diagrams
 *.csv
 *.log
 check.md
+/TECHNICAL_DEBT_REVIEW.md

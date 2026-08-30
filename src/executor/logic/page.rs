@@ -1,0 +1,391 @@
+impl ActionExecutor {
+    fn route_page(
+        action: ResolvedAction,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        router: &mut Router,
+        grpc: &mut GrpcClient,
+        buffer: &mut BufferState,
+        config: &Config,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        let focus = orchestrator.current_target();
+
+        if matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::ToggleGridView
+            ))
+        ) {
+            let Page::Form(path) = &router.current else {
+                return RoutingOutcome::none();
+            };
+            let path = path.clone();
+            crate::pages::forms::widgets::toggle_grid(state, grpc, &path);
+            return RoutingOutcome::none();
+        }
+
+        if let Page::Form(path) = &router.current
+            && crate::pages::forms::widgets::blocks_form_action(state, path, &action)
+        {
+            // Buffer and pane actions are routed globally. Everything arriving
+            // here is a server-facing form operation and stays disabled in the grid.
+            return RoutingOutcome::none();
+        }
+
+        // Check if this is a button activation (Select on a focused button)
+        if Self::is_button_select(&action, &focus) {
+            let button_name = match focus {
+                Some(FocusTarget::Button(name)) => name,
+                _ => return RoutingOutcome::continue_routing(),
+            };
+
+            let result = match &mut router.current {
+                Page::Intro(page) => page.handle_button(button_name),
+                Page::Auth(page) => page.handle_button(button_name),
+                Page::Login(page) => page.handle_button(button_name),
+                Page::Register(page) => page.handle_button(button_name),
+                Page::ChangePassword(page) => page.handle_button(button_name),
+                Page::AddValidation(page) => page.handle_button(button_name),
+                Page::AddValidationSet(page) => page.handle_button(button_name),
+                Page::AddValidationRule(page) => page.handle_button(button_name),
+                Page::AddValidationRulePicker(page) => page.handle_button(button_name),
+                Page::AddLogic(page) => page.handle_button(button_name),
+                Page::AddTable(page) => page.handle_button(button_name),
+                Page::Import(page) => page.handle_button(button_name),
+                Page::Export(page) => page.handle_button(button_name),
+                Page::Admin(page) => page.handle_button(button_name),
+                Page::NonAdmin(page) => page.handle_button(button_name),
+                Page::Print(page) => page.handle_button(button_name),
+                Page::PrintPreview(page) => page.handle_button(button_name),
+                Page::Form(_) | Page::Preview(_) => Ok(PageActionResult::unhandled()),
+            };
+
+            return match result {
+                Ok(page_result) => Self::apply_page_result(
+                    page_result,
+                    state,
+                    orchestrator,
+                    grpc,
+                    router,
+                    config,
+                    buffer,
+                    action_ticket,
+                ),
+                Err(e) => {
+                    tracing::error!("Button error: {}", e);
+                    RoutingOutcome::none()
+                }
+            };
+        }
+
+        if matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggle
+            ))
+        ) {
+            if let Page::AddLogic(page) = &mut router.current {
+                crate::picker::logic::toggle_add_logic_dependency_picker(state, orchestrator, page);
+                return RoutingOutcome::none();
+            }
+
+            if let Page::Form(path) = &router.current {
+                crate::picker::logic::toggle_form_picker(
+                    state,
+                    orchestrator,
+                    grpc,
+                    path,
+                    crate::picker::FormPickerSearchScope::ProfileWide,
+                    None,
+                );
+                return RoutingOutcome::none();
+            }
+
+            if let Page::Print(page) = &router.current {
+                crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
+                return RoutingOutcome::none();
+            }
+
+            if let Page::PrintPreview(page) = &router.current {
+                crate::picker::logic::toggle_document_picker(
+                    state,
+                    orchestrator,
+                    grpc,
+                    page,
+                    false,
+                );
+                return RoutingOutcome::none();
+            }
+        }
+
+        if matches!(
+            action,
+            ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::PickerToggleCurrent
+            ))
+        ) {
+            if let Page::AddLogic(page) = &mut router.current {
+                crate::picker::logic::toggle_add_logic_dependency_picker(state, orchestrator, page);
+                return RoutingOutcome::none();
+            }
+
+            if let Page::Form(path) = &router.current {
+                crate::picker::logic::toggle_form_picker(
+                    state,
+                    orchestrator,
+                    grpc,
+                    path,
+                    crate::picker::FormPickerSearchScope::CurrentTable,
+                    Some(config.picker.default_order_by.as_str()),
+                );
+                return RoutingOutcome::none();
+            }
+
+            if let Page::Print(page) = &router.current {
+                crate::picker::logic::toggle_print_picker(state, orchestrator, grpc, page);
+                return RoutingOutcome::none();
+            }
+
+            if let Page::PrintPreview(page) = &router.current {
+                crate::picker::logic::toggle_document_picker(state, orchestrator, grpc, page, true);
+                return RoutingOutcome::none();
+            }
+        }
+
+        // Normal keybind handling
+        let result = match &mut router.current {
+            Page::Auth(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Login(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Register(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::ChangePassword(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddValidation(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddValidationSet(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddValidationRule(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddValidationRulePicker(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddLogic(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::AddTable(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Import(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Export(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Admin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::NonAdmin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Print(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::PrintPreview(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                &action,
+            ),
+            Page::Form(path) => {
+                if matches!(
+                    action,
+                    ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
+                ) {
+                    let applied_suggestion = state.editor_for_path(path).is_some_and(|editor| {
+                        if editor.is_suggestions_open() {
+                            let _ = editor.apply_suggestion();
+                            true
+                        } else {
+                            false
+                        }
+                    });
+
+                    if applied_suggestion {
+                        crate::pages::forms::logic::handle_canvas_side_effects(
+                            state,
+                            grpc,
+                            path,
+                            &CanvasAction::Intent(tui_pages::InteractionIntent::Select),
+                        );
+                        Ok(PageActionResult::none())
+                    } else {
+                        Ok(crate::pages::forms::logic::handle_form_action(
+                            &action, path, state,
+                        ))
+                    }
+                } else {
+                    Ok(crate::pages::forms::logic::handle_form_action(
+                        &action, path, state,
+                    ))
+                }
+            }
+            _ => Ok(PageActionResult::unhandled()),
+        };
+
+        match result {
+            Ok(page_result) => Self::apply_page_result(
+                page_result,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+                action_ticket,
+            ),
+            Err(e) => {
+                tracing::error!("Page action error: {}", e);
+                RoutingOutcome::none()
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_page_result(
+        page_result: PageActionResult,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        config: &Config,
+        buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        if let Some(intent) = page_result.focus_intent {
+            orchestrator.apply_client_focus_intent(intent);
+        }
+        let dispatched = page_result
+            .app_action
+            .map(|app_action| {
+                Self::dispatch_app_action(
+                    app_action,
+                    state,
+                    orchestrator,
+                    grpc,
+                    router,
+                    config,
+                    buffer,
+                    action_ticket,
+                )
+            })
+            .unwrap_or_else(RoutingOutcome::none);
+        RoutingOutcome {
+            routing: page_result.routing,
+            effects: dispatched.effects,
+            execution: dispatched.execution,
+        }
+    }
+
+    fn dispatch_app_action(
+        action: AppAction,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        config: &Config,
+        buffer: &mut BufferState,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> RoutingOutcome<AppAction> {
+        match action {
+            form_action @ (AppAction::FormSave { .. }
+            | AppAction::FormSaveAndChangePosition { .. }
+            | AppAction::FormRevert { .. }
+            | AppAction::FormRevertAndChangePosition { .. }
+            | AppAction::FormChangePosition { .. }
+            | AppAction::FormFetchData { .. }
+            | AppAction::TriggerDeleteFormRow { .. }
+            | AppAction::ArchiveFormRow { .. }) => {
+                let execution = crate::pages::forms::logic::handle_side_effect(
+                    state,
+                    grpc,
+                    orchestrator,
+                    form_action,
+                    action_ticket,
+                );
+                RoutingOutcome::none().with_execution(execution)
+            }
+            AppAction::FormGoToDefinition { path } => {
+                crate::pages::forms::definition::go_to_definition(state, &path)
+            }
+            AppAction::Navigate(_)
+            | AppAction::OpenAddValidation { .. }
+            | AppAction::OpenAddValidationSet { .. }
+            | AppAction::OpenAddValidationRule { .. }
+            | AppAction::OpenAddValidationRuleForSet { .. }
+            | AppAction::OpenAddTable { .. }
+            | AppAction::OpenAddLogic { .. }
+            | AppAction::OpenExport { .. }
+            | AppAction::NextBuffer
+            | AppAction::PreviousBuffer
+            | AppAction::CloseCurrentBuffer
+            | AppAction::DiscardAndCloseCurrentFormRow => RoutingOutcome::effect(action),
+            _ => Self::handle_app_action(
+                action,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                config,
+                buffer,
+            )
+            .map(RoutingOutcome::effect)
+            .unwrap_or_else(RoutingOutcome::none),
+        }
+    }
+    fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
+        matches!(
+            action,
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
+        ) && matches!(focus, Some(FocusTarget::Button(_)))
+    }
+
+}
