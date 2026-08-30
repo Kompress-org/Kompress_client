@@ -622,6 +622,8 @@ pub fn toggle_document_picker(
                 schema_id,
                 limit: 200,
                 template_name: template_name.clone(),
+                source_profile_name: None,
+                source_table_name: None,
             },
         ))
     });

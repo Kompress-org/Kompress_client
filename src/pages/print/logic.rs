@@ -500,6 +500,7 @@ fn build_save_document_request(
         source_records: source_records(page, app_state),
         template_name: template.name.clone(),
         data_json,
+        expected_template_version_id: 0,
     })
 }
 

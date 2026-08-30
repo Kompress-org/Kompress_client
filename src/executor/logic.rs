@@ -2362,6 +2362,8 @@ impl ActionExecutor {
                             schema_id: None,
                             limit: 200,
                             template_name: None,
+                            source_profile_name: None,
+                            source_table_name: None,
                         },
                     ))
                 });
