@@ -375,7 +375,7 @@ pub fn render_form_grid(
     grid: &FormGridState,
     table_name: &str,
     theme: &Theme,
-    focused: bool,
+    _focused: bool,
 ) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -404,11 +404,7 @@ pub fn render_form_grid(
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(if focused {
-            theme.border_active
-        } else {
-            theme.border
-        });
+        .border_style(theme.border);
     let inner = block.inner(chunks[1]);
     f.render_widget(block, chunks[1]);
 
