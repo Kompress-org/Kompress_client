@@ -114,7 +114,7 @@ fn plain_char_in_picker_mode_returns_type_passthrough() {
 #[test]
 fn plain_char_ignores_general_binding_when_text_input_is_accepted() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.general, "save", &["j"]);
+        bind(keybindings.mode_mut("general"), "save", &["j"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -135,7 +135,7 @@ fn plain_char_ignores_general_binding_when_text_input_is_accepted() {
 #[test]
 fn same_plain_char_uses_general_binding_when_text_input_is_not_accepted() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.general, "save", &["j"]);
+        bind(keybindings.mode_mut("general"), "save", &["j"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -156,7 +156,7 @@ fn same_plain_char_uses_general_binding_when_text_input_is_not_accepted() {
 #[test]
 fn non_text_keybinding_resolves_while_text_input_is_accepted() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.ins, "exit_edit_mode", &["esc"]);
+        bind(keybindings.mode_mut("ins"), "exit_edit_mode", &["esc"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -177,8 +177,8 @@ fn non_text_keybinding_resolves_while_text_input_is_accepted() {
 #[test]
 fn first_mode_binding_wins_for_same_key() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.nor, "next_field", &["tab"]);
-        bind(&mut keybindings.ins, "move_next", &["tab"]);
+        bind(keybindings.mode_mut("nor"), "next_field", &["tab"]);
+        bind(keybindings.mode_mut("ins"), "move_next", &["tab"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -199,7 +199,7 @@ fn first_mode_binding_wins_for_same_key() {
 #[test]
 fn insert_mode_tab_can_resolve_insert_specific_binding() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.ins, "move_next", &["tab"]);
+        bind(keybindings.mode_mut("ins"), "move_next", &["tab"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -222,7 +222,7 @@ fn insert_mode_tab_can_resolve_insert_specific_binding() {
 #[test]
 fn multi_key_prefix_returns_wait_with_hints() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.nor, "save", &["g g"]);
+        bind(keybindings.mode_mut("nor"), "save", &["g g"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -241,7 +241,7 @@ fn multi_key_prefix_returns_wait_with_hints() {
 #[test]
 fn completed_multi_key_sequence_returns_execute() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.nor, "save", &["g g"]);
+        bind(keybindings.mode_mut("nor"), "save", &["g g"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -258,7 +258,7 @@ fn completed_multi_key_sequence_returns_execute() {
 #[test]
 fn invalid_multi_key_continuation_returns_cancel() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.nor, "save", &["g g"]);
+        bind(keybindings.mode_mut("nor"), "save", &["g g"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -272,7 +272,7 @@ fn invalid_multi_key_continuation_returns_cancel() {
 #[test]
 fn multi_key_sequence_resets_after_completion() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.nor, "save", &["g g"]);
+        bind(keybindings.mode_mut("nor"), "save", &["g g"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 
@@ -290,7 +290,7 @@ fn multi_key_sequence_resets_after_completion() {
 #[test]
 fn common_mode_in_stack_provides_fallback() {
     let config = config_with_bindings(|keybindings| {
-        bind(&mut keybindings.common, "save", &["ctrl+s"]);
+        bind(keybindings.mode_mut("common"), "save", &["ctrl+s"]);
     });
     let mut pipeline = input_registry::build_pipeline(&config);
 

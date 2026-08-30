@@ -109,10 +109,8 @@ fn by_mode(bindings: &[(String, String)]) -> String {
 }
 
 pub fn build_picker(config: &Config) -> Result<PickerData, String> {
-    let keybinding_toml = config
-        .library_keybinding_toml()
-        .map_err(|error| error.to_string())?;
-    let keybinding_config = tui_pages::KeybindingConfig::from_toml(&keybinding_toml)
+    let keybinding_config = config
+        .keybinding_config()
         .map_err(|error| error.to_string())?;
     let action_registry = crate::interaction::actions::action_registry();
     let (_store, effective_registry, _report) = tui_pages::BindingStore::with_user_config(

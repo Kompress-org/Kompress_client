@@ -3,7 +3,7 @@
 // Keep these test-local so the main codebase stays clean.
 
 use client::config::binds::config::{
-    ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings,
+    AppKeybindings, ColorsConfig, CommandAliases, Config, EditorConfig,
 };
 use client::dialog::state::DialogData;
 use client::focus_manager::ClientFocusManager;
@@ -42,8 +42,8 @@ pub fn input_orchestrator() -> &'static mut ClientFocusManager {
     focus_manager
 }
 
-pub fn config_with_bindings(configure: impl FnOnce(&mut ModeKeybindings)) -> Config {
-    let mut keybindings = ModeKeybindings::default();
+pub fn config_with_bindings(configure: impl FnOnce(&mut AppKeybindings)) -> Config {
+    let mut keybindings = AppKeybindings::default();
     configure(&mut keybindings);
 
     Config {

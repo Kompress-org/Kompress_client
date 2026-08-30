@@ -3,7 +3,7 @@
 use crate::common::FocusManagerTestExt;
 use client::bottom_panel::handler::CommandHandler;
 use client::config::binds::config::{
-    ColorsConfig, CommandAliases, Config, EditorConfig, ModeKeybindings,
+    AppKeybindings, ColorsConfig, CommandAliases, Config, EditorConfig,
 };
 use client::executor::overlay_input::{
     NavigationDirection, OverlayInputResult, OverlaySubmission, is_input_overlay, route_backspace,
@@ -21,7 +21,7 @@ type CommandResolver = TuiCommandResolver<ResolvedAction>;
 
 fn command_resolver() -> CommandResolver {
     let config = Config {
-        keybindings: ModeKeybindings::default(),
+        keybindings: AppKeybindings::default(),
         colors: ColorsConfig::default(),
         i18n: Default::default(),
         editor: EditorConfig::default(),

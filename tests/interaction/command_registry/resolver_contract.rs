@@ -3,7 +3,7 @@
 //! Contract tests for command resolution through tui-pages.
 
 use client::config::binds::config::Config;
-use client::config::binds::config::{ColorsConfig, CommandAliases, EditorConfig, ModeKeybindings};
+use client::config::binds::config::{AppKeybindings, ColorsConfig, CommandAliases, EditorConfig};
 use client::interaction::action::ResolvedAction;
 use client::interaction::command_registry;
 use tui_pages::{CommandResolver as TuiCommandResolver, CommandResponse as TuiCommandResponse};
@@ -19,7 +19,7 @@ fn make_resolver() -> CommandResolver {
 /// Helper to get a minimal config
 fn make_config() -> Config {
     Config {
-        keybindings: ModeKeybindings::default(),
+        keybindings: AppKeybindings::default(),
         colors: ColorsConfig::default(),
         i18n: Default::default(),
         editor: EditorConfig::default(),

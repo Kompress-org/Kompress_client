@@ -4,7 +4,7 @@
 
 use crate::interaction::input_registry;
 use client::config::binds::config::{
-    ColorsConfig, CommandAliases, Config, EditorConfig, EditorKeybindingMode, ModeKeybindings,
+    AppKeybindings, ColorsConfig, CommandAliases, Config, EditorConfig, EditorKeybindingMode,
 };
 use client::interaction::action::{KeybindAction, ResolvedAction};
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -18,7 +18,7 @@ fn key_chord(code: KeyCode, modifiers: KeyModifiers) -> KeyChord {
 /// Helper to create a minimal config
 fn make_config() -> Config {
     Config {
-        keybindings: ModeKeybindings::default(),
+        keybindings: AppKeybindings::default(),
         colors: ColorsConfig::default(),
         i18n: Default::default(),
         editor: EditorConfig::default(),
@@ -31,18 +31,12 @@ fn make_config() -> Config {
     }
 }
 
-/// Helper to add bindings to a specific mode in ModeKeybindings
-fn add_binding_to_mode(keybindings: &mut ModeKeybindings, mode: &str, action: &str, binding: &str) {
-    let mode_map = match mode {
-        "general" => &mut keybindings.general,
-        "nor" => &mut keybindings.nor,
-        "ins" => &mut keybindings.ins,
-        "sel" => &mut keybindings.sel,
-        "command" => &mut keybindings.command,
-        "picker" => &mut keybindings.picker,
-        "common" => &mut keybindings.common,
-        "global" => &mut keybindings.global,
-        _ => return,
+/// Helper to add bindings to a specific application keybinding mode.
+fn add_binding_to_mode(keybindings: &mut AppKeybindings, mode: &str, action: &str, binding: &str) {
+    let mode_map = if mode == "global" {
+        &mut keybindings.global
+    } else {
+        keybindings.mode_mut(mode)
     };
     mode_map
         .entry(action.to_string())

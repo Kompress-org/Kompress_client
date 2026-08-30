@@ -51,10 +51,9 @@ impl EventHandler {
     pub fn new(config: &Config, action_macros_toml: &str) -> Result<Self> {
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
 
-        // The client's unified `[keybindings.*]` / `[editor]` config is translated
-        // into the `[keymap.*]` + `[canvas]` schema tui-pages understands (see
-        // `Config::library_keybinding_toml`).
-        let kb_toml = config.library_keybinding_toml()?;
+        // komp-app parses the application's keybindings; the client supplies
+        // the TUI-only canvas preset before handing structured data to tui-pages.
+        let keybinding_config = config.keybinding_config()?;
 
         let mut tui: ClientTuiPages = TuiPages::builder(AppView::Intro)
             .pages(ClientPageProvider)
@@ -79,7 +78,7 @@ impl EventHandler {
                 key_mode_id(KeyMode::General),
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
             )
-            .keybindings_toml(&kb_toml)
+            .keybindings_config(keybinding_config)
             .map_err(anyhow::Error::new)?
             .build();
         tui.commands = command_registry::build_resolver(config, 400);

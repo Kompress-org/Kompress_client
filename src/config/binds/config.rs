@@ -1,18 +1,16 @@
 // src/config/binds/config.rs
 
 use anyhow::{Context, Result};
-use serde::de::Error as DeError;
-use serde::ser::SerializeMap;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use toml::{Value, map::Map};
+#[cfg(test)]
+use toml::Value;
 
 /// Editor paradigm. A single, editor-wide setting (`[editor] keybinding_mode`)
 /// that drives both the navigation keymap and the modal text-editing engine —
 /// the user never has to know that internally one half is "pages" and the other
-/// is "canvas". The translation to tui-pages' schema happens in
-/// [`Config::library_keybinding_toml`].
+/// is "canvas". The structured tui-pages configuration is built by
+/// [`Config::keybinding_config`].
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum EditorKeybindingMode {
     #[serde(rename = "default")]
@@ -249,111 +247,14 @@ pub struct CommandAliases {
 
 /// The user-facing keybindings, one section per mode, exactly as written in
 /// `config.toml`. The user binds action names to keys here without caring which
-/// engine ultimately owns each action; [`Config::library_keybinding_toml`] does
+/// engine ultimately owns each action; [`Config::keybinding_config`] does
 /// that split when feeding tui-pages.
-#[derive(Debug, Default)]
-pub struct ModeKeybindings {
-    // `global` is flattened into the top-level `[keybindings]` table, so its
-    // entries are bare arrays. TOML requires values before sub-tables, so it must
-    // serialize first — keep it as the first field.
-    pub global: HashMap<String, Vec<String>>,
-    pub general: HashMap<String, Vec<String>>,
-    pub nor: HashMap<String, Vec<String>>,
-    pub ins: HashMap<String, Vec<String>>,
-    pub sel: HashMap<String, Vec<String>>,
-    pub command: HashMap<String, Vec<String>>,
-    pub picker: HashMap<String, Vec<String>>,
-    pub common: HashMap<String, Vec<String>>,
-}
-
-impl<'de> Deserialize<'de> for ModeKeybindings {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let raw = HashMap::<String, toml::Value>::deserialize(deserializer)?;
-        let mut keybindings = ModeKeybindings::default();
-
-        for (key, value) in raw {
-            match (key.as_str(), value) {
-                ("general", value) => keybindings.general = mode_table("general", value)?,
-                ("nor", value) => keybindings.nor = mode_table("nor", value)?,
-                ("ins", value) => keybindings.ins = mode_table("ins", value)?,
-                ("sel", value) => keybindings.sel = mode_table("sel", value)?,
-                ("command", value) => keybindings.command = mode_table("command", value)?,
-                ("picker", value) => keybindings.picker = mode_table("picker", value)?,
-                ("common", value) => keybindings.common = mode_table("common", value)?,
-                (mode, value) if value.is_table() => {
-                    return Err(D::Error::custom(format!(
-                        "unknown keybindings mode {mode:?}"
-                    )));
-                }
-                (action, value) => {
-                    keybindings
-                        .global
-                        .insert(action.to_string(), key_list(action, value)?);
-                }
-            }
-        }
-
-        Ok(keybindings)
-    }
-}
-
-impl Serialize for ModeKeybindings {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        let known_modes = [
-            ("general", &self.general),
-            ("nor", &self.nor),
-            ("ins", &self.ins),
-            ("sel", &self.sel),
-            ("command", &self.command),
-            ("picker", &self.picker),
-            ("common", &self.common),
-        ];
-        let mode_count = known_modes
-            .iter()
-            .filter(|(_, bindings)| !bindings.is_empty())
-            .count();
-
-        let mut map = serializer.serialize_map(Some(self.global.len() + mode_count))?;
-        for (action, keys) in &self.global {
-            map.serialize_entry(action, keys)?;
-        }
-        for (mode, bindings) in known_modes {
-            if !bindings.is_empty() {
-                map.serialize_entry(mode, bindings)?;
-            }
-        }
-        map.end()
-    }
-}
-
-fn mode_table<E>(mode: &str, value: toml::Value) -> Result<HashMap<String, Vec<String>>, E>
-where
-    E: DeError,
-{
-    value
-        .try_into()
-        .map_err(|err| E::custom(format!("invalid keybindings.{mode} table: {err}")))
-}
-
-fn key_list<E>(action: &str, value: toml::Value) -> Result<Vec<String>, E>
-where
-    E: DeError,
-{
-    value
-        .try_into()
-        .map_err(|err| E::custom(format!("invalid keybindings.{action} binding list: {err}")))
-}
+pub use komp_app::keybindings::AppKeybindings;
 
 #[derive(Debug, Deserialize, Serialize, Default)]
 pub struct Config {
     #[serde(rename = "keybindings", default)]
-    pub keybindings: ModeKeybindings,
+    pub keybindings: AppKeybindings,
     #[serde(default)]
     pub colors: ColorsConfig,
     #[serde(default)]
@@ -380,26 +281,6 @@ pub struct StorageConfig {
     pub output_dir: Option<PathBuf>,
 }
 
-fn keys_to_value(keys: &[String]) -> Value {
-    Value::Array(keys.iter().cloned().map(Value::String).collect())
-}
-
-fn insert_keybinding_section(
-    keymap: &mut Map<String, Value>,
-    mode: &str,
-    bindings: &HashMap<String, Vec<String>>,
-) {
-    if bindings.is_empty() {
-        return;
-    }
-
-    let mut section = Map::new();
-    for (action, keys) in bindings {
-        section.insert(action.clone(), keys_to_value(keys));
-    }
-    keymap.insert(mode.to_string(), Value::Table(section));
-}
-
 impl Config {
     pub fn config_path() -> Result<PathBuf> {
         Ok(crate::config::storage::ClientPaths::discover()?.config_file())
@@ -423,45 +304,29 @@ impl Config {
         Ok(config)
     }
 
-    /// Translate the user-facing `[keybindings.*]` / `[editor]` config into the
-    /// schema tui-pages understands (`[keymap.*]` + `[canvas] preset`). This is a
-    /// straight rename — every section, including the modal `nor`/`ins`/`sel`
-    /// ones, becomes a `[keymap.<mode>]` table, and `editor.keybinding_mode`
-    /// becomes the `[canvas] preset`.
+    /// Build the structured keybinding configuration consumed by tui-pages.
+    /// komp-app performs the application-to-generic keymap translation, while
+    /// this TUI client supplies its canvas preset.
     ///
     /// tui-pages does the canvas-vs-keymap split itself: any binding in a modal
     /// section that names a canvas action is auto-routed to the modal editor (see
-    /// `KeybindingConfig::from_toml`). So the user — and this client — never have
-    /// to know which engine owns a given action.
+    /// `KeybindingConfig::from_keymap_with_canvas_preset`). So the user — and
+    /// this client — never have to know which engine owns a given action.
     ///
-    /// The result is fed to `TuiPages::builder().keybindings_toml(..)` and
-    /// `KeybindingConfig::from_toml(..)`.
-    pub fn library_keybinding_toml(&self) -> Result<String> {
-        let kb = &self.keybindings;
-        let mut keymap = Map::new();
-        insert_keybinding_section(&mut keymap, "global", &kb.global);
-        insert_keybinding_section(&mut keymap, "general", &kb.general);
-        insert_keybinding_section(&mut keymap, "common", &kb.common);
-        insert_keybinding_section(&mut keymap, "command", &kb.command);
-        insert_keybinding_section(&mut keymap, "picker", &kb.picker);
-        insert_keybinding_section(&mut keymap, "nor", &kb.nor);
-        insert_keybinding_section(&mut keymap, "ins", &kb.ins);
-        insert_keybinding_section(&mut keymap, "sel", &kb.sel);
-
-        let mut root = Map::new();
-        if !keymap.is_empty() {
-            root.insert("keymap".to_string(), Value::Table(keymap));
+    /// The result is fed directly to `TuiPages::builder().keybindings_config(..)`.
+    pub fn keybinding_config(&self) -> Result<tui_pages::KeybindingConfig> {
+        let parsed = self.keybindings.to_document();
+        if !parsed.issues.is_empty() {
+            anyhow::bail!(
+                "invalid application keybindings: {}",
+                parsed.issues.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+            );
         }
-
-        let mut canvas = Map::new();
-        canvas.insert(
-            "preset".to_string(),
-            Value::String(self.editor.keybinding_mode.canvas_preset().to_string()),
-        );
-        root.insert("canvas".to_string(), Value::Table(canvas));
-
-        toml::to_string(&Value::Table(root))
-            .context("failed to build keybinding TOML for tui-pages")
+        tui_pages::KeybindingConfig::from_keymap_with_canvas_preset(
+            parsed.document,
+            self.editor.keybinding_mode.canvas_preset(),
+        )
+        .map_err(anyhow::Error::new)
     }
 }
 
@@ -474,11 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn translates_unified_config_into_library_schema() {
-        // The user writes one keybindings table + an editor mode; the client
-        // renames sections to the `[keymap.*]` + `[canvas] preset` schema. The
-        // canvas-vs-keymap split is tui-pages' job, so even modal bindings stay
-        // under `[keymap.*]` here.
+    fn builds_structured_tui_pages_config() {
         let config = config_from(
             r#"
 [keybindings]
@@ -495,8 +356,9 @@ undo = ["ctrl+z"]
 keybinding_mode = "helix"
 "#,
         );
-        let toml_out = config.library_keybinding_toml().unwrap();
-        let value: Value = toml::from_str(&toml_out).unwrap();
+        let parsed = config.keybinding_config().unwrap();
+        let keymap_toml = parsed.keymap.to_toml().unwrap();
+        let value: Value = toml::from_str(&keymap_toml).unwrap();
 
         // Global bare keys land under [keymap.global].
         assert_eq!(
@@ -507,27 +369,17 @@ keybinding_mode = "helix"
             value["keymap"]["general"]["nav_up"],
             Value::Array(vec![Value::String("up".into())])
         );
-        // Both modal bindings stay under [keymap.nor]; tui-pages routes `undo` to
-        // the canvas engine when it parses this.
         assert_eq!(
             value["keymap"]["nor"]["previous_entry"],
             Value::Array(vec![Value::String("q".into())])
         );
-        assert_eq!(
-            value["keymap"]["nor"]["undo"],
-            Value::Array(vec![Value::String("ctrl+z".into())])
-        );
-        assert!(
-            value
-                .get("canvas")
-                .and_then(|c| c.get("bindings"))
-                .is_none()
-        );
-        assert_eq!(value["canvas"]["preset"], Value::String("helix".into()));
+        assert!(value["keymap"]["nor"].get("undo").is_none());
+        assert_eq!(parsed.canvas_preset.to_string(), "helix");
+        assert!(parsed.canvas_overrides_toml.contains("undo"));
     }
 
     #[test]
-    fn library_toml_parses_through_tui_pages() {
+    fn structured_config_builds_canvas_profile() {
         let config = config_from(
             r#"
 [keybindings.general]
@@ -537,23 +389,26 @@ nav_up = ["up"]
 keybinding_mode = "vim"
 "#,
         );
-        let toml_out = config.library_keybinding_toml().unwrap();
-        // tui-pages must accept what we emit, including the canvas preset.
-        let parsed = tui_pages::KeybindingConfig::from_toml(&toml_out).unwrap();
+        let parsed = config.keybinding_config().unwrap();
         assert!(parsed.canvas_profile().is_ok());
     }
 
     #[test]
-    fn unknown_keybinding_modes_are_rejected() {
-        let err = toml::from_str::<Config>(
+    fn frontend_specific_keybinding_modes_are_preserved() {
+        let config = config_from(
             r#"
 [keybindings.custom_mode]
 custom_action = ["ctrl+x"]
 "#,
-        )
-        .unwrap_err();
+        );
+        let parsed = config.keybinding_config().unwrap();
+        let keymap_toml = parsed.keymap.to_toml().unwrap();
+        let value: Value = toml::from_str(&keymap_toml).unwrap();
 
-        assert!(err.to_string().contains("unknown keybindings mode"));
+        assert_eq!(
+            value["keymap"]["custom_mode"]["custom_action"],
+            Value::Array(vec![Value::String("ctrl+x".into())])
+        );
     }
 
     #[test]

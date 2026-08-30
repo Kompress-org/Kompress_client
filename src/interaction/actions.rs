@@ -15,7 +15,8 @@
 //! keymap. The user binds it in the same `[keybindings.*]` config sections as
 //! everything else; tui-pages recognizes canvas-action names in the modal
 //! sections and routes them to the canvas layer itself (see
-//! `KeybindingConfig::from_toml`), so the client doesn't special-case them.
+//! `KeybindingConfig::from_keymap_with_canvas_preset`), so the client doesn't
+//! special-case them.
 
 use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, KeybindDefaults,
@@ -363,7 +364,7 @@ mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
     use tui_pages::{
-        BindingNotice, BindingStore, InputPipeline, KeybindingConfig, PipelineResponse,
+        BindingNotice, BindingStore, InputPipeline, PipelineResponse,
     };
 
     /// Every `[keymap.*]` action name in the shipped `config.toml` must resolve
@@ -374,10 +375,9 @@ mod tests {
         let raw = include_str!("../../default_config.toml");
         let client_config: crate::config::binds::config::Config =
             toml::from_str(raw).expect("config.toml parses into client Config");
-        let kb_toml = client_config
-            .library_keybinding_toml()
-            .expect("config.toml translates to library schema");
-        let config = KeybindingConfig::from_toml(&kb_toml).expect("config.toml keymap parses");
+        let config = client_config
+            .keybinding_config()
+            .expect("config.toml translates to tui-pages configuration");
         let (_store, _registry, report) =
             BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
                 .expect("binding store builds");
@@ -409,8 +409,7 @@ enter_command_mode = [":"]
 "#,
         )
         .unwrap();
-        let kb_toml = client_config.library_keybinding_toml().unwrap();
-        let config = KeybindingConfig::from_toml(&kb_toml).unwrap();
+        let config = client_config.keybinding_config().unwrap();
         let (_store, registry, _report) =
             BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
                 .unwrap();
@@ -435,10 +434,9 @@ enter_command_mode = [":"]
         let raw = include_str!("../../default_config.toml");
         let client_config: crate::config::binds::config::Config =
             toml::from_str(raw).expect("config.toml parses into client Config");
-        let kb_toml = client_config
-            .library_keybinding_toml()
-            .expect("config.toml translates to library schema");
-        let config = KeybindingConfig::from_toml(&kb_toml).expect("config.toml keymap parses");
+        let config = client_config
+            .keybinding_config()
+            .expect("config.toml translates to tui-pages configuration");
         let (_store, registry, _report) =
             BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
                 .expect("binding store builds");

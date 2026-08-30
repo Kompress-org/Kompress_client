@@ -3,7 +3,7 @@
 use client::config::binds::config::Config;
 use client::interaction::action::ResolvedAction;
 use client::interaction::actions;
-use tui_pages::{BindingStore, InputPipeline, InputRegistry, KeybindingConfig};
+use tui_pages::{BindingStore, InputPipeline, InputRegistry};
 
 pub fn empty() -> InputRegistry<ResolvedAction> {
     InputRegistry::empty()
@@ -14,11 +14,9 @@ pub fn system_defaults() -> InputRegistry<ResolvedAction> {
 }
 
 pub fn load_from_config(config: &Config) -> InputRegistry<ResolvedAction> {
-    let keybinding_toml = config
-        .library_keybinding_toml()
-        .expect("client keybinding configuration should serialize");
-    let keybinding_config = KeybindingConfig::from_toml(&keybinding_toml)
-        .expect("client keybinding configuration should parse");
+    let keybinding_config = config
+        .keybinding_config()
+        .expect("client keybinding configuration should build");
     let (_store, registry, _report) = BindingStore::with_user_config(
         &actions::builtin_defaults(),
         &keybinding_config,
