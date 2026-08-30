@@ -25,7 +25,7 @@ pub(crate) fn mode_stack_for_focus(
 
     match hint {
         ModeHint::Canvas(_suffix) => {
-            tui_pages::canvas::modes_for_app_mode(current_editor_mode(focus, router, app_state))
+            crate::pages::widgets::canvas_mode_stack(&router.current, app_state, focus)
         }
         ModeHint::Stack(modes) => modes
             .iter()

@@ -394,18 +394,41 @@ pub fn active_canvas_editor_mode(
     focus: Option<&FocusTarget>,
 ) -> AppMode {
     match focus {
-        Some(FocusTarget::CanvasField(id)) => page
-            .canvas_textinput_ref(app_state, *id)
-            .map(CanvasTextInputHost::mode)
-            .or_else(|| {
+        Some(FocusTarget::CanvasField(id)) => {
+            if let Some(input) = page.canvas_textinput_ref(app_state, *id) {
+                if page
+                    .canvas_textinput_entered_ref(app_state, *id)
+                    .is_some_and(|entered| *entered)
+                {
+                    input.mode()
+                } else {
+                    AppMode::Nor
+                }
+            } else {
                 page.canvas_form_editor_ref(app_state, focus, *id)
                     .map(CanvasFormEditorHost::mode)
-            })
-            .unwrap_or(AppMode::Nor),
+                    .unwrap_or(AppMode::Nor)
+            }
+        }
         Some(FocusTarget::InternalCanvasField(id)) => page
             .canvas_textarea_ref(focus, *id)
             .map(CanvasTextAreaHost::mode)
             .unwrap_or(AppMode::Nor),
         _ => AppMode::Nor,
     }
+}
+
+pub fn canvas_mode_stack(
+    page: &Page,
+    app_state: &AppState,
+    focus: Option<&FocusTarget>,
+) -> Vec<tui_pages::ModeId> {
+    let mode = active_canvas_editor_mode(page, app_state, focus);
+    let mut modes = tui_pages::canvas::modes_for_app_mode(mode);
+    if matches!(page, Page::Form(path) if app_state.form_grid_for_path_ref(path).is_some())
+        && mode == AppMode::Nor
+    {
+        modes.insert(1, tui_pages::ModeId::borrowed("general"));
+    }
+    modes
 }
