@@ -309,6 +309,9 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle pasted input")
                         })?
                 };
+                if let Page::Form(path) = &router.current {
+                    app_state.sync_form_grid_input(path);
+                }
                 handle_canvas_mutation(
                     output.canvas_mutation,
                     &router,
@@ -345,6 +348,9 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle key input")
                         })?
                 };
+                if let Page::Form(path) = &router.current {
+                    app_state.sync_form_grid_input(path);
+                }
                 handle_canvas_mutation(
                     output.canvas_mutation,
                     &router,

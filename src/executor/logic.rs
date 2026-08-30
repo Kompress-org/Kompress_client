@@ -424,24 +424,39 @@ impl ActionExecutor {
     ) -> RoutingOutcome<AppAction> {
         if let Page::Form(path) = &router.current
             && state.form_grid_for_path_ref(path).is_some()
-            && matches!(resolution, ActionResolution::CanvasLogic { .. } | ActionResolution::Type(_))
+            && matches!(
+                resolution,
+                ActionResolution::CanvasLogic { .. } | ActionResolution::Type(_)
+            )
         {
-            if let Some(grid) = state.form_grid_for_path(path) {
-                match Self::action_for_resolution(resolution) {
-                    Some(ResolvedAction::Canvas(CanvasAction::MoveUp | CanvasAction::PrevField)) => {
-                        grid.move_up();
+            let path = path.clone();
+            if let Some(grid) = state.form_grid_for_path(&path) {
+                let canvas_action = match Self::action_for_resolution(resolution) {
+                    Some(ResolvedAction::Canvas(action)) => Some(action),
+                    _ => None,
+                };
+                if grid.editing {
+                    if let Some(action) = canvas_action {
+                        grid.dispatch_edit_action(action.clone());
                     }
-                    Some(ResolvedAction::Canvas(CanvasAction::MoveDown | CanvasAction::NextField)) => {
-                        grid.move_down();
+                } else {
+                    match canvas_action {
+                        Some(CanvasAction::MoveUp | CanvasAction::PrevField) => grid.move_up(),
+                        Some(CanvasAction::MoveDown | CanvasAction::NextField) => grid.move_down(),
+                        Some(CanvasAction::MoveLeft) => grid.move_left(),
+                        Some(CanvasAction::MoveRight) => grid.move_right(),
+                        Some(CanvasAction::EnterEditMode) => {
+                            grid.begin_edit(false);
+                        }
+                        Some(CanvasAction::EnterEditModeAfter) => {
+                            grid.begin_edit(true);
+                        }
+                        _ => {}
                     }
-                    Some(ResolvedAction::Canvas(CanvasAction::MoveLeft)) => grid.move_left(),
-                    Some(ResolvedAction::Canvas(CanvasAction::MoveRight)) => grid.move_right(),
-                    _ => {}
                 }
             }
-            // A read-only grid never lets raw input or canvas editing reach the
-            // hidden form. Only the explicit toggle handled by the page layer
-            // can leave this view.
+            // Grid input is applied to its in-memory draft and never reaches
+            // the hidden form until the user toggles back to it.
             return RoutingOutcome::none();
         }
 
@@ -1161,10 +1176,12 @@ impl ActionExecutor {
             match state.toggle_form_grid(&path, grpc) {
                 Ok(true) => {
                     state.interaction.command_message =
-                        "Read-only grid opened; Space+G returns to the form".to_string();
+                        "Grid opened; edit cells with i, then Space+G returns to the form"
+                            .to_string();
                 }
                 Ok(false) => {
-                    state.interaction.command_message = "Form view restored".to_string();
+                    state.interaction.command_message =
+                        "Selected grid row moved to the form; save it there".to_string();
                 }
                 Err(error) => {
                     state.interaction.command_message =
@@ -1184,7 +1201,7 @@ impl ActionExecutor {
             )
         {
             // Buffer and pane actions are routed globally. Everything arriving
-            // here is a form operation and stays disabled in the read-only grid.
+            // here is a server-facing form operation and stays disabled in the grid.
             return RoutingOutcome::none();
         }
 

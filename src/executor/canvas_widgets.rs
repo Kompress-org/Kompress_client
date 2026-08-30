@@ -1,7 +1,9 @@
 use crate::focus_manager::FocusTarget;
 use crate::navigation::{Page, Router};
 use crate::state::app::state::AppState;
-use tui_pages::canvas::{AppMode, CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
+use tui_pages::canvas::{
+    AppMode, CanvasFormEditorHost, CanvasTextAreaHost, CanvasTextInputHost, CanvasWidgetState,
+};
 
 pub struct ActiveCanvasWidgets<'a> {
     pub state: &'a mut AppState,
@@ -45,9 +47,41 @@ pub(crate) fn canvas_form_editor_ref<'a>(
         Page::Import(page) => Some(&page.editor),
         Page::Export(page) => Some(&page.editor),
         Page::PrintPreview(page) if page.editing => Some(&page.editor),
-        Page::Form(path) => app_state
+        Page::Form(path) if app_state.form_grid_for_path_ref(path).is_none() => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor as &dyn CanvasFormEditorHost),
+        _ => None,
+    }
+}
+
+pub(crate) fn canvas_textinput_ref<'a>(
+    router: &'a Router,
+    app_state: &'a AppState,
+    focus_index: usize,
+) -> Option<&'a dyn CanvasTextInputHost> {
+    if focus_index != 0 {
+        return None;
+    }
+    match &router.current {
+        Page::Form(path) => app_state
+            .form_grid_for_path_ref(path)
+            .map(|grid| &grid.cell_input as &dyn CanvasTextInputHost),
+        _ => None,
+    }
+}
+
+pub(crate) fn canvas_textinput_entered_ref<'a>(
+    router: &'a Router,
+    app_state: &'a AppState,
+    focus_index: usize,
+) -> Option<&'a bool> {
+    if focus_index != 0 {
+        return None;
+    }
+    match &router.current {
+        Page::Form(path) => app_state
+            .form_grid_for_path_ref(path)
+            .map(|grid| &grid.editing),
         _ => None,
     }
 }
@@ -74,8 +108,12 @@ pub(crate) fn active_canvas_editor_mode(
     focus: Option<&FocusTarget>,
 ) -> AppMode {
     match focus {
-        Some(FocusTarget::CanvasField(id)) => canvas_form_editor_ref(router, app_state, focus, *id)
-            .map(CanvasFormEditorHost::mode)
+        Some(FocusTarget::CanvasField(id)) => canvas_textinput_ref(router, app_state, *id)
+            .map(CanvasTextInputHost::mode)
+            .or_else(|| {
+                canvas_form_editor_ref(router, app_state, focus, *id)
+                    .map(CanvasFormEditorHost::mode)
+            })
             .unwrap_or(AppMode::Nor),
         Some(FocusTarget::InternalCanvasField(id)) => canvas_textarea_ref(router, focus, *id)
             .map(CanvasTextAreaHost::mode)
@@ -108,7 +146,7 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             Page::Import(page) => Some(&mut page.editor),
             Page::Export(page) => Some(&mut page.editor),
             Page::PrintPreview(page) if page.editing => Some(&mut page.editor),
-            Page::Form(path) => self
+            Page::Form(path) if self.state.form_grid_for_path_ref(path).is_none() => self
                 .state
                 .editor_for_path(path)
                 .map(|editor| editor as &mut dyn CanvasFormEditorHost),
@@ -152,6 +190,40 @@ impl CanvasWidgetState for ActiveCanvasWidgets<'_> {
             {
                 Some(&mut page.script_editor_fullscreen)
             }
+            _ => None,
+        }
+    }
+
+    fn canvas_textinput_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
+        canvas_textinput_ref(self.router, self.state, focus_index)
+    }
+
+    fn canvas_textinput(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
+        if focus_index != 0 {
+            return None;
+        }
+        match &self.router.current {
+            Page::Form(path) => self
+                .state
+                .form_grid_for_path(path)
+                .map(|grid| &mut grid.cell_input as &mut dyn CanvasTextInputHost),
+            _ => None,
+        }
+    }
+
+    fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+        canvas_textinput_entered_ref(self.router, self.state, focus_index)
+    }
+
+    fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+        if focus_index != 0 {
+            return None;
+        }
+        match &self.router.current {
+            Page::Form(path) => self
+                .state
+                .form_grid_for_path(path)
+                .map(|grid| &mut grid.editing),
             _ => None,
         }
     }

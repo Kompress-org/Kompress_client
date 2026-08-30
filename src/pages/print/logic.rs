@@ -376,7 +376,7 @@ pub(crate) fn document_to_archive_entry(item: Document) -> DocumentArchiveEntry 
     DocumentArchiveEntry {
         snapshot_id: item.snapshot_id,
         document_run_id: item.document_id,
-        schema_id: item.schema_id,
+        schema_id: Some(item.schema_id),
         source_records: item.source_records,
         template_name: Some(format!("template-version-{}", item.template_version_id)),
         template_kind: Some(PrintTemplateKind::Typst.label().to_string()),
@@ -436,10 +436,7 @@ pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
 
 fn document_picker_entry(document: Document) -> PickerEntry {
     let template_name = format!("template-version-{}", document.template_version_id);
-    let schema = document
-        .schema_id
-        .map(|schema_id| schema_id.to_string())
-        .unwrap_or_else(|| "(none)".to_string());
+    let schema = document.schema_id.to_string();
     let source_records = document
         .source_records
         .iter()

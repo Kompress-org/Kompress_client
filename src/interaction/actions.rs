@@ -191,7 +191,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         BindableActionInfo::new(
             cmd(KeybindActionCommand::ToggleGridView),
             "toggle_grid_view",
-            "Toggle the read-only table grid",
+            "Toggle the editable table grid",
         )
         .modes(NOR),
         BindableActionInfo::new(

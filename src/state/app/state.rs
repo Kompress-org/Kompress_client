@@ -21,7 +21,7 @@ use crate::pages::login::LoginResult;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
 use crate::table_scope::{TableCatalog, TableScope};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::{BTreeSet, HashMap};
@@ -531,18 +531,75 @@ impl AppState {
         self.form_grids.get(instance)
     }
 
+    pub fn sync_form_grid_input(&mut self, path: &str) {
+        if let Some(grid) = self.form_grid_for_path(path) {
+            grid.sync_cell_input();
+        }
+    }
+
     pub fn toggle_form_grid(
         &mut self,
         path: &str,
         grpc: &mut crate::services::grpc_client::GrpcClient,
     ) -> Result<bool> {
         let instance = self.editor_instance_for_path(path);
-        if self.form_grids.remove(&instance).is_some() {
+        if let Some(mut grid) = self.form_grids.remove(&instance) {
+            grid.sync_cell_input();
+            let selected_column = grid.selected_column;
+            let Some((record_id, edits)) = grid.selected_row_edits() else {
+                return Ok(false);
+            };
+            let result = {
+                let editor = self
+                    .form_editor
+                    .get_mut(&instance)
+                    .context("Form editor is not loaded")?;
+                tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(async {
+                        crate::services::ui_service::UiService::load_table_data_by_record_id(
+                            grpc,
+                            editor.data_provider_mut(),
+                            record_id,
+                        )
+                        .await?;
+                        for (field_index, value) in edits {
+                            editor.data_provider_mut().set_field_value_with_mode(
+                                field_index,
+                                value,
+                                true,
+                            );
+                        }
+                        crate::pages::forms::logic::hydrate_link_display(
+                            grpc,
+                            editor.data_provider_mut(),
+                        )
+                        .await;
+                        crate::pages::forms::runtime::refresh_computed_form(grpc, editor, true)
+                            .await?;
+                        Ok::<(), anyhow::Error>(())
+                    })
+                })
+            };
+            if let Err(error) = result {
+                self.form_grids.insert(instance, grid);
+                return Err(error.context("Failed to transfer the selected grid row to the form"));
+            }
+            self.clear_form_editor_diagnostics(&instance);
+            if let Some(editor) = self.form_editor.get_mut(&instance) {
+                let _ = tui_pages::canvas::place_form_cursor(
+                    editor,
+                    selected_column,
+                    tui_pages::canvas::CursorColumnPlacement::Start,
+                );
+            }
             return Ok(false);
         }
         let form = self
             .form_state_for_instance_ref(&instance)
             .context("Form state is not loaded")?;
+        if form.has_unsaved_changes {
+            bail!("Save or revert the current form changes before opening the grid");
+        }
         let grid = crate::pages::forms::grid::load_form_grid(grpc, form)?;
         self.form_grids.insert(instance, grid);
         Ok(true)

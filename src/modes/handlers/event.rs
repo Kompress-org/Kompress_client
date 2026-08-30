@@ -4,7 +4,8 @@ use crate::bottom_panel::commands::{
 };
 use crate::config::binds::Config;
 use crate::executor::canvas_widgets::{
-    ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref,
+    ActiveCanvasWidgets, canvas_form_editor_ref, canvas_textarea_ref, canvas_textinput_entered_ref,
+    canvas_textinput_ref,
 };
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
 use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
@@ -24,7 +25,9 @@ use crate::tui::terminal::TerminalCore;
 use anyhow::Result;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
-use tui_pages::canvas::{CanvasFormEditorHost, CanvasTextAreaHost, CanvasWidgetState};
+use tui_pages::canvas::{
+    CanvasFormEditorHost, CanvasTextAreaHost, CanvasTextInputHost, CanvasWidgetState,
+};
 use tui_pages::{
     ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
     KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
@@ -60,6 +63,7 @@ impl EventHandler {
             .handler(ClientTuiActionHandler::default())
             .canvas_defaults()
             .canvas_form_editor(0)
+            .canvas_textinput_widget(0)
             .canvas_textarea_widget(crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX)
             // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
             .input_registry(actions::builtin_defaults())
@@ -442,7 +446,7 @@ impl CanvasWidgetState for ClientTuiState<'_> {
             Page::Import(page) => Some(&mut page.editor),
             Page::Export(page) => Some(&mut page.editor),
             Page::PrintPreview(page) if page.editing => Some(&mut page.editor),
-            Page::Form(path) => app_state
+            Page::Form(path) if app_state.form_grid_for_path_ref(path).is_none() => app_state
                 .editor_for_path(path)
                 .map(|editor| editor as &mut dyn CanvasFormEditorHost),
             _ => None,
@@ -492,6 +496,40 @@ impl CanvasWidgetState for ClientTuiState<'_> {
             {
                 Some(&mut page.script_editor_fullscreen)
             }
+            _ => None,
+        }
+    }
+
+    fn canvas_textinput_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
+        canvas_textinput_ref(self.router, self.app_state, focus_index)
+    }
+
+    fn canvas_textinput(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
+        if focus_index != 0 {
+            return None;
+        }
+        match &self.router.current {
+            Page::Form(path) => self
+                .app_state
+                .form_grid_for_path(path)
+                .map(|grid| &mut grid.cell_input as &mut dyn CanvasTextInputHost),
+            _ => None,
+        }
+    }
+
+    fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+        canvas_textinput_entered_ref(self.router, self.app_state, focus_index)
+    }
+
+    fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+        if focus_index != 0 {
+            return None;
+        }
+        match &self.router.current {
+            Page::Form(path) => self
+                .app_state
+                .form_grid_for_path(path)
+                .map(|grid| &mut grid.editing),
             _ => None,
         }
     }
@@ -656,6 +694,9 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::AddTable(state) => state.focus_targets(),
         Page::Import(state) => state.focus_targets(),
         Page::Export(state) => state.focus_targets(),
+        Page::Form(path) if app_state.form_grid_for_path_ref(path).is_some() => {
+            vec![FocusTarget::CanvasField(0)]
+        }
         Page::Form(path) => app_state
             .editor_for_path_ref(path)
             .map(|editor| editor.data_provider().focus_targets())
