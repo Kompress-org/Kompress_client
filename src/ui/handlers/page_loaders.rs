@@ -136,11 +136,18 @@ pub async fn process_page_loaders(
         needs_redraw |=
             forms::loader::apply_pending_picker_selection(grpc_client, app_state, path).await;
 
-        let has_unsaved_changes = app_state
+        let (has_unsaved_changes, position_needs_load) = app_state
             .form_state_for_path_ref(path)
-            .is_some_and(|form| form.has_unsaved_changes());
+            .map(|form| {
+                (
+                    form.has_unsaved_changes(),
+                    form.current_position != form.loaded_position,
+                )
+            })
+            .unwrap_or((false, false));
         if !table_just_switched
             && position_changed
+            && position_needs_load
             && !has_unsaved_changes
             && !app_state.is_canvas_edit_mode_at(path)
         {
