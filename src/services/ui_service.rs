@@ -88,6 +88,12 @@ impl UiService {
             .tables
             .iter()
             .find(|table| table.name == table_name);
+        let hidden_form_columns = table_detail
+            .into_iter()
+            .flat_map(|table| table.column_behaviors.iter())
+            .filter(|(_, behavior)| behavior.hidden_from_forms)
+            .map(|(column_name, _)| column_name.as_str())
+            .collect::<std::collections::HashSet<_>>();
         let is_global = table_detail.is_some_and(|table| table.global);
         // The profile the server stores this table in. For a global table that
         // is not the profile the view was opened through, so it is taken from
@@ -165,6 +171,7 @@ impl UiService {
                     .map(String::as_str)
                     .unwrap_or_default();
                 !col.is_primary_key
+                    && !hidden_form_columns.contains(col.name.as_str())
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
@@ -219,7 +226,8 @@ impl UiService {
         let mut reference_displays = Vec::new();
         let mut projection_fields = std::collections::HashMap::new();
         for col in table_structure.columns.iter().filter(|col| {
-            !accounting_account_columns.contains(col.name.as_str())
+            !hidden_form_columns.contains(col.name.as_str())
+                && !accounting_account_columns.contains(col.name.as_str())
                 && current_column_types
                     .get(&col.name)
                     .is_some_and(|field_type| field_type.to_ascii_lowercase().starts_with("link("))
@@ -286,7 +294,10 @@ impl UiService {
             let mut owned = Vec::new();
             for projection in link_projections
                 .iter()
-                .filter(|projection| projection.1 == col.name)
+                .filter(|projection| {
+                    projection.1 == col.name
+                        && !hidden_form_columns.contains(projection.0.as_str())
+                })
             {
                 let field_index = fields.len();
                 fields.push(FieldDefinition {
