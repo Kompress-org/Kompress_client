@@ -1,7 +1,6 @@
 // src/config/storage/storage.rs
 use crate::state::pages::auth::AuthState;
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
@@ -13,17 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 pub const APP_NAME: &str = "komp_ac_client";
 pub const TOKEN_FILE_NAME: &str = "auth.token";
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct StoredAuthData {
-    pub access_token: String,
-    pub user_id: String,
-    pub role: String,
-    pub username: String,
-    pub timezone: String,
-    pub phone_country: String,
-    #[serde(default)]
-    pub selected_profile: Option<String>,
-}
+pub use komp_app::session::StoredAuthData;
 
 pub fn get_token_storage_path() -> Result<PathBuf> {
     let paths = super::paths::ClientPaths::discover()?;

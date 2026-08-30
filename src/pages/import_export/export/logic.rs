@@ -8,12 +8,13 @@ use crate::pages::import_export::export::state::ExportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, bail};
+use komp_app::import_export::{
+    CSV_EXPORT_PREVIEW_ROW_LIMIT, ExportTable, MAX_EXPORT_POSITION,
+    export_column_header_row, export_table_header_row, maximum_export_row_count,
+};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
-
-const MAX_EXPORT_POSITION: u64 = i32::MAX as u64;
-const PREVIEW_ROW_LIMIT: u64 = 20;
 
 pub fn handle_export_csv_action(
     page: &mut ExportPageState,
@@ -87,7 +88,7 @@ pub async fn export_csv(
     }
 
     let tables = load_export_tables(state, grpc, &target_tables).await?;
-    let max_count = tables.iter().map(|table| table.count).max().unwrap_or(0);
+    let max_count = maximum_export_row_count(&tables);
     let export_path = resolve_export_path(state, client_paths, output_dir)?;
 
     let file = File::create(&export_path)
@@ -95,9 +96,9 @@ pub async fn export_csv(
     let mut writer = BufWriter::new(file);
     let multi_table = tables.len() > 1;
     if multi_table {
-        write_csv_record(&mut writer, &table_header_row(&tables))?;
+        write_csv_record(&mut writer, &export_table_header_row(&tables))?;
     }
-    write_csv_record(&mut writer, &column_header_row(&tables))?;
+    write_csv_record(&mut writer, &export_column_header_row(&tables))?;
     for position in 1..=max_count {
         let position = i32::try_from(position)
             .with_context(|| format!("Row position {} exceeds supported range", position))?;
@@ -152,10 +153,10 @@ pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) 
     }
 
     let tables = load_export_tables(state, grpc, &target_tables).await?;
-    let max_count = tables.iter().map(|table| table.count).max().unwrap_or(0);
+    let max_count = maximum_export_row_count(&tables);
 
     let mut rows = Vec::new();
-    for position in 1..=max_count.min(PREVIEW_ROW_LIMIT) {
+    for position in 1..=max_count.min(CSV_EXPORT_PREVIEW_ROW_LIMIT) {
         let mut row = Vec::new();
         for table in &tables {
             if position > table.count {
@@ -187,11 +188,11 @@ pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) 
 
     state.preview = ExportPreview {
         table_headers: if tables.len() > 1 {
-            table_header_row(&tables)
+            export_table_header_row(&tables)
         } else {
             Vec::new()
         },
-        columns: column_header_row(&tables),
+        columns: export_column_header_row(&tables),
         rows,
         total_rows: max_count,
     };
@@ -202,13 +203,6 @@ pub async fn load_export_preview(state: &mut ExportData, grpc: &mut GrpcClient) 
     );
     state.status_message = message.clone();
     Ok(message)
-}
-
-#[derive(Debug)]
-struct ExportTable {
-    name: String,
-    columns: Vec<String>,
-    count: u64,
 }
 
 impl ExportData {
@@ -253,18 +247,4 @@ async fn load_export_tables(
         });
     }
     Ok(tables)
-}
-
-fn table_header_row(tables: &[ExportTable]) -> Vec<String> {
-    tables
-        .iter()
-        .flat_map(|table| std::iter::repeat_n(table.name.clone(), table.columns.len()))
-        .collect()
-}
-
-fn column_header_row(tables: &[ExportTable]) -> Vec<String> {
-    tables
-        .iter()
-        .flat_map(|table| table.columns.clone())
-        .collect()
 }

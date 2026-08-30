@@ -19,7 +19,6 @@ pub mod modes;
 pub mod navigation;
 pub mod pages;
 pub mod picker;
-pub mod search;
 pub mod services;
 pub mod sidebar;
 pub mod state;

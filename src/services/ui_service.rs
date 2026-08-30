@@ -1072,14 +1072,7 @@ impl UiService {
 }
 
 fn proto_navigation_mode(form_state: &FormState) -> ProtoRowNavigationMode {
-    match form_state.unfiltered_navigation {
-        crate::config::form_navigation::UnfilteredNavigationMode::Id => {
-            ProtoRowNavigationMode::Id
-        }
-        crate::config::form_navigation::UnfilteredNavigationMode::Position => {
-            ProtoRowNavigationMode::Position
-        }
-    }
+    form_state.unfiltered_navigation.into()
 }
 
 fn apply_navigation(

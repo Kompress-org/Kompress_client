@@ -1,6 +1,5 @@
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use directories::ProjectDirs;
-use sanitise_file_name::{Options, sanitise_with_options};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -193,34 +192,7 @@ pub fn default_output_dir() -> PathBuf {
         .join("komp_ac_exports")
 }
 
-pub fn validate_output_filename(filename: &str) -> Result<()> {
-    if filename.is_empty() || filename.trim() != filename || filename.ends_with('.') {
-        bail!("Output filename must not be empty or start/end with whitespace or a dot");
-    }
-    let options = portable_filename_options();
-    let safe = sanitise_with_options(filename, &options);
-    if safe != filename {
-        bail!("Output filename '{filename}' is not portable across Windows, macOS, and Linux");
-    }
-    if Path::new(filename).components().count() != 1 {
-        bail!("Output filename must not contain a directory path");
-    }
-    Ok(())
-}
-
-pub fn sanitise_generated_filename(filename: &str) -> String {
-    sanitise_with_options(filename, &portable_filename_options())
-}
-
-fn portable_filename_options() -> Options<Option<char>> {
-    Options {
-        normalise_whitespace: false,
-        trim_spaces_and_full_stops: false,
-        trim_more_punctuation: false,
-        six_measures_of_barley: "output",
-        ..Options::DEFAULT
-    }
-}
+pub use komp_app::import_export::{sanitise_generated_filename, validate_output_filename};
 
 fn create_output_dir(directory: &Path) -> Result<()> {
     fs::create_dir_all(directory).with_context(|| {

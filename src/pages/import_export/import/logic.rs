@@ -1,8 +1,11 @@
 use crate::config::storage::ClientPaths;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
-use crate::pages::import_export::common::schema::{
-    column_type_map, csv_value_to_proto, exportable_columns,
+use komp_app::import_export::{
+    CSV_IMPORT_PREVIEW_ROW_LIMIT, ImportHeader, ImportTable, ResolvedImportTarget,
+    column_header_row, load_import_tables_for_profile, profile_has_tables,
+    profile_header_row, resolve_import_target_from_reader as resolve_shared_import_target,
+    row_to_table_data, table_header_row,
 };
 use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportProgress};
 use crate::pages::import_export::import::state::ImportPageState;
@@ -11,7 +14,6 @@ use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::tables_data::{StageTableDataImportRequest, TableDataImportRow};
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
@@ -20,7 +22,6 @@ use std::path::{Path, PathBuf};
 use tokio::spawn;
 
 const IMPORT_CHUNK_SIZE: usize = 10_000;
-const PREVIEW_ROW_LIMIT: usize = 10;
 
 pub struct ImportResult {
     pub state: ImportData,
@@ -161,7 +162,7 @@ pub async fn preview_csv(
     let resolved =
         resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     let mut rows = Vec::new();
-    while rows.len() < PREVIEW_ROW_LIMIT {
+    while rows.len() < CSV_IMPORT_PREVIEW_ROW_LIMIT {
         let Some(row) = reader.next_record()? else {
             break;
         };
@@ -285,26 +286,6 @@ pub async fn import_csv(
     Ok(message)
 }
 
-#[derive(Debug)]
-struct ImportTable {
-    name: String,
-    revision: i64,
-    columns: Vec<String>,
-    type_map: HashMap<String, String>,
-}
-
-#[derive(Debug)]
-struct ImportHeader {
-    table_headers: Vec<String>,
-    columns: Vec<String>,
-}
-
-#[derive(Debug)]
-struct ResolvedImportTarget {
-    tables: Vec<ImportTable>,
-    header: ImportHeader,
-}
-
 impl ImportData {
     fn target_tables(&self) -> Vec<String> {
         if self.target_tables.is_empty() {
@@ -381,108 +362,29 @@ async fn resolve_import_target_from_reader<R: std::io::BufRead>(
     reader: &mut CsvRecordReader<R>,
 ) -> Result<ResolvedImportTarget> {
     ensure_profile_tree_loaded(profile_tree, grpc).await?;
-
-    let mut first = reader
-        .next_record()?
-        .ok_or_else(|| anyhow!(crate::tr!("error-csv-empty")))?;
-    if let Some(profile_name) = parse_profile_header(&first) {
-        if !state.target_profile.trim().is_empty() && state.target_profile != profile_name {
-            bail!(
-                "CSV profile '{}' does not match selected profile '{}'",
-                profile_name,
-                state.target_profile
-            );
-        }
-        state.target_profile = profile_name;
-        first = reader
-            .next_record()?
-            .ok_or_else(|| anyhow!(crate::tr!("error-csv-missing-table-column-header")))?;
-    }
-    let mut second = None;
-    let mut candidates = Vec::new();
-    let profiles = candidate_profiles(profile_tree, state.target_profile.trim())?;
     let selected_tables = state.target_tables();
-
-    if !selected_tables.is_empty() {
-        for profile in profiles {
-            if !profile_has_tables(profile, &selected_tables) {
-                continue;
-            }
-            let tables =
-                load_import_tables_for_profile(profile.name.clone(), grpc, &selected_tables)
-                    .await?;
-            if let Some(header) = match_selected_header(&first, &mut second, &tables, reader)? {
-                candidates.push((profile.name.clone(), tables, header));
-            }
-        }
-    } else {
-        for profile in profiles {
-            if let Some((tables, header)) = infer_multi_table_header(
-                profile.name.clone(),
-                grpc,
-                profile,
-                &first,
-                &mut second,
-                reader,
-            )
-            .await?
-            {
-                candidates.push((profile.name.clone(), tables, header));
-            }
-
-            for table in &profile.tables {
-                let table_names = vec![table.name.clone()];
-                let tables =
-                    load_import_tables_for_profile(profile.name.clone(), grpc, &table_names)
-                        .await?;
-                if first == column_header_row(&tables) {
-                    candidates.push((
-                        profile.name.clone(),
-                        tables,
-                        ImportHeader {
-                            table_headers: Vec::new(),
-                            columns: first.clone(),
-                        },
-                    ));
-                }
-            }
-        }
-    }
-
-    let (profile_name, tables, header) = match candidates.len() {
-        0 => bail!(crate::tr!("error-csv-header-no-match")),
-        1 => candidates.remove(0),
-        _ => {
-            let labels = candidates
-                .iter()
-                .map(|(profile_name, tables, _)| {
-                    format!(
-                        "{} / {}",
-                        profile_name,
-                        tables
-                            .iter()
-                            .map(|table| table.name.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                })
-                .collect::<Vec<_>>();
-            bail!(
-                "CSV header is ambiguous. Select profile/table before importing. Matches: {}",
-                labels.join("; ")
-            )
-        }
-    };
-
-    state.target_profile = profile_name;
-    state.target_table = tables
+    let resolved = resolve_shared_import_target(
+        profile_tree,
+        grpc,
+        state.target_profile.trim(),
+        &selected_tables,
+        reader,
+    )
+    .await?;
+    state.target_profile = resolved.profile_name.clone();
+    state.target_table = resolved
+        .tables
         .iter()
         .map(|table| table.name.clone())
         .collect::<Vec<_>>()
         .join(", ");
-    state.target_tables = tables.iter().map(|table| table.name.clone()).collect();
+    state.target_tables = resolved
+        .tables
+        .iter()
+        .map(|table| table.name.clone())
+        .collect();
     state.source_table = state.target_table.clone();
-    Ok(ResolvedImportTarget { tables, header })
+    Ok(resolved)
 }
 
 async fn load_import_tables(
@@ -494,32 +396,7 @@ async fn load_import_tables(
         bail!(crate::tr!("error-import-profile-table-required"));
     }
 
-    load_import_tables_for_profile(state.target_profile.clone(), grpc, target_tables).await
-}
-
-async fn load_import_tables_for_profile(
-    profile_name: String,
-    grpc: &mut GrpcClient,
-    target_tables: &[String],
-) -> Result<Vec<ImportTable>> {
-    let mut tables = Vec::new();
-    for table_name in target_tables {
-        let descriptor = grpc
-            .get_table_import_descriptor(profile_name.clone(), table_name.clone())
-            .await
-            .with_context(|| format!("Failed to load import descriptor for table '{}'", table_name))?;
-        let schema = grpc
-            .get_table_structure(profile_name.clone(), table_name.clone())
-            .await
-            .with_context(|| format!("Failed to load structure for table '{}'", table_name))?;
-        tables.push(ImportTable {
-            name: table_name.clone(),
-            revision: descriptor.table_revision,
-            columns: exportable_columns(&schema),
-            type_map: column_type_map(&schema),
-        });
-    }
-    Ok(tables)
+    load_import_tables_for_profile(&state.target_profile, grpc, target_tables).await
 }
 
 async fn ensure_profile_tree_loaded(
@@ -554,136 +431,6 @@ fn candidate_profiles<'a>(
         );
     }
     Ok(profiles)
-}
-
-fn profile_has_tables(
-    profile: &common::proto::komp_ac::table_definition::profile_tree_response::Profile,
-    table_names: &[String],
-) -> bool {
-    table_names
-        .iter()
-        .all(|table_name| profile.tables.iter().any(|table| table.name == *table_name))
-}
-
-fn match_selected_header<R: std::io::BufRead>(
-    first: &[String],
-    second: &mut Option<Vec<String>>,
-    tables: &[ImportTable],
-    reader: &mut CsvRecordReader<R>,
-) -> Result<Option<ImportHeader>> {
-    if tables.len() == 1 {
-        if first == table_header_row(tables) {
-            let second = read_second_header(second, reader)?;
-            return Ok(
-                (second == &column_header_row(tables)).then(|| ImportHeader {
-                    table_headers: first.to_vec(),
-                    columns: second.clone(),
-                }),
-            );
-        }
-
-        return Ok((first == column_header_row(tables)).then(|| ImportHeader {
-            table_headers: Vec::new(),
-            columns: first.to_vec(),
-        }));
-    }
-
-    if first != table_header_row(tables) {
-        return Ok(None);
-    }
-    let second = read_second_header(second, reader)?;
-
-    Ok(
-        (second == &column_header_row(tables)).then(|| ImportHeader {
-            table_headers: first.to_vec(),
-            columns: second.clone(),
-        }),
-    )
-}
-
-async fn infer_multi_table_header<R: std::io::BufRead>(
-    profile_name: String,
-    grpc: &mut GrpcClient,
-    profile: &common::proto::komp_ac::table_definition::profile_tree_response::Profile,
-    first: &[String],
-    second: &mut Option<Vec<String>>,
-    reader: &mut CsvRecordReader<R>,
-) -> Result<Option<(Vec<ImportTable>, ImportHeader)>> {
-    let table_names = consecutive_table_names(first);
-    if table_names.is_empty() || !profile_has_tables(profile, &table_names) {
-        return Ok(None);
-    }
-
-    let tables = load_import_tables_for_profile(profile_name, grpc, &table_names).await?;
-    if first != table_header_row(&tables) {
-        return Ok(None);
-    }
-
-    let second = read_second_header(second, reader)?;
-    if second != &column_header_row(&tables) {
-        return Ok(None);
-    }
-
-    Ok(Some((
-        tables,
-        ImportHeader {
-            table_headers: first.to_vec(),
-            columns: second.clone(),
-        },
-    )))
-}
-
-fn consecutive_table_names(values: &[String]) -> Vec<String> {
-    let mut names = Vec::new();
-    for value in values {
-        if value.is_empty() {
-            return Vec::new();
-        }
-        if names.last() != Some(value) {
-            names.push(value.clone());
-        }
-    }
-    names
-}
-
-fn read_second_header<'a, R: std::io::BufRead>(
-    second: &'a mut Option<Vec<String>>,
-    reader: &mut CsvRecordReader<R>,
-) -> Result<&'a Vec<String>> {
-    if second.is_none() {
-        *second = Some(
-            reader
-                .next_record()?
-                .ok_or_else(|| anyhow!(crate::tr!("error-csv-missing-column-header")))?,
-        );
-    }
-    Ok(second.as_ref().expect("second header was inserted"))
-}
-
-fn table_header_row(tables: &[ImportTable]) -> Vec<String> {
-    tables
-        .iter()
-        .flat_map(|table| std::iter::repeat_n(table.name.clone(), table.columns.len()))
-        .collect()
-}
-
-fn column_header_row(tables: &[ImportTable]) -> Vec<String> {
-    tables
-        .iter()
-        .flat_map(|table| table.columns.clone())
-        .collect()
-}
-
-fn profile_header_row(profile_name: &str) -> Vec<String> {
-    vec![profile_name.to_string()]
-}
-
-fn parse_profile_header(row: &[String]) -> Option<String> {
-    if row.len() == 1 && !row[0].trim().is_empty() {
-        Some(row[0].trim().to_string())
-    } else {
-        None
-    }
 }
 
 async fn send_data_row_chunk(
@@ -805,39 +552,6 @@ fn to_base36(mut value: u64) -> String {
         value /= 36;
     }
     chars.iter().rev().collect()
-}
-
-fn row_to_table_data(
-    table: &ImportTable,
-    header: &ImportHeader,
-    row: &[String],
-) -> Result<TableDataImportRow> {
-    let mut data = HashMap::new();
-    for (index, target_column) in header.columns.iter().enumerate() {
-        if table_name_for_column(header, index).is_some_and(|name| name != table.name) {
-            continue;
-        }
-        if !table.columns.contains(target_column) {
-            continue;
-        }
-        let Some(data_type) = table.type_map.get(target_column) else {
-            continue;
-        };
-        // A cell is sent exactly as the file supplied it. Trimming here would
-        // make an imported value differ from what the file visibly contains,
-        // and would let the CSV path accept spellings the form path rejects.
-        let raw = row.get(index).map(String::as_str).unwrap_or("");
-        data.insert(target_column.clone(), csv_value_to_proto(raw, data_type)?);
-    }
-    Ok(TableDataImportRow { data })
-}
-
-fn table_name_for_column(header: &ImportHeader, index: usize) -> Option<&str> {
-    header
-        .table_headers
-        .get(index)
-        .filter(|name| !name.is_empty())
-        .map(String::as_str)
 }
 
 fn source_primary_key(headers: &[String], row: &[String]) -> Option<String> {

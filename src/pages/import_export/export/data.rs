@@ -118,11 +118,4 @@ impl DataProvider for ExportData {
     }
 }
 
-pub fn parse_target_tables(target_table: &str) -> Vec<String> {
-    target_table
-        .split(',')
-        .map(str::trim)
-        .filter(|table| !table.is_empty())
-        .map(ToString::to_string)
-        .collect()
-}
+pub use komp_app::import_export::parse_target_tables;

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, Value, value};
 
+pub use komp_app::navigation::UnfilteredNavigationMode;
+
 /// Behaviour of a form page when a row changes: where the cursor lands, and
 /// what each field is filled with on a new row.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -31,18 +33,6 @@ pub struct TableBehaviour {
     /// that are absent stay as a new row left them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, FieldBehaviour>,
-}
-
-/// The meaning of `current_position` and `total_count` on an unfiltered form.
-#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum UnfilteredNavigationMode {
-    /// Use ordinal row positions and the exact visible-row count. Deleted rows
-    /// disappear from the numbering, so values remain contiguous.
-    Position,
-    /// Use stable row ids and the highest visible id. Gaps remain visible.
-    #[default]
-    Id,
 }
 
 /// Where the cursor lands after a form row changes: which field, and which

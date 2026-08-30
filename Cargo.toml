@@ -19,6 +19,7 @@ tui-pages = { version = "0.8.12", path = "../tui-pages", features = [
 anyhow = { workspace = true }
 async-trait = "0.1.89"
 common = { path = "../common" }
+komp-app = { path = "../komp-app" }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
 prost-types = { workspace = true }
@@ -26,7 +27,6 @@ serde  = { workspace = true }
 directories = "6"
 dirs = "6.0.0"
 dotenvy = "0.15.7"
-sanitise-file-name = "1"
 lazy_static = "1.5.0"
 prost = "0.14.4"
 serde_json = "1.0.150"
