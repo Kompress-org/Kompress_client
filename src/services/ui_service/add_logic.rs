@@ -121,6 +121,4 @@ impl UiService {
             ))
         }
     }
-
-    /// Fetches columns for a specific table (used for table.column autocomplete)
 }

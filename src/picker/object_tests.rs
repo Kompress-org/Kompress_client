@@ -28,7 +28,7 @@ mod tests {
         .expect("app state should build");
 
         app_state.profile_tree = ProfileTreeResponse {
-            shared_profile_name: "__global".to_string(),
+            shared_profile_name: "backend-owned-shared-profile".to_string(),
             profiles: vec![
                 Profile {
                     name: "finance".to_string(),
@@ -154,7 +154,7 @@ mod tests {
                     id: 4,
                     name: "currency".to_string(),
                     global: true,
-                    profile_name: "__global".to_string(),
+                    profile_name: app_state.profile_tree.shared_profile_name.clone(),
                     ..Table::default()
                 },
             ],
@@ -174,7 +174,8 @@ mod tests {
             })
             .expect("global table should remain visible in the profile catalog picker");
         assert!(currency.fields.iter().any(|field| {
-            field.key == "profile" && field.value == "__global"
+            field.key == "profile"
+                && field.value == app_state.profile_tree.shared_profile_name.as_str()
         }));
         assert!(picker.rows.entries().iter().any(|entry| {
             entry.fields.iter().any(|field| {

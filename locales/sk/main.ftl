@@ -285,8 +285,6 @@ dialog-no-profile-selected-title = Žiadny profil nie je vybraný
 dialog-no-profile-selected-message = Najprv vyberte profil na stránke mimo administrácie.
 dialog-profile-missing-title = Chýbajúci profil
 dialog-profile-missing-message = Profil '{ $profile }' už nie je dostupný.
-dialog-no-table-title = Žiadna tabuľka nie je dostupná
-dialog-no-table-message = Profil '{ $profile }' nemá žiadne tabuľky na otvorenie.
 dialog-continue-failed-title = Pokračovanie zlyhalo
 dialog-continue-failed-message = Nepodarilo sa načítať { $profile }.{ $table }: { $error }
 

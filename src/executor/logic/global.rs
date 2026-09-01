@@ -324,5 +324,4 @@ impl ActionExecutor {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
 }

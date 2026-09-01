@@ -1,4 +1,11 @@
 impl FormState {
+    /// Put the form on a fresh new row.
+    ///
+    /// Every route into a new entry — navigating past the last row, opening an
+    /// empty table, reverting, the picker — goes through here so they all end up
+    /// in the same state: the row blanked, then the values a new row must always
+    /// carry put back on top. Values restored here are deliberately written after
+    /// the baseline is synced, so the row reads as unsaved.
     pub fn begin_new_row(&mut self) {
         self.remember_row_left();
         self.reset_to_empty();

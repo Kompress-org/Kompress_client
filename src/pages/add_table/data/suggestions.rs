@@ -284,5 +284,3 @@ fn profile_name_suggestions(query: &str, available: &[String]) -> Vec<Suggestion
         })
         .collect()
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,4 +1,5 @@
 impl ActionExecutor {
+    #[allow(clippy::too_many_arguments)]
     fn route_picker_layer(
         resolution: &ActionResolution,
         state: &mut AppState,

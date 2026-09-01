@@ -1,4 +1,5 @@
 impl UiService {
+    /// Fetches columns for a specific table (used for table.column autocomplete)
     pub async fn fetch_columns_for_table(
         grpc_client: &mut GrpcClient,
         profile_name: &str,
@@ -76,6 +77,4 @@ impl UiService {
         }
         Ok(())
     }
-
-    /// Load the last row and its mode-specific navigation bounds in one RPC.
 }

@@ -327,5 +327,4 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
     }
 }
 
-#[cfg(test)]
-include!("event_tests.rs");
+include!("event_runtime.rs");

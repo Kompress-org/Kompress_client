@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod tests {
     use super::{ClientTuiActionHandler, EventHandler};
     use crate::executor::logic::ClientActionLayer;

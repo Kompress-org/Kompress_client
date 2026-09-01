@@ -1,4 +1,5 @@
 impl UiService {
+    /// Load the last row and its mode-specific navigation bounds in one RPC.
     pub async fn load_last_table_data(
         grpc_client: &mut GrpcClient,
         form_state: &mut FormState,

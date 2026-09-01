@@ -290,8 +290,6 @@ dialog-no-profile-selected-title = No Profile Selected
 dialog-no-profile-selected-message = Select a profile first from the non-admin page.
 dialog-profile-missing-title = Profile Missing
 dialog-profile-missing-message = Profile '{ $profile }' is no longer available.
-dialog-no-table-title = No Table Available
-dialog-no-table-message = Profile '{ $profile }' has no tables to open.
 dialog-continue-failed-title = Continue Failed
 dialog-continue-failed-message = Could not load { $profile }.{ $table }: { $error }
 

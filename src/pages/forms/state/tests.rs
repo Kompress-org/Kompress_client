@@ -27,15 +27,22 @@ mod tests {
 
     #[test]
     fn navigation_path_uses_the_profile_the_server_reported() {
+        let shared_profile = "backend-owned-shared-profile";
         let mut via_palette =
             FormState::new("eco_test".to_string(), "a_tab1".to_string(), Vec::new());
-        via_palette.owner_profile = "__global".to_string();
-        assert_eq!(via_palette.navigation_path(), "__global/a_tab1");
+        via_palette.owner_profile = shared_profile.to_string();
+        assert_eq!(
+            via_palette.navigation_path(),
+            format!("{shared_profile}/a_tab1")
+        );
 
         let mut via_continue =
-            FormState::new("__global".to_string(), "a_tab1".to_string(), Vec::new());
-        via_continue.owner_profile = "__global".to_string();
-        assert_eq!(via_continue.navigation_path(), "__global/a_tab1");
+            FormState::new(shared_profile.to_string(), "a_tab1".to_string(), Vec::new());
+        via_continue.owner_profile = shared_profile.to_string();
+        assert_eq!(
+            via_continue.navigation_path(),
+            format!("{shared_profile}/a_tab1")
+        );
 
         // A table the server reports no differently keeps the profile it was
         // opened through, which is the same name.

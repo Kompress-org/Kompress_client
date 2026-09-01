@@ -4,6 +4,7 @@ use crate::executor::action::AppAction;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use crate::state::pages::auth::default_view_for_role;
 use crate::ui::handlers::context::DialogPurpose;
 
 /// Raise a failure dialog on the spot, the way the login page does.
@@ -60,11 +61,9 @@ pub fn handle_continue_selected_profile(
         .as_ref()
         .and_then(|catalog| catalog.tables.first())
     else {
-        return show_failure(
-            orchestrator,
-            crate::tr!("dialog-no-table-title"),
-            crate::tr!("dialog-no-table-message", "profile" => scope.to_string()),
-        );
+        return Some(AppAction::Navigate(default_view_for_role(
+            state.auth_state.role.as_ref(),
+        )));
     };
     let table_name = table.name.clone();
     let load_result = tokio::task::block_in_place(|| {
