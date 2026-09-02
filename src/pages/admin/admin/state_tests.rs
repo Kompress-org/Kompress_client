@@ -83,6 +83,57 @@ mod tests {
     }
 
     #[test]
+    fn selecting_profile_updates_application_workspace() {
+        let mut state = make_state();
+        let app_state = make_app_state().expect("app state should build");
+        state.selected_profile_index = None;
+        state.profile_list_state.select(Some(0));
+
+        let result = state
+            .handle_action(
+                &app_state,
+                &FocusTarget::SectionItem {
+                    section: AdminSection::Profiles as usize,
+                    item: 0,
+                },
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
+            )
+            .unwrap();
+
+        assert_eq!(state.selected_profile_index, Some(0));
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::SetSelectedProfile {
+                profile_name: Some(ref profile_name),
+            }) if profile_name == "finance"
+        ));
+    }
+
+    #[test]
+    fn deselecting_profile_restores_global_workspace() {
+        let mut state = make_state();
+        let app_state = make_app_state().expect("app state should build");
+        state.profile_list_state.select(Some(0));
+
+        let result = state
+            .handle_action(
+                &app_state,
+                &FocusTarget::SectionItem {
+                    section: AdminSection::Profiles as usize,
+                    item: 0,
+                },
+                &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
+            )
+            .unwrap();
+
+        assert_eq!(state.selected_profile_index, None);
+        assert!(matches!(
+            result.app_action,
+            Some(AppAction::SetSelectedProfile { profile_name: None })
+        ));
+    }
+
+    #[test]
     fn selecting_tables_keeps_active_table_single_but_tracks_multiple() {
         let mut state = make_state();
         let app_state = make_app_state().expect("app state should build");

@@ -374,18 +374,23 @@ impl ActionHandler for AdminState {
                     }
                     FocusTarget::SectionItem { section: 0, .. } => {
                         let item_to_select = self.profile_list_state.selected();
-                        if let Some(idx) = item_to_select {
-                            if self.selected_profile_index == Some(idx) {
-                                self.selected_profile_index = None;
-                            } else {
-                                self.selected_profile_index = Some(idx);
-                            }
-                            self.selected_table_index = None;
-                            self.selected_table_indices.clear();
-                            self.selected_column_index = None;
-                            self.clear_current_columns();
-                        }
-                        Ok(PageActionResult::none())
+                        let Some(idx) = item_to_select else {
+                            return Ok(PageActionResult::unhandled());
+                        };
+                        let profile_name = if self.selected_profile_index == Some(idx) {
+                            self.selected_profile_index = None;
+                            None
+                        } else {
+                            self.selected_profile_index = Some(idx);
+                            self.profiles.get(idx).cloned()
+                        };
+                        self.selected_table_index = None;
+                        self.selected_table_indices.clear();
+                        self.selected_column_index = None;
+                        self.clear_current_columns();
+                        Ok(PageActionResult::app(AppAction::SetSelectedProfile {
+                            profile_name,
+                        }))
                     }
                     FocusTarget::SectionItem { section: 1, .. } => {
                         if self.selected_profile_index.is_none() {

@@ -33,6 +33,17 @@ pub async fn refresh_admin_state(
         .collect::<Vec<_>>();
     admin_state.set_profiles(profile_names);
 
+    if admin_state.selected_profile_index.is_none()
+        && let Some(selected_profile) = app_state.selected_profile.as_deref()
+        && let Some(selected_index) = admin_state
+            .profiles
+            .iter()
+            .position(|profile| profile.as_str() == selected_profile)
+    {
+        admin_state.selected_profile_index = Some(selected_index);
+        admin_state.profile_list_state.select(Some(selected_index));
+    }
+
     let current_tables = admin_state
         .selected_profile_index
         .and_then(|profile_index| app_state.profile_tree.profiles.get(profile_index))
