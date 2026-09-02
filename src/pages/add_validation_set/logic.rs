@@ -112,9 +112,9 @@ pub fn return_inline_validation_rule_to_set(
             set_draft.append_rule_item(item);
             let profile_name = set_draft.profile_name.clone();
             state.pending_validation_set_draft = Some(set_draft);
-            Some(AppAction::Navigate(AppView::AddValidationSet {
-                profile_name,
-            }))
+            Some(AppAction::ReplaceCurrentBuffer(
+                AppView::AddValidationSet { profile_name },
+            ))
         }
         Err(error) => {
             state.interaction.command_message = format!("Failed to add private rule: {}", error);

@@ -16,6 +16,8 @@ use tracing::debug;
 pub enum NavigationEvent {
     /// Navigate to a new view (adds to buffer history)
     NavigateTo(AppView),
+    /// Close the current buffer and navigate to its replacement
+    ReplaceCurrent(AppView),
     /// Switch to next buffer
     NextBuffer,
     /// Switch to previous buffer
@@ -45,6 +47,10 @@ impl NavigationCoordinator {
     ) -> (NavigationResult, Option<FocusIntent>) {
         match event {
             NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer),
+            NavigationEvent::ReplaceCurrent(view) => {
+                let _ = Self::close_buffer(router, buffer);
+                Self::navigate_to(view, router, buffer)
+            }
             NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer),
             NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer),
             NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer),

@@ -337,11 +337,15 @@ impl ActionHandler for RegisterFormState {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
                 tracing::info!("Register form save via ActionHandler");
-                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
+                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                    AppView::Intro,
+                )))
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(PageActionResult::app(AppAction::Navigate(AppView::Intro)))
+                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                    AppView::Intro,
+                )))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 // If suggestions are active, apply the selected suggestion
@@ -366,7 +370,9 @@ impl ActionHandler for RegisterFormState {
                 self.try_register().map(Into::into)
             }
             RegisterButton::Return => {
-                Ok(PageActionResult::app(AppAction::Navigate(AppView::Auth)))
+                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                    AppView::Auth,
+                )))
             }
         }
     }

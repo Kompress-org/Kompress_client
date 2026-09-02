@@ -14,6 +14,17 @@ impl ActionExecutor {
                 Self::navigate_to_view(view, role, buffer, router, orchestrator);
                 Self::sync_active_editor_instance(state, buffer);
             }
+            AppAction::ReplaceCurrentBuffer(view) => {
+                let target_view = normalize_view_for_role(&view, role);
+                Self::navigate_buffer(
+                    NavigationEvent::ReplaceCurrent(target_view),
+                    role,
+                    buffer,
+                    router,
+                    orchestrator,
+                );
+                Self::sync_active_editor_instance(state, buffer);
+            }
             AppAction::OpenPreview { kind } => {
                 let source_form = match buffer.active_pane_view() {
                     Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => {

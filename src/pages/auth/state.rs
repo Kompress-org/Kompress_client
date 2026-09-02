@@ -38,7 +38,7 @@ impl ActionHandler for AuthPageState {
             AuthButton::ResetPassword => AppView::ResetPassword,
             AuthButton::Return => AppView::Intro,
         };
-        Ok(PageActionResult::app(AppAction::Navigate(view)))
+        Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(view)))
     }
 }
 

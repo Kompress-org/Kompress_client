@@ -112,9 +112,9 @@ impl ActionHandler for ImportPageState {
             }
             ImportButton::ExportHead => Ok(PageActionResult::none()),
             ImportButton::Import => Ok(PageActionResult::app(AppAction::RunCsvImport)),
-            ImportButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Admin,
-            ))),
+            ImportButton::Cancel => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::Admin),
+            )),
         }
     }
 }

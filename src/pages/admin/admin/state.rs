@@ -605,9 +605,9 @@ impl ActionHandler for AdminState {
                 }),
                 Err(dialog) => dialog,
             }),
-            AdminButton::Logout => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Intro,
-            ))),
+            AdminButton::Logout => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::Intro),
+            )),
         }
     }
 }

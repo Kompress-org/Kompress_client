@@ -93,9 +93,9 @@ impl ActionHandler for ExportPageState {
 
         match button {
             ExportButton::Export => Ok(PageActionResult::app(AppAction::RunCsvExport)),
-            ExportButton::Cancel => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::Admin,
-            ))),
+            ExportButton::Cancel => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::Admin),
+            )),
         }
     }
 }

@@ -41,7 +41,7 @@ impl ActionHandler for AddValidationRulePickerPageState {
     ) -> anyhow::Result<PageActionResult> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
-                AppAction::Navigate(crate::buffer::AppView::AddValidationSet {
+                AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::AddValidationSet {
                     profile_name: self.state.profile_name.clone(),
                 }),
             )),
@@ -65,11 +65,11 @@ impl ActionHandler for AddValidationRulePickerPageState {
         };
 
         match button {
-            AddValidationRulePickerButton::Back => Ok(PageActionResult::app(AppAction::Navigate(
-                crate::buffer::AppView::AddValidationSet {
+            AddValidationRulePickerButton::Back => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::AddValidationSet {
                     profile_name: self.state.profile_name.clone(),
-                },
-            ))),
+                }),
+            )),
         }
     }
 }

@@ -57,7 +57,7 @@ impl ActionExecutor {
             Some(DialogPurpose::ImportSuccess) => {
                 if index == 0 {
                     state.interaction.command_message = crate::tr!("status-import-completed");
-                    return Some(AppAction::Navigate(AppView::Admin));
+                    return Some(AppAction::ReplaceCurrentBuffer(AppView::Admin));
                 }
             }
 
@@ -70,7 +70,9 @@ impl ActionExecutor {
                 }
                 if index == 1 {
                     if let Some(data) = state.pending_print_preview.take() {
-                        return Some(AppAction::Navigate(AppView::PrintPreview { data }));
+                        return Some(AppAction::ReplaceCurrentBuffer(AppView::PrintPreview {
+                            data,
+                        }));
                     }
                 }
             }
@@ -223,13 +225,13 @@ impl ActionExecutor {
                                         draft.loaded_reusable_rules_profile = None;
                                     }
                                 }
-                                return Some(AppAction::Navigate(AppView::AddValidationSet {
-                                    profile_name,
-                                }));
+                                return Some(AppAction::ReplaceCurrentBuffer(
+                                    AppView::AddValidationSet { profile_name },
+                                ));
                             }
                         }
                     }
-                    return Some(AppAction::Navigate(default_view_for_role(
+                    return Some(AppAction::ReplaceCurrentBuffer(default_view_for_role(
                         state.auth_state.role.as_ref(),
                     )));
                 }
@@ -249,7 +251,7 @@ impl ActionExecutor {
                     state.interaction.command_message = crate::tr!("status-select-profile-retry");
                 } else {
                     // Return to Intro
-                    return Some(AppAction::Navigate(AppView::Intro));
+                    return Some(AppAction::ReplaceCurrentBuffer(AppView::Intro));
                 }
             }
 

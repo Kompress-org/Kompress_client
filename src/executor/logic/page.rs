@@ -357,6 +357,7 @@ impl ActionExecutor {
                 crate::pages::forms::definition::go_to_definition(state, &path)
             }
             AppAction::Navigate(_)
+            | AppAction::ReplaceCurrentBuffer(_)
             | AppAction::OpenAddValidation { .. }
             | AppAction::OpenAddValidationSet { .. }
             | AppAction::OpenAddValidationRule { .. }

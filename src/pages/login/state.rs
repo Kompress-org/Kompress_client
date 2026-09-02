@@ -220,7 +220,9 @@ impl ActionHandler for LoginFormState {
 
         match button {
             LoginButton::Login => self.try_login().map(Into::into),
-            LoginButton::Return => Ok(PageActionResult::app(AppAction::Navigate(AppView::Auth))),
+            LoginButton::Return => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                AppView::Auth,
+            ))),
         }
     }
 }

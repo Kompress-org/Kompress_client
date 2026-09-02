@@ -326,9 +326,9 @@ impl ActionHandler for ChangePasswordFormState {
 
         match button {
             ChangePasswordButton::Submit => self.try_change_password().map(Into::into),
-            ChangePasswordButton::Return => Ok(PageActionResult::app(AppAction::Navigate(
-                AppView::Auth,
-            ))),
+            ChangePasswordButton::Return => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(AppView::Auth),
+            )),
         }
     }
 }

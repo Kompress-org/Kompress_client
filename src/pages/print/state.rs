@@ -378,7 +378,7 @@ impl ActionHandler for PrintState {
                     .as_ref()
                     .map(|context| crate::buffer::AppView::Form(context.path.clone()))
                     .unwrap_or(crate::buffer::AppView::NonAdmin);
-                Ok(PageActionResult::app(AppAction::Navigate(view)))
+                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(view)))
             }
         }
     }
