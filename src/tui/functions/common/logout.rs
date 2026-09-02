@@ -46,9 +46,7 @@ pub async fn logout(
         error!("Failed to delete stored auth data: {}", e);
     }
 
-    // Navigate to intro screen
-    buffer_state.history = vec![AppView::Intro];
-    buffer_state.active_index = 0;
+    buffer_state.reset_to(AppView::Login);
 
     info!("User logged out successfully.");
     crate::tr!("status-logged-out")

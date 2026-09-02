@@ -119,11 +119,11 @@ pub fn render_ui(
     let mut pane_layout = pane_owner.map(|owner| pane_layout_store.context(owner));
     let canvas_suggestions_anchor = match current_page {
         Page::Intro(state) => {
-            render_intro(f, state, main_content_area, theme, &focus_query);
+            render_intro(f, state, main_content_area, theme, app_state, &focus_query);
             None
         }
         Page::Auth(state) => {
-            render_auth(f, state, main_content_area, theme, &focus_query);
+            render_auth(f, state, main_content_area, theme, app_state, &focus_query);
             None
         }
         Page::Login(page) => {

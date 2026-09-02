@@ -2,6 +2,7 @@ use crate::components::render_button;
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::auth::{AuthButton, AuthPageState};
+use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -14,6 +15,7 @@ pub fn render_auth(
     _state: &AuthPageState,
     area: Rect,
     theme: &Theme,
+    app_state: &AppState,
     focus_query: &FocusQuery,
 ) {
     let block = Block::default()
@@ -54,7 +56,7 @@ pub fn render_auth(
             crate::tr!("intro-btn-register"),
         ),
     ];
-    let account_management = [
+    let mut account_management = vec![
         (
             AuthButton::ChangePassword.index(),
             crate::tr!("password-button-change"),
@@ -63,8 +65,11 @@ pub fn render_auth(
             AuthButton::ResetPassword.index(),
             crate::tr!("password-button-reset"),
         ),
-        (AuthButton::Return.index(), crate::tr!("common-cancel")),
     ];
+    if app_state.auth_state.auth_token.is_some() {
+        account_management.push((AuthButton::Logout.index(), crate::tr!("common-logout")));
+    }
+    account_management.push((AuthButton::Return.index(), crate::tr!("common-cancel")));
 
     render_button_row(f, rows[1], &account_access, theme, focus_query);
     render_button_row(f, rows[2], &account_management, theme, focus_query);

@@ -51,6 +51,18 @@ fn auth_default_focus_targets_are_exact() {
             FocusTarget::Button(AuthButton::Register.index()),
             FocusTarget::Button(AuthButton::ChangePassword.index()),
             FocusTarget::Button(AuthButton::ResetPassword.index()),
+            FocusTarget::Button(AuthButton::Logout.index()),
+            FocusTarget::Button(AuthButton::Return.index()),
+        ]
+    );
+
+    assert_eq!(
+        AuthPageState.focus_targets_for_auth(false),
+        vec![
+            FocusTarget::Button(AuthButton::Login.index()),
+            FocusTarget::Button(AuthButton::Register.index()),
+            FocusTarget::Button(AuthButton::ChangePassword.index()),
+            FocusTarget::Button(AuthButton::ResetPassword.index()),
             FocusTarget::Button(AuthButton::Return.index()),
         ]
     );

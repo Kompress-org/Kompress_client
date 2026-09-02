@@ -17,7 +17,7 @@ pub fn render_login(
     area: Rect,
     theme: &Theme,
     login_page: &LoginFormState,
-    _app_state: &AppState,
+    app_state: &AppState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let login_state = &login_page.state;
@@ -44,6 +44,7 @@ pub fn render_login(
             Constraint::Length(4), // Form (2 fields + padding)
             Constraint::Length(1), // Error message
             Constraint::Length(3), // Buttons
+            Constraint::Length(1), // Server connection
         ])
         .split(inner_area);
 
@@ -69,6 +70,11 @@ pub fn render_login(
 
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
+    let secondary_label = if app_state.auth_state.auth_token.is_some() {
+        crate::tr!("login-button-return")
+    } else {
+        crate::tr!("login-button-register")
+    };
     render_button(
         f,
         button_chunks[0],
@@ -79,9 +85,19 @@ pub fn render_login(
     render_button(
         f,
         button_chunks[1],
-        &crate::tr!("login-button-return"),
+        &secondary_label,
         return_active,
         theme,
+    );
+
+    f.render_widget(
+        Paragraph::new(crate::tr!(
+            "login-server-status",
+            "endpoint" => app_state.server_endpoint.clone()
+        ))
+        .style(theme.muted)
+        .alignment(Alignment::Center),
+        chunks[3],
     );
 
     if editor.mode() == tui_pages::canvas::AppMode::Ins {

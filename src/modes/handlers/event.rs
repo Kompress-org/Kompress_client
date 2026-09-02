@@ -49,13 +49,21 @@ pub struct EventHandler {
 
 impl EventHandler {
     pub fn new(config: &Config, action_macros_toml: &str) -> Result<Self> {
+        Self::with_initial_view(config, action_macros_toml, AppView::Login)
+    }
+
+    pub fn with_initial_view(
+        config: &Config,
+        action_macros_toml: &str,
+        initial_view: AppView,
+    ) -> Result<Self> {
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
 
         // komp-app parses the application's keybindings; the client supplies
         // the TUI-only canvas preset before handing structured data to tui-pages.
         let keybinding_config = config.keybinding_config()?;
 
-        let mut tui: ClientTuiPages = TuiPages::builder(AppView::Intro)
+        let mut tui: ClientTuiPages = TuiPages::builder(initial_view)
             .pages(ClientPageProvider)
             .handler(ClientTuiActionHandler::default())
             .canvas_defaults()

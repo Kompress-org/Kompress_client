@@ -294,7 +294,9 @@ fn tui_focus_builder(
 fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget> {
     match &router.current {
         Page::Intro(state) => state.focus_targets(),
-        Page::Auth(state) => state.focus_targets(),
+        Page::Auth(state) => {
+            state.focus_targets_for_auth(app_state.auth_state.auth_token.is_some())
+        }
         Page::Login(state) => state.focus_targets(),
         Page::Register(state) => state.focus_targets(),
         Page::ChangePassword(state) => state.focus_targets(),

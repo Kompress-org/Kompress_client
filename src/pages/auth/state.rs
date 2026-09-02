@@ -10,6 +10,7 @@ define_buttons!(AuthButton {
     Register,
     ChangePassword,
     ResetPassword,
+    Logout,
     Return
 });
 
@@ -31,25 +32,43 @@ impl ActionHandler for AuthPageState {
             return Ok(PageActionResult::unhandled());
         };
 
-        let view = match button {
-            AuthButton::Login => AppView::Login,
-            AuthButton::Register => AppView::Register,
-            AuthButton::ChangePassword => AppView::ChangePassword,
-            AuthButton::ResetPassword => AppView::ResetPassword,
-            AuthButton::Return => AppView::Intro,
-        };
-        Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(view)))
+        match button {
+            AuthButton::Logout => Ok(PageActionResult::app(AppAction::Logout)),
+            AuthButton::Login => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                AppView::Login,
+            ))),
+            AuthButton::Register => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                AppView::Register,
+            ))),
+            AuthButton::ChangePassword => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(AppView::ChangePassword),
+            )),
+            AuthButton::ResetPassword => Ok(PageActionResult::app(
+                AppAction::ReplaceCurrentBuffer(AppView::ResetPassword),
+            )),
+            AuthButton::Return => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                AppView::Intro,
+            ))),
+        }
     }
 }
 
 impl Focusable for AuthPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+        self.focus_targets_for_auth(true)
+    }
+}
+
+impl AuthPageState {
+    pub fn focus_targets_for_auth(&self, is_authenticated: bool) -> Vec<FocusTarget> {
+        let mut builder = PageFocusBuilder::new()
             .button(AuthButton::Login.index())
             .button(AuthButton::Register.index())
             .button(AuthButton::ChangePassword.index())
-            .button(AuthButton::ResetPassword.index())
-            .button(AuthButton::Return.index())
-            .build()
+            .button(AuthButton::ResetPassword.index());
+        if is_authenticated {
+            builder = builder.button(AuthButton::Logout.index());
+        }
+        builder.button(AuthButton::Return.index()).build()
     }
 }

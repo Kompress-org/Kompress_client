@@ -140,12 +140,6 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<crate::pages::forms::AsyncFormSaveCompletion>(1);
     let (import_result_sender, mut import_result_receiver) = mpsc::channel::<ImportResult>(1);
 
-    let mut event_handler = EventHandler::new(&config, &action_macros_toml)
-        .context("Failed to create event handler")?;
-
-    // Core state
-    let mut router = Router::new();
-    let mut buffer_state = BufferState::default();
     let mut app_state = AppState::new(
         login_result_sender.clone(),
         register_result_sender.clone(),
@@ -187,7 +181,7 @@ pub async fn run_ui() -> Result<()> {
             info!("Auth data loaded from file. User is auto-logged in.");
         }
         Ok(None) => {
-            info!("No stored auth data found. User will see intro/login.");
+            info!("No stored auth data found. User will see login.");
         }
         Err(e) => {
             error!("Failed to load auth data: {}", e);
@@ -219,7 +213,22 @@ pub async fn run_ui() -> Result<()> {
         }
     }
 
-    let initial_view = AppView::Intro;
+    let initial_view = if auto_logged_in {
+        AppView::Intro
+    } else {
+        AppView::Login
+    };
+    let mut event_handler = EventHandler::with_initial_view(
+        &config,
+        &action_macros_toml,
+        initial_view.clone(),
+    )
+    .context("Failed to create event handler")?;
+    let mut router = Router::new();
+    if matches!(&initial_view, AppView::Login) {
+        router.go_to_login();
+    }
+    let mut buffer_state = BufferState::with_initial_view(initial_view.clone());
     let (_, focus_intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(initial_view.clone()),
         &mut router,

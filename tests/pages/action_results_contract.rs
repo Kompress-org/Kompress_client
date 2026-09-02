@@ -64,19 +64,24 @@ fn auth_buttons_create_expected_actions() {
         (AuthButton::Return, AppView::Intro),
     ] {
         match app_action(page.handle_button(button.index()).unwrap()) {
-            Some(AppAction::Navigate(actual)) => assert_eq!(actual, expected),
-            other => panic!("expected navigation action, got {other:?}"),
+            Some(AppAction::ReplaceCurrentBuffer(actual)) => assert_eq!(actual, expected),
+            other => panic!("expected buffer replacement action, got {other:?}"),
         }
     }
+
+    assert!(matches!(
+        app_action(page.handle_button(AuthButton::Logout.index()).unwrap()),
+        Some(AppAction::Logout)
+    ));
 }
 
 #[test]
-fn login_return_button_navigates_to_intro() {
+fn login_secondary_button_is_resolved_from_auth_state() {
     let mut page = LoginFormState::new();
 
     assert!(matches!(
         app_action(page.handle_button(LoginButton::Return.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Auth))
+        Some(AppAction::LoginSecondary)
     ));
 }
 

@@ -28,15 +28,23 @@ pub struct TemporaryPaneReplacement {
 impl Default for BufferState {
     fn default() -> Self {
         let initial_view = AppView::Intro;
+        Self::with_initial_view(initial_view)
+    }
+}
+
+impl BufferState {
+    pub fn with_initial_view(initial_view: AppView) -> Self {
         Self {
             history: vec![initial_view.clone()],
             active_index: 0,
             workspace: WorkspaceState::new_with_pane_state(initial_view, None),
         }
     }
-}
 
-impl BufferState {
+    pub fn reset_to(&mut self, view: AppView) {
+        *self = Self::with_initial_view(view);
+    }
+
     pub fn update_history(&mut self, view: AppView) {
         let existing_pos = self.existing_position_for_view(&view);
         match existing_pos {

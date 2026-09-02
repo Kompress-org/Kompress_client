@@ -262,6 +262,7 @@ pub struct AppState {
     pub form_navigation: FormNavigationConfig,
 
     // Auth / Theme
+    pub server_endpoint: String,
     pub auth_state: AuthState,
     pub theme_manager: tui_pages::ThemeManager,
     pub theme: Theme,
@@ -365,6 +366,9 @@ impl AppState {
                 should_exit: false,
             },
             form_navigation: FormNavigationConfig::default(),
+            server_endpoint: env::var("GRPC_ENDPOINT").unwrap_or_else(|_| {
+                komp_app::transport::DEFAULT_GRPC_ENDPOINT.to_string()
+            }),
             auth_state: AuthState::new(),
             theme_manager,
             theme,

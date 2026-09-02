@@ -20,11 +20,14 @@ common-remove = Odebrat
 common-unknown = Neznámé
 common-return = Návrat
 common-force-close = Vynutit zavření
+common-logout = Odhlásit se
 
 # --- Login page (src/pages/login) -----------------------------------------
 login-title = Přihlášení
 login-button-login = Přihlásit se
 login-button-return = Zpět
+login-button-register = Registrovat se
+login-server-status = Server: { $endpoint } · připojeno
 
 # --- Register page (src/pages/register) -----------------------------------
 register-title = Registrace
@@ -272,7 +275,9 @@ dialog-close-unsaved-buffer-title = Neuložené změny
 dialog-close-unsaved-buffer-message = Zahodit neuložené změny a zavřít tento buffer?
 
 # --- Intro page buttons (src/pages/intro) ---------------------------------
-intro-btn-continue = Pokračovat
+intro-forms-title = Formuláře
+intro-workspace = Pracovní prostor: { $profile }
+intro-btn-continue = Otevřít formuláře
 intro-btn-admin = Administrace
 intro-btn-auth = Autentizace
 intro-btn-login = Přihlášení

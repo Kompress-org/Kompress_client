@@ -5,61 +5,108 @@ use crate::focus_manager::FocusQuery;
 use crate::focus_manager::FocusTarget;
 use crate::pages::intro::IntroButton;
 use crate::pages::intro::IntroState;
+use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Paragraph},
+    widgets::{Block, Paragraph},
 };
+
+const INTRO_CONTENT_WIDTH: u16 = 96;
 
 pub fn render_intro(
     f: &mut Frame,
     _intro_state: &IntroState,
     area: Rect,
     theme: &Theme,
+    app_state: &AppState,
     focus_query: &FocusQuery,
 ) {
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(theme.app_bg)
-        .style(theme.app_bg);
+    f.render_widget(Block::default().style(theme.app_bg), area);
 
-    let inner_area = block.inner(area);
-    f.render_widget(block, area);
-
-    // Center layout
-    let chunks = Layout::default()
+    let content_width = area.width.min(INTRO_CONTENT_WIDTH);
+    let content_area = Rect::new(
+        area.x + area.width.saturating_sub(content_width) / 2,
+        area.y.saturating_add(1),
+        content_width,
+        area.height.saturating_sub(1),
+    );
+    let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Percentage(40),
-            Constraint::Length(5),
-            Constraint::Percentage(40),
-        ])
-        .split(inner_area);
-    let center_rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(2),
+            Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(3),
             Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Min(0),
         ])
-        .split(chunks[1]);
+        .split(content_area);
 
-    // Title
     let title = Line::from(vec![
         Span::styled("komp_ac", theme.active_item),
         Span::styled(" v", theme.text),
         Span::styled(env!("CARGO_PKG_VERSION"), theme.muted),
     ]);
-    let title_para = Paragraph::new(title).alignment(Alignment::Center);
-    f.render_widget(title_para, center_rows[0]);
+    let header = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(rows[0]);
+    f.render_widget(Paragraph::new(title), header[0]);
+
+    if let Some(username) = app_state.auth_state.decoded_username.as_deref() {
+        let role = app_state
+            .auth_state
+            .role
+            .as_ref()
+            .map(|role| role.as_str())
+            .unwrap_or_default();
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(username, theme.text),
+                Span::styled(format!(" · {role}"), theme.muted),
+            ]))
+            .alignment(Alignment::Right),
+            header[1],
+        );
+    }
+
+    f.render_widget(
+        Paragraph::new(crate::tr!("intro-forms-title")).style(theme.active_item),
+        rows[2],
+    );
+
+    let workspace = app_state
+        .selected_profile
+        .as_deref()
+        .filter(|profile| !profile.is_empty())
+        .or_else(|| {
+            (!app_state.profile_tree.shared_profile_name.is_empty())
+                .then_some(app_state.profile_tree.shared_profile_name.as_str())
+        })
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::tr!("common-unknown"));
+    f.render_widget(
+        Paragraph::new(crate::tr!(
+            "intro-workspace",
+            "profile" => workspace
+        ))
+        .style(theme.muted),
+        rows[3],
+    );
+
+    render_button(
+        f,
+        rows[4],
+        &crate::tr!("intro-btn-continue"),
+        focus_query.is_focused(&FocusTarget::Button(IntroButton::Continue.index())),
+        theme,
+    );
 
     let buttons = [
-        (
-            crate::tr!("intro-btn-continue"),
-            IntroButton::Continue.index(),
-        ),
         (crate::tr!("intro-btn-admin"), IntroButton::Admin.index()),
         (crate::tr!("intro-btn-auth"), IntroButton::Auth.index()),
         (
@@ -74,7 +121,7 @@ pub fn render_intro(
             Constraint::Ratio(1, buttons.len() as u32);
             buttons.len()
         ])
-        .split(center_rows[1]);
+        .split(rows[6]);
     for (area, (text, index)) in button_areas.iter().zip(&buttons) {
         let active = focus_query.is_focused(&FocusTarget::Button(*index));
         render_button(f, *area, text, active, theme);

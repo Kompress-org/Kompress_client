@@ -25,11 +25,14 @@ common-remove = Remove
 common-unknown = Unknown
 common-return = Return
 common-force-close = Force close
+common-logout = Logout
 
 # --- Login page (src/pages/login) -----------------------------------------
 login-title = Login
 login-button-login = Login
 login-button-return = Return
+login-button-register = Register
+login-server-status = Server: { $endpoint } · connected
 
 # --- Register page (src/pages/register) -----------------------------------
 register-title = Register
@@ -277,7 +280,9 @@ dialog-close-unsaved-buffer-title = Unsaved Changes
 dialog-close-unsaved-buffer-message = Throw away unsaved changes and close this buffer?
 
 # --- Intro page buttons (src/pages/intro) ---------------------------------
-intro-btn-continue = Continue
+intro-forms-title = Forms
+intro-workspace = Workspace: { $profile }
+intro-btn-continue = Open forms
 intro-btn-admin = Admin
 intro-btn-auth = Authentication
 intro-btn-login = Login

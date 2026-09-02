@@ -19,6 +19,29 @@ impl ActionExecutor {
                 );
                 None
             }
+            AppAction::LoginSecondary => Some(AppAction::ReplaceCurrentBuffer(
+                if state.auth_state.auth_token.is_some() {
+                    AppView::Auth
+                } else {
+                    AppView::Register
+                },
+            )),
+            AppAction::Logout => {
+                let message = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::tui::functions::common::logout::logout(
+                            state,
+                            buffer,
+                            grpc.channel(),
+                        ),
+                    )
+                });
+                grpc.set_auth_token(None);
+                state.selected_profile = None;
+                state.table_catalog = None;
+                state.interaction.command_message = message;
+                Some(AppAction::Navigate(AppView::Login))
+            }
             AppAction::TriggerRegister {
                 username,
                 email,

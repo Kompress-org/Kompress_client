@@ -1,6 +1,5 @@
 // src/pages/login/state.rs
 
-use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageActionResult};
 use crate::focus_manager::PageFocusBuilder;
@@ -220,9 +219,7 @@ impl ActionHandler for LoginFormState {
 
         match button {
             LoginButton::Login => self.try_login().map(Into::into),
-            LoginButton::Return => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
-                AppView::Auth,
-            ))),
+            LoginButton::Return => Ok(PageActionResult::app(AppAction::LoginSecondary)),
         }
     }
 }
