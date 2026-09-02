@@ -119,7 +119,18 @@ pub fn render_ui(
     let mut pane_layout = pane_owner.map(|owner| pane_layout_store.context(owner));
     let canvas_suggestions_anchor = match current_page {
         Page::Intro(state) => {
-            render_intro(f, state, main_content_area, theme, app_state, &focus_query);
+            let (sidebar_area, intro_actual_area) =
+                calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
+            if let Some(sidebar_rect) = sidebar_area {
+                render_sidebar(
+                    f,
+                    sidebar_rect,
+                    theme,
+                    &app_state.profile_tree,
+                    &app_state.selected_profile,
+                );
+            }
+            render_intro(f, state, intro_actual_area, theme, app_state, &focus_query);
             None
         }
         Page::Auth(state) => {

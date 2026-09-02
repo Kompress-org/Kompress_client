@@ -8,6 +8,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     widgets::{Block, List, ListItem},
 };
+use std::collections::BTreeSet;
 
 // Reduced sidebar width
 const SIDEBAR_WIDTH: u16 = 20;
@@ -42,100 +43,58 @@ pub fn render_sidebar(
     let mut items = Vec::new();
     let profile_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(3);
     let table_name_available_width = (SIDEBAR_WIDTH as usize).saturating_sub(5);
+    let active_profile_name = selected_profile
+        .as_deref()
+        .filter(|profile| !profile.is_empty())
+        .unwrap_or(&profile_tree.shared_profile_name);
 
-    if let Some(profile_name) = selected_profile {
-        // Find the selected profile in the tree
-        if let Some(profile) = profile_tree
+    items.push(ListItem::new(Line::from(vec![
+        Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
+        Span::styled(
+            truncate_string(active_profile_name, profile_name_available_width),
+            theme.active_item,
+        ),
+    ])));
+
+    let tables = if active_profile_name == profile_tree.shared_profile_name {
+        let mut seen = BTreeSet::new();
+        profile_tree
             .profiles
             .iter()
-            .find(|p| &p.name == profile_name)
-        {
-            // Add profile name as header
-            items.push(ListItem::new(Line::from(vec![
-                Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
-                Span::styled(
-                    truncate_string(&profile.name, profile_name_available_width),
-                    theme.active_item,
-                ),
-            ])));
-
-            // List tables for the selected profile
-            for table in &profile.tables {
-                // Get table name without year prefix to save space
-                let display_name = if table.name.starts_with("2025_") {
-                    &table.name[5..] // Skip "2025_" prefix
-                } else {
-                    &table.name
-                };
-                items.push(ListItem::new(Line::from(vec![
-                    Span::raw("  "), // Indentation
-                    Span::styled(format!("{} ", ICON_TABLE), theme.muted),
-                    Span::styled(
-                        truncate_string(display_name, table_name_available_width),
-                        theme.text,
-                    ),
-                ])));
-            }
-        }
+            .flat_map(|profile| profile.tables.iter())
+            .filter(|table| table.global)
+            .filter(|table| seen.insert((table.profile_name.as_str(), table.name.as_str())))
+            .collect::<Vec<_>>()
     } else {
-        // Show full profile tree when no profile is selected (compact version)
-        for (profile_idx, profile) in profile_tree.profiles.iter().enumerate() {
-            // Profile header - more compact
-            items.push(ListItem::new(Line::from(vec![
-                Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
-                Span::styled(&profile.name, theme.active_item),
-            ])));
-            // Tables with compact prefixes
-            for (table_idx, table) in profile.tables.iter().enumerate() {
-                let is_last_table = table_idx == profile.tables.len() - 1;
-                let is_last_profile = profile_idx == profile_tree.profiles.len() - 1;
+        profile_tree
+            .profiles
+            .iter()
+            .find(|profile| profile.name == active_profile_name)
+            .map(|profile| profile.tables.iter().collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
 
-                // Shorter prefix characters
-                let prefix = match (is_last_profile, is_last_table) {
-                    (true, true) => " └",
-                    (true, false) => " ├",
-                    (false, true) => "│└",
-                    (false, false) => "│├",
-                };
+    for table in &tables {
+        let display_name = if table.name.starts_with("2025_") {
+            &table.name[5..]
+        } else {
+            &table.name
+        };
+        items.push(ListItem::new(Line::from(vec![
+            Span::raw("  "),
+            Span::styled(format!("{} ", ICON_TABLE), theme.muted),
+            Span::styled(
+                truncate_string(display_name, table_name_available_width),
+                theme.text,
+            ),
+        ])));
+    }
 
-                // Get table name without year prefix to save space
-                let display_name = if table.name.starts_with("2025_") {
-                    &table.name[5..] // Skip "2025_" prefix
-                } else {
-                    &table.name
-                };
-
-                // Adjust available width if dependency arrow is shown
-                let current_table_available_width = if !table.depends_on.is_empty() {
-                    table_name_available_width.saturating_sub(1)
-                } else {
-                    table_name_available_width
-                };
-
-                let line = vec![
-                    Span::styled(prefix, theme.text),
-                    Span::styled(format!("{} ", ICON_TABLE), theme.muted),
-                    Span::styled(
-                        truncate_string(display_name, current_table_available_width),
-                        theme.text,
-                    ),
-                ];
-
-                items.push(ListItem::new(Line::from(line)));
-            }
-
-            // Compact separator between profiles
-            if profile_idx < profile_tree.profiles.len() - 1 {
-                items.push(ListItem::new(Line::from(Span::styled("│", theme.muted))));
-            }
-        }
-
-        if profile_tree.profiles.is_empty() {
-            items.push(ListItem::new(Span::styled(
-                crate::tr!("admin-no-profiles"),
-                theme.muted,
-            )));
-        }
+    if tables.is_empty() {
+        items.push(ListItem::new(Span::styled(
+            crate::tr!("admin-no-tables"),
+            theme.muted,
+        )));
     }
 
     let list = List::new(items)
