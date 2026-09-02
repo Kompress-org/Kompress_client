@@ -34,7 +34,6 @@ pub(crate) fn mode_stack_for_focus(
             .collect(),
     };
     if matches!(&router.current, crate::navigation::Page::Intro(_))
-        && app_state.ui.show_sidebar
         && (focus.is_none()
             || matches!(
                 focus,

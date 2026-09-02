@@ -34,7 +34,6 @@ impl ActionExecutor {
         }
 
         if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
-            && state.ui.show_sidebar
             && matches!(
                 &focus,
                 Some(FocusTarget::Button(index))

@@ -20,7 +20,6 @@ pub fn handle_intro_nav(
     };
 
     if matches!(nav, KeybindDefaults::Select)
-        && state.ui.show_sidebar
         && matches!(
             orchestrator.current_target(),
             Some(FocusTarget::Button(index)) if index == super::IntroButton::Continue.index()
@@ -42,8 +41,6 @@ pub fn handle_intro_nav(
             );
             return RoutingOutcome::none();
         }
-    } else if !state.ui.show_sidebar {
-        page.table_number_input.clear();
     }
 
     // Only handle when a button is focused

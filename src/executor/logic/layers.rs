@@ -105,13 +105,11 @@ impl ActionExecutor {
                     action @ ResolvedAction::Keybind(
                         KeybindAction::IntroTableDigit(_) | KeybindAction::IntroTableBackspace,
                     ),
-                )
-                    if state.ui.show_sidebar
-                        && matches!(
-                            orchestrator.current_target(),
-                            Some(FocusTarget::Button(index))
-                                if index == crate::pages::intro::IntroButton::Continue.index()
-                        ) =>
+                ) if matches!(
+                    orchestrator.current_target(),
+                    Some(FocusTarget::Button(index))
+                        if index == crate::pages::intro::IntroButton::Continue.index()
+                ) =>
                 {
                     let ResolvedAction::Keybind(action) = action else {
                         unreachable!();
