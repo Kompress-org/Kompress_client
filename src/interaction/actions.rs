@@ -55,6 +55,7 @@ impl From<NavigationAction> for ResolvedAction {
 }
 
 const GENERAL: &[&str] = &["general"];
+const INTRO: &[&str] = &["intro"];
 const COMMAND: &[&str] = &["command"];
 const NOR: &[&str] = &["nor"];
 const INTERACTION: &[&str] = &["general", "command", "palette", "picker"];
@@ -265,6 +266,35 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Focus the previous pane",
         ),
     ];
+    for (digit, name) in [
+        (0, "intro_table_0"),
+        (1, "intro_table_1"),
+        (2, "intro_table_2"),
+        (3, "intro_table_3"),
+        (4, "intro_table_4"),
+        (5, "intro_table_5"),
+        (6, "intro_table_6"),
+        (7, "intro_table_7"),
+        (8, "intro_table_8"),
+        (9, "intro_table_9"),
+    ] {
+        entries.push(
+            BindableActionInfo::new(
+                ResolvedAction::Keybind(K::IntroTableDigit(digit)),
+                name,
+                "Enter a table number on the intro page",
+            )
+            .modes(INTRO),
+        );
+    }
+    entries.push(
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::IntroTableBackspace),
+            "intro_table_backspace",
+            "Delete the last intro table-number digit",
+        )
+        .modes(INTRO),
+    );
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
 }
@@ -291,6 +321,21 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
     let intent = ResolvedAction::Intent;
     let mut reg = InputRegistry::empty();
+
+    for digit in 0..=9 {
+        bind(
+            &mut reg,
+            "intro",
+            &digit.to_string(),
+            ResolvedAction::Keybind(K::IntroTableDigit(digit)),
+        );
+    }
+    bind(
+        &mut reg,
+        "intro",
+        "backspace",
+        ResolvedAction::Keybind(K::IntroTableBackspace),
+    );
 
     // General navigation.
     bind(&mut reg, "general", "up", nav(KeybindDefaults::Up));

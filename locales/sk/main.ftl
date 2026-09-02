@@ -277,6 +277,8 @@ dialog-close-unsaved-buffer-message = Zahodiť neuložené zmeny a zatvoriť ten
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-forms-title = Formuláre
 intro-workspace = Pracovný priestor: { $profile }
+intro-table-number-hint = Zadajte číslo tabuľky a stlačte Enter
+intro-table-number-invalid = Tabuľka { $number } nie je dostupná v bočnom paneli.
 intro-btn-continue = Otvoriť formuláre
 intro-btn-admin = Administrácia
 intro-btn-auth = Autentifikácia

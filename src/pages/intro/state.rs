@@ -15,11 +15,36 @@ define_buttons!(IntroButton {
 });
 
 #[derive(Default, Clone, Debug)]
-pub struct IntroState {}
+pub struct IntroState {
+    pub table_number_input: String,
+}
 
 impl IntroState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn push_table_number_digit(&mut self, digit: char) {
+        if digit.is_ascii_digit() && self.table_number_input.len() < 6 {
+            self.table_number_input.push(digit);
+        }
+    }
+
+    pub fn pop_table_number_digit(&mut self) {
+        self.table_number_input.pop();
+    }
+
+    pub fn has_table_number_input(&self) -> bool {
+        !self.table_number_input.is_empty()
+    }
+
+    pub fn take_table_number(&mut self) -> Option<usize> {
+        if self.table_number_input.is_empty() {
+            return None;
+        }
+        let number = self.table_number_input.parse().ok();
+        self.table_number_input.clear();
+        number
     }
 }
 

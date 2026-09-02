@@ -17,6 +17,64 @@ const SIDEBAR_WIDTH: u16 = 20;
 const ICON_PROFILE: &str = "📁";
 const ICON_TABLE: &str = "📄";
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SidebarTableTarget {
+    pub profile_name: String,
+    pub table_name: String,
+}
+
+pub fn sidebar_table_targets(
+    profile_tree: &ProfileTreeResponse,
+    selected_profile: Option<&str>,
+) -> Vec<SidebarTableTarget> {
+    let active_profile_name = selected_profile
+        .filter(|profile| !profile.is_empty())
+        .unwrap_or(&profile_tree.shared_profile_name);
+    let active_profile = profile_tree
+        .profiles
+        .iter()
+        .find(|profile| profile.name == active_profile_name);
+    let mut targets = Vec::new();
+
+    if active_profile_name != profile_tree.shared_profile_name
+        && let Some(profile) = active_profile
+    {
+        targets.extend(
+            profile
+                .tables
+                .iter()
+                .filter(|table| !table.global)
+                .map(|table| SidebarTableTarget {
+                    profile_name: active_profile_name.to_string(),
+                    table_name: table.name.clone(),
+                }),
+        );
+    }
+
+    let mut seen_global_tables = BTreeSet::new();
+    targets.extend(
+        active_profile
+            .into_iter()
+            .flat_map(|profile| profile.tables.iter())
+            .chain(
+                profile_tree
+                    .profiles
+                    .iter()
+                    .flat_map(|profile| profile.tables.iter()),
+            )
+            .filter(|table| table.global)
+            .filter(|table| {
+                seen_global_tables.insert((table.profile_name.as_str(), table.name.as_str()))
+            })
+            .map(|table| SidebarTableTarget {
+                profile_name: profile_tree.shared_profile_name.clone(),
+                table_name: table.name.clone(),
+            }),
+    );
+
+    targets
+}
+
 pub fn calculate_sidebar_layout(
     show_sidebar: bool,
     main_content_area: Rect,
@@ -38,6 +96,7 @@ pub fn render_sidebar(
     theme: &Theme,
     profile_tree: &ProfileTreeResponse,
     selected_profile: &Option<String>,
+    show_table_numbers: bool,
 ) {
     let sidebar_block = Block::default().style(theme.app_bg);
     let mut items = Vec::new();
@@ -47,55 +106,63 @@ pub fn render_sidebar(
         .as_deref()
         .filter(|profile| !profile.is_empty())
         .unwrap_or(&profile_tree.shared_profile_name);
+    let targets = sidebar_table_targets(profile_tree, selected_profile.as_deref());
+    let workspace_tables = targets
+        .iter()
+        .enumerate()
+        .filter(|(_, target)| target.profile_name.as_str() == active_profile_name)
+        .collect::<Vec<_>>();
+    let global_tables = targets
+        .iter()
+        .enumerate()
+        .filter(|(_, target)| {
+            target.profile_name.as_str() == profile_tree.shared_profile_name.as_str()
+        })
+        .collect::<Vec<_>>();
 
-    items.push(ListItem::new(Line::from(vec![
-        Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
-        Span::styled(
-            truncate_string(active_profile_name, profile_name_available_width),
-            theme.active_item,
-        ),
-    ])));
-
-    let tables = if active_profile_name == profile_tree.shared_profile_name {
-        let mut seen = BTreeSet::new();
-        profile_tree
-            .profiles
-            .iter()
-            .flat_map(|profile| profile.tables.iter())
-            .filter(|table| table.global)
-            .filter(|table| seen.insert((table.profile_name.as_str(), table.name.as_str())))
-            .collect::<Vec<_>>()
-    } else {
-        profile_tree
-            .profiles
-            .iter()
-            .find(|profile| profile.name == active_profile_name)
-            .map(|profile| profile.tables.iter().collect::<Vec<_>>())
-            .unwrap_or_default()
-    };
-
-    for table in &tables {
-        let display_name = if table.name.starts_with("2025_") {
-            &table.name[5..]
-        } else {
-            &table.name
-        };
+    let mut render_section = |profile_name: &str, tables: &[(usize, &SidebarTableTarget)]| {
         items.push(ListItem::new(Line::from(vec![
-            Span::raw("  "),
-            Span::styled(format!("{} ", ICON_TABLE), theme.muted),
+            Span::styled(format!("{} ", ICON_PROFILE), theme.border_active),
             Span::styled(
-                truncate_string(display_name, table_name_available_width),
-                theme.text,
+                truncate_string(profile_name, profile_name_available_width),
+                theme.active_item,
             ),
         ])));
-    }
 
-    if tables.is_empty() {
-        items.push(ListItem::new(Span::styled(
-            crate::tr!("admin-no-tables"),
-            theme.muted,
-        )));
+        for (index, target) in tables {
+            let display_name = if target.table_name.starts_with("2025_") {
+                &target.table_name[5..]
+            } else {
+                &target.table_name
+            };
+            items.push(ListItem::new(Line::from(vec![
+                Span::styled(
+                    if show_table_numbers {
+                        format!("{:>2} ", *index + 1)
+                    } else {
+                        format!("  {} ", ICON_TABLE)
+                    },
+                    theme.muted,
+                ),
+                Span::styled(
+                    truncate_string(display_name, table_name_available_width),
+                    theme.text,
+                ),
+            ])));
+        }
+
+        if tables.is_empty() {
+            items.push(ListItem::new(Span::styled(
+                crate::tr!("admin-no-tables"),
+                theme.muted,
+            )));
+        }
+    };
+
+    if active_profile_name != profile_tree.shared_profile_name {
+        render_section(active_profile_name, &workspace_tables);
     }
+    render_section(&profile_tree.shared_profile_name, &global_tables);
 
     let list = List::new(items)
         .block(sidebar_block)

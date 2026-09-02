@@ -100,9 +100,30 @@ impl ActionExecutor {
                 grpc,
                 config,
             ),
-            ClientActionLayer::Intro => match Self::navigation_for_resolution(resolution) {
-                Some(nav) => crate::pages::intro::handle_intro_nav(&nav, orchestrator, router),
-                None => RoutingOutcome::continue_routing(),
+            ClientActionLayer::Intro => match resolution {
+                ActionResolution::GlobalLogic(
+                    action @ ResolvedAction::Keybind(
+                        KeybindAction::IntroTableDigit(_) | KeybindAction::IntroTableBackspace,
+                    ),
+                )
+                    if state.ui.show_sidebar
+                        && matches!(
+                            orchestrator.current_target(),
+                            Some(FocusTarget::Button(index))
+                                if index == crate::pages::intro::IntroButton::Continue.index()
+                        ) =>
+                {
+                    let ResolvedAction::Keybind(action) = action else {
+                        unreachable!();
+                    };
+                    crate::pages::intro::handle_intro_table_input(action, router)
+                }
+                _ => match Self::navigation_for_resolution(resolution) {
+                    Some(nav) => {
+                        crate::pages::intro::handle_intro_nav(&nav, orchestrator, router, state)
+                    }
+                    None => RoutingOutcome::continue_routing(),
+                },
             },
             ClientActionLayer::Picker => Self::route_picker_layer(
                 resolution,

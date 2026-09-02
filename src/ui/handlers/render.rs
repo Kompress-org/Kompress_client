@@ -128,6 +128,7 @@ pub fn render_ui(
                     theme,
                     &app_state.profile_tree,
                     &app_state.selected_profile,
+                    true,
                 );
             }
             render_intro(f, state, intro_actual_area, theme, app_state, &focus_query);
@@ -285,6 +286,7 @@ pub fn render_ui(
                     theme,
                     &app_state.profile_tree,
                     &app_state.selected_profile,
+                    false,
                 );
             }
 

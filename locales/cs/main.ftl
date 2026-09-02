@@ -277,6 +277,8 @@ dialog-close-unsaved-buffer-message = Zahodit neuložené změny a zavřít tent
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-forms-title = Formuláře
 intro-workspace = Pracovní prostor: { $profile }
+intro-table-number-hint = Zadejte číslo tabulky a stiskněte Enter
+intro-table-number-invalid = Tabulka { $number } není dostupná v postranním panelu.
 intro-btn-continue = Otevřít formuláře
 intro-btn-admin = Administrace
 intro-btn-auth = Autentizace

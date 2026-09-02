@@ -33,6 +33,23 @@ impl ActionExecutor {
             return RoutingOutcome::none();
         }
 
+        if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
+            && state.ui.show_sidebar
+            && matches!(
+                &focus,
+                Some(FocusTarget::Button(index))
+                    if *index == crate::pages::intro::IntroButton::Continue.index()
+            )
+            && matches!(&router.current, Page::Intro(page) if page.has_table_number_input())
+        {
+            return crate::pages::intro::handle_intro_nav(
+                &KeybindDefaults::Select,
+                orchestrator,
+                router,
+                state,
+            );
+        }
+
         // Check if this is a button activation (Select on a focused button)
         if Self::is_button_select(&action, &focus) {
             let button_name = match focus {

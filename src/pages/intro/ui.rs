@@ -10,14 +10,14 @@ use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, BorderType, Borders, Paragraph},
 };
 
 const INTRO_CONTENT_WIDTH: u16 = 96;
 
 pub fn render_intro(
     f: &mut Frame,
-    _intro_state: &IntroState,
+    intro_state: &IntroState,
     area: Rect,
     theme: &Theme,
     app_state: &AppState,
@@ -98,13 +98,59 @@ pub fn render_intro(
         rows[3],
     );
 
-    render_button(
-        f,
-        rows[4],
-        &crate::tr!("intro-btn-continue"),
-        focus_query.is_focused(&FocusTarget::Button(IntroButton::Continue.index())),
-        theme,
-    );
+    let open_forms_focused =
+        focus_query.is_focused(&FocusTarget::Button(IntroButton::Continue.index()));
+    if app_state.ui.show_sidebar {
+        let open_forms = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(1), Constraint::Length(12)])
+            .split(rows[4]);
+        render_button(
+            f,
+            open_forms[0],
+            &crate::tr!("intro-btn-continue"),
+            open_forms_focused,
+            theme,
+        );
+        let input_style = if open_forms_focused {
+            theme.active_item
+        } else {
+            theme.muted
+        };
+        f.render_widget(
+            Paragraph::new(intro_state.table_number_input.as_str())
+                .style(input_style)
+                .alignment(Alignment::Center)
+                .block(
+                    Block::default()
+                        .title(" # ")
+                        .borders(Borders::ALL)
+                        .border_type(BorderType::Rounded)
+                        .border_style(if open_forms_focused {
+                            theme.border_active
+                        } else {
+                            theme.border
+                        }),
+                ),
+            open_forms[1],
+        );
+        if open_forms_focused {
+            f.render_widget(
+                Paragraph::new(crate::tr!("intro-table-number-hint"))
+                    .style(theme.muted)
+                    .alignment(Alignment::Center),
+                rows[5],
+            );
+        }
+    } else {
+        render_button(
+            f,
+            rows[4],
+            &crate::tr!("intro-btn-continue"),
+            open_forms_focused,
+            theme,
+        );
+    }
 
     let buttons = [
         (crate::tr!("intro-btn-admin"), IntroButton::Admin.index()),

@@ -1,6 +1,7 @@
 use crate::focus_manager::FocusTarget;
 use crate::focus_manager::target::{KeyMode, ModeHint};
 use crate::navigation::Router;
+use crate::pages::intro::IntroButton;
 use crate::state::app::state::AppState;
 use tui_pages::ModeId;
 
@@ -23,7 +24,7 @@ pub(crate) fn mode_stack_for_focus(
         .map(|target| target.mode_hint())
         .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
 
-    match hint {
+    let mut modes = match hint {
         ModeHint::Canvas(_suffix) => {
             crate::pages::widgets::canvas_mode_stack(&router.current, app_state, focus)
         }
@@ -31,7 +32,18 @@ pub(crate) fn mode_stack_for_focus(
             .iter()
             .map(|mode| ModeId::owned(mode.as_str()))
             .collect(),
+    };
+    if matches!(&router.current, crate::navigation::Page::Intro(_))
+        && app_state.ui.show_sidebar
+        && (focus.is_none()
+            || matches!(
+                focus,
+                Some(FocusTarget::Button(index)) if *index == IntroButton::Continue.index()
+            ))
+    {
+        modes.insert(0, ModeId::borrowed(KeyMode::Intro.as_str()));
     }
+    modes
 }
 
 pub(crate) fn accepts_text_input(

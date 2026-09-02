@@ -38,6 +38,7 @@ type TuiFocusTarget = tui_pages::FocusTarget<OverlayKind>;
 /// Keybinding modes — the `[keymap.<mode>]` section names in config.toml.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyMode {
+    Intro,
     General,
     Nor,
     Ins,
@@ -173,6 +174,7 @@ pub enum OverlayKind {
 impl KeyMode {
     pub fn as_str(&self) -> &'static str {
         match self {
+            KeyMode::Intro => "intro",
             KeyMode::General => "general",
             KeyMode::Nor => "nor",
             KeyMode::Ins => "ins",

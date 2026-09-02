@@ -53,6 +53,8 @@ pub enum KeybindDefaults {
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum KeybindAction {
+    IntroTableDigit(u8),
+    IntroTableBackspace,
     #[strum(serialize = "toggle_sidebar")]
     ToggleSidebar,
     #[strum(serialize = "toggle_buffer_list")]
