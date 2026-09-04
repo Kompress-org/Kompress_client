@@ -404,7 +404,7 @@ async fn ensure_profile_tree_loaded(
     grpc: &mut GrpcClient,
 ) -> Result<()> {
     if profile_tree.profiles.is_empty() {
-        *profile_tree = grpc.get_profile_tree().await?;
+        *profile_tree = crate::table_scope::load_profile_tree(grpc).await?;
     }
     if profile_tree.profiles.is_empty() {
         bail!(crate::tr!("error-no-profiles-for-import"));

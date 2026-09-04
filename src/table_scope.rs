@@ -1,6 +1,18 @@
 use common::proto::komp_ac::table_definition::profile_tree_response::Table;
 use std::fmt;
 
+pub async fn load_profile_tree(
+    grpc: &mut crate::services::grpc_client::GrpcClient,
+) -> anyhow::Result<common::proto::komp_ac::table_definition::ProfileTreeResponse> {
+    let mut tree = grpc.get_profile_tree().await?;
+    let catalog = grpc.get_table_catalog(None).await?;
+    tree.profiles.insert(0, common::proto::komp_ac::table_definition::profile_tree_response::Profile {
+        name: tree.shared_profile_name.clone(),
+        tables: catalog.tables,
+    });
+    Ok(tree)
+}
+
 /// A profile name, in the one spelling the server, the paths and the config
 /// file all use. The client never composes one: every name it holds came from
 /// the server.

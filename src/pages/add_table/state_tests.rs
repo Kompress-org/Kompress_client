@@ -47,6 +47,15 @@ mod tests {
     }
 
     #[test]
+    fn builtin_global_profile_selects_global_table_creation() {
+        let page = AddTablePageState::new("global".to_string());
+        assert!(page.state.is_global());
+        assert!(!page.state.creating_new_profile);
+        assert!(validate_identifier("global", "Profile name", false).is_some());
+        assert!(validate_identifier("global", "Table name", true).is_none());
+    }
+
+    #[test]
     fn new_without_profile_requests_new_profile_name() {
         let page = AddTablePageState::new(String::new());
 

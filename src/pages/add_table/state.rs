@@ -63,6 +63,7 @@ impl AddTablePageState {
     pub fn new(profile_name: String) -> Self {
         let creating_new_profile = profile_name.is_empty();
         let state = AddTableState {
+            scope_input: if profile_name == "global" { "global" } else { "profile" }.to_string(),
             profile_name,
             creating_new_profile,
             ..AddTableState::default()
@@ -470,7 +471,7 @@ fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) ->
         return Some(crate::tr!("error-identifier-reserved-table", "label" => label.to_string()));
     }
     if !reject_table_reserved
-        && (value == "public" || value == "information_schema" || value.starts_with("pg_"))
+        && (value == "global" || value == "public" || value == "information_schema" || value.starts_with("pg_"))
     {
         return Some(crate::tr!("error-profile-name-reserved"));
     }

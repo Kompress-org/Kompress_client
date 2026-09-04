@@ -18,8 +18,7 @@ pub async fn refresh_admin_state(
     admin_state: &mut AdminState,
 ) -> Result<()> {
     // Fetch latest profile tree
-    let refreshed_tree = grpc_client
-        .get_profile_tree()
+    let refreshed_tree = crate::table_scope::load_profile_tree(grpc_client)
         .await
         .context("Failed to refresh profile tree for Admin panel")?;
     app_state.profile_tree = refreshed_tree;

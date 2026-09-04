@@ -55,7 +55,7 @@ pub async fn refresh_active_add_table_relations(
 
     // On first load, pull a fresh profile tree for both suggestions and links.
     if needs_profiles {
-        match grpc_client.get_profile_tree().await {
+        match crate::table_scope::load_profile_tree(grpc_client).await {
             Ok(profile_tree) => app_state.profile_tree = profile_tree,
             Err(error) => {
                 *command_message = format!("Failed to load profiles: {}", error);
@@ -78,22 +78,26 @@ pub async fn refresh_active_add_table_relations(
             .profile_tree
             .profiles
             .iter()
+            .filter(|profile| profile.name != app_state.profile_tree.shared_profile_name)
             .map(|profile| profile.name.clone())
             .collect();
         page.state.profiles_loaded = true;
     }
 
     if needs_relations {
+        let global_tables = match grpc_client.get_table_catalog(None).await {
+            Ok(catalog) => catalog.tables.into_iter().map(|table| table.name).collect::<Vec<_>>(),
+            Err(error) => {
+                *command_message = format!("Failed to load global tables: {}", error);
+                page.sync_editor_from_state();
+                return Ok(false);
+            }
+        };
         if global {
-            let global_tables = app_state.profile_tree.profiles.iter()
-                .flat_map(|profile| profile.tables.iter())
-                .filter(|table| table.global)
-                .map(|table| table.name.clone())
-                .collect::<std::collections::BTreeSet<_>>()
-                .into_iter().collect::<Vec<_>>();
             page.state.existing_profile_tables = app_state.profile_tree.profiles.iter()
                 .flat_map(|profile| profile.tables.iter())
                 .map(|table| table.name.clone())
+                .chain(global_tables.iter().cloned())
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter().collect();
             page.state.set_available_relation_tables(global_tables);
@@ -115,10 +119,10 @@ pub async fn refresh_active_add_table_relations(
                 page.state.existing_profile_tables = table_names.clone();
                 page.state.set_available_relation_tables(table_names);
             }
-            // Brand-new (or not-yet-typed) profile: nothing to link to.
+            // New profiles can already link to the built-in global profile.
             None => {
-                page.state.existing_profile_tables.clear();
-                page.state.relation_tables.clear();
+                page.state.existing_profile_tables = global_tables.clone();
+                page.state.set_available_relation_tables(global_tables);
             }
         }}
         page.state.relations_loaded_for_profile = Some(relation_scope);

@@ -45,8 +45,7 @@ impl UiService {
         grpc_client: &mut GrpcClient,
         app_state: &mut AppState,
     ) -> Result<()> {
-        let profile_tree = grpc_client
-            .get_profile_tree()
+        let profile_tree = crate::table_scope::load_profile_tree(grpc_client)
             .await
             .context("Failed to get profile tree")?;
 

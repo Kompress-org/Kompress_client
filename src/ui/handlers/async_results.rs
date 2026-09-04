@@ -29,7 +29,7 @@ pub async fn process_login_result(
     match receiver.try_recv() {
         Ok(LoginResult::Success(response)) => {
             grpc_client.set_auth_token(Some(response.access_token.clone()));
-            let result = match grpc_client.get_profile_tree().await {
+            let result = match crate::table_scope::load_profile_tree(grpc_client).await {
                 Ok(profile_tree) => {
                     app_state.profile_tree = profile_tree;
                     LoginResult::Success(response)

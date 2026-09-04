@@ -10,7 +10,7 @@ impl ActionExecutor {
         }
 
         if state.profile_tree.profiles.is_empty() {
-            state.profile_tree = grpc.get_profile_tree().await?;
+            state.profile_tree = crate::table_scope::load_profile_tree(grpc).await?;
         }
 
         let tables = Self::import_target_tables(state, profile_name, table_name)?;

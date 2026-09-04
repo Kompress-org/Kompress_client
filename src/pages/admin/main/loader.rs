@@ -13,8 +13,7 @@ pub async fn refresh_non_admin_state(
     non_admin_state: &mut NonAdminState,
 ) -> Result<()> {
     // Fetch latest profile tree
-    let refreshed_tree = grpc_client
-        .get_profile_tree()
+    let refreshed_tree = crate::table_scope::load_profile_tree(grpc_client)
         .await
         .context("Failed to refresh profile tree for NonAdmin panel")?;
     app_state.profile_tree = refreshed_tree;
