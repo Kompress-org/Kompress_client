@@ -103,12 +103,12 @@ fn login_save_with_empty_username_shows_dialog() {
 }
 
 #[test]
-fn register_return_button_navigates_to_intro() {
+fn register_return_button_replaces_current_buffer_with_auth() {
     let mut page = RegisterFormState::new();
 
     assert!(matches!(
         app_action(page.handle_button(RegisterButton::Return.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Auth))
+        Some(AppAction::ReplaceCurrentBuffer(AppView::Auth))
     ));
 }
 
@@ -135,12 +135,12 @@ fn register_submit_with_empty_fields_shows_dialog() {
 }
 
 #[test]
-fn admin_logout_navigates_to_intro() {
+fn admin_logout_replaces_current_buffer_with_intro() {
     let mut page = AdminState::default();
 
     assert!(matches!(
         app_action(page.handle_button(AdminButton::Logout.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::Intro))
+        Some(AppAction::ReplaceCurrentBuffer(AppView::Intro))
     ));
 }
 
@@ -246,12 +246,12 @@ fn add_validation_rule_cancel_closes_current_buffer() {
 }
 
 #[test]
-fn add_validation_rule_picker_back_returns_to_validation_set() {
+fn add_validation_rule_picker_back_replaces_current_buffer_with_validation_set() {
     let mut page = AddValidationRulePickerPageState::new("profile".to_string());
 
     assert!(matches!(
         app_action(page.handle_button(AddValidationRulePickerButton::Back.index()).unwrap()),
-        Some(AppAction::Navigate(AppView::AddValidationSet { profile_name })) if profile_name == "profile"
+        Some(AppAction::ReplaceCurrentBuffer(AppView::AddValidationSet { profile_name })) if profile_name == "profile"
     ));
 }
 
