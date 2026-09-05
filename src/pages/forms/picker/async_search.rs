@@ -3,11 +3,13 @@ pub fn schedule_active_form_picker_search(
     grpc_client: &GrpcClient,
     picker: &mut PickerData,
 ) {
+    crate::pages::forms::search::remember_picker(app_state, picker);
     let query = picker.input.text().to_string();
     let entries_are_present = !picker.rows.entries().is_empty();
     let Some(form_picker) = picker.form_mode_ref() else {
         return;
     };
+    let field_filters = form_picker.field_filters.clone();
     let available_columns = form_picker.available_columns.clone();
     let path = form_picker.path.clone();
     let profile_name = form_picker.profile_name.clone();
@@ -16,7 +18,7 @@ pub fn schedule_active_form_picker_search(
     let default_order_by = form_picker.default_order_by.clone();
     let last_dispatched_query = form_picker.last_dispatched_query.clone();
     let loading = form_picker.loading;
-    let next_request_id = form_picker.request_id.wrapping_add(1);
+    let next_request_id = next_form_picker_request_id();
 
     if loading && last_dispatched_query == query {
         return;
@@ -58,6 +60,7 @@ pub fn schedule_active_form_picker_search(
     }
 
     let mut parsed_query = parse_form_picker_query(&query, &query_context);
+    apply_picker_field_filters(&mut parsed_query, &field_filters);
     apply_default_order(&mut parsed_query, default_order_by.as_deref());
     if let Some(error) = parsed_query.order_error.as_deref() {
         if let Some(form_picker) = picker.form_mode_mut() {
@@ -139,7 +142,7 @@ pub fn schedule_active_form_picker_search(
     let position_order = parsed_query.order.is_position_order();
     let order_value = parsed_query.order.query_value();
     let order = parsed_query.order.clone().into_proto();
-    let position_query = parse_form_row_command(&query, false);
+    let position_query = if field_filters.is_empty() { parse_form_row_command(&query, false) } else { None };
     let query_has_input =
         !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty();
     let latest_rows_page = position_query.is_none()
@@ -225,6 +228,7 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let default_order_by = form_picker.default_order_by.clone();
     let query_context = build_form_picker_query_context(app_state, &path, &available_columns);
     let mut parsed_query = parse_form_picker_query(&query, &query_context);
+    apply_picker_field_filters(&mut parsed_query, &form_picker.field_filters);
     apply_default_order(&mut parsed_query, default_order_by.as_deref());
     if parsed_query.order_error.is_some() {
         return;
@@ -278,7 +282,7 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let position_order = parsed_query.order.is_position_order();
     let order_value = parsed_query.order.query_value();
     let order = parsed_query.order.clone().into_proto();
-    let request_id = form_picker.request_id.wrapping_add(1);
+    let request_id = next_form_picker_request_id();
     let offset = u32::try_from(form_picker.loaded_count).unwrap_or(u32::MAX);
 
     if let Some(form_picker) = picker.form_mode_mut() {

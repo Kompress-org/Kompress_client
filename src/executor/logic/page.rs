@@ -169,6 +169,14 @@ impl ActionExecutor {
             }
         }
 
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormSearch))) {
+            if let Page::Form(path) = &router.current {
+                let path = path.clone();
+                crate::pages::forms::search::open(state, buffer, router, orchestrator, &path);
+            }
+            return RoutingOutcome::none();
+        }
+
         // Normal keybind handling
         let result = match &mut router.current {
             Page::Auth(page) => page.handle_action(

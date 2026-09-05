@@ -200,6 +200,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Toggle the picker on the current item",
         ),
         BindableActionInfo::new(
+            cmd(KeybindActionCommand::FormSearch),
+            "form_search",
+            "Open the current table search form",
+        ).modes(NOR),
+        BindableActionInfo::new(
             cmd(KeybindActionCommand::ToggleGridView),
             "toggle_grid_view",
             "Toggle the editable table grid",
@@ -347,6 +352,8 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         ResolvedAction::Keybind(K::IntroTableBackspace),
     );
 
+    bind(&mut reg, "global", "space+d+p", cmd(KeybindActionCommand::FormSearch));
+
     // General navigation.
     bind(&mut reg, "general", "up", nav(KeybindDefaults::Up));
     bind(&mut reg, "general", "down", nav(KeybindDefaults::Down));
@@ -454,6 +461,28 @@ mod tests {
             .filter(|notice| matches!(notice, BindingNotice::InvalidEntry(_)))
             .collect();
         assert!(invalid.is_empty(), "unresolved keymap entries: {invalid:?}");
+    }
+
+    #[test]
+    fn form_search_waits_for_all_three_keys() {
+        for source in ["", include_str!("../../default_config.toml")] {
+            let config: crate::config::binds::config::Config = toml::from_str(source).unwrap();
+            let (_, registry, _) = BindingStore::with_user_config(
+                &builtin_defaults(), &config.keybinding_config().unwrap(), &action_registry(),
+            ).unwrap();
+            let mut pipeline = InputPipeline::new(registry);
+            let modes = ["nor", "common", "general", "global"];
+            for key in [' ', 'd'] {
+                assert!(matches!(
+                    pipeline.process(KeyEvent::new(KeyCode::Char(key), KeyModifiers::empty()), &modes, false),
+                    PipelineResponse::Wait(_)
+                ), "search must not execute at {key:?}");
+            }
+            assert_eq!(
+                pipeline.process(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::empty()), &modes, false),
+                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormSearch)))
+            );
+        }
     }
 
     #[test]

@@ -90,6 +90,10 @@ pub(super) fn form_paths(context: &mut CommandExecutionContext<'_>, command: &st
             return None;
         }
     };
+    if context.state.form_state_for_path_ref(&raw).is_some_and(|form| form.is_search) {
+        set_message(context, "Record and carry commands are disabled in search buffers.");
+        return None;
+    }
     let config = context
         .state
         .form_state_for_path_ref(&raw)

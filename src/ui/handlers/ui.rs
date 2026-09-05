@@ -341,6 +341,16 @@ pub async fn run_ui() -> Result<()> {
                     &mut grpc_client,
                 );
                 needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
+            } else if matches!(&event, crossterm_event::Event::Key(key)
+                if key.code == crossterm_event::KeyCode::Char('g')
+                    && key.modifiers == crossterm_event::KeyModifiers::CONTROL
+                    && key.kind == crossterm_event::KeyEventKind::Press)
+                && crate::pages::forms::search::active(&app_state)
+            {
+                crate::pages::forms::search::finish(&mut app_state, &mut buffer_state, &mut router, &mut event_handler.tui.focus);
+                event_handler.tui.reset_input_routing();
+                app_state.interaction.keybinding_menu = None;
+                needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
                 let router_view = router.current_as_view();
                 let history_view = match (&router_view, buffer_state.get_active_view()) {

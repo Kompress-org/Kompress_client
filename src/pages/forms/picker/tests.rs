@@ -35,6 +35,24 @@ mod tests {
     }
 
     #[test]
+    fn search_buffer_filters_combine_with_picker_text_and_preserve_multiword_values() {
+        let mut parsed = parse_form_picker_query("invoice %order_by position asc", &query_context());
+        apply_picker_field_filters(&mut parsed, &[
+            ("city".to_string(), "New York".to_string(), MatchMode::Fuzzy as i32),
+            ("customer_id".to_string(), "42".to_string(), MatchMode::Exact as i32),
+        ]);
+        assert_eq!(parsed.free_query, "invoice");
+        assert_eq!(parsed.must.len(), 2);
+        assert_eq!(parsed.must[0].query, "New York");
+        assert_eq!(parsed.must[1].mode, MatchMode::Exact as i32);
+        assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
+
+        let mut target = parse_form_picker_query("%target customer_id Acme", &query_context());
+        apply_picker_field_filters(&mut target, &[("invoice_number".to_string(), "INV".to_string(), MatchMode::Fuzzy as i32)]);
+        assert!(target.must.is_empty());
+    }
+
+    #[test]
     fn configured_default_order_keeps_current_table_picker_query_empty() {
         let form_state = FormState::new("finance".to_string(), "invoice".to_string(), Vec::new());
         let picker = build_form_picker(

@@ -118,6 +118,7 @@ pub fn focus_targets(app_state: &AppState, path: &str) -> Vec<FocusTarget> {
 }
 
 pub fn toggle_grid(app_state: &mut AppState, grpc: &mut GrpcClient, path: &str) {
+    if app_state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) { return; }
     match app_state.toggle_form_grid(path, grpc) {
         Ok(true) => {
             app_state.interaction.command_message =

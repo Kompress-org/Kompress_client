@@ -11,6 +11,7 @@ pub mod loader;
 pub mod logic;
 mod phone;
 pub mod picker;
+pub mod search;
 pub mod runtime;
 pub mod scripts;
 pub mod state;

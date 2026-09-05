@@ -131,7 +131,7 @@ pub async fn refresh_selected_profile_references(
     let Some(form) = app_state.form_state_for_path_ref(path) else {
         return Ok(false);
     };
-    if form.child_reference_profile == scope.profile_name() {
+    if form.is_search || form.child_reference_profile == scope.profile_name() {
         return Ok(false);
     }
 

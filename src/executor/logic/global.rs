@@ -260,7 +260,8 @@ impl ActionExecutor {
                             RoutingOutcome::effect(AppAction::OpenPreview { kind })
                         }
                         KeybindActionCommand::PickerToggle
-                        | KeybindActionCommand::PickerToggleCurrent => {
+                        | KeybindActionCommand::PickerToggleCurrent
+                        | KeybindActionCommand::FormSearch => {
                             // No page owns a picker to toggle; the command is
                             // recognized and consumed without an effect.
                             RoutingOutcome::none()

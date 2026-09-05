@@ -57,7 +57,10 @@ pub fn render_buffer_list(
         }
 
         let is_active = original_index == buffer_state.active_index;
-        let buffer_name = view.display_name_with_context(current_table_name);
+        let is_search = app_state.form_search.as_ref().is_some_and(|session| &session.view == view);
+        let buffer_name = if is_search {
+            format!("{}:search", view.form_path().unwrap_or_default().rsplit('/').next().unwrap_or_default())
+        } else { view.display_name_with_context(current_table_name) };
         let form_position = match view {
             AppView::Form(path) => app_state
                 .form_state_for_instance_ref(&EditorInstanceId::canonical(path.clone()))
@@ -70,7 +73,7 @@ pub fn render_buffer_list(
                 .map(|form| form.current_position),
             _ => None,
         };
-        if let Some(path) = view.form_path() {
+        if let Some(path) = view.form_path().filter(|_| !is_search) {
             let mut positions = app_state.form_draft_positions_for_path(path);
             if let Some(position) = form_position {
                 if !positions.contains(&position) {
@@ -121,7 +124,7 @@ pub fn render_buffer_list(
         spans.push(Span::styled(buffer_text, text_style));
         current_width += text_width;
 
-        if let Some(path) = view.form_path() {
+        if let Some(path) = view.form_path().filter(|_| !is_search) {
             for position in app_state.form_draft_positions_for_path(path) {
                 if form_position == Some(position) {
                     continue;

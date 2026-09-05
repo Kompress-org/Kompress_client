@@ -42,6 +42,7 @@ include!("semantics.rs");
 
 #[derive(Debug, Clone)]
 pub struct FormState {
+    pub is_search: bool,
     pub id: i64,
     pub row_revision: i64,
     pub journal_id: Option<i64>,
@@ -226,6 +227,11 @@ impl DataProvider for FormState {
     }
 
     fn set_field_value(&mut self, index: usize, value: String) {
+        if self.is_search {
+            if let Some(field) = self.values.get_mut(index) { *field = value; }
+            self.link_display_map.remove(&index);
+            return;
+        }
         if self
             .fields
             .get(index)

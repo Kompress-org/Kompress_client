@@ -27,9 +27,13 @@ pub fn render_form_page(
         .constraints([Constraint::Length(1), Constraint::Min(1)])
         .split(area);
 
-    let position_text = form_position_text(total_count, current_position);
+    let is_search = editor.data_provider().is_search;
+    let position_text = if is_search { "Space+p: search · Ctrl+g: cancel".to_string() }
+        else { form_position_text(total_count, current_position) };
 
-    let table_title = if editor.data_provider().active_filter.is_some() {
+    let table_title = if is_search {
+        format!("{}:search", table_name)
+    } else if editor.data_provider().active_filter.is_some() {
         format!("{} [filtered]", table_name)
     } else {
         table_name.to_string()
@@ -61,6 +65,24 @@ pub fn render_form_page(
             canvas_options,
         )
     };
+    if is_search {
+        use ratatui::style::Color;
+        let background = theme.styles.background.bg.or(theme.app_bg.bg).unwrap_or(Color::Reset);
+        let shifted = match background {
+            Color::Rgb(r, g, b) => {
+                let dark = u16::from(r) + u16::from(g) + u16::from(b) < 384;
+                let shift = |channel: u8| if dark { channel.saturating_add(10) } else { channel.saturating_sub(10) };
+                Color::Rgb(shift(r), shift(g), shift(b))
+            }
+            _ => theme.styles.cursorline.bg.unwrap_or(Color::DarkGray),
+        };
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                let cell = &mut f.buffer_mut()[(x, y)];
+                if cell.bg == background || cell.bg == Color::Reset { cell.set_bg(shifted); }
+            }
+        }
+    }
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
         active_field_rect.map(|input_rect| CanvasSuggestionsOverlayAnchor {
             frame_area: main_layout[1],

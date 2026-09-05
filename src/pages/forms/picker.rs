@@ -15,6 +15,11 @@ use common::proto::komp_ac::search::{
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
+fn next_form_picker_request_id() -> u64 {
+    static NEXT_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT_REQUEST.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 const FORM_PICKER_DB_PAGE_LIMIT: u32 = 200;
 const FORM_PICKER_SEARCH_RESULT_LIMIT: u32 = 60;
 const FORM_PICKER_DB_FETCH_MORE_THRESHOLD: usize = 50;
@@ -292,6 +297,13 @@ include!("picker/entries.rs");
 
 include!("picker/query.rs");
 
+fn apply_picker_field_filters(parsed: &mut ParsedFormPickerQuery, filters: &[(String, String, i32)]) {
+    if parsed.target_column.is_some() { return; }
+    parsed.must.extend(filters.iter().map(|(column, query, mode)| ColumnConstraint {
+        column: column.clone(), query: query.clone(), mode: *mode,
+    }));
+}
+
 pub fn form_picker_preview(
     app_state: &AppState,
     picker: &PickerData,
@@ -305,7 +317,11 @@ pub fn form_picker_preview(
     } else {
         format!("{}/{}", mode.profile_name, table)
     };
-    let mut form = app_state.form_state_for_path_ref(&path)?.clone();
+    let source = app_state.form_state_for_path_ref(&path)?;
+    let mut form = if source.is_search {
+        let session = app_state.form_search.as_ref()?;
+        app_state.form_state_for_instance_ref(&session.origin_editor)?.clone()
+    } else { source.clone() };
     let content = serde_json::from_str::<HashMap<String, String>>(field("form_preview")?).ok()?;
     let mut data = form.fields.iter().map(|field| {
         let value = content.get(&field.data_key)

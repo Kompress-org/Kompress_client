@@ -17,6 +17,8 @@ impl ActionExecutor {
             return RoutingOutcome::continue_routing();
         }
 
+        orchestrator.with_picker(|picker| crate::pages::forms::search::remember_picker(state, picker));
+
         if orchestrator.with_picker(crate::pages::forms::carry_picker::is_carry).unwrap_or(false) {
             if let Some(nav) = Self::navigation_for_resolution(resolution) {
                 if crate::pages::forms::carry_picker::route_navigation(state, orchestrator, &nav) { return RoutingOutcome::none(); }
@@ -236,6 +238,23 @@ impl ActionExecutor {
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
+        }
+        if crate::pages::forms::search::active(state) {
+            let target = orchestrator.with_picker(|picker| {
+                if crate::pages::forms::picker::selected_target_row(picker).is_some() { return None; }
+                crate::pages::forms::picker::selected_hit_target(picker)
+            }).flatten();
+            if let Some((table, id)) = target {
+                let profile = state.form_search.as_ref().and_then(|session| state.form_editor.get(&session.editor))
+                    .map(|editor| editor.data_provider().profile_name.clone()).unwrap_or_default();
+                crate::pages::forms::search::finish(state, buffer, router, orchestrator);
+                let path = format!("{profile}/{table}");
+                if let Some(form) = state.form_state_for_path(&path) { form.active_filter = None; }
+                crate::pages::forms::picker::set_pending_selection(state, path.clone(), id);
+                return if matches!(&router.current, Page::Form(current) if current == &path) {
+                    RoutingOutcome::none()
+                } else { RoutingOutcome::effect(AppAction::Navigate(AppView::Form(path))) };
+            }
         }
         crate::picker::logic::select_picker_entry(state, orchestrator, grpc, router)
             .map(RoutingOutcome::effect)

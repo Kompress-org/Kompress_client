@@ -35,6 +35,7 @@ impl FormState {
     /// Derive the unsaved marker by comparing current values against the saved
     /// baseline, so reverting an edit clears the marker.
     pub fn recompute_unsaved_changes(&mut self) {
+        if self.is_search { self.has_unsaved_changes = false; return; }
         self.has_unsaved_changes = self
             .values
             .iter()
@@ -48,6 +49,7 @@ impl FormState {
     }
 
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
+        if self.is_search { self.set_field_value(index, value); return; }
         if !self.filter_allows_value(index, &value) {
             return;
         }

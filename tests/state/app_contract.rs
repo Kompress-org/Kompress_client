@@ -327,3 +327,52 @@ fn canvas_edit_mode_helpers_use_current_view_path() {
     assert!(state.is_canvas_edit_mode());
     assert!(state.is_canvas_edit_mode_at("profile/table"));
 }
+
+#[test]
+fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
+    use client::buffer::{AppView, BufferState};
+    use client::focus_manager::ClientFocusManager;
+    use client::navigation::Router;
+    use client::pages::forms::{picker, search};
+    use client::picker::FormPickerSearchScope;
+
+    let mut state = app_state();
+    state.ensure_form_editor("profile/table", &config(), form_state);
+    state.editor_for_path("profile/table").unwrap().data_provider_mut()
+        .set_field_value(0, "unsaved original".to_string());
+    let origin = AppView::Form("profile/table".to_string());
+    let mut buffer = BufferState::with_initial_view(origin.clone());
+    let mut router = Router::new();
+    let mut focus = ClientFocusManager::default();
+    search::open(&mut state, &mut buffer, &mut router, &mut focus, "profile/table");
+    assert!(search::active(&state));
+    assert_eq!(buffer.history.len(), 2);
+    let search_view = state.form_search.as_ref().unwrap().view.clone();
+    state.editor_for_path("profile/table").unwrap().data_provider_mut()
+        .set_field_value(0, "filter value".to_string());
+    let form = state.form_state_for_path_ref("profile/table").unwrap();
+    let mut menu = picker::build_form_picker("profile/table", form, FormPickerSearchScope::CurrentTable, None);
+    menu.input_mut().set_text("extra text");
+    search::remember_picker(&mut state, &menu);
+    search::open(&mut state, &mut buffer, &mut router, &mut focus, "profile/table");
+    assert_eq!(buffer.get_active_view(), Some(&search_view));
+    assert_eq!(buffer.history.len(), 2);
+    assert_eq!(state.form_search.as_ref().unwrap().picker_text, "extra text");
+    assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "filter value");
+    assert!(client::pages::forms::logic::build_save_request(&mut state, "profile/table").unwrap().is_none());
+    state.cache_form_draft_for_path("profile/table");
+    assert!(state.form_draft_positions_for_path("profile/table").is_empty());
+
+    search::finish(&mut state, &mut buffer, &mut router, &mut focus);
+    assert!(state.form_search.is_none());
+    assert_eq!(buffer.history, vec![origin.clone()]);
+    assert_eq!(buffer.get_active_view(), Some(&origin));
+    assert_eq!(state.form_editor.len(), 1);
+    let original = state.form_state_for_path_ref("profile/table").unwrap();
+    assert_eq!(original.values[0], "unsaved original");
+    assert!(original.has_unsaved_changes());
+
+    search::open(&mut state, &mut buffer, &mut router, &mut focus, "profile/table");
+    assert!(state.form_search.as_ref().unwrap().picker_text.is_empty());
+    assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values, vec!["", ""]);
+}

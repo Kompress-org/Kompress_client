@@ -273,6 +273,9 @@ pub async fn load_selected_record(
     path: &str,
     record_id: i64,
 ) -> Result<String> {
+    if app_state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) {
+        anyhow::bail!("Use the picker to open a result from the search buffer");
+    }
     let (profile_name, table_name) = app_state
         .form_state_for_path_ref(path)
         .map(|form_state| {

@@ -529,12 +529,25 @@ pub fn toggle_form_picker(
             }
         }
         crate::picker::FormPickerSearchScope::CurrentTable => {
-            let picker = crate::pages::forms::picker::build_form_picker(
+            let mut picker = crate::pages::forms::picker::build_form_picker(
                 path,
                 &form_state,
                 search_scope,
                 default_order_by,
             );
+            if form_state.is_search {
+                let filters = crate::pages::forms::search::constraints(&form_state);
+                let summary = filters.iter().map(|filter| format!("{}: {}", filter.column, filter.query)).collect::<Vec<_>>().join(" · ");
+                picker.title = Some(format!("{}:search{}", form_state.table_name,
+                    if summary.is_empty() { String::new() } else { format!(" · {summary}") }));
+                if let Some(mode) = picker.form_mode_mut() {
+                    mode.field_filters = filters.into_iter().map(|filter| (filter.column, filter.query, filter.mode)).collect();
+                }
+                if let Some(session) = &state.form_search {
+                    picker.input_mut().set_text(session.picker_text.clone());
+                    picker.refresh_filter();
+                }
+            }
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
             orchestrator.with_picker_mut(|picker| {
                 crate::pages::forms::picker::schedule_active_form_picker_search(

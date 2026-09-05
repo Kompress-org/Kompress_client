@@ -430,6 +430,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
             return Ok(None);
         };
 
+        if form_state.is_search { return Ok(None); }
         if !form_state.has_unsaved_changes {
             return Ok(None);
         }

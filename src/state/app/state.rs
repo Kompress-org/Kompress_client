@@ -295,6 +295,7 @@ pub struct AppState {
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub form_grids: HashMap<EditorInstanceId, FormGridState>,
+    pub form_search: Option<crate::pages::forms::search::FormSearchSession>,
     pub carry_picker: Option<crate::pages::forms::carry_picker::CarryPicker>,
     pub preview: PreviewRuntime,
     pub active_editor_instance: Option<EditorInstanceId>,
@@ -397,6 +398,7 @@ impl AppState {
             theme_preview: ThemePreview::default(),
             form_editor: HashMap::new(),
             form_grids: HashMap::new(),
+            form_search: None,
             carry_picker: None,
             preview: PreviewRuntime::default(),
             active_editor_instance: None,
@@ -673,6 +675,7 @@ impl AppState {
     }
 
     pub fn cache_form_draft_for_path(&mut self, path: &str) {
+        if self.form_state_for_path_ref(path).is_some_and(|form| form.is_search) { return; }
         let Some((keys, draft, has_unsaved_changes)) =
             self.form_state_for_path_ref(path).map(|form_state| {
                 let mut draft = form_state.clone();

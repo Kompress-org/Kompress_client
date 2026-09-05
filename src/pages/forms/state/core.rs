@@ -127,6 +127,7 @@ impl FormState {
         let values = vec![String::new(); fields.len()];
         let len = values.len();
         FormState {
+            is_search: false,
             id: 0,
             row_revision: 0,
             journal_id: None,

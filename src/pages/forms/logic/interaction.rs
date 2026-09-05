@@ -22,6 +22,9 @@ pub fn handle_form_action(
     path: &str,
     state: &AppState,
 ) -> PageActionResult {
+    if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) {
+        return PageActionResult::none();
+    }
     if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry)) {
         let Some(form) = state.form_state_for_path_ref(path) else {
             return PageActionResult::none();
@@ -285,6 +288,7 @@ pub fn handle_canvas_side_effects(
     path: &str,
     action: &CanvasAction,
 ) {
+    if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) { return; }
     let (should_full_refresh, should_flush_debounce, local_recompute) =
         if let Some(editor) = state.editor_for_path(path) {
             let current_field = editor.current_field();
@@ -358,6 +362,7 @@ pub fn handle_form_editor_hook_change(
     content_changed: bool,
     field_changed: bool,
 ) {
+    if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) { return; }
     let field_was_link = state
         .editor_for_path_ref(path)
         .is_some_and(|editor| editor.data_provider().is_link_field(changed_field));
@@ -427,6 +432,20 @@ pub fn handle_side_effect(
     intent: AppAction,
     action_ticket: tui_pages::ActionTicket,
 ) -> tui_pages::ActionExecution {
+    let path = match &intent {
+        AppAction::FormSave { path } | AppAction::FormRevert { path }
+        | AppAction::FormSaveAndChangePosition { path, .. }
+        | AppAction::FormRevertAndChangePosition { path, .. }
+        | AppAction::FormChangePosition { path, .. }
+        | AppAction::FormFetchData { path, .. }
+        | AppAction::TriggerDeleteFormRow { path, .. }
+        | AppAction::ArchiveFormRow { path, .. } => Some(path),
+        _ => None,
+    };
+    if path.is_some_and(|path| state.form_state_for_path_ref(path).is_some_and(|form| form.is_search)) {
+        state.interaction.command_message = "Search buffers only filter records; use Space+p.".to_string();
+        return tui_pages::ActionExecution::Completed;
+    }
     match intent {
         AppAction::FormSave { path } => {
             return crate::pages::forms::event::schedule_save_form(
