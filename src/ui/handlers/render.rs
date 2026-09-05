@@ -487,18 +487,15 @@ pub fn render_ui(
         // Render last so keybinding hints always win in the overlapping area.
         tui_pages::render_key_menu(f, f.area(), keybinding_menu, &key_menu_theme);
     }
-    {
+    if crate::pages::forms::search::active(app_state) {
         use ratatui::style::Color;
         let background = theme.styles.background.bg.or(theme.app_bg.bg).unwrap_or(Color::Reset);
         let (r, g, b) = search_background_rgb(background);
         let dark = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 < 128_000;
-        let steps = if crate::pages::forms::search::active(app_state) { 2 } else { 1 };
         let shift = |channel: u8| {
-            let mut channel = u16::from(channel);
-            for _ in 0..steps {
-                channel = if dark { channel + (255 - channel) * 12 / 100 }
-                    else { channel * 88 / 100 };
-            }
+            let channel = u16::from(channel);
+            let channel = if dark { channel + (255 - channel) * 12 / 100 }
+                else { channel * 88 / 100 };
             channel as u8
         };
         let shifted = Color::Rgb(shift(r), shift(g), shift(b));
