@@ -292,5 +292,34 @@ include!("picker/entries.rs");
 
 include!("picker/query.rs");
 
+pub fn form_picker_preview(
+    app_state: &AppState,
+    picker: &PickerData,
+) -> Option<tui_pages::canvas::FormEditor<FormState>> {
+    let mode = picker.form_mode_ref()?;
+    let entry = picker.selected_entry()?;
+    let field = |key: &str| entry.fields.iter().find(|field| field.key == key).map(|field| field.value.as_str());
+    let table = field("table")?;
+    let path = if table == mode.table_name {
+        mode.path.clone()
+    } else {
+        format!("{}/{}", mode.profile_name, table)
+    };
+    let mut form = app_state.form_state_for_path_ref(&path)?.clone();
+    let content = serde_json::from_str::<HashMap<String, String>>(field("form_preview")?).ok()?;
+    let mut data = form.fields.iter().map(|field| {
+        let value = content.get(&field.data_key)
+            .or_else(|| content.get(&field.original_display_name))
+            .cloned().unwrap_or_default();
+        (field.data_key.clone(), value)
+    }).collect::<HashMap<_, _>>();
+    data.insert("id".to_string(), field("record_id")?.to_string());
+    let position = field("record_position").and_then(|value| value.parse::<u64>().ok())
+        .or_else(|| field("record_id")?.parse::<u64>().ok())?;
+    form.active_filter = None;
+    form.update_from_response(super::LoadedFormRecord::from_position_response(data, position)).ok()?;
+    Some(tui_pages::canvas::FormEditor::new(form))
+}
+
 #[cfg(test)]
 include!("picker/tests.rs");

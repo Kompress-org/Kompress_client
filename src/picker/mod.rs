@@ -41,6 +41,7 @@ pub type PickerData = tui_pages::picker::PickerData<ClientPickerMode>;
 pub fn client_field_weights() -> PickerFieldWeights {
     PickerFieldWeights::default()
         .with_default(10)
+        .with_override("form_preview", 0)
         .with_override("label", 16)
         .with_override("table", 15)
         .with_override("profile", 14)

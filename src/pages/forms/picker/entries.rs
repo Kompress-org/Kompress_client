@@ -98,7 +98,9 @@ fn build_picker_entry(
     }
 
     let mut fields = vec![
+        PickerField::new("form_preview", serde_json::to_string(&content).unwrap_or_default()),
         PickerField::new("record_id", hit.id.to_string()),
+        PickerField::new("record_position", hit.position.map(|position| position.to_string()).unwrap_or_default()),
         PickerField::new("table", &hit.table_name),
         PickerField::new("data", aggregate),
         PickerField::new("completion", row_option_completion_text(&label)),

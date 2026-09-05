@@ -398,6 +398,22 @@ pub fn render_ui(
                 if let Some(picker) = app_state.carry_picker.as_mut() {
                     crate::pages::forms::carry_picker::render(f, theme, picker, picker_data);
                 }
+            } else if let Some(editor) = crate::pages::forms::picker::form_picker_preview(app_state, picker_data) {
+                render_picker_with_custom_preview(
+                    f,
+                    centered_picker_area(f.area()),
+                    theme,
+                    picker_data,
+                    true,
+                    |f, area, _| {
+                        let block = Block::default().borders(Borders::ALL).border_style(theme.border);
+                        let inner = block.inner(area);
+                        f.render_widget(block, area);
+                        let form = editor.data_provider();
+                        render_form_page(f, inner, &editor, &form.table_name,
+                            theme, form.total_count, form.current_position, false);
+                    },
+                );
             } else if let Page::AddValidation(page) = &router.current {
                 if is_add_validation_library_picker(picker_data) {
                     render_picker_with_custom_preview(
