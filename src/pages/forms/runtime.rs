@@ -491,16 +491,17 @@ pub fn process_pending_updates(
         let mut client = grpc_client.clone();
         app_state.forms_runtime.begin_job();
         tokio::spawn(async move {
-            let mut counts = Vec::new();
-            for reference in references {
-                let count = client.count_table_rows(
-                    profile.clone(),
-                    reference.child_table,
-                    reference.foreign_key,
+            let counts = client.count_table_rows_batch(
+                profile,
+                references.iter().map(|reference| (
+                    reference.child_table.clone(),
+                    reference.foreign_key.clone(),
                     row_id.to_string(),
-                ).await.map_err(|error| error.to_string());
-                counts.push((reference.field_index, count));
-            }
+                )).collect(),
+            ).await;
+            let counts = references.into_iter().zip(counts)
+                .map(|(reference, count)| (reference.field_index, count))
+                .collect();
             let _ = sender.send(AsyncChildCounts {
                 editor_instance,
                 request,
