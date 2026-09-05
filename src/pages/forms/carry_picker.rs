@@ -378,8 +378,8 @@ impl CarryPicker {
             }
         };
         if self.toolbar {
-            entries = vec![entry("Rule".to_string(), "rule", 0), entry("Destination table".to_string(), "destination", 0),
-                entry("Save rules".to_string(), "save", 0), entry("Save & open entry".to_string(), "save", 1),
+            entries = vec![entry("Switch side".to_string(), "side", 0), entry("Rule".to_string(), "rule", 0),
+                entry("Save rules".to_string(), "save", 0),
                 entry("Cancel".to_string(), "cancel", 0)];
         }
         let selected = match self.step {
@@ -433,26 +433,7 @@ pub fn route_navigation(state: &mut AppState, focus: &mut ClientFocusManager, na
     }
     focus.with_picker(|menu| carry.remember_field(menu));
     match nav {
-        N::Next | N::Prev => {
-            if !carry.toolbar {
-                carry.toolbar = true;
-                focus.with_picker_mut(|menu| *menu = carry.menu());
-            } else {
-                focus.with_picker_mut(|menu| {
-                    let before = menu.rows.selected_source_index();
-                    menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *nav == N::Next {
-                        tui_pages::InteractionMovement::Next
-                    } else { tui_pages::InteractionMovement::Previous }));
-                    if menu.rows.selected_source_index() == before {
-                        menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *nav == N::Next {
-                            tui_pages::InteractionMovement::First
-                        } else { tui_pages::InteractionMovement::Last }));
-                    }
-                    carry.action_index = menu.rows.selected_source_index().unwrap_or(0);
-                });
-            }
-        }
-        N::Left | N::Right | N::Up | N::Down => {
+        N::Left | N::Right | N::Up | N::Down | N::Next | N::Prev => {
             let was_toolbar = carry.toolbar;
             carry.toolbar = false;
             if matches!(nav, N::Left | N::Right) {
@@ -461,9 +442,9 @@ pub fn route_navigation(state: &mut AppState, focus: &mut ClientFocusManager, na
             if was_toolbar || matches!(nav, N::Left | N::Right) {
                 focus.with_picker_mut(|menu| *menu = carry.menu());
             }
-            if matches!(nav, N::Up | N::Down) {
+            if matches!(nav, N::Up | N::Down | N::Next | N::Prev) {
                 focus.with_picker_mut(|menu| {
-                    menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *nav == N::Down {
+                    menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if matches!(nav, N::Down | N::Next) {
                         tui_pages::InteractionMovement::Next
                     } else { tui_pages::InteractionMovement::Previous }));
                     carry.remember_field(menu);
@@ -489,6 +470,26 @@ pub fn route_command(state: &mut AppState, focus: &mut ClientFocusManager, comma
     if carry.accepts_query() { return false; }
     focus.with_picker(|menu| carry.remember_field(menu));
     match command {
+        C::CarryNextAction | C::CarryPreviousAction => {
+            if !carry.toolbar {
+                carry.toolbar = true;
+                focus.with_picker_mut(|menu| *menu = carry.menu());
+            } else {
+                focus.with_picker_mut(|menu| {
+                    let before = menu.rows.selected_source_index();
+                    menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *command == C::CarryNextAction {
+                        tui_pages::InteractionMovement::Next
+                    } else { tui_pages::InteractionMovement::Previous }));
+                    if menu.rows.selected_source_index() == before {
+                        menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *command == C::CarryNextAction {
+                            tui_pages::InteractionMovement::First
+                        } else { tui_pages::InteractionMovement::Last }));
+                    }
+                    carry.action_index = menu.rows.selected_source_index().unwrap_or(0);
+                });
+            }
+            return true;
+        }
         C::CarryRule if carry.step == Step::Target => { carry.toolbar = false; carry.edit_rule(); }
         C::CarrySearch => { carry.toolbar = false; carry.searching = true; }
         _ => return true,
@@ -615,8 +616,8 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
             f.render_widget(Paragraph::new("No matches").style(theme.muted), search[2]);
         }
     }
-    let actions = [("rule", 0, "Rule ▾"), ("destination", 0, "Destination ▾"),
-        ("save", 0, "Save rules"), ("save", 1, "Save & open"), ("cancel", 0, "Cancel")];
+    let actions = [("side", 0, "Switch side"), ("rule", 0, "Rule ▾"),
+        ("save", 0, "Save rules"), ("cancel", 0, "Cancel")];
     let spans = actions.into_iter().map(|(action, index, label)| {
         let active = !choosing && selected.as_ref().is_some_and(|(selected, value)| selected == action && *value == index);
         Span::styled(format!("[{label}]  "), if active { theme.text.add_modifier(Modifier::REVERSED) } else { theme.text })
@@ -808,10 +809,10 @@ mod tests {
         focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
         route_navigation(&mut state, &mut focus, &N::Down);
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
-        route_navigation(&mut state, &mut focus, &N::Next);
+        route_command(&mut state, &mut focus, &C::CarryNextAction);
         assert!(state.carry_picker.as_ref().unwrap().toolbar);
-        assert_eq!(focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())), Some(Some("rule".to_string())));
-        route_navigation(&mut state, &mut focus, &N::Prev);
+        assert_eq!(focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())), Some(Some("side".to_string())));
+        route_command(&mut state, &mut focus, &C::CarryPreviousAction);
         assert_eq!(focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())), Some(Some("cancel".to_string())));
         route_navigation(&mut state, &mut focus, &N::Escape);
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
@@ -840,13 +841,13 @@ mod tests {
         let mut focus = ClientFocusManager::default();
         focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
         focus.with_picker_mut(|menu| {
-            menu.input_mut().set_text("Save & open entry");
+            menu.input_mut().set_text("Save rules");
             menu.refresh_filter();
         });
         activate(&mut state, &mut focus);
-        assert_eq!(state.carry_picker.as_ref().unwrap().save_requested, Some(true));
+        assert_eq!(state.carry_picker.as_ref().unwrap().save_requested, Some(false));
         assert!(state.form_navigation.fields_for_table("sales/orders").is_empty());
-        route_navigation(&mut state, &mut focus, &crate::interaction::action::KeybindDefaults::Next);
+        route_command(&mut state, &mut focus, &crate::interaction::action::KeybindActionCommand::CarryNextAction);
         focus.with_picker_mut(|menu| {
             menu.input_mut().set_text("Cancel");
             menu.refresh_filter();
@@ -908,6 +909,8 @@ mod tests {
         assert!(text.contains("New entry"));
         assert!(text.contains("[Save rules]"));
         assert!(text.contains("[Rule ▾]"));
+        assert!(!text.contains("[Destination ▾]"));
+        assert!(!text.contains("[Save & open]"));
         assert_eq!(text.matches("number").count(), 2);
         assert_eq!(menu.layout, crate::picker::PickerLayout::SinglePane);
         assert!(!menu.visible_entries().any(|(_, entry)| entry.label == "Save rules"));

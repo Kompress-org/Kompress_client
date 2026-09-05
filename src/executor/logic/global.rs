@@ -270,6 +270,7 @@ impl ActionExecutor {
                             RoutingOutcome::none()
                         }
                         KeybindActionCommand::ToggleBufferList
+                        | KeybindActionCommand::CarryNextAction | KeybindActionCommand::CarryPreviousAction
                         | KeybindActionCommand::CarryRule | KeybindActionCommand::CarrySearch => RoutingOutcome::none(),
                     }
                 }

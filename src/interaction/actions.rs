@@ -73,8 +73,10 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     let intent = ResolvedAction::Intent;
 
     let mut entries = vec![
-        BindableActionInfo::new(nav(KeybindDefaults::Next), "carry_next_action", "Next carry action").modes(&["carry"]),
-        BindableActionInfo::new(nav(KeybindDefaults::Prev), "carry_previous_action", "Previous carry action").modes(&["carry"]),
+        BindableActionInfo::new(nav(KeybindDefaults::Next), "focus_next", "Next field").modes(&["carry"]),
+        BindableActionInfo::new(nav(KeybindDefaults::Prev), "focus_prev", "Previous field").modes(&["carry"]),
+        BindableActionInfo::new(cmd(KeybindActionCommand::CarryNextAction), "carry_next_action", "Next carry action").modes(&["carry"]),
+        BindableActionInfo::new(cmd(KeybindActionCommand::CarryPreviousAction), "carry_previous_action", "Previous carry action").modes(&["carry"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::CarryRule), "carry_rule", "Choose carry rule").modes(&["carry"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::CarrySearch), "carry_search", "Find carry field").modes(&["carry"]),
         // --- General-mode navigation ---
@@ -406,15 +408,11 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         cmd(KeybindActionCommand::CommandAutocomplete),
     );
 
-    for (key, action) in [("h", KeybindDefaults::Left), ("Left", KeybindDefaults::Left),
-        ("j", KeybindDefaults::Down), ("Down", KeybindDefaults::Down),
-        ("k", KeybindDefaults::Up), ("Up", KeybindDefaults::Up),
-        ("l", KeybindDefaults::Right), ("Right", KeybindDefaults::Right),
-        ("ctrl+n", KeybindDefaults::Next), ("ctrl+p", KeybindDefaults::Prev)] {
-        bind(&mut reg, "carry", key, nav(action));
-    }
-    bind(&mut reg, "carry", "enter", intent(InteractionIntent::Select));
-    bind(&mut reg, "carry", "esc", intent(InteractionIntent::Exit));
+    tui_pages::bind_helix_general_defaults(reg.map_mut("carry"));
+    bind(&mut reg, "carry", "h", nav(KeybindDefaults::Left));
+    bind(&mut reg, "carry", "l", nav(KeybindDefaults::Right));
+    bind(&mut reg, "carry", "ctrl+n", cmd(KeybindActionCommand::CarryNextAction));
+    bind(&mut reg, "carry", "ctrl+p", cmd(KeybindActionCommand::CarryPreviousAction));
     bind(&mut reg, "carry", "r", cmd(KeybindActionCommand::CarryRule));
     bind(&mut reg, "carry", "/", cmd(KeybindActionCommand::CarrySearch));
 
@@ -477,8 +475,11 @@ mod tests {
         ).unwrap();
         let mut pipeline = InputPipeline::new(registry);
         for (key, modifiers, expected) in [
-            ('j', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down))),
-            ('n', KeyModifiers::CONTROL, ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))),
+            ('j', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))),
+            ('l', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right))),
+            ('h', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left))),
+            ('k', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Prev))),
+            ('n', KeyModifiers::CONTROL, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryNextAction))),
             ('x', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryRule))),
             ('/', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarrySearch))),
         ] {
