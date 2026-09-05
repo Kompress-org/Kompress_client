@@ -563,6 +563,13 @@ pub async fn prepare(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut Cl
     (changed, None)
 }
 
+pub fn render_behind_confirmation(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker) {
+    if picker.confirming_exit {
+        let mut menu = picker.menu();
+        render(f, theme, picker, &mut menu);
+    }
+}
+
 pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut PickerData) {
     if let Some(("field", index)) = selection(menu) {
         if picker.step == Step::Source { picker.source_field = index; }
@@ -579,7 +586,7 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
     }
     let choosing = matches!(picker.step, Step::Rule | Step::Destination);
     let selected = selection(menu).map(|(action, index)| (action.to_string(), index));
-    let field_focused = selected.as_ref().is_some_and(|(action, _)| action == "field") && !choosing;
+    let field_focused = selected.as_ref().is_some_and(|(action, _)| action == "field") && !choosing && !picker.confirming_exit;
     let searching = picker.searching && !choosing;
     let rows = Layout::default().direction(Direction::Vertical)
         .constraints([Constraint::Min(3), Constraint::Length(1), Constraint::Length(u16::from(searching)),
@@ -639,7 +646,7 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
     let actions = [("side", 0, "Switch side"), ("rule", 0, "Rule ▾"),
         ("save", 0, "Save rules"), ("cancel", 0, "Cancel")];
     let spans = actions.into_iter().map(|(action, index, label)| {
-        let active = !choosing && selected.as_ref().is_some_and(|(selected, value)| selected == action && *value == index);
+        let active = !choosing && !picker.confirming_exit && selected.as_ref().is_some_and(|(selected, value)| selected == action && *value == index);
         Span::styled(format!("[{label}]  "), if active { theme.text.add_modifier(Modifier::REVERSED) } else { theme.text })
     }).collect::<Vec<_>>();
     f.render_widget(Paragraph::new(Line::from(spans)).wrap(Wrap { trim: false }), rows[3]);

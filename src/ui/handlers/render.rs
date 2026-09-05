@@ -421,6 +421,11 @@ pub fn render_ui(
         .is_some();
     if !picker_rendered {
         if let Some(dialog_data) = focus_manager.get_dialog_data() {
+            if dialog_data.purpose == Some(crate::ui::handlers::context::DialogPurpose::DiscardCarryRules) {
+                if let Some(picker) = app_state.carry_picker.as_mut() {
+                    crate::pages::forms::carry_picker::render_behind_confirmation(f, theme, picker);
+                }
+            }
             render_dialog(f, f.area(), theme, &dialog_data, &focus_query);
         }
     }

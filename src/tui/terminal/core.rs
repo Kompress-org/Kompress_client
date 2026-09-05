@@ -30,7 +30,11 @@ impl TerminalCore {
     where
         F: FnOnce(&mut ratatui::Frame),
     {
-        self.terminal.draw(f)?;
+        execute!(self.terminal.backend_mut(), crossterm::terminal::BeginSynchronizedUpdate)?;
+        let draw_result = self.terminal.draw(f).map(|_| ());
+        let end_result = execute!(self.terminal.backend_mut(), crossterm::terminal::EndSynchronizedUpdate);
+        draw_result?;
+        end_result?;
         Ok(())
     }
 
