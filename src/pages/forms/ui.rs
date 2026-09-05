@@ -49,7 +49,22 @@ pub fn render_form_page(
     f.render_widget(position_para, main_layout[0]);
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
+    let parent_color = theme.raw.style_from_scopes(&["markup.link.url", "type", "ui.text"]).fg;
+    let child_color = theme.raw.style_from_scopes(&["constructor", "string", "ui.text"]).fg;
+    let form = editor.data_provider();
+    let label_styles: Vec<_> = (0..form.fields.len()).map(|index| {
+        let color = if form.is_child_reference(index) {
+            child_color
+        } else if form.is_link_field(index) || form.is_reference_display(index) {
+            parent_color
+        } else {
+            let data_type = form.fields[index].data_type.trim().to_ascii_lowercase();
+            column_label_color(&data_type, theme)
+        };
+        color.map(|color| ratatui::style::Style::default().fg(color))
+    }).collect();
     let canvas_options = CanvasDisplayOptions {
+        label_styles: &label_styles,
         max_input_width: None,
         wrap_active_field: true,
         ..Default::default()
@@ -74,6 +89,44 @@ pub fn render_form_page(
     } else {
         None
     }
+}
+
+fn column_label_color(data_type: &str, theme: &Theme) -> Option<ratatui::style::Color> {
+    let scope = match data_type {
+        "text" => "string",
+        "boolean" => "constant.builtin.boolean",
+        "int" => "constant.numeric.integer",
+        "bigint" => "constant.numeric.integer",
+        "numeric" => "constant.numeric.float",
+        "money" => "function.macro",
+        "date" => "keyword",
+        "time" => "keyword.control",
+        "instant" => "constant.builtin",
+        "raw_datetime" => "string.special",
+        "duration" => "constant.numeric",
+        "period" => "type",
+        "email_address" => "markup.link.url",
+        "credit_card" => "string.special",
+        "gtin_8" | "gtin_12" | "gtin_13" | "gtin_14" => "constant",
+        "account" => "type",
+        "account_group" => "namespace",
+        "account_balance_side" => "constant.builtin",
+        "account_statement_class" => "type.enum.variant",
+        "accounting" => "function",
+        "accounting_transfer" => "function.method",
+        "phone" => "string.special",
+        "phone_extension" => "constant.numeric.integer",
+        "phone_type" => "type.enum.variant",
+        "phone_country" => "constant",
+        "phone_calling_code" => "constant.numeric.integer",
+        "iban" => "type",
+        "iban_country" => "constant",
+        "iban_bban" => "string.special",
+        "iban_bank_identifier" => "namespace",
+        "iban_branch_identifier" => "variable.other.member",
+        _ => "variable",
+    };
+    theme.raw.style_from_scopes(&[scope, "ui.text"]).fg.or(theme.text.fg)
 }
 
 fn form_position_text(total_count: u64, current_position: u64) -> String {
