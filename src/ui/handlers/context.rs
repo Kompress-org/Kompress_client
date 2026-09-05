@@ -33,6 +33,7 @@ pub enum DialogPurpose {
     DiscardValidationRuleDraft,
     DiscardValidationSetDraft,
     ConfirmCloseUnsavedBuffer,
+    DiscardCarryRules,
     /// Intro's Continue could not reach the form page.
     ContinueFailed,
     ServerRequestFailed,

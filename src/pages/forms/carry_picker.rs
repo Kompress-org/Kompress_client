@@ -51,6 +51,7 @@ pub struct CarryPicker {
     source_editor: FormEditor<FormState>,
     target_editor: Option<FormEditor<FormState>>,
     opened: bool,
+    confirming_exit: bool,
     save_requested: Option<bool>,
 }
 
@@ -99,7 +100,7 @@ impl CarryPicker {
             target: None, working: state.form_navigation.clone(), destinations, destination,
             source_field: field, target_field: 0, selected_source: None, step: Step::Source, popup_return: Step::Source, toolbar: false, action_index: 0, searching: false,
             rule: 0, needs_load: true, message: String::new(),
-            target_editor: None, opened: false, save_requested: None,
+            target_editor: None, opened: false, confirming_exit: false, save_requested: None,
         })
     }
 
@@ -456,10 +457,7 @@ pub fn route_navigation(state: &mut AppState, focus: &mut ClientFocusManager, na
             carry.toolbar = false;
             focus.with_picker_mut(|menu| *menu = carry.menu());
         }
-        N::Escape => {
-            state.carry_picker = None;
-            focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
-        }
+        N::Escape => request_close(state, focus),
     }
     true
 }
@@ -497,14 +495,27 @@ pub fn route_command(state: &mut AppState, focus: &mut ClientFocusManager, comma
     true
 }
 
+pub fn request_close(state: &mut AppState, focus: &mut ClientFocusManager) {
+    let Some(carry) = state.carry_picker.as_mut() else { return; };
+    if carry.working.tables.get(&carry.config_path) != state.form_navigation.tables.get(&carry.config_path) {
+        carry.confirming_exit = true;
+        focus.apply_client_focus_intent(crate::focus_manager::show_dialog(crate::dialog::state::DialogData::new(
+            "Discard carry changes?", "Your carry rules have unsaved changes.",
+            ["Keep editing", "Discard"], crate::ui::handlers::context::DialogPurpose::DiscardCarryRules,
+        )));
+    } else {
+        state.carry_picker = None;
+        focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
+    }
+}
+
 pub fn activate(state: &mut AppState, focus: &mut ClientFocusManager) {
     let selected = focus.with_picker(|picker| selection(picker).map(|(action, index)| (action.to_string(), index))).flatten();
     let Some((action, index)) = selected else { return; };
     let Some(picker) = state.carry_picker.as_mut() else { return; };
     match picker.select(&action, index) {
         Ok(false) => {
-            state.carry_picker = None;
-            focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
+            request_close(state, focus);
             return;
         }
         Err(error) => picker.message = format!("{error:#}"),
@@ -515,6 +526,16 @@ pub fn activate(state: &mut AppState, focus: &mut ClientFocusManager) {
 
 pub async fn prepare(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientFocusManager) -> (bool, Option<String>) {
     let Some(mut picker) = state.carry_picker.take() else { return (false, None); };
+    if picker.confirming_exit {
+        if focus.get_dialog_purpose() == Some(crate::ui::handlers::context::DialogPurpose::DiscardCarryRules) {
+            state.carry_picker = Some(picker);
+            return (false, None);
+        }
+        picker.confirming_exit = false;
+        focus.apply_client_focus_intent(show_picker(picker.menu()));
+        state.carry_picker = Some(picker);
+        return (true, None);
+    }
     if picker.opened && !focus.with_picker(is_carry).unwrap_or(false) {
         return (true, None);
     }
@@ -797,6 +818,35 @@ mod tests {
         let (action, index) = selection(&menu).unwrap();
         picker.select(action, index).unwrap();
         assert_eq!(picker.target.as_ref().unwrap().values[0], "INV-010");
+    }
+
+    #[test]
+    fn closing_changed_rules_requires_explicit_discard() {
+        let mut state = app(form(), 0);
+        let mut carry = picker();
+        carry.select_source();
+        carry.apply_mapping().unwrap();
+        state.carry_picker = Some(carry);
+        let mut focus = ClientFocusManager::default();
+        focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
+        request_close(&mut state, &mut focus);
+        assert!(state.carry_picker.as_ref().unwrap().confirming_exit);
+        assert_eq!(focus.get_dialog_purpose(), Some(crate::ui::handlers::context::DialogPurpose::DiscardCarryRules));
+        assert_eq!(focus.get_dialog_index(), Some(0));
+        assert_eq!(focus.get_dialog_data().unwrap().buttons, vec!["Keep editing", "Discard"]);
+        assert_eq!(state.carry_picker.as_ref().unwrap().rules()["number"].rule, FieldBehaviour::Copy);
+        assert!(state.form_navigation.fields_for_table("sales/orders").is_empty());
+    }
+
+    #[test]
+    fn closing_unchanged_rules_does_not_prompt() {
+        let mut state = app(form(), 0);
+        state.carry_picker = Some(CarryPicker::open(&state, "sales/orders").unwrap());
+        let mut focus = ClientFocusManager::default();
+        focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
+        request_close(&mut state, &mut focus);
+        assert!(state.carry_picker.is_none());
+        assert!(!focus.is_dialog_visible());
     }
 
     #[test]

@@ -26,6 +26,9 @@ impl ActionExecutor {
         };
 
         match purpose {
+            Some(DialogPurpose::DiscardCarryRules) => {
+                if index == 1 { state.carry_picker = None; }
+            }
             Some(DialogPurpose::LoginSuccess) => {
                 if index == 0 {
                     buffer.close_active_buffer();

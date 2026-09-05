@@ -33,6 +33,7 @@ impl ActionExecutor {
         };
 
         if matches!(current_focus, Some(FocusTarget::Picker)) {
+            if state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) { return None; }
             orchestrator.with_picker_mut(|picker| {
                 let outcome = picker.input_mut().input(ev);
                 if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
