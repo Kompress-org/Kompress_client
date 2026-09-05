@@ -227,34 +227,30 @@ impl UiService {
         let offset = u32::try_from(form_state.current_position - 1)
             .context("Filtered form position exceeds the supported search offset")?;
         let response = grpc_client
-            .search(
+            .get_filtered_table_row(
                 form_state.profile_name.clone(),
-                Some(form_state.table_name.clone()),
+                form_state.table_name.clone(),
                 filter.free_query.clone(),
                 filter.constraints.clone(),
-                Some(1),
-                Some(offset),
+                offset,
                 filter.order.clone(),
             )
             .await
             .context("Failed to load filtered form row")?;
-        let hit = response
-            .hits
-            .into_iter()
-            .next()
-            .context("Filtered form position no longer exists")?;
-        let response = grpc_client
-            .get_table_data(
-                form_state.profile_name.clone(),
-                form_state.table_name.clone(),
-                hit.id,
-            )
-            .await
-            .context("Failed to load filtered form row data")?;
-        let position = form_state.current_position;
+        let navigation = response.navigation.as_ref()
+            .context("Server omitted filtered form navigation metadata")?;
+        if navigation.mode != ProtoRowNavigationMode::Position as i32
+            || navigation.current != u64::from(offset) + 1
+            || navigation.current > navigation.total
+        {
+            bail!("Server returned invalid filtered form navigation metadata");
+        }
+        let position = navigation.current;
+        let total = navigation.total;
         form_state
             .update_from_response(LoadedFormRecord::from_table_response(response, position))
             .map_err(anyhow::Error::msg)?;
+        form_state.total_count = total;
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
         form_state.queue_child_reference_counts();
         Ok(format!(
