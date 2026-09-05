@@ -121,6 +121,39 @@ pub async fn ensure_form_loaded_and_count(
     Ok(())
 }
 
+pub async fn refresh_selected_profile_references(
+    grpc_client: &mut GrpcClient,
+    app_state: &mut AppState,
+    orchestrator: &mut ClientFocusManager,
+    path: &str,
+) -> Result<bool> {
+    let scope = app_state.browsing_scope();
+    let Some(form) = app_state.form_state_for_path_ref(path) else {
+        return Ok(false);
+    };
+    if form.child_reference_profile == scope.profile_name() {
+        return Ok(false);
+    }
+
+    if app_state.table_catalog.as_ref().is_none_or(|catalog| catalog.scope != scope) {
+        let catalog = grpc_client
+            .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
+            .await
+            .context("Failed to refresh profile FK links")?;
+        app_state.set_table_catalog(scope, catalog.tables);
+    }
+    let catalog = app_state.table_catalog.as_ref().expect("profile catalog loaded").clone();
+    let editor = app_state.editor_for_path(path).expect("form editor exists");
+    editor.data_provider_mut().refresh_child_references(&catalog);
+    let field_count = editor.data_provider().fields.len();
+    if field_count > 0 && editor.current_field() >= field_count {
+        editor.transition_to_field(field_count - 1)?;
+    }
+    let focus_targets = editor.data_provider().focus_targets();
+    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
+    Ok(true)
+}
+
 pub fn process_pending_form_updates(
     grpc_client: &GrpcClient,
     app_state: &mut AppState,

@@ -131,6 +131,7 @@ impl FormState {
             row_revision: 0,
             journal_id: None,
             owner_profile: profile_name.clone(),
+            child_reference_profile: profile_name.clone(),
             profile_name,
             table_name,
             is_global: false,

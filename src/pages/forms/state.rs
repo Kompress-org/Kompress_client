@@ -87,6 +87,7 @@ pub struct FormState {
     pub resolved_links: HashMap<String, ResolvedTableLink>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
+    pub child_reference_profile: String,
     pub child_count_request: Option<std::sync::Arc<()>>,
     pub child_counts_pending: bool,
     pub quantity_ledger_fields: HashSet<usize>,

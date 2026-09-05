@@ -21,6 +21,7 @@ const ICON_TABLE: &str = "📄";
 pub struct SidebarTableTarget {
     pub profile_name: String,
     pub table_name: String,
+    pub global: bool,
 }
 
 pub fn sidebar_table_targets(
@@ -47,6 +48,7 @@ pub fn sidebar_table_targets(
                 .map(|table| SidebarTableTarget {
                     profile_name: active_profile_name.to_string(),
                     table_name: table.name.clone(),
+                    global: false,
                 }),
         );
     }
@@ -67,8 +69,9 @@ pub fn sidebar_table_targets(
                 seen_global_tables.insert((table.profile_name.as_str(), table.name.as_str()))
             })
             .map(|table| SidebarTableTarget {
-                profile_name: profile_tree.shared_profile_name.clone(),
+                profile_name: active_profile_name.to_string(),
                 table_name: table.name.clone(),
+                global: true,
             }),
     );
 
@@ -110,14 +113,12 @@ pub fn render_sidebar(
     let workspace_tables = targets
         .iter()
         .enumerate()
-        .filter(|(_, target)| target.profile_name.as_str() == active_profile_name)
+        .filter(|(_, target)| !target.global)
         .collect::<Vec<_>>();
     let global_tables = targets
         .iter()
         .enumerate()
-        .filter(|(_, target)| {
-            target.profile_name.as_str() == profile_tree.shared_profile_name.as_str()
-        })
+        .filter(|(_, target)| target.global)
         .collect::<Vec<_>>();
 
     let mut render_section = |profile_name: &str, tables: &[(usize, &SidebarTableTarget)]| {
@@ -170,4 +171,81 @@ pub fn render_sidebar(
         .highlight_symbol(">");
 
     f.render_widget(list, area);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::proto::komp_ac::table_definition::profile_tree_response::{Profile, Table};
+
+    fn profile_tree() -> ProfileTreeResponse {
+        let global = Table {
+            name: "customers".to_string(),
+            profile_name: "shared".to_string(),
+            global: true,
+            ..Table::default()
+        };
+        ProfileTreeResponse {
+            shared_profile_name: "shared".to_string(),
+            profiles: vec![
+                Profile {
+                    name: "shared".to_string(),
+                    tables: vec![global.clone()],
+                },
+                Profile {
+                    name: "books".to_string(),
+                    tables: vec![
+                        Table {
+                            name: "invoices".to_string(),
+                            profile_name: "books".to_string(),
+                            ..Table::default()
+                        },
+                        global.clone(),
+                    ],
+                },
+                Profile {
+                    name: "warehouse".to_string(),
+                    tables: vec![global],
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn global_tables_open_in_the_selected_profile_and_keep_their_section() {
+        let tree = profile_tree();
+        let targets = sidebar_table_targets(&tree, Some("books"));
+
+        assert_eq!(targets, vec![
+            SidebarTableTarget {
+                profile_name: "books".to_string(),
+                table_name: "invoices".to_string(),
+                global: false,
+            },
+            SidebarTableTarget {
+                profile_name: "books".to_string(),
+                table_name: "customers".to_string(),
+                global: true,
+            },
+        ]);
+
+        let switched = sidebar_table_targets(&tree, Some("warehouse"));
+        assert_eq!(switched.len(), 1);
+        assert_eq!(switched[0].profile_name, "warehouse");
+        assert_eq!(switched[0].table_name, "customers");
+        assert!(switched[0].global);
+    }
+
+    #[test]
+    fn no_selected_profile_opens_only_shared_tables() {
+        let tree = profile_tree();
+        let targets = sidebar_table_targets(&tree, None);
+
+        assert_eq!(targets, vec![SidebarTableTarget {
+            profile_name: "shared".to_string(),
+            table_name: "customers".to_string(),
+            global: true,
+        }]);
+        assert_eq!(sidebar_table_targets(&tree, Some("shared")), targets);
+    }
 }

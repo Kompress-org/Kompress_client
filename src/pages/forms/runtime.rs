@@ -484,7 +484,7 @@ pub fn process_pending_updates(
             continue;
         };
         let row_id = state.id;
-        let profile = state.profile_name.clone();
+        let profile = state.child_reference_profile.clone();
         let references = state.child_references.values().cloned().collect::<Vec<_>>();
         let editor_instance = editor_instance.clone();
         let sender = app_state.forms_runtime.child_count_sender.clone();

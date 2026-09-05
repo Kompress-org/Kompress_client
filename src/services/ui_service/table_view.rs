@@ -5,6 +5,15 @@ impl UiService {
         profile_name: &str,
         table_name: &str,
     ) -> Result<FormState> {
+        let scope = crate::table_scope::TableScope::from_path_component(profile_name);
+        if app_state.table_catalog.as_ref().is_none_or(|catalog| catalog.scope != scope) {
+            let catalog = grpc_client
+                .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
+                .await
+                .context("Failed to load table catalog for form")?;
+            app_state.set_table_catalog(scope, catalog.tables);
+        }
+
         let mut profile_client = grpc_client.clone();
         let mut scripts_client = grpc_client.clone();
         #[cfg(feature = "validation")]

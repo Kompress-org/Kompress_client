@@ -56,7 +56,7 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
             return None;
         }
         return Some(GoToDefinition::ChildRow {
-            path: format!("{}/{}", form_state.profile_name, child.child_table),
+            path: format!("{}/{}", form_state.child_reference_profile, child.child_table),
             foreign_key: child.foreign_key.clone(),
             parent_id: form_state.id,
         });

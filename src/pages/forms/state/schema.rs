@@ -102,6 +102,55 @@ impl FormState {
         self.child_references.contains_key(&field_index)
     }
 
+    pub fn refresh_child_references(&mut self, catalog: &crate::table_scope::TableCatalog) {
+        let field_count = self.child_references.keys().copied().min().unwrap_or(self.fields.len());
+        self.fields.truncate(field_count);
+        self.values.truncate(field_count);
+        self.baseline_values.truncate(field_count);
+        self.field_semantics.truncate(field_count);
+        #[cfg(feature = "validation")]
+        {
+            self.field_validations.truncate(field_count);
+            self.server_validations.truncate(field_count);
+        }
+        self.child_references.clear();
+        self.child_reference_profile = catalog.scope.profile_name().to_string();
+
+        if self.is_global || self.owner_profile == self.child_reference_profile {
+            for candidate in &catalog.tables {
+                for dependency in &candidate.depends_on {
+                    if dependency.table_name != self.table_name {
+                        continue;
+                    }
+                    let field_index = self.fields.len();
+                    self.fields.push(FieldDefinition {
+                        original_display_name: candidate.name.clone(),
+                        display_name: format!("{} [children]", candidate.name),
+                        data_key: format!("__child_reference_{}", candidate.name),
+                        data_type: "count".to_string(),
+                        is_link: false,
+                        is_computed: true,
+                        link_target_table: None,
+                    });
+                    self.values.push(String::new());
+                    self.baseline_values.push(String::new());
+                    self.field_semantics.push(None);
+                    #[cfg(feature = "validation")]
+                    {
+                        self.field_validations.push(None);
+                        self.server_validations.push(None);
+                    }
+                    self.child_references.insert(field_index, ChildReferenceField {
+                        field_index,
+                        child_table: candidate.name.clone(),
+                        foreign_key: dependency.column_name.clone(),
+                    });
+                }
+            }
+        }
+        self.queue_child_reference_counts();
+    }
+
     pub fn set_child_reference_count(&mut self, field_index: usize, count: u64) {
         if !self.is_child_reference(field_index) {
             return;

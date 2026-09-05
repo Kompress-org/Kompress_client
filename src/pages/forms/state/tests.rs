@@ -26,6 +26,73 @@ mod tests {
     }
 
     #[test]
+    fn profile_reference_refresh_preserves_the_row_and_retargets_child_links() {
+        use crate::table_scope::{TableCatalog, TableScope};
+        use common::proto::komp_ac::table_definition::profile_tree_response::{Dependency, Table};
+
+        let catalog = |profile: &str, child: &str| TableCatalog {
+            scope: TableScope::from_path_component(profile),
+            tables: vec![Table {
+                name: child.to_string(),
+                depends_on: vec![Dependency {
+                    table_name: "customers".to_string(),
+                    column_name: "customer".to_string(),
+                }],
+                ..Table::default()
+            }],
+        };
+        let mut state = FormState::new(
+            "books".to_string(), "customers".to_string(), vec![semantic_field("text")],
+        );
+        state.is_global = true;
+        state.owner_profile = "shared".to_string();
+        state.id = 42;
+        state.row_revision = 7;
+        state.current_position = 3;
+        state.loaded_position = 3;
+        state.values[0] = "unsaved edit".to_string();
+        state.baseline_values[0] = "original".to_string();
+        state.has_unsaved_changes = true;
+        state.refresh_child_references(&catalog("books", "invoices"));
+        let old_request = state.child_count_request.clone().unwrap();
+
+        state.refresh_child_references(&catalog("warehouse", "shipments"));
+
+        assert_eq!(state.profile_name, "books");
+        assert_eq!(state.owner_profile, "shared");
+        assert_eq!((state.id, state.row_revision), (42, 7));
+        assert_eq!((state.current_position, state.loaded_position), (3, 3));
+        assert_eq!(state.values[0], "unsaved edit");
+        assert_eq!(state.baseline_values[0], "original");
+        assert!(state.has_unsaved_changes());
+        assert_eq!(state.fields.len(), 2);
+        assert_eq!(state.child_reference_profile, "warehouse");
+        assert_eq!(state.child_references[&1].child_table, "shipments");
+        assert_eq!(
+            crate::pages::forms::definition::resolve(&state, 1).unwrap().path(),
+            "warehouse/shipments",
+        );
+        assert!(!state.apply_child_reference_counts(&old_request, 42, vec![(1, Ok(99))]));
+
+        state.refresh_child_references(&TableCatalog {
+            scope: TableScope::from_path_component("shared"),
+            tables: Vec::new(),
+        });
+        assert_eq!(state.fields.len(), 1);
+        assert_eq!(state.values, vec!["unsaved edit"]);
+        assert_eq!(state.baseline_values, vec!["original"]);
+        assert!(state.child_references.is_empty());
+        assert!(state.child_count_request.is_none());
+
+        state.is_global = false;
+        state.owner_profile = "books".to_string();
+        state.refresh_child_references(&catalog("warehouse", "shipments"));
+        assert!(state.child_references.is_empty());
+        state.refresh_child_references(&catalog("books", "invoices"));
+        assert_eq!(state.child_references[&1].child_table, "invoices");
+    }
+
+    #[test]
     fn navigation_path_uses_the_profile_the_server_reported() {
         let shared_profile = "backend-owned-shared-profile";
         let mut via_palette =

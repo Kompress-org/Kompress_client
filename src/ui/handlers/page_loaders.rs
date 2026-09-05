@@ -50,6 +50,18 @@ pub async fn process_page_loaders(
         needs_redraw |= redraw;
     }
 
+    if let Page::Form(path) = &router.current {
+        match forms::loader::refresh_selected_profile_references(
+            grpc_client, app_state, orchestrator, path,
+        ).await {
+            Ok(refreshed) => needs_redraw |= refreshed,
+            Err(error) => {
+                app_state.interaction.command_message = format!("{error:#}");
+                needs_redraw = true;
+            }
+        }
+    }
+
     if let Some(AppView::Admin) = buffer_state.get_active_view() {
         needs_redraw |=
             refresh_admin_page(grpc_client, app_state, orchestrator, router, buffer_state).await;
