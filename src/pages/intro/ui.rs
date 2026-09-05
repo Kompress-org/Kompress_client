@@ -24,7 +24,7 @@ pub fn render_intro(
     app_state: &AppState,
     focus_query: &FocusQuery,
 ) {
-    f.render_widget(Block::default().style(theme.app_bg), area);
+    f.render_widget(Block::default().style(theme.text.patch(theme.app_bg)), area);
 
     let content_width = area.width.min(INTRO_CONTENT_WIDTH);
     let content_area = Rect::new(
@@ -50,7 +50,7 @@ pub fn render_intro(
     let title = Line::from(vec![
         Span::styled("komp_ac", theme.active_item),
         Span::styled(" v", theme.text),
-        Span::styled(env!("CARGO_PKG_VERSION"), theme.muted),
+        Span::styled(env!("CARGO_PKG_VERSION"), theme.text),
     ]);
     let header = Layout::default()
         .direction(Direction::Horizontal)
@@ -68,7 +68,7 @@ pub fn render_intro(
         f.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(username, theme.text),
-                Span::styled(format!(" · {role}"), theme.muted),
+                Span::styled(format!(" · {role}"), theme.text),
             ]))
             .alignment(Alignment::Right),
             header[1],
@@ -95,7 +95,7 @@ pub fn render_intro(
             "intro-workspace",
             "profile" => workspace
         ))
-        .style(theme.muted),
+        .style(theme.text),
         rows[3],
     );
 
@@ -112,11 +112,11 @@ pub fn render_intro(
         open_forms_focused,
         theme,
     );
-    let input_style = Style::default().fg(if open_forms_focused {
-        theme.active_item.fg.unwrap_or_default()
+    let input_style = if open_forms_focused {
+        theme.text.patch(theme.styles.text_focus)
     } else {
-        theme.muted.fg.unwrap_or_default()
-    });
+        theme.text
+    };
     f.render_widget(
         Paragraph::new(intro_state.table_number_input.as_str())
             .style(input_style)
@@ -137,7 +137,7 @@ pub fn render_intro(
     if open_forms_focused {
         f.render_widget(
             Paragraph::new(crate::tr!("intro-table-number-hint"))
-                .style(theme.muted)
+                .style(theme.text)
                 .alignment(Alignment::Center),
             rows[5],
         );
