@@ -220,6 +220,7 @@ impl ActionExecutor {
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::CloseCurrentBuffer => {
+                let closing_search = crate::pages::forms::search::active(state);
                 if Self::active_form_has_unsaved_changes(state, buffer) {
                     Self::show_close_unsaved_buffer_dialog(orchestrator);
                     return;
@@ -245,6 +246,9 @@ impl ActionExecutor {
                     orchestrator,
                 );
                 Self::sync_active_editor_instance(state, buffer);
+                if closing_search {
+                    crate::pages::forms::search::discard(state);
+                }
             }
             AppAction::DiscardAndCloseCurrentFormRow => {
                 if let Some(path) = buffer
@@ -394,6 +398,9 @@ impl ActionExecutor {
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) -> bool {
+        if crate::pages::forms::search::active(state) {
+            return false;
+        }
         let Some(active_path) = buffer
             .get_active_view()
             .and_then(AppView::form_path)
@@ -488,6 +495,11 @@ impl ActionExecutor {
 
         for (index, view) in buffer.history.iter().enumerate() {
             if get_view_layer(view) != active_layer {
+                continue;
+            }
+
+            if state.form_search.as_ref().is_some_and(|session| &session.view == view) {
+                targets.push(ExpandedBufferTarget::Real { index });
                 continue;
             }
 

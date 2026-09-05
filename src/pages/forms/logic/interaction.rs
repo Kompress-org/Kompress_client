@@ -23,7 +23,15 @@ pub fn handle_form_action(
     state: &AppState,
 ) -> PageActionResult {
     if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) {
-        return PageActionResult::none();
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry | KeybindAction::DeleteEntry)) {
+            return PageActionResult::none();
+        }
+        let result = handle_form_action_with_unsaved_state(action, path, false);
+        return if result.app_action.is_some()
+            && !matches!(&result.app_action, Some(AppAction::CloseCurrentBuffer))
+        {
+            PageActionResult::none()
+        } else { result };
     }
     if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry)) {
         let Some(form) = state.form_state_for_path_ref(path) else {

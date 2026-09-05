@@ -356,6 +356,9 @@ impl BufferState {
             return;
         };
         if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
+            if matches!((&pane.view, &view), (AppView::FormBuffer { .. }, AppView::Form(_))) {
+                pane.state = None;
+            }
             pane.view = view;
             Self::sync_pane_editor_instance(pane);
         }
@@ -365,6 +368,9 @@ impl BufferState {
         self.ensure_workspace_pane();
         for pane in &mut self.workspace.panes {
             if &pane.view == from {
+                if matches!((&pane.view, &to), (AppView::FormBuffer { .. }, AppView::Form(_))) {
+                    pane.state = None;
+                }
                 pane.view = to.clone();
                 Self::sync_pane_editor_instance(pane);
             }

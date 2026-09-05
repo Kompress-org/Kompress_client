@@ -100,6 +100,12 @@ pub fn finish(state: &mut AppState, buffer: &mut BufferState, router: &mut Route
     state.interaction.command_message.clear();
 }
 
+pub fn discard(state: &mut AppState) {
+    let Some(session) = state.form_search.take() else { return; };
+    state.form_editor.remove(&session.editor);
+    state.form_grids.remove(&session.editor);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
