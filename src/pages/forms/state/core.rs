@@ -172,6 +172,7 @@ impl FormState {
             computed_recompute_version: 0,
             edit_version: 0,
             carry_rules: BTreeMap::new(),
+            carry_mappings: BTreeMap::new(),
             sticky_values: HashMap::new(),
             last_row_values: HashMap::new(),
             #[cfg(feature = "validation")]

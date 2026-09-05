@@ -273,6 +273,19 @@ pub async fn run_ui() -> Result<()> {
         // ───────────────────────────────────────────────────────────────────
 
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
+        if app_state.carry_picker.is_some() {
+            let (changed, path) = crate::pages::forms::carry_picker::prepare(
+                &mut app_state, &mut grpc_client, &mut event_handler.tui.focus,
+            ).await;
+            needs_redraw |= changed;
+            if let Some(path) = path {
+                let (_, intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut buffer_state,
+                );
+                app_state.set_active_editor_instance(None);
+                if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+            }
+        }
 
         // ───────────────────────────────────────────────────────────────────
         // INPUT EVENT HANDLING

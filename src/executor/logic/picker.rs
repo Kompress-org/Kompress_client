@@ -163,6 +163,11 @@ impl ActionExecutor {
         buffer: &mut BufferState,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
+        if orchestrator.with_picker(crate::pages::forms::carry_picker::is_carry).unwrap_or(false) {
+            crate::pages::forms::carry_picker::activate(state, orchestrator);
+            return RoutingOutcome::none();
+        }
+
         // The keybinding reference answers for its own rows. A reference-only
         // row documents a verb the keymap cannot dispatch: it leaves the
         // overlay open so browsing continues, rather than falling through to

@@ -53,6 +53,10 @@ pub async fn ensure_form_loaded_and_count(
         .form_navigation
         .fields_for_table(&form_state.navigation_path())
         .clone();
+    form_state.carry_mappings = app_state.form_navigation.tables
+        .get(&form_state.navigation_path())
+        .and_then(|table| table.transfers.get("self"))
+        .cloned().unwrap_or_default();
     form_state.unfiltered_navigation = app_state
         .form_navigation
         .unfiltered_navigation_for_table(&form_state.navigation_path());

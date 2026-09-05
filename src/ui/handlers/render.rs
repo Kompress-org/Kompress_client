@@ -380,7 +380,11 @@ pub fn render_ui(
 
     let picker_rendered = focus_manager
         .with_picker_mut(|picker_data| {
-            if let Page::AddValidation(page) = &router.current {
+            if crate::pages::forms::carry_picker::is_carry(picker_data) {
+                if let Some(picker) = app_state.carry_picker.as_mut() {
+                    crate::pages::forms::carry_picker::render(f, theme, picker, picker_data);
+                }
+            } else if let Page::AddValidation(page) = &router.current {
                 if is_add_validation_library_picker(picker_data) {
                     render_picker_with_custom_preview(
                         f,

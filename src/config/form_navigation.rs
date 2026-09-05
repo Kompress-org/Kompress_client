@@ -35,6 +35,16 @@ pub struct TableBehaviour {
     pub fields: BTreeMap<String, FieldBehaviour>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub children: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub transfers: BTreeMap<String, BTreeMap<String, CarryMapping>>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CarryMapping {
+    pub rule: FieldBehaviour,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 /// Where the cursor lands after a form row changes: which field, and which
@@ -142,6 +152,34 @@ enum TablePart {
 static NO_FIELDS: BTreeMap<String, FieldBehaviour> = BTreeMap::new();
 
 impl FormNavigationConfig {
+    pub fn persist_carry_picker(&self, config_path: &Path, table_path: &str) -> Result<()> {
+        let contents = std::fs::read_to_string(config_path)?;
+        let disk = toml::from_str::<Self>(&contents)?;
+        disk.validate()?;
+        let mut document = contents.parse::<DocumentMut>()?;
+        let table_config = self.tables.get(table_path).context("Carry table missing")?;
+        let serialized = toml::to_string(table_config)?.parse::<DocumentMut>()?;
+        let tables = document.entry("tables").or_insert_with(|| Item::Table(implicit_table()))
+            .as_table_mut().context("Invalid tables configuration")?;
+        let table = tables.entry(table_path).or_insert_with(|| Item::Table(Table::new()))
+            .as_table_mut().context("Invalid table configuration")?;
+        for key in ["fields", "children", "transfers"] {
+            if disk.tables.get(table_path).is_some_and(|old| match key {
+                "fields" => old.fields == table_config.fields,
+                "children" => old.children == table_config.children,
+                _ => old.transfers == table_config.transfers,
+            }) { continue; }
+            if let Some(item) = serialized.get(key) {
+                table[key] = item.clone();
+            } else {
+                table.remove(key);
+            }
+        }
+        let updated = document.to_string();
+        toml::from_str::<Self>(&updated)?.validate()?;
+        std::fs::write(config_path, updated)?;
+        Ok(())
+    }
     pub fn load_from_path(path: &Path) -> Result<Self> {
         let contents = std::fs::read_to_string(path).with_context(|| {
             format!(
@@ -207,19 +245,28 @@ impl FormNavigationConfig {
         data_key: &str,
         behaviour: Option<FieldBehaviour>,
     ) {
-        self.update_table(path, |table| match behaviour {
-            Some(behaviour) => {
-                table.fields.insert(data_key.to_string(), behaviour);
+        self.update_table(path, |table| {
+            if let Some(mappings) = table.transfers.get_mut("self") {
+                mappings.remove(data_key);
+                if mappings.is_empty() { table.transfers.remove("self"); }
             }
-            None => {
-                table.fields.remove(data_key);
+            match behaviour {
+                Some(behaviour) => {
+                    table.fields.insert(data_key.to_string(), behaviour);
+                }
+                None => {
+                    table.fields.remove(data_key);
+                }
             }
         });
     }
 
     /// Drop every field rule this table has.
     pub fn clear_fields_for_table(&mut self, path: &str) {
-        self.update_table(path, |table| table.fields.clear());
+        self.update_table(path, |table| {
+            table.fields.clear();
+            table.transfers.remove("self");
+        });
     }
 
     /// Write this table's cursor policy to the file, leaving its field rules and
@@ -271,10 +318,11 @@ impl FormNavigationConfig {
                     == disk_table.and_then(|table| table.cursor.as_ref()),
             ),
             TablePart::Fields => (
-                table.is_some_and(|table| !table.fields.is_empty()),
-                table.map(|table| &table.fields) == disk_table.map(|table| &table.fields)
+                table.is_some_and(|table| !table.fields.is_empty() || table.transfers.get("self").is_some_and(|rules| !rules.is_empty())),
+                (table.map(|table| &table.fields) == disk_table.map(|table| &table.fields)
                     || (table.is_none_or(|table| table.fields.is_empty())
-                        && disk_table.is_none_or(|table| table.fields.is_empty())),
+                        && disk_table.is_none_or(|table| table.fields.is_empty())))
+                    && table.and_then(|table| table.transfers.get("self")) == disk_table.and_then(|table| table.transfers.get("self")),
             ),
         };
         if matches_disk {
@@ -332,6 +380,27 @@ impl FormNavigationConfig {
             }
             if table.fields.keys().any(|key| key.trim().is_empty()) {
                 bail!("tables.{path}.fields must be keyed by field name");
+            }
+            for (destination, mappings) in &table.transfers {
+                if destination != "self" {
+                    let relationship = destination.strip_prefix("child:")
+                        .or_else(|| destination.strip_prefix("link:"))
+                        .context("Carry destination must be self, child:table/field or link:table/field")?;
+                    let parts = relationship.split('/').collect::<Vec<_>>();
+                    if parts.len() != 2 || parts.iter().any(|part| part.trim().is_empty()) {
+                        bail!("Invalid carry destination: {destination}");
+                    }
+                }
+                for (field, mapping) in mappings {
+                    if field.trim().is_empty() {
+                        bail!("Carry destination field must not be empty");
+                    }
+                    if matches!(mapping.rule, FieldBehaviour::Copy | FieldBehaviour::Increment)
+                        && mapping.source.as_ref().is_none_or(|source| source.trim().is_empty())
+                    {
+                        bail!("Carry rule for {field} needs a source field");
+                    }
+                }
             }
             for (relationship, fields) in &table.children {
                 let parts = relationship.split('/').collect::<Vec<_>>();
@@ -485,6 +554,15 @@ fn write_table_part(
                 None => {
                     table.remove("fields");
                 }
+            }
+            if let Some(mappings) = behaviour.and_then(|table| table.transfers.get("self")) {
+                let mappings = toml::to_string(mappings)?.parse::<DocumentMut>()?;
+                let transfers = table.entry("transfers").or_insert_with(|| Item::Table(Table::new()))
+                    .as_table_mut().context("Invalid carry transfers configuration")?;
+                transfers["self"] = Item::Table(mappings.as_table().clone());
+            } else if let Some(transfers) = table.get_mut("transfers").and_then(Item::as_table_mut) {
+                transfers.remove("self");
+                if transfers.is_empty() { table.remove("transfers"); }
             }
         }
     }

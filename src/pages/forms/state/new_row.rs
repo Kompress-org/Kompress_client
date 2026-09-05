@@ -11,6 +11,19 @@ impl FormState {
         self.reset_to_empty();
         self.apply_filter_locked_values();
         self.apply_carry_rules();
+        let mut mappings = self.carry_mappings.clone();
+        mappings.retain(|key, _| self.fields.iter().position(|field| field.data_key == *key)
+            .is_some_and(|index| self.is_carry_writable(index)));
+        let sources = mappings.values().filter_map(|mapping| mapping.source.as_ref())
+            .filter_map(|key| self.last_row_values.get(key).map(|value| (key, value)))
+            .map(|(key, value)| {
+                let index = self.fields.iter().position(|field| field.data_key == *key)
+                    .ok_or_else(|| format!("Carry source field not found: {key}"))?;
+                self.canonical_server_value(index, value).map(|value| (key.clone(), value))
+            }).collect::<Result<HashMap<_, _>, String>>();
+        if let Err(error) = sources.and_then(|sources| self.apply_carry_mappings(&mappings, &sources)) {
+            tracing::warn!("Could not carry fields: {error}");
+        }
     }
 
     /// Keep the row being blanked as the one a new row carries from — but only
@@ -81,7 +94,7 @@ impl FormState {
 
     /// Fields a new row's rules may write: everything the user could type into
     /// themselves.
-    fn is_carry_writable(&self, index: usize) -> bool {
+    pub fn is_carry_writable(&self, index: usize) -> bool {
         self.fields
             .get(index)
             .is_some_and(|field| !field.is_computed)
@@ -110,6 +123,42 @@ impl FormState {
         for (index, value) in resolved {
             self.set_field_value_with_mode(index, value, true);
         }
+        Ok(())
+    }
+
+    pub fn apply_carry_mappings(
+        &mut self,
+        mappings: &BTreeMap<String, crate::config::form_navigation::CarryMapping>,
+        sources: &HashMap<String, String>,
+    ) -> Result<(), String> {
+        if self.id != 0 { return Err("Carry mappings can only fill a new entry".to_string()); }
+        let mut next = self.clone();
+        for (key, mapping) in mappings {
+            let index = next.fields.iter().position(|field| field.data_key == *key)
+                .ok_or_else(|| format!("Carry destination field not found: {key}"))?;
+            if !next.is_carry_writable(index) {
+                return Err(format!("Carry destination is locked or computed: {key}"));
+            }
+            let source = mapping.source.as_ref().and_then(|source| sources.get(source));
+            let value = match mapping.rule {
+                FieldBehaviour::Copy => source.cloned(),
+                FieldBehaviour::Increment => source.and_then(|value| {
+                    crate::pages::forms::behaviour::increment_trailing_number(value)
+                }),
+                FieldBehaviour::Sticky => next.sticky_values.get(key).cloned(),
+                FieldBehaviour::Today => Some(next.today_for_field(index, next.today_date())),
+                FieldBehaviour::Clear => Some(String::new()),
+                FieldBehaviour::Unset => None,
+            };
+            if let Some(value) = value {
+                let value = if matches!(mapping.rule, FieldBehaviour::Copy | FieldBehaviour::Increment) {
+                    next.editor_value_from_server(index, &value)?
+                } else { value };
+                next.canonical_server_value(index, &value)?;
+                next.set_field_value_with_mode(index, value, true);
+            }
+        }
+        *self = next;
         Ok(())
     }
 

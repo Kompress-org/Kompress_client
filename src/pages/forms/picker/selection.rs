@@ -219,6 +219,29 @@ pub async fn apply_pending_selection(
                 "table" => format!("{profile_name}/{table_name}")
             )
         }
+        PendingFormTarget::CarryNewEntry { filter, mappings, sources } => {
+            let mut next = app_state.form_state_for_path_ref(path).cloned()
+                .context("Carry destination form is not loaded")?;
+            if let Some(filter) = filter {
+                crate::services::ui_service::UiService::apply_form_filter(
+                    grpc_client, &mut next, filter,
+                    crate::services::ui_service::FormFilterInitialPosition::NewEntry,
+                ).await?;
+            } else {
+                if next.active_filter.take().is_some() {
+                    crate::services::ui_service::UiService::load_last_table_data(grpc_client, &mut next).await?;
+                }
+                next.begin_new_row();
+            }
+            next.apply_carry_mappings(&mappings, &sources).map_err(anyhow::Error::msg)?;
+            *app_state.form_state_for_path(path).context("Carry destination disappeared")? = next;
+            app_state.apply_form_draft_for_current_row(path);
+            if let Some(form) = app_state.form_state_for_path(path) {
+                crate::pages::forms::logic::hydrate_link_display(grpc_client, form).await;
+            }
+            let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+            format!("New entry in {path}; save the row when ready.")
+        }
         PendingFormTarget::FilteredNewEntry { filter, values } => {
             let mut next = app_state.form_state_for_path_ref(path).cloned()
                 .context("Form state not found for child entry navigation")?;

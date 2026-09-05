@@ -28,8 +28,7 @@ impl ContextualCommand for CarryCommand {
         "Choose what a form field is filled with on a new row"
     }
 
-    /// No arguments lists the table's rules rather than complaining, so the
-    /// command answers "what does this form do?" as well as changing it.
+    /// No arguments opens the mapping picker for the field under the cursor.
     fn arguments(&self) -> CommandArguments {
         CommandArguments::Optional
     }
@@ -67,8 +66,10 @@ impl ContextualCommand for CarryCommand {
             return CommandExecutionResult::Handled;
         };
         if arguments.trim().is_empty() {
-            let listing = list_rules(context, &paths.config);
-            set_message(context, listing);
+            match crate::pages::forms::carry_picker::CarryPicker::open(context.state, &paths.raw) {
+                Ok(picker) => context.state.carry_picker = Some(picker),
+                Err(error) => set_message(context, error),
+            }
             return CommandExecutionResult::Handled;
         }
         let (field, rule) = match parse_carry(arguments) {
@@ -217,23 +218,12 @@ fn sync_form_rules(context: &mut CommandExecutionContext<'_>, paths: &FormPaths)
         .form_navigation
         .fields_for_table(&paths.config)
         .clone();
+    let mappings = context.state.form_navigation.tables.get(&paths.config)
+        .and_then(|table| table.transfers.get("self")).cloned().unwrap_or_default();
     if let Some(form_state) = context.state.form_state_for_path(&paths.raw) {
         form_state.carry_rules = rules;
+        form_state.carry_mappings = mappings;
     }
-}
-
-/// What the table fills new rows with, as one line for the message area.
-fn list_rules(context: &CommandExecutionContext<'_>, path: &str) -> String {
-    let rules = context.state.form_navigation.fields_for_table(path);
-    if rules.is_empty() {
-        return format!("No new-row field rules for {path}.");
-    }
-    let listing = rules
-        .iter()
-        .map(|(field, rule)| format!("{field}: {}", rule.as_str()))
-        .collect::<Vec<_>>()
-        .join("  ");
-    format!("{path} fills new rows — {listing}")
 }
 
 fn rules() -> Vec<(&'static str, &'static str)> {

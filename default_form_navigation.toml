@@ -33,7 +33,7 @@ column = "start"
 #   unset  - nothing
 # A field that already holds something keeps it, so a rule never overwrites a
 # value a filter locked or a default a new row installs.
-# ":carry" lists what a table does.
+# ":carry" opens the field-mapping picker.
 # [tables."sales/invoice_lines".fields]
 # document_number = "copy"
 # accounting_date = "copy"
@@ -61,3 +61,18 @@ column = "start"
 # [tables."sales/orders".children."order_items/orders_id"]
 # document_number = "document_number"
 # accounting_date = "order_date"
+
+# The carry picker selects the destination from the cursor: an ordinary field
+# means a new row in this table; an FK means its referenced table; a [children]
+# field means a new child filtered to this parent.
+# Use the configured picker navigation and selection keys to choose a source,
+# then a destination field. Search the picker for fields or actions: switch side,
+# destination table, rule, Save rules, Save & open entry, or Cancel.
+# The picker exit binding cancels. Save the actual row normally after reviewing it.
+# Picker mappings can name different source and destination fields:
+# [tables."sales/orders".transfers.self.description]
+# source = "number"
+# rule = "copy"
+# [tables."sales/orders".transfers."child:items/orders_id".position]
+# source = "number"
+# rule = "+1"

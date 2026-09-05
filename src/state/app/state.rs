@@ -12,18 +12,19 @@ use crate::pages::add_validation_set::data::AddValidationSetDeleteTarget;
 use crate::pages::add_validation_set::data::AddValidationSetState;
 use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::forms::AsyncFormSaveCompletion;
-use crate::pages::forms::grid::FormGridState;
 use crate::pages::forms::FormRuntime;
 use crate::pages::forms::FormState;
+use crate::pages::forms::grid::FormGridState;
 use crate::pages::import_export::import::logic::ImportResult;
-use crate::pages::preview::PreviewRuntime;
 use crate::pages::login::LoginResult;
+use crate::pages::preview::PreviewRuntime;
 use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
 use crate::table_scope::{TableCatalog, TableScope};
 use anyhow::{Context, Result, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
+use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
 use std::fs;
@@ -38,9 +39,18 @@ use tui_pages::{CompletionEntry, KeyMenuData, PromptData};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FormDraftKey {
-    Position { path: String, position: u64 },
-    RecordId { path: String, id: i64 },
-    ChildNewEntry { path: String, parents: Vec<(String, String)> },
+    Position {
+        path: String,
+        position: u64,
+    },
+    RecordId {
+        path: String,
+        id: i64,
+    },
+    ChildNewEntry {
+        path: String,
+        parents: Vec<(String, String)>,
+    },
 }
 
 pub struct UiState {
@@ -150,7 +160,12 @@ fn available_theme_names(client_theme_dir: &Path) -> Vec<String> {
     if let Ok(config_home) = env::var("XDG_CONFIG_HOME") {
         theme_dirs.push(PathBuf::from(config_home).join("helix").join("themes"));
     } else if let Ok(home) = env::var("HOME") {
-        theme_dirs.push(PathBuf::from(home).join(".config").join("helix").join("themes"));
+        theme_dirs.push(
+            PathBuf::from(home)
+                .join(".config")
+                .join("helix")
+                .join("themes"),
+        );
     }
 
     let mut names = BTreeSet::new();
@@ -213,6 +228,11 @@ pub enum PendingFormTarget {
     Record(i64),
     NewEntry,
     PrefilledNewEntry(HashMap<String, String>),
+    CarryNewEntry {
+        filter: Option<crate::pages::forms::FormFilter>,
+        mappings: BTreeMap<String, crate::config::form_navigation::CarryMapping>,
+        sources: HashMap<String, String>,
+    },
     FilteredNewEntry {
         filter: crate::pages::forms::FormFilter,
         values: HashMap<String, String>,
@@ -275,6 +295,7 @@ pub struct AppState {
 
     pub form_editor: HashMap<EditorInstanceId, FormEditor<FormState>>,
     pub form_grids: HashMap<EditorInstanceId, FormGridState>,
+    pub carry_picker: Option<crate::pages::forms::carry_picker::CarryPicker>,
     pub preview: PreviewRuntime,
     pub active_editor_instance: Option<EditorInstanceId>,
     pub form_drafts: HashMap<FormDraftKey, FormState>,
@@ -368,15 +389,15 @@ impl AppState {
                 should_exit: false,
             },
             form_navigation: FormNavigationConfig::default(),
-            server_endpoint: env::var("GRPC_ENDPOINT").unwrap_or_else(|_| {
-                komp_app::transport::DEFAULT_GRPC_ENDPOINT.to_string()
-            }),
+            server_endpoint: env::var("GRPC_ENDPOINT")
+                .unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.to_string()),
             auth_state: AuthState::new(),
             theme_manager,
             theme,
             theme_preview: ThemePreview::default(),
             form_editor: HashMap::new(),
             form_grids: HashMap::new(),
+            carry_picker: None,
             preview: PreviewRuntime::default(),
             active_editor_instance: None,
             form_drafts: HashMap::new(),
@@ -620,14 +641,22 @@ impl AppState {
     pub(crate) fn draft_keys_for_form(path: &str, form_state: &FormState) -> Vec<FormDraftKey> {
         if let Some(filter) = &form_state.active_filter {
             if form_state.id > 0 {
-                return vec![FormDraftKey::RecordId { path: path.to_string(), id: form_state.id }];
+                return vec![FormDraftKey::RecordId {
+                    path: path.to_string(),
+                    id: form_state.id,
+                }];
             }
             if !filter.locked_values.is_empty() {
-                let mut parents = filter.locked_values.iter()
+                let mut parents = filter
+                    .locked_values
+                    .iter()
                     .map(|(key, value)| (key.clone(), value.clone()))
                     .collect::<Vec<_>>();
                 parents.sort_unstable();
-                return vec![FormDraftKey::ChildNewEntry { path: path.to_string(), parents }];
+                return vec![FormDraftKey::ChildNewEntry {
+                    path: path.to_string(),
+                    parents,
+                }];
             }
         }
         let mut keys = vec![FormDraftKey::Position {
@@ -680,27 +709,28 @@ impl AppState {
             total_count,
             active_filter,
             carry_rules,
+            carry_mappings,
             sticky_values,
             last_row_values,
-        )) = self
-            .form_state_for_path_ref(path)
-            .map(|form_state| {
-                (
-                    form_state.current_position,
-                    form_state.id,
-                    form_state.total_count,
-                    form_state.active_filter.clone(),
-                    form_state.carry_rules.clone(),
-                    form_state.sticky_values.clone(),
-                    form_state.last_row_values.clone(),
-                )
-            })
+        )) = self.form_state_for_path_ref(path).map(|form_state| {
+            (
+                form_state.current_position,
+                form_state.id,
+                form_state.total_count,
+                form_state.active_filter.clone(),
+                form_state.carry_rules.clone(),
+                form_state.carry_mappings.clone(),
+                form_state.sticky_values.clone(),
+                form_state.last_row_values.clone(),
+            )
+        })
         else {
             return false;
         };
 
         let keys = Self::draft_keys_for_form(path, self.form_state_for_path_ref(path).unwrap());
-        let draft = keys.iter()
+        let draft = keys
+            .iter()
             .find_map(|key| self.form_drafts.get(key).filter(|draft| draft.id == id))
             .cloned();
 
@@ -717,6 +747,7 @@ impl AppState {
             // The draft is a snapshot of the row, not of how the form behaves:
             // rules edited since it was cached still hold.
             form_state.carry_rules = carry_rules;
+            form_state.carry_mappings = carry_mappings;
             form_state.sticky_values = sticky_values;
             form_state.last_row_values = last_row_values;
             form_state.apply_filter_locked_values();
@@ -797,16 +828,35 @@ impl AppState {
                 FormDraftKey::Position {
                     path: draft_path,
                     position,
-                } if draft_path == path && current.is_none_or(|form| form.active_filter == draft.active_filter) => Some(*position),
-                FormDraftKey::ChildNewEntry { path: draft_path, .. }
-                    if draft_path == path && current.is_some_and(|form| {
-                        form.active_filter.as_ref().map(|filter| &filter.locked_values)
-                            == draft.active_filter.as_ref().map(|filter| &filter.locked_values)
-                    }) => current.map(|form| form.total_count + 1),
-                FormDraftKey::RecordId { path: draft_path, .. }
-                    if draft_path == path && current.is_some_and(|form| {
+                } if draft_path == path
+                    && current.is_none_or(|form| form.active_filter == draft.active_filter) =>
+                {
+                    Some(*position)
+                }
+                FormDraftKey::ChildNewEntry {
+                    path: draft_path, ..
+                } if draft_path == path
+                    && current.is_some_and(|form| {
+                        form.active_filter
+                            .as_ref()
+                            .map(|filter| &filter.locked_values)
+                            == draft
+                                .active_filter
+                                .as_ref()
+                                .map(|filter| &filter.locked_values)
+                    }) =>
+                {
+                    current.map(|form| form.total_count + 1)
+                }
+                FormDraftKey::RecordId {
+                    path: draft_path, ..
+                } if draft_path == path
+                    && current.is_some_and(|form| {
                         form.active_filter.is_some() && form.active_filter == draft.active_filter
-                    }) => Some(draft.current_position),
+                    }) =>
+                {
+                    Some(draft.current_position)
+                }
                 _ => None,
             })
             .collect::<BTreeSet<_>>()

@@ -155,6 +155,37 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
         }
     };
 
+    let transfer = state.form_state_for_path_ref(path).and_then(|source| {
+        let (key, filter) = match &target {
+            GoToDefinition::ChildRow { foreign_key, parent_id, .. } => {
+                let table = target_path.rsplit('/').next()?;
+                (format!("child:{table}/{foreign_key}"), Some(crate::pages::forms::carry_picker::child_filter(foreign_key, *parent_id)))
+            }
+            GoToDefinition::NewRow { .. } => {
+                let field = state.editor_for_path_ref(path)?.current_field();
+                let reference = reference_field_for(source, field)?;
+                let table = target_path.rsplit('/').next()?;
+                (format!("link:{table}/{}", source.fields[reference].data_key), None)
+            }
+            _ => return None,
+        };
+        let rules = crate::pages::forms::carry_picker::rules_for(&state.form_navigation, &source.navigation_path(), &key);
+        if rules.is_empty() { return None; }
+        Some((filter, crate::pages::forms::carry_picker::source_values(source, &rules), rules))
+    });
+    if let Some((filter, sources, mappings)) = transfer {
+        match sources {
+            Ok(sources) => state.pending_form_picker_selection = Some(crate::state::app::state::PendingFormPickerSelection {
+                path: target_path.clone(),
+                target: crate::state::app::state::PendingFormTarget::CarryNewEntry { filter, mappings, sources },
+            }),
+            Err(error) => {
+                state.pending_form_picker_selection = None;
+                state.interaction.command_message = error;
+                return RoutingOutcome::none();
+            }
+        }
+    }
     RoutingOutcome::effect(AppAction::Navigate(AppView::Form(target_path)))
 }
 

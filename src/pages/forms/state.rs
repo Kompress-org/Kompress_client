@@ -104,6 +104,7 @@ pub struct FormState {
     /// from the form navigation configuration when the form is loaded and kept
     /// in step by the `:carry` commands.
     pub carry_rules: BTreeMap<String, FieldBehaviour>,
+    pub carry_mappings: BTreeMap<String, crate::config::form_navigation::CarryMapping>,
     /// The last value the user entered into each field, keyed by data key. It
     /// outlives the row it was typed on, which is what separates `sticky` from
     /// `copy`.

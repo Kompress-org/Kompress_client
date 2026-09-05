@@ -1,0 +1,700 @@
+use crate::config::colors::themes::Theme;
+use crate::config::form_navigation::{CarryMapping, FieldBehaviour, FormNavigationConfig};
+use crate::pages::forms::{FormFilter, FormState};
+use crate::services::{grpc_client::GrpcClient, ui_service::UiService};
+use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
+use anyhow::{Context, Result};
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, show_picker};
+use crate::picker::{ClientPickerMode, PickerData, PickerEntry, PickerField};
+use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, widgets::{Block, Borders, Clear, Paragraph}};
+use std::collections::{BTreeMap, HashMap};
+use tui_pages::canvas::{DataProvider, FormEditor};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum DestinationKind {
+    Same,
+    Child { foreign_key: String },
+    Link { foreign_key: String },
+}
+
+#[derive(Debug, Clone)]
+struct Destination {
+    key: String,
+    label: String,
+    path: String,
+    kind: DestinationKind,
+    field: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step { Source, Target, Destination, Rule }
+
+pub struct CarryPicker {
+    source_path: String,
+    config_path: String,
+    source: FormState,
+    target: Option<FormState>,
+    working: FormNavigationConfig,
+    destinations: Vec<Destination>,
+    destination: usize,
+    source_field: usize,
+    target_field: usize,
+    selected_source: Option<String>,
+    step: Step,
+    rule: usize,
+    needs_load: bool,
+    message: String,
+    source_editor: FormEditor<FormState>,
+    target_editor: Option<FormEditor<FormState>>,
+    opened: bool,
+    save_requested: Option<bool>,
+}
+
+const RULES: [FieldBehaviour; 6] = [FieldBehaviour::Copy, FieldBehaviour::Increment,
+    FieldBehaviour::Sticky, FieldBehaviour::Today, FieldBehaviour::Clear,
+    FieldBehaviour::Unset];
+const RULE_NAMES: [&str; 6] = ["Copy", "Increment (+1)", "Sticky", "Today", "Clear", "Remove rule"];
+
+impl CarryPicker {
+    pub fn open(state: &AppState, path: &str) -> Result<Self, String> {
+        let editor = state.editor_for_path_ref(path).ok_or("Carry needs a loaded form")?;
+        let source = editor.data_provider().clone();
+        let field = editor.current_field();
+        let mut destinations = vec![Destination {
+            key: "self".to_string(), label: "Same table · New entry".to_string(),
+            path: path.to_string(), kind: DestinationKind::Same, field: None,
+        }];
+        for (index, definition) in source.fields.iter().enumerate() {
+            if let Some(child) = source.child_references.get(&index) {
+                if source.id > 0 {
+                    destinations.push(Destination {
+                        key: format!("child:{}/{}", child.child_table, child.foreign_key),
+                        label: format!("{} · New child ({})", child.child_table, child.foreign_key),
+                        path: format!("{}/{}", source.profile_name, child.child_table),
+                        kind: DestinationKind::Child { foreign_key: child.foreign_key.clone() }, field: Some(index),
+                    });
+                }
+            } else if let Some(table) = &definition.link_target_table {
+                destinations.push(Destination {
+                    key: format!("link:{table}/{}", definition.data_key),
+                    label: format!("{table} · New entry ({})", definition.data_key),
+                    path: format!("{}/{table}", source.profile_name),
+                    kind: DestinationKind::Link { foreign_key: definition.data_key.clone() }, field: Some(index),
+                });
+            }
+        }
+        let reference_field = source.reference_displays.values()
+            .find(|display| display.read_only_fields.contains(&field))
+            .map_or(field, |display| display.reference_field);
+        let destination = destinations.iter().position(|item| item.field == Some(reference_field)).unwrap_or(0);
+        if source.is_child_reference(field) && source.id <= 0 {
+            return Err("Save the parent before carrying to its children".to_string());
+        }
+        Ok(Self {
+            config_path: source.navigation_path(), source_path: path.to_string(), source_editor: FormEditor::new(source.clone()), source,
+            target: None, working: state.form_navigation.clone(), destinations, destination,
+            source_field: field, target_field: 0, selected_source: None, step: Step::Source,
+            rule: 0, needs_load: true, message: "Select a source field, then a destination field.".to_string(),
+            target_editor: None, opened: false, save_requested: None,
+        })
+    }
+
+    fn destination(&self) -> &Destination { &self.destinations[self.destination] }
+
+    fn rules(&self) -> BTreeMap<String, CarryMapping> {
+        rules_for(&self.working, &self.config_path, &self.destination().key)
+    }
+
+    fn filter(&self) -> Option<FormFilter> {
+        match &self.destination().kind {
+            DestinationKind::Same => self.source.active_filter.clone(),
+            DestinationKind::Child { foreign_key } => Some(child_filter(foreign_key, self.source.id)),
+            DestinationKind::Link { .. } => None,
+        }
+    }
+
+    async fn load(&mut self, state: &mut AppState, grpc: &mut GrpcClient) -> Result<()> {
+        self.needs_load = false;
+        let mut target = if self.destination().kind == DestinationKind::Same {
+            self.source.clone()
+        } else if let Some(form) = state.form_state_for_path_ref(&self.destination().path) {
+            form.clone()
+        } else {
+            let (profile, table) = self.destination().path.split_once('/').context("Invalid destination")?;
+            UiService::load_table_view(grpc, state, profile, table).await?
+        };
+        target.active_filter = self.filter();
+        target.carry_rules = self.working.fields_for_table(&target.navigation_path()).clone();
+        target.carry_mappings = self.working.tables.get(&target.navigation_path())
+            .and_then(|table| table.transfers.get("self")).cloned().unwrap_or_default();
+        target.unfiltered_navigation = self.working.unfiltered_navigation_for_table(&target.navigation_path());
+        target.set_jiff_date_order(self.source.jiff_date_order);
+        if self.destination().kind != DestinationKind::Same && target.active_filter.is_none() {
+            UiService::load_last_table_data(grpc, &mut target).await?;
+        }
+        self.target = Some(target);
+        self.target_field = 0;
+        self.rebuild()?;
+        self.message = "Select a source field, then a destination field. Choose an action below to change rules or save.".to_string();
+        Ok(())
+    }
+
+    fn rebuild(&mut self) -> Result<()> {
+        let rules = self.rules();
+        let sources = source_values(&self.source, &rules).map_err(anyhow::Error::msg)?;
+        let same = self.destination().kind == DestinationKind::Same;
+        if let Some(target) = &mut self.target {
+            if same {
+                target.carry_rules.clear();
+                target.carry_mappings.clear();
+            }
+            target.begin_new_row();
+            target.apply_carry_mappings(&rules, &sources).map_err(anyhow::Error::msg)?;
+        }
+        if let Some(target) = &self.target {
+            if let Some(editor) = &mut self.target_editor {
+                *editor.data_provider_mut() = target.clone();
+            } else {
+                self.target_editor = Some(FormEditor::new(target.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    fn select_source(&mut self) {
+        if self.source.is_child_reference(self.source_field) || self.source.is_reference_display(self.source_field) {
+            self.message = "Choose a data field as the source.".to_string();
+            return;
+        }
+        let Some(field) = self.source.fields.get(self.source_field) else { return; };
+        self.selected_source = Some(field.data_key.clone());
+        if let Some(target) = &self.target {
+            self.target_field = target.fields.iter().position(|other| other.data_key == field.data_key)
+                .unwrap_or(self.target_field);
+        }
+        self.rule = 0;
+        self.step = Step::Target;
+    }
+
+    fn apply_mapping(&mut self) -> Result<()> {
+        let target = self.target.as_ref().context("Destination is still loading")?;
+        let key = target.fields.get(self.target_field).context("Choose a destination field")?.data_key.clone();
+        anyhow::ensure!(self.rule == RULES.len() - 1 || target.is_carry_writable(self.target_field), "This destination is locked or computed");
+        let mut rules = self.rules();
+        if self.rule == RULES.len() - 1 {
+            rules.remove(&key);
+        } else {
+            let rule = RULES[self.rule];
+            let source = if matches!(rule, FieldBehaviour::Copy | FieldBehaviour::Increment) {
+                Some(self.selected_source.clone().context("Select a source field first")?)
+            } else { None };
+            rules.insert(key.clone(), CarryMapping { source, rule });
+        }
+        let destination = self.destination().clone();
+        let before = self.working.clone();
+        let table = self.working.tables.entry(self.config_path.clone()).or_default();
+        match &destination.kind {
+            DestinationKind::Same => table.fields.clear(),
+            DestinationKind::Child { foreign_key } => {
+                let child = destination.path.rsplit('/').next().unwrap();
+                table.children.remove(&format!("{child}/{foreign_key}"));
+            }
+            _ => {}
+        }
+        table.transfers.insert(destination.key, rules);
+        if let Err(error) = self.rebuild() {
+            self.working = before;
+            let _ = self.rebuild();
+            return Err(error);
+        }
+        self.message = format!("{key}: {}. Rules are not saved yet.", RULE_NAMES[self.rule]);
+        self.step = Step::Source;
+        Ok(())
+    }
+
+    fn change_destination(&mut self, delta: isize) {
+        self.destination = (self.destination as isize + delta).rem_euclid(self.destinations.len() as isize) as usize;
+        self.target = None;
+        self.target_editor = None;
+        self.selected_source = None;
+        self.needs_load = true;
+    }
+
+    fn edit_rule(&mut self) {
+        if let Some(key) = self.target.as_ref().and_then(|target| target.fields.get(self.target_field)).map(|field| &field.data_key) {
+            if let Some(mapping) = self.rules().get(key) {
+                self.selected_source = mapping.source.clone();
+                self.rule = RULES.iter().position(|rule| *rule == mapping.rule).unwrap_or(0);
+            }
+        }
+        self.step = Step::Rule;
+    }
+
+    async fn save(&mut self, state: &mut AppState, grpc: &mut GrpcClient, open: bool) -> Result<Option<String>> {
+        anyhow::ensure!(!self.needs_load && self.target.is_some(), "Load a destination before saving");
+        self.rebuild()?;
+        self.working.tables.entry(self.config_path.clone()).or_default();
+        self.working.persist_carry_picker(&state.client_paths.form_navigation_file(), &self.config_path)?;
+        state.form_navigation = self.working.clone();
+        for editor in state.form_editor.values_mut() {
+            let form = editor.data_provider_mut();
+            form.carry_rules = state.form_navigation.fields_for_table(&form.navigation_path()).clone();
+            form.carry_mappings = state.form_navigation.tables.get(&form.navigation_path())
+                .and_then(|table| table.transfers.get("self")).cloned().unwrap_or_default();
+        }
+        if !open {
+            state.interaction.command_message = "Carry rules saved.".to_string();
+            return Ok(None);
+        }
+        let path = self.destination().path.clone();
+        if state.form_state_for_path_ref(&path).is_none() {
+            state.replace_form_editor(&path, self.target.clone().context("Destination not loaded")?);
+            if let Some(editor) = state.editor_for_path(&path) {
+                crate::pages::forms::apply_computed_field_registration(editor);
+            }
+        }
+        state.cache_form_draft_for_path(&self.source_path);
+        let mappings = self.rules();
+        let sources = source_values(&self.source, &mappings).map_err(anyhow::Error::msg)?;
+        state.pending_form_picker_selection = Some(PendingFormPickerSelection {
+            path: path.clone(), target: PendingFormTarget::CarryNewEntry { filter: self.filter(), mappings, sources },
+        });
+        if let Err(error) = crate::pages::forms::picker::apply_pending_selection(state, grpc, &path).await {
+            state.pending_form_picker_selection = None;
+            state.apply_form_draft_for_current_row(&self.source_path);
+            state.apply_form_draft_for_current_row(&path);
+            anyhow::bail!("Rules were saved, but the entry could not be opened: {error:#}");
+        }
+        state.interaction.command_message = "Rules saved. Review the new entry and save it normally; an existing draft is resumed.".to_string();
+        Ok(Some(path))
+    }
+}
+
+pub fn rules_for(config: &FormNavigationConfig, path: &str, destination: &str) -> BTreeMap<String, CarryMapping> {
+    let Some(table) = config.tables.get(path) else { return BTreeMap::new(); };
+    let mut rules = BTreeMap::new();
+    if destination == "self" {
+        for (key, rule) in &table.fields {
+            rules.insert(key.clone(), CarryMapping {
+                source: matches!(rule, FieldBehaviour::Copy | FieldBehaviour::Increment).then(|| key.clone()), rule: *rule,
+            });
+        }
+    } else if let Some(child) = destination.strip_prefix("child:") {
+        if let Some(fields) = table.children.get(child) {
+            for (key, source) in fields {
+                rules.insert(key.clone(), CarryMapping { source: Some(source.clone()), rule: FieldBehaviour::Copy });
+            }
+        }
+    }
+    if let Some(mappings) = table.transfers.get(destination) { rules.extend(mappings.clone()); }
+    rules
+}
+
+pub fn source_values(source: &FormState, rules: &BTreeMap<String, CarryMapping>) -> Result<HashMap<String, String>, String> {
+    let mut values = HashMap::new();
+    for rule in rules.values() {
+        if !matches!(rule.rule, FieldBehaviour::Copy | FieldBehaviour::Increment) { continue; }
+        if let Some(key) = &rule.source {
+            let index = source.fields.iter().position(|field| field.data_key == *key)
+                .ok_or_else(|| format!("Carry source field not found: {key}"))?;
+            if source.is_child_reference(index) || source.is_reference_display(index) {
+                return Err(format!("Carry source must be a data field: {key}"));
+            }
+            values.insert(key.clone(), source.canonical_server_value(index, &source.values[index])?);
+        }
+    }
+    Ok(values)
+}
+
+pub fn child_filter(foreign_key: &str, parent_id: i64) -> FormFilter {
+    use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection};
+    FormFilter {
+        free_query: String::new(),
+        constraints: vec![ColumnConstraint { column: foreign_key.to_string(), query: parent_id.to_string(), mode: MatchMode::Exact as i32 }],
+        order: Some(SearchOrder { column: "position".to_string(), direction: SearchOrderDirection::Asc as i32 }),
+        locked_values: HashMap::from([(foreign_key.to_string(), parent_id.to_string())]),
+    }
+}
+
+pub fn is_carry(picker: &PickerData) -> bool {
+    matches!(picker.mode_ref(), Some(ClientPickerMode::Carry))
+}
+
+fn entry(label: String, action: &str, index: usize) -> PickerEntry {
+    let mut entry = PickerEntry::new(label, Vec::new());
+    entry.fields.push(PickerField::new("carry_action", action));
+    entry.fields.push(PickerField::new("carry_index", index.to_string()));
+    entry
+}
+
+fn selection(picker: &PickerData) -> Option<(&str, usize)> {
+    let entry = picker.selected_entry()?;
+    let action = entry.fields.iter().find(|field| field.key == "carry_action")?;
+    let index = entry.fields.iter().find(|field| field.key == "carry_index")?.value.parse().ok()?;
+    Some((&action.value, index))
+}
+
+impl CarryPicker {
+    fn menu(&self) -> PickerData {
+        let mut entries = Vec::new();
+        let rules = self.rules();
+        let title = match self.step {
+            Step::Source | Step::Target => {
+                let form = if self.step == Step::Source { Some(&self.source) } else { self.target.as_ref() };
+                if let Some(form) = form {
+                    for (index, field) in form.fields.iter().enumerate() {
+                        if self.step == Step::Source && (form.is_child_reference(index) || form.is_reference_display(index)) { continue; }
+                        if self.step == Step::Target && !form.is_carry_writable(index) && !rules.contains_key(&field.data_key) { continue; }
+                        entries.push(entry(format!("{}: {}", field.display_name,
+                            form.display_value(index).unwrap_or(form.field_value(index))), "field", index));
+                    }
+                }
+                entries.push(entry("Switch source / destination side".to_string(), "side", 0));
+                entries.push(entry("Choose destination table".to_string(), "destination", 0));
+                entries.push(entry("Choose rule for selected destination field".to_string(), "rule", 0));
+                entries.push(entry("Save rules".to_string(), "save", 0));
+                entries.push(entry("Save & open entry".to_string(), "save", 1));
+                entries.push(entry("Cancel".to_string(), "cancel", 0));
+                if self.step == Step::Source { "Choose source field or action" } else { "Choose destination field or action" }
+            }
+            Step::Destination => {
+                entries.extend(self.destinations.iter().enumerate().map(|(index, item)| entry(item.label.clone(), "table", index)));
+                entries.push(entry("Back to fields".to_string(), "back", 0));
+                "Choose destination table"
+            }
+            Step::Rule => {
+                entries.extend(RULE_NAMES.iter().enumerate().map(|(index, name)| entry(
+                    format!("{name}: {}", if index == RULES.len() - 1 { "Remove the configured mapping" } else { RULES[index].description() }), "mapping", index)));
+                entries.push(entry("Back to fields".to_string(), "back", 0));
+                "Choose rule for selected destination field"
+            }
+        };
+        let selected = match self.step {
+            Step::Source => self.source_field,
+            Step::Target => self.target_field,
+            Step::Destination => self.destination,
+            Step::Rule => self.rule,
+        };
+        let selected = entries.iter().position(|entry| entry.fields.iter().any(|field| field.key == "carry_index" && field.value == selected.to_string()));
+        let mut picker = PickerData::with_entries(entries).single_pane();
+        picker.title = Some(title.to_string());
+        picker.query_placeholder = "Search fields or actions".to_string();
+        picker.set_mode(ClientPickerMode::Carry);
+        picker.set_selected_source_index(selected.or(Some(0)));
+        picker
+    }
+
+    fn select(&mut self, action: &str, index: usize) -> Result<bool> {
+        match action {
+            "field" if self.step == Step::Source => { self.source_field = index; self.select_source(); }
+            "field" => { self.target_field = index; self.apply_mapping()?; }
+            "side" => self.step = if self.step == Step::Source { Step::Target } else { Step::Source },
+            "destination" => self.step = Step::Destination,
+            "rule" => self.edit_rule(),
+            "table" => { self.change_destination(index as isize - self.destination as isize); self.step = Step::Source; }
+            "mapping" => { self.rule = index; self.apply_mapping()?; }
+            "back" => self.step = Step::Target,
+            "save" => self.save_requested = Some(index == 1),
+            "cancel" => return Ok(false),
+            _ => {}
+        }
+        Ok(true)
+    }
+}
+
+pub fn activate(state: &mut AppState, focus: &mut ClientFocusManager) {
+    let selected = focus.with_picker(|picker| selection(picker).map(|(action, index)| (action.to_string(), index))).flatten();
+    let Some((action, index)) = selected else { return; };
+    let Some(picker) = state.carry_picker.as_mut() else { return; };
+    match picker.select(&action, index) {
+        Ok(false) => {
+            state.carry_picker = None;
+            focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
+            return;
+        }
+        Err(error) => picker.message = format!("{error:#}"),
+        Ok(true) => {}
+    }
+    focus.with_picker_mut(|data| *data = picker.menu());
+}
+
+pub async fn prepare(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientFocusManager) -> (bool, Option<String>) {
+    let Some(mut picker) = state.carry_picker.take() else { return (false, None); };
+    if picker.opened && !focus.with_picker(is_carry).unwrap_or(false) {
+        return (true, None);
+    }
+    let refresh = picker.needs_load || !picker.opened;
+    let changed = refresh || picker.save_requested.is_some();
+    if picker.needs_load {
+        if let Err(error) = picker.load(state, grpc).await { picker.message = format!("{error:#}"); }
+    }
+    if let Some(open) = picker.save_requested.take() {
+        match picker.save(state, grpc, open).await {
+            Ok(path) => {
+                focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                return (true, path);
+            }
+            Err(error) => picker.message = format!("Could not save/open: {error:#}"),
+        }
+    }
+    if !picker.opened {
+        focus.apply_client_focus_intent(show_picker(picker.menu()));
+        picker.opened = true;
+    } else if refresh {
+        focus.with_picker_mut(|data| *data = picker.menu());
+    }
+    state.carry_picker = Some(picker);
+    (changed, None)
+}
+
+pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut PickerData) {
+    if let Some(("field", index)) = selection(menu) {
+        if picker.step == Step::Source { picker.source_field = index; }
+        else if picker.step == Step::Target { picker.target_field = index; }
+    }
+    let area = f.area().inner(ratatui::layout::Margin { horizontal: 1, vertical: 1 });
+    f.render_widget(Clear, area);
+    let block = Block::default().title(" Carry · configure new entries ").borders(Borders::ALL).style(theme.app_bg);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    if inner.width < 50 || inner.height < 18 {
+        crate::picker::render_picker(f, inner, theme, menu, true);
+        return;
+    }
+    let rows = Layout::default().direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Min(3), Constraint::Length(2), Constraint::Length(9)]).split(inner);
+    f.render_widget(Paragraph::new(format!("Destination: {}", picker.destination().label)).style(theme.text), rows[0]);
+    let panes = Layout::default().direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(48), Constraint::Length(4), Constraint::Min(1)]).split(rows[1]);
+    let arrow = Rect::new(panes[1].x, panes[1].y + panes[1].height / 2, panes[1].width, 1);
+    f.render_widget(Paragraph::new(" → ").style(theme.text), arrow);
+    let left = Block::default().title(" Source ").borders(Borders::ALL).style(theme.text);
+    let left_area = left.inner(panes[0]);
+    f.render_widget(left, panes[0]);
+    let _ = picker.source_editor.transition_to_field(picker.source_field);
+    super::ui::render_form_page(f, left_area, &picker.source_editor, &picker.source.table_name,
+        theme, picker.source.total_count, picker.source.current_position, picker.step == Step::Source);
+    let right = Block::default().title(" Destination · New entry ").borders(Borders::ALL).style(theme.text);
+    let right_area = right.inner(panes[2]);
+    f.render_widget(right, panes[2]);
+    if let Some(editor) = &mut picker.target_editor {
+        let _ = editor.transition_to_field(picker.target_field);
+        super::ui::render_form_page(f, right_area, editor, &editor.data_provider().table_name,
+            theme, editor.data_provider().total_count, editor.data_provider().current_position, picker.step == Step::Target);
+    }
+    let target_key = picker.target.as_ref().and_then(|form| form.fields.get(picker.target_field)).map(|field| field.data_key.as_str()).unwrap_or("—");
+    let configured = picker.rules().get(target_key).map(|mapping| format!("{} → {target_key} ({})", mapping.source.as_deref().unwrap_or("—"), mapping.rule.as_str())).unwrap_or_else(|| "No rule on this destination".to_string());
+    f.render_widget(Paragraph::new(format!("Source: {} · {configured}\n{}", picker.selected_source.as_deref().unwrap_or("choose a field"), picker.message)).style(theme.text), rows[2]);
+    crate::picker::render_picker(f, rows[3], theme, menu, true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pages::forms::{ChildReferenceField, FieldDefinition};
+
+    fn form() -> FormState {
+        let fields = ["number", "description", "customer_id", "items"].into_iter().map(|key| FieldDefinition {
+            original_display_name: key.to_string(), display_name: key.to_string(), data_key: key.to_string(),
+            data_type: "text".to_string(), is_link: key == "customer_id", is_computed: key == "items",
+            link_target_table: (key == "customer_id").then(|| "customers".to_string()),
+        }).collect();
+        let mut form = FormState::new("sales".to_string(), "orders".to_string(), fields);
+        form.id = 42;
+        form.values[0] = "INV-009".to_string();
+        form.values[1] = "Delivery".to_string();
+        form.values[2] = "7".to_string();
+        form.set_child_references(vec![ChildReferenceField { field_index: 3, child_table: "items".to_string(), foreign_key: "orders_id".to_string() }]);
+        form.sync_baseline();
+        form
+    }
+
+    fn app(form: FormState, field: usize) -> AppState {
+        use tokio::sync::mpsc::channel;
+        let mut state = AppState::new(channel(1).0, channel(1).0, channel(1).0, channel(1).0,
+            channel(1).0, channel(1).0, channel(1).0, channel(1).0).unwrap();
+        state.replace_form_editor("sales/orders", form);
+        state.editor_for_path("sales/orders").unwrap().transition_to_field(field).unwrap();
+        state
+    }
+
+    fn picker() -> CarryPicker {
+        let state = app(form(), 0);
+        let mut picker = CarryPicker::open(&state, "sales/orders").unwrap();
+        picker.target = Some(picker.source.clone());
+        picker.needs_load = false;
+        picker.rebuild().unwrap();
+        picker
+    }
+
+    #[test]
+    fn cursor_selects_same_table_fk_or_child_destination() {
+        for (field, expected) in [(0, "self"), (2, "link:customers/customer_id"), (3, "child:items/orders_id")] {
+            let state = app(form(), field);
+            let picker = CarryPicker::open(&state, "sales/orders").unwrap();
+            assert_eq!(picker.destination().key, expected);
+            if field == 3 {
+                assert_eq!(picker.filter().unwrap().locked_values["orders_id"], "42");
+            } else if field == 2 {
+                assert!(picker.filter().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn selecting_source_then_target_maps_different_fields_without_editing_source() {
+        let mut picker = picker();
+        picker.select_source();
+        assert_eq!(picker.step, Step::Target);
+        picker.target_field = 1;
+        picker.apply_mapping().unwrap();
+        assert_eq!(picker.target.as_ref().unwrap().values[1], "INV-009");
+        assert_eq!(picker.source.values[1], "Delivery");
+        assert_eq!(picker.step, Step::Source);
+        assert_eq!(picker.rules()["description"].source.as_deref(), Some("number"));
+    }
+
+    #[test]
+    fn increment_is_stable_and_removing_rule_restores_empty_destination() {
+        let mut picker = picker();
+        picker.select_source();
+        picker.rule = 1;
+        picker.apply_mapping().unwrap();
+        picker.rebuild().unwrap();
+        assert_eq!(picker.target.as_ref().unwrap().values[0], "INV-010");
+        picker.rule = RULES.len() - 1;
+        picker.apply_mapping().unwrap();
+        assert!(picker.rules().is_empty());
+        assert_eq!(picker.target.as_ref().unwrap().values[0], "");
+    }
+
+    #[test]
+    fn sticky_and_clear_need_no_source_and_locked_fields_reject_mapping() {
+        let mut picker = picker();
+        picker.target.as_mut().unwrap().sticky_values.insert("description".to_string(), "Last typed".to_string());
+        picker.target_field = 1;
+        picker.rule = 2;
+        picker.apply_mapping().unwrap();
+        assert_eq!(picker.target.as_ref().unwrap().values[1], "Last typed");
+        picker.rule = 4;
+        picker.apply_mapping().unwrap();
+        assert_eq!(picker.target.as_ref().unwrap().values[1], "");
+        picker.target.as_mut().unwrap().active_filter = Some(child_filter("description", 42));
+        assert!(picker.apply_mapping().is_err());
+    }
+
+    #[test]
+    fn existing_rules_open_for_editing_and_cancel_leaves_live_config_alone() {
+        let mut state = app(form(), 0);
+        state.form_navigation.set_field_for_table("sales/orders", "number", Some(FieldBehaviour::Increment));
+        let mut picker = CarryPicker::open(&state, "sales/orders").unwrap();
+        picker.target = Some(picker.source.clone());
+        picker.rebuild().unwrap();
+        picker.edit_rule();
+        assert_eq!(picker.rule, 1);
+        assert_eq!(picker.selected_source.as_deref(), Some("number"));
+        picker.rule = RULES.len() - 1;
+        picker.apply_mapping().unwrap();
+        drop(picker);
+        assert_eq!(state.form_navigation.fields_for_table("sales/orders")["number"], FieldBehaviour::Increment);
+    }
+
+    #[test]
+    fn same_table_mappings_are_used_by_normal_new_row_initialization() {
+        let mut source = form();
+        source.carry_mappings.insert("description".to_string(), CarryMapping { source: Some("number".to_string()), rule: FieldBehaviour::Increment });
+        source.begin_new_row();
+        assert_eq!(source.values[1], "INV-010");
+        source.begin_new_row();
+        assert_eq!(source.values[1], "INV-010");
+    }
+
+    #[test]
+    fn library_picker_navigation_and_search_activate_carry_fields() {
+        use tui_pages::{InteractionIntent, InteractionMovement, PickerEffect};
+        let mut state = app(form(), 0);
+        state.carry_picker = Some(picker());
+        let mut focus = ClientFocusManager::default();
+        focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
+        let response = focus.with_picker_mut(|menu| {
+            menu.handle_interaction_intent(InteractionIntent::Move(InteractionMovement::Next))
+        }).unwrap();
+        assert!(response.effects.contains(&PickerEffect::SelectionChanged));
+        assert_eq!(focus.with_picker(|menu| selection(menu).map(|(_, index)| index)), Some(Some(1)));
+        activate(&mut state, &mut focus);
+        assert_eq!(state.carry_picker.as_ref().unwrap().selected_source.as_deref(), Some("description"));
+        assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Target);
+        focus.with_picker_mut(|menu| {
+            menu.input_mut().set_text("number");
+            menu.refresh_filter();
+        });
+        assert_eq!(focus.with_picker(|menu| selection(menu).map(|(_, index)| index)), Some(Some(0)));
+        activate(&mut state, &mut focus);
+        let carry = state.carry_picker.as_ref().unwrap();
+        assert_eq!(carry.target.as_ref().unwrap().values[0], "Delivery");
+        assert_eq!(carry.source.values[0], "INV-009");
+    }
+
+    #[test]
+    fn destination_and_rule_options_use_library_picker_selection() {
+        let mut picker = picker();
+        picker.select("destination", 0).unwrap();
+        let mut menu = picker.menu();
+        menu.input_mut().set_text("New child");
+        menu.refresh_filter();
+        let (action, index) = selection(&menu).unwrap();
+        picker.select(action, index).unwrap();
+        assert_eq!(picker.destination().key, "child:items/orders_id");
+        assert_eq!(picker.filter().unwrap().locked_values["orders_id"], "42");
+        assert!(picker.needs_load);
+        assert!(picker.target_editor.is_none());
+
+        let mut picker = self::picker();
+        picker.select_source();
+        picker.select("rule", 0).unwrap();
+        let mut menu = picker.menu();
+        menu.input_mut().set_text("Increment");
+        menu.refresh_filter();
+        let (action, index) = selection(&menu).unwrap();
+        picker.select(action, index).unwrap();
+        assert_eq!(picker.target.as_ref().unwrap().values[0], "INV-010");
+    }
+
+    #[test]
+    fn library_picker_actions_queue_save_and_cancel_without_changing_live_rules() {
+        let mut state = app(form(), 0);
+        state.carry_picker = Some(picker());
+        let mut focus = ClientFocusManager::default();
+        focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
+        focus.with_picker_mut(|menu| {
+            menu.input_mut().set_text("Save & open entry");
+            menu.refresh_filter();
+        });
+        activate(&mut state, &mut focus);
+        assert_eq!(state.carry_picker.as_ref().unwrap().save_requested, Some(true));
+        assert!(state.form_navigation.fields_for_table("sales/orders").is_empty());
+        focus.with_picker_mut(|menu| {
+            menu.input_mut().set_text("Cancel");
+            menu.refresh_filter();
+        });
+        activate(&mut state, &mut focus);
+        assert!(state.carry_picker.is_none());
+        assert!(!focus.with_picker(is_carry).unwrap_or(false));
+    }
+
+    #[test]
+    fn picker_renders_both_forms_and_save_controls_in_one_surface() {
+        let mut picker = picker();
+        let backend = ratatui::backend::TestBackend::new(120, 30);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let theme = crate::config::colors::themes::Theme::from_theme_manager(&tui_pages::ThemeManager::default_search_paths(std::path::PathBuf::from("/nonexistent")));
+        let mut menu = picker.menu();
+        terminal.draw(|frame| render(frame, &theme, &mut picker, &mut menu)).unwrap();
+        let text = terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect::<String>();
+        assert!(text.contains("INV-009"));
+        assert!(text.contains("Destination · New entry"));
+        assert_eq!(menu.layout, crate::picker::PickerLayout::SinglePane);
+        assert!(menu.visible_entries().any(|(_, entry)| entry.label == "Save rules"));
+        assert!(menu.visible_entries().any(|(_, entry)| entry.label == "Save & open entry"));
+    }
+}

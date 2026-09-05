@@ -17,6 +17,7 @@ pub enum ClientPickerMode {
     /// activating a row is resolved against the action registry and never falls
     /// through to a page's own picker handling.
     Keybindings,
+    Carry,
     AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),
     AddLogicReferences(AddLogicPickerState),

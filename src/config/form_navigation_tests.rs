@@ -56,6 +56,54 @@ mod tests {
     }
 
     #[test]
+    fn carry_picker_mappings_round_trip_and_require_sources_for_copy() {
+        let config = config(r#"
+            [tables."sales/orders".transfers.self.description]
+            source = "number"
+            rule = "copy"
+            [tables."sales/orders".transfers."link:customers/customer_id".created]
+            rule = "today"
+        "#);
+        let decoded: FormNavigationConfig = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        assert_eq!(decoded, config);
+        let invalid: FormNavigationConfig = toml::from_str(r#"
+            [tables."sales/orders".transfers.self.description]
+            rule = "copy"
+        "#).unwrap();
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn carry_picker_save_preserves_cursor_other_tables_and_unchanged_rule_comments() {
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+        }
+        let original = r#"
+            [tables."sales/orders".cursor]
+            row = "end" # keep cursor comment
+            [tables."sales/orders".fields]
+            number = "copy" # keep field comment
+            [tables."sales/other".fields]
+            amount = "clear" # keep other table
+        "#;
+        let file = Cleanup(temporary_config(original));
+        let mut rules = config(original);
+        rules.tables.get_mut("sales/orders").unwrap().transfers.insert("self".to_string(), BTreeMap::from([
+            ("description".to_string(), CarryMapping { source: Some("number".to_string()), rule: FieldBehaviour::Copy }),
+        ]));
+        rules.persist_carry_picker(&file.0, "sales/orders").unwrap();
+        let saved = std::fs::read_to_string(&file.0).unwrap();
+        assert!(saved.contains("# keep cursor comment"));
+        assert!(saved.contains("# keep field comment"));
+        assert!(saved.contains("# keep other table"));
+        assert_eq!(config(&saved), rules);
+        rules.set_field_for_table("sales/orders", "description", None);
+        rules.persist_table_fields(&file.0, "sales/orders").unwrap();
+        assert_eq!(FormNavigationConfig::load_from_path(&file.0).unwrap(), rules);
+    }
+
+    #[test]
     fn child_carry_maps_fields_per_relationship() {
         let config = config(r#"
             [tables."sales/orders".children."items/orders_id"]

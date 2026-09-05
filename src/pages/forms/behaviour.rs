@@ -75,7 +75,7 @@ fn resolve_field(
 
 /// Raise the trailing run of digits by one, keeping its width so `INV-009`
 /// becomes `INV-010`. `None` when the value ends in no digits at all.
-fn increment_trailing_number(value: &str) -> Option<String> {
+pub fn increment_trailing_number(value: &str) -> Option<String> {
     let digits_start = value
         .char_indices()
         .rev()
