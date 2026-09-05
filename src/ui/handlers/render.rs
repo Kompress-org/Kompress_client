@@ -487,6 +487,100 @@ pub fn render_ui(
         // Render last so keybinding hints always win in the overlapping area.
         tui_pages::render_key_menu(f, f.area(), keybinding_menu, &key_menu_theme);
     }
+    if crate::pages::forms::search::active(app_state) {
+        use ratatui::style::Color;
+        let background = theme.styles.background.bg.or(theme.app_bg.bg).unwrap_or(Color::Reset);
+        let (r, g, b) = search_background_rgb(background);
+        let dark = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 < 128_000;
+        let shift = |channel: u8| {
+            let channel = u16::from(channel);
+            if dark { (channel + (255 - channel) * 12 / 100) as u8 }
+            else { (channel * 88 / 100) as u8 }
+        };
+        let shifted = Color::Rgb(shift(r), shift(g), shift(b));
+        let area = f.area();
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                let cell = &mut f.buffer_mut()[(x, y)];
+                if (cell.bg == background || cell.bg == Color::Reset)
+                    && !cell.modifier.contains(ratatui::style::Modifier::REVERSED)
+                {
+                    let foreground = search_text_color(cell.fg, shifted, theme.text.fg);
+                    cell.set_bg(shifted).set_fg(foreground);
+                }
+            }
+        }
+    }
+
+}
+
+fn search_background_rgb(color: ratatui::style::Color) -> (u8, u8, u8) {
+    use ratatui::style::Color;
+    let index = match color {
+        Color::Rgb(r, g, b) => return (r, g, b),
+        Color::Reset | Color::Black => 0,
+        Color::Red => 1, Color::Green => 2, Color::Yellow => 3,
+        Color::Blue => 4, Color::Magenta => 5, Color::Cyan => 6, Color::Gray => 7,
+        Color::DarkGray => 8, Color::LightRed => 9, Color::LightGreen => 10,
+        Color::LightYellow => 11, Color::LightBlue => 12, Color::LightMagenta => 13,
+        Color::LightCyan => 14, Color::White => 15,
+        Color::Indexed(index) => index,
+    };
+    match index {
+        0..=15 => [
+            (0, 0, 0), (128, 0, 0), (0, 128, 0), (128, 128, 0),
+            (0, 0, 128), (128, 0, 128), (0, 128, 128), (192, 192, 192),
+            (128, 128, 128), (255, 0, 0), (0, 255, 0), (255, 255, 0),
+            (0, 0, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255),
+        ][usize::from(index)],
+        16..=231 => {
+            let index = index - 16;
+            let levels = [0, 95, 135, 175, 215, 255];
+            (levels[usize::from(index / 36)], levels[usize::from(index / 6 % 6)], levels[usize::from(index % 6)])
+        }
+        _ => { let gray = 8 + (index - 232) * 10; (gray, gray, gray) }
+    }
+}
+
+fn search_text_color(
+    foreground: ratatui::style::Color,
+    background: ratatui::style::Color,
+    theme_foreground: Option<ratatui::style::Color>,
+) -> ratatui::style::Color {
+    use ratatui::style::Color;
+    let luminance = |color| {
+        let (r, g, b) = search_background_rgb(color);
+        let linear = |channel: u8| {
+            let value = f64::from(channel) / 255.0;
+            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        linear(r) * 0.2126 + linear(g) * 0.7152 + linear(b) * 0.0722
+    };
+    let background = luminance(background);
+    for color in [Some(foreground), theme_foreground].into_iter().flatten() {
+        if color == Color::Reset { continue; }
+        let text = luminance(color);
+        if (text.max(background) + 0.05) / (text.min(background) + 0.05) >= 4.5 {
+            return color;
+        }
+    }
+    if background > 0.179 { Color::Rgb(0, 0, 0) } else { Color::Rgb(255, 255, 255) }
+}
+
+#[cfg(test)]
+mod search_color_tests {
+    use super::search_text_color;
+    use ratatui::style::Color;
+
+    #[test]
+    fn normal_text_has_explicit_contrast_on_search_backgrounds() {
+        let text = Color::Rgb(92, 97, 102);
+        let light = Color::Rgb(220, 220, 220);
+        assert_eq!(search_text_color(Color::Reset, light, Some(text)), text);
+        assert_eq!(search_text_color(light, light, Some(text)), text);
+        assert_eq!(search_text_color(Color::Reset, light, None), Color::Rgb(0, 0, 0));
+        assert_eq!(search_text_color(Color::Rgb(30, 30, 30), Color::Rgb(30, 30, 30), None), Color::Rgb(255, 255, 255));
+    }
 }
 
 fn split_pane_area_index(direction: Direction, pane_index: usize) -> usize {
