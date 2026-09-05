@@ -65,9 +65,10 @@ column = "start"
 # The carry picker selects the destination from the cursor: an ordinary field
 # means a new row in this table; an FK means its referenced table; a [children]
 # field means a new child filtered to this parent.
-# Carry uses tui-pages Helix general defaults with h/l selecting the left/right
+# Carry uses tui-pages directional Helix defaults: h/l select the left/right
 # form. j/k move fields, Tab/Shift+Tab move forward/back, Enter selects/applies.
-# Ctrl+n/p focus and cycle the action bar; Escape returns to the field.
+# Ctrl+n moves from the forms through the action bar, stopping at the last button.
+# Ctrl+p moves back through the buttons to the forms; Escape also returns to the field.
 # On a destination, r opens rules. / starts field search. Rule and destination
 # pickers use the normal picker bindings. Remap these in [keybindings.carry].
 # The picker exit binding cancels. Save the actual row normally after reviewing it.

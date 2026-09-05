@@ -472,19 +472,18 @@ pub fn route_command(state: &mut AppState, focus: &mut ClientFocusManager, comma
     match command {
         C::CarryNextAction | C::CarryPreviousAction => {
             if !carry.toolbar {
+                if *command == C::CarryPreviousAction { return true; }
                 carry.toolbar = true;
+                carry.action_index = 0;
+                focus.with_picker_mut(|menu| *menu = carry.menu());
+            } else if *command == C::CarryPreviousAction && carry.action_index == 0 {
+                carry.toolbar = false;
                 focus.with_picker_mut(|menu| *menu = carry.menu());
             } else {
                 focus.with_picker_mut(|menu| {
-                    let before = menu.rows.selected_source_index();
                     menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *command == C::CarryNextAction {
                         tui_pages::InteractionMovement::Next
                     } else { tui_pages::InteractionMovement::Previous }));
-                    if menu.rows.selected_source_index() == before {
-                        menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(if *command == C::CarryNextAction {
-                            tui_pages::InteractionMovement::First
-                        } else { tui_pages::InteractionMovement::Last }));
-                    }
                     carry.action_index = menu.rows.selected_source_index().unwrap_or(0);
                 });
             }
@@ -813,8 +812,13 @@ mod tests {
         assert!(state.carry_picker.as_ref().unwrap().toolbar);
         assert_eq!(focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())), Some(Some("side".to_string())));
         route_command(&mut state, &mut focus, &C::CarryPreviousAction);
+        assert!(!state.carry_picker.as_ref().unwrap().toolbar);
+        route_command(&mut state, &mut focus, &C::CarryPreviousAction);
+        assert!(!state.carry_picker.as_ref().unwrap().toolbar);
+        for _ in 0..10 { route_command(&mut state, &mut focus, &C::CarryNextAction); }
         assert_eq!(focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())), Some(Some("cancel".to_string())));
-        route_navigation(&mut state, &mut focus, &N::Escape);
+        for _ in 0..10 { route_command(&mut state, &mut focus, &C::CarryPreviousAction); }
+        assert!(!state.carry_picker.as_ref().unwrap().toolbar);
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
         route_navigation(&mut state, &mut focus, &N::Select);
         assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Target);

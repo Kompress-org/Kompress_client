@@ -36,6 +36,10 @@ impl From<NavigationAction> for ResolvedAction {
     fn from(value: NavigationAction) -> Self {
         use NavigationAction as N;
         let kb = match value {
+            N::FocusUp => KeybindAction::Navigation(KeybindDefaults::Up),
+            N::FocusDown => KeybindAction::Navigation(KeybindDefaults::Down),
+            N::FocusLeft => KeybindAction::Navigation(KeybindDefaults::Left),
+            N::FocusRight => KeybindAction::Navigation(KeybindDefaults::Right),
             N::FocusNext => KeybindAction::Navigation(KeybindDefaults::Next),
             N::FocusPrev => KeybindAction::Navigation(KeybindDefaults::Prev),
             N::Activate => return ResolvedAction::Intent(InteractionIntent::Select),
@@ -409,8 +413,6 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     );
 
     tui_pages::bind_helix_general_defaults(reg.map_mut("carry"));
-    bind(&mut reg, "carry", "h", nav(KeybindDefaults::Left));
-    bind(&mut reg, "carry", "l", nav(KeybindDefaults::Right));
     bind(&mut reg, "carry", "ctrl+n", cmd(KeybindActionCommand::CarryNextAction));
     bind(&mut reg, "carry", "ctrl+p", cmd(KeybindActionCommand::CarryPreviousAction));
     bind(&mut reg, "carry", "r", cmd(KeybindActionCommand::CarryRule));
@@ -475,10 +477,10 @@ mod tests {
         ).unwrap();
         let mut pipeline = InputPipeline::new(registry);
         for (key, modifiers, expected) in [
-            ('j', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))),
+            ('j', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down))),
             ('l', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right))),
             ('h', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left))),
-            ('k', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Prev))),
+            ('k', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up))),
             ('n', KeyModifiers::CONTROL, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryNextAction))),
             ('x', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryRule))),
             ('/', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarrySearch))),

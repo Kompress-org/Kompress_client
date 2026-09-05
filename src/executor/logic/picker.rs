@@ -90,10 +90,10 @@ impl ActionExecutor {
             return RoutingOutcome::continue_routing();
         };
         let intent = match nav {
-            KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
+            KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
                 tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
             }
-            KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
+            KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
                 tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
             }
             KeybindDefaults::Select => tui_pages::InteractionIntent::Select,
@@ -254,11 +254,11 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match nav {
-            KeybindDefaults::Up | KeybindDefaults::Right | KeybindDefaults::Prev => {
+            KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
                 orchestrator.apply_client_focus_intent(FocusIntent::Prev);
                 RoutingOutcome::none()
             }
-            KeybindDefaults::Down | KeybindDefaults::Left | KeybindDefaults::Next => {
+            KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
                 orchestrator.apply_client_focus_intent(FocusIntent::Next);
                 orchestrator.with_picker_mut(|picker| {
                     crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
