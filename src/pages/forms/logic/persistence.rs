@@ -604,11 +604,7 @@ pub async fn revert(
                     ))
                     .map_err(anyhow::Error::msg)?;
                     crate::pages::forms::logic::hydrate_link_display(grpc_client, fs).await;
-                    crate::services::ui_service::UiService::refresh_child_reference_counts(
-                        grpc_client,
-                        fs,
-                    )
-                    .await?;
+                    fs.queue_child_reference_counts();
                 } else {
                     crate::services::ui_service::UiService::load_table_data_by_position(
                         grpc_client,

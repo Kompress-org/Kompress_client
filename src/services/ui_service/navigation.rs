@@ -24,11 +24,11 @@ impl UiService {
                     .update_from_response(LoadedFormRecord::from_table_response(row, position))
                     .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+                form_state.queue_child_reference_counts();
             }
             None if form_state.total_count == 0 => {
                 form_state.begin_new_row();
-                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+                form_state.queue_child_reference_counts();
             }
             Some(_) => bail!(
                 "GetLastTableData returned a row with zero navigation total for {}.{}",
@@ -96,7 +96,7 @@ impl UiService {
                     .update_from_response(LoadedFormRecord::from_table_response(row, position))
                     .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+                form_state.queue_child_reference_counts();
                 Ok(format!(
                     "Loaded record #{} for table {}.{}",
                     form_state.id, form_state.profile_name, form_state.table_name
@@ -114,39 +114,6 @@ impl UiService {
                 Ok("Already at the first record".to_string())
             }
         }
-    }
-
-    pub async fn refresh_child_reference_counts(
-        grpc_client: &mut GrpcClient,
-        form_state: &mut FormState,
-    ) -> Result<()> {
-        let references = form_state
-            .child_references
-            .values()
-            .cloned()
-            .collect::<Vec<_>>();
-        for reference in references {
-            let count = if form_state.id <= 0 {
-                0
-            } else {
-                grpc_client
-                    .count_table_rows(
-                        form_state.profile_name.clone(),
-                        reference.child_table.clone(),
-                        reference.foreign_key.clone(),
-                        form_state.id.to_string(),
-                    )
-                    .await
-                    .with_context(|| {
-                        format!(
-                            "Failed to count {} rows referencing {}.{}",
-                            reference.child_table, form_state.table_name, form_state.id
-                        )
-                    })?
-            };
-            form_state.set_child_reference_count(reference.field_index, count);
-        }
-        Ok(())
     }
 
     pub async fn apply_form_filter(
@@ -207,7 +174,7 @@ impl UiService {
                 .update_from_response(LoadedFormRecord::from_table_response(response, position))
                 .map_err(anyhow::Error::msg)?;
             crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-            Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+            form_state.queue_child_reference_counts();
         } else {
             Self::load_table_data_by_position(grpc_client, form_state).await?;
         }
@@ -289,7 +256,7 @@ impl UiService {
             .update_from_response(LoadedFormRecord::from_table_response(response, position))
             .map_err(anyhow::Error::msg)?;
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-        Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+        form_state.queue_child_reference_counts();
         Ok(format!(
             "Loaded filtered entry {}/{} for table {}.{}",
             form_state.current_position,
@@ -343,7 +310,7 @@ impl UiService {
                     ))
                     .map_err(anyhow::Error::msg)?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-                Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+                form_state.queue_child_reference_counts();
                 Ok(format!(
                     "Loaded entry {}/{} for table {}.{}",
                     form_state.current_position,
@@ -391,7 +358,7 @@ impl UiService {
             .update_from_response(LoadedFormRecord::from_table_response(response, position))
             .map_err(anyhow::Error::msg)?;
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
-        Self::refresh_child_reference_counts(grpc_client, form_state).await?;
+        form_state.queue_child_reference_counts();
         Ok(format!(
             "Loaded entry {}/{} for table {}.{}",
             form_state.current_position,

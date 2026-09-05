@@ -43,6 +43,13 @@ pub struct AsyncProfileSchemaHydrationResult {
     pub result: std::result::Result<GetTableStructureResponse, String>,
 }
 
+struct AsyncChildCounts {
+    editor_instance: EditorInstanceId,
+    request: std::sync::Arc<()>,
+    row_id: i64,
+    counts: Vec<(usize, std::result::Result<u64, String>)>,
+}
+
 const LOCAL_RECOMPUTE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone)]
@@ -55,6 +62,8 @@ struct PendingLocalRecompute {
 }
 
 pub struct FormRuntime {
+    child_count_sender: mpsc::UnboundedSender<AsyncChildCounts>,
+    child_count_receiver: mpsc::UnboundedReceiver<AsyncChildCounts>,
     pub computed_result_sender: mpsc::UnboundedSender<AsyncComputedFieldUpdate>,
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
     pub picker_result_sender: mpsc::UnboundedSender<AsyncFormPickerResult>,
@@ -71,6 +80,7 @@ pub struct FormRuntime {
 
 impl FormRuntime {
     pub fn new() -> Self {
+        let (child_count_sender, child_count_receiver) = mpsc::unbounded_channel();
         let (computed_result_sender, computed_result_receiver) = mpsc::unbounded_channel();
         let (picker_result_sender, picker_result_receiver) = mpsc::unbounded_channel();
         let (admin_picker_row_result_sender, admin_picker_row_result_receiver) =
@@ -78,6 +88,8 @@ impl FormRuntime {
         let (schema_hydration_result_sender, schema_hydration_result_receiver) =
             mpsc::unbounded_channel();
         Self {
+            child_count_sender,
+            child_count_receiver,
             computed_result_sender,
             computed_result_receiver,
             picker_result_sender,
@@ -462,6 +474,50 @@ pub fn process_pending_updates(
     let mut needs_redraw = false;
     let mut errors = Vec::new();
     let mut hydration_retries = Vec::new();
+
+    for (editor_instance, editor) in &mut app_state.form_editor {
+        let state = editor.data_provider_mut();
+        if !std::mem::take(&mut state.child_counts_pending) {
+            continue;
+        }
+        let Some(request) = state.child_count_request.clone() else {
+            continue;
+        };
+        let row_id = state.id;
+        let profile = state.profile_name.clone();
+        let references = state.child_references.values().cloned().collect::<Vec<_>>();
+        let editor_instance = editor_instance.clone();
+        let sender = app_state.forms_runtime.child_count_sender.clone();
+        let mut client = grpc_client.clone();
+        app_state.forms_runtime.begin_job();
+        tokio::spawn(async move {
+            let mut counts = Vec::new();
+            for reference in references {
+                let count = client.count_table_rows(
+                    profile.clone(),
+                    reference.child_table,
+                    reference.foreign_key,
+                    row_id.to_string(),
+                ).await.map_err(|error| error.to_string());
+                counts.push((reference.field_index, count));
+            }
+            let _ = sender.send(AsyncChildCounts {
+                editor_instance,
+                request,
+                row_id,
+                counts,
+            });
+        });
+    }
+
+    while let Ok(update) = app_state.forms_runtime.child_count_receiver.try_recv() {
+        app_state.forms_runtime.finish_job();
+        if let Some(editor) = app_state.editor_for_instance(&update.editor_instance) {
+            needs_redraw |= editor.data_provider_mut().apply_child_reference_counts(
+                &update.request, update.row_id, update.counts,
+            );
+        }
+    }
 
     while let Ok(update) = app_state
         .forms_runtime

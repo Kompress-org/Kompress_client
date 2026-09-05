@@ -24,9 +24,7 @@ pub async fn ensure_form_loaded_and_count(
 
     if app_state.editor_for_path_ref(&path).is_some() {
         if let Some(form_state) = app_state.form_state_for_path(&path) {
-            UiService::refresh_child_reference_counts(grpc_client, form_state)
-                .await
-                .context("Failed to refresh child relationship counts")?;
+            form_state.queue_child_reference_counts();
         }
         let editor = app_state
             .editor_for_path_ref(&path)

@@ -905,6 +905,57 @@ mod tests {
     }
 
     #[test]
+    fn background_child_counts_reject_stale_results_and_handle_failures() {
+        let mut state = FormState::new(
+            "profile".to_string(), "parent".to_string(), vec![semantic_field("text")],
+        );
+        state.set_child_references(vec![super::ChildReferenceField {
+            field_index: 0,
+            child_table: "children".to_string(),
+            foreign_key: "parent".to_string(),
+        }]);
+        state.id = 7;
+        state.queue_child_reference_counts();
+        let old = state.child_count_request.clone().unwrap();
+        assert!(state.child_counts_pending);
+        assert_eq!(state.field_value(0), "…");
+
+        state.queue_child_reference_counts();
+        let current = state.child_count_request.clone().unwrap();
+        assert!(!state.apply_child_reference_counts(&old, 7, vec![(0, Ok(99))]));
+        assert!(!state.apply_child_reference_counts(&current, 8, vec![(0, Ok(99))]));
+        assert_eq!(state.field_value(0), "…");
+        assert!(state.apply_child_reference_counts(&current, 7, vec![(0, Ok(3))]));
+        assert_eq!(state.field_value(0), "3");
+        assert!(!state.has_unsaved_changes);
+
+        state.queue_child_reference_counts();
+        let request = state.child_count_request.clone().unwrap();
+        assert!(state.apply_child_reference_counts(&request, 7, vec![(0, Err("offline".into()))]));
+        assert_eq!(state.field_value(0), "?");
+        assert_eq!(state.id, 7);
+
+        state.queue_child_reference_counts();
+        let request = state.child_count_request.clone().unwrap();
+        state.update_from_response(LoadedFormRecord::from_position_response(
+            HashMap::from([("id".to_string(), "7".to_string())]), 1,
+        )).unwrap();
+        assert!(!state.apply_child_reference_counts(&request, 7, vec![(0, Ok(99))]));
+
+        state.queue_child_reference_counts();
+        let request = state.child_count_request.clone().unwrap();
+        state.reset_to_empty();
+        state.id = 7;
+        assert!(!state.apply_child_reference_counts(&request, 7, vec![(0, Ok(99))]));
+
+        state.reset_to_empty();
+        state.queue_child_reference_counts();
+        assert!(!state.child_counts_pending);
+        assert!(state.child_count_request.is_none());
+        assert_eq!(state.field_value(0), "empty");
+    }
+
+    #[test]
     fn an_already_named_link_is_not_looked_up_again() {
         let mut state = FormState::new(
             "profile".to_string(),

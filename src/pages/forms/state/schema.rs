@@ -121,6 +121,48 @@ impl FormState {
         }
     }
 
+    pub fn queue_child_reference_counts(&mut self) {
+        self.child_count_request = None;
+        self.child_counts_pending = self.id > 0 && !self.child_references.is_empty();
+        if self.child_counts_pending {
+            self.child_count_request = Some(std::sync::Arc::new(()));
+        }
+        for index in self.child_references.keys().copied().collect::<Vec<_>>() {
+            if self.id <= 0 {
+                self.set_child_reference_count(index, 0);
+            } else if let Some(value) = self.values.get_mut(index) {
+                *value = "…".to_string();
+            }
+        }
+    }
+
+    pub fn apply_child_reference_counts(
+        &mut self,
+        request: &std::sync::Arc<()>,
+        row_id: i64,
+        counts: Vec<(usize, Result<u64, String>)>,
+    ) -> bool {
+        if self.id != row_id || !self.child_count_request.as_ref()
+            .is_some_and(|current| std::sync::Arc::ptr_eq(current, request))
+        {
+            return false;
+        }
+        self.child_count_request = None;
+        self.child_counts_pending = false;
+        for (index, count) in counts {
+            match count {
+                Ok(count) => self.set_child_reference_count(index, count),
+                Err(error) => {
+                    tracing::warn!("Failed to refresh child count: {}", error);
+                    if let Some(value) = self.values.get_mut(index) {
+                        *value = "?".to_string();
+                    }
+                }
+            }
+        }
+        true
+    }
+
     pub fn apply_filter_locked_values(&mut self) {
         let values = self
             .active_filter

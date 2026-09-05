@@ -203,6 +203,8 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
+        self.child_count_request = None;
+        self.child_counts_pending = false;
         self.journal_id = None;
         self.pending_post_operation = None;
         self.id = 0;
@@ -231,6 +233,8 @@ impl FormState {
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
+        self.child_count_request = None;
+        self.child_counts_pending = false;
         self.journal_id = record.journal_id;
         let response_data = &record.data;
         self.resolved_links = record.resolved_links.clone();

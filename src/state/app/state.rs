@@ -812,6 +812,8 @@ impl AppState {
             return false;
         };
 
+        let mut form_state = form_state;
+        form_state.queue_child_reference_counts();
         let mut editor = FormEditor::new(form_state);
         crate::pages::forms::apply_computed_field_registration(&mut editor);
         #[cfg(feature = "validation")]

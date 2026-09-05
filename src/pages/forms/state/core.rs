@@ -158,6 +158,8 @@ impl FormState {
             resolved_links: HashMap::new(),
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),
+            child_count_request: None,
+            child_counts_pending: false,
             quantity_ledger_fields: HashSet::new(),
             server_owned_fields: HashSet::new(),
             link_projection_fields: HashMap::new(),
