@@ -269,7 +269,8 @@ impl ActionExecutor {
                             Self::show_keybindings_picker(state, orchestrator, config);
                             RoutingOutcome::none()
                         }
-                        KeybindActionCommand::ToggleBufferList => RoutingOutcome::none(),
+                        KeybindActionCommand::ToggleBufferList
+                        | KeybindActionCommand::CarryRule | KeybindActionCommand::CarrySearch => RoutingOutcome::none(),
                     }
                 }
 

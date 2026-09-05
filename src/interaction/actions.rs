@@ -54,11 +54,11 @@ impl From<NavigationAction> for ResolvedAction {
     }
 }
 
-const GENERAL: &[&str] = &["general"];
+const GENERAL: &[&str] = &["general", "carry"];
 const INTRO: &[&str] = &["intro"];
 const COMMAND: &[&str] = &["command"];
 const NOR: &[&str] = &["nor"];
-const INTERACTION: &[&str] = &["general", "command", "palette", "picker"];
+const INTERACTION: &[&str] = &["general", "command", "palette", "picker", "carry"];
 
 /// The name ↔ action table for `[keymap.*]` resolution and export. Every name the
 /// old `resolve_action` understood is registered here. Where several names map to
@@ -73,6 +73,10 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     let intent = ResolvedAction::Intent;
 
     let mut entries = vec![
+        BindableActionInfo::new(nav(KeybindDefaults::Next), "carry_next_action", "Next carry action").modes(&["carry"]),
+        BindableActionInfo::new(nav(KeybindDefaults::Prev), "carry_previous_action", "Previous carry action").modes(&["carry"]),
+        BindableActionInfo::new(cmd(KeybindActionCommand::CarryRule), "carry_rule", "Choose carry rule").modes(&["carry"]),
+        BindableActionInfo::new(cmd(KeybindActionCommand::CarrySearch), "carry_search", "Find carry field").modes(&["carry"]),
         // --- General-mode navigation ---
         BindableActionInfo::new(nav(KeybindDefaults::Up), "nav_up", "Move up").modes(GENERAL),
         BindableActionInfo::new(nav(KeybindDefaults::Down), "nav_down", "Move down").modes(GENERAL),
@@ -402,6 +406,18 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         cmd(KeybindActionCommand::CommandAutocomplete),
     );
 
+    for (key, action) in [("h", KeybindDefaults::Left), ("Left", KeybindDefaults::Left),
+        ("j", KeybindDefaults::Down), ("Down", KeybindDefaults::Down),
+        ("k", KeybindDefaults::Up), ("Up", KeybindDefaults::Up),
+        ("l", KeybindDefaults::Right), ("Right", KeybindDefaults::Right),
+        ("ctrl+n", KeybindDefaults::Next), ("ctrl+p", KeybindDefaults::Prev)] {
+        bind(&mut reg, "carry", key, nav(action));
+    }
+    bind(&mut reg, "carry", "enter", intent(InteractionIntent::Select));
+    bind(&mut reg, "carry", "esc", intent(InteractionIntent::Exit));
+    bind(&mut reg, "carry", "r", cmd(KeybindActionCommand::CarryRule));
+    bind(&mut reg, "carry", "/", cmd(KeybindActionCommand::CarrySearch));
+
     // Canvas modal maps exist but stay empty: the canvas engine owns them.
     reg.map_mut("nor");
     reg.map_mut("ins");
@@ -449,6 +465,26 @@ mod tests {
         .unwrap();
 
         assert_eq!(macros.actions("saveandundo").unwrap().count(), 2);
+    }
+
+    #[test]
+    fn carry_bindings_separate_navigation_and_support_overrides() {
+        let config: crate::config::binds::config::Config = toml::from_str(
+            "[keybindings.carry]\ncarry_rule = [\"x\"]\n",
+        ).unwrap();
+        let (_, registry, _) = BindingStore::with_user_config(
+            &builtin_defaults(), &config.keybinding_config().unwrap(), &action_registry(),
+        ).unwrap();
+        let mut pipeline = InputPipeline::new(registry);
+        for (key, modifiers, expected) in [
+            ('j', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down))),
+            ('n', KeyModifiers::CONTROL, ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))),
+            ('x', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryRule))),
+            ('/', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarrySearch))),
+        ] {
+            assert_eq!(pipeline.process(KeyEvent::new(KeyCode::Char(key), modifiers), &["carry"], false), PipelineResponse::Execute(expected));
+        }
+        assert!(matches!(pipeline.process(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty()), &["picker"], true), PipelineResponse::Type(_)));
     }
 
     #[test]

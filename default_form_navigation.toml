@@ -65,9 +65,10 @@ column = "start"
 # The carry picker selects the destination from the cursor: an ordinary field
 # means a new row in this table; an FK means its referenced table; a [children]
 # field means a new child filtered to this parent.
-# Use the configured picker navigation and selection keys to choose a source,
-# then a destination field. Search the picker for fields or actions: switch side,
-# destination table, rule, Save rules, Save & open entry, or Cancel.
+# Carry defaults: j/k move fields, h/l switch sides, Enter selects/applies.
+# Ctrl+n/p focus and cycle the action bar; Escape returns to the field.
+# On a destination, r opens rules. / starts field search. Rule and destination
+# pickers use the normal picker bindings. Remap these in [keybindings.carry].
 # The picker exit binding cancels. Save the actual row normally after reviewing it.
 # Picker mappings can name different source and destination fields:
 # [tables."sales/orders".transfers.self.description]

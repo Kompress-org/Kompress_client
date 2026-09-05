@@ -39,6 +39,7 @@ pub fn handle_manual_overlay_paste(
                 true
             }
             Some(FocusTarget::Picker) => {
+                if app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) { return true; }
                 orchestrator.with_picker_mut(|picker| {
                     let _ = picker.paste(&text);
                     crate::pages::forms::picker::schedule_active_form_picker_search(

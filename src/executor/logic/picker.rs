@@ -17,6 +17,15 @@ impl ActionExecutor {
             return RoutingOutcome::continue_routing();
         }
 
+        if orchestrator.with_picker(crate::pages::forms::carry_picker::is_carry).unwrap_or(false) {
+            if let Some(nav) = Self::navigation_for_resolution(resolution) {
+                if crate::pages::forms::carry_picker::route_navigation(state, orchestrator, &nav) { return RoutingOutcome::none(); }
+            }
+            if let Some(command) = Self::command_for_resolution(resolution) {
+                if crate::pages::forms::carry_picker::route_command(state, orchestrator, &command) { return RoutingOutcome::none(); }
+            }
+        }
+
         match Self::command_for_resolution(resolution) {
             Some(KeybindActionCommand::CommandBackspace) => {
                 let handled = orchestrator

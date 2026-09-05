@@ -20,6 +20,10 @@ pub(crate) fn mode_stack_for_focus(
     router: &Router,
     app_state: &AppState,
 ) -> Vec<ModeId> {
+    if matches!(focus, Some(FocusTarget::Picker))
+        && app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) {
+        return vec![ModeId::borrowed("carry")];
+    }
     let hint = focus
         .map(|target| target.mode_hint())
         .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
@@ -50,6 +54,10 @@ pub(crate) fn accepts_text_input(
     router: &Router,
     app_state: &AppState,
 ) -> bool {
+    if matches!(focus, Some(FocusTarget::Picker))
+        && app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) {
+        return false;
+    }
     match focus {
         Some(FocusTarget::CommandBar)
         | Some(FocusTarget::FindFilePalette)
