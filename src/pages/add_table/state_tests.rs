@@ -61,11 +61,13 @@ mod tests {
         let page = AddTablePageState::new(String::new());
 
         assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 8);
+        assert_eq!(page.state.input_field_count(), 10);
         assert_eq!(page.state.field_name(0), "Scope");
         assert_eq!(page.state.field_name(1), "Profile name");
         assert_eq!(page.state.field_name(2), "Accounting currency");
-        assert_eq!(page.state.field_value(2), "EUR");
+        assert_eq!(page.state.field_value(2), "");
+        assert_eq!(page.state.field_name(12), "Rate source");
+        assert_eq!(page.state.field_name(13), "Initial foreign currencies");
         assert_eq!(page.state.field_name(3), "Table name");
         assert_eq!(page.state.field_name(4), "Column name");
         assert!(page.state.supports_suggestions(0));
@@ -168,6 +170,7 @@ mod tests {
         let mut page = AddTablePageState::new(String::new());
         page.state.available_column_types = state_with_server_column_types().available_column_types;
         page.state.profile_name_input = "billing".to_string();
+        page.state.accounting_currency = "EUR".to_string();
         page.state.table_name = "invoice".to_string();
         page.state
             .columns

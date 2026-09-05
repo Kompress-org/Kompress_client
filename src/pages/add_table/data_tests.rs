@@ -54,7 +54,7 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 12);
+        assert_eq!(state.field_count(), 14);
         assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_value(10), "no");
@@ -67,12 +67,12 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 12);
+        assert_eq!(state.field_count(), 14);
         assert_eq!(state.input_field_count(), 8);
         assert_eq!(state.field_name(8), "Rounding");
         assert_eq!(state.field_value(8), "none");
         assert_eq!(state.field_name(9), "Currency");
-        assert_eq!(state.field_value(9), "EUR");
+        assert_eq!(state.field_value(9), "");
         assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_name(11), "Quantity ledger");
     }
@@ -172,13 +172,14 @@ mod tests {
         state.column_name_input = "amount".to_string();
         state.column_type_input = "money".to_string();
         state.column_rounding_input = "half-up".to_string();
+        state.column_currency_input = "EUR".to_string();
 
         state.add_column_from_inputs();
 
         assert_eq!(state.columns[0].money_mode, MoneyMode::Rounded);
         assert_eq!(state.columns[0].currency, "EUR");
         assert_eq!(state.column_rounding_input, "none");
-        assert_eq!(state.column_currency_input, "EUR");
+        assert_eq!(state.column_currency_input, "");
     }
 
     #[test]
@@ -186,6 +187,7 @@ mod tests {
         let mut state = AddTableState::default();
         state.available_column_types = server_column_types();
         state.column_type_input = "accounting".to_string();
+        state.column_currency_input = "EUR".to_string();
 
         state.add_column_from_inputs();
 

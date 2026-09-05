@@ -149,8 +149,8 @@ impl FormGridState {
         let value = self.current_value().cloned().unwrap_or_default();
         let cursor = if append { value.chars().count() } else { 0 };
         self.cell_input.set_text(value);
-        self.cell_input.set_cursor_position(cursor);
         self.cell_input.enter_edit_mode();
+        self.cell_input.set_cursor_position(cursor);
         true
     }
 

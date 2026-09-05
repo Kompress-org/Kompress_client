@@ -240,7 +240,7 @@ mod tests {
         )
         .unwrap();
         tui.handle_key(
-            KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
             &mut grid,
         )
         .unwrap();
