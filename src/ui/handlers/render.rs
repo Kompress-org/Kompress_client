@@ -129,6 +129,7 @@ pub fn render_ui(
                     &app_state.profile_tree,
                     &app_state.selected_profile,
                     true,
+                    None,
                 );
             }
             render_intro(f, state, intro_actual_area, theme, app_state, &focus_query);
@@ -280,6 +281,18 @@ pub fn render_ui(
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
+                let current_table = buffer_state.active_pane_view()
+                    .and_then(AppView::form_path)
+                    .and_then(|path| {
+                        buffer_state.active_editor_instance()
+                            .and_then(|instance| app_state.form_state_for_instance_ref(instance))
+                            .or_else(|| app_state.form_state_for_path_ref(path))
+                    })
+                    .map(|form| crate::sidebar::ui::SidebarTableTarget {
+                        profile_name: form.profile_name.clone(),
+                        table_name: form.table_name.clone(),
+                        global: form.is_global,
+                    });
                 render_sidebar(
                     f,
                     sidebar_rect,
@@ -287,6 +300,7 @@ pub fn render_ui(
                     &app_state.profile_tree,
                     &app_state.selected_profile,
                     false,
+                    current_table.as_ref(),
                 );
             }
 
