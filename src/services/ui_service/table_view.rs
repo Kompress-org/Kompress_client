@@ -5,10 +5,31 @@ impl UiService {
         profile_name: &str,
         table_name: &str,
     ) -> Result<FormState> {
+        let mut profile_client = grpc_client.clone();
+        let mut scripts_client = grpc_client.clone();
+        #[cfg(feature = "validation")]
+        let mut validation_client = grpc_client.clone();
+        let structure_request = grpc_client
+            .get_table_structure(profile_name.to_string(), table_name.to_string());
+        let profile_request = profile_client.get_profile_details(profile_name.to_string());
+        let scripts_request = scripts_client
+            .get_table_scripts(profile_name.to_string(), table_name.to_string());
+        #[cfg(feature = "validation")]
+        let (table_structure, profile_details, table_scripts, validation) = tokio::join!(
+            structure_request,
+            profile_request,
+            scripts_request,
+            validation_client.get_table_validation(profile_name.to_string(), table_name.to_string()),
+        );
+        #[cfg(not(feature = "validation"))]
+        let (table_structure, profile_details, table_scripts) = tokio::join!(
+            structure_request,
+            profile_request,
+            scripts_request,
+        );
+
         // Fetch and Cache Schema - UNCHANGED
-        let table_structure = grpc_client
-            .get_table_structure(profile_name.to_string(), table_name.to_string())
-            .await
+        let table_structure = table_structure
             .context(format!(
                 "Failed to get table structure for {}.{}",
                 profile_name, table_name
@@ -19,9 +40,7 @@ impl UiService {
             .insert(cache_key, Arc::new(table_structure.clone()));
         tracing::info!("Schema for '{}.{}' cached.", profile_name, table_name);
 
-        let profile_details = grpc_client
-            .get_profile_details(profile_name.to_string())
-            .await
+        let profile_details = profile_details
             .context(format!(
                 "Failed to get logical table metadata for {}",
                 profile_name
@@ -115,9 +134,7 @@ impl UiService {
             .cloned()
             .unwrap_or_default();
 
-        let table_scripts: Vec<FormTableScript> = grpc_client
-            .get_table_scripts(profile_name.to_string(), table_name.to_string())
-            .await
+        let table_scripts: Vec<FormTableScript> = table_scripts
             .with_context(|| {
                 format!(
                     "Failed to load computed-field scripts for {}.{}",
@@ -369,10 +386,7 @@ impl UiService {
         form_state.set_table_scripts(table_scripts);
 
         #[cfg(feature = "validation")]
-        match grpc_client
-            .get_table_validation(profile_name.to_string(), table_name.to_string())
-            .await
-        {
+        match validation {
             Ok(response) => {
                 let validation_set = build_form_validation_set(&form_state.fields, response.fields);
                 form_state.set_validation_rules(validation_set.canvas, validation_set.server);
