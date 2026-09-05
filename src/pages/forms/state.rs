@@ -15,9 +15,7 @@ use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkSt
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::hash::{Hash, Hasher};
 #[cfg(feature = "validation")]
 use tui_pages::canvas::ValidationConfig;
 use tui_pages::canvas::{
@@ -199,14 +197,6 @@ impl FormFilter {
     pub fn restricts_rows(&self) -> bool {
         !self.free_query.trim().is_empty() || !self.constraints.is_empty()
     }
-}
-
-/// Hash a map by its sorted entries, so an unchanged map hashes the same way
-/// twice regardless of how it happens to be laid out.
-fn hash_sorted(values: &HashMap<String, String>, hasher: &mut DefaultHasher) {
-    let mut entries = values.iter().collect::<Vec<_>>();
-    entries.sort_unstable();
-    entries.hash(hasher);
 }
 
 include!("state/core.rs");

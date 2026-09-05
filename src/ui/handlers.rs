@@ -5,7 +5,6 @@ pub mod autocomplete;
 pub mod context;
 pub mod overlay_paste;
 pub mod page_loaders;
-pub mod previews;
 pub mod render;
 pub mod ui;
 

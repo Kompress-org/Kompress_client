@@ -143,39 +143,6 @@ impl FormState {
             .date()
     }
 
-    /// Everything [`FormState::begin_new_row`] reads when it fills a new row,
-    /// hashed. Two forms with the same fingerprint would build the same new row,
-    /// so anything cached off a new row can be kept until this moves.
-    ///
-    /// It lives here because this is what knows the full set of inputs: the
-    /// rules, the three sources they draw from, and — for a `today` rule — the
-    /// date, which moves on its own at midnight with nothing else changing.
-    pub fn new_row_fingerprint(&self) -> u64 {
-        self.new_row_fingerprint_on(self.today_date())
-    }
-
-    fn new_row_fingerprint_on(&self, today: civil::Date) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        self.id.hash(&mut hasher);
-        self.edit_version.hash(&mut hasher);
-        self.carry_rules.hash(&mut hasher);
-        hash_sorted(&self.sticky_values, &mut hasher);
-        hash_sorted(&self.last_row_values, &mut hasher);
-        if let Some(filter) = &self.active_filter {
-            hash_sorted(&filter.locked_values, &mut hasher);
-        }
-        // Only where a rule actually reads the clock: a form without one must
-        // not rebuild everything it caches once a day for no reason.
-        if self
-            .carry_rules
-            .values()
-            .any(|rule| *rule == FieldBehaviour::Today)
-        {
-            today.to_string().hash(&mut hasher);
-        }
-        hasher.finish()
-    }
-
     /// Today written the way this field displays it: a date field takes the
     /// date, a date-and-time field the start of the day, a time-only field
     /// nothing at all.

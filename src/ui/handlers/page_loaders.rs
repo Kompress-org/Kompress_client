@@ -187,7 +187,6 @@ pub async fn process_page_loaders(
                     crate::pages::preview::resolve_automatic_form(
                         config,
                         form,
-                        &app_state.carry_preview,
                     )
                 });
             if target.is_some() {
@@ -212,10 +211,8 @@ pub async fn process_page_loaders(
         navigate_to_view(view, orchestrator, router, buffer_state);
         app_state.set_active_editor_instance(buffer_state.active_editor_instance().cloned());
     }
-    // Both after the panes have settled, so a preview opened this frame is
-    // filled this frame: the remote ones fetched, the local ones rebuilt from
-    // the form when it has moved.
-    needs_redraw |= crate::ui::handlers::previews::refresh_visible_local(app_state, buffer_state);
+    // Fetch visible previews after the panes have settled, so a preview opened
+    // this frame is filled this frame.
     needs_redraw |= app_state
         .preview
         .sync_visible(grpc_client, buffer_state)

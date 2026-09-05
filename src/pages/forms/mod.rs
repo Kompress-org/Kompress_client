@@ -2,7 +2,6 @@
 
 mod decimal;
 pub mod behaviour;
-pub mod carry_preview;
 pub mod cursor;
 pub mod definition;
 pub mod event;

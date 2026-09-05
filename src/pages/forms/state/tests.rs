@@ -1171,55 +1171,6 @@ mod tests {
     }
 
     #[test]
-    fn the_new_row_fingerprint_moves_when_only_the_date_has() {
-        let state = invoice_lines_fixture();
-        let today = jiff::civil::date(2026, 8, 16);
-        let tomorrow = jiff::civil::date(2026, 8, 17);
-
-        // The fixture has a `today` rule, so a new day is a different new row
-        // even though nothing else about the form moved.
-        assert_ne!(
-            state.new_row_fingerprint_on(today),
-            state.new_row_fingerprint_on(tomorrow)
-        );
-    }
-
-    #[test]
-    fn a_form_that_never_asks_for_the_date_is_not_stirred_by_it() {
-        let mut state = invoice_lines_fixture();
-        state.carry_rules.remove("issue_date");
-
-        assert_eq!(
-            state.new_row_fingerprint_on(jiff::civil::date(2026, 8, 16)),
-            state.new_row_fingerprint_on(jiff::civil::date(2026, 8, 17))
-        );
-    }
-
-    #[test]
-    fn the_new_row_fingerprint_moves_when_a_source_does() {
-        let state = invoice_lines_fixture();
-        let today = jiff::civil::date(2026, 8, 16);
-
-        let mut restuck = state.clone();
-        restuck
-            .sticky_values
-            .insert("item_code".to_string(), "SKU-8841".to_string());
-        assert_ne!(
-            state.new_row_fingerprint_on(today),
-            restuck.new_row_fingerprint_on(today)
-        );
-
-        let mut reruled = state.clone();
-        reruled
-            .carry_rules
-            .insert("item_code".to_string(), FieldBehaviour::Sticky);
-        assert_ne!(
-            state.new_row_fingerprint_on(today),
-            reruled.new_row_fingerprint_on(today)
-        );
-    }
-
-    #[test]
     fn today_lands_on_a_datetime_field_at_the_start_of_the_day() {
         let mut state = FormState::new(
             "sales".to_string(),

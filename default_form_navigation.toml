@@ -33,8 +33,7 @@ column = "start"
 #   unset  - nothing
 # A field that already holds something keeps it, so a rule never overwrites a
 # value a filter locked or a default a new row installs.
-# ":carry" lists what a table does, and ":preview carry" shows the row it would
-# build next.
+# ":carry" lists what a table does.
 # [tables."sales/invoice_lines".fields]
 # document_number = "copy"
 # accounting_date = "copy"

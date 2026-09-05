@@ -50,14 +50,6 @@ impl ActionExecutor {
                 };
 
                 state.preview.invalidate(Some(target.clone()));
-                // A local preview is built here and now, out of the form the
-                // user is looking at, so opening one never depends on something
-                // else having kept it warm.
-                if let Some(crate::pages::preview::PreviewProvider::Local(local)) =
-                    crate::pages::preview::provider(&target.kind)
-                {
-                    crate::ui::handlers::previews::refresh_local(state, local, &target);
-                }
                 let view = AppView::Preview {
                     target: target.clone(),
                 };
@@ -313,15 +305,6 @@ impl ActionExecutor {
                 Self::split_pane(PaneSplit::Horizontal, state, buffer, router, orchestrator);
             }
             AppAction::ClosePane => {
-                // Closing the carry preview is how the user says they are done
-                // with it; it must not come straight back on the next frame.
-                if buffer
-                    .active_pane_view()
-                    .is_some_and(|view| matches!(view, AppView::Preview { target }
-                        if target.kind == crate::pages::forms::carry_preview::CARRY_PREVIEW_KIND))
-                {
-                    state.carry_preview.disarm();
-                }
                 if buffer.close_active_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {

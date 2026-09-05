@@ -13,9 +13,6 @@ enum PreviewRequest {
 #[derive(Debug, Clone, Default)]
 pub struct PreviewRuntime {
     views: HashMap<PreviewTarget, PreviewViewState>,
-    /// What each locally built view was made from, so it is rebuilt when its
-    /// inputs move and left alone when they do not.
-    local: HashMap<PreviewTarget, u64>,
     replacement: Option<TemporaryPaneReplacement>,
     source: Option<PreviewSource>,
     desired: Option<PreviewTarget>,
@@ -30,27 +27,7 @@ impl PreviewRuntime {
     pub fn invalidate(&mut self, target: Option<PreviewTarget>) {
         if let Some(target) = target {
             self.views.remove(&target);
-            self.local.remove(&target);
         }
-    }
-
-    /// Whether a locally built view is missing or was built from inputs that
-    /// have since moved. Asked before building the document, so an unchanged
-    /// form costs a hash rather than a rebuild.
-    pub fn needs_local_view(&self, target: &PreviewTarget, fingerprint: u64) -> bool {
-        self.local.get(target) != Some(&fingerprint) || !self.views.contains_key(target)
-    }
-
-    /// Install a view built from state the client already holds.
-    pub fn seed_local_view(
-        &mut self,
-        target: PreviewTarget,
-        fingerprint: u64,
-        document: std::sync::Arc<dyn super::PreviewDocument>,
-    ) {
-        self.local.insert(target.clone(), fingerprint);
-        self.views
-            .insert(target, PreviewViewState::Loaded(document));
     }
 
     pub fn request_row_target(
@@ -149,9 +126,6 @@ impl PreviewRuntime {
                 continue;
             }
             let state = match provider(&target.kind) {
-                // Built from the form by `refresh_visible_local`; there is
-                // nothing here to ask the server for.
-                Some(PreviewProvider::Local(_)) => continue,
                 Some(PreviewProvider::Remote(remote)) => {
                     match remote.load(grpc_client, &target).await {
                         Ok(document) => PreviewViewState::Loaded(document),
@@ -221,7 +195,7 @@ mod tests {
     }
 
     fn target() -> PreviewTarget {
-        PreviewTarget::new("carry", "profile", "profile.table")
+        PreviewTarget::new("ledger", "profile", "profile.table")
     }
 
     #[test]
@@ -242,7 +216,7 @@ mod tests {
             buffer
                 .panes()
                 .iter()
-                .any(|pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "carry")),
+                .any(|pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "ledger")),
             "no preview pane"
         );
     }
@@ -251,7 +225,7 @@ mod tests {
     fn a_pinned_kind_survives_the_preview_being_suspended() {
         let mut buffer = form_buffer();
         let mut runtime = PreviewRuntime::default();
-        runtime.pin_kind("carry");
+        runtime.pin_kind("ledger");
         runtime.request_row_target(source(), Some(target()));
         runtime.apply_pending(&mut buffer);
 
@@ -259,14 +233,14 @@ mod tests {
         runtime.apply_pending(&mut buffer);
 
         assert_eq!(buffer.panes().len(), 1);
-        assert_eq!(runtime.pinned_kind(), Some("carry"));
+        assert_eq!(runtime.pinned_kind(), Some("ledger"));
     }
 
     #[test]
     fn promoting_the_preview_to_its_own_pane_drops_the_pin() {
         let mut buffer = form_buffer();
         let mut runtime = PreviewRuntime::default();
-        runtime.pin_kind("carry");
+        runtime.pin_kind("ledger");
         runtime.request_row_target(source(), Some(target()));
         runtime.apply_pending(&mut buffer);
 

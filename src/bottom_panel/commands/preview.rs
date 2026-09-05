@@ -81,5 +81,6 @@ mod tests {
     #[test]
     fn unknown_kind_does_not_resolve() {
         assert!(action_for_kind("unknown").is_none());
+        assert!(action_for_kind("carry").is_none());
     }
 }

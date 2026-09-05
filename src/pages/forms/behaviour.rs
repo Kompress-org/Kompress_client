@@ -2,8 +2,7 @@
 //!
 //! Everything here is a function of its arguments: the caller passes the row it
 //! left, what the user last typed, and today's date, and gets back the values to
-//! write. The runtime uses it when a new row appears; the behaviour panel uses
-//! the same call to show what the next row would look like.
+//! write. The runtime uses it when a new row appears.
 
 use crate::config::form_navigation::FieldBehaviour;
 use std::collections::{BTreeMap, HashMap};

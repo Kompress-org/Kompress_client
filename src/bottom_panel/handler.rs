@@ -66,7 +66,6 @@ impl CommandHandler {
         );
         state.interaction.command_input.set_completions(entries);
         crate::bottom_panel::commands::theme::preview::sync(state);
-        crate::bottom_panel::commands::carry::sync_preview(state);
     }
 
     /// Tab / Shift-Tab through the completion menu.
@@ -91,7 +90,6 @@ impl CommandHandler {
         }
         command_resolver.touch();
         crate::bottom_panel::commands::theme::preview::sync(state);
-        crate::bottom_panel::commands::carry::sync_preview(state);
     }
 
     pub fn open(
@@ -117,7 +115,6 @@ impl CommandHandler {
         let Some(t) = target else { return };
 
         crate::bottom_panel::commands::theme::preview::restore(state);
-        crate::bottom_panel::commands::carry::forget_draft(state);
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
         command_resolver.reset();
