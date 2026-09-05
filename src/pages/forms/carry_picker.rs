@@ -8,7 +8,7 @@ use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, sho
 use crate::picker::{ClientPickerMode, PickerData, PickerEntry, PickerField};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, widgets::{Block, Borders, Clear, Paragraph}};
 use std::collections::{BTreeMap, HashMap};
-use tui_pages::canvas::{DataProvider, FormEditor};
+use tui_pages::canvas::FormEditor;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum DestinationKind {
@@ -94,7 +94,7 @@ impl CarryPicker {
             config_path: source.navigation_path(), source_path: path.to_string(), source_editor: FormEditor::new(source.clone()), source,
             target: None, working: state.form_navigation.clone(), destinations, destination,
             source_field: field, target_field: 0, selected_source: None, step: Step::Source,
-            rule: 0, needs_load: true, message: "Select a source field, then a destination field.".to_string(),
+            rule: 0, needs_load: true, message: String::new(),
             target_editor: None, opened: false, save_requested: None,
         })
     }
@@ -135,7 +135,7 @@ impl CarryPicker {
         self.target = Some(target);
         self.target_field = 0;
         self.rebuild()?;
-        self.message = "Select a source field, then a destination field. Choose an action below to change rules or save.".to_string();
+        self.message.clear();
         Ok(())
     }
 
@@ -207,7 +207,7 @@ impl CarryPicker {
             let _ = self.rebuild();
             return Err(error);
         }
-        self.message = format!("{key}: {}. Rules are not saved yet.", RULE_NAMES[self.rule]);
+        self.message = "Unsaved changes".to_string();
         self.step = Step::Source;
         Ok(())
     }
@@ -345,28 +345,26 @@ impl CarryPicker {
                     for (index, field) in form.fields.iter().enumerate() {
                         if self.step == Step::Source && (form.is_child_reference(index) || form.is_reference_display(index)) { continue; }
                         if self.step == Step::Target && !form.is_carry_writable(index) && !rules.contains_key(&field.data_key) { continue; }
-                        entries.push(entry(format!("{}: {}", field.display_name,
-                            form.display_value(index).unwrap_or(form.field_value(index))), "field", index));
+                        entries.push(entry(field.display_name.clone(), "field", index));
                     }
                 }
-                entries.push(entry("Switch source / destination side".to_string(), "side", 0));
-                entries.push(entry("Choose destination table".to_string(), "destination", 0));
-                entries.push(entry("Choose rule for selected destination field".to_string(), "rule", 0));
+                entries.push(entry("Switch side".to_string(), "side", 0));
+                entries.push(entry("Destination table".to_string(), "destination", 0));
+                entries.push(entry("Rule".to_string(), "rule", 0));
                 entries.push(entry("Save rules".to_string(), "save", 0));
                 entries.push(entry("Save & open entry".to_string(), "save", 1));
                 entries.push(entry("Cancel".to_string(), "cancel", 0));
-                if self.step == Step::Source { "Choose source field or action" } else { "Choose destination field or action" }
+                if self.step == Step::Source { "Source" } else { "Destination" }
             }
             Step::Destination => {
                 entries.extend(self.destinations.iter().enumerate().map(|(index, item)| entry(item.label.clone(), "table", index)));
-                entries.push(entry("Back to fields".to_string(), "back", 0));
-                "Choose destination table"
+                entries.push(entry("Back".to_string(), "back", 0));
+                "Destination table"
             }
             Step::Rule => {
-                entries.extend(RULE_NAMES.iter().enumerate().map(|(index, name)| entry(
-                    format!("{name}: {}", if index == RULES.len() - 1 { "Remove the configured mapping" } else { RULES[index].description() }), "mapping", index)));
-                entries.push(entry("Back to fields".to_string(), "back", 0));
-                "Choose rule for selected destination field"
+                entries.extend(RULE_NAMES.iter().enumerate().map(|(index, name)| entry(name.to_string(), "mapping", index)));
+                entries.push(entry("Back".to_string(), "back", 0));
+                "Rule"
             }
         };
         let selected = match self.step {
@@ -378,7 +376,7 @@ impl CarryPicker {
         let selected = entries.iter().position(|entry| entry.fields.iter().any(|field| field.key == "carry_index" && field.value == selected.to_string()));
         let mut picker = PickerData::with_entries(entries).single_pane();
         picker.title = Some(title.to_string());
-        picker.query_placeholder = "Search fields or actions".to_string();
+        picker.query_placeholder = "Search".to_string();
         picker.set_mode(ClientPickerMode::Carry);
         picker.set_selected_source_index(selected.or(Some(0)));
         picker
@@ -454,18 +452,17 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
     }
     let area = f.area().inner(ratatui::layout::Margin { horizontal: 1, vertical: 1 });
     f.render_widget(Clear, area);
-    let block = Block::default().title(" Carry · configure new entries ").borders(Borders::ALL).style(theme.app_bg);
+    let block = Block::default().title(" Carry ").borders(Borders::ALL).style(theme.app_bg);
     let inner = block.inner(area);
     f.render_widget(block, area);
-    if inner.width < 50 || inner.height < 18 {
+    if inner.width < 50 || inner.height < 14 {
         crate::picker::render_picker(f, inner, theme, menu, true);
         return;
     }
     let rows = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(3), Constraint::Length(2), Constraint::Length(9)]).split(inner);
-    f.render_widget(Paragraph::new(format!("Destination: {}", picker.destination().label)).style(theme.text), rows[0]);
+        .constraints([Constraint::Min(3), Constraint::Length(1), Constraint::Length(6)]).split(inner);
     let panes = Layout::default().direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(48), Constraint::Length(4), Constraint::Min(1)]).split(rows[1]);
+        .constraints([Constraint::Percentage(48), Constraint::Length(4), Constraint::Min(1)]).split(rows[0]);
     let arrow = Rect::new(panes[1].x, panes[1].y + panes[1].height / 2, panes[1].width, 1);
     f.render_widget(Paragraph::new(" → ").style(theme.text), arrow);
     let left = Block::default().title(" Source ").borders(Borders::ALL).style(theme.text);
@@ -474,7 +471,7 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
     let _ = picker.source_editor.transition_to_field(picker.source_field);
     super::ui::render_form_page(f, left_area, &picker.source_editor, &picker.source.table_name,
         theme, picker.source.total_count, picker.source.current_position, picker.step == Step::Source);
-    let right = Block::default().title(" Destination · New entry ").borders(Borders::ALL).style(theme.text);
+    let right = Block::default().title(format!(" Destination · New entry · {} ", picker.destination().path)).borders(Borders::ALL).style(theme.text);
     let right_area = right.inner(panes[2]);
     f.render_widget(right, panes[2]);
     if let Some(editor) = &mut picker.target_editor {
@@ -483,9 +480,12 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
             theme, editor.data_provider().total_count, editor.data_provider().current_position, picker.step == Step::Target);
     }
     let target_key = picker.target.as_ref().and_then(|form| form.fields.get(picker.target_field)).map(|field| field.data_key.as_str()).unwrap_or("—");
-    let configured = picker.rules().get(target_key).map(|mapping| format!("{} → {target_key} ({})", mapping.source.as_deref().unwrap_or("—"), mapping.rule.as_str())).unwrap_or_else(|| "No rule on this destination".to_string());
-    f.render_widget(Paragraph::new(format!("Source: {} · {configured}\n{}", picker.selected_source.as_deref().unwrap_or("choose a field"), picker.message)).style(theme.text), rows[2]);
-    crate::picker::render_picker(f, rows[3], theme, menu, true);
+    let configured = picker.rules().get(target_key).map(|mapping| format!("{} → {target_key} ({})", mapping.source.as_deref().unwrap_or("—"), mapping.rule.as_str())).unwrap_or_default();
+    let status = if picker.message.is_empty() { configured } else if configured.is_empty() {
+        picker.message.clone()
+    } else { format!("{configured} · {}", picker.message) };
+    f.render_widget(Paragraph::new(status).style(theme.text), rows[1]);
+    crate::picker::render_picker(f, rows[2], theme, menu, true);
 }
 
 #[cfg(test)]

@@ -131,11 +131,6 @@ pub fn render_sidebar(
         ])));
 
         for (index, target) in tables {
-            let display_name = if target.table_name.starts_with("2025_") {
-                &target.table_name[5..]
-            } else {
-                &target.table_name
-            };
             items.push(ListItem::new(Line::from(vec![
                 Span::styled(
                     if show_table_numbers {
@@ -146,7 +141,7 @@ pub fn render_sidebar(
                     theme.muted,
                 ),
                 Span::styled(
-                    truncate_string(display_name, table_name_available_width),
+                    truncate_string(&target.table_name, table_name_available_width),
                     theme.text,
                 ),
             ])));
