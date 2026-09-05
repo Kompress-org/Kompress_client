@@ -76,8 +76,10 @@ impl FormState {
             .cloned()
             .unwrap_or_default()
         {
-            if let Some(value) = self.values.get_mut(field_index) {
-                *value = data.get(&source_column).cloned().unwrap_or_default();
+            if let Some(source_value) = data.get(&source_column)
+                && let Some(value) = self.values.get_mut(field_index)
+            {
+                *value = source_value.clone();
             }
         }
     }

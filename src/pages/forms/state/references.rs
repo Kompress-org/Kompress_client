@@ -107,7 +107,13 @@ impl FormState {
             .filter(|(index, field)| {
                 field.is_link
                     && (!self.link_display_map.contains_key(index)
-                        || self.link_projection_fields.contains_key(index))
+                        || (self.link_projection_fields.contains_key(index)
+                            && !self.resolved_links.get(&field.data_key).is_some_and(|link| {
+                                link.saved.is_some()
+                                    && self.values.get(*index)
+                                        .and_then(|value| value.trim().parse::<i64>().ok())
+                                        == Some(link.id)
+                            })))
             })
             .filter_map(|(index, field)| {
                 Some(PendingLinkHydration {
@@ -290,11 +296,12 @@ impl FormState {
                 let saved = link.saved.as_ref()?;
                 let stored_id = self.values.get(field_index)?.parse::<i64>().ok()?;
                 (stored_id == link.id)
-                    .then(|| (field_index, saved.row_display_values.clone(), link.id))
+                    .then(|| (field_index, saved.row_display_values.clone(), link.id, saved.data.clone()))
             })
             .collect::<Vec<_>>();
-        for (field_index, display_values, id) in link_hydrations {
+        for (field_index, display_values, id, data) in link_hydrations {
             self.apply_link_hydration(field_index, &display_values, id);
+            self.apply_link_projection_hydration(field_index, &data);
         }
         Ok(())
     }

@@ -786,6 +786,125 @@ mod tests {
     }
 
     #[test]
+    fn loaded_link_projections_use_saved_data_without_another_lookup() {
+        use common::proto::komp_ac::tables_data::{
+            ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkUpdate,
+            ResolvedTableLinkVersion,
+        };
+
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "customer".to_string(),
+                    display_name: "customer".to_string(),
+                    data_key: "customer_id".to_string(),
+                    data_type: "int8".to_string(),
+                    is_link: true,
+                    is_computed: false,
+                    link_target_table: Some("customer".to_string()),
+                },
+                semantic_field("text"),
+            ],
+        );
+        state.set_link_projection_fields(HashMap::from([
+            (0, vec![(1, "vat".to_string())]),
+        ]));
+        let mut record = LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".to_string(), "7".to_string()),
+            ("customer_id".to_string(), "42".to_string()),
+        ]), 1);
+        record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
+            id: 42,
+            saved: Some(ResolvedTableLinkVersion {
+                version: 2,
+                data: HashMap::from([("vat".to_string(), "123".to_string())]),
+                row_display_values: vec!["Acme".to_string()],
+                ..Default::default()
+            }),
+            status: ResolvedTableLinkStatus::Superseded as i32,
+            newer: Some(ResolvedTableLinkUpdate {
+                version: 3,
+                data: HashMap::from([("vat".to_string(), "456".to_string())]),
+                ..Default::default()
+            }),
+        });
+
+        state.update_from_response(record).unwrap();
+
+        assert_eq!(state.field_value(1), "123");
+        assert_eq!(state.get_display_value_for_field(0), "Acme:42");
+        assert!(state.pending_link_hydrations().is_empty());
+
+        state.set_field_value(0, "43".to_string());
+        state.apply_link_hydration(0, &["Other".to_string()], 43);
+
+        assert_eq!(state.field_value(1), "");
+        assert_eq!(state.pending_link_hydrations(), vec![super::PendingLinkHydration {
+            field_index: 0,
+            table_name: "customer".to_string(),
+            id: 43,
+            version: 0,
+        }]);
+    }
+
+    #[test]
+    fn restricted_link_projections_preserve_omitted_values_without_another_lookup() {
+        use common::proto::komp_ac::tables_data::{
+            ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkVersion,
+        };
+
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "customer".to_string(),
+                    display_name: "customer".to_string(),
+                    data_key: "customer_id".to_string(),
+                    data_type: "int8".to_string(),
+                    is_link: true,
+                    is_computed: false,
+                    link_target_table: Some("customer".to_string()),
+                },
+                semantic_field("text"),
+            ],
+        );
+        state.set_link_projection_fields(HashMap::from([
+            (0, vec![(1, "vat".to_string())]),
+        ]));
+
+        for source_value in [None, Some(""), Some("456")] {
+            let mut record = LoadedFormRecord::from_position_response(HashMap::from([
+                ("id".to_string(), "7".to_string()),
+                ("customer_id".to_string(), "42".to_string()),
+                ("text".to_string(), "123".to_string()),
+            ]), 1);
+            record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
+                id: 42,
+                saved: Some(ResolvedTableLinkVersion {
+                    version: 2,
+                    data: source_value
+                        .map(|value| ("vat".to_string(), value.to_string()))
+                        .into_iter()
+                        .collect(),
+                    row_display_values: vec!["Acme".to_string()],
+                    ..Default::default()
+                }),
+                status: ResolvedTableLinkStatus::Restricted as i32,
+                ..Default::default()
+            });
+
+            state.update_from_response(record).unwrap();
+
+            assert_eq!(state.field_value(1), source_value.unwrap_or("123"));
+            assert_eq!(state.get_display_value_for_field(0), "Acme:42");
+            assert!(state.pending_link_hydrations().is_empty());
+        }
+    }
+
+    #[test]
     fn an_already_named_link_is_not_looked_up_again() {
         let mut state = FormState::new(
             "profile".to_string(),
