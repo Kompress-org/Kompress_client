@@ -92,6 +92,21 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
     };
 
     let target_path = target.path().to_string();
+    let child_values = if let GoToDefinition::ChildRow { foreign_key, .. } = &target {
+        let parent = state.form_state_for_path_ref(path).expect("resolved form exists");
+        let child_table = target_path.rsplit('/').next().unwrap();
+        let fields = state.form_navigation.tables.get(&parent.navigation_path())
+            .and_then(|table| table.children.get(&format!("{child_table}/{foreign_key}")));
+        match child_carry_values(parent, fields) {
+            Ok(values) => values,
+            Err(error) => {
+                state.interaction.command_message = error;
+                return RoutingOutcome::none();
+            }
+        }
+    } else {
+        HashMap::new()
+    };
     state.interaction.command_message = match target.record_id() {
         Some(record_id) => {
             crate::pages::forms::picker::set_pending_selection(
@@ -131,6 +146,7 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
                             parent_id.to_string(),
                         )]),
                     },
+                    child_values,
                 );
             } else {
                 crate::pages::forms::picker::set_pending_new_entry(state, target_path.clone());
@@ -140,6 +156,22 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
     };
 
     RoutingOutcome::effect(AppAction::Navigate(AppView::Form(target_path)))
+}
+
+fn child_carry_values(
+    parent: &FormState,
+    fields: Option<&std::collections::BTreeMap<String, String>>,
+) -> Result<HashMap<String, String>, String> {
+    fields.into_iter().flatten().map(|(target, source)| {
+        let index = parent.fields.iter().position(|field| field.data_key == *source)
+            .ok_or_else(|| format!("Child carry source field not found: {source}"))?;
+        if parent.is_child_reference(index) || parent.is_reference_display(index) {
+            return Err(format!("Child carry source must be a data field: {source}"));
+        }
+        let value = parent.canonical_server_value(index, &parent.values[index])
+            .map_err(|error| format!("Child carry source {source}: {error}"))?;
+        Ok((target.clone(), value))
+    }).collect()
 }
 
 /// The reference a form field belongs to: the field itself when it is the
@@ -191,6 +223,30 @@ mod tests {
             read_only_fields: vec![2],
         }]);
         form_state
+    }
+
+    #[test]
+    fn child_carry_captures_only_mapped_parent_fields() {
+        let mut parent = form_state();
+        parent.values[0] = "Order description".to_string();
+        parent.values[1] = "42".to_string();
+        let fields = std::collections::BTreeMap::from([
+            ("description".to_string(), "name".to_string()),
+        ]);
+        let values = super::child_carry_values(&parent, Some(&fields)).unwrap();
+        parent.values[0] = "Changed later".to_string();
+        assert_eq!(values, std::collections::HashMap::from([
+            ("description".to_string(), "Order description".to_string()),
+        ]));
+        assert!(super::child_carry_values(&parent, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn child_carry_rejects_unknown_parent_fields() {
+        let fields = std::collections::BTreeMap::from([
+            ("description".to_string(), "missing".to_string()),
+        ]);
+        assert!(super::child_carry_values(&form_state(), Some(&fields)).is_err());
     }
 
     #[test]

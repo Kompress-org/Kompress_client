@@ -39,6 +39,7 @@ mod tests {
             requires_currency: matches!(name, "money" | "accounting"),
             creation_only: matches!(name, "account" | "accounting"),
             allows_quantity_ledger: matches!(name, "money" | "numeric" | "int" | "bigint"),
+            allows_boolean_ledger: name == "boolean",
             group: String::new(),
             generated_columns: Vec::new(),
         })

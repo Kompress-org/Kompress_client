@@ -1302,4 +1302,62 @@ mod tests {
 
         assert_eq!(state.field_value(0), "");
     }
+
+    #[test]
+    fn child_carry_overrides_row_carry_and_is_unsaved() {
+        let mut state = invoice_lines_fixture();
+        state.values[0] = "Previous child".to_string();
+        state.begin_new_row();
+        state.apply_child_carry_values(&HashMap::from([
+            ("document_number".to_string(), "Parent document".to_string()),
+        ])).unwrap();
+        assert_eq!(state.field_value(0), "Parent document");
+        assert!(state.has_unsaved_changes());
+    }
+
+    #[test]
+    fn child_carry_formats_dates_and_leaves_existing_rows_alone() {
+        let mut state = invoice_lines_fixture();
+        state.begin_new_row();
+        let values = HashMap::from([("issue_date".to_string(), "2026-09-05".to_string())]);
+        state.apply_child_carry_values(&values).unwrap();
+        assert_eq!(state.canonical_server_value(2, &state.values[2]).unwrap(), "2026-09-05");
+        state.id = 42;
+        let before = state.values.clone();
+        assert!(state.apply_child_carry_values(&values).is_err());
+        assert_eq!(state.values, before);
+    }
+
+    #[test]
+    fn child_carry_validates_all_targets_before_writing() {
+        let mut state = invoice_lines_fixture();
+        state.begin_new_row();
+        let before = state.values.clone();
+        assert!(state.apply_child_carry_values(&HashMap::from([
+            ("document_number".to_string(), "Parent document".to_string()),
+            ("missing".to_string(), "value".to_string()),
+        ])).is_err());
+        assert_eq!(state.values, before);
+        state.fields[0].is_computed = true;
+        assert!(state.apply_child_carry_values(&HashMap::from([
+            ("document_number".to_string(), "Parent document".to_string()),
+        ])).is_err());
+        assert_eq!(state.values, before);
+    }
+
+    #[test]
+    fn child_carry_cannot_overwrite_the_parent_filter() {
+        let mut state = invoice_lines_fixture();
+        state.active_filter = Some(FormFilter {
+            free_query: String::new(),
+            constraints: Vec::new(),
+            order: None,
+            locked_values: HashMap::from([("document_number".to_string(), "Parent A".to_string())]),
+        });
+        state.begin_new_row();
+        assert!(state.apply_child_carry_values(&HashMap::from([
+            ("document_number".to_string(), "Parent B".to_string()),
+        ])).is_err());
+        assert_eq!(state.field_value(0), "Parent A");
+    }
 }

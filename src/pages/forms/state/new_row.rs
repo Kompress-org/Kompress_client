@@ -91,6 +91,28 @@ impl FormState {
             && !self.server_owned_fields.contains(&index)
     }
 
+    pub fn apply_child_carry_values(&mut self, values: &HashMap<String, String>) -> Result<(), String> {
+        if self.id != 0 {
+            return Err("Child carry can only fill a new entry".to_string());
+        }
+        let resolved = values.iter().map(|(key, stored)| {
+            let index = self.fields.iter().position(|field| field.data_key == *key)
+                .ok_or_else(|| format!("Child carry target field not found: {key}"))?;
+            if !self.is_carry_writable(index) {
+                return Err(format!("Child carry target is not editable: {key}"));
+            }
+            let value = self.editor_value_from_server(index, stored)
+                .map_err(|error| format!("Child carry target {key}: {error}"))?;
+            self.canonical_server_value(index, &value)
+                .map_err(|error| format!("Child carry target {key}: {error}"))?;
+            Ok((index, value))
+        }).collect::<Result<Vec<_>, String>>()?;
+        for (index, value) in resolved {
+            self.set_field_value_with_mode(index, value, true);
+        }
+        Ok(())
+    }
+
     /// Record what the user just entered so a `sticky` rule can hand it back on
     /// a later row. Only the editor's own write path calls this, so a value put
     /// there by a script, a filter or a rule never counts as something typed.

@@ -52,3 +52,13 @@ column = "start"
 #   :carry line_number default
 #   :carry-reset
 #   :carry-save
+
+# When opening a [children] link, fill child fields from the current parent.
+# The relationship key is "child_table/foreign_key"; each entry is
+# child_field = "parent_field". These values override ordinary carry/defaults,
+# remain editable, and are preserved while browsing this parent's children.
+# An existing unsaved child draft is resumed without overwriting its edits.
+# Configure these mappings here, then restart the client.
+# [tables."sales/orders".children."order_items/orders_id"]
+# document_number = "document_number"
+# accounting_date = "order_date"

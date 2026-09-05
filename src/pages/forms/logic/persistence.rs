@@ -33,6 +33,7 @@ pub struct FormSaveRequest {
 #[derive(Debug, Clone)]
 pub struct AsyncFormSaveResult {
     pub path: String,
+    pub draft_keys: Vec<crate::state::app::state::FormDraftKey>,
     pub editor_instance: EditorInstanceId,
     pub outcome: SaveOutcome,
     pub edit_version: u64,
@@ -468,6 +469,7 @@ pub async fn execute_save_request(
     grpc_client: &mut GrpcClient,
 ) -> Result<AsyncFormSaveResult> {
     let mut form_state = request.form_state;
+    let draft_keys = AppState::draft_keys_for_form(&request.path, &form_state);
     let previous_journal_id = form_state.journal_id;
     if !form_state.table_scripts.is_empty() {
         scripts::refresh_script_context(grpc_client, &mut form_state)
@@ -482,6 +484,7 @@ pub async fn execute_save_request(
 
     Ok(AsyncFormSaveResult {
         path: request.path,
+        draft_keys,
         editor_instance: request.editor_instance,
         outcome,
         edit_version: request.edit_version,
@@ -526,6 +529,8 @@ pub async fn save(
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
+    let draft_keys = app_state.form_state_for_path_ref(path)
+        .map(|form| AppState::draft_keys_for_form(path, form)).unwrap_or_default();
     let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
         let previous_journal_id = fs.journal_id;
         let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
@@ -541,6 +546,9 @@ pub async fn save(
         (SaveOutcome::NoChange, None)
     };
 
+    for key in draft_keys {
+        app_state.form_drafts.remove(&key);
+    }
     let Some((saved_id, previous_journal_id, journal_id)) = saved_row else {
         app_state.clear_form_draft_for_current_row(path);
         return Ok(None);

@@ -56,6 +56,30 @@ mod tests {
     }
 
     #[test]
+    fn child_carry_maps_fields_per_relationship() {
+        let config = config(r#"
+            [tables."sales/orders".children."items/orders_id"]
+            accounting_date = "order_date"
+            [tables."sales/orders".children."items/source_order_id"]
+            description = "name"
+        "#);
+        let children = &config.tables["sales/orders"].children;
+        assert_eq!(children["items/orders_id"]["accounting_date"], "order_date");
+        assert_eq!(children["items/source_order_id"]["description"], "name");
+    }
+
+    #[test]
+    fn child_carry_rejects_incomplete_relationships_and_blank_fields() {
+        for contents in [
+            "[tables.\"sales/orders\".children.items]\ndate = \"date\"",
+            "[tables.\"sales/orders\".children.\"items/orders_id\"]\ndate = \" \"",
+            "[tables.\"sales/orders\".children.\"items/orders_id\"]\n\"\" = \"date\"",
+        ] {
+            assert!(toml::from_str::<FormNavigationConfig>(contents).unwrap().validate().is_err());
+        }
+    }
+
+    #[test]
     fn a_table_inherits_the_global_cursor_and_keeps_its_own_fields() {
         let config = config(
             r#"

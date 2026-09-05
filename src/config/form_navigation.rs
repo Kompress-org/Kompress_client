@@ -33,6 +33,8 @@ pub struct TableBehaviour {
     /// that are absent stay as a new row left them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, FieldBehaviour>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub children: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// Where the cursor lands after a form row changes: which field, and which
@@ -330,6 +332,15 @@ impl FormNavigationConfig {
             }
             if table.fields.keys().any(|key| key.trim().is_empty()) {
                 bail!("tables.{path}.fields must be keyed by field name");
+            }
+            for (relationship, fields) in &table.children {
+                let parts = relationship.split('/').collect::<Vec<_>>();
+                if parts.len() != 2 || parts.iter().any(|part| part.trim().is_empty()) {
+                    bail!("tables.{path}.children key '{relationship}' must use 'child_table/foreign_key'");
+                }
+                if fields.iter().any(|(target, source)| target.trim().is_empty() || source.trim().is_empty()) {
+                    bail!("tables.{path}.children.{relationship} must map child field names to parent field names");
+                }
             }
         }
         Ok(())

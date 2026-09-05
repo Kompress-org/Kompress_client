@@ -219,15 +219,20 @@ pub async fn apply_pending_selection(
                 "table" => format!("{profile_name}/{table_name}")
             )
         }
-        PendingFormTarget::FilteredNewEntry(filter) => {
+        PendingFormTarget::FilteredNewEntry { filter, values } => {
+            let mut next = app_state.form_state_for_path_ref(path).cloned()
+                .context("Form state not found for child entry navigation")?;
+            crate::services::ui_service::UiService::apply_form_filter(
+                grpc_client,
+                &mut next,
+                filter,
+                crate::services::ui_service::FormFilterInitialPosition::NewEntry,
+            )
+            .await?;
+            next.apply_child_carry_values(&values).map_err(anyhow::Error::msg)?;
+            *app_state.form_state_for_path(path).context("Child form state disappeared")? = next;
+            app_state.apply_form_draft_for_current_row(path);
             if let Some(form_state) = app_state.form_state_for_path(path) {
-                crate::services::ui_service::UiService::apply_form_filter(
-                    grpc_client,
-                    form_state,
-                    filter,
-                    crate::services::ui_service::FormFilterInitialPosition::NewEntry,
-                )
-                .await?;
                 crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
             }
             let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
@@ -308,9 +313,10 @@ pub fn set_pending_filtered_new_entry(
     app_state: &mut AppState,
     path: String,
     filter: crate::pages::forms::FormFilter,
+    values: HashMap<String, String>,
 ) {
     app_state.pending_form_picker_selection = Some(PendingFormPickerSelection {
         path,
-        target: PendingFormTarget::FilteredNewEntry(filter),
+        target: PendingFormTarget::FilteredNewEntry { filter, values },
     });
 }

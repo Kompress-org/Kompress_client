@@ -40,6 +40,7 @@ use tui_pages::{CompletionEntry, KeyMenuData, PromptData};
 pub enum FormDraftKey {
     Position { path: String, position: u64 },
     RecordId { path: String, id: i64 },
+    ChildNewEntry { path: String, parents: Vec<(String, String)> },
 }
 
 pub struct UiState {
@@ -212,7 +213,10 @@ pub enum PendingFormTarget {
     Record(i64),
     NewEntry,
     PrefilledNewEntry(HashMap<String, String>),
-    FilteredNewEntry(crate::pages::forms::FormFilter),
+    FilteredNewEntry {
+        filter: crate::pages::forms::FormFilter,
+        values: HashMap<String, String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -616,7 +620,19 @@ impl AppState {
         Ok(true)
     }
 
-    fn draft_keys_for_form(path: &str, form_state: &FormState) -> Vec<FormDraftKey> {
+    pub(crate) fn draft_keys_for_form(path: &str, form_state: &FormState) -> Vec<FormDraftKey> {
+        if let Some(filter) = &form_state.active_filter {
+            if form_state.id > 0 {
+                return vec![FormDraftKey::RecordId { path: path.to_string(), id: form_state.id }];
+            }
+            if !filter.locked_values.is_empty() {
+                let mut parents = filter.locked_values.iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect::<Vec<_>>();
+                parents.sort_unstable();
+                return vec![FormDraftKey::ChildNewEntry { path: path.to_string(), parents }];
+            }
+        }
         let mut keys = vec![FormDraftKey::Position {
             path: path.to_string(),
             position: form_state.current_position,
@@ -633,10 +649,13 @@ impl AppState {
     pub fn cache_form_draft_for_path(&mut self, path: &str) {
         let Some((keys, draft, has_unsaved_changes)) =
             self.form_state_for_path_ref(path).map(|form_state| {
+                let mut draft = form_state.clone();
+                draft.recompute_unsaved_changes();
+                let has_unsaved_changes = draft.has_unsaved_changes();
                 (
                     Self::draft_keys_for_form(path, form_state),
-                    form_state.clone(),
-                    form_state.has_unsaved_changes(),
+                    draft,
+                    has_unsaved_changes,
                 )
             })
         else {
@@ -683,19 +702,9 @@ impl AppState {
             return false;
         };
 
-        let position_key = FormDraftKey::Position {
-            path: path.to_string(),
-            position,
-        };
-        let id_key = (id > 0).then(|| FormDraftKey::RecordId {
-            path: path.to_string(),
-            id,
-        });
-
-        let draft = self
-            .form_drafts
-            .get(&position_key)
-            .or_else(|| id_key.as_ref().and_then(|key| self.form_drafts.get(key)))
+        let keys = Self::draft_keys_for_form(path, self.form_state_for_path_ref(path).unwrap());
+        let draft = keys.iter()
+            .find_map(|key| self.form_drafts.get(key).filter(|draft| draft.id == id))
             .cloned();
 
         let Some(draft) = draft else {
@@ -776,18 +785,31 @@ impl AppState {
             }
             | FormDraftKey::RecordId {
                 path: draft_path, ..
+            }
+            | FormDraftKey::ChildNewEntry {
+                path: draft_path, ..
             } => draft_path == path,
         })
     }
 
     pub fn form_draft_positions_for_path(&self, path: &str) -> Vec<u64> {
+        let current = self.form_state_for_path_ref(path);
         self.form_drafts
-            .keys()
-            .filter_map(|key| match key {
+            .iter()
+            .filter_map(|(key, draft)| match key {
                 FormDraftKey::Position {
                     path: draft_path,
                     position,
-                } if draft_path == path => Some(*position),
+                } if draft_path == path && current.is_none_or(|form| form.active_filter == draft.active_filter) => Some(*position),
+                FormDraftKey::ChildNewEntry { path: draft_path, .. }
+                    if draft_path == path && current.is_some_and(|form| {
+                        form.active_filter.as_ref().map(|filter| &filter.locked_values)
+                            == draft.active_filter.as_ref().map(|filter| &filter.locked_values)
+                    }) => current.map(|form| form.total_count + 1),
+                FormDraftKey::RecordId { path: draft_path, .. }
+                    if draft_path == path && current.is_some_and(|form| {
+                        form.active_filter.is_some() && form.active_filter == draft.active_filter
+                    }) => Some(draft.current_position),
                 _ => None,
             })
             .collect::<BTreeSet<_>>()

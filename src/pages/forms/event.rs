@@ -165,6 +165,9 @@ pub fn apply_async_save_result(
             form_state.row_revision = result.row_revision;
         }
     }
+    for key in &result.draft_keys {
+        app_state.form_drafts.remove(key);
+    }
     app_state.clear_form_draft(&result.path, result.current_position, result.id);
 
     for (instance, editor) in &mut app_state.form_editor {
