@@ -405,7 +405,7 @@ impl CarryPicker {
         self.searching = false;
         match action {
             "field" if self.step == Step::Source => { self.source_field = index; self.select_source(); }
-            "field" => { self.target_field = index; self.apply_mapping()?; }
+            "field" => { self.target_field = index; self.apply_mapping()?; self.step = Step::Source; }
             "side" => self.step = if self.step == Step::Source { Step::Target } else { Step::Source },
             "destination" => { self.popup_return = self.step; self.step = Step::Destination; },
             "rule" => self.edit_rule(),
@@ -488,6 +488,12 @@ pub fn route_command(state: &mut AppState, focus: &mut ClientFocusManager, comma
             return true;
         }
         C::CarryRule if carry.step == Step::Target => { carry.toolbar = false; carry.edit_rule(); }
+        C::CarryDeleteRule if carry.step == Step::Target && !carry.toolbar => {
+            let rule = carry.rule;
+            carry.rule = RULES.len() - 1;
+            if let Err(error) = carry.apply_mapping() { carry.message = error.to_string(); }
+            carry.rule = rule;
+        }
         C::CarrySearch => { carry.toolbar = false; carry.searching = true; }
         _ => return true,
     }
@@ -713,11 +719,10 @@ mod tests {
         let mut picker = picker();
         picker.select_source();
         assert_eq!(picker.step, Step::Target);
-        picker.target_field = 1;
-        picker.apply_mapping().unwrap();
+        picker.select("field", 1).unwrap();
         assert_eq!(picker.target.as_ref().unwrap().values[1], "INV-009");
         assert_eq!(picker.source.values[1], "Delivery");
-        assert_eq!(picker.step, Step::Target);
+        assert_eq!(picker.step, Step::Source);
         assert_eq!(picker.rules()["description"].source.as_deref(), Some("number"));
     }
 
@@ -777,6 +782,34 @@ mod tests {
     }
 
     #[test]
+    fn delete_rule_only_removes_the_selected_destination_mapping() {
+        use crate::interaction::action::{KeybindActionCommand as C, KeybindDefaults as N};
+        let mut carry = picker();
+        carry.select_source();
+        carry.apply_mapping().unwrap();
+        carry.target_field = 1;
+        carry.apply_mapping().unwrap();
+        let mut state = app(form(), 0);
+        state.carry_picker = Some(carry);
+        let mut focus = ClientFocusManager::default();
+        focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
+
+        route_navigation(&mut state, &mut focus, &N::Left);
+        route_command(&mut state, &mut focus, &C::CarryDeleteRule);
+        assert_eq!(state.carry_picker.as_ref().unwrap().rules().len(), 2);
+        route_navigation(&mut state, &mut focus, &N::Right);
+        route_command(&mut state, &mut focus, &C::CarryDeleteRule);
+
+        let carry = state.carry_picker.as_ref().unwrap();
+        assert!(carry.rules().contains_key("number"));
+        assert!(!carry.rules().contains_key("description"));
+        assert_eq!(carry.target.as_ref().unwrap().values[1], "");
+        assert_eq!(carry.step, Step::Target);
+        assert_eq!(carry.rule, 0);
+        assert_eq!(carry.message, "Unsaved changes");
+    }
+
+    #[test]
     fn library_picker_navigation_and_search_activate_carry_fields() {
         use tui_pages::{InteractionIntent, InteractionMovement, PickerEffect};
         let mut state = app(form(), 0);
@@ -800,6 +833,8 @@ mod tests {
         let carry = state.carry_picker.as_ref().unwrap();
         assert_eq!(carry.target.as_ref().unwrap().values[0], "Delivery");
         assert_eq!(carry.source.values[0], "INV-009");
+        assert_eq!(carry.step, Step::Source);
+        assert_eq!(focus.with_picker(|menu| selection(menu).map(|(_, index)| index)), Some(Some(1)));
     }
 
     #[test]

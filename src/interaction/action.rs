@@ -8,6 +8,7 @@ use tui_pages::canvas::CanvasAction;
 pub enum KeybindActionCommand {
     EnterCommandMode,
     CarryRule,
+    CarryDeleteRule,
     CarryNextAction,
     CarryPreviousAction,
     CarrySearch,

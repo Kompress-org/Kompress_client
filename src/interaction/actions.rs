@@ -82,6 +82,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         BindableActionInfo::new(cmd(KeybindActionCommand::CarryNextAction), "carry_next_action", "Next carry action").modes(&["carry"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::CarryPreviousAction), "carry_previous_action", "Previous carry action").modes(&["carry"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::CarryRule), "carry_rule", "Choose carry rule").modes(&["carry"]),
+        BindableActionInfo::new(cmd(KeybindActionCommand::CarryDeleteRule), "carry_delete_rule", "Delete carry rule").modes(&["carry"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::CarrySearch), "carry_search", "Find carry field").modes(&["carry"]),
         // --- General-mode navigation ---
         BindableActionInfo::new(nav(KeybindDefaults::Up), "nav_up", "Move up").modes(GENERAL),
@@ -423,6 +424,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     bind(&mut reg, "carry", "ctrl+n", cmd(KeybindActionCommand::CarryNextAction));
     bind(&mut reg, "carry", "ctrl+p", cmd(KeybindActionCommand::CarryPreviousAction));
     bind(&mut reg, "carry", "r", cmd(KeybindActionCommand::CarryRule));
+    bind(&mut reg, "carry", "d", cmd(KeybindActionCommand::CarryDeleteRule));
     bind(&mut reg, "carry", "/", cmd(KeybindActionCommand::CarrySearch));
 
     // Canvas modal maps exist but stay empty: the canvas engine owns them.
@@ -512,6 +514,7 @@ mod tests {
             ('k', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up))),
             ('n', KeyModifiers::CONTROL, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryNextAction))),
             ('x', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryRule))),
+            ('d', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryDeleteRule))),
             ('/', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarrySearch))),
         ] {
             assert_eq!(pipeline.process(KeyEvent::new(KeyCode::Char(key), modifiers), &["carry"], false), PipelineResponse::Execute(expected));
