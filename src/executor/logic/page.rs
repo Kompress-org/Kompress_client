@@ -169,6 +169,21 @@ impl ActionExecutor {
             }
         }
 
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormFilter))) {
+            if let Page::Form(path) = &router.current {
+                let result = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(
+                        crate::pages::forms::picker::apply_last_picker_filter(state, grpc, path),
+                    )
+                });
+                state.interaction.command_message = match result {
+                    Ok(()) => "Applied form filter".to_string(),
+                    Err(error) => format!("Failed to apply form filter: {error}"),
+                };
+            }
+            return RoutingOutcome::none();
+        }
+
         if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormSearch))) {
             if let Page::Form(path) = &router.current {
                 let path = path.clone();

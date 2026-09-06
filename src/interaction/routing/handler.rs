@@ -136,6 +136,7 @@ impl ActionDecider {
                     KeybindAction::CommandLine(KeybindActionCommand::PickerToggle)
                         | KeybindAction::CommandLine(KeybindActionCommand::PickerToggleCurrent)
                         | KeybindAction::CommandLine(KeybindActionCommand::FormSearch)
+                        | KeybindAction::CommandLine(KeybindActionCommand::FormFilter)
                         | KeybindAction::CommandLine(KeybindActionCommand::ToggleGridView)
                 ) {
                     return ActionResolution::PageLogic {

@@ -353,10 +353,22 @@ pub fn select_picker_entry(
         return None;
     }
 
+    let filter = orchestrator.with_picker(|picker| {
+        crate::pages::forms::picker::active_filter_from_current_table_picker(state, picker)
+            .zip(crate::pages::forms::picker::selected_hit_filter_offset(picker))
+    }).flatten();
     let (table_name, record_id) = orchestrator
         .with_picker(crate::pages::forms::picker::selected_hit_target)
         .flatten()?;
     let target_path = format!("{}/{}", profile_name, table_name);
+
+    if form_picker.search_scope == crate::picker::FormPickerSearchScope::CurrentTable {
+        if let Some((filter, offset)) = filter {
+            state.picker_filter_queries.insert(current_path.clone(), (filter, record_id, offset));
+        } else {
+            state.picker_filter_queries.remove(&current_path);
+        }
+    }
 
     orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
 

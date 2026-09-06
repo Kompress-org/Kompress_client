@@ -333,6 +333,22 @@ fn picker_toggle_becomes_page_logic() {
 }
 
 #[test]
+fn filter_becomes_page_logic() {
+    let action = ResolvedAction::Keybind(KeybindAction::CommandLine(
+        KeybindActionCommand::FormFilter,
+    ));
+    let resolution = resolve(
+        action.clone(),
+        FocusTarget::CanvasField(0),
+        PageIdentifier::Form("profile/table".to_string()),
+    );
+    assert!(matches!(
+        resolution,
+        ActionResolution::PageLogic { action: routed, .. } if routed == action
+    ));
+}
+
+#[test]
 fn picker_toggle_current_becomes_page_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::CommandLine(

@@ -266,7 +266,7 @@ impl ActionExecutor {
                             // recognized and consumed without an effect.
                             RoutingOutcome::none()
                         }
-                        KeybindActionCommand::ToggleGridView => RoutingOutcome::none(),
+                        KeybindActionCommand::ToggleGridView | KeybindActionCommand::FormFilter => RoutingOutcome::none(),
                         KeybindActionCommand::KeybindingsPicker => {
                             Self::show_keybindings_picker(state, orchestrator, config);
                             RoutingOutcome::none()

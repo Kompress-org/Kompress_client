@@ -1,3 +1,27 @@
+pub async fn apply_last_picker_filter(
+    app_state: &mut AppState,
+    grpc_client: &mut GrpcClient,
+    path: &str,
+) -> Result<()> {
+    let (filter, record_id, offset) = app_state.picker_filter_queries.get(path).cloned()
+        .context("Select a current-table picker search result before using :filter")?;
+    let mut next = app_state.form_state_for_path_ref(path).cloned()
+        .context("Current form state was not found")?;
+    if next.is_search {
+        anyhow::bail!("Select a search result before using :filter");
+    }
+    crate::services::ui_service::UiService::apply_form_filter(
+        grpc_client, &mut next, filter,
+        crate::services::ui_service::FormFilterInitialPosition::Selected { record_id, offset },
+    ).await?;
+    app_state.cache_form_draft_for_path(path);
+    *app_state.form_state_for_path(path).context("Current form disappeared")? = next;
+    app_state.apply_form_draft_for_current_row(path);
+    crate::pages::forms::cursor::apply_navigation_cursor(app_state, path);
+    let _ = runtime::schedule_full_computed_refresh(grpc_client, app_state, path);
+    Ok(())
+}
+
 pub fn selected_hit_target(picker: &PickerData) -> Option<(String, i64)> {
     let entry = picker.selected_entry()?;
     let table_name = entry

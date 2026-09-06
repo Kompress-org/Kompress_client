@@ -206,6 +206,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Open the current table search form",
         ).modes(NOR),
         BindableActionInfo::new(
+            cmd(KeybindActionCommand::FormFilter),
+            "filter",
+            "Apply the last current-table picker search as a form filter",
+        ).modes(NOR),
+        BindableActionInfo::new(
             cmd(KeybindActionCommand::ToggleGridView),
             "toggle_grid_view",
             "Toggle the editable table grid",

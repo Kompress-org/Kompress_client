@@ -57,6 +57,17 @@ mod exact_alias {
     };
 
     #[test]
+    fn filter_resolves_to_explicit_form_filter() {
+        let mut resolver = make_resolver();
+        assert!(matches!(
+            resolver.process("filter"),
+            CommandResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::FormFilter,
+            )))
+        ));
+    }
+
+    #[test]
     fn save_alias_resolves_to_save() {
         let mut resolver = make_resolver();
         let response = resolver.process("save");

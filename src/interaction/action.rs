@@ -23,6 +23,7 @@ pub enum KeybindActionCommand {
     PickerToggle,
     PickerToggleCurrent,
     FormSearch,
+    FormFilter,
     ToggleGridView,
     KeybindingsPicker,
     Print,
