@@ -147,6 +147,48 @@ mod tests {
     }
 
     #[test]
+    fn command_submit_accepts_highlighted_completion() {
+        for (input, completion) in [("them", "theme"), ("theme ab", "theme abc")] {
+            let mut command_bar = command_bar();
+            command_bar.input_mut().set_text(input);
+            command_bar.set_completions(vec![
+                tui_pages::CompletionEntry::new("abc", "").with_insert_text(completion),
+            ]);
+
+            assert_eq!(command_bar.submit(), completion);
+            assert_eq!(command_bar.text(), completion);
+            command_bar.clear();
+            assert!(command_bar.history_previous());
+            assert_eq!(command_bar.text(), completion);
+        }
+    }
+
+    #[test]
+    fn command_submit_keeps_the_cycled_completion() {
+        let mut command_bar = command_bar();
+        command_bar.input_mut().set_text("theme ab");
+        command_bar.set_completions(vec![
+            tui_pages::CompletionEntry::new("abc", "").with_insert_text("theme abc"),
+            tui_pages::CompletionEntry::new("abd", "").with_insert_text("theme abd"),
+        ]);
+        assert!(command_bar.completion_next());
+        assert!(command_bar.completion_next());
+
+        assert_eq!(command_bar.submit(), "theme abd");
+    }
+
+    #[test]
+    fn command_submit_preserves_unmatched_and_empty_input() {
+        let mut command_bar = command_bar();
+        command_bar.input_mut().set_text("theme custom");
+        assert_eq!(command_bar.submit(), "theme custom");
+
+        command_bar.clear();
+        command_bar.set_completions(vec![tui_pages::CompletionEntry::new("archive", "")]);
+        assert_eq!(command_bar.submit(), "");
+    }
+
+    #[test]
     fn command_history_restores_the_draft_after_newest_entry() {
         let mut command_bar = command_bar();
         command_bar.input_mut().set_text("write");

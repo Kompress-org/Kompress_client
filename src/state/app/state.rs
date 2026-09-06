@@ -134,6 +134,14 @@ impl CommandBarState {
     }
 
     pub fn submit(&mut self) -> String {
+        if !self.text().trim().is_empty() {
+            if let Some(insert_text) = self.completions().selected_entry()
+                .map(|entry| entry.insert_text.clone())
+            {
+                self.prompt.input_mut().set_text(insert_text);
+                self.prompt.input_mut().enter_edit_mode();
+            }
+        }
         self.prompt.submit()
     }
 
