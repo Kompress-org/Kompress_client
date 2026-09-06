@@ -7,7 +7,6 @@ use crate::pages::print::{PrintPreviewState, PrintState};
 use crate::picker::ClientPickerExt;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use anyhow::Context;
 
 enum AdminPickerSelection {
     Row((String, String, i64)),
@@ -354,14 +353,6 @@ pub fn select_picker_entry(
         return None;
     }
 
-    let active_filter = orchestrator
-        .with_picker(|picker| {
-            crate::pages::forms::picker::active_filter_from_current_table_picker(state, picker)
-        })
-        .flatten();
-    let filter_offset = orchestrator
-        .with_picker(crate::pages::forms::picker::selected_hit_filter_offset)
-        .flatten();
     let (table_name, record_id) = orchestrator
         .with_picker(crate::pages::forms::picker::selected_hit_target)
         .flatten()?;
@@ -374,43 +365,7 @@ pub fn select_picker_entry(
         return Some(AppAction::Navigate(AppView::Form(target_path)));
     }
 
-    if let (Some(filter), Some(offset)) = (active_filter, filter_offset) {
-        state.cache_form_draft_for_path(&current_path);
-        let result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                let form_state = state
-                    .form_state_for_path(&current_path)
-                    .context("Current form state was not found")?;
-                crate::services::ui_service::UiService::apply_form_filter(
-                    grpc,
-                    form_state,
-                    filter,
-                    crate::services::ui_service::FormFilterInitialPosition::Selected {
-                        record_id,
-                        offset,
-                    },
-                )
-                .await
-            })
-        });
-        match result {
-            Ok(()) => {
-                state.apply_form_draft_for_current_row(&current_path);
-                let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(
-                    grpc,
-                    state,
-                    &current_path,
-                );
-                state.interaction.command_message = "Applied form filter".to_string();
-            }
-            Err(error) => {
-                state.interaction.command_message =
-                    format!("Failed to apply form filter: {}", error);
-            }
-        }
-        return None;
-    }
-
+    state.cache_form_draft_for_path(&current_path);
     if let Some(form_state) = state.form_state_for_path(&current_path) {
         form_state.active_filter = None;
     }
