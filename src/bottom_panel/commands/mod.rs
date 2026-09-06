@@ -82,8 +82,10 @@ pub fn completions(
     context: &CommandCompletionContext<'_>,
 ) -> Vec<CompletionEntry> {
     let input = input.trim_start();
-    if let Some((command, arguments)) = contextual_command(input) {
-        return command.complete(arguments, context);
+    if input.contains(char::is_whitespace) {
+        if let Some((command, arguments)) = contextual_command(input) {
+            return command.complete(arguments, context);
+        }
     }
 
     let action_registry = actions::action_registry();
@@ -205,6 +207,39 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "carry"));
         assert!(entries.iter().any(|entry| entry.value == "carry-save"));
         assert!(entries.iter().any(|entry| entry.value == "exchange-rates"));
+    }
+
+    #[test]
+    fn exact_command_names_keep_command_completions_until_whitespace() {
+        let registry = command_registry::system_defaults();
+        let context = context(&[], &[]);
+
+        for command in super::COMMANDS {
+            let entries = completions(command.name(), &registry, &context);
+
+            assert!(entries.iter().any(|entry| entry.value == command.name()));
+            assert!(entries.iter().all(|entry| entry.insert_text.starts_with(command.name())));
+        }
+    }
+
+    #[test]
+    fn whitespace_after_command_name_starts_argument_completions() {
+        let themes = vec!["gruvbox".to_string()];
+        let columns = vec!["amount".to_string()];
+        let mut context = context(&themes, &[]);
+        context.form_columns = &columns;
+        let registry = command_registry::system_defaults();
+
+        for (input, value, insert_text) in [
+            ("theme ", "gruvbox", "theme gruvbox"),
+            ("carry ", "amount", "carry amount"),
+        ] {
+            let entries = completions(input, &registry, &context);
+
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].value, value);
+            assert_eq!(entries[0].insert_text, insert_text);
+        }
     }
 
     #[test]
