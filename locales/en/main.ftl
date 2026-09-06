@@ -282,6 +282,7 @@ dialog-close-unsaved-buffer-message = Throw away unsaved changes and close this 
 # --- Intro page buttons (src/pages/intro) ---------------------------------
 intro-forms-title = Forms
 intro-workspace = Workspace: { $profile }
+intro-theme = Theme: { $name }
 intro-table-number-hint = Type a table number, then press Enter
 intro-table-number-invalid = Table number { $number } is not available.
 intro-btn-continue = Open forms

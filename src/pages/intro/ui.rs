@@ -57,6 +57,14 @@ pub fn render_intro(
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(rows[0]);
     f.render_widget(Paragraph::new(title), header[0]);
+    f.render_widget(
+        Paragraph::new(crate::tr!(
+            "intro-theme",
+            "name" => app_state.theme_manager.current().name().to_string()
+        ))
+        .style(theme.muted),
+        rows[1],
+    );
 
     if let Some(username) = app_state.auth_state.decoded_username.as_deref() {
         let role = app_state
