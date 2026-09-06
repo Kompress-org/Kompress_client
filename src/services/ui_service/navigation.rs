@@ -58,6 +58,10 @@ impl UiService {
     ) -> Result<String> {
         use common::proto::komp_ac::tables_data::RowIdDirection;
 
+        if form_state.id == 0 && delta < 0 {
+            return Self::load_last_table_data(grpc_client, form_state).await;
+        }
+
         let direction = if delta < 0 {
             RowIdDirection::Previous
         } else {
@@ -65,10 +69,6 @@ impl UiService {
         };
         let anchor_id = if form_state.id > 0 {
             form_state.id
-        } else if delta < 0 {
-            i64::try_from(form_state.total_count)
-                .context("Last form row id exceeds the supported range")?
-                .saturating_add(1)
         } else {
             0
         };

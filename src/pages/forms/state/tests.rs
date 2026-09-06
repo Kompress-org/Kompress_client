@@ -1156,6 +1156,26 @@ mod tests {
     }
 
     #[test]
+    fn begin_new_row_marks_the_new_entry_slot_as_loaded() {
+        for total_count in [0, 3, 12] {
+            let mut state = new_row_fixture();
+            state.id = total_count as i64;
+            state.total_count = total_count;
+            state.current_position = total_count.max(1);
+            state.loaded_position = state.current_position;
+
+            state.begin_new_row();
+
+            assert_eq!(state.current_position, total_count + 1);
+            assert_eq!(state.loaded_position, state.current_position);
+            if total_count > 0 {
+                state.current_position -= 1;
+                assert_ne!(state.current_position, state.loaded_position);
+            }
+        }
+    }
+
+    #[test]
     fn begin_new_row_without_a_filter_leaves_a_clean_empty_row() {
         let mut state = new_row_fixture();
         state.id = 12;

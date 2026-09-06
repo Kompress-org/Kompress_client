@@ -227,6 +227,7 @@ impl FormState {
         } else {
             self.current_position = 1;
         }
+        self.loaded_position = self.current_position;
         self.deactivate_autocomplete();
         self.link_display_map.clear();
         self.resolved_links.clear();
