@@ -312,6 +312,7 @@ async fn persist_form_state(
         return Ok((SaveOutcome::CreatedNew(account.id), None));
     }
 
+    super::revaluation::validate(form_state).map_err(|error| anyhow!(error))?;
     #[cfg(feature = "validation")]
     validate_form_before_save(form_state)?;
 

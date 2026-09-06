@@ -279,7 +279,7 @@ impl DataProvider for FormState {
         }
         self.fields
             .get(field_index)
-            .map(|f| f.is_link)
+            .map(|f| f.is_link || super::revaluation::has_choices(&f.data_type))
             .unwrap_or(false)
     }
 
@@ -296,6 +296,11 @@ impl DataProvider for FormState {
             return Vec::new();
         }
 
+        if let Some(field) = self.fields.get(field_index)
+            && super::revaluation::has_choices(&field.data_type)
+        {
+            return super::revaluation::suggestions(&field.data_type, query);
+        }
         self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
     }
 
@@ -307,6 +312,10 @@ impl DataProvider for FormState {
         _query: &tui_pages::canvas::SuggestionQuery,
     ) -> usize {
         let value = suggestion.value_to_store.clone();
+        if self.fields.get(field_index).is_some_and(|field| !field.is_link) {
+            self.set_field_value(field_index, value.clone());
+            return value.chars().count();
+        }
         let display_parts = self
             .autocomplete_suggestions
             .iter()

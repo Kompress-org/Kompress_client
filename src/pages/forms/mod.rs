@@ -10,6 +10,7 @@ pub mod grid;
 pub mod loader;
 pub mod logic;
 mod phone;
+pub(crate) mod revaluation;
 pub mod picker;
 pub mod search;
 pub mod runtime;

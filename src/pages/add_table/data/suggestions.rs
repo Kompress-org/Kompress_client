@@ -64,7 +64,7 @@ fn grouped_type_suggestions(
         .collect()
 }
 
-fn currency_suggestions(query: &str) -> Vec<SuggestionItem> {
+pub(crate) fn currency_suggestions(query: &str) -> Vec<SuggestionItem> {
     use rusty_money::iso;
 
     const CURRENCIES: &[&iso::Currency] = &[

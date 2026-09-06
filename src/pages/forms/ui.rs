@@ -5,7 +5,7 @@ use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverla
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    widgets::Paragraph,
+    widgets::{Paragraph, Wrap},
 };
 use tui_pages::canvas::{
     CanvasDisplayOptions, FormEditor, render_canvas_with_options,
@@ -22,21 +22,28 @@ pub fn render_form_page(
     current_position: u64,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
+    let help = super::revaluation::help(editor.data_provider(), editor.current_field());
+    let help_height = if help.is_some() && area.height > 5 { 3 } else { 0 };
     let main_layout = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(1)])
+        .constraints([Constraint::Length(1), Constraint::Min(1), Constraint::Length(help_height)])
         .split(area);
 
     let is_search = editor.data_provider().is_search;
     let position_text = if is_search { "Space+p: search · Ctrl+g: cancel".to_string() }
         else { form_position_text(total_count, current_position) };
 
+    let display_table_name = if table_name == super::revaluation::TABLE {
+        crate::tr!("forms-fx-title")
+    } else {
+        table_name.to_string()
+    };
     let table_title = if is_search {
         format!("{}:search", table_name)
     } else if editor.data_provider().active_filter.is_some() {
-        format!("{} [filtered]", table_name)
+        format!("{} [filtered]", display_table_name)
     } else {
-        table_name.to_string()
+        display_table_name
     };
     let name_para = Paragraph::new(table_title)
         .style(theme.text)
@@ -47,6 +54,10 @@ pub fn render_form_page(
         .style(theme.text)
         .alignment(Alignment::Right);
     f.render_widget(position_para, main_layout[0]);
+
+    if let Some(help) = help {
+        f.render_widget(Paragraph::new(help).style(theme.text).wrap(Wrap { trim: true }), main_layout[2]);
+    }
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
     let parent_color = theme.raw.style_from_scopes(&["markup.link.url", "type", "ui.text"]).fg;
@@ -111,6 +122,8 @@ fn column_label_color(data_type: &str, theme: &Theme) -> Option<ratatui::style::
         "account" => "type",
         "account_group" => "namespace",
         "account_balance_side" => "constant.builtin",
+        "account_currency" => "constant",
+        "account_revaluation_mode" | "account_revaluation_policy" | "account_revaluation_period" => "type.enum.variant",
         "account_statement_class" => "type.enum.variant",
         "accounting" => "function",
         "accounting_transfer" => "function.method",
