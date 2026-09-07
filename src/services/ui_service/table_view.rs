@@ -10,6 +10,7 @@ impl UiService {
             let catalog = grpc_client
                 .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
                 .await
+                .and_then(crate::table_scope::validate_catalog)
                 .context("Failed to load table catalog for form")?;
             app_state.set_table_catalog(scope, catalog.tables);
         }
@@ -50,6 +51,7 @@ impl UiService {
         tracing::info!("Schema for '{}.{}' cached.", profile_name, table_name);
 
         let profile_details = profile_details
+            .and_then(crate::table_scope::validate_profile_details)
             .context(format!(
                 "Failed to get logical table metadata for {}",
                 profile_name

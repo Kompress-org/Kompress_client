@@ -613,13 +613,10 @@ pub fn toggle_document_picker(
         ))
     });
 
-    match response {
-        Ok(response) => {
-            let picker = crate::pages::print::logic::build_document_picker(
-                response.documents,
-                schema_id,
-                template_name,
-            );
+    match response.and_then(|response| {
+        crate::pages::print::logic::build_document_picker(response.documents, schema_id, template_name)
+    }) {
+        Ok(picker) => {
             if picker.rows.entries().is_empty() {
                 state.interaction.command_message = "No documents found.".to_string();
                 return;

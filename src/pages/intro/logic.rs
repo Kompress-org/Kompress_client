@@ -42,6 +42,7 @@ pub fn handle_continue_selected_profile(
     let catalog = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current()
             .block_on(grpc.get_table_catalog(catalog_profile))
+            .and_then(crate::table_scope::validate_catalog)
     });
     let catalog = match catalog {
         Ok(catalog) => catalog,

@@ -379,12 +379,17 @@ fn refresh_latest_saved_preview(
     page.editing = true;
 }
 
-pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
+fn parse_document_change_kind(value: i32) -> anyhow::Result<common::proto::komp_ac::document_data::DocumentDataChangeKind> {
     use common::proto::komp_ac::document_data::DocumentDataChangeKind;
-    let change_kind = DocumentDataChangeKind::try_from(item.change_kind)?;
+    let change_kind = DocumentDataChangeKind::try_from(value)?;
     if change_kind == DocumentDataChangeKind::Unspecified {
         anyhow::bail!("Document snapshot change kind is unspecified");
     }
+    Ok(change_kind)
+}
+
+pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
+    let change_kind = parse_document_change_kind(item.change_kind)?;
     Ok(DocumentArchiveEntry {
         snapshot_id: item.snapshot_id,
         document_run_id: item.document_id,
@@ -404,11 +409,14 @@ pub(crate) fn build_document_picker(
     documents: Vec<Document>,
     schema_id: Option<i64>,
     template_name: Option<String>,
-) -> PickerData {
+) -> anyhow::Result<PickerData> {
     let entries = documents
         .into_iter()
-        .map(document_picker_entry)
-        .collect::<Vec<_>>();
+        .map(|document| {
+            parse_document_change_kind(document.change_kind)?;
+            Ok(document_picker_entry(document))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
     let mut picker = PickerData::with_entries(entries).with_field_weights(client_field_weights());
     picker.title = Some("Documents".to_string());
     picker.query_placeholder = "Search documents".to_string();
@@ -433,7 +441,7 @@ pub(crate) fn build_document_picker(
         picker.set_implicit_scope("template", template_name);
     }
     picker.set_document_mode(DocumentPickerState::new(schema_id, template_name));
-    picker
+    Ok(picker)
 }
 
 pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
@@ -781,12 +789,21 @@ mod request_tests {
     fn archive_rejects_invalid_snapshot_change_kinds() {
         use common::proto::komp_ac::document_data::{Document, DocumentDataChangeKind};
         for invalid in [0, -1, 3, 999] {
+            assert!(super::build_document_picker(vec![Document {
+                change_kind: invalid,
+                ..Default::default()
+            }], None, None).is_err());
             assert!(super::document_to_archive_entry(Document {
                 change_kind: invalid,
                 ..Default::default()
             }).is_err());
         }
         for kind in [DocumentDataChangeKind::Generated, DocumentDataChangeKind::UserAdjustment] {
+            let picker = super::build_document_picker(vec![Document {
+                change_kind: kind.into(),
+                ..Default::default()
+            }], None, None).unwrap();
+            assert_eq!(picker.rows.entries().len(), 1);
             let entry = super::document_to_archive_entry(Document {
                 change_kind: kind.into(),
                 ..Default::default()

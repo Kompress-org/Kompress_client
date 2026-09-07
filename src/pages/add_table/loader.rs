@@ -85,7 +85,7 @@ pub async fn refresh_active_add_table_relations(
     }
 
     if needs_relations {
-        let global_tables = match grpc_client.get_table_catalog(None).await {
+        let global_tables = match grpc_client.get_table_catalog(None).await.and_then(crate::table_scope::validate_catalog) {
             Ok(catalog) => catalog.tables.into_iter().map(|table| table.name).collect::<Vec<_>>(),
             Err(error) => {
                 *command_message = format!("Failed to load global tables: {}", error);

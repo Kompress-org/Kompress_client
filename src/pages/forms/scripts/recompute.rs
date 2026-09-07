@@ -44,9 +44,13 @@ pub async fn refresh_script_context(
         );
     }
     for aggregate in response.aggregates {
+        let operation = AggregateOperation::try_from(aggregate.operation)?;
+        if matches!(operation, AggregateOperation::CountRows | AggregateOperation::Exists) != aggregate.column.is_empty() {
+            anyhow::bail!("Hydrated aggregate '{operation}' has invalid column arguments");
+        }
         cache.aggregate_values.insert(
             (
-                AggregateOperation::try_from(aggregate.operation)?,
+                operation,
                 aggregate.target_table,
                 aggregate.column,
                 aggregate.via_table,

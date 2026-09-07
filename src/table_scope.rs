@@ -1,11 +1,42 @@
 use common::proto::komp_ac::table_definition::profile_tree_response::Table;
 use std::fmt;
 
+fn validate_table_kind(value: i32) -> anyhow::Result<()> {
+    use common::proto::komp_ac::table_definition::ManagedTableKind;
+    match ManagedTableKind::try_from(value) {
+        Ok(ManagedTableKind::Dynamic | ManagedTableKind::System) => Ok(()),
+        _ => anyhow::bail!("Invalid managed table kind: {value}"),
+    }
+}
+
+pub fn validate_catalog(
+    catalog: common::proto::komp_ac::table_definition::GetTableCatalogResponse,
+) -> anyhow::Result<common::proto::komp_ac::table_definition::GetTableCatalogResponse> {
+    for table in &catalog.tables {
+        validate_table_kind(table.table_kind)?;
+    }
+    Ok(catalog)
+}
+
+pub fn validate_profile_details(
+    details: common::proto::komp_ac::table_definition::GetProfileDetailsResponse,
+) -> anyhow::Result<common::proto::komp_ac::table_definition::GetProfileDetailsResponse> {
+    for table in &details.tables {
+        validate_table_kind(table.table_kind)?;
+    }
+    Ok(details)
+}
+
 pub async fn load_profile_tree(
     grpc: &mut crate::services::grpc_client::GrpcClient,
 ) -> anyhow::Result<common::proto::komp_ac::table_definition::ProfileTreeResponse> {
     let mut tree = grpc.get_profile_tree().await?;
-    let catalog = grpc.get_table_catalog(None).await?;
+    for profile in &tree.profiles {
+        for table in &profile.tables {
+            validate_table_kind(table.table_kind)?;
+        }
+    }
+    let catalog = validate_catalog(grpc.get_table_catalog(None).await?)?;
     tree.profiles.insert(0, common::proto::komp_ac::table_definition::profile_tree_response::Profile {
         name: tree.shared_profile_name.clone(),
         tables: catalog.tables,
@@ -64,6 +95,36 @@ pub struct TableCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_rejects_invalid_table_kinds() {
+        use common::proto::komp_ac::table_definition::{GetProfileDetailsResponse, GetTableCatalogResponse, TableDetail};
+        for value in [0, -1, 3, 999] {
+            assert!(validate_catalog(GetTableCatalogResponse {
+                tables: vec![Table { table_kind: value, ..Default::default() }],
+            }).is_err());
+            assert!(validate_profile_details(GetProfileDetailsResponse {
+                tables: vec![TableDetail { table_kind: value, ..Default::default() }],
+                ..Default::default()
+            }).is_err());
+        }
+    }
+
+    #[test]
+    fn metadata_preserves_valid_table_kinds() {
+        use common::proto::komp_ac::table_definition::{GetProfileDetailsResponse, GetTableCatalogResponse, ManagedTableKind, TableDetail};
+        for kind in [ManagedTableKind::Dynamic, ManagedTableKind::System] {
+            let catalog = GetTableCatalogResponse {
+                tables: vec![Table { name: "invoices".into(), table_kind: kind.into(), ..Default::default() }],
+            };
+            assert_eq!(validate_catalog(catalog.clone()).unwrap(), catalog);
+            let details = GetProfileDetailsResponse {
+                tables: vec![TableDetail { name: "invoices".into(), table_kind: kind.into(), ..Default::default() }],
+                ..Default::default()
+            };
+            assert_eq!(validate_profile_details(details.clone()).unwrap(), details);
+        }
+    }
 
     #[test]
     fn shared_scope_uses_the_global_only_catalog_request() {

@@ -145,6 +145,7 @@ pub async fn build_object_picker_with_server_data(
             scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name),
         )
         .await
+        .and_then(crate::table_scope::validate_catalog)
         .context("Failed to load table catalog for picker")?;
     let table_names = catalog
         .tables

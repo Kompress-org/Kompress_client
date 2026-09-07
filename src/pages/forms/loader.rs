@@ -139,6 +139,7 @@ pub async fn refresh_selected_profile_references(
         let catalog = grpc_client
             .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
             .await
+            .and_then(crate::table_scope::validate_catalog)
             .context("Failed to refresh profile FK links")?;
         app_state.set_table_catalog(scope, catalog.tables);
     }
