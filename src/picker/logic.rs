@@ -190,9 +190,14 @@ pub fn select_picker_entry(
                         format!("Document {} was not found.", document_id);
                     return None;
                 };
-                let mut data = crate::buffer::PrintPreviewData::document_archive(vec![
-                    crate::pages::print::logic::document_to_archive_entry(document),
-                ]);
+                let entry = match crate::pages::print::logic::document_to_archive_entry(document) {
+                    Ok(entry) => entry,
+                    Err(error) => {
+                        state.interaction.command_message = format!("Invalid document snapshot: {error}");
+                        return None;
+                    }
+                };
+                let mut data = crate::buffer::PrintPreviewData::document_archive(vec![entry]);
                 crate::pages::print::state::load_latest_archive_entry(&mut data);
                 return Some(AppAction::Navigate(AppView::PrintPreview { data }));
             }

@@ -368,12 +368,24 @@ fn refresh_latest_saved_preview(
         item = versioned_item;
     }
 
-    page.replace_with_archive_entry(document_to_archive_entry(item));
+    let entry = match document_to_archive_entry(item) {
+        Ok(entry) => entry,
+        Err(error) => {
+            show_export_failed(app_state, orchestrator, error.to_string());
+            return;
+        }
+    };
+    page.replace_with_archive_entry(entry);
     page.editing = true;
 }
 
-pub(crate) fn document_to_archive_entry(item: Document) -> DocumentArchiveEntry {
-    DocumentArchiveEntry {
+pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
+    use common::proto::komp_ac::document_data::DocumentDataChangeKind;
+    let change_kind = DocumentDataChangeKind::try_from(item.change_kind)?;
+    if change_kind == DocumentDataChangeKind::Unspecified {
+        anyhow::bail!("Document snapshot change kind is unspecified");
+    }
+    Ok(DocumentArchiveEntry {
         snapshot_id: item.snapshot_id,
         document_run_id: item.document_id,
         schema_id: Some(item.schema_id),
@@ -382,10 +394,10 @@ pub(crate) fn document_to_archive_entry(item: Document) -> DocumentArchiveEntry 
         template_kind: Some(PrintTemplateKind::Typst.label().to_string()),
         template_path: None,
         data_json: item.data_json,
-        change_kind: item.change_kind,
+        change_kind,
         version_number: item.version_number,
         updated_at: item.updated_at,
-    }
+    })
 }
 
 pub(crate) fn build_document_picker(
@@ -764,6 +776,24 @@ mod request_tests {
     use super::selected_typst_template;
     use crate::pages::print::state::{PrintState, PrintTemplate, PrintTemplateKind};
     use std::path::PathBuf;
+
+    #[test]
+    fn archive_rejects_invalid_snapshot_change_kinds() {
+        use common::proto::komp_ac::document_data::{Document, DocumentDataChangeKind};
+        for invalid in [0, -1, 3, 999] {
+            assert!(super::document_to_archive_entry(Document {
+                change_kind: invalid,
+                ..Default::default()
+            }).is_err());
+        }
+        for kind in [DocumentDataChangeKind::Generated, DocumentDataChangeKind::UserAdjustment] {
+            let entry = super::document_to_archive_entry(Document {
+                change_kind: kind.into(),
+                ..Default::default()
+            }).unwrap();
+            assert_eq!(entry.change_kind, kind);
+        }
+    }
 
     #[test]
     fn selected_server_template_retains_its_version_id() {

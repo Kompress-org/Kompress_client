@@ -314,13 +314,11 @@ impl ActionExecutor {
                         },
                     ))
                 });
-                match response {
-                    Ok(response) => {
-                        let entries = response
-                            .documents
-                            .into_iter()
-                            .map(crate::pages::print::logic::document_to_archive_entry)
-                            .collect::<Vec<_>>();
+                let entries = response.and_then(|response| response.documents.into_iter()
+                    .map(crate::pages::print::logic::document_to_archive_entry)
+                    .collect::<anyhow::Result<Vec<_>>>());
+                match entries {
+                    Ok(entries) => {
                         let mut data = PrintPreviewData::document_archive(entries);
                         crate::pages::print::state::load_latest_archive_entry(&mut data);
                         Some(AppAction::Navigate(AppView::PrintPreview { data }))

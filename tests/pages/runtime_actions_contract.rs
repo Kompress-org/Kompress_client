@@ -45,7 +45,7 @@ fn archive_entry(
         template_kind: Some("Text".to_string()),
         template_path: Some(format!("/templates/{template_name}.txt")),
         data_json: format!(r#"{{"run":{document_run_id}}}"#),
-        change_kind: "generated".to_string(),
+        change_kind: common::proto::komp_ac::document_data::DocumentDataChangeKind::Generated,
         version_number: 1,
         updated_at: updated_at.to_string(),
     }
