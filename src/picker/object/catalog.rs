@@ -183,9 +183,6 @@ fn script_dependency_summary(
         FormScriptDependencyKind::QuantityEffect { operation, column } => {
             format!("{}({}.{})", operation, dependency.target_table, column)
         }
-        FormScriptDependencyKind::Unsupported { dependency_type } => {
-            format!("unsupported {}", dependency_type)
-        }
     }
 }
 

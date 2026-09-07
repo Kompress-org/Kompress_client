@@ -28,16 +28,13 @@ pub enum FormScriptDependencyKind {
         column: String,
     },
     RelatedAggregate {
-        operation: String,
+        operation: AggregateOperation,
         column: Option<String>,
         via_table: String,
     },
     QuantityEffect {
-        operation: String,
+        operation: LedgerEffectOperation,
         column: String,
-    },
-    Unsupported {
-        dependency_type: String,
     },
 }
 
@@ -51,7 +48,7 @@ struct HydratedScriptValue {
 #[derive(Debug, Clone, Default)]
 pub struct ScriptDependencyCache {
     column_values: HashMap<(String, i64, String), HydratedScriptValue>,
-    aggregate_values: HashMap<(String, String, String, String), HydratedScriptValue>,
+    aggregate_values: HashMap<(AggregateOperation, String, String, String), HydratedScriptValue>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -64,21 +61,23 @@ pub struct FormComputedProvider {
     table_column_currencies: HashMap<String, HashMap<String, String>>,
 }
 
-pub fn form_scripts_from_response(value: GetTableScriptsResponse) -> Vec<FormTableScript> {
+pub fn form_scripts_from_response(value: GetTableScriptsResponse) -> Result<Vec<FormTableScript>> {
     value
         .scripts
         .into_iter()
-        .map(FormTableScript::from)
+        .map(FormTableScript::try_from)
         .collect()
 }
 
-impl From<StoredTableScript> for FormTableScript {
-    fn from(value: StoredTableScript) -> Self {
+impl TryFrom<StoredTableScript> for FormTableScript {
+    type Error = anyhow::Error;
+
+    fn try_from(value: StoredTableScript) -> Result<Self> {
         let dependencies: Vec<FormScriptDependency> = value
             .dependencies
             .into_iter()
-            .map(FormScriptDependency::from)
-            .collect();
+            .map(FormScriptDependency::try_from)
+            .collect::<Result<_>>()?;
         let client_evaluable = dependencies.iter().all(|dep| {
             matches!(
                 dep.kind,
@@ -88,7 +87,7 @@ impl From<StoredTableScript> for FormTableScript {
             )
         });
 
-        Self {
+        Ok(Self {
             id: value.id,
             target_column: value.target_column,
             target_column_type: value.target_column_type,
@@ -96,36 +95,46 @@ impl From<StoredTableScript> for FormTableScript {
             description: value.description,
             dependencies,
             client_evaluable,
-        }
+        })
     }
 }
 
-impl From<PbScriptDependency> for FormScriptDependency {
-    fn from(value: PbScriptDependency) -> Self {
-        let kind = match value.dependency_type.as_str() {
-            "related_aggregate" => FormScriptDependencyKind::RelatedAggregate {
-                operation: value.operation,
-                column: (!value.column.is_empty()).then_some(value.column),
-                via_table: value.via_table,
-            },
-            "column_access" => FormScriptDependencyKind::ColumnAccess {
+impl TryFrom<PbScriptDependency> for FormScriptDependency {
+    type Error = anyhow::Error;
+
+    fn try_from(value: PbScriptDependency) -> Result<Self> {
+        use common::proto::komp_ac::table_script::{ScriptDependencyKind, script_dependency::Operation};
+        let kind = match (ScriptDependencyKind::try_from(value.dependency_type), value.operation) {
+            (Ok(ScriptDependencyKind::RelatedAggregate), Some(Operation::AggregateOperation(operation))) => {
+                let operation = AggregateOperation::try_from(operation)?;
+                let column = (!value.column.is_empty()).then_some(value.column);
+                if matches!(operation, AggregateOperation::CountRows | AggregateOperation::Exists) != column.is_none() {
+                    anyhow::bail!("Aggregate '{operation}' has invalid column arguments");
+                }
+                FormScriptDependencyKind::RelatedAggregate {
+                    operation,
+                    column,
+                    via_table: value.via_table,
+                }
+            }
+            (Ok(ScriptDependencyKind::ColumnAccess), None) => FormScriptDependencyKind::ColumnAccess {
                 column: value.column,
             },
-            "quantity_effect" => FormScriptDependencyKind::QuantityEffect {
-                operation: value.operation,
-                column: value.column,
-            },
-            _ => FormScriptDependencyKind::Unsupported {
-                dependency_type: value.dependency_type,
-            },
+            (Ok(ScriptDependencyKind::LedgerEffect), Some(Operation::LedgerOperation(operation))) => {
+                FormScriptDependencyKind::QuantityEffect {
+                    operation: LedgerEffectOperation::try_from(operation)?,
+                    column: value.column,
+                }
+            }
+            _ => anyhow::bail!("Invalid script dependency kind or operation"),
         };
 
-        Self {
+        Ok(Self {
             target_table: value.target_table,
             link_column: value.link_column,
             name_in_script: value.name_in_script,
             kind,
-        }
+        })
     }
 }
 
@@ -216,12 +225,11 @@ fn prepare_client_script_context(
                 column,
                 via_table,
             } => {
-                let valid_arguments = match operation.as_str() {
-                    "count_rows" | "exists" => column.is_none(),
-                    "sum" | "min" | "max" | "count" | "count_distinct" | "any" | "all" => {
+                let valid_arguments = match operation {
+                    AggregateOperation::CountRows | AggregateOperation::Exists => column.is_none(),
+                    AggregateOperation::Sum | AggregateOperation::Min | AggregateOperation::Max | AggregateOperation::Count | AggregateOperation::CountDistinct | AggregateOperation::Any | AggregateOperation::All => {
                         column.is_some()
                     }
-                    _ => false,
                 };
                 if !valid_arguments {
                     return Err(format!(
@@ -234,7 +242,7 @@ fn prepare_client_script_context(
                 let hydrated = dependency_cache
                     .aggregate_values
                     .get(&(
-                        operation.clone(),
+                        *operation,
                         dependency.target_table.clone(),
                         column_name.to_string(),
                         via_table.clone(),
@@ -249,7 +257,7 @@ fn prepare_client_script_context(
                 let field_type = hydrated.field_type.as_deref();
 
                 let value = if !hydrated.value.is_empty()
-                    && matches!(operation.as_str(), "sum" | "min" | "max")
+                    && matches!(operation, AggregateOperation::Sum | AggregateOperation::Min | AggregateOperation::Max)
                     && field_type.is_some_and(|field_type| {
                         crate::steel::normalize_data_type(field_type) == "MONEY"
                     }) {
@@ -263,7 +271,7 @@ fn prepare_client_script_context(
                 };
                 aggregate_values.insert(
                     (
-                        operation.clone(),
+                        *operation,
                         dependency.target_table.clone(),
                         column.clone().unwrap_or_default(),
                         via_table.clone(),
@@ -272,12 +280,7 @@ fn prepare_client_script_context(
                 );
             }
             FormScriptDependencyKind::QuantityEffect { .. } => {}
-            FormScriptDependencyKind::Unsupported { dependency_type } => {
-                return Err(format!(
-                    "Unsupported client script dependency type '{}'",
-                    dependency_type
-                ));
-            }
+
         }
     }
 

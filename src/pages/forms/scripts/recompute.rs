@@ -46,7 +46,7 @@ pub async fn refresh_script_context(
     for aggregate in response.aggregates {
         cache.aggregate_values.insert(
             (
-                aggregate.operation,
+                AggregateOperation::try_from(aggregate.operation)?,
                 aggregate.target_table,
                 aggregate.column,
                 aggregate.via_table,
@@ -174,8 +174,7 @@ fn script_depends_on_field(
         FormScriptDependencyKind::QuantityEffect { .. } => {
             dep.link_column == changed_field_key
         }
-        FormScriptDependencyKind::Unsupported { .. }
-        | FormScriptDependencyKind::RelatedAggregate { .. }
+        FormScriptDependencyKind::RelatedAggregate { .. }
         | FormScriptDependencyKind::ColumnAccess { .. } => false,
     })
 }

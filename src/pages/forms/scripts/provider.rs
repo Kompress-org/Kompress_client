@@ -99,8 +99,7 @@ impl ComputedProvider for FormComputedProvider {
                         deps.push(*index);
                     }
                 }
-                FormScriptDependencyKind::Unsupported { .. }
-                | FormScriptDependencyKind::RelatedAggregate { .. } => {}
+                FormScriptDependencyKind::RelatedAggregate { .. } => {}
             }
         }
 

@@ -15,7 +15,7 @@ mod tests {
     }
 
     fn aggregate_dependency_cache(
-        operation: &str,
+        operation: AggregateOperation,
         value: &str,
         field_type: Option<&str>,
         currency: Option<&str>,
@@ -23,7 +23,7 @@ mod tests {
         ScriptDependencyCache {
             aggregate_values: HashMap::from([(
                 (
-                    operation.to_string(),
+                    operation,
                     "items".to_string(),
                     "price".to_string(),
                     "invoice".to_string(),
@@ -289,14 +289,14 @@ mod tests {
                 link_column: "items".to_string(),
                 name_in_script: "items".to_string(),
                 kind: FormScriptDependencyKind::RelatedAggregate {
-                    operation: "count".to_string(),
+                    operation: AggregateOperation::Count,
                     column: Some("price".to_string()),
                     via_table: "invoice".to_string(),
                 },
             }],
             client_evaluable: true,
         };
-        let dependency_cache = aggregate_dependency_cache("count", "3", Some("money"), Some("EUR"));
+        let dependency_cache = aggregate_dependency_cache(AggregateOperation::Count, "3", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -334,14 +334,14 @@ mod tests {
                 link_column: "items".to_string(),
                 name_in_script: "items".to_string(),
                 kind: FormScriptDependencyKind::RelatedAggregate {
-                    operation: "min".to_string(),
+                    operation: AggregateOperation::Min,
                     column: Some("price".to_string()),
                     via_table: "invoice".to_string(),
                 },
             }],
             client_evaluable: true,
         };
-        let dependency_cache = aggregate_dependency_cache("min", "", Some("money"), Some("EUR"));
+        let dependency_cache = aggregate_dependency_cache(AggregateOperation::Min, "", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -379,7 +379,7 @@ mod tests {
                 link_column: "items".to_string(),
                 name_in_script: "items".to_string(),
                 kind: FormScriptDependencyKind::RelatedAggregate {
-                    operation: "sum".to_string(),
+                    operation: AggregateOperation::Sum,
                     column: Some("price".to_string()),
                     via_table: "invoice".to_string(),
                 },
@@ -387,7 +387,7 @@ mod tests {
             client_evaluable: true,
         };
         let dependency_cache =
-            aggregate_dependency_cache("sum", "12.5", Some("money"), Some("EUR"));
+            aggregate_dependency_cache(AggregateOperation::Sum, "12.5", Some("money"), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
             HashMap::from([("price".to_string(), "money".to_string())]),
@@ -457,8 +457,8 @@ mod tests {
     }
 
     #[test]
-    fn unknown_dependency_type_disables_client_evaluation() {
-        let script = FormTableScript::from(StoredTableScript {
+    fn unknown_dependency_type_is_rejected() {
+        let script = FormTableScript::try_from(StoredTableScript {
             id: 1,
             target_column: "total".to_string(),
             target_column_type: "TEXT".to_string(),
@@ -468,23 +468,19 @@ mod tests {
                 target_table: "invoice".to_string(),
                 link_column: "invoice".to_string(),
                 name_in_script: "invoice".to_string(),
-                dependency_type: "future_dependency".to_string(),
+                dependency_type: 999,
                 column: String::new(),
-                operation: String::new(),
+                operation: None,
                 via_table: String::new(),
             }],
             });
 
-        assert!(!script.client_evaluable);
-        assert!(matches!(
-            script.dependencies[0].kind,
-            FormScriptDependencyKind::Unsupported { .. }
-        ));
+        assert!(script.is_err());
     }
 
     #[test]
     fn quantity_effect_dependency_remains_client_evaluable() {
-        let script = FormTableScript::from(StoredTableScript {
+        let script = FormTableScript::try_from(StoredTableScript {
             id: 1,
             target_column: "processed".to_string(),
             target_column_type: "INT".to_string(),
@@ -494,13 +490,16 @@ mod tests {
                 target_table: "product".to_string(),
                 link_column: "product".to_string(),
                 name_in_script: "product".to_string(),
-                dependency_type: "quantity_effect".to_string(),
+                dependency_type: common::proto::komp_ac::table_script::ScriptDependencyKind::LedgerEffect.into(),
                 column: "stock".to_string(),
-                operation: "add".to_string(),
+                operation: Some(common::proto::komp_ac::table_script::script_dependency::Operation::LedgerOperation(
+                    common::proto::komp_ac::table_script::LedgerEffectOperation::Add.into(),
+                )),
                 via_table: String::new(),
             }],
         });
 
+        let script = script.expect("valid ledger dependency");
         assert!(script.client_evaluable);
         assert!(matches!(
             script.dependencies[0].kind,

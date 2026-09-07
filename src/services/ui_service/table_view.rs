@@ -150,7 +150,7 @@ impl UiService {
                     profile_name, table_name
                 )
             })
-            .map(form_scripts_from_response)?;
+            .map(form_scripts_from_response)??;
         let quantity_ledger_columns = table_structure
             .columns
             .iter()

@@ -3,7 +3,7 @@ mod tests {
 
     fn context(
         column_values: HashMap<(String, String), ScriptValue>,
-        aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
+        aggregate_values: HashMap<(AggregateOperation, String, String, String), ScriptValue>,
         present_variables: &[&str],
         target_money_currency: Option<&str>,
     ) -> ClientSteelContext {
@@ -88,7 +88,7 @@ mod tests {
                 )]),
                 HashMap::from([(
                     (
-                        "sum".to_string(),
+                        AggregateOperation::Sum,
                         "d".to_string(),
                         "amount".to_string(),
                         "m".to_string(),
@@ -115,7 +115,7 @@ mod tests {
                 HashMap::new(),
                 HashMap::from([(
                     (
-                        "sum".to_string(),
+                        AggregateOperation::Sum,
                         "d".to_string(),
                         "amount".to_string(),
                         "m".to_string(),

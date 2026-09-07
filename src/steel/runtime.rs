@@ -1,3 +1,4 @@
+use common::script_operations::AggregateOperation;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
@@ -18,7 +19,7 @@ type SharedClientSteelContext = Arc<RwLock<ClientSteelContext>>;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ClientSteelContext {
     column_values: HashMap<(String, String), ScriptValue>,
-    aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
+    aggregate_values: HashMap<(AggregateOperation, String, String, String), ScriptValue>,
     present_variables: HashSet<String>,
     target_money_currency: Option<String>,
 }
@@ -71,7 +72,7 @@ pub use komp_app::logic::expand_script_reference_shorthand;
 impl ClientSteelContext {
     pub(crate) fn new(
         column_values: HashMap<(String, String), ScriptValue>,
-        aggregate_values: HashMap<(String, String, String, String), ScriptValue>,
+        aggregate_values: HashMap<(AggregateOperation, String, String, String), ScriptValue>,
         present_variables: HashSet<String>,
         target_money_currency: Option<String>,
     ) -> Self {
@@ -101,14 +102,14 @@ impl ClientSteelContext {
 
     fn aggregate_value(
         &self,
-        operation: &str,
+        operation: AggregateOperation,
         table: &str,
         column: &str,
         anchor: &str,
     ) -> Result<ScriptValue, String> {
         self.aggregate_values
             .get(&(
-                operation.to_string(),
+                operation,
                 table.to_string(),
                 column.to_string(),
                 anchor.to_string(),
@@ -236,8 +237,9 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
               anchor: String|
               -> Result<SteelVal, String> {
             let context = read_context(&ctx);
-            let value = context.aggregate_value(&operation, &table, &column, &anchor)?;
-            if matches!(operation.as_str(), "any" | "all") {
+            let operation = operation.parse::<AggregateOperation>().map_err(|error| error.to_string())?;
+            let value = context.aggregate_value(operation, &table, &column, &anchor)?;
+            if matches!(operation, AggregateOperation::Any | AggregateOperation::All) {
                 let ScriptValue::Plain(value) = value else {
                     return Err("Boolean aggregate unexpectedly returned money".to_string());
                 };
@@ -254,7 +256,7 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         let ctx = Arc::clone(&context);
         move |table: String, anchor: String| -> Result<SteelVal, String> {
             let context = read_context(&ctx);
-            let value = context.aggregate_value("count_rows", &table, "", &anchor)?;
+            let value = context.aggregate_value(AggregateOperation::CountRows, &table, "", &anchor)?;
             value.into_steel_value().map_err(|error| error.to_string())
         }
     });
@@ -262,7 +264,7 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         let ctx = Arc::clone(&context);
         move |table: String, anchor: String| -> Result<SteelVal, String> {
             let context = read_context(&ctx);
-            let value = context.aggregate_value("exists", &table, "", &anchor)?;
+            let value = context.aggregate_value(AggregateOperation::Exists, &table, "", &anchor)?;
             let ScriptValue::Plain(value) = value else {
                 return Err("Exists aggregate unexpectedly returned money".to_string());
             };
