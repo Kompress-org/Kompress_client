@@ -74,7 +74,7 @@ mod relationship_tests {
                 })
                 .collect(),
             row_display_columns: vec!["id".to_string()],
-            table_kind: "dynamic".to_string(),
+            table_kind: common::proto::komp_ac::table_definition::ManagedTableKind::Dynamic.into(),
             global: false,
             profile_name: "test_profile".to_string(),
         }
