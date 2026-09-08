@@ -30,6 +30,8 @@ pub fn handle_login_result(
 ) -> bool {
     match result {
         LoginResult::Success(response) => {
+            app_state.accounting = Default::default();
+            app_state.preview = Default::default();
             app_state.auth_state.auth_token = Some(response.access_token.clone());
             app_state.auth_state.user_id = Some(response.user_id.clone());
             app_state.auth_state.role = Some(UserRole::map_from_string(&response.role));

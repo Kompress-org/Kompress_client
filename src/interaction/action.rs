@@ -28,6 +28,7 @@ pub enum KeybindActionCommand {
     KeybindingsPicker,
     Print,
     OpenPreview(String),
+    Accounting(crate::pages::accounting::AccountingAction),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]

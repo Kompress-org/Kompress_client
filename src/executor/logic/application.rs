@@ -39,6 +39,15 @@ impl ActionExecutor {
                     (None, Some(AppView::Preview { target })) if target.kind == kind => {
                         Some(target.clone())
                     }
+                    (None, Some(AppView::Accounting { profile_name })) => {
+                        state.accounting.pages.get(profile_name).and_then(|page| page.selected()).and_then(|period| {
+                            match crate::pages::preview::provider(&kind) {
+                                Some(crate::pages::preview::PreviewProvider::Remote(crate::pages::preview::RemotePreview::Accounting(kind))) =>
+                                    Some(crate::pages::accounting::report::target(profile_name, period.id, kind)),
+                                _ => None,
+                            }
+                        })
+                    }
                     _ => None,
                 };
                 let Some(target) = target else {
@@ -220,6 +229,17 @@ impl ActionExecutor {
                 Self::sync_active_editor_instance(state, buffer);
             }
             AppAction::CloseCurrentBuffer => {
+                if let Page::Accounting(profile) = &router.current {
+                    if state.accounting.pages.get(profile).is_some_and(|page| page.dirty()) {
+                        state.accounting.pending_discard = Some(profile.clone());
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(crate::dialog::state::DialogData::new(
+                            "Discard accounting draft?", "This accounting form has unsaved changes.",
+                            ["Keep editing", "Discard"], crate::ui::DialogPurpose::DiscardAccountingDraft,
+                        )));
+                        return;
+                    }
+                }
+
                 let closing_search = crate::pages::forms::search::active(state);
                 if Self::active_form_has_unsaved_changes(state, buffer) {
                     Self::show_close_unsaved_buffer_dialog(orchestrator);
@@ -573,8 +593,8 @@ impl ActionExecutor {
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
-        if !matches!(router.current, Page::Form(_)) {
-            state.interaction.command_message = crate::tr!("status-splits-form-buffers-only");
+        if !matches!(router.current, Page::Form(_) | Page::Accounting(_) | Page::Preview(_)) {
+            state.interaction.command_message = "Split a form, accounting page or preview buffer".into();
             return;
         }
 

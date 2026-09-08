@@ -277,7 +277,7 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
-        Page::Form(_) | Page::Preview(_) => {
+        Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
@@ -398,6 +398,14 @@ pub fn render_ui(
                 if let Some(picker) = app_state.carry_picker.as_mut() {
                     crate::pages::forms::carry_picker::render(f, theme, picker, picker_data);
                 }
+            } else if let Some(target) = crate::pages::accounting::picker::journal_target(picker_data) {
+                render_picker_with_custom_preview(f, centered_picker_area(f.area()), theme, picker_data, true, |f, area, _| {
+                    match app_state.accounting.journal_previews.get(&target) {
+                        Some(Ok(journal)) => crate::pages::ledger::render_journal(f, area, theme, journal),
+                        Some(Err(error)) => f.render_widget(Paragraph::new(error.as_str()).style(theme.error), area),
+                        None => f.render_widget(Paragraph::new("Loading journal…").style(theme.muted), area),
+                    }
+                });
             } else if let Some(editor) = crate::pages::forms::picker::form_picker_preview(app_state, picker_data) {
                 render_picker_with_custom_preview(
                     f,
@@ -613,6 +621,12 @@ fn render_split_pane(
             focused,
             draw_cursor,
         ),
+        AppView::Accounting { profile_name } => {
+            if let Some(page) = app_state.accounting.pages.get(profile_name) {
+                crate::pages::accounting::ui::render(f, area, page, theme, draw_cursor);
+            }
+            None
+        }
         AppView::Preview { target } => {
             crate::pages::preview::render_preview(
                 f,

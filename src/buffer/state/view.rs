@@ -49,6 +49,9 @@ pub enum AppView {
         table_name: String,
     },
     Form(String),
+    Accounting {
+        profile_name: String,
+    },
     FormBuffer {
         path: String,
         key: usize,
@@ -108,6 +111,7 @@ impl AppView {
             AppView::Export { .. } => "Export",
             AppView::Form(_) | AppView::FormBuffer { .. } => "Form",
             AppView::Preview { .. } => "Preview",
+            AppView::Accounting { .. } => "Accounting",
             AppView::Scratch => "*scratch*",
         }
     }
@@ -115,6 +119,7 @@ impl AppView {
     /// Returns the display name with dynamic context (for Form buffers)
     pub fn display_name_with_context(&self, current_table_name: Option<&str>) -> String {
         match self {
+            AppView::Accounting { profile_name } => format!("{profile_name} / periods"),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => {
                 // Derive table name from "profile/table" path
                 let table = path.split('/').nth(1).unwrap_or("");

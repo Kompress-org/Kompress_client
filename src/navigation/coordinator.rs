@@ -309,6 +309,7 @@ impl NavigationCoordinator {
             } => router.go_to_export(profile_name.clone(), table_name.clone()),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => router.go_to_form(path),
             AppView::Preview { target } => router.go_to_preview(target.clone()),
+            AppView::Accounting { profile_name } => router.go_to_accounting(profile_name),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
     }
@@ -364,6 +365,7 @@ impl NavigationCoordinator {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
+            Page::Accounting(profile) => AppView::Accounting { profile_name: profile.clone() },
             Page::Preview(target) => AppView::Preview {
                 target: target.clone(),
             },
@@ -392,7 +394,8 @@ impl NavigationCoordinator {
             Page::Import(state) => state.focus_targets(),
             Page::Export(state) => state.focus_targets(),
             Page::Form(_) => vec![], // Form focus handled separately via loader.rs
-            Page::Preview(_) => vec![],
+            Page::Preview(_) => vec![FocusTarget::Section(0)],
+            Page::Accounting(_) => vec![FocusTarget::CanvasField(0)],
         }
     }
 }
@@ -427,6 +430,7 @@ impl From<&AppView> for PageIdentifier {
                 PageIdentifier::Form(path.clone())
             }
             AppView::Preview { .. } => PageIdentifier::Preview,
+            AppView::Accounting { .. } => PageIdentifier::Accounting,
             AppView::Scratch => PageIdentifier::Admin, // fallback
         }
     }

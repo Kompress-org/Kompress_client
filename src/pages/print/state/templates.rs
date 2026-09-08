@@ -42,7 +42,7 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
 #[cfg(not(feature = "text-template"))]
 fn discover_text_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
 
-fn enabled_templates(enabled: &[TypstTemplateVersion]) -> Vec<PrintTemplate> {
+fn enabled_templates(enabled: &[DocumentTemplateVersion]) -> Vec<PrintTemplate> {
     let mut templates = enabled
         .iter()
         .map(|version| {

@@ -77,6 +77,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     let intent = ResolvedAction::Intent;
 
     let mut entries = vec![
+        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Refresh)), "accounting_refresh", "Refresh accounting"),
+        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Reopen)), "accounting_reopen", "Reopen accounting period"),
+        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Close)), "accounting_close", "Review period closing"),
+        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Periods)), "accounting_periods", "Select accounting period"),
+        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Menu)), "accounting", "Open accounting actions"),
         BindableActionInfo::new(nav(KeybindDefaults::Next), "focus_next", "Next field").modes(&["carry"]),
         BindableActionInfo::new(nav(KeybindDefaults::Prev), "focus_prev", "Previous field").modes(&["carry"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::CarryNextAction), "carry_next_action", "Next carry action").modes(&["carry"]),

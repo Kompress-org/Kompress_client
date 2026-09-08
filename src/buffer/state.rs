@@ -3,7 +3,7 @@
 use crate::editor_instance::EditorInstanceId;
 use crate::pages::preview::PreviewTarget;
 use crate::state::pages::auth::{UserRole, normalize_view_for_role};
-use common::proto::komp_ac::document_data::{SourceRecord, TypstTemplateVersion};
+use common::proto::komp_ac::document_data::{SourceRecord, DocumentTemplateVersion};
 use tui_pages::{PaneId, PaneSession, PaneSplit, WorkspaceState as TuiWorkspaceState};
 
 type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;

@@ -5,7 +5,7 @@ pub struct PrintContext {
     pub table_name: String,
     pub row_id: i64,
     pub position: u64,
-    pub enabled_typst_templates: Vec<TypstTemplateVersion>,
+    pub enabled_document_templates: Vec<DocumentTemplateVersion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

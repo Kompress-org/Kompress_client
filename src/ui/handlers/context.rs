@@ -37,6 +37,8 @@ pub enum DialogPurpose {
     /// Intro's Continue could not reach the form page.
     ContinueFailed,
     ServerRequestFailed,
+    AccountingMutation,
+    DiscardAccountingDraft,
     // TODO in the future:
     // ConfirmQuit,
 }

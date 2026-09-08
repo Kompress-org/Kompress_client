@@ -11,18 +11,18 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::document_data::{
     Document, GetDocumentRequest, GetDocumentVersionRequest, SaveDocumentRequest, SourceRecord,
-    TypstTemplateVersion, UpdateDocumentRequest,
+    DocumentTemplateVersion, UpdateDocumentRequest,
 };
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
 
-pub fn list_enabled_typst_templates(
+pub fn list_enabled_document_templates(
     grpc: &mut GrpcClient,
     profile_name: &str,
-) -> Result<Vec<TypstTemplateVersion>, String> {
+) -> Result<Vec<DocumentTemplateVersion>, String> {
     let response = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current()
-            .block_on(grpc.list_enabled_typst_templates(profile_name.to_string()))
+            .block_on(grpc.list_enabled_document_templates(profile_name.to_string()))
     })
     .map_err(|error| {
         format!("Failed to load enabled Typst templates for {profile_name}: {error:#}")
@@ -258,6 +258,8 @@ pub fn handle_save_preview_action(
         }
     };
     let request = UpdateDocumentRequest {
+        profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).unwrap_or_default(),
+        expected_version_number: page.data.version_number,
         document_id: page.data.document_run_id,
         data_json: data_json.clone(),
     };
@@ -307,6 +309,7 @@ fn refresh_latest_saved_preview(
 ) {
     let archive_result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(grpc.get_document(GetDocumentRequest {
+            profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).unwrap_or_default(),
             document_id: document_run_id,
         }))
     });
@@ -337,6 +340,7 @@ fn refresh_latest_saved_preview(
         let version_result = tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(grpc.get_document_version(
                 GetDocumentVersionRequest {
+                    profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).unwrap_or_default(),
                     document_id: document_run_id,
                     version_number: expected_version,
                 },
@@ -523,8 +527,9 @@ fn build_save_document_request(
     app_state: &AppState,
     data_json: String,
 ) -> Result<SaveDocumentRequest, String> {
-    let (template_name, expected_template_version_id) = selected_typst_template(page)?;
+    let (template_name, expected_template_version_id) = selected_document_template(page)?;
     Ok(SaveDocumentRequest {
+        profile_name: page.context.as_ref().ok_or_else(|| "A document profile is required".to_string())?.profile_name.clone(),
         source_records: source_records(page, app_state),
         template_name: template_name.to_string(),
         data_json,
@@ -532,7 +537,7 @@ fn build_save_document_request(
     })
 }
 
-fn selected_typst_template(page: &PrintState) -> Result<(&str, i64), String> {
+fn selected_document_template(page: &PrintState) -> Result<(&str, i64), String> {
     let template = page
         .selected_template()
         .filter(|template| template.kind == PrintTemplateKind::Typst)
@@ -781,7 +786,7 @@ mod tests {
 
 #[cfg(test)]
 mod request_tests {
-    use super::selected_typst_template;
+    use super::selected_document_template;
     use crate::pages::print::state::{PrintState, PrintTemplate, PrintTemplateKind};
     use std::path::PathBuf;
 
@@ -824,7 +829,7 @@ mod request_tests {
         }];
         page.selected_template_index = Some(0);
 
-        assert_eq!(selected_typst_template(&page), Ok(("invoice", 42)));
+        assert_eq!(selected_document_template(&page), Ok(("invoice", 42)));
     }
 
     #[test]
@@ -840,7 +845,7 @@ mod request_tests {
         page.selected_template_index = Some(0);
 
         assert_eq!(
-            selected_typst_template(&page),
+            selected_document_template(&page),
             Err("The selected Typst template does not have an enabled server version".to_string())
         );
     }

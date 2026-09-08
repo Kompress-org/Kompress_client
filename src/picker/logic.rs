@@ -180,7 +180,7 @@ pub fn select_picker_entry(
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         let document = tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(grpc.get_document(
-                common::proto::komp_ac::document_data::GetDocumentRequest { document_id },
+                common::proto::komp_ac::document_data::GetDocumentRequest { document_id, profile_name: state.selected_profile.clone().unwrap_or_default() },
             ))
         });
         match document {
@@ -604,6 +604,7 @@ pub fn toggle_document_picker(
     let response = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(grpc.get_documents(
             common::proto::komp_ac::document_data::GetDocumentsRequest {
+                profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).or_else(|| state.selected_profile.clone()).unwrap_or_default(),
                 schema_id,
                 limit: 200,
                 template_name: template_name.clone(),

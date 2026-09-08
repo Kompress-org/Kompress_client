@@ -23,6 +23,7 @@ pub enum PageIdentifier {
     AddTable,
     Form(String),
     Preview,
+    Accounting,
 }
 
 #[derive(Debug, Clone)]
@@ -70,6 +71,15 @@ impl ActionDecider {
         focus: &FocusTarget,
         page_id: &PageIdentifier,
     ) -> ActionResolution {
+        if !matches!(focus, FocusTarget::CommandBar | FocusTarget::Picker | FocusTarget::FindFilePalette | FocusTarget::SearchPalette | FocusTarget::DialogButton(_))
+            && ((matches!(page_id, PageIdentifier::Preview) && matches!(focus, FocusTarget::Section(0)) && matches!(action,
+                ResolvedAction::Keybind(KeybindAction::GoToDefinition | KeybindAction::Navigation(_))
+                | ResolvedAction::Canvas(_) | ResolvedAction::Intent(tui_pages::InteractionIntent::Move(_))))
+                || (matches!(page_id, PageIdentifier::Accounting) && matches!(action,
+                    ResolvedAction::Keybind(KeybindAction::PreviousEntry | KeybindAction::NextEntry))))
+        {
+            return ActionResolution::PageLogic { page_id: page_id.clone(), action: action.clone() };
+        }
         match action {
             ResolvedAction::Intent(intent) => match intent {
                 tui_pages::InteractionIntent::Select
@@ -219,6 +229,17 @@ mod tests {
     };
     use tui_pages::canvas::CanvasAction;
     use tui_pages::InteractionIntent;
+
+    #[test]
+    fn accounting_navigation_preserves_canvas_and_preview_does_not_steal_sidebar_keys() {
+        let down = ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down));
+        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::CanvasField(0), &PageIdentifier::Accounting), ActionResolution::CanvasLogic { .. }));
+        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Section(0), &PageIdentifier::Preview), ActionResolution::PageLogic { .. }));
+        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Sidebar, &PageIdentifier::Preview), ActionResolution::GlobalLogic(_)));
+        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Picker, &PageIdentifier::Preview), ActionResolution::GlobalLogic(_)));
+        let next = ResolvedAction::Keybind(KeybindAction::NextEntry);
+        assert!(matches!(ActionDecider::resolve(&next, &FocusTarget::CanvasField(0), &PageIdentifier::Accounting), ActionResolution::PageLogic { .. }));
+    }
 
     #[test]
     fn select_intent_uses_page_ownership() {

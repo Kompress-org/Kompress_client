@@ -1,6 +1,7 @@
 // src/pages/mod.rs
 
 pub mod add_logic;
+pub mod accounting;
 pub mod add_table;
 pub mod add_validation;
 pub mod add_validation_rule;

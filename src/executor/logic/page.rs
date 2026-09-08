@@ -11,6 +11,21 @@ impl ActionExecutor {
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
 
+        if let Page::Accounting(profile) = &router.current {
+            if let Some(action) = crate::pages::accounting::widgets::page_action(state, profile, &action) {
+                return RoutingOutcome::effect(AppAction::Accounting(action));
+            }
+        }
+        if let Page::Preview(target) = &router.current {
+            if state.preview.handle_action(target, &action) {
+                return RoutingOutcome::none();
+            }
+            if matches!(action, ResolvedAction::Keybind(KeybindAction::GoToDefinition)) {
+                return crate::pages::accounting::picker::open_ledger_sources(state, grpc, orchestrator, target)
+                    .map(RoutingOutcome::effect).unwrap_or_else(RoutingOutcome::none);
+            }
+        }
+
         if matches!(
             action,
             ResolvedAction::Keybind(KeybindAction::CommandLine(
@@ -74,7 +89,7 @@ impl ActionExecutor {
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_) | Page::Preview(_) => Ok(PageActionResult::unhandled()),
+                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => Ok(PageActionResult::unhandled()),
             };
 
             return match result {

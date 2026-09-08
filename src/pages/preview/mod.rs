@@ -3,6 +3,7 @@ pub mod runtime;
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
+use crate::pages::accounting::{report, state::ReportKind};
 use crate::pages::ledger::preview as ledger;
 use crate::services::grpc_client::GrpcClient;
 use ratatui::{
@@ -54,6 +55,7 @@ impl PreviewSource {
 }
 
 pub trait PreviewDocument: Debug + Send + Sync {
+    fn handle_action(&self, _: &crate::interaction::action::ResolvedAction) -> bool { false }
     fn title(&self) -> String;
     fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme);
 }
@@ -76,20 +78,29 @@ pub enum PreviewProvider {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemotePreview {
     Ledger,
+    Accounting(ReportKind),
 }
 
-pub const PROVIDERS: [PreviewProvider; 1] = [PreviewProvider::Remote(RemotePreview::Ledger)];
+pub const PROVIDERS: [PreviewProvider; 5] = [
+    PreviewProvider::Remote(RemotePreview::Ledger),
+    PreviewProvider::Remote(RemotePreview::Accounting(ReportKind::Trial)),
+    PreviewProvider::Remote(RemotePreview::Accounting(ReportKind::Book)),
+    PreviewProvider::Remote(RemotePreview::Accounting(ReportKind::Denomination)),
+    PreviewProvider::Remote(RemotePreview::Accounting(ReportKind::Opening)),
+];
 
 impl PreviewProvider {
     pub fn kind(self) -> &'static str {
         match self {
             Self::Remote(RemotePreview::Ledger) => ledger::LEDGER_PREVIEW_KIND,
+            Self::Remote(RemotePreview::Accounting(kind)) => kind.name(),
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
             Self::Remote(RemotePreview::Ledger) => ledger::DESCRIPTION,
+            Self::Remote(RemotePreview::Accounting(_)) => "Open the selected accounting period report",
         }
     }
 
@@ -97,6 +108,7 @@ impl PreviewProvider {
     pub fn automatic_enabled(self, config: &Config) -> bool {
         match self {
             Self::Remote(RemotePreview::Ledger) => config.ledger.automatic_preview,
+            Self::Remote(RemotePreview::Accounting(_)) => false,
         }
     }
 
@@ -104,6 +116,7 @@ impl PreviewProvider {
     pub fn resolve_form(self, form: &FormState) -> Option<PreviewTarget> {
         match self {
             Self::Remote(RemotePreview::Ledger) => ledger::resolve_form(form),
+            Self::Remote(RemotePreview::Accounting(_)) => None,
         }
     }
 
@@ -111,6 +124,7 @@ impl PreviewProvider {
     pub fn pending_title(self, target: &PreviewTarget) -> String {
         match self {
             Self::Remote(RemotePreview::Ledger) => ledger::pending_title(target),
+            Self::Remote(RemotePreview::Accounting(kind)) => format!("{} / {} / #{}", target.profile_name, kind.name(), target.resource_id),
         }
     }
 }
@@ -123,6 +137,7 @@ impl RemotePreview {
     ) -> Result<Arc<dyn PreviewDocument>, String> {
         match self {
             Self::Ledger => ledger::load(grpc_client, target).await,
+            Self::Accounting(kind) => report::load(grpc_client, target, kind).await,
         }
     }
 }

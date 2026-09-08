@@ -5,7 +5,7 @@ use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
-use common::proto::komp_ac::document_data::TypstTemplateVersion;
+use common::proto::komp_ac::document_data::DocumentTemplateVersion;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::relationship::{RelationshipLink, resolve_relationship_path};
 use ratatui::widgets::ListState;

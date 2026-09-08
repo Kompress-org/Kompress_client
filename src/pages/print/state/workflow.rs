@@ -5,7 +5,7 @@ impl PrintState {
             .unwrap_or_default();
         let templates = context
             .as_ref()
-            .map(|context| enabled_templates(&context.enabled_typst_templates))
+            .map(|context| enabled_templates(&context.enabled_document_templates))
             .unwrap_or(local_templates);
         let mut state = Self {
             context,

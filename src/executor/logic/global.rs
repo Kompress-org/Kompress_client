@@ -199,14 +199,14 @@ impl ActionExecutor {
                                         table_name: form_state.table_name.clone(),
                                         row_id: form_state.id,
                                         position: form_state.current_position,
-                                        enabled_typst_templates: Vec::new(),
+                                        enabled_document_templates: Vec::new(),
                                     })
                             } else {
                                 None
                             };
                             if let Some(context) = context.as_mut() {
-                                context.enabled_typst_templates =
-                                    match crate::pages::print::logic::list_enabled_typst_templates(
+                                context.enabled_document_templates =
+                                    match crate::pages::print::logic::list_enabled_document_templates(
                                         grpc,
                                         &context.profile_name,
                                     ) {
@@ -248,6 +248,10 @@ impl ActionExecutor {
                                 navigation_state,
                             );
                             RoutingOutcome::effect(AppAction::Navigate(AppView::Print { context }))
+                        }
+                        KeybindActionCommand::Accounting(action) => {
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            RoutingOutcome::effect(AppAction::Accounting(action))
                         }
                         KeybindActionCommand::OpenPreview(kind) => {
                             CommandHandler::close(

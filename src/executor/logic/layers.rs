@@ -192,7 +192,13 @@ impl ActionExecutor {
 
         let execution = outcome.execution;
         for event in outcome.effects {
-            Self::apply_action(event, state, buffer, router, orchestrator);
+            let event = if matches!(&event, AppAction::Accounting(_) | AppAction::AccountingMutation(_)) {
+                Self::handle_app_action(event, state, orchestrator, grpc, router, config, buffer)
+            } else { Some(event) };
+            if let Some(event) = event {
+                if matches!(&event, AppAction::ForceQuit) { global_handlers::force_quit(state, terminal); }
+                else { Self::apply_action(event, state, buffer, router, orchestrator); }
+            }
         }
         (outcome.routing, execution)
     }

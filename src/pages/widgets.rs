@@ -149,6 +149,7 @@ impl PageCanvasWidgets for Page {
             Self::Form(path) => {
                 crate::pages::forms::widgets::canvas_form_editor_ref(app_state, path, id)
             }
+            Self::Accounting(profile) => crate::pages::accounting::widgets::editor_ref(app_state, profile, id),
             _ => None,
         }
     }
@@ -174,6 +175,7 @@ impl PageCanvasWidgets for Page {
             Self::Form(path) => {
                 crate::pages::forms::widgets::canvas_form_editor(app_state, path, id)
             }
+            Self::Accounting(profile) => crate::pages::accounting::widgets::editor(app_state, profile, id),
             _ => None,
         }
     }
@@ -305,6 +307,7 @@ impl PageCanvasWidgets for Page {
             Self::Import(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Export(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::PrintPreview(page) => page.handle_canvas_action(app_state, grpc, focus, action),
+            Self::Accounting(profile) => crate::pages::accounting::widgets::canvas_action(app_state, profile, action),
             Self::Form(path) => crate::pages::forms::widgets::handle_canvas_action(
                 app_state, grpc, path, action,
             ),

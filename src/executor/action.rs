@@ -9,6 +9,8 @@ use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]
 pub enum AppAction {
+    Accounting(crate::pages::accounting::AccountingAction),
+    AccountingMutation(crate::pages::accounting::state::Mutation),
     // LOGIN
     /// Request to perform a login over gRPC
     TriggerLogin {

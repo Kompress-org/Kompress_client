@@ -22,10 +22,30 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),
-            DialogResult::Dismissed => return None,
+            DialogResult::Dismissed => {
+                state.accounting.pending = None;
+                state.accounting.pending_discard = None;
+                return None;
+            },
         };
 
         match purpose {
+            Some(DialogPurpose::AccountingMutation) => {
+                let pending = state.accounting.pending.take();
+                if index == 1 { return pending.map(AppAction::AccountingMutation); }
+            }
+            Some(DialogPurpose::DiscardAccountingDraft) => {
+                let profile = state.accounting.pending_discard.take();
+                if index == 1 {
+                    if let Some(profile) = profile {
+                        if matches!(&router.current, Page::Accounting(current) if current == &profile) {
+                            if let Some(page) = state.accounting.pages.get_mut(&profile) { page.show_period(); }
+                            return Some(AppAction::CloseCurrentBuffer);
+                        }
+                    }
+                }
+            }
+
             Some(DialogPurpose::DiscardCarryRules) => {
                 if index == 1 { state.carry_picker = None; }
             }

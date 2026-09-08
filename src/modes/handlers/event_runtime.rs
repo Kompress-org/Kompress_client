@@ -313,7 +313,8 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
         Page::Import(state) => state.focus_targets(),
         Page::Export(state) => state.focus_targets(),
         Page::Form(path) => crate::pages::forms::widgets::focus_targets(app_state, path),
-        Page::Preview(_) => Vec::new(),
+        Page::Preview(_) => vec![FocusTarget::Section(0)],
+        Page::Accounting(profile) => crate::pages::accounting::widgets::focus_targets(app_state, profile),
     }
 }
 

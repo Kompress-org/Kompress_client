@@ -1,0 +1,43 @@
+use super::state::{AccountingAction, FormMode};
+use crate::{focus_manager::{FocusTarget, PageFocusBuilder}, interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction}, pages::widgets::PageCanvasOutcome, state::app::state::AppState};
+use tui_pages::canvas::{CanvasAction, CanvasFormEditorHost, DataProvider};
+
+pub fn editor_ref<'a>(state: &'a AppState, profile: &str, id: usize) -> Option<&'a dyn CanvasFormEditorHost> {
+    if id != 0 { return None; }
+    state.accounting.pages.get(profile).map(|page| &page.editor as &dyn CanvasFormEditorHost)
+}
+
+pub fn editor<'a>(state: &'a mut AppState, profile: &str, id: usize) -> Option<&'a mut dyn CanvasFormEditorHost> {
+    if id != 0 { return None; }
+    state.accounting.pages.get_mut(profile).map(|page| &mut page.editor as &mut dyn CanvasFormEditorHost)
+}
+
+pub fn focus_targets(state: &AppState, profile: &str) -> Vec<FocusTarget> {
+    let count = state.accounting.pages.get(profile).map(|page| page.editor.data_provider().field_count()).unwrap_or(0);
+    PageFocusBuilder::new().canvas_fields(count.max(1)).build()
+}
+
+pub fn canvas_action(state: &mut AppState, profile: &str, action: &CanvasAction) -> PageCanvasOutcome {
+    let Some(page) = state.accounting.pages.get_mut(profile) else { return PageCanvasOutcome::Unhandled; };
+    if let Some(review) = &page.review {
+        review.document.scroll(&ResolvedAction::Canvas(action.clone()));
+        return PageCanvasOutcome::Handled(None);
+    }
+    let outcome = page.editor.dispatch_canvas_action(action.clone());
+    PageCanvasOutcome::Handled(crate::pages::widgets::focus_intent_from_canvas_dispatch(outcome))
+}
+
+pub fn page_action(state: &AppState, profile: &str, action: &ResolvedAction) -> Option<AccountingAction> {
+    let page = state.accounting.pages.get(profile)?;
+    match action {
+        ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => Some(AccountingAction::SaveAndQuit),
+        ResolvedAction::Keybind(KeybindAction::Save | KeybindAction::SaveAndNextEntry) => Some(AccountingAction::Save),
+        ResolvedAction::Keybind(KeybindAction::Revert | KeybindAction::RevertAndPreviousEntry) => Some(AccountingAction::Revert),
+        ResolvedAction::Keybind(KeybindAction::PreviousEntry) => Some(AccountingAction::Previous),
+        ResolvedAction::Keybind(KeybindAction::NextEntry) => Some(AccountingAction::Next),
+        ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::PickerToggle | KeybindActionCommand::PickerToggleCurrent)) => {
+            Some(if page.mode == FormMode::Period { AccountingAction::Periods } else if page.mode == FormMode::CloseReview { AccountingAction::Menu } else { AccountingAction::PickField })
+        }
+        _ => None,
+    }
+}

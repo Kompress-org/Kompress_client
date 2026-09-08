@@ -11,6 +11,7 @@
 # [keybindings]; mode-specific bindings go in the [keybindings.<mode>] tables.
 # Names declared in macros.toml can be bound here in exactly the same way.
 [keybindings]
+accounting = ["space+a"]
 enter_command_mode = [":", "ctrl+;"]
 next_buffer = ["space+b+n"]
 previous_buffer = ["space+b+p"]

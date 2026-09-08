@@ -1,4 +1,5 @@
 pub mod carry;
+pub mod accounting;
 mod cursor;
 mod exchange_rates;
 mod preview;
@@ -63,7 +64,8 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 10] = [
+static COMMANDS: [&dyn ContextualCommand; 11] = [
+    &accounting::ACCOUNTING_COMMAND,
     &cursor::CURSOR_COMMAND,
     &cursor::CURSOR_COLUMN_COMMAND,
     &cursor::CURSOR_SAVE_COMMAND,

@@ -4,7 +4,7 @@ mod relationship_tests {
         direct_source_for_target, enabled_templates, shortest_print_path, target_table_and_column,
         targets_from_field_paths,
     };
-    use common::proto::komp_ac::document_data::TypstTemplateVersion;
+    use common::proto::komp_ac::document_data::DocumentTemplateVersion;
     use common::proto::komp_ac::table_definition::{
         ProfileTreeResponse,
         profile_tree_response::{Dependency, Profile, Table},
@@ -14,13 +14,13 @@ mod relationship_tests {
     #[test]
     fn enabled_server_templates_populate_the_picker_with_fields_and_version_ids() {
         let enabled = vec![
-            TypstTemplateVersion {
+            DocumentTemplateVersion {
                 id: 17,
                 template_name: "invoice".to_string(),
                 field_paths: vec!["invoice.number".to_string()],
                 ..Default::default()
             },
-            TypstTemplateVersion {
+            DocumentTemplateVersion {
                 id: 23,
                 template_name: "receipt".to_string(),
                 ..Default::default()

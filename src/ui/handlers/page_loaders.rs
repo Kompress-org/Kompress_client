@@ -230,6 +230,8 @@ pub async fn process_page_loaders(
         .sync_visible(grpc_client, buffer_state)
         .await;
 
+    needs_redraw |= crate::pages::accounting::picker::load_preview(app_state, grpc_client, orchestrator).await;
+
     Ok(PageLoaderOutcome {
         needs_redraw,
         table_just_switched,

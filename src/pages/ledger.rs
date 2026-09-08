@@ -58,7 +58,7 @@ fn journal_column_widths(journal: &Journal, table_width: u16) -> [Constraint; 6]
     ]
 }
 
-pub(super) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journal) {
+pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journal: &Journal) {
     if area.height == 0 || area.width == 0 {
         return;
     }

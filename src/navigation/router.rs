@@ -38,6 +38,7 @@ pub enum Page {
     Import(ImportPageState),
     Export(ExportPageState),
     Form(String),
+    Accounting(String),
     Preview(PreviewTarget),
 }
 
@@ -140,6 +141,12 @@ impl Router {
     pub fn go_to_non_admin(&mut self) {
         if !matches!(self.current, Page::NonAdmin(_)) {
             self.set_current(Page::NonAdmin(NonAdminState::default()));
+        }
+    }
+
+    pub fn go_to_accounting(&mut self, profile: &str) {
+        if !matches!(&self.current, Page::Accounting(current) if current == profile) {
+            self.set_current(Page::Accounting(profile.to_string()));
         }
     }
 
@@ -293,6 +300,7 @@ impl Router {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
+            Page::Accounting(profile) => AppView::Accounting { profile_name: profile.clone() },
             Page::Preview(target) => AppView::Preview {
                 target: target.clone(),
             },

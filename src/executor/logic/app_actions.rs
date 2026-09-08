@@ -9,6 +9,8 @@ impl ActionExecutor {
         buffer: &mut BufferState,
     ) -> Option<AppAction> {
         match action {
+            AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),
+            AppAction::AccountingMutation(mutation) => crate::pages::accounting::logic::mutate(mutation, state, grpc, orchestrator, config),
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
                     username,
@@ -306,6 +308,7 @@ impl ActionExecutor {
                 let response = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(grpc.get_documents(
                         common::proto::komp_ac::document_data::GetDocumentsRequest {
+                            profile_name: state.selected_profile.clone().unwrap_or_default(),
                             schema_id: None,
                             limit: 200,
                             template_name: None,

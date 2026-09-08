@@ -24,6 +24,14 @@ pub struct PreviewRuntime {
 }
 
 impl PreviewRuntime {
+    pub fn invalidate_accounting(&mut self) {
+        self.views.retain(|target, _| !matches!(provider(&target.kind), Some(PreviewProvider::Remote(super::RemotePreview::Accounting(_)))));
+    }
+
+    pub fn handle_action(&self, target: &PreviewTarget, action: &crate::interaction::action::ResolvedAction) -> bool {
+        matches!(self.views.get(target), Some(PreviewViewState::Loaded(document)) if document.handle_action(action))
+    }
+
     pub fn invalidate(&mut self, target: Option<PreviewTarget>) {
         if let Some(target) = target {
             self.views.remove(&target);
