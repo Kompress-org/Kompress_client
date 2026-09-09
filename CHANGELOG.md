@@ -8,13 +8,96 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- **Large-table data loading** — concurrent fetches, non-blocking counts,
+  batched filtered navigation and counts, and removal of duplicate table
+  resolution reduce repeated work during navigation.
+- **Carry and workspace behavior** — carry rules can follow rows across tables,
+  profile reloads preserve the relevant state, and search and picker results
+  support improved filtering and navigation.
+- **Accounting closing behavior** — closing a period can apply automatic
+  currency differences between the configured account denominations.
+- **Typed boundary contracts** — protobuf and domain values are handled through
+  typed enums instead of internal string labels.
+
+## [v0.8.53] — 2026-09-04
+
+### Added
+
+- **Workspace navigation redesign** — opening a replacement route can reuse the
+  current buffer, while the intro page, sidebar, and profile state preserve the
+  active workspace more consistently.
+- **Linked-value references** — form logic can reference values from another
+  linked table, and the client follows the server's corrected global-schema
+  behavior.
+
+## [v0.8.51] — 2026-08-31
+
+### Changed
+
+- **Application organization** — the client was reorganized around the shared
+  execution and UI abstractions used by the form and navigation layers.
+
+## [v0.8.50] — 2026-08-30
+
+### Added
+
+- **Position-based navigation for large tables** — rows can be loaded by their
+  position, allowing form navigation over very large tables without loading
+  the complete result set. Table revisions are carried through imports and
+  writes so stale definitions are detected.
+- **Optional grid/form view** — tables can be edited in a grid with cursor
+  persistence, movement, and position-aware loading, while the existing form
+  view remains available.
+- **Database-backed document templates** — Typst templates are stored and
+  loaded by database identity, scoped to profiles, and selected by exact
+  template identity. The legacy JSON template path is no longer used for
+  invoice handling.
+
+### Changed
+
+- **Shared application abstractions** — gRPC, import, navigation, keybinding,
+  value, and form logic were organized around `komp-app`.
+- **Decimal configuration** — precision and decimal-count settings were
+  removed or constrained to match server-supported behavior.
+
+### Removed
+
+- **Steel SQL access** — the client no longer exposes the Steel SQL access
+  surface.
+
+## [v0.8.48] — 2026-08-23
+
+### Added
+
+- **Bulk import** — large imports are staged, report progress, and propagate
+  chunk failures with their context.
+- **Direct row opening** — a form page can open a row by its stored identifier.
+- **Empty-table definition updates** — the gRPC client exposes
+  `PutTableDefinition` for atomic column changes before data is posted.
+
+## [v0.8.47] — 2026-08-18
+
+### Added
+
+- **Server-provided profile and authentication context** — table requests use
+  the active profile supplied by the server, and role changes and revocations
+  are reflected in the client.
+- **System accounting and custom-rate tables** — ledger accounts and custom ECB
+  rates follow the server's system-table model.
+
+### Fixed
+
+- **Chunked table errors** — failures during table-data operations are surfaced
+  to the user instead of being swallowed.
+
 ## [v0.8.46] — 2026-08-16
 
 ### Added
 
-- **Empty-table definition update client** — the gRPC client exposes
-  `PutTableDefinition`, allowing administrative callers to atomically remove
-  and add columns before data has been posted.
 - **`carry` command** — choose what a form field is filled with when a new row
   appears, per table. A rule can copy the value from the last saved row this
   form stood on (`copy`), keep the value you last typed on any row (`sticky`),
