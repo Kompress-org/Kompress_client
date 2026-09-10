@@ -93,6 +93,7 @@ pub struct FormState {
     pub child_counts_pending: bool,
     pub quantity_ledger_fields: HashSet<usize>,
     pub server_owned_fields: HashSet<usize>,
+    pub read_only_fields: HashSet<usize>,
     pub link_projection_fields: HashMap<usize, Vec<(usize, String)>>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,

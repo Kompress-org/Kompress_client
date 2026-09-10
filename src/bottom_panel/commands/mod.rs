@@ -5,6 +5,7 @@ mod exchange_rates;
 mod preview;
 mod profile;
 mod shared;
+mod server;
 pub mod theme;
 
 use crate::config::form_navigation::FieldBehaviour;
@@ -73,6 +74,10 @@ static COMMANDS: [&dyn ContextualCommand; 11] = [
     &carry::CARRY_SAVE_COMMAND,
     &carry::CARRY_RESET_COMMAND,
     &exchange_rates::EXCHANGE_RATES_COMMAND,
+    &server::MODULES_COMMAND,
+    &server::TABLE_SETTINGS_COMMAND,
+    &server::ERRORS_COMMAND,
+    &server::ERROR_ACCESS_COMMAND,
     &profile::PROFILE_COMMAND,
     &preview::PREVIEW_COMMAND,
     &theme::THEME_COMMAND,
@@ -209,6 +214,9 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "carry"));
         assert!(entries.iter().any(|entry| entry.value == "carry-save"));
         assert!(entries.iter().any(|entry| entry.value == "exchange-rates"));
+        for name in ["modules", "table-settings", "errors", "error-access"] {
+            assert!(entries.iter().any(|entry| entry.value == name));
+        }
     }
 
     #[test]

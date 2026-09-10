@@ -164,6 +164,7 @@ impl FormState {
             child_counts_pending: false,
             quantity_ledger_fields: HashSet::new(),
             server_owned_fields: HashSet::new(),
+            read_only_fields: HashSet::new(),
             link_projection_fields: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
@@ -269,6 +270,7 @@ impl FormState {
                     && !self.is_child_reference(*index)
                     && !self.quantity_ledger_fields.contains(index)
                     && !self.server_owned_fields.contains(index)
+                    && !self.read_only_fields.contains(index)
             })
             .map(|(index, (field, value))| {
                 self.canonical_server_value(index, value)

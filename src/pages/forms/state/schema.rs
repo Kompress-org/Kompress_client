@@ -22,6 +22,7 @@ impl FormState {
         for (index, field) in self.fields.iter_mut().enumerate() {
             field.is_computed = self.quantity_ledger_fields.contains(&index)
                 || self.server_owned_fields.contains(&index)
+                || self.read_only_fields.contains(&index)
                 || reference_display_fields.contains(&index)
                 || child_reference_fields.contains(&index)
                 || computed_targets.contains(field.data_key.as_str());
@@ -34,6 +35,15 @@ impl FormState {
             } else {
                 field.original_display_name.clone()
             };
+        }
+    }
+
+    pub fn set_read_only_fields(&mut self, fields: Vec<usize>) {
+        self.read_only_fields = fields.into_iter().collect();
+        for index in &self.read_only_fields {
+            if let Some(field) = self.fields.get_mut(*index) {
+                field.is_computed = true;
+            }
         }
     }
 

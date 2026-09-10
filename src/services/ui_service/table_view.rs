@@ -107,10 +107,11 @@ impl UiService {
             .iter()
             .find(|table| table.name == table_name)
             .into_iter()
-            .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
-            .filter_map(|(table, column)| {
-                let behavior = table.column_behaviors.get(&column.name)?;
-                let (link_column, source_column) = behavior.generated_from.split_once('.')?;
+            .flat_map(|table| table.columns.iter())
+            .filter_map(|column| {
+                let projection = column.linked_value.as_ref()?;
+                let link_column = &projection.link_column;
+                let source_column = &projection.source_column;
                 Some((
                     column.name.clone(),
                     link_column.to_string(),
@@ -174,7 +175,6 @@ impl UiService {
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
-                    && (!col.read_only || table_name == "ledger_accounts" || col.quantity_ledger)
                     && (!logical_type.to_ascii_lowercase().starts_with("link(")
                         || accounting_account_columns.contains(col.name.as_str()))
                     && !projection_names.contains(col.name.as_str())
@@ -255,7 +255,7 @@ impl UiService {
                 data_key: col.name.clone(),
                 data_type: col.data_type.clone(),
                 is_link: true,
-                is_computed: false,
+                is_computed: col.read_only,
                 link_target_table: Some(full_target_table_name.clone()),
             });
 
@@ -372,6 +372,12 @@ impl UiService {
         form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);
         form_state.set_link_projection_fields(projection_fields);
+        form_state.set_read_only_fields(
+            form_state.fields.iter().enumerate()
+                .filter(|(_, field)| table_structure.columns.iter()
+                    .any(|column| column.name == field.data_key && column.read_only))
+                .map(|(index, _)| index).collect(),
+        );
         form_state.set_child_references(child_references);
         let quantity_ledger_fields = form_state
             .fields

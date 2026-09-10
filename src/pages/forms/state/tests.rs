@@ -26,6 +26,26 @@ mod tests {
     }
 
     #[test]
+    fn module_read_only_values_and_links_survive_script_refresh_without_submission() {
+        let mut link = semantic_field("bigint");
+        link.data_key = "source".into();
+        link.is_link = true;
+        link.link_target_table = Some("sources".into());
+        let mut state = FormState::new("books".into(), "module_rows".into(),
+            vec![semantic_field("text"), semantic_field("numeric"), link]);
+        state.set_read_only_fields(vec![1, 2]);
+        state.set_table_scripts(Vec::new());
+        state.values = vec!["editable".into(), "12".into(), "42".into()];
+        assert!(state.is_computed_field(1));
+        assert!(state.is_computed_field(2));
+        assert_eq!(state.canonical_row_data().unwrap(),
+            HashMap::from([("text".into(), "editable".into())]));
+        state.set_table_scripts(Vec::new());
+        assert!(state.is_computed_field(1));
+        assert!(state.is_computed_field(2));
+    }
+
+    #[test]
     fn profile_reference_refresh_preserves_the_row_and_retargets_child_links() {
         use crate::table_scope::{TableCatalog, TableScope};
         use common::proto::komp_ac::table_definition::profile_tree_response::{Dependency, Table};
