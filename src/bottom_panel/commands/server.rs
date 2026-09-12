@@ -142,6 +142,7 @@ impl ServerCommand {
                         .set_module_configuration(authenticated_request(
                             Some(&token),
                             proto::SetModuleConfigurationRequest {
+                accounting_currency: String::new(),
                                 scope,
                                 enabled_modules: enabled.to_vec(),
                             },
