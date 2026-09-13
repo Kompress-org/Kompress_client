@@ -32,7 +32,7 @@ impl ContextualCommand for ServerCommand {
     fn description(&self) -> &'static str {
         match self {
             Self::Modules => {
-                "Inspect modules: modules global | modules profile NAME; append set MODULE... to replace selections"
+                "Inspect modules: modules defaults | modules profile NAME; append set MODULE... to replace selections"
             }
             Self::TableSettings => {
                 "Inspect table settings: table-settings PROFILE TABLE; edit using the reported revision"
@@ -116,15 +116,15 @@ impl ServerCommand {
         match self {
             Self::Modules => {
                 let (target, rest) = match args {
-                    [scope, rest @ ..] if scope == "global" => (
-                        proto::module_scope::Target::Global(Default::default()),
+                    [scope, rest @ ..] if scope == "defaults" => (
+                        proto::module_scope::Target::Defaults(Default::default()),
                         rest,
                     ),
                     [scope, name, rest @ ..] if scope == "profile" => {
                         (proto::module_scope::Target::ProfileName(name.clone()), rest)
                     }
                     _ => bail!(
-                        "Usage: modules global|profile NAME [set MODULE...]; set replaces the selected modules"
+                        "Usage: modules defaults|profile NAME [set MODULE...]; set replaces the selected modules"
                     ),
                 };
                 let scope = Some(proto::ModuleScope {
@@ -152,10 +152,9 @@ impl ServerCommand {
                     _ => bail!("Expected set MODULE... or no operation"),
                 };
                 Ok(format!(
-                    "Available: {}\nSelected: {}\nInherited: {}\nEffective: {}\nReopen affected forms after changing modules.",
+                    "Available: {}\nSelected: {}\nEffective: {}\nReopen affected forms after changing modules.",
                     result.available_modules.join(", "),
                     result.selected_modules.join(", "),
-                    result.inherited_modules.join(", "),
                     result.effective_modules.join(", ")
                 ))
             }
