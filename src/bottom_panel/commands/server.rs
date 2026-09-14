@@ -222,11 +222,11 @@ impl ServerCommand {
                         .collect::<Vec<_>>()
                         .join("\n");
                     return Ok(format!(
-                        "{}.{} revision {} (catalog-managed module: {})\n{}\nRow display: {}\nEdits: required REVISION COLUMN_ID true|false; display REVISION [COLUMN...]; presentation REVISION COLUMN_ID=ALIAS... (all columns, in order). Reopen affected forms after editing.",
+                        "{}.{} revision {} (catalog features: {:?})\n{}\nRow display: {}\nEdits: required REVISION COLUMN_ID true|false; display REVISION [COLUMN...]; presentation REVISION COLUMN_ID=ALIAS... (all columns, in order). Reopen affected forms after editing.",
                         profile,
                         table,
                         detail.row_version,
-                        detail.catalog_managed,
+                        detail.catalog_features,
                         columns,
                         detail.row_display_columns.join(", ")
                     ));

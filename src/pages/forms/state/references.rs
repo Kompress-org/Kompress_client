@@ -313,34 +313,6 @@ impl FormState {
         Ok(())
     }
 
-    // NEW: Keep the rich suggestions methods for compatibility
-    pub fn get_rich_suggestions(&self) -> Option<&[Hit]> {
-        if self.autocomplete_active {
-            Some(&self.autocomplete_suggestions)
-        } else {
-            None
-        }
-    }
-
-    pub fn activate_rich_suggestions(&mut self, suggestions: Vec<Hit>) {
-        self.autocomplete_suggestions = suggestions;
-        self.autocomplete_active = !self.autocomplete_suggestions.is_empty();
-        self.selected_suggestion_index = if self.autocomplete_active {
-            Some(0)
-        } else {
-            None
-        };
-        self.autocomplete_loading = false;
-    }
-
-    // Legacy method compatibility
-    pub fn fields(&self) -> Vec<&str> {
-        self.fields
-            .iter()
-            .map(|f| f.display_name.as_str())
-            .collect()
-    }
-
     pub fn get_display_value_for_field(&self, index: usize) -> &str {
         if let Some(display_text) = self.link_display_map.get(&index) {
             return display_text.as_str();
