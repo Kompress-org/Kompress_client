@@ -32,7 +32,7 @@ impl ContextualCommand for ServerCommand {
     fn description(&self) -> &'static str {
         match self {
             Self::Modules => {
-                "Inspect modules: modules defaults | modules profile NAME; append set MODULE... or allow|revoke MODULE accounting-period-balances"
+                "Inspect modules: modules defaults | modules profile NAME; append set MODULE... or allow|revoke MODULE PROVIDER EXPORT VERSION"
             }
             Self::TableSettings => {
                 "Inspect table settings: table-settings PROFILE TABLE; edit using the reported revision"
@@ -124,7 +124,7 @@ impl ServerCommand {
                         (proto::module_scope::Target::ProfileName(name.clone()), rest)
                     }
                     _ => bail!(
-                        "Usage: modules defaults|profile NAME [set MODULE... | allow|revoke MODULE accounting-period-balances]"
+                        "Usage: modules defaults|profile NAME [set MODULE... | allow|revoke MODULE PROVIDER EXPORT VERSION]"
                     ),
                 };
                 let scope = Some(proto::ModuleScope {
@@ -150,29 +150,37 @@ impl ServerCommand {
                         )?)
                         .await?
                         .into_inner(),
-                    [operation, module, resource] if operation == "allow" || operation == "revoke" => {
-                        let permission = match resource.as_str() {
-                            "accounting-period-balances" => proto::ModuleDataPermission::AccountingPeriodBalances,
-                            _ => bail!("Unknown module data permission"),
+                    [operation, module, provider, resource, version] if operation == "allow" || operation == "revoke" => {
+                        let export_id = proto::ModuleDataExportId {
+                            providing_module: provider.clone(), name: resource.clone(),
+                            version: version.parse().context("Export version must be a positive integer")?,
                         };
                         let current = client.get_module_configuration(authenticated_request(
                             Some(&token), proto::GetModuleConfigurationRequest { scope: scope.clone() },
                         )?).await?.into_inner();
+                        if !current.data_access_requests.iter().any(|request| request.requesting_module == *module
+                            && request.data_export.as_ref().and_then(|export| export.id.as_ref()) == Some(&export_id)) {
+                            bail!("Module has not requested that export and version; inspect modules profile NAME first");
+                        }
                         client.set_module_configuration(authenticated_request(Some(&token), proto::SetModuleConfigurationRequest {
                             scope, enabled_modules: current.selected_modules, accounting_currency: String::new(),
                             data_access_updates: vec![proto::ModuleDataAccessUpdate {
-                                requesting_module: module.clone(), permission: permission.into(),
+                                requesting_module: module.clone(), export_id: Some(export_id),
                                 decision: if operation == "allow" { proto::ModuleDataAccessDecision::Allow.into() }
                                     else { proto::ModuleDataAccessDecision::Revoke.into() },
                             }],
                         })?).await?.into_inner()
                     }
-                    _ => bail!("Expected set MODULE..., allow|revoke MODULE accounting-period-balances, or no operation"),
+                    _ => bail!("Expected set MODULE..., allow|revoke MODULE PROVIDER EXPORT VERSION, or no operation"),
                 };
                 let access = result.data_access_requests.iter().filter(|request| result.selected_modules.contains(&request.requesting_module))
-                    .map(|request| format!("\n{} → {}: {} ({})", request.requesting_module, request.providing_module,
-                        proto::ModuleDataPermission::try_from(request.permission).map(|permission| permission.as_str_name()).unwrap_or("unknown permission"),
-                        if request.granted { "allowed" } else { "approval required" })).collect::<String>();
+                    .map(|request| -> Result<String> {
+                        let export = request.data_export.as_ref().context("Missing module data export")?;
+                        let id = export.id.as_ref().context("Missing module data export identity")?;
+                        Ok(format!("\n{} → {}/{}@{}: {} ({})", request.requesting_module,
+                            id.providing_module, id.name, id.version, export.description,
+                            if request.granted { "allowed" } else { "approval required" }))
+                    }).collect::<Result<Vec<_>>>()?.join("");
                 Ok(format!(
                     "Available: {}\nSelected: {}\nEffective: {}{}\nReopen affected forms after changing modules.",
                     result.available_modules.join(", "),
