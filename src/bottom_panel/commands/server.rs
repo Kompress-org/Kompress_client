@@ -32,7 +32,7 @@ impl ContextualCommand for ServerCommand {
     fn description(&self) -> &'static str {
         match self {
             Self::Modules => {
-                "Inspect modules: modules defaults | modules profile NAME; append set MODULE... to replace selections"
+                "Inspect modules: modules defaults | modules profile NAME; append set MODULE... or allow|revoke MODULE accounting-period-balances"
             }
             Self::TableSettings => {
                 "Inspect table settings: table-settings PROFILE TABLE; edit using the reported revision"
@@ -124,7 +124,7 @@ impl ServerCommand {
                         (proto::module_scope::Target::ProfileName(name.clone()), rest)
                     }
                     _ => bail!(
-                        "Usage: modules defaults|profile NAME [set MODULE...]; set replaces the selected modules"
+                        "Usage: modules defaults|profile NAME [set MODULE... | allow|revoke MODULE accounting-period-balances]"
                     ),
                 };
                 let scope = Some(proto::ModuleScope {
@@ -142,6 +142,7 @@ impl ServerCommand {
                         .set_module_configuration(authenticated_request(
                             Some(&token),
                             proto::SetModuleConfigurationRequest {
+                                data_access_updates: Vec::new(),
                 accounting_currency: String::new(),
                                 scope,
                                 enabled_modules: enabled.to_vec(),
@@ -149,13 +150,35 @@ impl ServerCommand {
                         )?)
                         .await?
                         .into_inner(),
-                    _ => bail!("Expected set MODULE... or no operation"),
+                    [operation, module, resource] if operation == "allow" || operation == "revoke" => {
+                        let permission = match resource.as_str() {
+                            "accounting-period-balances" => proto::ModuleDataPermission::AccountingPeriodBalances,
+                            _ => bail!("Unknown module data permission"),
+                        };
+                        let current = client.get_module_configuration(authenticated_request(
+                            Some(&token), proto::GetModuleConfigurationRequest { scope: scope.clone() },
+                        )?).await?.into_inner();
+                        client.set_module_configuration(authenticated_request(Some(&token), proto::SetModuleConfigurationRequest {
+                            scope, enabled_modules: current.selected_modules, accounting_currency: String::new(),
+                            data_access_updates: vec![proto::ModuleDataAccessUpdate {
+                                requesting_module: module.clone(), permission: permission.into(),
+                                decision: if operation == "allow" { proto::ModuleDataAccessDecision::Allow.into() }
+                                    else { proto::ModuleDataAccessDecision::Revoke.into() },
+                            }],
+                        })?).await?.into_inner()
+                    }
+                    _ => bail!("Expected set MODULE..., allow|revoke MODULE accounting-period-balances, or no operation"),
                 };
+                let access = result.data_access_requests.iter().filter(|request| result.selected_modules.contains(&request.requesting_module))
+                    .map(|request| format!("\n{} → {}: {} ({})", request.requesting_module, request.providing_module,
+                        proto::ModuleDataPermission::try_from(request.permission).map(|permission| permission.as_str_name()).unwrap_or("unknown permission"),
+                        if request.granted { "allowed" } else { "approval required" })).collect::<String>();
                 Ok(format!(
-                    "Available: {}\nSelected: {}\nEffective: {}\nReopen affected forms after changing modules.",
+                    "Available: {}\nSelected: {}\nEffective: {}{}\nReopen affected forms after changing modules.",
                     result.available_modules.join(", "),
                     result.selected_modules.join(", "),
-                    result.effective_modules.join(", ")
+                    result.effective_modules.join(", "),
+                    access,
                 ))
             }
             Self::TableSettings => {
