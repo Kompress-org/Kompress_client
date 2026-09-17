@@ -75,7 +75,7 @@ pub fn periods(page: &AccountingPage) -> PickerData {
 pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter) -> PickerData {
     let title = match filter { JournalFilter::Period => "journals", JournalFilter::Unbalanced => "unbalanced journals", JournalFilter::Blocking => "journals blocking close" };
     let rows = rows.into_iter().map(|row| (
-        format!("{} · {} · {} {} · {}", row.accounting_date, row.journal_name, row.balance, row.currency, if row.closed { "Closed" } else { "Open" }),
+        format!("{} · {} · {} {} · {}", format!("{} – {}", row.period_start, row.period_end), row.journal_name, row.balance, row.currency, if row.closed { "Closed" } else { "Open" }),
         vec![row.description], PickerChoice::Journal(row.journal_id),
     )).collect();
     build(profile, title, rows, vec![], true)

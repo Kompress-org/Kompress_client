@@ -233,7 +233,7 @@ pub async fn review_close(grpc: &mut GrpcClient, state: &mut AppState, profile: 
     let journals = loader::journals(grpc, profile).await?;
     for row in journals {
         if loader::matches_journal(&row, &period, JournalFilter::Blocking)? {
-            blockers.push(format!("Open journal {} · {} · balance {} {}", row.journal_name, row.accounting_date, row.balance, row.currency));
+            blockers.push(format!("Open journal {} · {} · balance {} {}", row.journal_name, format!("{} – {}", row.period_start, row.period_end), row.balance, row.currency));
         }
     }
     let balances = if blockers.is_empty() { grpc.list_period_balances(period.id, true).await? }

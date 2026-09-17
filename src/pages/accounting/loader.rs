@@ -76,7 +76,8 @@ pub async fn journals(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Journa
     loop {
         let response = grpc.search_journals(profile.to_string(), String::new(), 250, token).await?;
         for row in response.journals {
-            row.accounting_date.parse::<Date>().context("Invalid journal accounting date")?;
+            row.period_start.parse::<Date>().context("Invalid journal period start")?;
+            row.period_end.parse::<Date>().context("Invalid journal period end")?;
             row.balance.parse::<Decimal>().context("Invalid journal balance")?;
             rows.push(row);
         }
@@ -84,16 +85,17 @@ pub async fn journals(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Journa
         if token.is_empty() { break; }
         ensure!(seen.insert(token.clone()), "Server repeated a journal page token");
     }
-    rows.sort_by(|left, right| (&left.accounting_date, left.journal_id).cmp(&(&right.accounting_date, right.journal_id)));
+    rows.sort_by(|left, right| (&left.period_start, left.journal_id).cmp(&(&right.period_start, right.journal_id)));
     Ok(rows)
 }
 
 pub fn matches_journal(row: &JournalSummary, period: &Period, filter: JournalFilter) -> Result<bool> {
-    let date = row.accounting_date.parse::<Date>()?;
+    let start = row.period_start.parse::<Date>()?;
+    let end = row.period_end.parse::<Date>()?;
     Ok(match filter {
-        JournalFilter::Blocking => !row.closed && date <= period.end,
-        JournalFilter::Period => date >= period.start && date <= period.end,
-        JournalFilter::Unbalanced => date >= period.start && date <= period.end && !row.balance.parse::<Decimal>()?.is_zero(),
+        JournalFilter::Blocking => !row.closed && start <= period.end,
+        JournalFilter::Period => end >= period.start && start <= period.end,
+        JournalFilter::Unbalanced => end >= period.start && start <= period.end && !row.balance.parse::<Decimal>()?.is_zero(),
     })
 }
 
@@ -142,13 +144,14 @@ mod tests {
             id: 1, profile_name: "a".into(), period_start: "2026-02-01".into(), period_end: "2026-02-28".into(),
             status: AccountingPeriodStatus::Open as i32, period_type: AccountingPeriodType::Month as i32, ..Default::default()
         }).unwrap();
-        let mut row = JournalSummary { accounting_date: "2026-01-31".into(), balance: "0".into(), closed: false, ..Default::default() };
+        let mut row = JournalSummary { period_start: "2026-01-01".into(), period_end: "2026-01-31".into(), balance: "0".into(), closed: false, ..Default::default() };
         assert!(matches_journal(&row, &period, JournalFilter::Blocking).unwrap());
         assert!(!matches_journal(&row, &period, JournalFilter::Period).unwrap());
         row.closed = true;
         assert!(!matches_journal(&row, &period, JournalFilter::Blocking).unwrap());
         row.closed = false;
-        row.accounting_date = "2026-03-01".into();
+        row.period_start = "2026-03-01".into();
+        row.period_end = "2026-03-31".into();
         assert!(!matches_journal(&row, &period, JournalFilter::Blocking).unwrap());
     }
 }
