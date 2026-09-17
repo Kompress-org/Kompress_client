@@ -57,7 +57,7 @@ impl FocusTarget {
             FocusTarget::InternalCanvasField(index) => {
                 tui_pages::FocusTarget::InternalCanvasField(*index)
             }
-            FocusTarget::Button(index) => tui_pages::FocusTarget::Button(*index),
+            FocusTarget::Button(index) => tui_pages::FocusTarget::Button(OverlayKind::Button(*index)),
             FocusTarget::Section(index) => tui_pages::FocusTarget::Section(*index),
             FocusTarget::SectionItem { section, item } => tui_pages::FocusTarget::SectionItem {
                 section: *section,
@@ -86,7 +86,7 @@ impl FocusTarget {
             tui_pages::FocusTarget::InternalCanvasField(index) => {
                 FocusTarget::InternalCanvasField(index)
             }
-            tui_pages::FocusTarget::Button(index) => FocusTarget::Button(index),
+            tui_pages::FocusTarget::Button(kind) => Self::kind_to_focus_target(kind),
             tui_pages::FocusTarget::Section(index) => FocusTarget::Section(index),
             tui_pages::FocusTarget::SectionItem { section, item } => {
                 FocusTarget::SectionItem { section, item }
@@ -99,6 +99,7 @@ impl FocusTarget {
 
     fn kind_to_focus_target(kind: OverlayKind) -> Self {
         match kind {
+            OverlayKind::Button(index) => FocusTarget::Button(index),
             OverlayKind::CommandBar => FocusTarget::CommandBar,
             OverlayKind::SearchPalette => FocusTarget::SearchPalette,
             OverlayKind::FindFilePalette => FocusTarget::FindFilePalette,
@@ -161,9 +162,10 @@ impl FocusTarget {
     }
 }
 
-/// Overlay types registered with tui-pages focus.
+/// Button and overlay controls registered with tui-pages focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OverlayKind {
+    Button(usize),
     CommandBar,
     SearchPalette,
     FindFilePalette,

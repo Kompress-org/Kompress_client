@@ -4,7 +4,7 @@ mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use tui_pages::{
         ActionContext, ActionOutcome, FocusTarget, PageFocusBuilder, PageSpec, RuntimeContext,
-        TuiActionHandler, TuiPages,
+        CanvasHooks, PageFn, TuiActionHandler, TuiApplication, TuiPages,
     };
 
     impl tui_pages::canvas::CanvasWidgetState for FormGridState {
@@ -25,24 +25,36 @@ mod tests {
         }
     }
 
+    struct GridApplication;
+
+    impl TuiApplication for GridApplication {
+        type View = ();
+        type Action = ();
+        type Control = ();
+        type Modal = ();
+        type Pages = PageFn<Self, FormGridState>;
+        type Handler = GridHandler;
+        type Hooks = CanvasHooks;
+    }
+
     struct GridHandler;
 
-    impl TuiActionHandler<(), (), FormGridState> for GridHandler {
+    impl TuiActionHandler<GridApplication, FormGridState> for GridHandler {
         type Error = std::convert::Infallible;
         type Layer = ();
 
         fn handle_action(
             &mut self,
             _action: (),
-            _ctx: ActionContext<()>,
+            _ctx: ActionContext<GridApplication>,
             _state: &mut FormGridState,
-            _runtime: RuntimeContext<'_, ()>,
-        ) -> Result<ActionOutcome<()>, Self::Error> {
+            _runtime: RuntimeContext<'_, GridApplication>,
+        ) -> Result<ActionOutcome<GridApplication>, Self::Error> {
             Ok(ActionOutcome::none())
         }
     }
 
-    fn grid_page(_view: &(), _grid: &FormGridState, _focus: Option<&FocusTarget>) -> PageSpec {
+    fn grid_page(_view: &(), _grid: &FormGridState, _focus: Option<&FocusTarget>) -> PageSpec<GridApplication> {
         PageSpec::new().focus(PageFocusBuilder::new().canvas_field(0))
     }
 
@@ -227,9 +239,7 @@ mod tests {
         };
         let mut grid =
             FormGridState::from_response(&form(vec![field("customer", "Customer")]), response);
-        let mut tui = TuiPages::<(), ()>::builder(())
-            .page_fn(grid_page)
-            .handler(GridHandler)
+        let mut tui = TuiPages::<GridApplication>::builder((), grid_page, GridHandler)
             .canvas_textinput_widget(0)
             .build();
         tui.refresh_page(&grid);

@@ -169,7 +169,7 @@ impl ClientTuiActionHandler {
     }
 }
 
-impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKind, OverlayPayload>
+impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
     for ClientTuiActionHandler
 {
     type Error = anyhow::Error;
@@ -182,9 +182,9 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
     fn begin_action(
         &mut self,
         action: &ResolvedAction,
-        ctx: &ActionContext<AppView, OverlayKind>,
+        ctx: &ActionContext<ClientTuiApplication>,
         state: &mut ClientTuiState<'a>,
-        runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<(), Self::Error> {
         state.prepare_resolution(action, ctx, runtime.focus, runtime.commands);
         Ok(())
@@ -194,10 +194,10 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
         &mut self,
         layer: Self::Layer,
         _action: &ResolvedAction,
-        _ctx: &ActionContext<AppView, OverlayKind>,
+        _ctx: &ActionContext<ClientTuiApplication>,
         state: &mut ClientTuiState<'a>,
-        runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
-    ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
+    ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
         let resolution = state
             .prepared_resolution
             .clone()
@@ -219,20 +219,20 @@ impl<'a> TuiActionHandler<AppView, ResolvedAction, ClientTuiState<'a>, OverlayKi
     fn handle_action(
         &mut self,
         _action: ResolvedAction,
-        _ctx: ActionContext<AppView, OverlayKind>,
+        _ctx: ActionContext<ClientTuiApplication>,
         _state: &mut ClientTuiState<'a>,
-        _runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
-    ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
+        _runtime: RuntimeContext<'_, ClientTuiApplication>,
+    ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
         Ok(ActionOutcome::continue_routing())
     }
 
     fn handle_text(
         &mut self,
         chord: KeyChord,
-        _ctx: ActionContext<AppView, OverlayKind>,
+        _ctx: ActionContext<ClientTuiApplication>,
         state: &mut ClientTuiState<'a>,
-        runtime: RuntimeContext<'_, ResolvedAction, OverlayKind, OverlayPayload>,
-    ) -> Result<ActionOutcome<AppView, OverlayKind, OverlayPayload>, Self::Error> {
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
+    ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
         state.execute_layer(
             ClientActionLayer::Canvas,
             &ActionResolution::Type(chord),
@@ -248,7 +248,7 @@ fn client_page_spec(
     _view: &AppView,
     state: &dyn ClientTuiRuntimeState,
     _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
-) -> PageSpec<OverlayKind> {
+) -> PageSpec<ClientTuiApplication> {
     let targets = page_focus_targets(state.router(), state.app_state());
     let focus = state.current_focus();
     PageSpec::new()

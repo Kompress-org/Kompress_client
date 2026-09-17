@@ -231,11 +231,13 @@ impl FormState {
         self.deactivate_autocomplete();
         self.link_display_map.clear();
         self.resolved_links.clear();
+        self.accounting_period_details = None;
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
+        self.accounting_period_details = None;
         self.child_count_request = None;
         self.child_counts_pending = false;
         self.journal_id = record.journal_id;

@@ -20,6 +20,24 @@ impl FormState {
         field_index: usize,
     ) -> Option<(String, Vec<(String, String)>)> {
         let field = self.fields.get(field_index)?;
+        if self.table_name == "general_ledger" && field.data_key == "accounting_period_id" {
+            let mut rows = vec![("Type".to_string(), "Accounting period".to_string())];
+            if let Some(id) = self.pending_accounting_period_id() {
+                rows.push(("ID".to_string(), id.to_string()));
+                if let Some(period) = self.accounting_period_details.as_ref().filter(|period| period.id == id) {
+                    rows.push(("Start".to_string(), period.start.to_string()));
+                    rows.push(("End".to_string(), period.end.to_string()));
+                    rows.push(("Status".to_string(), match period.status {
+                        AccountingPeriodStatus::Open => "Open",
+                        AccountingPeriodStatus::Closed => "Closed",
+                        AccountingPeriodStatus::Unspecified => unreachable!("period status is validated when loaded"),
+                    }.to_string()));
+                } else {
+                    rows.push(("Details".to_string(), "Unavailable".to_string()));
+                }
+            }
+            return Some((field.display_name.clone(), rows));
+        }
         if field.is_link {
             let mut rows = vec![("Type".to_string(), field.data_type.clone())];
             if let Some(link) = self.resolved_links.get(&field.data_key) {
@@ -112,6 +130,33 @@ impl FormState {
         Some((field.display_name.clone(), rows))
     }
 
+    pub fn clear_accounting_period_details(&mut self) {
+        self.accounting_period_details = None;
+    }
+
+    pub fn pending_accounting_period_id(&self) -> Option<i64> {
+        if self.table_name != "general_ledger" { return None; }
+        let index = self.fields.iter().position(|field| field.data_key == "accounting_period_id")?;
+        self.values.get(index)?.parse::<i64>().ok().filter(|id| *id > 0)
+    }
+
+    pub fn set_accounting_period_details(&mut self, period: AccountingPeriod) -> Result<(), String> {
+        self.accounting_period_details = None;
+        if self.pending_accounting_period_id() != Some(period.id) || period.profile_name != self.owner_profile {
+            return Err("Accounting period does not match the displayed record".to_string());
+        }
+        let status = AccountingPeriodStatus::try_from(period.status)
+            .map_err(|_| "Invalid accounting period status".to_string())?;
+        if status == AccountingPeriodStatus::Unspecified {
+            return Err("Missing accounting period status".to_string());
+        }
+        let start = period.period_start.parse::<civil::Date>().map_err(|error| error.to_string())?;
+        let end = period.period_end.parse::<civil::Date>().map_err(|error| error.to_string())?;
+        if end < start { return Err("Invalid accounting period range".to_string()); }
+        self.accounting_period_details = Some(AccountingPeriodDetails { id: period.id, start, end, status });
+        Ok(())
+    }
+
     pub fn new(profile_name: String, table_name: String, fields: Vec<FieldDefinition>) -> Self {
         let table_column_types = Self::build_current_table_column_types(&table_name, &fields);
         let field_semantics = fields
@@ -158,6 +203,7 @@ impl FormState {
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
             resolved_links: HashMap::new(),
+            accounting_period_details: None,
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),
             child_count_request: None,

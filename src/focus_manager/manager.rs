@@ -219,6 +219,7 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
 
 fn kind_to_target(kind: &OverlayKind) -> FocusTarget {
     match kind {
+        OverlayKind::Button(index) => FocusTarget::Button(*index),
         OverlayKind::CommandBar => FocusTarget::CommandBar,
         OverlayKind::SearchPalette => FocusTarget::SearchPalette,
         OverlayKind::FindFilePalette => FocusTarget::FindFilePalette,

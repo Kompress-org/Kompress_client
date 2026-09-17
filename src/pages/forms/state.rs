@@ -7,6 +7,7 @@ use crate::pages::forms::decimal::{self, DecimalField};
 use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
+use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
 use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder};
 #[cfg(feature = "validation")]
@@ -86,6 +87,7 @@ pub struct FormState {
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, ResolvedTableLink>,
+    pub(crate) accounting_period_details: Option<AccountingPeriodDetails>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
     pub child_reference_profile: String,
@@ -130,6 +132,14 @@ pub struct ReferenceSuggestionResult {
     pub field_index: usize,
     pub query: String,
     pub result: Result<Vec<Hit>, String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct AccountingPeriodDetails {
+    id: i64,
+    start: civil::Date,
+    end: civil::Date,
+    status: AccountingPeriodStatus,
 }
 
 #[derive(Debug, Clone)]

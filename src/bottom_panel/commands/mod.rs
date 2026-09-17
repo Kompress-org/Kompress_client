@@ -65,7 +65,7 @@ pub trait ContextualCommand: Sync {
     ) -> CommandExecutionResult;
 }
 
-static COMMANDS: [&dyn ContextualCommand; 11] = [
+static COMMANDS: &[&dyn ContextualCommand] = &[
     &accounting::ACCOUNTING_COMMAND,
     &cursor::CURSOR_COMMAND,
     &cursor::CURSOR_COLUMN_COMMAND,

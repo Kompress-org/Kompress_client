@@ -27,18 +27,22 @@ use tui_pages::canvas::{
 };
 use tui_pages::{
     ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
-    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiPages,
+    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiApplication, TuiPages,
 };
 
-pub type ClientTuiPages = TuiPages<
-    AppView,
-    ResolvedAction,
-    ClientPageProvider,
-    ClientTuiActionHandler,
-    OverlayKind,
-    OverlayPayload,
-    CanvasHooks,
->;
+pub struct ClientTuiApplication;
+
+impl TuiApplication for ClientTuiApplication {
+    type View = AppView;
+    type Action = ResolvedAction;
+    type Control = OverlayKind;
+    type Modal = OverlayPayload;
+    type Pages = ClientPageProvider;
+    type Handler = ClientTuiActionHandler;
+    type Hooks = CanvasHooks;
+}
+
+pub type ClientTuiPages = TuiPages<ClientTuiApplication>;
 
 pub struct EventHandler {
     pub tui: ClientTuiPages,
@@ -63,9 +67,11 @@ impl EventHandler {
         // the TUI-only canvas preset before handing structured data to tui-pages.
         let keybinding_config = config.keybinding_config()?;
 
-        let mut tui: ClientTuiPages = TuiPages::builder(initial_view)
-            .pages(ClientPageProvider)
-            .handler(ClientTuiActionHandler::default())
+        let mut tui: ClientTuiPages = ClientTuiPages::builder(
+            initial_view,
+            ClientPageProvider,
+            ClientTuiActionHandler::default(),
+        )
             .canvas_defaults()
             .canvas_form_editor(0)
             .canvas_textinput_widget(0)
@@ -128,7 +134,7 @@ pub(crate) trait ClientTuiRuntimeState: CanvasWidgetState {
     fn resolve_command_action(
         &mut self,
         action: ResolvedAction,
-        ctx: &ActionContext<AppView, OverlayKind>,
+        ctx: &ActionContext<ClientTuiApplication>,
         commands: &CommandResolver<ResolvedAction>,
     ) -> ResolvedAction;
 
@@ -140,24 +146,24 @@ pub(crate) trait ClientTuiRuntimeState: CanvasWidgetState {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClientPageProvider;
 
-impl<'a> PageProvider<AppView, ClientTuiState<'a>, OverlayKind> for ClientPageProvider {
+impl<'a> PageProvider<ClientTuiApplication, ClientTuiState<'a>> for ClientPageProvider {
     fn page_spec(
         &self,
         view: &AppView,
         state: &ClientTuiState<'a>,
         focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
-    ) -> PageSpec<OverlayKind> {
+    ) -> PageSpec<ClientTuiApplication> {
         client_page_spec(view, state, focus)
     }
 }
 
-impl<'a> PageProvider<AppView, ActivePageWidgets<'a>, OverlayKind> for ClientPageProvider {
+impl<'a> PageProvider<ClientTuiApplication, ActivePageWidgets<'a>> for ClientPageProvider {
     fn page_spec(
         &self,
         view: &AppView,
         state: &ActivePageWidgets<'a>,
         focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
-    ) -> PageSpec<OverlayKind> {
+    ) -> PageSpec<ClientTuiApplication> {
         let _ = view;
         let _ = focus;
         let targets = page_focus_targets(state.router, state.app_state);
@@ -216,7 +222,7 @@ impl<'a> ClientTuiState<'a> {
     fn prepare_resolution(
         &mut self,
         action: &ResolvedAction,
-        ctx: &ActionContext<AppView, OverlayKind>,
+        ctx: &ActionContext<ClientTuiApplication>,
         focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
     ) -> ActionResolution {
@@ -292,7 +298,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
     fn resolve_command_action(
         &mut self,
         action: ResolvedAction,
-        ctx: &ActionContext<AppView, OverlayKind>,
+        ctx: &ActionContext<ClientTuiApplication>,
         commands: &CommandResolver<ResolvedAction>,
     ) -> ResolvedAction {
         let is_command_execute =

@@ -460,6 +460,61 @@ mod tests {
     }
 
     #[test]
+    fn accounting_period_menu_keeps_the_id_and_clears_details_on_navigation() {
+        use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
+        let mut field = semantic_field("bigint");
+        field.data_key = "accounting_period_id".into();
+        let mut state = FormState::new("rok_2017".into(), "general_ledger".into(), vec![field]);
+        state.values[0] = "42".into();
+        state.set_accounting_period_details(AccountingPeriod {
+            id: 42, profile_name: "rok_2017".into(), period_start: "2017-12-01".into(),
+            period_end: "2017-12-31".into(), status: AccountingPeriodStatus::Open.into(), ..Default::default()
+        }).unwrap();
+        let (_, rows) = state.semantic_data_menu(0).unwrap();
+        assert!(rows.contains(&("Start".into(), "2017-12-01".into())));
+        assert!(rows.contains(&("End".into(), "2017-12-31".into())));
+        assert!(rows.contains(&("Status".into(), "Open".into())));
+        assert_eq!(state.values[0], "42");
+        assert!(state.link_display_map.is_empty());
+        state.update_from_response(LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".into(), "2".into()), ("accounting_period_id".into(), "43".into()),
+        ]), 2)).unwrap();
+        let (_, rows) = state.semantic_data_menu(0).unwrap();
+        assert!(rows.contains(&("ID".into(), "43".into())));
+        assert!(rows.contains(&("Details".into(), "Unavailable".into())));
+        assert!(!rows.iter().any(|(key, _)| key == "Start"));
+    }
+
+    #[test]
+    fn accounting_period_menu_rejects_mismatched_or_invalid_details() {
+        use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
+        let mut field = semantic_field("bigint");
+        field.data_key = "accounting_period_id".into();
+        let mut state = FormState::new("rok_2017".into(), "general_ledger".into(), vec![field.clone()]);
+        state.values[0] = "42".into();
+        let period = AccountingPeriod {
+            id: 42, profile_name: "rok_2017".into(), period_start: "2017-12-01".into(),
+            period_end: "2017-12-31".into(), status: AccountingPeriodStatus::Closed.into(), ..Default::default()
+        };
+        for invalid in [
+            AccountingPeriod { id: 43, ..period.clone() },
+            AccountingPeriod { profile_name: "another_profile".into(), ..period.clone() },
+            AccountingPeriod { status: 99, ..period.clone() },
+            AccountingPeriod { period_end: "2017-11-30".into(), ..period.clone() },
+        ] {
+            assert!(state.set_accounting_period_details(invalid).is_err());
+            assert!(!state.semantic_data_menu(0).unwrap().1.iter().any(|(key, _)| key == "Start"));
+        }
+        state.set_accounting_period_details(period).unwrap();
+        assert!(state.semantic_data_menu(0).unwrap().1.contains(&("Status".into(), "Closed".into())));
+        state.clear_accounting_period_details();
+        assert!(!state.semantic_data_menu(0).unwrap().1.iter().any(|(key, _)| key == "Start"));
+        let other = FormState::new("rok_2017".into(), "another_table".into(), vec![field]);
+        assert_eq!(other.pending_accounting_period_id(), None);
+        assert_eq!(other.semantic_data_menu(0).unwrap().1, vec![("Type".into(), "bigint".into())]);
+    }
+
+    #[test]
     fn plain_field_menu_falls_back_to_the_column_type() {
         let state = FormState::new(
             "profile".to_string(),

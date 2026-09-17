@@ -5,7 +5,6 @@ use crate::{buffer::AppView, config::binds::Config, executor::action::AppAction,
 use anyhow::{Context, Result, bail, ensure};
 use common::proto::komp_ac::{accounting::*, search2::{ColumnFilter, FilterType, Search2Request}};
 use jiff::Span;
-use tui_pages::canvas::DataProvider;
 
 pub fn context_profile(state: &AppState, router: &Router) -> Option<String> {
     match &router.current {

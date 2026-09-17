@@ -26,6 +26,17 @@ use tui_pages::canvas::CanvasAction;
 /// showing the bare id rather than failing the load — the record itself is
 /// still correct, only its labelling is incomplete.
 pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut FormState) {
+    form_state.clear_accounting_period_details();
+    if let Some(period_id) = form_state.pending_accounting_period_id() {
+        match grpc_client.get_accounting_period(period_id).await {
+            Ok(period) => {
+                if let Err(error) = form_state.set_accounting_period_details(period) {
+                    tracing::debug!("Could not display accounting period {period_id}: {error}");
+                }
+            }
+            Err(error) => tracing::debug!("Could not load accounting period {period_id}: {error}"),
+        }
+    }
     let profile_name = form_state.profile_name.clone();
     for pending in form_state.pending_link_hydrations() {
         let response = grpc_client
