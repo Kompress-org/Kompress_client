@@ -23,10 +23,12 @@ pub fn render_buffer_list(
     app_state: &AppState,
 ) {
     // --- Style Definitions ---
-    let active_style = theme.bufferline_active;
-    let inactive_style = theme.bufferline;
+    let active_style = theme.bufferline_active.remove_modifier(Modifier::UNDERLINED);
+    let inactive_style = theme.bufferline.remove_modifier(Modifier::UNDERLINED);
+    let background_style = theme.bufferline_background.remove_modifier(Modifier::UNDERLINED);
     let dirty_style = inactive_style
         .patch(theme.warning)
+        .remove_modifier(Modifier::UNDERLINED)
         .add_modifier(Modifier::BOLD);
 
     // --- Determine Active Layer ---
@@ -138,14 +140,14 @@ pub fn render_buffer_list(
     if !spans.is_empty() || remaining_width > 0 {
         spans.push(Span::styled(
             " ".repeat(remaining_width as usize),
-            theme.bufferline_background,
+            background_style,
         ));
     }
 
     // --- Render ---
     let buffer_line = Line::from(spans);
     let paragraph = Paragraph::new(buffer_line)
-        .style(theme.bufferline_background)
+        .style(background_style)
         .alignment(Alignment::Left);
     f.render_widget(paragraph, area);
 }
