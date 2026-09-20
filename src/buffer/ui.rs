@@ -8,7 +8,7 @@ use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
-    style::{Color, Modifier},
+    style::Modifier,
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -23,20 +23,11 @@ pub fn render_buffer_list(
     app_state: &AppState,
 ) {
     // --- Style Definitions ---
-    let active_style = theme.active_item;
-    let inactive_style = theme.inactive_item;
-    let dirty_style = {
-        let warning_color = theme
-            .warning
-            .bg
-            .or(theme.warning.fg)
-            .unwrap_or(Color::Yellow);
-        let warning_text = theme.app_bg.bg.unwrap_or(Color::Black);
-        inactive_style
-            .fg(warning_text)
-            .bg(warning_color)
-            .add_modifier(Modifier::BOLD)
-    };
+    let active_style = theme.bufferline_active;
+    let inactive_style = theme.bufferline;
+    let dirty_style = inactive_style
+        .patch(theme.warning)
+        .add_modifier(Modifier::BOLD);
 
     // --- Determine Active Layer ---
     let active_layer = match buffer_state.history.get(buffer_state.active_index) {
@@ -147,12 +138,14 @@ pub fn render_buffer_list(
     if !spans.is_empty() || remaining_width > 0 {
         spans.push(Span::styled(
             " ".repeat(remaining_width as usize),
-            inactive_style,
+            theme.bufferline_background,
         ));
     }
 
     // --- Render ---
     let buffer_line = Line::from(spans);
-    let paragraph = Paragraph::new(buffer_line).alignment(Alignment::Left);
+    let paragraph = Paragraph::new(buffer_line)
+        .style(theme.bufferline_background)
+        .alignment(Alignment::Left);
     f.render_widget(paragraph, area);
 }

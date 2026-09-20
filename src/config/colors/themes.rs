@@ -28,6 +28,10 @@ pub struct Theme {
     pub active_item: Style,
     pub inactive_item: Style,
 
+    pub bufferline: Style,
+    pub bufferline_active: Style,
+    pub bufferline_background: Style,
+
     // --- Status area ---
     pub statusline: Style,
     pub statusline_mode: Style,
@@ -69,6 +73,18 @@ impl Theme {
             active_item: styles.menu_selected,
             inactive_item: styles.text.patch(styles.menu),
 
+            bufferline: helix_theme
+                .try_get("ui.bufferline")
+                .unwrap_or_else(|| helix_theme.get("ui.statusline.inactive")),
+            bufferline_active: helix_theme
+                .try_get("ui.bufferline.active")
+                .unwrap_or_else(|| helix_theme.get("ui.statusline.active")),
+            bufferline_background: app_bg.patch(text).patch(
+                helix_theme
+                    .try_get("ui.bufferline.background")
+                    .unwrap_or_else(|| helix_theme.get("ui.statusline")),
+            ),
+
             // Status area
             statusline: styles.statusline,
             statusline_mode: styles.statusline_normal,
@@ -108,6 +124,11 @@ impl Theme {
                 .fg(Color::Black)
                 .bg(Color::Rgb(180, 200, 240)),
             inactive_item: black,
+            bufferline: black,
+            bufferline_active: Style::default()
+                .fg(Color::Black)
+                .bg(Color::Rgb(180, 200, 240)),
+            bufferline_background: black.bg(Color::Rgb(245, 245, 245)),
             statusline: white.bg(Color::Rgb(30, 30, 30)),
             statusline_mode: Style::default()
                 .fg(Color::Black)
@@ -145,6 +166,11 @@ impl Theme {
                 .fg(Color::Black)
                 .bg(Color::Rgb(255, 215, 0)),
             inactive_item: Style::default().fg(Color::Gray),
+            bufferline: Style::default().fg(Color::Gray),
+            bufferline_active: Style::default()
+                .fg(Color::Black)
+                .bg(Color::Rgb(255, 215, 0)),
+            bufferline_background: white.bg(Color::Rgb(30, 30, 30)),
             statusline: Style::default().bg(Color::Rgb(40, 40, 40)),
             statusline_mode: Style::default()
                 .fg(Color::Black)
@@ -177,6 +203,9 @@ impl Theme {
             selection: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             active_item: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             inactive_item: black,
+            bufferline: black,
+            bufferline_active: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
+            bufferline_background: black.bg(Color::White),
             statusline: Style::default()
                 .bg(Color::Rgb(240, 240, 240))
                 .fg(Color::Black),
