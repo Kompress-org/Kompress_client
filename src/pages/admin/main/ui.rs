@@ -10,7 +10,7 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Style},
+    style::{Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
@@ -58,6 +58,7 @@ pub fn render_non_admin_panel(
         _ => None,
     };
 
+    let text_style = theme.app_bg.patch(theme.text);
     let items: Vec<ListItem> = state
         .profiles
         .iter()
@@ -70,20 +71,14 @@ pub fn render_non_admin_panel(
             let (prefix, item_style) = if is_nav_highlighted && is_persistently_selected {
                 (
                     "[*] ",
-                    Style::default()
-                        .fg(theme
-                            .selection
-                            .fg
-                            .unwrap_or(theme.text.fg.unwrap_or(Color::White)))
-                        .bg(theme.selection.bg.unwrap_or(Color::Black))
-                        .add_modifier(ratatui::style::Modifier::BOLD),
+                    theme.focused_item.add_modifier(Modifier::BOLD),
                 )
             } else if is_nav_highlighted {
-                ("> ", theme.selection)
+                ("> ", theme.focused_item)
             } else if is_persistently_selected {
-                ("[*] ", theme.active_item)
+                ("[*] ", text_style.add_modifier(Modifier::BOLD))
             } else {
-                ("[ ] ", theme.text)
+                ("[ ] ", text_style)
             };
 
             ListItem::new(Line::from(vec![
@@ -100,6 +95,7 @@ pub fn render_non_admin_panel(
     f.render_widget(profiles_block, content_chunks[0]);
 
     let list = List::new(items)
+        .style(text_style)
         .highlight_style(Style::default())
         .highlight_symbol("");
 

@@ -23,7 +23,7 @@ pub fn render_rule_preview_panel(
     let mut lines = vec![
         Line::from(Span::styled(
             rule.name,
-            theme.active_item.add_modifier(Modifier::BOLD),
+            theme.text.add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::styled(rule.summary, theme.text)),
         Line::from(""),
@@ -66,39 +66,33 @@ fn render_graphic_preview(
     draft: &AddValidationRuleState,
     show_placeholders: bool,
 ) {
-    let pink = Color::Rgb(255, 105, 180);
-    let green = Color::Rgb(46, 204, 113);
-    let yellow = Color::Rgb(245, 205, 80);
-    let red = Color::Rgb(235, 95, 95);
+    let text_style = theme.app_bg.patch(theme.text);
     let border_style = theme.muted;
-    let input_style = Style::default()
-        .fg(Color::White)
-        .bg(green)
+    let input_style = text_style
+        .patch(theme.raw.try_get("diff.plus").unwrap_or(theme.success))
         .add_modifier(Modifier::BOLD);
-    let input_bar_style = Style::default()
-        .fg(green)
-        .bg(green)
+    let mask_style = text_style
+        .patch(theme.styles.info)
         .add_modifier(Modifier::BOLD);
-    let mask_bar_style = Style::default()
-        .fg(pink)
-        .bg(pink)
+    let warning_style = text_style
+        .patch(theme.warning)
         .add_modifier(Modifier::BOLD);
-    let warn_bar_style = Style::default()
-        .fg(yellow)
-        .bg(yellow)
+    let error_style = text_style
+        .patch(theme.error)
         .add_modifier(Modifier::BOLD);
-    let error_bar_style = Style::default()
-        .fg(red)
-        .bg(red)
-        .add_modifier(Modifier::BOLD);
-    let mask_style = Style::default()
-        .fg(Color::White)
-        .bg(pink)
-        .add_modifier(Modifier::BOLD);
-    let error_style = Style::default()
-        .fg(Color::White)
-        .bg(red)
-        .add_modifier(Modifier::BOLD);
+    let input_bar_style = input_style.bg(input_style.fg.unwrap_or(Color::Reset));
+    let mask_bar_style = mask_style.bg(mask_style.fg.unwrap_or(Color::Reset));
+    let warn_bar_style = warning_style.bg(warning_style.fg.unwrap_or(Color::Reset));
+    let error_bar_style = error_style.bg(error_style.fg.unwrap_or(Color::Reset));
+    let filled_style = |style: Style| {
+        let mut filled = Style::default().add_modifier(Modifier::BOLD);
+        filled.fg = style.bg;
+        filled.bg = style.fg;
+        filled
+    };
+    let input_style = filled_style(input_style);
+    let mask_style = filled_style(mask_style);
+    let error_style = filled_style(error_style);
 
     let (width, rows) = match visual_kind {
         RuleVisualKind::Required => required_graphic(

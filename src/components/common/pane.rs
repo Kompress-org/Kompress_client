@@ -51,9 +51,7 @@ impl Pane {
     }
 
     pub fn block(self, theme: &Theme) -> Block<'static> {
-        let title_style = if self.selected {
-            theme.active_item
-        } else if self.focused {
+        let title_style = if self.selected || self.focused {
             theme.border_active
         } else {
             theme.border
@@ -64,6 +62,6 @@ impl Pane {
             .title_alignment(self.title_alignment)
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(self.border_style.unwrap_or(theme.app_bg))
+            .border_style(self.border_style.unwrap_or(title_style))
     }
 }

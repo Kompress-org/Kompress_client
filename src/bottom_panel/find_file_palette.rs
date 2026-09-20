@@ -131,22 +131,25 @@ pub fn render_find_file_palette(
         ])
         .split(input_area);
 
+    let text_style = theme.app_bg.patch(theme.text);
+    let muted_style = text_style.patch(theme.muted);
+
     f.render_widget(
-        Paragraph::new(prompt_prefix).style(theme.active_item.patch(theme.app_bg)),
+        Paragraph::new(prompt_prefix).style(text_style),
         input_chunks[0],
     );
 
     if path_width > 0 {
         f.render_widget(
-            Paragraph::new(path_prefix.clone()).style(theme.active_item.patch(theme.app_bg)),
+            Paragraph::new(path_prefix.clone()).style(text_style),
             input_chunks[1],
         );
     }
 
     let input_widget = TextInput::default()
         .block(Block::default())
-        .suggestion_style(theme.muted.patch(theme.app_bg))
-        .style(theme.active_item.patch(theme.app_bg))
+        .suggestion_style(muted_style)
+        .style(text_style)
         .cursor_styles(
             theme.styles.cursor_normal,
             theme.styles.cursor_insert,
@@ -156,7 +159,7 @@ pub fn render_find_file_palette(
 
     if message_width > 0 {
         f.render_widget(
-            Paragraph::new(message_text).style(theme.muted.patch(theme.app_bg)),
+            Paragraph::new(message_text).style(muted_style),
             input_chunks[3],
         );
     }
@@ -168,9 +171,9 @@ pub fn render_find_file_palette(
         let is_selected = current_selected_list_idx == Some(original_filtered_idx);
 
         let style = if is_selected {
-            theme.selection
+            theme.focused_item
         } else {
-            theme.text.patch(theme.app_bg)
+            text_style
         };
 
         let display_option = navigation_state.get_display_option(opt_str);
@@ -196,6 +199,8 @@ pub fn render_find_file_palette(
     }
 
     let options_list_widget =
-        List::new(display_list_items).block(Block::default().style(theme.app_bg));
+        List::new(display_list_items)
+            .style(text_style)
+            .block(Block::default().style(theme.app_bg));
     f.render_widget(options_list_widget, final_list_area);
 }

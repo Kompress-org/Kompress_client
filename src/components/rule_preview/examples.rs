@@ -4,9 +4,9 @@ fn dynamic_example_lines(
     draft: &AddValidationRuleState,
     show_placeholders: bool,
 ) -> Vec<Line<'static>> {
-    let result_style = Style::default().fg(Color::Rgb(255, 105, 180));
-    let label_style = theme.active_item;
-    let input_style = theme.text;
+    let input_style = theme.app_bg.patch(theme.text);
+    let result_style = input_style.patch(theme.styles.info);
+    let label_style = input_style;
     let arrow_style = theme.muted;
 
     dynamic_examples(visual_kind, draft, show_placeholders)

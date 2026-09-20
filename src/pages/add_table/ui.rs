@@ -536,7 +536,7 @@ fn table_header<const N: usize>(labels: [String; N], theme: &Theme) -> Row<'stat
     Row::new(
         labels
             .into_iter()
-            .map(|label| Cell::from(label).style(theme.active_item)),
+            .map(|label| Cell::from(label).style(theme.text)),
     )
     .height(1)
 }

@@ -163,7 +163,7 @@ fn render_targets(
                     Span::styled(format!(" : {}", target.value_type), theme.muted),
                 ];
                 if let Some(source) = mapped {
-                    line.push(Span::styled(" <- ", theme.active_item));
+                    line.push(Span::styled(" <- ", theme.text));
                     line.push(Span::styled(source.label(), theme.text));
                 } else if let Some(note) = state.mapping_notes.get(&target.path) {
                     line.push(Span::styled("  ", theme.muted));
@@ -214,13 +214,13 @@ fn render_context_and_mapping(f: &mut Frame, area: Rect, theme: &Theme, state: &
         Some(context) => {
             lines.extend([
                 Line::from(vec![
-                    Span::styled("Profile: ", theme.active_item),
+                    Span::styled("Profile: ", theme.text),
                     Span::styled(context.profile_name.clone(), theme.text),
-                    Span::styled("  Table: ", theme.active_item),
+                    Span::styled("  Table: ", theme.text),
                     Span::styled(context.table_name.clone(), theme.text),
-                    Span::styled("  Row ID: ", theme.active_item),
+                    Span::styled("  Row ID: ", theme.text),
                     Span::styled(context.row_id.to_string(), theme.text),
-                    Span::styled("  Position: ", theme.active_item),
+                    Span::styled("  Position: ", theme.text),
                     Span::styled(context.position.to_string(), theme.text),
                 ]),
                 Line::from(""),
@@ -237,12 +237,12 @@ fn render_context_and_mapping(f: &mut Frame, area: Rect, theme: &Theme, state: &
 
     if let Some(target) = state.selected_target() {
         lines.push(Line::from(vec![
-            Span::styled("Target: ", theme.active_item),
+            Span::styled("Target: ", theme.text),
             Span::styled(target.path.clone(), theme.text),
         ]));
         if let Some(source) = state.mappings.get(&target.path) {
             lines.push(Line::from(vec![
-                Span::styled("Mapped to: ", theme.active_item),
+                Span::styled("Mapped to: ", theme.text),
                 Span::styled(source.label(), theme.text),
             ]));
         } else if target.mappable {
@@ -263,7 +263,7 @@ fn render_context_and_mapping(f: &mut Frame, area: Rect, theme: &Theme, state: &
                 .collect::<Vec<_>>()
                 .join(", ");
             lines.push(Line::from(vec![
-                Span::styled(format!("{array_path}: "), theme.active_item),
+                Span::styled(format!("{array_path}: "), theme.text),
                 Span::styled(format!("{} rows", rows.len()), theme.text),
                 Span::styled("  ", theme.muted),
                 Span::styled(row_labels, theme.muted),

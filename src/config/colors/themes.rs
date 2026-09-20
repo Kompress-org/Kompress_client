@@ -27,6 +27,7 @@ pub struct Theme {
     pub selection: Style,
     pub active_item: Style,
     pub inactive_item: Style,
+    pub focused_item: Style,
 
     pub bufferline: Style,
     pub bufferline_active: Style,
@@ -66,12 +67,19 @@ impl Theme {
             text,
             muted: styles.muted,
             border: styles.window,
-            border_active: styles.cursor_normal.patch(styles.text_focus),
+            border_active: Style::default().fg(
+                styles.text_focus.fg
+                    .or(styles.window.fg)
+                    .or(text.fg)
+                    .or(app_bg.fg)
+                    .unwrap_or(Color::Reset),
+            ),
 
             // Selection / item
             selection: styles.selection,
             active_item: styles.menu_selected,
             inactive_item: styles.text.patch(styles.menu),
+            focused_item: app_bg.patch(text).patch(styles.text_focus),
 
             bufferline: helix_theme
                 .try_get("ui.bufferline")
@@ -124,6 +132,9 @@ impl Theme {
                 .fg(Color::Black)
                 .bg(Color::Rgb(180, 200, 240)),
             inactive_item: black,
+            focused_item: Style::default()
+                .fg(Color::White)
+                .bg(Color::Rgb(60, 120, 215)),
             bufferline: black,
             bufferline_active: Style::default()
                 .fg(Color::Black)
@@ -166,6 +177,9 @@ impl Theme {
                 .fg(Color::Black)
                 .bg(Color::Rgb(255, 215, 0)),
             inactive_item: Style::default().fg(Color::Gray),
+            focused_item: Style::default()
+                .fg(Color::White)
+                .bg(Color::Rgb(60, 120, 215)),
             bufferline: Style::default().fg(Color::Gray),
             bufferline_active: Style::default()
                 .fg(Color::Black)
@@ -203,6 +217,7 @@ impl Theme {
             selection: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             active_item: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             inactive_item: black,
+            focused_item: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             bufferline: black,
             bufferline_active: Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 180)),
             bufferline_background: black.bg(Color::White),
