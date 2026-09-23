@@ -7,6 +7,7 @@ pub mod command_palette;
 pub mod components;
 pub mod config;
 pub mod connection_management;
+pub mod passkeys;
 pub mod dialog;
 pub mod editor_instance;
 pub mod executor;

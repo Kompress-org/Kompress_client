@@ -17,6 +17,7 @@ pub enum AppAction {
         username: String,
         password: String,
     },
+    TriggerPasskeyLogin { username: String },
     LoginSecondary,
     Logout,
     /// Request to perform a registration over gRPC
