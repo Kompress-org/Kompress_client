@@ -72,10 +72,6 @@ impl ClientPaths {
         self.config_dir.join("print_templates")
     }
 
-    pub fn token_file(&self) -> PathBuf {
-        self.state_dir.join(super::storage::TOKEN_FILE_NAME)
-    }
-
     pub fn import_progress_file(&self) -> PathBuf {
         self.data_dir.join("imports").join("progress.json")
     }

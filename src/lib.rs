@@ -6,6 +6,7 @@ pub mod buffer;
 pub mod command_palette;
 pub mod components;
 pub mod config;
+pub mod connection_management;
 pub mod dialog;
 pub mod editor_instance;
 pub mod executor;

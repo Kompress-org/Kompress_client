@@ -121,7 +121,7 @@ pub async fn run_ui() -> Result<()> {
     crate::steel::warm_client_runtime();
     install_panic_hook(client_paths.panic_log_file());
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
-    let mut grpc_client = GrpcClient::new()
+    let mut grpc_client = GrpcClient::connect(&crate::connection_management::endpoint()?)
         .await
         .context("Failed to create GrpcClient")?;
 
@@ -151,6 +151,7 @@ pub async fn run_ui() -> Result<()> {
         import_result_sender.clone(),
     )
     .context("Failed to create initial app state")?;
+    app_state.server_endpoint = crate::connection_management::endpoint()?;
     app_state.form_navigation = form_navigation;
 
     app_state
@@ -166,6 +167,9 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     let mut auto_logged_in = false;
+    if let Err(error) = crate::connection_management::restore().await {
+        tracing::warn!("Saved session could not be restored: {error}");
+    }
     match load_auth_data() {
         Ok(Some(stored_data)) => {
             app_state.auth_state.auth_token = Some(stored_data.access_token.clone());
@@ -296,6 +300,9 @@ pub async fn run_ui() -> Result<()> {
                 .read_event()
                 .context("Failed to read terminal event")?;
             event_processed = true;
+            if matches!(&event, crossterm_event::Event::Key(_) | crossterm_event::Event::Mouse(_) | crossterm_event::Event::Paste(_)) {
+                crate::connection_management::activity();
+            }
 
             // Manual overlays (CommandBar, FindFilePalette, Picker) are
             // checked first. Canvas paste is handled automatically by the

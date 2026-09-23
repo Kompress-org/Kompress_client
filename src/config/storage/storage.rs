@@ -1,60 +1,14 @@
 // src/config/storage/storage.rs
 use crate::state::pages::auth::AuthState;
-use anyhow::{Context, Result};
-use std::fs::{self, File};
-use std::io::Write;
-use std::path::PathBuf;
-use tracing::{error, info};
+use anyhow::Result;
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 
 pub const APP_NAME: &str = "komp_ac_client";
-pub const TOKEN_FILE_NAME: &str = "auth.token";
 
 pub use komp_app::session::StoredAuthData;
 
-pub fn get_token_storage_path() -> Result<PathBuf> {
-    let paths = super::paths::ClientPaths::discover()?;
-    fs::create_dir_all(paths.state_dir()).with_context(|| {
-        format!(
-            "Failed to create app state directory at {:?}",
-            paths.state_dir()
-        )
-    })?;
-    Ok(paths.token_file())
-}
-
-pub fn save_auth_data(data: &StoredAuthData) -> Result<()> {
-    let path = get_token_storage_path()?;
-
-    let json_data = serde_json::to_string(data).context("Failed to serialize auth data")?;
-
-    let mut file = File::create(&path)
-        .with_context(|| format!("Failed to create token file at {:?}", path))?;
-
-    file.write_all(json_data.as_bytes())
-        .context("Failed to write token data to file")?;
-
-    // Set file permissions to 600 (owner read/write only) on Unix
-    #[cfg(unix)]
-    {
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))
-            .context("Failed to set token file permissions")?;
-    }
-
-    info!("Auth data saved to {:?}", path);
-    Ok(())
-}
-
 pub fn save_selected_profile(selected_profile: Option<String>) -> Result<()> {
-    let Some(mut stored_auth) = load_auth_data()? else {
-        info!("Skipping selected profile save because no auth data is stored yet.");
-        return Ok(());
-    };
-
-    stored_auth.selected_profile = selected_profile;
-    save_auth_data(&stored_auth)
+    crate::connection_management::selected_profile(selected_profile)
 }
 
 pub fn persist_selected_profile_for_auth(
@@ -71,49 +25,9 @@ pub fn persist_selected_profile_for_auth(
 }
 
 pub fn load_auth_data() -> Result<Option<StoredAuthData>> {
-    let path = get_token_storage_path()?;
-
-    if !path.exists() {
-        info!("Token file not found at {:?}", path);
-        return Ok(None);
-    }
-
-    let json_data = fs::read_to_string(&path)
-        .with_context(|| format!("Failed to read token file at {:?}", path))?;
-
-    if json_data.trim().is_empty() {
-        info!("Token file is empty at {:?}", path);
-        return Ok(None);
-    }
-
-    match serde_json::from_str::<StoredAuthData>(&json_data) {
-        Ok(data) => {
-            info!("Auth data loaded from {:?}", path);
-            Ok(Some(data))
-        }
-        Err(e) => {
-            error!(
-                "Failed to deserialize token data from {:?}: {}. Deleting corrupt file.",
-                path, e
-            );
-            if let Err(del_e) = fs::remove_file(&path) {
-                error!("Failed to delete corrupt token file: {}", del_e);
-            }
-            Ok(None)
-        }
-    }
+    crate::connection_management::stored_auth()
 }
 
 pub fn delete_auth_data() -> Result<()> {
-    let path = get_token_storage_path()?;
-
-    if path.exists() {
-        fs::remove_file(&path)
-            .with_context(|| format!("Failed to delete token file at {:?}", path))?;
-        info!("Token file deleted from {:?}", path);
-    } else {
-        info!("Token file not found for deletion at {:?}", path);
-    }
-
-    Ok(())
+    crate::connection_management::forget()
 }

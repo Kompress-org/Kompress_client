@@ -1,0 +1,181 @@
+use std::{sync::{Arc, Mutex, OnceLock}, io::{self, Write}};
+use anyhow::{Context, Result, bail, ensure};
+use komp_app::connection_management::{Connection, Environment, Startup, Store, ManagedSession, runtime::VerifiedConnection};
+use common::proto::komp_ac::{auth::LoginResponse, connection_management::ClientKind};
+use uuid::Uuid;
+
+struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: String }
+static SELECTION: OnceLock<Selection> = OnceLock::new();
+static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
+static PROFILE: Mutex<Option<String>> = Mutex::new(None);
+pub fn store() -> Result<Store> { Ok(Store::new(crate::config::storage::ClientPaths::discover()?.config_dir().join("connection_management"))) }
+pub fn endpoint() -> Result<String> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.endpoint.clone()) }
+fn selected() -> Result<Uuid> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.id) }
+fn session() -> Result<Arc<ManagedSession>> { SESSION.lock().unwrap().clone().context("Sign in first") }
+
+/// Management runs before the terminal UI so a server switch cannot carry live
+/// editors, imports, or application caches into a different environment.
+pub async fn prepare() -> Result<bool> {
+    let store = store()?;
+    if !store.root().join("connections.json").exists() {
+        store.update(|r| {
+            let endpoint = std::env::var("GRPC_ENDPOINT").unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
+            let c = Connection::new("Local server".into(), &endpoint, Environment::Unspecified)?;
+            r.default_connection = Some(c.id); r.connections.push(c); Ok(())
+        })?;
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "connections") { manage(&args[1..]).await?; return Ok(false); }
+    let mut selected_id = None;
+    let mut remember = false;
+    let mut device_label = "Terminal".to_string();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--connection" => selected_id = Some(Uuid::parse_str(iter.next().context("--connection requires a saved connection ID")?)?),
+            "--remember" => remember = true,
+            "--device-label" => device_label = iter.next().context("--device-label requires a name")?.clone(),
+            _ => bail!("Use --connection ID [--remember], or connections help"),
+        }
+    }
+    let registry = store.load()?;
+    let id = if let Some(id) = selected_id { registry.get(id)?.id }
+        else if let Some(connection) = registry.select_startup()? { connection.id }
+        else {
+            ensure!(!registry.connections.is_empty(), "Add a server with: connections add NAME ENDPOINT");
+            for (index, connection) in registry.connections.iter().enumerate() { println!("{}: {} ({})", index + 1, connection.name, connection.endpoint); }
+            print!("Connection number: "); io::stdout().flush()?;
+            let mut choice = String::new(); io::stdin().read_line(&mut choice)?;
+            let index: usize = choice.trim().parse().context("Enter a connection number")?;
+            registry.connections.get(index.checked_sub(1).context("Invalid choice")?).context("Invalid choice")?.id
+        };
+    let endpoint = registry.get(id)?.endpoint.clone();
+    SELECTION.set(Selection { id, remember, device_label, endpoint }).map_err(|_| anyhow::anyhow!("Connection already selected"))?;
+    Ok(true)
+}
+async fn manage(args: &[String]) -> Result<()> {
+    let store = store()?;
+    let value = |n: usize| args.get(n).map(String::as_str).context("Missing argument; run connections help");
+    match args.first().map(String::as_str).unwrap_or("list") {
+        "help" => println!("connections list\nconnections add NAME ENDPOINT [production|test|unspecified]\nconnections edit ID NAME ENDPOINT\nconnections remove ID\nconnections default ID\nconnections startup ask|default\nconnections import FILE\nconnections export FILE\nconnections sessions ID [USER_ID]\nconnections revoke ID SESSION_ID\nconnections revoke-all ID\nconnections logout ID\nRun UI: --connection ID [--remember] [--device-label NAME]. Exit the UI before switching; unsaved editors stay in their current process."),
+        "list" => { let r = store.load()?; for c in r.connections { println!("{}  {}  {}  {:?}{}", c.id, c.name, c.endpoint, c.environment, if r.default_connection == Some(c.id) { " (default)" } else { "" }); } }
+        "add" => {
+            let environment = match args.get(3).map(String::as_str).unwrap_or("unspecified") { "production" => Environment::Production, "test" => Environment::Test, "unspecified" => Environment::Unspecified, _ => bail!("Invalid environment") };
+            let c = Connection::new(value(1)?.into(), value(2)?, environment)?;
+            println!("{}", c.id); store.update(|r| { r.connections.push(c); Ok(()) })?;
+        }
+        "edit" => { let id = Uuid::parse_str(value(1)?)?; store.update(|r| {
+            let c = r.connections.iter_mut().find(|c| c.id == id).context("Connection not found")?;
+            ensure!(!c.managed, "Administrator-managed connection");
+            c.name = value(2)?.into(); c.endpoint = komp_app::connection_management::model::normalize_endpoint(value(3)?)?; Ok(())
+        })?; }
+        "remove" => {
+            let id = Uuid::parse_str(value(1)?)?; let c = store.load()?.get(id)?.clone();
+            ensure!(!c.managed, "Administrator-managed connection");
+            let _lease = store.lease(id)?;
+            if let Some(server) = c.server_id { komp_app::connection_management::credentials::remove(id, server)?; }
+            store.update(|r| r.remove(id))?;
+        }
+        "default" => { let id = Uuid::parse_str(value(1)?)?; store.update(|r| { r.get(id)?; r.default_connection = Some(id); Ok(()) })?; }
+        "startup" => { let startup = match value(1)? { "ask" => Startup::Ask, "default" => Startup::DefaultConnection, _ => bail!("Use ask or default") }; store.update(|r| { r.startup = startup; Ok(()) })?; }
+        "import" => { store.import(&std::fs::read_to_string(value(1)?)?)?; }
+        "export" => {
+            let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(value(1)?)?;
+            output.write_all(store.export()?.as_bytes())?;
+        }
+        command @ ("sessions" | "revoke" | "revoke-all" | "logout") => {
+            let id = Uuid::parse_str(value(1)?)?;
+            let session = VerifiedConnection::open(store, id).await?.restore().await?.context("No remembered sign-in; sign in using --remember first")?;
+            match command {
+                "sessions" => for s in session.list_sessions(args.get(2).cloned().unwrap_or_default()).await? {
+                    println!("{}  {}  {}  last activity={} expires={}{}", s.id, s.device_label, if s.revoked { "ended" } else { "active" }, s.last_activity_at_unix_seconds, s.expires_at_unix_seconds, if s.current { " (this session)" } else { "" });
+                },
+                "revoke" => session.revoke(value(2)?.into()).await?,
+                "revoke-all" => session.revoke_all().await?,
+                _ => session.logout().await?,
+            }
+        }
+        _ => bail!("Unknown connection command; run connections help"),
+    }
+    Ok(())
+}
+fn ensure_selection_unchanged() -> Result<()> {
+    ensure!(store()?.load()?.get(selected()?)?.endpoint == endpoint()?, "Connection settings changed; restart the TUI to select the new address");
+    Ok(())
+}
+pub async fn restore() -> Result<()> {
+    ensure_selection_unchanged()?;
+    let restored = VerifiedConnection::open(store()?, selected()?).await?.restore().await?;
+    if let Some(session) = &restored {
+        let view = session.view();
+        let path = store()?.root().join(format!("profile-{}-{}.json", session.server, Uuid::parse_str(&view.user_id)?));
+        *PROFILE.lock().unwrap() = match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).context("Saved company selection is invalid")?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+    }
+    *SESSION.lock().unwrap() = restored;
+    Ok(())
+}
+pub async fn login(username: String, password: String) -> Result<LoginResponse> {
+    ensure_selection_unchanged()?;
+    let previous = SESSION.lock().unwrap().take();
+    if let Some(previous) = previous { previous.close().await; }
+    let session = VerifiedConnection::open(store()?, selected()?).await?.login(username, password, ClientKind::Tui,
+        SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), SELECTION.get().is_some_and(|s| s.remember)).await?;
+    let view = session.view();
+    let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
+    let authorization = auth.get_authorization(&session.handle).await?;
+    let result = LoginResponse { access_token: session.handle.clone(), user_id: view.user_id, role: view.role, username: view.username,
+        timezone: view.timezone, phone_country: view.phone_country, authorization: Some(authorization), ..Default::default() };
+    *SESSION.lock().unwrap() = Some(session);
+    Ok(result)
+}
+pub fn stored_auth() -> Result<Option<komp_app::session::StoredAuthData>> {
+    let Some(session) = SESSION.lock().unwrap().clone() else { return Ok(None); };
+    let v = session.view();
+    Ok(Some(komp_app::session::StoredAuthData { access_token: session.handle.clone(), user_id: v.user_id, role: v.role,
+        username: v.username, timezone: v.timezone, phone_country: v.phone_country, selected_profile: PROFILE.lock().unwrap().clone() }))
+}
+pub fn selected_profile(profile: Option<String>) -> Result<()> {
+    let session = session()?;
+    let view = session.view();
+    let store = store()?;
+    let path = store.root().join(format!("profile-{}-{}.json", session.server, Uuid::parse_str(&view.user_id)?));
+    let temporary = store.root().join(format!("profile-{}.tmp", Uuid::new_v4()));
+    let write = (|| -> Result<()> {
+        let mut options = std::fs::OpenOptions::new(); options.write(true).create_new(true);
+        #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; options.mode(0o600); }
+        let mut file = options.open(&temporary)?;
+        file.write_all(&serde_json::to_vec(&profile)?)?; file.sync_all()?;
+        std::fs::rename(&temporary, path)?;
+        Ok(())
+    })();
+    if write.is_err() { let _ = std::fs::remove_file(temporary); }
+    write?;
+    *PROFILE.lock().unwrap() = profile;
+    Ok(())
+}
+pub fn forget() -> Result<()> {
+    if let Some(session) = SESSION.lock().unwrap().take() {
+        session.disconnect();
+        komp_app::connection_management::credentials::remove(session.connection_id, session.server)?;
+    }
+    *PROFILE.lock().unwrap() = None;
+    Ok(())
+}
+pub fn activity() {
+    if let Ok(session) = session() { tokio::spawn(async move { let _ = session.touch().await; }); }
+}
+
+pub async fn logout() -> Result<()> {
+    let current = SESSION.lock().unwrap().take();
+    if let Some(session) = current {
+        let result = session.logout().await;
+        session.close().await;
+        *PROFILE.lock().unwrap() = None;
+        result?;
+    }
+    Ok(())
+}

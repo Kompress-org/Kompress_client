@@ -1,10 +1,8 @@
 // src/pages/login/logic.rs
 
-use crate::config::storage::storage::{StoredAuthData, save_auth_data};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusManagerExt;
 use crate::pages::login::LoginFormState;
-use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::state::pages::auth::UserRole;
@@ -38,19 +36,6 @@ pub fn handle_login_result(
             app_state.auth_state.decoded_username = Some(response.username.clone());
             app_state.auth_state.timezone = Some(response.timezone.clone());
             app_state.auth_state.phone_country = Some(response.phone_country.clone());
-
-            let data_to_store = StoredAuthData {
-                access_token: response.access_token.clone(),
-                user_id: response.user_id.clone(),
-                role: response.role.clone(),
-                username: response.username.clone(),
-                timezone: response.timezone.clone(),
-                phone_country: response.phone_country.clone(),
-                selected_profile: None,
-            };
-            if let Err(e) = save_auth_data(&data_to_store) {
-                error!("Failed to save auth data to file: {}", e);
-            }
 
             let success_message = format!(
                 "{}\n\n{}: {}\n{}: {}\n{}: {}",
@@ -109,19 +94,14 @@ pub fn handle_login_side_effect(
         crate::tr!("loading-connecting"),
     ));
 
-    let channel = grpc.channel();
+    let _ = grpc;
     let sender = state.interaction.login_result_sender.clone();
 
     spawn(async move {
-        if let Ok(mut client) = AuthClient::with_channel(channel).await {
-            let res = client.login(u, p).await;
-
-            let outcome = match res {
-                Ok(resp) => LoginResult::Success(resp),
-                Err(e) => LoginResult::Failure(e.to_string()),
-            };
-
-            let _ = sender.send(outcome).await;
-        }
+        let outcome = match crate::connection_management::login(u, p).await {
+            Ok(response) => LoginResult::Success(response),
+            Err(error) => LoginResult::Failure(error.to_string()),
+        };
+        let _ = sender.send(outcome).await;
     });
 }
