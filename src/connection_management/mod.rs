@@ -4,7 +4,7 @@ use komp_app::connection_management::{Connection, Environment, Startup, Store, M
 use common::proto::komp_ac::{auth::LoginResponse, connection_management::ClientKind};
 use uuid::Uuid;
 
-struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: String }
+struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: String, ssh_key: Option<String>, ssh_agent: komp_app::ssh_auth::AgentOptions }
 static SELECTION: OnceLock<Selection> = OnceLock::new();
 static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
 static PROFILE: Mutex<Option<String>> = Mutex::new(None);
@@ -25,7 +25,10 @@ pub async fn prepare() -> Result<bool> {
         })?;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "ssh-auth") { crate::ssh_auth::manage(&args[1..]).await?; return Ok(false); }
     if args.first().is_some_and(|s| s == "connections") { manage(&args[1..]).await?; return Ok(false); }
+    let mut ssh_key = None;
+    let mut ssh_agent = komp_app::ssh_auth::AgentOptions::default();
     let mut selected_id = None;
     let mut remember = false;
     let mut device_label = "Terminal".to_string();
@@ -34,8 +37,10 @@ pub async fn prepare() -> Result<bool> {
         match arg.as_str() {
             "--connection" => selected_id = Some(Uuid::parse_str(iter.next().context("--connection requires a saved connection ID")?)?),
             "--remember" => remember = true,
+            "--ssh-key" => ssh_key = Some(iter.next().context("--ssh-key requires a SHA256 fingerprint")?.clone()),
+            "--ssh-agent" => ssh_agent.socket = Some(iter.next().context("--ssh-agent requires a socket or named pipe")?.clone()),
             "--device-label" => device_label = iter.next().context("--device-label requires a name")?.clone(),
-            _ => bail!("Use --connection ID [--remember], or connections help"),
+            _ => bail!("Use --connection ID [--remember] [--ssh-key FINGERPRINT] [--ssh-agent PATH], connections help, or ssh-auth help"),
         }
     }
     let registry = store.load()?;
@@ -50,7 +55,7 @@ pub async fn prepare() -> Result<bool> {
             registry.connections.get(index.checked_sub(1).context("Invalid choice")?).context("Invalid choice")?.id
         };
     let endpoint = registry.get(id)?.endpoint.clone();
-    SELECTION.set(Selection { id, remember, device_label, endpoint }).map_err(|_| anyhow::anyhow!("Connection already selected"))?;
+    SELECTION.set(Selection { id, remember, device_label, endpoint, ssh_key, ssh_agent }).map_err(|_| anyhow::anyhow!("Connection already selected"))?;
     Ok(true)
 }
 async fn manage(args: &[String]) -> Result<()> {
@@ -126,6 +131,20 @@ pub async fn login(username: String, password: String) -> Result<LoginResponse> 
     if let Some(previous) = previous { previous.close().await; }
     let session = VerifiedConnection::open(store()?, selected()?).await?.login(username, password, ClientKind::Tui,
         SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), SELECTION.get().is_some_and(|s| s.remember)).await?;
+    finish_login(session).await
+}
+pub async fn ssh_login(username: String) -> Result<LoginResponse> {
+    ensure_selection_unchanged()?;
+    let selection = SELECTION.get().context("Choose a connection first")?;
+    let keys = komp_app::ssh_auth::agent::keys(&selection.ssh_agent).await?;
+    let fingerprint = crate::ssh_auth::choose_key(&keys, selection.ssh_key.as_deref())?;
+    let previous = SESSION.lock().unwrap().take();
+    if let Some(previous) = previous { previous.close().await; }
+    let session = VerifiedConnection::open(store()?, selected()?).await?.ssh_login(username, fingerprint,
+        selection.ssh_agent.clone(), ClientKind::Tui, selection.device_label.clone(), env!("CARGO_PKG_VERSION").into(), selection.remember).await?;
+    finish_login(session).await
+}
+async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginResponse> {
     let view = session.view();
     let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
     let authorization = auth.get_authorization(&session.handle).await?;

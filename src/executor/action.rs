@@ -13,6 +13,7 @@ pub enum AppAction {
     AccountingMutation(crate::pages::accounting::state::Mutation),
     // LOGIN
     /// Request to perform a login over gRPC
+    TriggerSshLogin { username: String },
     TriggerLogin {
         username: String,
         password: String,

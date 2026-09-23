@@ -11,7 +11,7 @@ use tui_pages::canvas::FormEditor;
 use tui_pages::canvas::{AppMode, DataProvider};
 use tui_pages::define_buttons;
 
-define_buttons!(LoginButton { Login, Return });
+define_buttons!(LoginButton { Login, SshKey, Return });
 
 #[derive(Debug, Clone)]
 pub struct LoginState {
@@ -208,6 +208,13 @@ impl ActionHandler for LoginFormState {
 
         match button {
             LoginButton::Login => self.try_login().map(Into::into),
+            LoginButton::SshKey => {
+                let action = self.try_login()?.map(|action| match action {
+                    AppAction::TriggerLogin { username, .. } => AppAction::TriggerSshLogin { username },
+                    other => other,
+                });
+                Ok(action.into())
+            }
             LoginButton::Return => Ok(PageActionResult::app(AppAction::LoginSecondary)),
         }
     }
@@ -224,6 +231,7 @@ impl Focusable for LoginFormState {
         PageFocusBuilder::new()
             .canvas_fields(2)
             .button(LoginButton::Login.index())
+            .button(LoginButton::SshKey.index())
             .button(LoginButton::Return.index())
             .build()
     }

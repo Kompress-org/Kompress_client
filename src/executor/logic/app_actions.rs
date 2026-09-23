@@ -11,6 +11,10 @@ impl ActionExecutor {
         match action {
             AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),
             AppAction::AccountingMutation(mutation) => crate::pages::accounting::logic::mutate(mutation, state, grpc, orchestrator, config),
+            AppAction::TriggerSshLogin { username } => {
+                crate::ssh_auth::handle_login(username, state, orchestrator);
+                None
+            }
             AppAction::TriggerLogin { username, password } => {
                 crate::pages::login::logic::handle_login_side_effect(
                     username,
