@@ -17,7 +17,6 @@ define_buttons!(LoginButton { Login, Return });
 pub struct LoginState {
     pub username: String,
     pub password: String,
-    pub error_message: Option<String>,
     pub has_unsaved_changes: bool,
     pub login_request_pending: bool,
     pub app_mode: AppMode,
@@ -28,7 +27,6 @@ impl Default for LoginState {
         Self {
             username: String::new(),
             password: String::new(),
-            error_message: None,
             has_unsaved_changes: false,
             login_request_pending: false,
             app_mode: tui_pages::canvas::AppMode::Ins,
@@ -153,14 +151,6 @@ impl LoginFormState {
         &mut self.state.password
     }
 
-    pub fn error_message(&self) -> Option<&String> {
-        self.state.error_message.as_ref()
-    }
-
-    pub fn set_error_message(&mut self, msg: Option<String>) {
-        self.state.error_message = msg;
-    }
-
     pub fn has_unsaved_changes(&self) -> bool {
         self.state.has_unsaved_changes
     }
@@ -172,7 +162,6 @@ impl LoginFormState {
     pub fn clear(&mut self) {
         self.state.username.clear();
         self.state.password.clear();
-        self.state.error_message = None;
         self.state.has_unsaved_changes = false;
         self.state.login_request_pending = false;
     }

@@ -68,7 +68,6 @@ pub fn handle_login_result(
                     is_loading: false,
                 },
             ));
-            login_state.set_error_message(Some(err_msg.clone()));
             error!(error = %err_msg, "Login failed/connection error");
         }
     }

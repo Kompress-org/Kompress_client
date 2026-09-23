@@ -20,7 +20,6 @@ pub fn render_login(
     app_state: &AppState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let login_state = &login_page.state;
     let editor = &login_page.editor;
 
     // Main container
@@ -42,7 +41,6 @@ pub fn render_login(
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(4), // Form (2 fields + padding)
-            Constraint::Length(1), // Error message
             Constraint::Length(3), // Buttons
             Constraint::Length(1), // Server connection
         ])
@@ -54,19 +52,10 @@ pub fn render_login(
         render_canvas_without_cursor(f, chunks[0], editor, &theme.styles)
     };
 
-    if let Some(err) = &login_state.error_message {
-        f.render_widget(
-            Paragraph::new(err.as_str())
-                .style(theme.error)
-                .alignment(Alignment::Center),
-            chunks[1],
-        );
-    }
-
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(chunks[2]);
+        .split(chunks[1]);
 
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
     let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
@@ -97,7 +86,7 @@ pub fn render_login(
         ))
         .style(theme.muted)
         .alignment(Alignment::Center),
-        chunks[3],
+        chunks[2],
     );
 
     if editor.mode() == tui_pages::canvas::AppMode::Ins {
