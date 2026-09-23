@@ -11,7 +11,13 @@ pub fn start(page: &mut SshPage, operation: Operation, focus: &mut ClientFocusMa
     if page.pending.is_some() { return; }
     let fields = page.editor.data_provider().clone();
     if let Err(error) = fields.validate(operation) { page.message = error.to_string(); return; }
-    page.replace_fields(fields.clone());
+    let mut visible = fields.clone();
+    match operation {
+        Operation::LoadAgent => { visible.agent_keys.clear(); visible.agent_key.clear(); },
+        Operation::LoadRegistered => { visible.registered_keys.clear(); visible.registered_key.clear(); },
+        _ => {},
+    }
+    page.replace_fields(visible);
     page.message = "Working… approve the SSH-agent prompt if shown.".into();
     if operation == Operation::Login {
         focus.apply_client_focus_intent(crate::focus_manager::show_loading("SSH-agent sign-in", "Approve the request in your agent if prompted."));
