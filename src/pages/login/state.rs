@@ -208,13 +208,7 @@ impl ActionHandler for LoginFormState {
 
         match button {
             LoginButton::Login => self.try_login().map(Into::into),
-            LoginButton::SshKey => {
-                let action = self.try_login()?.map(|action| match action {
-                    AppAction::TriggerLogin { username, .. } => AppAction::TriggerSshLogin { username },
-                    other => other,
-                });
-                Ok(action.into())
-            }
+            LoginButton::SshKey => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))),
             LoginButton::Return => Ok(PageActionResult::app(AppAction::LoginSecondary)),
         }
     }

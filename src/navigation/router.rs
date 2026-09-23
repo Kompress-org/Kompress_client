@@ -25,6 +25,7 @@ pub enum Page {
     Login(LoginFormState),
     Register(RegisterFormState),
     ChangePassword(ChangePasswordFormState),
+    SshAuth(crate::ssh_auth::state::SshPage),
     Admin(AdminState),
     NonAdmin(NonAdminState),
     Print(PrintState),
@@ -116,6 +117,12 @@ impl Router {
     pub fn go_to_change_password(&mut self) {
         if !matches!(self.current, Page::ChangePassword(_)) {
             self.set_current(Page::ChangePassword(ChangePasswordFormState::new()));
+        }
+    }
+
+    pub fn go_to_ssh_auth(&mut self, mode: crate::ssh_auth::state::Mode) {
+        if !matches!(&self.current, Page::SshAuth(page) if page.mode() == mode) {
+            self.set_current(Page::SshAuth(crate::ssh_auth::state::SshPage::new(mode)));
         }
     }
 
@@ -257,6 +264,7 @@ impl Router {
             Page::Login(_) => AppView::Login,
             Page::Register(_) => AppView::Register,
             Page::ChangePassword(state) => state.app_view(),
+            Page::SshAuth(page) => page.app_view(),
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
             Page::Print(page) => AppView::Print {

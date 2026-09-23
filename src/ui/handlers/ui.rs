@@ -441,6 +441,9 @@ pub async fn run_ui() -> Result<()> {
         // ASYNC RESULT RECEIVERS
         // ───────────────────────────────────────────────────────────────────
 
+        needs_redraw |= crate::ssh_auth::logic::poll(&mut router, &mut app_state, &mut grpc_client,
+            &mut event_handler.tui.focus, &mut buffer_state).await;
+
         let page_loader_outcome = {
             needs_redraw |= process_login_result(
                 &mut login_result_receiver,

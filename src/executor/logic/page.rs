@@ -75,6 +75,7 @@ impl ActionExecutor {
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Auth(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
+                Page::SshAuth(page) => page.handle_button(button_name),
                 Page::Register(page) => page.handle_button(button_name),
                 Page::ChangePassword(page) => page.handle_button(button_name),
                 Page::AddValidation(page) => page.handle_button(button_name),
@@ -214,6 +215,7 @@ impl ActionExecutor {
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
                 &action,
             ),
+            Page::SshAuth(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Login(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),

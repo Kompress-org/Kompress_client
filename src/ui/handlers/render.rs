@@ -139,6 +139,7 @@ pub fn render_ui(
             render_auth(f, state, main_content_area, theme, app_state, &focus_query);
             None
         }
+        Page::SshAuth(page) => crate::ssh_auth::ui::render(f, main_content_area, theme, page, &focus_query),
         Page::Login(page) => {
             render_login(f, main_content_area, theme, page, app_state, &focus_query)
         }
@@ -768,6 +769,9 @@ fn render_canvas_suggestions_overlay(
     };
 
     match &router.current {
+        Page::SshAuth(page) => {
+            render_suggestions_dropdown(f, anchor.frame_area, anchor.input_rect, &theme.styles, &page.editor);
+        }
         Page::Login(page) => {
             render_suggestions_dropdown(
                 f,

@@ -12,6 +12,7 @@ pub enum PageIdentifier {
     Login,
     Register,
     ChangePassword,
+    SshAuth,
     ResetPassword,
     Admin,
     NonAdmin,

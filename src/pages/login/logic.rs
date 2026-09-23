@@ -26,6 +26,14 @@ pub fn handle_login_result(
     login_state: &mut LoginFormState,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) -> bool {
+    login_state.username_mut().clear();
+    login_state.password_mut().clear();
+    login_state.set_has_unsaved_changes(false);
+    apply_login_result(result, app_state, orchestrator)
+}
+
+pub fn apply_login_result(result: LoginResult, app_state: &mut AppState,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager) -> bool {
     match result {
         LoginResult::Success(response) => {
             app_state.accounting = Default::default();
@@ -71,10 +79,6 @@ pub fn handle_login_result(
             error!(error = %err_msg, "Login failed/connection error");
         }
     }
-
-    login_state.username_mut().clear();
-    login_state.password_mut().clear();
-    login_state.set_has_unsaved_changes(false);
 
     true
 }

@@ -85,6 +85,8 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
             Some(_) => AppView::NonAdmin,
             None => AppView::Login,
         },
+        AppView::SshLogin => AppView::SshLogin,
+        AppView::SshKeys => if role.is_some() { AppView::SshKeys } else { AppView::Login },
         AppView::ChangePassword => {
             if role.is_some() {
                 AppView::ChangePassword
