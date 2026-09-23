@@ -37,7 +37,7 @@ pub async fn logout(
     app_state.auth_state.phone_country = None;
 
     // Delete stored auth data
-    if let Err(e) = delete_auth_data() {
+    if let Err(e) = delete_auth_data().await {
         error!("Failed to delete stored auth data: {}", e);
     }
 

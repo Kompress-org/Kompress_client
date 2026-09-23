@@ -209,7 +209,7 @@ pub async fn run_ui() -> Result<()> {
                 app_state.selected_profile = None;
                 grpc_client.set_auth_token(None);
                 auto_logged_in = false;
-                if let Err(delete_error) = delete_auth_data() {
+                if let Err(delete_error) = delete_auth_data().await {
                     error!("Failed to delete invalid stored authentication: {delete_error}");
                 }
             }

@@ -28,6 +28,6 @@ pub fn load_auth_data() -> Result<Option<StoredAuthData>> {
     crate::connection_management::stored_auth()
 }
 
-pub fn delete_auth_data() -> Result<()> {
-    crate::connection_management::forget()
+pub async fn delete_auth_data() -> Result<()> {
+    crate::connection_management::forget().await
 }

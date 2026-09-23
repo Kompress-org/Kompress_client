@@ -73,7 +73,9 @@ async fn manage(args: &[String]) -> Result<()> {
             let id = Uuid::parse_str(value(1)?)?; let c = store.load()?.get(id)?.clone();
             ensure!(!c.managed, "Administrator-managed connection");
             let _lease = store.lease(id)?;
-            if let Some(server) = c.server_id { komp_app::connection_management::credentials::remove(id, server)?; }
+            if let Some(server) = c.server_id {
+                komp_app::connection_management::credentials::forget(&store, id, server)?;
+            }
             store.update(|r| r.remove(id))?;
         }
         "default" => { let id = Uuid::parse_str(value(1)?)?; store.update(|r| { r.get(id)?; r.default_connection = Some(id); Ok(()) })?; }
@@ -157,12 +159,14 @@ pub fn selected_profile(profile: Option<String>) -> Result<()> {
     *PROFILE.lock().unwrap() = profile;
     Ok(())
 }
-pub fn forget() -> Result<()> {
-    if let Some(session) = SESSION.lock().unwrap().take() {
-        session.disconnect();
-        komp_app::connection_management::credentials::remove(session.connection_id, session.server)?;
+pub async fn forget() -> Result<()> {
+    let current = SESSION.lock().unwrap().take();
+    if let Some(session) = current {
+        let result = session.forget().await;
+        session.close().await;
+        *PROFILE.lock().unwrap() = None;
+        result?;
     }
-    *PROFILE.lock().unwrap() = None;
     Ok(())
 }
 pub fn activity() {
