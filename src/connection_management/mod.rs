@@ -57,8 +57,7 @@ async fn manage(args: &[String]) -> Result<()> {
     let store = store()?;
     let value = |n: usize| args.get(n).map(String::as_str).context("Missing argument; run connections help");
     match args.first().map(String::as_str).unwrap_or("list") {
-        "passkeys" => crate::passkeys::manage(&args[1..]).await?,
-        "help" => println!("connections list\nconnections passkeys ID list|add NAME|remove KEY_ID\nconnections add NAME ENDPOINT [production|test|unspecified]\nconnections edit ID NAME ENDPOINT\nconnections remove ID\nconnections default ID\nconnections startup ask|default\nconnections import FILE\nconnections export FILE\nconnections sessions ID [USER_ID]\nconnections revoke ID SESSION_ID\nconnections revoke-all ID\nconnections logout ID\nRun UI: --connection ID [--remember] [--device-label NAME]. Exit the UI before switching; unsaved editors stay in their current process."),
+        "help" => println!("connections list\nconnections add NAME ENDPOINT [production|test|unspecified]\nconnections edit ID NAME ENDPOINT\nconnections remove ID\nconnections default ID\nconnections startup ask|default\nconnections import FILE\nconnections export FILE\nconnections sessions ID [USER_ID]\nconnections revoke ID SESSION_ID\nconnections revoke-all ID\nconnections logout ID\nRun UI: --connection ID [--remember] [--device-label NAME]. Exit the UI before switching; unsaved editors stay in their current process."),
         "list" => { let r = store.load()?; for c in r.connections { println!("{}  {}  {}  {:?}{}", c.id, c.name, c.endpoint, c.environment, if r.default_connection == Some(c.id) { " (default)" } else { "" }); } }
         "add" => {
             let environment = match args.get(3).map(String::as_str).unwrap_or("unspecified") { "production" => Environment::Production, "test" => Environment::Test, "unspecified" => Environment::Unspecified, _ => bail!("Invalid environment") };
@@ -127,17 +126,6 @@ pub async fn login(username: String, password: String) -> Result<LoginResponse> 
     if let Some(previous) = previous { previous.close().await; }
     let session = VerifiedConnection::open(store()?, selected()?).await?.login(username, password, ClientKind::Tui,
         SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), SELECTION.get().is_some_and(|s| s.remember)).await?;
-    finish_login(session).await
-}
-pub async fn passkey_login(username: String) -> Result<LoginResponse> {
-    ensure_selection_unchanged()?;
-    let previous = SESSION.lock().unwrap().take();
-    if let Some(previous) = previous { previous.close().await; }
-    let session = VerifiedConnection::open(store()?, selected()?).await?.passkey_login(username, ClientKind::Tui,
-        SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), SELECTION.get().is_some_and(|s| s.remember)).await?;
-    finish_login(session).await
-}
-async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginResponse> {
     let view = session.view();
     let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
     let authorization = auth.get_authorization(&session.handle).await?;

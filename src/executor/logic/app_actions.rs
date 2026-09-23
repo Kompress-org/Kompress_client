@@ -21,10 +21,6 @@ impl ActionExecutor {
                 );
                 None
             }
-            AppAction::TriggerPasskeyLogin { username } => {
-                crate::passkeys::handle_login(username, state, orchestrator);
-                None
-            }
             AppAction::LoginSecondary => Some(AppAction::ReplaceCurrentBuffer(
                 if state.auth_state.auth_token.is_some() {
                     AppView::Auth

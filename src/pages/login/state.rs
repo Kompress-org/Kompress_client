@@ -11,7 +11,7 @@ use tui_pages::canvas::FormEditor;
 use tui_pages::canvas::{AppMode, DataProvider};
 use tui_pages::define_buttons;
 
-define_buttons!(LoginButton { Login, Passkey, Return });
+define_buttons!(LoginButton { Login, Return });
 
 #[derive(Debug, Clone)]
 pub struct LoginState {
@@ -208,12 +208,6 @@ impl ActionHandler for LoginFormState {
 
         match button {
             LoginButton::Login => self.try_login().map(Into::into),
-            LoginButton::Passkey => {
-                self.sync_from_editor();
-                let username = self.username().trim().to_string();
-                if username.is_empty() { return self.try_login().map(Into::into); }
-                Ok(PageActionResult::app(AppAction::TriggerPasskeyLogin { username }))
-            }
             LoginButton::Return => Ok(PageActionResult::app(AppAction::LoginSecondary)),
         }
     }
@@ -230,7 +224,6 @@ impl Focusable for LoginFormState {
         PageFocusBuilder::new()
             .canvas_fields(2)
             .button(LoginButton::Login.index())
-            .button(LoginButton::Passkey.index())
             .button(LoginButton::Return.index())
             .build()
     }
