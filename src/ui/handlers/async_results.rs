@@ -20,6 +20,7 @@ pub async fn process_login_result(
     app_state: &mut AppState,
     grpc_client: &mut GrpcClient,
     orchestrator: &mut ClientFocusManager,
+    buffers: &mut crate::buffer::BufferState,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
         let _ = receiver.try_recv();
@@ -27,6 +28,15 @@ pub async fn process_login_result(
     };
 
     match receiver.try_recv() {
+        Ok(LoginResult::Success(response)) if response.second_factor.is_some() => {
+            page.clear();
+            page.editor = tui_pages::canvas::FormEditor::new(page.state.clone());
+            hide_dialog(orchestrator);
+            let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
+                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers);
+            if let Some(intent) = intent { use crate::focus_manager::FocusManagerExt; orchestrator.apply_client_focus_intent(intent); }
+            true
+        }
         Ok(LoginResult::Success(response)) => {
             grpc_client.set_auth_token(Some(response.access_token.clone()));
             let result = match crate::table_scope::load_profile_tree(grpc_client).await {

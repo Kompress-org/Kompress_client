@@ -51,6 +51,8 @@ fn auth_default_focus_targets_are_exact() {
             FocusTarget::Button(AuthButton::Register.index()),
             FocusTarget::Button(AuthButton::ChangePassword.index()),
             FocusTarget::Button(AuthButton::ResetPassword.index()),
+            FocusTarget::Button(AuthButton::Security.index()),
+            FocusTarget::Button(AuthButton::SshKeys.index()),
             FocusTarget::Button(AuthButton::Logout.index()),
             FocusTarget::Button(AuthButton::Return.index()),
         ]
@@ -75,7 +77,9 @@ fn login_default_focus_targets_are_exact() {
         vec![
             FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
+            FocusTarget::CanvasField(2),
             FocusTarget::Button(LoginButton::Login.index()),
+            FocusTarget::Button(LoginButton::SshKey.index()),
             FocusTarget::Button(LoginButton::Return.index()),
         ]
     );

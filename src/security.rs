@@ -1,0 +1,623 @@
+use crate::{
+    buffer::AppView,
+    executor::{
+        action::AppAction,
+        handler::{ActionHandler, PageActionResult},
+    },
+    focus_manager::{ClientFocusManager, FocusQuery, FocusTarget, Focusable, PageFocusBuilder},
+    navigation::{Page, Router},
+    services::grpc_client::GrpcClient,
+    state::app::state::AppState,
+};
+use anyhow::{Result, ensure};
+use common::proto::komp_ac::auth::{LoginResponse, TotpSetup, TwoFactorStatus};
+use komp_app::two_factor;
+use ratatui::{
+    Frame,
+    layout::{Constraint, Direction, Layout, Rect},
+    widgets::{Block, Borders, Paragraph, Wrap},
+};
+use tokio::task::JoinHandle;
+use tui_pages::{
+    canvas::{DataProvider, FormEditor, render_canvas, render_canvas_without_cursor},
+    define_buttons,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Verify,
+    Settings,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operation {
+    Load,
+    Begin,
+    Confirm,
+    CancelSetup,
+    Disable,
+    Regenerate,
+    RecoverCodes,
+    Verify,
+    SaveCodes,
+    SaveSettings,
+    ForgetDevices,
+    VerifyAction,
+}
+define_buttons!(SecurityButton {
+    Load,
+    Begin,
+    Confirm,
+    CancelSetup,
+    Disable,
+    Regenerate,
+    RecoverCodes,
+    Verify,
+    SaveCodes,
+    DismissCodes,
+    SaveSettings,
+    ForgetDevices,
+    VerifyAction,
+    Return
+});
+
+#[derive(Clone)]
+pub struct Fields {
+    mode: Mode,
+    password: String,
+    password_display: String,
+    code: String,
+    recovery: String,
+    export_path: String,
+    idle_minutes: String,
+    session_hours: String,
+    remember_hours: String,
+}
+impl Fields {
+    fn new(mode: Mode) -> Self {
+        Self {
+            mode,
+            password: String::new(),
+            password_display: String::new(),
+            code: String::new(),
+            recovery: String::new(),
+            export_path: String::new(),
+            idle_minutes: "30".into(),
+            session_hours: "12".into(),
+            remember_hours: "168".into(),
+        }
+    }
+    fn clear_secrets(&mut self) {
+        self.password.clear();
+        self.password_display.clear();
+        self.code.clear();
+        self.recovery.clear();
+    }
+    fn proof(&self) -> Result<common::proto::komp_ac::auth::SecondFactorProof> {
+        ensure!(
+            self.code.trim().is_empty() || self.recovery.trim().is_empty(),
+            "Enter an authenticator code or a recovery code, not both"
+        );
+        ensure!(
+            !self.code.trim().is_empty() || !self.recovery.trim().is_empty(),
+            "Enter a verification code"
+        );
+        Ok(if self.recovery.trim().is_empty() {
+            two_factor::proof(self.code.clone(), false)
+        } else {
+            two_factor::proof(self.recovery.clone(), true)
+        })
+    }
+    fn slot(&self, index: usize) -> usize {
+        if self.mode == Mode::Verify {
+            index + 1
+        } else {
+            index
+        }
+    }
+}
+impl DataProvider for Fields {
+    fn field_count(&self) -> usize {
+        if self.mode == Mode::Verify { 2 } else { 7 }
+    }
+    fn field_name(&self, index: usize) -> &str {
+        match self.slot(index) {
+            0 => "Current password",
+            1 => "Authenticator code",
+            2 => "Recovery code (alternative)",
+            3 => "Save recovery codes to file",
+            4 => "Idle lock (minutes)",
+            5 => "Work session (hours)",
+            6 => "Remember verification (hours; 0 = off)",
+            _ => "",
+        }
+    }
+    fn field_value(&self, index: usize) -> &str {
+        match self.slot(index) {
+            0 => &self.password,
+            1 => &self.code,
+            2 => &self.recovery,
+            3 => &self.export_path,
+            4 => &self.idle_minutes,
+            5 => &self.session_hours,
+            6 => &self.remember_hours,
+            _ => "",
+        }
+    }
+    fn set_field_value(&mut self, index: usize, value: String) {
+        match self.slot(index) {
+            0 => {
+                self.password_display = "•".repeat(value.chars().count());
+                self.password = value;
+            }
+            1 => self.code = value,
+            2 => self.recovery = value,
+            3 => self.export_path = value,
+            4 => self.idle_minutes = value,
+            5 => self.session_hours = value,
+            6 => self.remember_hours = value,
+            _ => {}
+        }
+    }
+    fn display_value(&self, index: usize) -> Option<&str> {
+        (self.slot(index) == 0).then_some(self.password_display.as_str())
+    }
+}
+enum Outcome {
+    Status(TwoFactorStatus),
+    Setup(TotpSetup),
+    Codes(Vec<String>),
+    Login(LoginResponse),
+    Saved,
+    Settings(common::proto::komp_ac::auth::SecuritySettings, TwoFactorStatus),
+    Loaded(TwoFactorStatus, common::proto::komp_ac::auth::SecuritySettings),
+    ActionVerified(TwoFactorStatus),
+    SetupCancelled,
+    DevicesForgotten,
+}
+pub struct SecurityPage {
+    pub editor: FormEditor<Fields>,
+    mode: Mode,
+    status: Option<TwoFactorStatus>,
+    setup: Option<TotpSetup>,
+    codes: Vec<String>,
+    message: String,
+    pending: Option<JoinHandle<Result<Outcome>>>,
+}
+impl std::fmt::Debug for SecurityPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecurityPage")
+            .field("mode", &self.mode)
+            .finish_non_exhaustive()
+    }
+}
+impl Drop for SecurityPage {
+    fn drop(&mut self) {
+        if let Some(task) = &self.pending {
+            task.abort();
+        }
+        if self.mode == Mode::Verify {
+            crate::connection_management::abandon_verification();
+        }
+    }
+}
+impl SecurityPage {
+    pub fn new(mode: Mode) -> Self {
+        let mut page = Self {
+            editor: FormEditor::new(Fields::new(mode)),
+            mode,
+            status: None,
+            setup: None,
+            codes: Vec::new(),
+            message: String::new(),
+            pending: None,
+        };
+        if mode == Mode::Settings {
+            page.start(Operation::Load);
+        }
+        page
+    }
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+    pub fn app_view(&self) -> AppView {
+        if self.mode == Mode::Verify {
+            AppView::VerifyLogin
+        } else {
+            AppView::Security
+        }
+    }
+    fn buttons(&self) -> Vec<(SecurityButton, &'static str)> {
+        if self.mode == Mode::Verify {
+            return vec![
+                (SecurityButton::Verify, "Verify sign-in"),
+                (SecurityButton::Return, "Cancel"),
+            ];
+        }
+        if !self.codes.is_empty() {
+            return vec![
+                (SecurityButton::SaveCodes, "Save codes"),
+                (SecurityButton::DismissCodes, "Codes saved"),
+            ];
+        }
+        let mut buttons = if self.setup.is_some() {
+            vec![
+                (SecurityButton::Confirm, "Confirm setup"),
+                (SecurityButton::Begin, "Restart setup"),
+                (SecurityButton::CancelSetup, "Cancel setup"),
+            ]
+        } else if self.status.as_ref().is_some_and(|s| s.enabled) {
+            vec![
+                (SecurityButton::VerifyAction, "Verify actions"),
+                (SecurityButton::Regenerate, "Replace codes"),
+                (SecurityButton::Disable, "Disable authenticator"),
+            ]
+        } else {
+            vec![(SecurityButton::Begin, "Set up authenticator")]
+        };
+        if self.status.as_ref().is_some_and(|s| s.can_replace_codes_from_recovery_session) {
+            buttons.push((SecurityButton::RecoverCodes, "Recover backup codes"));
+        }
+        buttons.push((SecurityButton::SaveSettings, "Save settings"));
+        buttons.push((SecurityButton::ForgetDevices, "Forget devices"));
+        buttons.push((SecurityButton::Load, "Refresh status"));
+        buttons.push((SecurityButton::Return, "Return"));
+        buttons
+    }
+    pub fn start(&mut self, operation: Operation) {
+        if self.pending.is_some() {
+            return;
+        }
+        let fields = self.editor.data_provider().clone();
+        let codes = self.codes.clone();
+        let mut visible = fields.clone();
+        visible.clear_secrets();
+        self.editor = FormEditor::new(visible);
+        self.message = "Working…".into();
+        self.pending = Some(tokio::spawn(async move {
+            if operation == Operation::Verify {
+                return Ok(Outcome::Login(
+                    crate::connection_management::complete_verification(fields.proof()?).await?,
+                ));
+            }
+            if operation == Operation::SaveCodes {
+                ensure!(
+                    !codes.is_empty() && !fields.export_path.trim().is_empty(),
+                    "Enter a file path for the recovery codes"
+                );
+                use std::io::Write;
+                let mut options = std::fs::OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                let mut file = options.open(fields.export_path.trim())?;
+                file.write_all(format!("komp_ac recovery codes\nEach code can be used once, with your password or SSH key. Keep them somewhere safe.\n\n{}\n", codes.join("\n")).as_bytes())?;
+                file.sync_all()?;
+                return Ok(Outcome::Saved);
+            }
+            let session = crate::connection_management::session()?;
+            Ok(match operation {
+                Operation::Load => Outcome::Loaded(two_factor::status(&session).await?, two_factor::settings(&session).await?),
+                Operation::SaveSettings => {
+                    let number = |value: &str, multiplier: u32| -> Result<u32> {
+                        value.trim().parse::<u32>()?.checked_mul(multiplier).ok_or_else(|| anyhow::anyhow!("Duration is too large"))
+                    };
+                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
+                    Outcome::Settings(two_factor::save_settings(&session, common::proto::komp_ac::auth::SetSecuritySettingsRequest {
+                        idle_timeout_seconds: number(&fields.idle_minutes, 60)?, session_duration_seconds: number(&fields.session_hours, 3600)?,
+                        remember_device_seconds: number(&fields.remember_hours, 3600)?, current_password: fields.password, proof,
+                    }).await?, two_factor::status(&session).await?)
+                }
+                Operation::ForgetDevices => { two_factor::forget_devices(&session).await?; Outcome::DevicesForgotten }
+                Operation::VerifyAction => { two_factor::verify_action(&session, fields.proof()?).await?; Outcome::ActionVerified(two_factor::status(&session).await?) }
+                Operation::CancelSetup => { two_factor::cancel_setup(&session).await?; Outcome::SetupCancelled }
+                Operation::RecoverCodes => Outcome::Codes(two_factor::recover_codes(&session, fields.password).await?.codes),
+                Operation::Begin => {
+                    Outcome::Setup(two_factor::begin(&session, fields.password).await?)
+                }
+                Operation::Confirm => {
+                    Outcome::Codes(two_factor::confirm(&session, fields.code).await?.codes)
+                }
+                Operation::Disable => {
+                    let proof = fields.proof()?;
+                    Outcome::Status(two_factor::disable(&session, fields.password, proof).await?)
+                }
+                Operation::Regenerate => {
+                    let proof = fields.proof()?;
+                    Outcome::Codes(
+                        two_factor::regenerate(&session, fields.password, proof)
+                            .await?
+                            .codes,
+                    )
+                }
+                Operation::Verify | Operation::SaveCodes => unreachable!(),
+            })
+        }));
+    }
+}
+impl Focusable for SecurityPage {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        let mut builder =
+            PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
+        for (button, _) in self.buttons() {
+            builder = builder.button(button.index());
+        }
+        builder.build()
+    }
+}
+impl ActionHandler for SecurityPage {
+    fn handle_action(
+        &mut self,
+        _: &AppState,
+        _: &FocusTarget,
+        action: &crate::interaction::action::ResolvedAction,
+    ) -> Result<PageActionResult> {
+        use crate::interaction::action::{KeybindAction, ResolvedAction};
+        match action {
+            ResolvedAction::Keybind(KeybindAction::Save) if self.mode == Mode::Verify => {
+                self.handle_button(SecurityButton::Verify.index())
+            }
+            ResolvedAction::Keybind(KeybindAction::Revert) if self.codes.is_empty() => {
+                self.handle_button(SecurityButton::Return.index())
+            }
+            _ => Ok(PageActionResult::unhandled()),
+        }
+    }
+    fn handle_button(&mut self, index: usize) -> Result<PageActionResult> {
+        if self.pending.is_some() {
+            return Ok(PageActionResult::none());
+        }
+        let Some((button, _)) = self.buttons().into_iter().find(|(b, _)| b.index() == index) else {
+            return Ok(PageActionResult::unhandled());
+        };
+        let operation = match button {
+            SecurityButton::SaveSettings => Operation::SaveSettings,
+            SecurityButton::ForgetDevices => Operation::ForgetDevices,
+            SecurityButton::VerifyAction => Operation::VerifyAction,
+            SecurityButton::Load => Operation::Load,
+            SecurityButton::Begin => Operation::Begin,
+            SecurityButton::Confirm => Operation::Confirm,
+            SecurityButton::CancelSetup => Operation::CancelSetup,
+            SecurityButton::Disable => Operation::Disable,
+            SecurityButton::Regenerate => Operation::Regenerate,
+            SecurityButton::RecoverCodes => Operation::RecoverCodes,
+            SecurityButton::Verify => Operation::Verify,
+            SecurityButton::SaveCodes => Operation::SaveCodes,
+            SecurityButton::DismissCodes => {
+                self.codes.clear();
+                self.message = "Recovery codes saved.".into();
+                return Ok(PageActionResult::none());
+            }
+            SecurityButton::Return => {
+                return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                    if self.mode == Mode::Verify {
+                        AppView::Login
+                    } else {
+                        AppView::Auth
+                    },
+                )));
+            }
+        };
+        Ok(PageActionResult::app(AppAction::Security(operation)))
+    }
+}
+impl crate::pages::widgets::PageCanvasWidgets for SecurityPage {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _: &'a AppState,
+        _: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    }
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _: &'a mut AppState,
+        _: Option<&FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        if id != 0 || self.pending.is_some() {
+            None
+        } else {
+            Some(&mut self.editor)
+        }
+    }
+}
+pub async fn poll(
+    router: &mut Router,
+    app: &mut AppState,
+    grpc: &mut GrpcClient,
+    focus: &mut ClientFocusManager,
+) -> bool {
+    let Page::Security(page) = &mut router.current else {
+        return false;
+    };
+    if !page.pending.as_ref().is_some_and(|task| task.is_finished()) {
+        return false;
+    }
+    let result = match page.pending.take().unwrap().await {
+        Ok(result) => result,
+        Err(e) => Err(e.into()),
+    };
+    match result {
+        Ok(Outcome::Loaded(status, settings)) => {
+            page.status = Some(status);
+            let mut fields = page.editor.data_provider().clone();
+            fields.idle_minutes = (settings.idle_timeout_seconds / 60).to_string();
+            fields.session_hours = (settings.session_duration_seconds / 3600).to_string();
+            fields.remember_hours = (settings.remember_device_seconds / 3600).to_string();
+            page.editor = FormEditor::new(fields);
+            page.message = format!("Limits: idle {} minutes, work session {} hours, remember {} hours. {} remembered devices.", settings.max_idle_timeout_seconds / 60, settings.max_session_duration_seconds / 3600, settings.max_remember_device_seconds / 3600, settings.trusted_devices);
+        }
+        Ok(Outcome::Settings(settings, status)) => {
+            page.status = Some(status);
+            let mut fields = page.editor.data_provider().clone();
+            fields.idle_minutes = (settings.idle_timeout_seconds / 60).to_string();
+            fields.session_hours = (settings.session_duration_seconds / 3600).to_string();
+            fields.remember_hours = (settings.remember_device_seconds / 3600).to_string();
+            page.editor = FormEditor::new(fields);
+            page.message = "Settings saved. Other sessions and remembered devices were revoked.".into();
+        }
+        Ok(Outcome::ActionVerified(status)) => {
+            page.status = Some(status);
+            page.message = "Verified for sensitive account actions for five minutes. Return to your action and retry.".into();
+        }
+        Ok(Outcome::SetupCancelled) => { page.setup = None; page.message = "Setup cancelled.".into(); }
+        Ok(Outcome::DevicesForgotten) => page.message = "Remembered devices forgotten; other sessions revoked.".into(),
+        Ok(Outcome::Status(status)) => {
+            page.status = Some(status);
+            page.setup = None;
+            page.message = "Security status updated.".into();
+        }
+        Ok(Outcome::Setup(setup)) => {
+            page.setup = Some(setup);
+            page.message =
+                "Add the setup key to your authenticator, then confirm its code within 10 minutes."
+                    .into();
+        }
+        Ok(Outcome::Codes(codes)) => {
+            page.status = Some(TwoFactorStatus {
+                enabled: true,
+                recovery_codes_remaining: codes.len() as u32,
+                setup_available: true,
+                can_replace_codes_from_recovery_session: false,
+            });
+            page.setup = None;
+            page.codes = codes;
+            page.message = "Save these codes now. They will not be shown again. Other sessions were signed out.".into();
+        }
+        Ok(Outcome::Saved) => {
+            page.message = "Recovery codes saved. Keep the file somewhere safe.".into()
+        }
+        Ok(Outcome::Login(response)) => {
+            grpc.set_auth_token(Some(response.access_token.clone()));
+            let result = match crate::table_scope::load_profile_tree(grpc).await {
+                Ok(tree) => {
+                    app.profile_tree = tree;
+                    crate::pages::login::LoginResult::Success(response)
+                }
+                Err(e) => crate::pages::login::LoginResult::Failure(e.to_string()),
+            };
+            crate::pages::login::apply_login_result(result, app, focus);
+            grpc.set_auth_token(app.auth_state.auth_token.clone());
+        }
+        Err(e) => page.message = e.to_string(),
+    }
+    true
+}
+pub fn render(
+    f: &mut Frame,
+    area: Rect,
+    theme: &crate::config::colors::themes::Theme,
+    page: &SecurityPage,
+    focus: &FocusQuery,
+) -> Option<crate::ui::overlay::CanvasSuggestionsOverlayAnchor> {
+    let block = Block::default()
+        .title(if page.mode == Mode::Verify {
+            "Verify sign-in"
+        } else {
+            "Account / Security"
+        })
+        .borders(Borders::ALL)
+        .style(theme.app_bg);
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let info = if !page.codes.is_empty() {
+        page.codes.join("\n")
+    } else if let Some(setup) = &page.setup {
+        format!(
+            "Authenticator setup key: {}\nType: time-based (TOTP), 6 digits, 30 seconds. Compatible with Google Authenticator and other TOTP apps.",
+            setup.secret
+        )
+    } else if let Some(status) = &page.status {
+        format!(
+            "Authenticator: {}. Recovery codes remaining: {}. {}",
+            if status.enabled {
+                "enabled"
+            } else {
+                "disabled"
+            },
+            status.recovery_codes_remaining,
+            if status.can_replace_codes_from_recovery_session {
+                "Recent recovery verification: enter your password and choose Recover backup codes within five minutes."
+            } else if !status.enabled && !status.setup_available {
+                "The server administrator must configure authenticator setup."
+            } else {
+                ""
+            }
+        )
+    } else {
+        "Use an authenticator code or a recovery code to finish signing in.".into()
+    };
+    let buttons = page.buttons();
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(if page.codes.is_empty() { 4 } else { 11 }),
+            Constraint::Min(4),
+            Constraint::Length(3),
+            Constraint::Length(3 * buttons.len().div_ceil(3) as u16),
+        ])
+        .split(inner);
+    f.render_widget(
+        Paragraph::new(info)
+            .wrap(Wrap { trim: true })
+            .style(theme.text),
+        rows[0],
+    );
+    if focus.is_on_canvas() && page.pending.is_none() {
+        render_canvas(f, rows[1], &page.editor, &theme.styles);
+    } else {
+        render_canvas_without_cursor(f, rows[1], &page.editor, &theme.styles);
+    }
+    f.render_widget(
+        Paragraph::new(page.message.as_str())
+            .wrap(Wrap { trim: true })
+            .style(theme.text),
+        rows[2],
+    );
+    let button_rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(vec![Constraint::Length(3); buttons.len().div_ceil(3)])
+        .split(rows[3]);
+    for (row, group) in buttons.chunks(3).enumerate() {
+        let columns = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints(vec![Constraint::Ratio(1, group.len() as u32); group.len()])
+            .split(button_rows[row]);
+        for (column, (button, label)) in group.iter().enumerate() {
+            crate::components::render_button(
+                f,
+                columns[column],
+                label,
+                focus.is_focused(&FocusTarget::Button(button.index())),
+                theme,
+            );
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn verification_rejects_missing_or_ambiguous_proof() {
+        let mut fields = Fields::new(Mode::Verify);
+        assert!(fields.proof().is_err());
+        fields.code = "123456".into();
+        assert!(matches!(
+            fields.proof().unwrap().value,
+            Some(common::proto::komp_ac::auth::second_factor_proof::Value::AuthenticatorCode(_))
+        ));
+        fields.recovery = "ABCD".into();
+        assert!(fields.proof().is_err());
+        fields.code.clear();
+        assert!(matches!(
+            fields.proof().unwrap().value,
+            Some(common::proto::komp_ac::auth::second_factor_proof::Value::RecoveryCode(_))
+        ));
+    }
+}

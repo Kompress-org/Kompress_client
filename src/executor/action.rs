@@ -14,9 +14,11 @@ pub enum AppAction {
     // LOGIN
     /// Request to perform a login over gRPC
     SshAuth(crate::ssh_auth::state::Operation),
+    Security(crate::security::Operation),
     TriggerLogin {
         username: String,
         password: String,
+        remember: bool,
     },
     LoginSecondary,
     Logout,

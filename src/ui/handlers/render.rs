@@ -140,6 +140,7 @@ pub fn render_ui(
             None
         }
         Page::SshAuth(page) => crate::ssh_auth::ui::render(f, main_content_area, theme, page, &focus_query),
+        Page::Security(page) => crate::security::render(f, main_content_area, theme, page, &focus_query),
         Page::Login(page) => {
             render_login(f, main_content_area, theme, page, app_state, &focus_query)
         }

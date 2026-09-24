@@ -7,8 +7,18 @@ use uuid::Uuid;
 struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: String }
 static SELECTION: OnceLock<Selection> = OnceLock::new();
 static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
+static PENDING_LOGIN: tokio::sync::Mutex<Option<komp_app::connection_management::runtime::PendingLogin>> = tokio::sync::Mutex::const_new(None);
 static PROFILE: Mutex<Option<String>> = Mutex::new(None);
+static LOCKED_ACCOUNT: Mutex<Option<String>> = Mutex::new(None);
+pub fn locked_account() -> Option<String> { LOCKED_ACCOUNT.lock().unwrap().clone() }
+pub fn preserve_account(user: String) { *LOCKED_ACCOUNT.lock().unwrap() = Some(user); }
+pub fn resumed_account() { *LOCKED_ACCOUNT.lock().unwrap() = None; }
+pub fn session_failure() -> Option<String> { session().ok().and_then(|session| session.failure()) }
 pub fn store() -> Result<Store> { Ok(Store::new(crate::config::storage::ClientPaths::discover()?.config_dir().join("connection_management"))) }
+pub fn default_remember() -> bool { SELECTION.get().is_some_and(|s| s.remember) }
+pub fn remember_choice(value: &str) -> Result<bool> {
+    match value.trim().to_ascii_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => bail!("Remember verification must be yes or no") }
+}
 pub fn endpoint() -> Result<String> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.endpoint.clone()) }
 fn selected() -> Result<Uuid> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.id) }
 pub(crate) fn session() -> Result<Arc<ManagedSession>> { SESSION.lock().unwrap().clone().context("Sign in first") }
@@ -120,24 +130,57 @@ pub async fn restore() -> Result<()> {
     *SESSION.lock().unwrap() = restored;
     Ok(())
 }
-pub async fn login(username: String, password: String) -> Result<LoginResponse> {
+pub async fn login(username: String, password: String, remember: bool) -> Result<LoginResponse> {
+    cancel_verification().await;
     ensure_selection_unchanged()?;
     let previous = SESSION.lock().unwrap().take();
     if let Some(previous) = previous { previous.close().await; }
     let session = VerifiedConnection::open(store()?, selected()?).await?.login(username, password, ClientKind::Tui,
-        SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), SELECTION.get().is_some_and(|s| s.remember)).await?;
-    finish_login(session).await
+        SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), remember).await?;
+    accept_login(session).await
 }
-pub async fn ssh_login(username: String, fingerprint: String, agent: komp_app::ssh_auth::AgentOptions) -> Result<Arc<ManagedSession>> {
+pub async fn ssh_login(username: String, fingerprint: String, agent: komp_app::ssh_auth::AgentOptions, remember: bool) -> Result<LoginResponse> {
+    cancel_verification().await;
     ensure_selection_unchanged()?;
     let selection = SELECTION.get().context("Choose a connection first")?;
     let previous = SESSION.lock().unwrap().take();
     if let Some(previous) = previous { previous.close().await; }
-    VerifiedConnection::open(store()?, selected()?).await?.ssh_login(username, fingerprint, agent,
-        ClientKind::Tui, selection.device_label.clone(), env!("CARGO_PKG_VERSION").into(), selection.remember).await
+    let attempt = VerifiedConnection::open(store()?, selected()?).await?.ssh_login(username, fingerprint, agent,
+        ClientKind::Tui, selection.device_label.clone(), env!("CARGO_PKG_VERSION").into(), remember).await?;
+    accept_login(attempt).await
+}
+async fn accept_login(attempt: komp_app::connection_management::runtime::LoginAttempt) -> Result<LoginResponse> {
+    use komp_app::connection_management::runtime::LoginAttempt;
+    match attempt {
+        LoginAttempt::Complete(session) => finish_login(session).await,
+        LoginAttempt::SecondFactor(pending) => {
+            let response = LoginResponse { second_factor: Some(pending.challenge().clone()), ..Default::default() };
+            *PENDING_LOGIN.lock().await = Some(pending);
+            Ok(response)
+        }
+    }
+}
+pub async fn complete_verification(proof: common::proto::komp_ac::auth::SecondFactorProof) -> Result<LoginResponse> {
+    let mut pending = PENDING_LOGIN.lock().await;
+    let session = pending.as_mut().context("Sign in again to start verification")?.complete(proof).await?;
+    *pending = None;
+    finish_login(session).await
+}
+pub fn abandon_verification() {
+    if let Ok(mut pending) = PENDING_LOGIN.try_lock() {
+        if let Some(pending) = pending.take() { tokio::spawn(async move { let _ = pending.cancel().await; }); }
+    }
+}
+pub async fn cancel_verification() {
+    if let Some(pending) = PENDING_LOGIN.lock().await.take() { let _ = pending.cancel().await; }
 }
 pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginResponse> {
     let view = session.view();
+    if locked_account().is_some_and(|user| user != view.user_id) {
+        let _ = session.logout().await;
+        session.close().await;
+        bail!("Sign in with the account that owns the preserved work. Restart the TUI to use a different account.");
+    }
     let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
     let authorization = auth.get_authorization(&session.handle).await?;
     let result = LoginResponse { access_token: session.handle.clone(), user_id: view.user_id, role: view.role, username: view.username,

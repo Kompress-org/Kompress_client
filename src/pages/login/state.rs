@@ -13,13 +13,21 @@ use tui_pages::define_buttons;
 
 define_buttons!(LoginButton { Login, SshKey, Return });
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LoginState {
     pub username: String,
     pub password: String,
+    password_display: String,
+    pub remember_device: String,
     pub has_unsaved_changes: bool,
     pub login_request_pending: bool,
     pub app_mode: AppMode,
+}
+
+impl std::fmt::Debug for LoginState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginState").field("login_request_pending", &self.login_request_pending).finish_non_exhaustive()
+    }
 }
 
 impl Default for LoginState {
@@ -27,6 +35,8 @@ impl Default for LoginState {
         Self {
             username: String::new(),
             password: String::new(),
+            password_display: String::new(),
+            remember_device: if crate::connection_management::default_remember() { "yes" } else { "no" }.into(),
             has_unsaved_changes: false,
             login_request_pending: false,
             app_mode: tui_pages::canvas::AppMode::Ins,
@@ -58,13 +68,14 @@ impl LoginState {
 // Implement DataProvider for LoginState
 impl DataProvider for LoginState {
     fn field_count(&self) -> usize {
-        2
+        3
     }
 
     fn field_name(&self, index: usize) -> &str {
         match index {
             0 => "Username/Email",
             1 => "Password",
+            2 => "Remember verification (yes/no)",
             _ => "",
         }
     }
@@ -73,6 +84,7 @@ impl DataProvider for LoginState {
         match index {
             0 => &self.username,
             1 => &self.password,
+            2 => &self.remember_device,
             _ => "",
         }
     }
@@ -80,11 +92,14 @@ impl DataProvider for LoginState {
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
             0 => self.username = value,
-            1 => self.password = value,
+            1 => { self.password_display = "•".repeat(value.chars().count()); self.password = value; },
+            2 => self.remember_device = value,
             _ => {}
         }
         self.has_unsaved_changes = true;
     }
+
+    fn display_value(&self, index: usize) -> Option<&str> { (index == 1).then_some(self.password_display.as_str()) }
 
     fn supports_suggestions(&self, _field_index: usize) -> bool {
         false // Login form doesn't support suggestions
@@ -162,6 +177,7 @@ impl LoginFormState {
     pub fn clear(&mut self) {
         self.state.username.clear();
         self.state.password.clear();
+        self.state.password_display.clear();
         self.state.has_unsaved_changes = false;
         self.state.login_request_pending = false;
     }
@@ -223,7 +239,7 @@ impl Focusable for LoginFormState {
         // ]
 
         PageFocusBuilder::new()
-            .canvas_fields(2)
+            .canvas_fields(3)
             .button(LoginButton::Login.index())
             .button(LoginButton::SshKey.index())
             .button(LoginButton::Return.index())
@@ -236,7 +252,8 @@ impl LoginFormState {
     fn try_login(&mut self) -> anyhow::Result<Option<AppAction>> {
         self.sync_from_editor();
         let username = self.username().trim().to_string();
-        let password = self.password().trim().to_string();
+        let password = self.password().to_string();
+        let remember = crate::connection_management::remember_choice(&self.state.remember_device)?;
 
         if username.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
@@ -247,6 +264,6 @@ impl LoginFormState {
             }));
         }
 
-        Ok(Some(AppAction::TriggerLogin { username, password }))
+        Ok(Some(AppAction::TriggerLogin { username, password, remember }))
     }
 }

@@ -11,16 +11,21 @@ impl ActionExecutor {
         match action {
             AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),
             AppAction::AccountingMutation(mutation) => crate::pages::accounting::logic::mutate(mutation, state, grpc, orchestrator, config),
+            AppAction::Security(operation) => {
+                if let crate::navigation::Page::Security(page) = &mut router.current { page.start(operation); }
+                None
+            }
             AppAction::SshAuth(operation) => {
                 if let crate::navigation::Page::SshAuth(page) = &mut router.current {
                     crate::ssh_auth::logic::start(page, operation, orchestrator);
                 }
                 None
             }
-            AppAction::TriggerLogin { username, password } => {
+            AppAction::TriggerLogin { username, password, remember } => {
                 crate::pages::login::logic::handle_login_side_effect(
                     username,
                     password,
+                    remember,
                     state,
                     grpc,
                     orchestrator,

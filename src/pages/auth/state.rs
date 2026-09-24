@@ -10,6 +10,7 @@ define_buttons!(AuthButton {
     Register,
     ChangePassword,
     SshKeys,
+    Security,
     ResetPassword,
     Logout,
     Return
@@ -34,6 +35,7 @@ impl ActionHandler for AuthPageState {
         };
 
         match button {
+            AuthButton::Security => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::Security))),
             AuthButton::SshKeys => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
             AuthButton::Logout => Ok(PageActionResult::app(AppAction::Logout)),
             AuthButton::Login => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
@@ -69,7 +71,7 @@ impl AuthPageState {
             .button(AuthButton::ChangePassword.index())
             .button(AuthButton::ResetPassword.index());
         if is_authenticated {
-            builder = builder.button(AuthButton::SshKeys.index()).button(AuthButton::Logout.index());
+            builder = builder.button(AuthButton::Security.index()).button(AuthButton::SshKeys.index()).button(AuthButton::Logout.index());
         }
         builder.button(AuthButton::Return.index()).build()
     }

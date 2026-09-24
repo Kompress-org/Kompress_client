@@ -1,11 +1,10 @@
-use std::sync::Arc;
 use anyhow::Result;
-use komp_app::{connection_management::ManagedSession, ssh_auth};
+use komp_app::ssh_auth;
 use crate::{navigation::{Page, Router}, state::app::state::AppState, services::grpc_client::GrpcClient,
     focus_manager::{ClientFocusManager, FocusManagerExt}, buffer::BufferState};
 use super::state::{Fields, Operation, SshPage};
 
-pub enum Outcome { AgentKeys(Vec<(String, String)>), RegisteredKeys(Vec<(String, String)>), Registered, Removed(bool), SessionEnded(String), Login(Arc<ManagedSession>) }
+pub enum Outcome { AgentKeys(Vec<(String, String)>), RegisteredKeys(Vec<(String, String)>), Registered, Removed(bool), SessionEnded(String), Login(common::proto::komp_ac::auth::LoginResponse) }
 
 pub fn start(page: &mut SshPage, operation: Operation, focus: &mut ClientFocusManager) {
     if page.pending.is_some() { return; }
@@ -27,10 +26,11 @@ pub fn start(page: &mut SshPage, operation: Operation, focus: &mut ClientFocusMa
 }
 async fn execute(operation: Operation, fields: Fields) -> Result<Outcome> {
     let agent = fields.agent();
+    let remember = crate::connection_management::remember_choice(&fields.remember_device)?;
     match operation {
         Operation::LoadAgent => Ok(Outcome::AgentKeys(ssh_auth::agent::keys(&agent).await?.into_iter()
             .map(|key| (key.fingerprint.clone(), format!("{}  {}", key.public_key.split_whitespace().next().unwrap_or("SSH"), key.fingerprint))).collect())),
-        Operation::Login => Ok(Outcome::Login(crate::connection_management::ssh_login(fields.username.trim().into(), fields.agent_key, agent).await?)),
+        Operation::Login => Ok(Outcome::Login(crate::connection_management::ssh_login(fields.username.trim().into(), fields.agent_key, agent, remember).await?)),
         Operation::LoadRegistered => {
             let session = crate::connection_management::session()?;
             Ok(Outcome::RegisteredKeys(ssh_auth::list(&session, fields.target.trim().into()).await?.into_iter()
@@ -58,6 +58,7 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
     let result = match page.pending.take().unwrap().await { Ok(result) => result, Err(error) => Err(error.into()) };
     let operation = page.pending_operation.take();
     let mut session_ended = None;
+    let mut verify_login = false;
     let mut fields = page.editor.data_provider().clone();
     match result {
         Ok(Outcome::AgentKeys(keys)) => {
@@ -78,10 +79,13 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
             if ended { session_ended = Some("Key removed; this session has ended. Sign in again.".to_string()); }
         }
         Ok(Outcome::SessionEnded(message)) => session_ended = Some(message),
-        Ok(Outcome::Login(session)) => {
+        Ok(Outcome::Login(response)) if response.second_factor.is_some() => {
+            verify_login = true;
+            crate::dialog::hide_dialog(focus);
+        }
+        Ok(Outcome::Login(response)) => {
             use crate::pages::login::{LoginResult, apply_login_result};
             let result = async {
-                let response = crate::connection_management::finish_login(session).await?;
                 grpc.set_auth_token(Some(response.access_token.clone()));
                 app.profile_tree = crate::table_scope::load_profile_tree(grpc).await?;
                 Ok::<_, anyhow::Error>(response)
@@ -99,6 +103,11 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
         }
     }
     page.replace_fields(fields);
+    if verify_login {
+        let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
+            crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers);
+        if let Some(intent) = intent { focus.apply_client_focus_intent(intent); }
+    }
     if let Some(message) = session_ended {
         let _ = crate::tui::functions::common::logout::logout(app, buffers, grpc.channel()).await;
         grpc.set_auth_token(None); app.selected_profile = None; app.table_catalog = None;

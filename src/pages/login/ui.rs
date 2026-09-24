@@ -40,7 +40,7 @@ pub fn render_login(
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4), // Form (2 fields + padding)
+            Constraint::Length(6), // Form (3 fields + padding)
             Constraint::Length(3), // Buttons
             Constraint::Length(1), // Server connection
         ])

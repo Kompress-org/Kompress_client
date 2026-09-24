@@ -15,6 +15,7 @@ define_buttons!(SshButton { LoadAgent, LoadRegistered, Login, Register, Remove, 
 #[derive(Clone)]
 pub struct Fields {
     pub mode: Mode,
+    pub remember_device: String,
     pub username: String, pub socket: String, pub agent_key: String,
     pub label: String, pub password: String, password_display: String,
     pub target: String, pub registered_key: String,
@@ -25,12 +26,12 @@ impl std::fmt::Debug for Fields {
 }
 impl Fields {
     pub fn new(mode: Mode) -> Self {
-        Self { mode, username: String::new(), socket: String::new(), agent_key: String::new(), label: String::new(), password: String::new(),
+        Self { mode, remember_device: if crate::connection_management::default_remember() { "yes" } else { "no" }.into(), username: String::new(), socket: String::new(), agent_key: String::new(), label: String::new(), password: String::new(),
             password_display: String::new(), target: String::new(), registered_key: String::new(), agent_keys: Vec::new(), registered_keys: Vec::new() }
     }
     pub fn agent(&self) -> AgentOptions { AgentOptions { socket: (!self.socket.is_empty()).then(|| self.socket.clone()) } }
     pub fn clear_password(&mut self) { self.password.clear(); self.password_display.clear(); }
-    fn slot(&self, index: usize) -> usize { if self.mode == Mode::Login { index } else { index + 1 } }
+    fn slot(&self, index: usize) -> usize { if self.mode == Mode::Login { if index == 3 { 7 } else { index } } else { index + 1 } }
     pub fn validate(&self, operation: Operation) -> Result<()> {
         match operation {
             Operation::Login | Operation::Register => {
@@ -49,12 +50,12 @@ impl Fields {
     }
 }
 impl DataProvider for Fields {
-    fn field_count(&self) -> usize { if self.mode == Mode::Login { 3 } else { 6 } }
+    fn field_count(&self) -> usize { if self.mode == Mode::Login { 4 } else { 6 } }
     fn field_name(&self, index: usize) -> &str {
-        match self.slot(index) { 0 => "Username or email", 1 => "Agent socket (optional)", 2 => "Agent key", 3 => "Key label", 4 => "Current ERP password", 5 => "Account ID (blank = mine)", 6 => "Registered key", _ => "" }
+        match self.slot(index) { 0 => "Username or email", 1 => "Agent socket (optional)", 2 => "Agent key", 3 => "Key label", 4 => "Current ERP password", 5 => "Account ID (blank = mine)", 6 => "Registered key", 7 => "Remember verification (yes/no)", _ => "" }
     }
     fn field_value(&self, index: usize) -> &str {
-        match self.slot(index) { 0 => &self.username, 1 => &self.socket, 2 => &self.agent_key, 3 => &self.label, 4 => &self.password, 5 => &self.target, 6 => &self.registered_key, _ => "" }
+        match self.slot(index) { 0 => &self.username, 1 => &self.socket, 2 => &self.agent_key, 3 => &self.label, 4 => &self.password, 5 => &self.target, 6 => &self.registered_key, 7 => &self.remember_device, _ => "" }
     }
     fn set_field_value(&mut self, index: usize, value: String) {
         match self.slot(index) {
@@ -65,6 +66,7 @@ impl DataProvider for Fields {
             4 => { self.password_display = "•".repeat(value.chars().count()); self.password = value; },
             5 => { if value != self.target { self.registered_keys.clear(); self.registered_key.clear(); } self.target = value; },
             6 => self.registered_key = value,
+            7 => self.remember_device = value,
             _ => {},
         }
     }

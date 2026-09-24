@@ -8,6 +8,7 @@ pub mod components;
 pub mod config;
 pub mod connection_management;
 pub mod ssh_auth;
+pub mod security;
 pub mod dialog;
 pub mod editor_instance;
 pub mod executor;

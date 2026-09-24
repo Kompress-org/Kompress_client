@@ -11,6 +11,8 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::Register
         | AppView::SshLogin
         | AppView::SshKeys
+        | AppView::Security
+        | AppView::VerifyLogin
         | AppView::ChangePassword
         | AppView::ResetPassword
         | AppView::Admin

@@ -140,27 +140,20 @@ pub async fn run_ui() -> Result<()> {
         mpsc::channel::<crate::pages::forms::AsyncFormSaveCompletion>(1);
     let (import_result_sender, mut import_result_receiver) = mpsc::channel::<ImportResult>(1);
 
-    let mut app_state = AppState::new(
-        login_result_sender.clone(),
-        register_result_sender.clone(),
-        change_password_result_sender.clone(),
-        save_table_result_sender.clone(),
-        save_logic_result_sender.clone(),
-        save_validation_result_sender.clone(),
-        save_form_result_sender.clone(),
-        import_result_sender.clone(),
-    )
-    .context("Failed to create initial app state")?;
-    app_state.server_endpoint = crate::connection_management::endpoint()?;
-    app_state.form_navigation = form_navigation;
-
-    app_state
-        .configure_output_directory(&config)
-        .context("Failed to initialize output directory")?;
-
-    app_state
-        .load_theme(&config.colors.theme)
-        .context("Failed to load configured theme")?;
+    let fresh_state = || -> Result<AppState> {
+        let mut state = AppState::new(
+            login_result_sender.clone(), register_result_sender.clone(),
+            change_password_result_sender.clone(), save_table_result_sender.clone(),
+            save_logic_result_sender.clone(), save_validation_result_sender.clone(),
+            save_form_result_sender.clone(), import_result_sender.clone(),
+        )?;
+        state.server_endpoint = crate::connection_management::endpoint()?;
+        state.form_navigation = form_navigation.clone();
+        state.configure_output_directory(&config)?;
+        state.load_theme(&config.colors.theme)?;
+        Ok(state)
+    };
+    let mut app_state = fresh_state().context("Failed to create initial app state")?;
 
     // ═══════════════════════════════════════════════════════════════════════
     // AUTO-LOGIN CHECK
@@ -233,6 +226,7 @@ pub async fn run_ui() -> Result<()> {
         router.go_to_login();
     }
     let mut buffer_state = BufferState::with_initial_view(initial_view.clone());
+    let mut locked_workspace: Option<(AppState, Router, BufferState, EventHandler)> = None;
     let (_, focus_intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(initial_view.clone()),
         &mut router,
@@ -265,6 +259,32 @@ pub async fn run_ui() -> Result<()> {
 
     loop {
         let position_before_event = get_current_position(&router, &mut app_state);
+        if app_state.auth_state.auth_token.is_some() {
+            if let Some(message) = crate::connection_management::session_failure() {
+                if let Some(user) = &app_state.auth_state.user_id { crate::connection_management::preserve_account(user.clone()); }
+                let saved_state = std::mem::replace(&mut app_state, fresh_state()?);
+                let saved_router = std::mem::replace(&mut router, Router::new());
+                let saved_buffers = std::mem::replace(&mut buffer_state, BufferState::with_initial_view(AppView::Login));
+                let saved_handler = std::mem::replace(&mut event_handler, EventHandler::new(&config, &action_macros_toml)?);
+                locked_workspace = Some((saved_state, saved_router, saved_buffers, saved_handler));
+                grpc_client.set_auth_token(None);
+                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut buffer_state);
+                if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+                app_state.interaction.command_message = message;
+                needs_redraw = true;
+            } else if let Some((mut saved_state, saved_router, saved_buffers, saved_handler)) = locked_workspace.take() {
+                saved_state.auth_state = std::mem::take(&mut app_state.auth_state);
+                saved_state.profile_tree = std::mem::take(&mut app_state.profile_tree);
+                app_state = saved_state;
+                router = saved_router;
+                buffer_state = saved_buffers;
+                event_handler = saved_handler;
+                crate::connection_management::resumed_account();
+                sync_navigation_access(&mut router, &mut buffer_state, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref());
+                app_state.interaction.command_message = "Session resumed. Your work has been preserved.".into();
+                needs_redraw = true;
+            }
+        }
         let mut event_processed = false;
         let terminal_size = crossterm::terminal::size().context("Failed to read terminal size")?;
         if terminal_size != previous_terminal_size {
@@ -441,6 +461,7 @@ pub async fn run_ui() -> Result<()> {
         // ASYNC RESULT RECEIVERS
         // ───────────────────────────────────────────────────────────────────
 
+        needs_redraw |= crate::security::poll(&mut router, &mut app_state, &mut grpc_client, &mut event_handler.tui.focus).await;
         needs_redraw |= crate::ssh_auth::logic::poll(&mut router, &mut app_state, &mut grpc_client,
             &mut event_handler.tui.focus, &mut buffer_state).await;
 
@@ -451,6 +472,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut app_state,
                 &mut grpc_client,
                 &mut event_handler.tui.focus,
+                &mut buffer_state,
             )
             .await;
 
@@ -461,77 +483,79 @@ pub async fn run_ui() -> Result<()> {
                 &mut event_handler.tui.focus,
             );
 
-            needs_redraw |= process_change_password_result(
-                &mut change_password_result_receiver,
-                &mut app_state,
-                &mut router,
-                &mut event_handler.tui.focus,
-            );
+            if locked_workspace.is_none() {
+                needs_redraw |= process_change_password_result(
+                    &mut change_password_result_receiver,
+                    &mut app_state,
+                    &mut router,
+                    &mut event_handler.tui.focus,
+                );
 
-            needs_redraw |= process_save_table_result(
-                &mut save_table_result_receiver,
-                &mut router,
-                &mut app_state,
-                &mut event_handler.tui.focus,
-            );
+                needs_redraw |= process_save_table_result(
+                    &mut save_table_result_receiver,
+                    &mut router,
+                    &mut app_state,
+                    &mut event_handler.tui.focus,
+                );
 
-            needs_redraw |= process_save_logic_result(
-                &mut save_logic_result_receiver,
-                &mut router,
-                &mut app_state,
-                &mut event_handler.tui.focus,
-            );
+                needs_redraw |= process_save_logic_result(
+                    &mut save_logic_result_receiver,
+                    &mut router,
+                    &mut app_state,
+                    &mut event_handler.tui.focus,
+                );
 
-            needs_redraw |= process_save_validation_result(
-                &mut save_validation_result_receiver,
-                &mut router,
-                &mut app_state,
-                &mut event_handler.tui.focus,
-            );
+                needs_redraw |= process_save_validation_result(
+                    &mut save_validation_result_receiver,
+                    &mut router,
+                    &mut app_state,
+                    &mut event_handler.tui.focus,
+                );
 
-            let (save_needs_redraw, action_macro_completion) = process_form_save_result(
-                &mut save_form_result_receiver,
-                &mut app_state,
-                &grpc_client,
-                &mut event_handler.tui.focus,
-            );
-            needs_redraw |= save_needs_redraw;
-            if let Some((ticket, succeeded)) = action_macro_completion {
-                let current_focus = event_handler.tui.focus.current_target();
-                let resume = {
-                    let mut tui_state = ClientTuiState::new(
-                        &mut app_state,
-                        &mut router,
-                        &mut buffer_state,
-                        &mut terminal,
-                        &mut grpc_client,
-                        &mut event_handler.navigation_state,
-                        &config,
-                        current_focus,
-                    );
-                    event_handler
-                        .tui
-                        .resume_action_macro(ticket, succeeded, &mut tui_state)
-                        .map_err(|tui_pages::TuiPagesError::Handler(error)| {
-                            error.context("Failed to resume action macro")
-                        })?
-                };
-                if matches!(
-                    resume,
-                    tui_pages::ActionMacroResume::Completed {
-                        quit_requested: true
+                let (save_needs_redraw, action_macro_completion) = process_form_save_result(
+                    &mut save_form_result_receiver,
+                    &mut app_state,
+                    &grpc_client,
+                    &mut event_handler.tui.focus,
+                );
+                needs_redraw |= save_needs_redraw;
+                if let Some((ticket, succeeded)) = action_macro_completion {
+                    let current_focus = event_handler.tui.focus.current_target();
+                    let resume = {
+                        let mut tui_state = ClientTuiState::new(
+                            &mut app_state,
+                            &mut router,
+                            &mut buffer_state,
+                            &mut terminal,
+                            &mut grpc_client,
+                            &mut event_handler.navigation_state,
+                            &config,
+                            current_focus,
+                        );
+                        event_handler
+                            .tui
+                            .resume_action_macro(ticket, succeeded, &mut tui_state)
+                            .map_err(|tui_pages::TuiPagesError::Handler(error)| {
+                                error.context("Failed to resume action macro")
+                            })?
+                    };
+                    if matches!(
+                        resume,
+                        tui_pages::ActionMacroResume::Completed {
+                            quit_requested: true
+                        }
+                    ) {
+                        app_state.interaction.should_exit = true;
                     }
-                ) {
-                    app_state.interaction.should_exit = true;
                 }
-            }
 
-            needs_redraw |= process_import_result(
-                &mut import_result_receiver,
-                &mut router,
-                &mut app_state,
-                &mut event_handler.tui.focus,
-            );
+                needs_redraw |= process_import_result(
+                    &mut import_result_receiver,
+                    &mut router,
+                    &mut app_state,
+                    &mut event_handler.tui.focus,
+                );
+            }
 
             needs_redraw |= sync_navigation_access(
                 &mut router,

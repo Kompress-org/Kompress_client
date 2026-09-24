@@ -67,6 +67,7 @@ pub fn render_auth(
         ),
     ];
     if app_state.auth_state.auth_token.is_some() {
+        account_management.push((AuthButton::Security.index(), "Security".into()));
         account_management.push((AuthButton::SshKeys.index(), "SSH keys".into()));
         account_management.push((AuthButton::Logout.index(), crate::tr!("common-logout")));
     }

@@ -28,6 +28,8 @@ pub fn handle_login_result(
 ) -> bool {
     login_state.username_mut().clear();
     login_state.password_mut().clear();
+    login_state.clear();
+    login_state.editor = tui_pages::canvas::FormEditor::new(login_state.state.clone());
     login_state.set_has_unsaved_changes(false);
     apply_login_result(result, app_state, orchestrator)
 }
@@ -36,8 +38,10 @@ pub fn apply_login_result(result: LoginResult, app_state: &mut AppState,
     orchestrator: &mut crate::focus_manager::ClientFocusManager) -> bool {
     match result {
         LoginResult::Success(response) => {
-            app_state.accounting = Default::default();
-            app_state.preview = Default::default();
+            if crate::connection_management::locked_account().is_none() {
+                app_state.accounting = Default::default();
+                app_state.preview = Default::default();
+            }
             app_state.auth_state.auth_token = Some(response.access_token.clone());
             app_state.auth_state.user_id = Some(response.user_id.clone());
             app_state.auth_state.role = Some(UserRole::map_from_string(&response.role));
@@ -88,6 +92,7 @@ pub fn apply_login_result(result: LoginResult, app_state: &mut AppState,
 pub fn handle_login_side_effect(
     u: String,
     p: String,
+    remember: bool,
     state: &mut AppState,
     grpc: &mut GrpcClient,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
@@ -101,7 +106,7 @@ pub fn handle_login_side_effect(
     let sender = state.interaction.login_result_sender.clone();
 
     spawn(async move {
-        let outcome = match crate::connection_management::login(u, p).await {
+        let outcome = match crate::connection_management::login(u, p, remember).await {
             Ok(response) => LoginResult::Success(response),
             Err(error) => LoginResult::Failure(error.to_string()),
         };

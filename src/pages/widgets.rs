@@ -137,6 +137,7 @@ impl PageCanvasWidgets for Page {
         match self {
             Self::Login(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::SshAuth(page) => page.canvas_form_editor_ref(app_state, focus, id),
+            Self::Security(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::Register(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::ChangePassword(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::AddTable(page) => page.canvas_form_editor_ref(app_state, focus, id),
@@ -164,6 +165,7 @@ impl PageCanvasWidgets for Page {
         match self {
             Self::Login(page) => page.canvas_form_editor(app_state, focus, id),
             Self::SshAuth(page) => page.canvas_form_editor(app_state, focus, id),
+            Self::Security(page) => page.canvas_form_editor(app_state, focus, id),
             Self::Register(page) => page.canvas_form_editor(app_state, focus, id),
             Self::ChangePassword(page) => page.canvas_form_editor(app_state, focus, id),
             Self::AddTable(page) => page.canvas_form_editor(app_state, focus, id),
@@ -292,6 +294,7 @@ impl PageCanvasWidgets for Page {
         match self {
             Self::Login(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::SshAuth(page) => page.handle_canvas_action(app_state, grpc, focus, action),
+            Self::Security(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Register(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::ChangePassword(page) => {
                 page.handle_canvas_action(app_state, grpc, focus, action)
