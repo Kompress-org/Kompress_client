@@ -52,7 +52,7 @@ impl Fields {
 impl DataProvider for Fields {
     fn field_count(&self) -> usize { if self.mode == Mode::Login { 4 } else { 6 } }
     fn field_name(&self, index: usize) -> &str {
-        match self.slot(index) { 0 => "Username or email", 1 => "Agent socket (optional)", 2 => "Agent key", 3 => "Key label", 4 => "Current ERP password", 5 => "Account ID (blank = mine)", 6 => "Registered key", 7 => "Remember verification (yes/no)", _ => "" }
+        match self.slot(index) { 0 => "Username or email", 1 => "Agent socket (optional)", 2 => "Agent key", 3 => "Key label", 4 => "Current ERP password", 5 => "Account ID (blank = mine)", 6 => "Registered key", 7 => "Keep signed in (yes/no)", _ => "" }
     }
     fn field_value(&self, index: usize) -> &str {
         match self.slot(index) { 0 => &self.username, 1 => &self.socket, 2 => &self.agent_key, 3 => &self.label, 4 => &self.password, 5 => &self.target, 6 => &self.registered_key, 7 => &self.remember_device, _ => "" }

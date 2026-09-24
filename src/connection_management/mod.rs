@@ -17,7 +17,7 @@ pub fn session_failure() -> Option<String> { session().ok().and_then(|session| s
 pub fn store() -> Result<Store> { Ok(Store::new(crate::config::storage::ClientPaths::discover()?.config_dir().join("connection_management"))) }
 pub fn default_remember() -> bool { SELECTION.get().is_some_and(|s| s.remember) }
 pub fn remember_choice(value: &str) -> Result<bool> {
-    match value.trim().to_ascii_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => bail!("Remember verification must be yes or no") }
+    match value.trim().to_ascii_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => bail!("Keep signed in must be yes or no") }
 }
 pub fn endpoint() -> Result<String> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.endpoint.clone()) }
 fn selected() -> Result<Uuid> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.id) }
@@ -183,7 +183,7 @@ pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginRe
     }
     let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
     let authorization = auth.get_authorization(&session.handle).await?;
-    let result = LoginResponse { access_token: session.handle.clone(), user_id: view.user_id, role: view.role, username: view.username,
+    let result = LoginResponse { requires_totp_setup: view.requires_totp_setup, access_token: session.handle.clone(), user_id: view.user_id, role: view.role, username: view.username,
         timezone: view.timezone, phone_country: view.phone_country, authorization: Some(authorization), ..Default::default() };
     *SESSION.lock().unwrap() = Some(session);
     Ok(result)

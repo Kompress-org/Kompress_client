@@ -39,7 +39,7 @@ pub async fn process_login_result(
         }
         Ok(LoginResult::Success(response)) => {
             grpc_client.set_auth_token(Some(response.access_token.clone()));
-            let result = match crate::table_scope::load_profile_tree(grpc_client).await {
+            let result = if response.requires_totp_setup { LoginResult::Success(response) } else { match crate::table_scope::load_profile_tree(grpc_client).await {
                 Ok(profile_tree) => {
                     app_state.profile_tree = profile_tree;
                     LoginResult::Success(response)
@@ -50,7 +50,7 @@ pub async fn process_login_result(
                         "Login succeeded, but the authorized profile tree could not be loaded: {error:#}"
                     ))
                 }
-            };
+            }};
             let needs_redraw = login::handle_login_result(result, app_state, page, orchestrator);
             grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
             needs_redraw

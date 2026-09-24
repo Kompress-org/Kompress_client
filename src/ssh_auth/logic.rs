@@ -87,7 +87,7 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
             use crate::pages::login::{LoginResult, apply_login_result};
             let result = async {
                 grpc.set_auth_token(Some(response.access_token.clone()));
-                app.profile_tree = crate::table_scope::load_profile_tree(grpc).await?;
+                if !response.requires_totp_setup { app.profile_tree = crate::table_scope::load_profile_tree(grpc).await?; }
                 Ok::<_, anyhow::Error>(response)
             }.await;
             let result = match result { Ok(response) => LoginResult::Success(response), Err(error) => LoginResult::Failure(error.to_string()) };

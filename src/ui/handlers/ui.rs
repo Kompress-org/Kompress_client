@@ -189,7 +189,8 @@ pub async fn run_ui() -> Result<()> {
     // INITIAL APP SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    if auto_logged_in {
+    let requires_setup = crate::connection_management::session().is_ok_and(|session| session.view().requires_totp_setup);
+    if auto_logged_in && !requires_setup {
         match UiService::initialize_app_state(&mut grpc_client, &mut app_state).await {
             Ok(()) => {}
             Err(error) if error.chain().any(|cause| {
@@ -210,7 +211,9 @@ pub async fn run_ui() -> Result<()> {
         }
     }
 
-    let initial_view = if auto_logged_in {
+    let initial_view = if auto_logged_in && requires_setup {
+        AppView::Security
+    } else if auto_logged_in {
         AppView::Intro
     } else {
         AppView::Login
@@ -284,6 +287,15 @@ pub async fn run_ui() -> Result<()> {
                 app_state.interaction.command_message = "Session resumed. Your work has been preserved.".into();
                 needs_redraw = true;
             }
+        }
+        if app_state.auth_state.auth_token.is_some()
+            && crate::connection_management::session().is_ok_and(|session| session.view().requires_totp_setup)
+            && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_))
+        {
+            crate::dialog::hide_dialog(&mut event_handler.tui.focus);
+            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut buffer_state);
+            if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+            needs_redraw = true;
         }
         let mut event_processed = false;
         let terminal_size = crossterm::terminal::size().context("Failed to read terminal size")?;

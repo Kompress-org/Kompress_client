@@ -40,7 +40,7 @@ pub enum Operation {
     Verify,
     SaveCodes,
     SaveSettings,
-    ForgetDevices,
+    RevokeOtherSessions,
     VerifyAction,
 }
 define_buttons!(SecurityButton {
@@ -55,7 +55,7 @@ define_buttons!(SecurityButton {
     SaveCodes,
     DismissCodes,
     SaveSettings,
-    ForgetDevices,
+    RevokeOtherSessions,
     VerifyAction,
     Return
 });
@@ -70,7 +70,10 @@ pub struct Fields {
     export_path: String,
     idle_minutes: String,
     session_hours: String,
-    remember_hours: String,
+    unused_days: String,
+    allow_persistent: String,
+    require_totp: String,
+    can_edit: bool,
 }
 impl Fields {
     fn new(mode: Mode) -> Self {
@@ -81,9 +84,12 @@ impl Fields {
             code: String::new(),
             recovery: String::new(),
             export_path: String::new(),
-            idle_minutes: "30".into(),
-            session_hours: "12".into(),
-            remember_hours: "168".into(),
+            idle_minutes: String::new(),
+            session_hours: String::new(),
+            unused_days: "30".into(),
+            allow_persistent: "yes".into(),
+            require_totp: "no".into(),
+            can_edit: false,
         }
     }
     fn clear_secrets(&mut self) {
@@ -117,7 +123,7 @@ impl Fields {
 }
 impl DataProvider for Fields {
     fn field_count(&self) -> usize {
-        if self.mode == Mode::Verify { 2 } else { 7 }
+        if self.mode == Mode::Verify { 2 } else if self.can_edit { 9 } else { 4 }
     }
     fn field_name(&self, index: usize) -> &str {
         match self.slot(index) {
@@ -125,9 +131,11 @@ impl DataProvider for Fields {
             1 => "Authenticator code",
             2 => "Recovery code (alternative)",
             3 => "Save recovery codes to file",
-            4 => "Idle lock (minutes)",
-            5 => "Work session (hours)",
-            6 => "Remember verification (hours; 0 = off)",
+            4 => "Idle lock (minutes; blank = off)",
+            5 => "Require sign-in (hours; blank = off)",
+            6 => "Expire unused access (days)",
+            7 => "Allow keep signed in (yes/no)",
+            8 => "Require authenticator (yes/no)",
             _ => "",
         }
     }
@@ -139,7 +147,9 @@ impl DataProvider for Fields {
             3 => &self.export_path,
             4 => &self.idle_minutes,
             5 => &self.session_hours,
-            6 => &self.remember_hours,
+            6 => &self.unused_days,
+            7 => &self.allow_persistent,
+            8 => &self.require_totp,
             _ => "",
         }
     }
@@ -154,7 +164,9 @@ impl DataProvider for Fields {
             3 => self.export_path = value,
             4 => self.idle_minutes = value,
             5 => self.session_hours = value,
-            6 => self.remember_hours = value,
+            6 => self.unused_days = value,
+            7 => self.allow_persistent = value,
+            8 => self.require_totp = value,
             _ => {}
         }
     }
@@ -172,7 +184,7 @@ enum Outcome {
     Loaded(TwoFactorStatus, common::proto::komp_ac::auth::SecuritySettings),
     ActionVerified(TwoFactorStatus),
     SetupCancelled,
-    DevicesForgotten,
+    OtherSessionsRevoked,
 }
 pub struct SecurityPage {
     pub editor: FormEditor<Fields>,
@@ -257,8 +269,9 @@ impl SecurityPage {
         if self.status.as_ref().is_some_and(|s| s.can_replace_codes_from_recovery_session) {
             buttons.push((SecurityButton::RecoverCodes, "Recover backup codes"));
         }
-        buttons.push((SecurityButton::SaveSettings, "Save settings"));
-        buttons.push((SecurityButton::ForgetDevices, "Forget devices"));
+        if self.editor.data_provider().can_edit { buttons.push((SecurityButton::SaveSettings, "Save application policy")); }
+        if self.editor.data_provider().require_totp == "yes" { buttons.retain(|(button, _)| *button != SecurityButton::Disable); }
+        buttons.push((SecurityButton::RevokeOtherSessions, "Sign out other sessions"));
         buttons.push((SecurityButton::Load, "Refresh status"));
         buttons.push((SecurityButton::Return, "Return"));
         buttons
@@ -304,13 +317,22 @@ impl SecurityPage {
                     let number = |value: &str, multiplier: u32| -> Result<u32> {
                         value.trim().parse::<u32>()?.checked_mul(multiplier).ok_or_else(|| anyhow::anyhow!("Duration is too large"))
                     };
+                    ensure!(fields.can_edit, "Only the superadmin can change application policy");
+                    let optional = |value: &str, multiplier| if value.trim().is_empty() { Ok(None) } else { number(value, multiplier).map(Some) };
+                    let yes_no = |value: &str| -> Result<bool> { match value.trim().to_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => anyhow::bail!("Enter yes or no") } };
                     let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
                     Outcome::Settings(two_factor::save_settings(&session, common::proto::komp_ac::auth::SetSecuritySettingsRequest {
-                        idle_timeout_seconds: number(&fields.idle_minutes, 60)?, session_duration_seconds: number(&fields.session_hours, 3600)?,
-                        remember_device_seconds: number(&fields.remember_hours, 3600)?, current_password: fields.password, proof,
+                        policy: Some(common::proto::komp_ac::auth::SecuritySettings {
+                            allow_persistent_sign_in: yes_no(&fields.allow_persistent)?,
+                            idle_timeout_seconds: optional(&fields.idle_minutes, 60)?,
+                            reauthenticate_after_seconds: optional(&fields.session_hours, 3600)?,
+                            refresh_unused_seconds: number(&fields.unused_days, 86400)?,
+                            totp_requirement: if yes_no(&fields.require_totp)? { common::proto::komp_ac::auth::TotpRequirement::Required } else { common::proto::komp_ac::auth::TotpRequirement::Optional } as i32,
+                            can_edit: false,
+                        }), current_password: fields.password, proof,
                     }).await?, two_factor::status(&session).await?)
                 }
-                Operation::ForgetDevices => { two_factor::forget_devices(&session).await?; Outcome::DevicesForgotten }
+                Operation::RevokeOtherSessions => { two_factor::revoke_other_sessions(&session).await?; Outcome::OtherSessionsRevoked }
                 Operation::VerifyAction => { two_factor::verify_action(&session, fields.proof()?).await?; Outcome::ActionVerified(two_factor::status(&session).await?) }
                 Operation::CancelSetup => { two_factor::cancel_setup(&session).await?; Outcome::SetupCancelled }
                 Operation::RecoverCodes => Outcome::Codes(two_factor::recover_codes(&session, fields.password).await?.codes),
@@ -374,7 +396,7 @@ impl ActionHandler for SecurityPage {
         };
         let operation = match button {
             SecurityButton::SaveSettings => Operation::SaveSettings,
-            SecurityButton::ForgetDevices => Operation::ForgetDevices,
+            SecurityButton::RevokeOtherSessions => Operation::RevokeOtherSessions,
             SecurityButton::VerifyAction => Operation::VerifyAction,
             SecurityButton::Load => Operation::Load,
             SecurityButton::Begin => Operation::Begin,
@@ -445,27 +467,34 @@ pub async fn poll(
         Ok(Outcome::Loaded(status, settings)) => {
             page.status = Some(status);
             let mut fields = page.editor.data_provider().clone();
-            fields.idle_minutes = (settings.idle_timeout_seconds / 60).to_string();
-            fields.session_hours = (settings.session_duration_seconds / 3600).to_string();
-            fields.remember_hours = (settings.remember_device_seconds / 3600).to_string();
+            fields.idle_minutes = settings.idle_timeout_seconds.map(|v| (v / 60).to_string()).unwrap_or_default();
+            fields.session_hours = settings.reauthenticate_after_seconds.map(|v| (v / 3600).to_string()).unwrap_or_default();
+            fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
+            fields.allow_persistent = if settings.allow_persistent_sign_in { "yes" } else { "no" }.into();
+            fields.require_totp = if settings.totp_requirement == common::proto::komp_ac::auth::TotpRequirement::Required as i32 { "yes" } else { "no" }.into();
+            fields.can_edit = settings.can_edit;
             page.editor = FormEditor::new(fields);
-            page.message = format!("Limits: idle {} minutes, work session {} hours, remember {} hours. {} remembered devices.", settings.max_idle_timeout_seconds / 60, settings.max_session_duration_seconds / 3600, settings.max_remember_device_seconds / 3600, settings.trusted_devices);
+            let duration = |seconds: Option<u32>| seconds.map_or_else(|| "off".into(), |v| format!("{v} seconds"));
+            page.message = format!("Superadmin policy: keep signed in {}; idle {}; sign-in interval {}; unused expiry {} days; authenticator {}.", if settings.allow_persistent_sign_in { "allowed" } else { "disabled" }, duration(settings.idle_timeout_seconds), duration(settings.reauthenticate_after_seconds), settings.refresh_unused_seconds / 86400, if settings.totp_requirement == common::proto::komp_ac::auth::TotpRequirement::Required as i32 { "required" } else { "optional" });
         }
         Ok(Outcome::Settings(settings, status)) => {
             page.status = Some(status);
             let mut fields = page.editor.data_provider().clone();
-            fields.idle_minutes = (settings.idle_timeout_seconds / 60).to_string();
-            fields.session_hours = (settings.session_duration_seconds / 3600).to_string();
-            fields.remember_hours = (settings.remember_device_seconds / 3600).to_string();
+            fields.idle_minutes = settings.idle_timeout_seconds.map(|v| (v / 60).to_string()).unwrap_or_default();
+            fields.session_hours = settings.reauthenticate_after_seconds.map(|v| (v / 3600).to_string()).unwrap_or_default();
+            fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
+            fields.allow_persistent = if settings.allow_persistent_sign_in { "yes" } else { "no" }.into();
+            fields.require_totp = if settings.totp_requirement == common::proto::komp_ac::auth::TotpRequirement::Required as i32 { "yes" } else { "no" }.into();
+            fields.can_edit = settings.can_edit;
             page.editor = FormEditor::new(fields);
-            page.message = "Settings saved. Other sessions and remembered devices were revoked.".into();
+            page.message = "Application sign-in policy saved for everyone.".into();
         }
         Ok(Outcome::ActionVerified(status)) => {
             page.status = Some(status);
             page.message = "Verified for sensitive account actions for five minutes. Return to your action and retry.".into();
         }
         Ok(Outcome::SetupCancelled) => { page.setup = None; page.message = "Setup cancelled.".into(); }
-        Ok(Outcome::DevicesForgotten) => page.message = "Remembered devices forgotten; other sessions revoked.".into(),
+        Ok(Outcome::OtherSessionsRevoked) => page.message = "Your other sessions were signed out.".into(),
         Ok(Outcome::Status(status)) => {
             page.status = Some(status);
             page.setup = None;
@@ -478,6 +507,12 @@ pub async fn poll(
                     .into();
         }
         Ok(Outcome::Codes(codes)) => {
+            if crate::connection_management::session().is_ok_and(|session| !session.view().requires_totp_setup) {
+                match crate::table_scope::load_profile_tree(grpc).await {
+                    Ok(tree) => app.profile_tree = tree,
+                    Err(error) => tracing::warn!("Could not load profiles after enrollment: {error}"),
+                }
+            }
             page.status = Some(TwoFactorStatus {
                 enabled: true,
                 recovery_codes_remaining: codes.len() as u32,

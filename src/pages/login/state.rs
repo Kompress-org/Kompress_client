@@ -75,7 +75,7 @@ impl DataProvider for LoginState {
         match index {
             0 => "Username/Email",
             1 => "Password",
-            2 => "Remember verification (yes/no)",
+            2 => "Keep signed in (yes/no)",
             _ => "",
         }
     }
