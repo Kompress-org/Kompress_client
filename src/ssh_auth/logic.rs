@@ -28,7 +28,7 @@ async fn execute(operation: Operation, fields: Fields) -> Result<Outcome> {
     let agent = fields.agent();
     let remember = crate::connection_management::remember_choice(&fields.remember_device)?;
     match operation {
-        Operation::LoadAgent => Ok(Outcome::AgentKeys(ssh_auth::agent::keys(&agent).await?.into_iter()
+        Operation::LoadAgent => Ok(Outcome::AgentKeys(ssh_auth::agent::keys(&agent).await?.keys.into_iter()
             .map(|key| (key.fingerprint.clone(), format!("{}  {}", key.public_key.split_whitespace().next().unwrap_or("SSH"), key.fingerprint))).collect())),
         Operation::Login => Ok(Outcome::Login(crate::connection_management::ssh_login(fields.username.trim().into(), fields.agent_key, agent, remember).await?)),
         Operation::LoadRegistered => {
