@@ -1,11 +1,14 @@
+mod picker;
+
 use std::{sync::{Arc, Mutex, OnceLock}, io::{self, Write}};
 use anyhow::{Context, Result, bail, ensure};
-use komp_app::connection_management::{Connection, Environment, Startup, Store, ManagedSession, runtime::VerifiedConnection};
+use komp_app::connection_management::{Connection, Startup, Store, ManagedSession, runtime::VerifiedConnection};
 use common::proto::komp_ac::{auth::LoginResponse, connection_management::ClientKind};
 use uuid::Uuid;
 
 struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: String }
 static SELECTION: OnceLock<Selection> = OnceLock::new();
+static PREPARED: tokio::sync::Mutex<Option<VerifiedConnection>> = tokio::sync::Mutex::const_new(None);
 static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
 static PENDING_LOGIN: tokio::sync::Mutex<Option<komp_app::connection_management::runtime::PendingLogin>> = tokio::sync::Mutex::const_new(None);
 static PROFILE: Mutex<Option<String>> = Mutex::new(None);
@@ -22,24 +25,23 @@ pub fn remember_choice(value: &str) -> Result<bool> {
 pub fn endpoint() -> Result<String> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.endpoint.clone()) }
 fn selected() -> Result<Uuid> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.id) }
 pub(crate) fn session() -> Result<Arc<ManagedSession>> { SESSION.lock().unwrap().clone().context("Sign in first") }
+pub(crate) async fn channel() -> Result<tonic::transport::Channel> {
+    if let Some(verified) = PREPARED.lock().await.as_ref() { return Ok(verified.channel.clone()); }
+    if let Ok(session) = session() { return Ok(session.channel.clone()); }
+    komp_app::transport::connect_channel(&endpoint()?).await
+}
 
 /// Management runs before the terminal UI so a server switch cannot carry live
 /// editors, imports, or application caches into a different environment.
 pub async fn prepare() -> Result<bool> {
     let store = store()?;
-    if !store.root().join("connections.json").exists() {
-        store.update(|r| {
-            let endpoint = std::env::var("GRPC_ENDPOINT").unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
-            let c = Connection::new("Local server".into(), &endpoint, Environment::Unspecified)?;
-            r.default_connection = Some(c.id); r.connections.push(c); Ok(())
-        })?;
-    }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|s| s == "connections") { manage(&args[1..]).await?; return Ok(false); }
+    let choose_manually = args.len() == 1 && args[0] == "connections";
+    if !choose_manually && args.first().is_some_and(|s| s == "connections") { manage(&args[1..]).await?; return Ok(false); }
     let mut selected_id = None;
     let mut remember = false;
     let mut device_label = "Terminal".to_string();
-    let mut iter = args.iter();
+    let mut iter = args.iter().skip(if choose_manually { 1 } else { 0 });
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--connection" => selected_id = Some(Uuid::parse_str(iter.next().context("--connection requires a saved connection ID")?)?),
@@ -48,30 +50,39 @@ pub async fn prepare() -> Result<bool> {
             _ => bail!("Use --connection ID [--remember], or connections help"),
         }
     }
-    let registry = store.load()?;
-    let id = if let Some(id) = selected_id { registry.get(id)?.id }
-        else if let Some(connection) = registry.select_startup()? { connection.id }
-        else {
-            ensure!(!registry.connections.is_empty(), "Add a server with: connections add NAME ENDPOINT");
-            for (index, connection) in registry.connections.iter().enumerate() { println!("{}: {} ({})", index + 1, connection.name, connection.endpoint); }
-            print!("Connection number: "); io::stdout().flush()?;
-            let mut choice = String::new(); io::stdin().read_line(&mut choice)?;
-            let index: usize = choice.trim().parse().context("Enter a connection number")?;
-            registry.connections.get(index.checked_sub(1).context("Invalid choice")?).context("Invalid choice")?.id
-        };
-    let endpoint = registry.get(id)?.endpoint.clone();
+    let endpoint = configured_endpoint()?;
+    let Some(verified) = picker::choose(store, selected_id, endpoint, choose_manually).await? else { return Ok(false); };
+    let id = verified.connection.id;
+    let endpoint = verified.connection.endpoint.clone();
     SELECTION.set(Selection { id, remember, device_label, endpoint }).map_err(|_| anyhow::anyhow!("Connection already selected"))?;
+    *PREPARED.lock().await = Some(verified);
     Ok(true)
 }
+fn configured_endpoint() -> Result<String> {
+    if let Ok(endpoint) = std::env::var("GRPC_ENDPOINT") { return komp_app::connection_management::model::normalize_endpoint(&endpoint); }
+    let path = crate::config::storage::ClientPaths::discover()?.config_file();
+    let source = match std::fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(komp_app::transport::DEFAULT_GRPC_ENDPOINT.into()),
+        Err(error) => return Err(error.into()),
+    };
+    let config: toml::Value = toml::from_str(&source).context("Invalid client configuration")?;
+    let endpoint = config.get("connection").and_then(|value| value.get("grpc_endpoint"));
+    match endpoint {
+        Some(value) => komp_app::connection_management::model::normalize_endpoint(value.as_str().context("connection.grpc_endpoint must be a server address")?),
+        None => Ok(komp_app::transport::DEFAULT_GRPC_ENDPOINT.into()),
+    }
+}
+
 async fn manage(args: &[String]) -> Result<()> {
     let store = store()?;
     let value = |n: usize| args.get(n).map(String::as_str).context("Missing argument; run connections help");
     match args.first().map(String::as_str).unwrap_or("list") {
-        "help" => println!("connections list\nconnections add NAME ENDPOINT [production|test|unspecified]\nconnections edit ID NAME ENDPOINT\nconnections remove ID\nconnections default ID\nconnections startup ask|default\nconnections import FILE\nconnections export FILE\nconnections sessions ID [USER_ID]\nconnections revoke ID SESSION_ID\nconnections revoke-all ID\nconnections logout ID\nRun UI: --connection ID [--remember] [--device-label NAME]. Exit the UI before switching; unsaved editors stay in their current process."),
-        "list" => { let r = store.load()?; for c in r.connections { println!("{}  {}  {}  {:?}{}", c.id, c.name, c.endpoint, c.environment, if r.default_connection == Some(c.id) { " (default)" } else { "" }); } }
+        "help" => println!("connections (interactive server picker)\nconnections list\nconnections add NAME ENDPOINT\nconnections edit ID NAME ENDPOINT\nconnections remove ID\nconnections default ID\nconnections startup ask|default\nconnections import FILE\nconnections export FILE\nconnections sessions ID [USER_ID]\nconnections revoke ID SESSION_ID\nconnections revoke-all ID\nconnections logout ID\nRun UI: --connection ID [--remember] [--device-label NAME]. Exit the UI before switching; unsaved editors stay in their current process."),
+        "list" => { let r = store.load()?; for c in r.connections { println!("{}  {}  {}{}", c.id, c.name, c.endpoint, if r.default_connection == Some(c.id) { " (default)" } else { "" }); } }
         "add" => {
-            let environment = match args.get(3).map(String::as_str).unwrap_or("unspecified") { "production" => Environment::Production, "test" => Environment::Test, "unspecified" => Environment::Unspecified, _ => bail!("Invalid environment") };
-            let c = Connection::new(value(1)?.into(), value(2)?, environment)?;
+            ensure!(args.len() == 3, "Use connections add NAME ENDPOINT");
+            let c = Connection::new(value(1)?.into(), value(2)?)?;
             println!("{}", c.id); store.update(|r| { r.connections.push(c); Ok(()) })?;
         }
         "edit" => { let id = Uuid::parse_str(value(1)?)?; store.update(|r| {
@@ -97,7 +108,7 @@ async fn manage(args: &[String]) -> Result<()> {
         }
         command @ ("sessions" | "revoke" | "revoke-all" | "logout") => {
             let id = Uuid::parse_str(value(1)?)?;
-            let session = VerifiedConnection::open(store, id).await?.restore().await?.context("No remembered sign-in; sign in using --remember first")?;
+            let session = VerifiedConnection::open_detected(store, id).await?.restore().await?.context("No remembered sign-in; sign in using --remember first")?;
             match command {
                 "sessions" => for s in session.list_sessions(args.get(2).cloned().unwrap_or_default()).await? {
                     println!("{}  {}  {}  last activity={} expires={}{}", s.id, s.device_label, if s.revoked { "ended" } else { "active" }, s.last_activity_at_unix_seconds, s.expires_at_unix_seconds, if s.current { " (this session)" } else { "" });
@@ -117,7 +128,11 @@ fn ensure_selection_unchanged() -> Result<()> {
 }
 pub async fn restore() -> Result<()> {
     ensure_selection_unchanged()?;
-    let restored = VerifiedConnection::open(store()?, selected()?).await?.restore().await?;
+    let verified = match PREPARED.lock().await.take() {
+        Some(verified) => verified,
+        None => VerifiedConnection::open(store()?, selected()?).await?,
+    };
+    let restored = verified.restore().await?;
     if let Some(session) = &restored {
         let view = session.view();
         let path = store()?.root().join(format!("profile-{}-{}.json", session.server, Uuid::parse_str(&view.user_id)?));

@@ -121,8 +121,7 @@ pub async fn run_ui() -> Result<()> {
     crate::steel::warm_client_runtime();
     install_panic_hook(client_paths.panic_log_file());
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
-    let mut grpc_client = GrpcClient::connect(&crate::connection_management::endpoint()?)
-        .await
+    let mut grpc_client = GrpcClient::from_channel(crate::connection_management::channel().await?)
         .context("Failed to create GrpcClient")?;
 
     // Channels for async operations
@@ -160,8 +159,13 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     let mut auto_logged_in = false;
+    let mut restore_error = None;
+    terminal.draw(|frame| {
+        tui_pages::render_dialog(frame, frame.area(), &tui_pages::DialogData::<()>::loading("Connecting", "Restoring your saved sign-in…"), 0, &tui_pages::DialogTheme::default());
+    })?;
     if let Err(error) = crate::connection_management::restore().await {
         tracing::warn!("Saved session could not be restored: {error}");
+        restore_error = Some(format!("Saved sign-in could not be restored. Sign in again.\n{error:#}"));
     }
     match load_auth_data() {
         Ok(Some(stored_data)) => {
@@ -182,6 +186,7 @@ pub async fn run_ui() -> Result<()> {
         }
         Err(e) => {
             error!("Failed to load auth data: {}", e);
+            restore_error = Some(format!("Saved sign-in could not be loaded. Sign in again.\n{e:#}"));
         }
     }
 
@@ -237,6 +242,9 @@ pub async fn run_ui() -> Result<()> {
     );
     if let Some(intent) = focus_intent {
         event_handler.tui.focus.apply_client_focus_intent(intent);
+    }
+    if let Some(message) = restore_error {
+        crate::dialog::show_dialog(&mut event_handler.tui.focus, "Sign-in needed", &message, vec!["OK".into()], crate::ui::DialogPurpose::LoginFailed);
     }
 
     if auto_logged_in {
