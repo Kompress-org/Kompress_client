@@ -4,7 +4,7 @@ use crate::{navigation::{Page, Router}, state::app::state::AppState, services::g
     focus_manager::{ClientFocusManager, FocusManagerExt}, buffer::BufferState};
 use super::state::{Fields, Operation, SshPage};
 
-pub enum Outcome { AgentKeys(Vec<(String, String)>), RegisteredKeys(Vec<(String, String)>), Registered, Removed(bool), SessionEnded(String), Login(common::proto::komp_ac::auth::LoginResponse) }
+pub enum Outcome { AgentKeys(Vec<(String, String)>), RegisteredKeys(Vec<(String, String)>), Registered, Verified, Removed(bool), SessionEnded(String), Login(common::proto::komp_ac::auth::LoginResponse) }
 
 pub fn start(page: &mut SshPage, operation: Operation, focus: &mut ClientFocusManager) {
     if page.pending.is_some() { return; }
@@ -35,6 +35,11 @@ async fn execute(operation: Operation, fields: Fields) -> Result<Outcome> {
             let session = crate::connection_management::session()?;
             Ok(Outcome::RegisteredKeys(ssh_auth::list(&session, fields.target.trim().into()).await?.into_iter()
                 .map(|key| (key.id, format!("{}  {}", key.label, key.fingerprint))).collect()))
+        }
+        Operation::Verify => {
+            let session = crate::connection_management::session()?;
+            ssh_auth::verify(&session, &agent, &fields.agent_key).await?;
+            Ok(Outcome::Verified)
         }
         Operation::Register => {
             let session = crate::connection_management::session()?;
@@ -69,6 +74,7 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
             fields.registered_key.clear(); fields.registered_keys = keys;
             page.message = if fields.registered_keys.is_empty() { "No registered keys for this account." } else { "Choose a Registered key from the field suggestions." }.into();
         }
+        Ok(Outcome::Verified) => { page.message = "SSH key verified for this session. Sensitive verification lasts five minutes.".into(); }
         Ok(Outcome::Registered) => {
             fields.label.clear(); fields.registered_key.clear(); fields.registered_keys.clear();
             page.message = "Key registered. Load registered keys to see it.".into();
@@ -87,7 +93,7 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
             use crate::pages::login::{LoginResult, apply_login_result};
             let result = async {
                 grpc.set_auth_token(Some(response.access_token.clone()));
-                if !response.requires_totp_setup { app.profile_tree = crate::table_scope::load_profile_tree(grpc).await?; }
+                if !response.requires_security_setup { app.profile_tree = crate::table_scope::load_profile_tree(grpc).await?; }
                 Ok::<_, anyhow::Error>(response)
             }.await;
             let result = match result { Ok(response) => LoginResult::Success(response), Err(error) => LoginResult::Failure(error.to_string()) };

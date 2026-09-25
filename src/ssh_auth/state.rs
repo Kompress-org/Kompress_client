@@ -9,8 +9,8 @@ use super::logic::Outcome;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode { Login, Manage }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Operation { LoadAgent, LoadRegistered, Login, Register, Remove }
-define_buttons!(SshButton { LoadAgent, LoadRegistered, Login, Register, Remove, Return });
+pub enum Operation { LoadAgent, LoadRegistered, Login, Register, Remove, Verify }
+define_buttons!(SshButton { LoadAgent, LoadRegistered, Login, Register, Remove, Verify, Return });
 
 #[derive(Clone)]
 pub struct Fields {
@@ -34,13 +34,14 @@ impl Fields {
     fn slot(&self, index: usize) -> usize { if self.mode == Mode::Login { if index == 3 { 7 } else { index } } else { index + 1 } }
     pub fn validate(&self, operation: Operation) -> Result<()> {
         match operation {
-            Operation::Login | Operation::Register => {
+            Operation::Login | Operation::Register | Operation::Verify => {
                 ensure!(self.agent_keys.iter().any(|(id, _)| id == &self.agent_key), "Load agent keys and choose a key from the suggestions");
                 if operation == Operation::Login { ensure!(self.mode == Mode::Login && !self.username.trim().is_empty(), "Enter your ERP username or email"); }
-                else { ensure!(self.mode == Mode::Manage && !self.label.trim().is_empty() && !self.password.is_empty(), "Enter a key label and current ERP password"); }
+                else if operation == Operation::Register { ensure!(self.mode == Mode::Manage && !self.label.trim().is_empty(), "Enter a key label"); }
+                else { ensure!(self.mode == Mode::Manage, "Sign in before verifying a key"); }
             }
             Operation::Remove => {
-                ensure!(self.mode == Mode::Manage && !self.password.is_empty(), "Enter your current ERP password");
+                ensure!(self.mode == Mode::Manage, "Sign in before removing a key");
                 ensure!(self.registered_keys.iter().any(|(id, _)| id == &self.registered_key), "Load registered keys and choose the key to remove");
             }
             Operation::LoadRegistered => ensure!(self.mode == Mode::Manage, "Sign in before managing keys"),
@@ -99,7 +100,7 @@ impl SshPage {
     pub fn app_view(&self) -> AppView { if self.mode() == Mode::Login { AppView::SshLogin } else { AppView::SshKeys } }
     pub fn buttons(&self) -> Vec<(SshButton, &'static str)> {
         if self.mode() == Mode::Login { vec![(SshButton::LoadAgent, "Load agent keys"), (SshButton::Login, "Sign in"), (SshButton::Return, "Return")] }
-        else { vec![(SshButton::LoadAgent, "Load agent keys"), (SshButton::LoadRegistered, "Load registered keys"), (SshButton::Register, "Register key"), (SshButton::Remove, "Remove key + sessions"), (SshButton::Return, "Return")] }
+        else { vec![(SshButton::LoadAgent, "Load agent keys"), (SshButton::LoadRegistered, "Load registered keys"), (SshButton::Verify, "Verify SSH key"), (SshButton::Register, "Register key"), (SshButton::Remove, "Remove key + sessions"), (SshButton::Return, "Return")] }
     }
     pub fn replace_fields(&mut self, mut fields: Fields) { fields.clear_password(); self.editor = FormEditor::new(fields); }
 }
@@ -124,7 +125,7 @@ impl ActionHandler for SshPage {
         let Some((button, _)) = self.buttons().into_iter().find(|(button, _)| button.index() == index) else { return Ok(PageActionResult::unhandled()); };
         let operation = match button {
             SshButton::LoadAgent => Operation::LoadAgent, SshButton::LoadRegistered => Operation::LoadRegistered,
-            SshButton::Login => Operation::Login, SshButton::Register => Operation::Register, SshButton::Remove => Operation::Remove,
+            SshButton::Verify => Operation::Verify, SshButton::Login => Operation::Login, SshButton::Register => Operation::Register, SshButton::Remove => Operation::Remove,
             SshButton::Return => return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(if self.mode() == Mode::Login { AppView::Login } else { AppView::Auth }))),
         };
         if let Err(error) = self.editor.data_provider().validate(operation) { self.message = error.to_string(); return Ok(PageActionResult::none()); }

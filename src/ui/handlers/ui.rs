@@ -194,7 +194,7 @@ pub async fn run_ui() -> Result<()> {
     // INITIAL APP SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    let requires_setup = crate::connection_management::session().is_ok_and(|session| session.view().requires_totp_setup);
+    let requires_setup = crate::connection_management::session().is_ok_and(|session| session.view().requires_security_setup);
     if auto_logged_in && !requires_setup {
         match UiService::initialize_app_state(&mut grpc_client, &mut app_state).await {
             Ok(()) => {}
@@ -297,8 +297,8 @@ pub async fn run_ui() -> Result<()> {
             }
         }
         if app_state.auth_state.auth_token.is_some()
-            && crate::connection_management::session().is_ok_and(|session| session.view().requires_totp_setup)
-            && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_))
+            && crate::connection_management::session().is_ok_and(|session| session.view().requires_security_setup)
+            && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_) | crate::navigation::Page::SshAuth(_))
         {
             crate::dialog::hide_dialog(&mut event_handler.tui.focus);
             let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut buffer_state);

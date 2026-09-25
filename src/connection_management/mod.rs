@@ -198,7 +198,7 @@ pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginRe
     }
     let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
     let authorization = auth.get_authorization(&session.handle).await?;
-    let result = LoginResponse { requires_totp_setup: view.requires_totp_setup, access_token: session.handle.clone(), user_id: view.user_id, role: view.role, username: view.username,
+    let result = LoginResponse { requires_security_setup: view.requires_security_setup, access_token: session.handle.clone(), user_id: view.user_id, role: view.role, username: view.username,
         timezone: view.timezone, phone_country: view.phone_country, authorization: Some(authorization), ..Default::default() };
     *SESSION.lock().unwrap() = Some(session);
     Ok(result)

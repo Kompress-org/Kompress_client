@@ -23,6 +23,25 @@ use tui_pages::{
     define_buttons,
 };
 
+fn parse_rule(value: &str) -> Result<Option<common::proto::komp_ac::auth::AuthenticationPolicy>> {
+    use common::proto::komp_ac::auth::{AuthenticationGroup, AuthenticationMethod as M, AuthenticationPolicy};
+    if value.trim().is_empty() { return Ok(None); }
+    let groups = value.split('|').map(|part| {
+        let methods = part.split('+').map(|method| Ok(match method.trim() {
+            "password" => M::Password, "ssh" => M::Ssh, "totp" => M::Totp,
+            _ => anyhow::bail!("Use password, ssh, totp, + for all, and | for alternatives"),
+        } as i32)).collect::<Result<Vec<_>>>()?;
+        Ok(AuthenticationGroup { methods })
+    }).collect::<Result<Vec<_>>>()?;
+    Ok(Some(AuthenticationPolicy { groups }))
+}
+fn show_rule(rule: Option<&common::proto::komp_ac::auth::AuthenticationPolicy>) -> String {
+    use common::proto::komp_ac::auth::AuthenticationMethod as M;
+    rule.map(|rule| rule.groups.iter().map(|group| group.methods.iter().map(|method| match M::try_from(*method) {
+        Ok(M::Password) => "password", Ok(M::Ssh) => "ssh", Ok(M::Totp) => "totp", _ => "invalid",
+    }).collect::<Vec<_>>().join("+")).collect::<Vec<_>>().join("|")).unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Verify,
@@ -57,6 +76,8 @@ define_buttons!(SecurityButton {
     SaveSettings,
     RevokeOtherSessions,
     VerifyAction,
+    SshKeys,
+    Password,
     Return
 });
 
@@ -72,7 +93,9 @@ pub struct Fields {
     session_hours: String,
     unused_days: String,
     allow_persistent: String,
-    require_totp: String,
+    login_rule: String,
+    sensitive_rule: String,
+    scope: String,
     can_edit: bool,
 }
 impl Fields {
@@ -88,7 +111,9 @@ impl Fields {
             session_hours: String::new(),
             unused_days: "30".into(),
             allow_persistent: "yes".into(),
-            require_totp: "no".into(),
+            login_rule: String::new(),
+            sensitive_rule: String::new(),
+            scope: "user".into(),
             can_edit: false,
         }
     }
@@ -123,7 +148,7 @@ impl Fields {
 }
 impl DataProvider for Fields {
     fn field_count(&self) -> usize {
-        if self.mode == Mode::Verify { 2 } else if self.can_edit { 9 } else { 4 }
+        if self.mode == Mode::Verify { 2 } else { 11 }
     }
     fn field_name(&self, index: usize) -> &str {
         match self.slot(index) {
@@ -135,7 +160,9 @@ impl DataProvider for Fields {
             5 => "Require sign-in (hours; blank = off)",
             6 => "Expire unused access (days)",
             7 => "Allow keep signed in (yes/no)",
-            8 => "Require authenticator (yes/no)",
+            8 => "Everyday rule (blank = inherit; password+totp|ssh+totp)",
+            9 => "Sensitive rule (blank = inherit)",
+            10 => "Policy scope (user/server)",
             _ => "",
         }
     }
@@ -149,7 +176,9 @@ impl DataProvider for Fields {
             5 => &self.session_hours,
             6 => &self.unused_days,
             7 => &self.allow_persistent,
-            8 => &self.require_totp,
+            8 => &self.login_rule,
+            9 => &self.sensitive_rule,
+            10 => &self.scope,
             _ => "",
         }
     }
@@ -166,7 +195,9 @@ impl DataProvider for Fields {
             5 => self.session_hours = value,
             6 => self.unused_days = value,
             7 => self.allow_persistent = value,
-            8 => self.require_totp = value,
+            8 => self.login_rule = value,
+            9 => self.sensitive_rule = value,
+            10 => self.scope = value,
             _ => {}
         }
     }
@@ -259,7 +290,6 @@ impl SecurityPage {
             ]
         } else if self.status.as_ref().is_some_and(|s| s.enabled) {
             vec![
-                (SecurityButton::VerifyAction, "Verify actions"),
                 (SecurityButton::Regenerate, "Replace codes"),
                 (SecurityButton::Disable, "Disable authenticator"),
             ]
@@ -269,10 +299,12 @@ impl SecurityPage {
         if self.status.as_ref().is_some_and(|s| s.can_replace_codes_from_recovery_session) {
             buttons.push((SecurityButton::RecoverCodes, "Recover backup codes"));
         }
-        if self.editor.data_provider().can_edit { buttons.push((SecurityButton::SaveSettings, "Save application policy")); }
-        if self.editor.data_provider().require_totp == "yes" { buttons.retain(|(button, _)| *button != SecurityButton::Disable); }
+        buttons.push((SecurityButton::VerifyAction, "Verify password or code"));
+        buttons.push((SecurityButton::SaveSettings, "Save security rules"));
         buttons.push((SecurityButton::RevokeOtherSessions, "Sign out other sessions"));
         buttons.push((SecurityButton::Load, "Refresh status"));
+        buttons.push((SecurityButton::SshKeys, "SSH keys and verification"));
+        buttons.push((SecurityButton::Password, "Set or change password"));
         buttons.push((SecurityButton::Return, "Return"));
         buttons
     }
@@ -317,7 +349,11 @@ impl SecurityPage {
                     let number = |value: &str, multiplier: u32| -> Result<u32> {
                         value.trim().parse::<u32>()?.checked_mul(multiplier).ok_or_else(|| anyhow::anyhow!("Duration is too large"))
                     };
-                    ensure!(fields.can_edit, "Only the superadmin can change application policy");
+                    let scope = match fields.scope.trim() {
+                        "user" => common::proto::komp_ac::auth::SecurityPolicyScope::User,
+                        "server" if fields.can_edit => common::proto::komp_ac::auth::SecurityPolicyScope::Server,
+                        _ => anyhow::bail!("Use user scope; only superadmin can use server scope"),
+                    };
                     let optional = |value: &str, multiplier| if value.trim().is_empty() { Ok(None) } else { number(value, multiplier).map(Some) };
                     let yes_no = |value: &str| -> Result<bool> { match value.trim().to_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => anyhow::bail!("Enter yes or no") } };
                     let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
@@ -327,13 +363,14 @@ impl SecurityPage {
                             idle_timeout_seconds: optional(&fields.idle_minutes, 60)?,
                             reauthenticate_after_seconds: optional(&fields.session_hours, 3600)?,
                             refresh_unused_seconds: number(&fields.unused_days, 86400)?,
-                            totp_requirement: if yes_no(&fields.require_totp)? { common::proto::komp_ac::auth::TotpRequirement::Required } else { common::proto::komp_ac::auth::TotpRequirement::Optional } as i32,
-                            can_edit: false,
-                        }), current_password: fields.password, proof,
+                            login_policy: parse_rule(&fields.login_rule)?,
+                            sensitive_policy: parse_rule(&fields.sensitive_rule)?,
+                            ..Default::default()
+                        }), current_password: fields.password, proof, scope: scope as i32,
                     }).await?, two_factor::status(&session).await?)
                 }
                 Operation::RevokeOtherSessions => { two_factor::revoke_other_sessions(&session).await?; Outcome::OtherSessionsRevoked }
-                Operation::VerifyAction => { two_factor::verify_action(&session, fields.proof()?).await?; Outcome::ActionVerified(two_factor::status(&session).await?) }
+                Operation::VerifyAction => { two_factor::verify_action(&session, fields.password.clone(), if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) }).await?; Outcome::ActionVerified(two_factor::status(&session).await?) }
                 Operation::CancelSetup => { two_factor::cancel_setup(&session).await?; Outcome::SetupCancelled }
                 Operation::RecoverCodes => Outcome::Codes(two_factor::recover_codes(&session, fields.password).await?.codes),
                 Operation::Begin => {
@@ -343,11 +380,11 @@ impl SecurityPage {
                     Outcome::Codes(two_factor::confirm(&session, fields.code).await?.codes)
                 }
                 Operation::Disable => {
-                    let proof = fields.proof()?;
+                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
                     Outcome::Status(two_factor::disable(&session, fields.password, proof).await?)
                 }
                 Operation::Regenerate => {
-                    let proof = fields.proof()?;
+                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
                     Outcome::Codes(
                         two_factor::regenerate(&session, fields.password, proof)
                             .await?
@@ -395,6 +432,8 @@ impl ActionHandler for SecurityPage {
             return Ok(PageActionResult::unhandled());
         };
         let operation = match button {
+            SecurityButton::SshKeys => return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
+            SecurityButton::Password => return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::ChangePassword))),
             SecurityButton::SaveSettings => Operation::SaveSettings,
             SecurityButton::RevokeOtherSessions => Operation::RevokeOtherSessions,
             SecurityButton::VerifyAction => Operation::VerifyAction,
@@ -471,11 +510,11 @@ pub async fn poll(
             fields.session_hours = settings.reauthenticate_after_seconds.map(|v| (v / 3600).to_string()).unwrap_or_default();
             fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
             fields.allow_persistent = if settings.allow_persistent_sign_in { "yes" } else { "no" }.into();
-            fields.require_totp = if settings.totp_requirement == common::proto::komp_ac::auth::TotpRequirement::Required as i32 { "yes" } else { "no" }.into();
+            fields.login_rule = show_rule(settings.login_policy.as_ref());
+            fields.sensitive_rule = show_rule(settings.sensitive_policy.as_ref());
             fields.can_edit = settings.can_edit;
             page.editor = FormEditor::new(fields);
-            let duration = |seconds: Option<u32>| seconds.map_or_else(|| "off".into(), |v| format!("{v} seconds"));
-            page.message = format!("Superadmin policy: keep signed in {}; idle {}; sign-in interval {}; unused expiry {} days; authenticator {}.", if settings.allow_persistent_sign_in { "allowed" } else { "disabled" }, duration(settings.idle_timeout_seconds), duration(settings.reauthenticate_after_seconds), settings.refresh_unused_seconds / 86400, if settings.totp_requirement == common::proto::komp_ac::auth::TotpRequirement::Required as i32 { "required" } else { "optional" });
+            page.message = format!("Everyday: {}. Sensitive: {}. Minimum everyday: {}. Minimum sensitive: {}. Use + for all methods and | for alternatives. Blank inherits minimums.", show_rule(settings.effective_login_policy.as_ref()), show_rule(settings.effective_sensitive_policy.as_ref()), show_rule(settings.minimum_login_policy.as_ref()), show_rule(settings.minimum_sensitive_policy.as_ref()));
         }
         Ok(Outcome::Settings(settings, status)) => {
             page.status = Some(status);
@@ -484,10 +523,11 @@ pub async fn poll(
             fields.session_hours = settings.reauthenticate_after_seconds.map(|v| (v / 3600).to_string()).unwrap_or_default();
             fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
             fields.allow_persistent = if settings.allow_persistent_sign_in { "yes" } else { "no" }.into();
-            fields.require_totp = if settings.totp_requirement == common::proto::komp_ac::auth::TotpRequirement::Required as i32 { "yes" } else { "no" }.into();
+            fields.login_rule = show_rule(settings.login_policy.as_ref());
+            fields.sensitive_rule = show_rule(settings.sensitive_policy.as_ref());
             fields.can_edit = settings.can_edit;
             page.editor = FormEditor::new(fields);
-            page.message = "Application sign-in policy saved for everyone.".into();
+            page.message = "Security rules saved.".into();
         }
         Ok(Outcome::ActionVerified(status)) => {
             page.status = Some(status);
@@ -507,7 +547,7 @@ pub async fn poll(
                     .into();
         }
         Ok(Outcome::Codes(codes)) => {
-            if crate::connection_management::session().is_ok_and(|session| !session.view().requires_totp_setup) {
+            if crate::connection_management::session().is_ok_and(|session| !session.view().requires_security_setup) {
                 match crate::table_scope::load_profile_tree(grpc).await {
                     Ok(tree) => app.profile_tree = tree,
                     Err(error) => tracing::warn!("Could not load profiles after enrollment: {error}"),
@@ -638,6 +678,17 @@ pub fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn policy_groups_accept_methods_in_any_order() {
+        let rule = parse_rule(" totp + password | ssh ").unwrap().unwrap();
+        assert_eq!(rule.groups[0].methods, vec![3, 1]);
+        assert_eq!(rule.groups[1].methods, vec![2]);
+        assert_eq!(show_rule(Some(&rule)), "totp+password|ssh");
+        assert!(parse_rule("").unwrap().is_none());
+        assert!(parse_rule("password+unknown").is_err());
+        assert!(parse_rule("password|").is_err());
+    }
+
     #[test]
     fn verification_rejects_missing_or_ambiguous_proof() {
         let mut fields = Fields::new(Mode::Verify);
