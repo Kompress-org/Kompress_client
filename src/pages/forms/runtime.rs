@@ -62,6 +62,8 @@ struct PendingLocalRecompute {
 }
 
 pub struct FormRuntime {
+    pub(crate) company_sender: mpsc::UnboundedSender<super::companies::SelectionResult>,
+    pub(crate) company_receiver: mpsc::UnboundedReceiver<super::companies::SelectionResult>,
     child_count_sender: mpsc::UnboundedSender<AsyncChildCounts>,
     child_count_receiver: mpsc::UnboundedReceiver<AsyncChildCounts>,
     pub computed_result_sender: mpsc::UnboundedSender<AsyncComputedFieldUpdate>,
@@ -80,6 +82,7 @@ pub struct FormRuntime {
 
 impl FormRuntime {
     pub fn new() -> Self {
+        let (company_sender, company_receiver) = mpsc::unbounded_channel();
         let (child_count_sender, child_count_receiver) = mpsc::unbounded_channel();
         let (computed_result_sender, computed_result_receiver) = mpsc::unbounded_channel();
         let (picker_result_sender, picker_result_receiver) = mpsc::unbounded_channel();
@@ -88,6 +91,8 @@ impl FormRuntime {
         let (schema_hydration_result_sender, schema_hydration_result_receiver) =
             mpsc::unbounded_channel();
         Self {
+            company_sender,
+            company_receiver,
             child_count_sender,
             child_count_receiver,
             computed_result_sender,
@@ -471,7 +476,7 @@ pub fn process_pending_updates(
     grpc_client: &GrpcClient,
 ) -> (bool, Vec<String>) {
     let _ = flush_due_debounced_local_recompute(app_state);
-    let mut needs_redraw = false;
+    let mut needs_redraw = super::companies::process(app_state, grpc_client);
     let mut errors = Vec::new();
     let mut hydration_retries = Vec::new();
 

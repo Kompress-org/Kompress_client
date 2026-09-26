@@ -8,6 +8,22 @@ use tokio::sync::mpsc;
 use tracing::error;
 use tui_pages::canvas::DataProvider;
 
+pub fn accept_company_completion(key: crossterm_event::KeyEvent, router: &Router, app: &mut AppState) -> bool {
+    if key.kind != crossterm_event::KeyEventKind::Press || !key.modifiers.is_empty()
+        || !matches!(key.code, crossterm_event::KeyCode::Tab | crossterm_event::KeyCode::Right)
+    { return false; }
+    let Page::Form(path) = &router.current else { return false; };
+    let Some(editor) = app.editor_for_path(path) else { return false; };
+    let field = editor.current_field();
+    if editor.mode() != tui_pages::canvas::AppMode::Ins || !editor.is_suggestions_open()
+        || !crate::pages::forms::companies::is_company_field(editor.data_provider(), field)
+    { return false; }
+    if key.code == crossterm_event::KeyCode::Right
+        && editor.cursor_position() != editor.data_provider().field_value(field).chars().count()
+    { return false; }
+    editor.apply_suggestion().is_some()
+}
+
 pub fn process_autocomplete_results(
     router: &Router,
     event_handler: &mut EventHandler,
@@ -29,6 +45,11 @@ pub fn process_autocomplete_results(
                     if current_query != result.query {
                         return true;
                     }
+                    if let Some((generation, version)) = &result.company_generation {
+                        if !std::sync::Arc::ptr_eq(generation, &editor.data_provider().company_autocomplete.generation)
+                            || generation.load(std::sync::atomic::Ordering::Relaxed) != *version
+                        { return true; }
+                    }
 
                     match result.result {
                         Ok(hits) => {
@@ -36,6 +57,17 @@ pub fn process_autocomplete_results(
                                 let form_state = editor.data_provider_mut();
                                 form_state.autocomplete_suggestions = hits;
                                 form_state.autocomplete_loading = false;
+                                if let Some(companies) = result.companies {
+                                    form_state.company_autocomplete.suggestions = companies;
+                                    form_state.company_autocomplete.suggestion_field = Some(result.field_index);
+                                    let suggestions = form_state.company_autocomplete.suggestion_items(result.field_index, &result.query);
+                                    if suggestions.is_empty() {
+                                        editor.dismiss_suggestions();
+                                        app_state.interaction.command_message = "No company suggestions. Retry, or use gd on this field to create a manual company.".into();
+                                    }
+                                    else { editor.apply_suggestions(suggestions); }
+                                    return true;
+                                }
                                 form_state.selected_suggestion_index =
                                     if form_state.autocomplete_suggestions.is_empty() {
                                         None
@@ -133,6 +165,34 @@ pub fn schedule_form_reference_suggestions(
 
     let _ = editor.trigger_suggestions();
 
+    if table_name == common::company_registry::SELECTIONS_TABLE {
+        let company = &mut editor.data_provider_mut().company_autocomplete;
+        let version = company.invalidate();
+        company.unaccepted.insert(field_index);
+        if query.trim().chars().count() < 2 {
+            editor.data_provider_mut().autocomplete_loading = false;
+            editor.dismiss_suggestions();
+            return;
+        }
+        let generation = company.generation.clone();
+        let mut client = grpc_client.clone();
+        let sender = sender.clone();
+        let path = path.clone();
+        let task = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            if generation.load(std::sync::atomic::Ordering::Relaxed) != version { return; }
+            let response = crate::pages::forms::companies::lookup(&mut client, profile_name, query.clone()).await;
+            let (result, companies) = match response {
+                Ok(companies) => (Ok(Vec::new()), Some(companies)),
+                Err(error) => (Err(error), None),
+            };
+            let _ = sender.send(ReferenceSuggestionResult { path, field_index, query, result, companies,
+                company_generation: Some((generation, version)) });
+        });
+        editor.data_provider_mut().company_autocomplete.task = Some(std::sync::Arc::new(task.abort_handle()));
+        return;
+    }
+
     let mut grpc_client = grpc_client.clone();
     let sender = sender.clone();
     let path = path.clone();
@@ -156,6 +216,8 @@ pub fn schedule_form_reference_suggestions(
             field_index,
             query,
             result,
+            companies: None,
+            company_generation: None,
         });
     });
 }

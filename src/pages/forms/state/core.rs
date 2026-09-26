@@ -199,6 +199,7 @@ impl FormState {
             pending_post_operation: None,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
+            company_autocomplete: Default::default(),
             selected_suggestion_index: None,
             autocomplete_loading: false,
             link_display_map: HashMap::new(),

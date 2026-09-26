@@ -1,6 +1,7 @@
 // src/pages/forms/mod.rs
 
 mod decimal;
+pub(crate) mod companies;
 pub mod behaviour;
 pub mod carry_picker;
 pub mod cursor;

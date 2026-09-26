@@ -108,6 +108,7 @@ impl FormState {
             .enumerate()
             .filter(|(index, field)| {
                 field.is_link
+                    && !self.company_autocomplete.unaccepted.contains(index)
                     && (!self.link_display_map.contains_key(index)
                         || (self.link_projection_fields.contains_key(index)
                             && !self.resolved_links.get(&field.data_key).is_some_and(|link| {
@@ -173,6 +174,7 @@ impl FormState {
     /// Names a link field from its first display value and fills the remaining
     /// configured values into read-only form fields.
     pub fn apply_link_hydration(&mut self, field_index: usize, parts: &[String], id: i64) {
+        self.company_autocomplete.unaccepted.remove(&field_index);
         let primary = parts.first().cloned().into_iter().collect::<Vec<_>>();
         self.link_display_map
             .insert(field_index, crate::link_display::link_display(&primary, id));
@@ -205,6 +207,8 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
+        self.company_autocomplete.invalidate();
+        self.company_autocomplete = Default::default();
         self.child_count_request = None;
         self.child_counts_pending = false;
         self.journal_id = None;
@@ -237,6 +241,8 @@ impl FormState {
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
+        self.company_autocomplete.invalidate();
+        self.company_autocomplete = Default::default();
         self.accounting_period_details = None;
         self.child_count_request = None;
         self.child_counts_pending = false;

@@ -71,6 +71,13 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
     let path = format!("{}/{}", form_state.profile_name, target_table);
 
     let value = form_state.values.get(reference_field)?.trim();
+    if target_table == common::company_registry::SELECTIONS_TABLE
+        && (value.is_empty() || form_state.company_autocomplete.unaccepted.contains(&reference_field))
+    {
+        return Some(GoToDefinition::NewRow {
+            path: format!("{}/{}", form_state.profile_name, common::company_registry::MANUAL_TABLE),
+        });
+    }
     if value.is_empty() {
         return Some(GoToDefinition::NewRow { path });
     }
@@ -302,6 +309,16 @@ mod tests {
                 path: "profile/customers".to_string(),
             })
         );
+    }
+
+    #[test]
+    fn unselected_company_opens_manual_creation_instead_of_generated_storage() {
+        let mut form = form_state();
+        form.fields[1].link_target_table = Some(common::company_registry::SELECTIONS_TABLE.into());
+        assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/manual_companies".into() }));
+        form.values[1] = "00123456".into();
+        form.company_autocomplete.unaccepted.insert(1);
+        assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/manual_companies".into() }));
     }
 
     #[test]

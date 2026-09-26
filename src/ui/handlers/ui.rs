@@ -413,6 +413,10 @@ pub async fn run_ui() -> Result<()> {
                     &mut grpc_client,
                 );
                 needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
+                schedule_form_reference_suggestions(
+                    crossterm_event::KeyEvent::new(crossterm_event::KeyCode::Char(' '), crossterm_event::KeyModifiers::NONE),
+                    &router, &mut app_state, &grpc_client, &event_handler.autocomplete_result_sender,
+                );
             } else if matches!(&event, crossterm_event::Event::Key(key)
                 if key.code == crossterm_event::KeyCode::Char('g')
                     && key.modifiers == crossterm_event::KeyModifiers::CONTROL
@@ -422,6 +426,10 @@ pub async fn run_ui() -> Result<()> {
                 crate::pages::forms::search::finish(&mut app_state, &mut buffer_state, &mut router, &mut event_handler.tui.focus);
                 event_handler.tui.reset_input_routing();
                 app_state.interaction.keybinding_menu = None;
+                needs_redraw = true;
+            } else if let crossterm_event::Event::Key(key_event) = event
+                && super::autocomplete::accept_company_completion(key_event, &router, &mut app_state)
+            {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
                 let router_view = router.current_as_view();

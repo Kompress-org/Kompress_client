@@ -312,6 +312,7 @@ async fn persist_form_state(
         return Ok((SaveOutcome::CreatedNew(account.id), None));
     }
 
+    super::companies::ensure_ready(form_state)?;
     super::revaluation::validate(form_state).map_err(|error| anyhow!(error))?;
     #[cfg(feature = "validation")]
     validate_form_before_save(form_state)?;
@@ -432,6 +433,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
         };
 
         if form_state.is_search { return Ok(None); }
+        super::companies::ensure_ready(form_state)?;
         if !form_state.has_unsaved_changes {
             return Ok(None);
         }
@@ -511,6 +513,7 @@ pub async fn save(
 ) -> Result<Option<FormSaveResult>> {
     let editor_instance = app_state.editor_instance_for_path(path);
     let (schema, profile_name) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
+        super::companies::ensure_ready(fs)?;
         let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
         let schema = app_state
             .schema_cache

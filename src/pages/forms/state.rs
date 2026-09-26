@@ -83,6 +83,7 @@ pub struct FormState {
     pub pending_post_operation: Option<PostOperation>,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
+    pub company_autocomplete: super::companies::CompanyAutocomplete,
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
@@ -132,6 +133,8 @@ pub struct ReferenceSuggestionResult {
     pub field_index: usize,
     pub query: String,
     pub result: Result<Vec<Hit>, String>,
+    pub companies: Option<Vec<common::proto::komp_ac::companies::CompanySuggestion>>,
+    pub company_generation: Option<(std::sync::Arc<std::sync::atomic::AtomicU64>, u64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -262,6 +265,9 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
+            if super::companies::is_company_field(self, index) {
+                self.company_autocomplete.edit(index);
+            }
             self.remember_sticky_value(index);
             self.clear_reference_display(index);
             self.bump_edit_version();
@@ -306,6 +312,9 @@ impl DataProvider for FormState {
         if !self.supports_suggestions(field_index) {
             return Vec::new();
         }
+        if super::companies::is_company_field(self, field_index) {
+            return self.company_autocomplete.suggestion_items(field_index, query);
+        }
 
         if let Some(field) = self.fields.get(field_index)
             && super::revaluation::has_choices(&field.data_type)
@@ -315,6 +324,13 @@ impl DataProvider for FormState {
         self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
     }
 
+    fn suggestion_completion(&self, field_index: usize, typed: &str, suggestion: &SuggestionItem) -> Option<String> {
+        if super::companies::is_company_field(self, field_index) {
+            return super::companies::completion_suffix(typed, &suggestion.display_text);
+        }
+        suggestion.value_to_store.strip_prefix(typed).filter(|rest| !rest.is_empty()).map(str::to_string)
+    }
+
     fn accept_suggestion(
         &mut self,
         field_index: usize,
@@ -322,6 +338,9 @@ impl DataProvider for FormState {
         suggestion: &SuggestionItem,
         _query: &tui_pages::canvas::SuggestionQuery,
     ) -> usize {
+        if super::companies::accept(self, field_index, suggestion) {
+            return self.values[field_index].chars().count();
+        }
         let value = suggestion.value_to_store.clone();
         if self.fields.get(field_index).is_some_and(|field| !field.is_link) {
             self.set_field_value(field_index, value.clone());

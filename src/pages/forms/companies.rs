@@ -1,0 +1,447 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+use std::time::Duration;
+
+use common::company_registry::{RegistryClient, SELECTIONS_TABLE};
+use common::proto::komp_ac::companies::*;
+use tui_pages::canvas::{DataProvider, SuggestionItem};
+
+use crate::editor_instance::EditorInstanceId;
+use crate::services::grpc_client::GrpcClient;
+use crate::state::app::state::AppState;
+
+#[derive(Debug, Default)]
+pub struct CompanyAutocomplete {
+    pub suggestions: Vec<CompanySuggestion>,
+    pub suggestion_field: Option<usize>,
+    pub generation: Arc<AtomicU64>,
+    pub pending: HashMap<usize, CompanySuggestion>,
+    pub verifying: HashMap<usize, u64>,
+    pub field_versions: HashMap<usize, u64>,
+    pub unaccepted: HashSet<usize>,
+    pub task: Option<Arc<tokio::task::AbortHandle>>,
+}
+
+impl Clone for CompanyAutocomplete {
+    fn clone(&self) -> Self {
+        Self {
+            suggestions: self.suggestions.clone(),
+            suggestion_field: self.suggestion_field,
+            generation: Arc::new(AtomicU64::new(self.generation.load(Ordering::Relaxed))),
+            pending: HashMap::new(),
+            verifying: HashMap::new(),
+            field_versions: self.field_versions.clone(),
+            unaccepted: self.unaccepted.clone(),
+            task: None,
+        }
+    }
+}
+
+impl CompanyAutocomplete {
+    pub fn invalidate(&mut self) -> u64 {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        self.suggestions.clear();
+        self.suggestion_field = None;
+        self.generation.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub fn edit(&mut self, field: usize) {
+        self.invalidate();
+        self.pending.remove(&field);
+        self.verifying.remove(&field);
+        let version = self.field_versions.entry(field).or_default();
+        *version = version.wrapping_add(1);
+        self.unaccepted.insert(field);
+    }
+
+    pub fn suggestion_items(&self, field: usize, query: &str) -> Vec<SuggestionItem> {
+        if self.suggestion_field != Some(field) {
+            return Vec::new();
+        }
+        self.suggestions
+            .iter()
+            .filter_map(|suggestion| {
+                let key = suggestion.key.as_ref()?;
+                let details = suggestion.details.as_ref()?;
+                let source = match CompanySource::try_from(key.source).ok()? {
+                    CompanySource::SlovakRpo => "Registry",
+                    CompanySource::Manual => "Manual",
+                    CompanySource::Unspecified => return None,
+                };
+                let display = if query.trim().bytes().all(|c| c.is_ascii_digit()) {
+                    format!(
+                        "{} · {} · {} · {source}",
+                        details.registration_number, details.name, details.address
+                    )
+                } else {
+                    format!(
+                        "{} · {} · {} · {source}",
+                        details.name, details.registration_number, details.address
+                    )
+                };
+                Some(SuggestionItem::new(display, token(key)))
+            })
+            .collect()
+    }
+}
+
+fn token(key: &CompanyKey) -> String {
+    format!("{}:{}", key.source, key.id)
+}
+
+pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
+    let mut characters = display.chars();
+    if typed.chars().all(|typed| {
+        characters
+            .next()
+            .is_some_and(|next| typed.to_lowercase().eq(next.to_lowercase()))
+    }) {
+        let rest: String = characters.collect();
+        if !rest.is_empty() {
+            return Some(rest);
+        }
+    }
+    None
+}
+
+pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
+    form.fields
+        .get(index)
+        .is_some_and(|field| field.link_target_table.as_deref() == Some(SELECTIONS_TABLE))
+}
+
+pub fn ensure_ready(form: &super::FormState) -> anyhow::Result<()> {
+    let state = &form.company_autocomplete;
+    if !state.pending.is_empty()
+        || !state.verifying.is_empty()
+        || state.unaccepted.iter().any(|index| {
+            form.values
+                .get(*index)
+                .is_some_and(|value| !value.is_empty())
+        })
+    {
+        anyhow::bail!(
+            "Select and verify the company suggestion before saving, or clear the optional company field"
+        );
+    }
+    Ok(())
+}
+
+pub fn accept(form: &mut super::FormState, index: usize, suggestion: &SuggestionItem) -> bool {
+    if !is_company_field(form, index) {
+        return false;
+    }
+    if form.company_autocomplete.suggestion_field != Some(index) {
+        return true;
+    }
+    if let Some(company) = form
+        .company_autocomplete
+        .suggestions
+        .iter()
+        .find(|company| {
+            company
+                .key
+                .as_ref()
+                .is_some_and(|key| token(key) == suggestion.value_to_store)
+        })
+        .cloned()
+    {
+        form.company_autocomplete.invalidate();
+        form.company_autocomplete.pending.insert(index, company);
+        form.company_autocomplete.unaccepted.insert(index);
+    }
+    true
+}
+
+pub async fn lookup(
+    client: &mut GrpcClient,
+    profile: String,
+    query: String,
+) -> Result<Vec<CompanySuggestion>, String> {
+    let direct = async {
+        static REGISTRY: std::sync::OnceLock<Result<RegistryClient, String>> =
+            std::sync::OnceLock::new();
+        REGISTRY
+            .get_or_init(|| RegistryClient::new(Duration::from_millis(1500)))
+            .as_ref()
+            .map_err(Clone::clone)?
+            .search(&query)
+            .await
+    };
+    let saved = client.search_companies(SearchCompaniesRequest {
+        profile_name: profile.clone(),
+        query: query.clone(),
+        registry_lookup: RegistryLookup::SavedOnly.into(),
+    });
+    let (direct, saved) = tokio::join!(direct, saved);
+    let saved = saved.map_err(|error| error.to_string())?;
+    match direct {
+        Ok(remote) => {
+            let mut suggestions = saved.suggestions;
+            for suggestion in remote {
+                if let Some(existing) = suggestions
+                    .iter_mut()
+                    .find(|saved| saved.key == suggestion.key)
+                {
+                    *existing = suggestion;
+                } else {
+                    suggestions.push(suggestion);
+                }
+            }
+            Ok(suggestions)
+        }
+        Err(_) => match client
+            .search_companies(SearchCompaniesRequest {
+                profile_name: profile,
+                query,
+                registry_lookup: RegistryLookup::Fallback.into(),
+            })
+            .await
+        {
+            Ok(response) => Ok(response.suggestions),
+            Err(_) if !saved.suggestions.is_empty() => Ok(saved.suggestions),
+            Err(error) => Err(error.to_string()),
+        },
+    }
+}
+
+pub struct SelectionResult {
+    editor: EditorInstanceId,
+    generation: Arc<AtomicU64>,
+    version: u64,
+    field: usize,
+    query: String,
+    company: CompanySuggestion,
+    result: Result<
+        (
+            SelectCompanyResponse,
+            Option<common::proto::komp_ac::tables_data::GetTableDataResponse>,
+        ),
+        String,
+    >,
+}
+
+pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
+    let mut jobs = Vec::new();
+    for (instance, editor) in &mut app.form_editor {
+        let form = editor.data_provider_mut();
+        for (field, company) in std::mem::take(&mut form.company_autocomplete.pending) {
+            let version = *form
+                .company_autocomplete
+                .field_versions
+                .get(&field)
+                .unwrap_or(&0);
+            form.company_autocomplete.verifying.insert(field, version);
+            jobs.push((
+                instance.clone(),
+                form.company_autocomplete.generation.clone(),
+                version,
+                field,
+                form.values[field].clone(),
+                form.profile_name.clone(),
+                company,
+            ));
+        }
+    }
+    for (editor, generation, version, field, query, profile, company) in jobs {
+        let sender = app.forms_runtime.company_sender.clone();
+        let mut client = grpc.clone();
+        app.forms_runtime.begin_job();
+        app.interaction.command_message = "Verifying company…".into();
+        tokio::spawn(async move {
+            let result = tokio::time::timeout(Duration::from_secs(10), async {
+                let selection = client
+                    .select_company(SelectCompanyRequest {
+                        profile_name: profile.clone(),
+                        key: company.key,
+                        preview: company.details.clone(),
+                    })
+                    .await?;
+                let row = if selection.preview_changed {
+                    None
+                } else {
+                    Some(
+                        client
+                            .get_table_data(profile, SELECTIONS_TABLE.into(), selection.id)
+                            .await?,
+                    )
+                };
+                Ok::<_, anyhow::Error>((selection, row))
+            })
+            .await
+            .map_err(|_| "Company verification timed out; retry.".to_string())
+            .and_then(|result| result.map_err(|error| error.to_string()));
+            let _ = sender.send(SelectionResult {
+                editor,
+                generation,
+                version,
+                field,
+                query,
+                company,
+                result,
+            });
+        });
+    }
+    let mut redraw = false;
+    let mut refresh = Vec::new();
+    while let Ok(update) = app.forms_runtime.company_receiver.try_recv() {
+        app.forms_runtime.finish_job();
+        let Some(editor) = app.editor_for_instance(&update.editor) else {
+            continue;
+        };
+        let current_field = editor.current_field();
+        let form = editor.data_provider_mut();
+        if !Arc::ptr_eq(&form.company_autocomplete.generation, &update.generation)
+            || form
+                .company_autocomplete
+                .field_versions
+                .get(&update.field)
+                .copied()
+                .unwrap_or(0)
+                != update.version
+            || form.values.get(update.field) != Some(&update.query)
+        {
+            continue;
+        }
+        form.company_autocomplete.verifying.remove(&update.field);
+        match update.result {
+            Ok((selection, _)) if selection.preview_changed => {
+                if current_field == update.field {
+                    form.company_autocomplete.invalidate();
+                    form.company_autocomplete.suggestion_field = Some(update.field);
+                    form.company_autocomplete.suggestions = vec![CompanySuggestion {
+                        key: update.company.key,
+                        details: selection.details,
+                    }];
+                    let items = form
+                        .company_autocomplete
+                        .suggestion_items(update.field, &update.query);
+                    let _ = editor.trigger_suggestions();
+                    editor.apply_suggestions(items);
+                }
+                app.interaction.command_message =
+                    "Company details changed. Review or repeat that lookup, then accept again."
+                        .into();
+            }
+            Ok((selection, Some(row))) => {
+                form.set_field_value_with_mode(update.field, selection.id.to_string(), true);
+                *form
+                    .company_autocomplete
+                    .field_versions
+                    .entry(update.field)
+                    .or_default() += 1;
+                form.company_autocomplete.unaccepted.remove(&update.field);
+                form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
+                form.apply_link_projection_hydration(update.field, &row.data);
+                refresh.push(update.editor);
+                app.interaction.command_message = if update
+                    .company
+                    .key
+                    .is_some_and(|key| key.source == CompanySource::SlovakRpo as i32)
+                {
+                    format!(
+                        "Company selected · {}",
+                        common::company_registry::ATTRIBUTION
+                    )
+                } else {
+                    "Company selected".into()
+                };
+            }
+            Ok(_) => {
+                app.interaction.command_message =
+                    "Company verification returned no saved record; retry.".into();
+            }
+            Err(error) => {
+                app.interaction.command_message =
+                    format!("Company verification failed: {error}. Retry the lookup.");
+            }
+        }
+        redraw = true;
+    }
+    for instance in refresh {
+        let _ = super::runtime::schedule_full_computed_refresh_for_instance(grpc, app, &instance);
+    }
+    redraw
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_ico_is_not_a_saved_link_and_cannot_be_saved_before_acceptance() {
+        let mut form = super::super::FormState::new(
+            "profile".into(),
+            "orders".into(),
+            vec![super::super::FieldDefinition {
+                original_display_name: "Company".into(),
+                display_name: "Company".into(),
+                data_key: "company".into(),
+                data_type: format!("link({SELECTIONS_TABLE})"),
+                is_link: true,
+                is_computed: false,
+                link_target_table: Some(SELECTIONS_TABLE.into()),
+            }],
+        );
+        form.set_field_value(0, "00123456".into());
+        assert!(form.pending_link_hydrations().is_empty());
+        assert!(ensure_ready(&form).is_err());
+        form.set_field_value(0, String::new());
+        assert!(ensure_ready(&form).is_ok());
+    }
+
+    #[test]
+    fn same_id_in_different_sources_has_distinct_selection_identity() {
+        assert_ne!(
+            token(&CompanyKey {
+                source: CompanySource::Manual.into(),
+                id: 1
+            }),
+            token(&CompanyKey {
+                source: CompanySource::SlovakRpo.into(),
+                id: 1
+            })
+        );
+    }
+
+    #[test]
+    fn edits_invalidate_old_results_and_pending_acceptance() {
+        let mut state = CompanyAutocomplete::default();
+        let old = state.generation.load(Ordering::Relaxed);
+        state.pending.insert(0, CompanySuggestion::default());
+        state.verifying.insert(1, 7);
+        state.edit(0);
+        assert_ne!(state.generation.load(Ordering::Relaxed), old);
+        assert!(state.pending.is_empty());
+        assert_eq!(state.verifying.get(&1), Some(&7));
+    }
+
+    #[test]
+    fn restored_draft_keeps_unaccepted_input_without_stranded_background_jobs() {
+        let mut state = CompanyAutocomplete::default();
+        state.verifying.insert(0, 1);
+        state.unaccepted.insert(0);
+        let draft = state.clone();
+        assert!(draft.verifying.is_empty());
+        assert!(draft.unaccepted.contains(&0));
+        assert!(!Arc::ptr_eq(&draft.generation, &state.generation));
+    }
+
+    #[test]
+    fn completion_uses_readable_unicode_prefix_not_source_key() {
+        assert_eq!(
+            completion_suffix("žl", "Žltá firma"),
+            Some("tá firma".into())
+        );
+        assert_eq!(
+            completion_suffix("001", "00123456 · Company"),
+            Some("23456 · Company".into())
+        );
+        assert_eq!(completion_suffix("Other", "Company"), None);
+    }
+}
